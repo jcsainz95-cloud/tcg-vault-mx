@@ -6,7 +6,7 @@
  * Concurrencia: cada transición toma `pg_advisory_xact_lock(hashtext('cost_floor:' || skuKey))` EXCLUSIVO y relee el estado bajo el candado;
  * la reserva del checkout toma el mismo candado COMPARTIDO (`lockCostFloorShared`). Dinero: enteros en centavos.
  */
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
@@ -29,7 +29,10 @@ import {
   pieceMinOf,
 } from './cost-floor';
 import { SaleDecisionService } from './sale-decision.service';
-import { ownPieceDisplayCents } from '../../common/money';
+import type { VersionPiece } from './sale-decision.service';
+import { hasFixedSalePrice, isRetiredRow } from './retired-row';
+import { manualSaleOf, ownPieceDisplayCents } from '../../common/money';
+import { BusinessException } from '../../common/business.exception';
 
 /** Cuántos días sin existencias se conserva el mínimo de un SKU liberado (HECHOS 2026-11-28). */
 export const COST_FLOOR_PURGE_DAYS = 90;
@@ -82,6 +85,7 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
     private readonly audit: AuditService,
+    private readonly decider: SaleDecisionService,
   ) {}
 
   onModuleInit(): void {
@@ -151,6 +155,7 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
    *    (si el mercado bajó, no se re-precia: lo cotizado ya cumple el mínimo).
    *  - SC-2: un SKU SIN fila con `C ≥ umbral` se evalúa EN LÍNEA con `evaluateCostFloor` (la misma transición) sobre el precio cotizado como `Pm`: si la
    *    transición lo bloquearía (el costo subió y el worker aún no corre), no se reserva. La fila la escribe el worker (aviso durable, `drainQueued`).
+   *  - §EVIDENCIA-L3 R9: una fila RETIRADA cuenta como sin fila y sin caché de pieza ⇒ rigen las guardas del SKU.
    * Con `off`/`shadow` no toma ningún candado. Todo se lee por `tx` (no abre una 2.ª conexión: v1.68.1, B3).
    */
   async assertReservable(tx: Prisma.TransactionClient, items: readonly { id: string }[], quoted?: ReadonlyMap<string, number>): Promise<void> {
@@ -159,7 +164,7 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
     if (m !== 'on' || items.length === 0) return;
     const pieces = await tx.inventoryItem.findMany({
       where: { id: { in: items.map((i) => i.id) } },
-      select: { id: true, folio: true, cardId: true, finish: true, language: true, cardProductId: true, ownerType: true, productType: true, listPriceCents: true },
+      select: { id: true, folio: true, cardId: true, finish: true, language: true, cardProductId: true, ownerType: true, productType: true, listPriceCents: true, rawCondition: true, gradingCompany: true, gradeValue: true, tcgplayerProductId: true },
     });
     const keyOfItem = new Map<string, string>();
     for (const p of pieces) {
@@ -173,13 +178,14 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
     const [skuRows, pieceRows, priceRows, cfg, dials] = await Promise.all([
       tx.costFloorSku.findMany({ where: { skuKey: { in: keys } }, select: { skuKey: true, status: true, minPriceCents: true } }),
       tx.costFloorPiece.findMany({ where: { pieceId: { in: ids } }, select: { pieceId: true, status: true, ownPriceCents: true, releasedPriceCents: true } }),
-      tx.listingPrice.findMany({ where: { inventoryItemId: { in: ids } }, select: { inventoryItemId: true, priceBasis: true, fixedDisplayCents: true } }),
+      tx.listingPrice.findMany({ where: { inventoryItemId: { in: ids } }, select: { inventoryItemId: true, status: true, priceBasis: true, fixedDisplayCents: true } }),
       this.config(tx),
       this.settings.getIvaDials(tx),
     ]);
     const skuOf = new Map(skuRows.map((r) => [r.skuKey, r]));
     const pieceRow = new Map(pieceRows.map((r) => [r.pieceId, r]));
     const basisOf = new Map(priceRows.map((r) => [r.inventoryItemId, r]));
+    const retired = await this.retiredAmong(tx, pieces.filter((p) => keyOfItem.has(p.id)), basisOf);
     const stats = new Map<string, SkuCostStats>();
     const statsOf = async (k: string): Promise<SkuCostStats | null> => {
       if (!stats.has(k)) {
@@ -195,8 +201,9 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
     for (const p of pieces) {
       const k = keyOfItem.get(p.id);
       if (k == null) continue;
-      const cache = pieceRow.get(p.id);
-      const rowBasis = basisOf.get(p.id);
+      // R9: retirada ⇒ ni su fila ni su caché de pieza (son del precio que el dueño ya quitó).
+      const cache = retired.has(p.id) ? undefined : pieceRow.get(p.id);
+      const rowBasis = retired.has(p.id) ? undefined : basisOf.get(p.id);
       const sku = skuOf.get(k);
       const q = quoted?.get(p.id);
       // Precio del dueño (2026-11-30): `piece` ⇒ se recalcula AQUÍ bajo el candado con su `Po` vigente (PC-26c); override/bounty ⇒ el caché que escribe
@@ -237,6 +244,34 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
           if (r.action === 'upsert') held(k, p.folio, `sin fila pero la transición la frenaría (cotizada a ${q}, C ${st.avgCostNetCents})`, p.id);
         }
       }
+    }
+  }
+
+  /**
+   * §EVIDENCIA-L3 R9 — las piezas cuya fila es de un precio fijo retirado: la MISMA `isRetiredRow` y el MISMO «precio fijo» que la tienda, leídos
+   * por la `tx` del apartado. Solo pregunta si alguna raw sin precio a mano tiene fila `override`. Si no se puede leer, no se sabe ⇒ no se aparta
+   * (`409 ITEM_UNAVAILABLE`, nunca `500`).
+   */
+  private async retiredAmong(
+    tx: Prisma.TransactionClient,
+    pieces: readonly (VersionPiece & { id: string; folio: string; listPriceCents: number | null })[],
+    rows: ReadonlyMap<string, Parameters<typeof isRetiredRow>[1]>,
+  ): Promise<Set<string>> {
+    // Son raw (las del SKU): el precio del dueño por producto es solo del sellado.
+    const items = pieces
+      .map((p) => ({ ...p, sealedProduct: null }))
+      .filter((p) => {
+        const r = rows.get(p.id);
+        return r != null && manualSaleOf(p) == null && isRetiredRow(p, r, false);
+      });
+    if (items.length === 0) return new Set();
+    try {
+      const stamps = await this.decider.stampsOf(items, tx);
+      const variantOverrides = await this.decider.variantOverridesFor(items, stamps, tx);
+      return new Set(items.filter((i) => isRetiredRow(i, rows.get(i.id)!, hasFixedSalePrice(this.decider, i, { stamps, variantOverrides }))).map((i) => i.id));
+    } catch (e) {
+      this.logger.warn(`reserva rechazada: no se pudo comprobar el precio fijo de ${items.length} piezas: ${(e as Error).name}`);
+      throw new BusinessException('ITEM_UNAVAILABLE', HttpStatus.CONFLICT, `Item ${items[0].folio} unavailable`, {});
     }
   }
 

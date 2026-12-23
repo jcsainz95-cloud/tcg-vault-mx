@@ -41,6 +41,7 @@ import {
   SaleDecisionService,
   SaleItem,
 } from './sale-decision.service';
+import { hasFixedSalePrice, isRetiredRow } from './retired-row';
 import { applyCostFloor, COST_FLOOR_OFF, CostFloorContext, CostFloorHeldException, isCostFloorHeld, isMarketDecision, isOwnerPriceDecision, skuKeyOfItem } from './cost-floor';
 import { CostFloorService } from './cost-floor.service';
 import { registerStockChangeSink } from './stock-change';
@@ -63,41 +64,18 @@ export function formulaVersionOf(d: { stripeFeePct: number; ivaRatePct: number }
 export const EVIDENCE_UNREADABLE_RUN_ERROR = 'price_evidence_unreadable';
 export const EVIDENCE_UNREADABLE_RETRY_MS = 60 * 60_000;
 
-/**
- * §EVIDENCIA-FALLA PE-19 «precio fijo» de VENTA: precio a mano de la pieza o `sellOverrideCents` (> 0, como lo lee el cuerpo único) de su
- * variante. Bounty y precio de compra no cuentan. El override de variante es de la versión (en, sin liga), D-IDS-L.
- */
-function hasFixedSalePrice(decider: SaleDecisionService, item: SaleItem, batch: Pick<SaleDecisionBatch, 'stamps' | 'variantOverrides'>): boolean {
-  if (manualSaleOf(item) != null) return true;
-  if (!isDefaultVersion(decider.versionOf(item, batch))) return false;
-  const k = decider.refKeyOf(item);
-  return k != null && (batch.variantOverrides.get(variantKey(k))?.sellOverrideCents ?? 0) > 0;
-}
-
-/**
- * §EVIDENCIA-L3 R7 — la fila RETIRADA: raw `priced` con un precio del dueño (`override` sin `fixedDisplayCents`; un mínimo del freno SÍ lo trae) y
- * la pieza hoy sin precio fijo. No es vigente en ningún modo: ni se exhibe, ni se cobra, ni se conserva.
- */
-export function isRetiredRow(item: Pick<SaleItem, 'productType'>, row: ListingPrice, hasFixed: boolean): boolean {
-  return (
-    item.productType === 'raw' &&
-    !hasFixed &&
-    row.status === 'priced' &&
-    row.priceBasis != null &&
-    isOwnerPriceDecision({ priceBasis: row.priceBasis, fixedDisplayCents: row.fixedDisplayCents })
-  );
-}
+export { isRetiredRow };
 
 /**
  * §EVIDENCIA-L3 R1 — LA función que decide «conservada», para el escritor y el lector: raw sin precio fijo de venta, congelada (evidencia
- * propia congelada o ilegible) y con fila `priced` no retirada.
+ * propia congelada o ilegible) y con fila `priced` de su llave vigente (`currentKey`) y no retirada.
  */
 export function isConservedRow(
   item: Pick<SaleItem, 'productType'>,
   row: ListingPrice | undefined,
-  f: { hasFixed: boolean; frozen: boolean },
+  f: { hasFixed: boolean; frozen: boolean; currentKey: string },
 ): row is ListingPrice {
-  return item.productType === 'raw' && f.frozen && !f.hasFixed && row?.status === 'priced' && !isRetiredRow(item, row, f.hasFixed);
+  return item.productType === 'raw' && f.frozen && !f.hasFixed && row?.status === 'priced' && isCurrentRow(row, f.currentKey) && !isRetiredRow(item, row, f.hasFixed);
 }
 
 /** §EVIDENCIA-L3 R2 — la fila conservada con la fórmula vigente: mismo precio base (o mínimo fijo), nuevo `P`. No lee la referencia. */
@@ -878,7 +856,8 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
               if (frozenIds.has(item.id)) {
                 const row = prior.get(item.id);
                 // R2/R3: la conservada se RECALCULA con los diales de la corrida (no es una saltada).
-                if (isConservedRow(item, row, { hasFixed: false, frozen: true })) {
+                const currentKey = listingPriceVariantKey(item, this.decider.gradeKeyOf(item), this.decider.versionOf(item, batch));
+                if (isConservedRow(item, row, { hasFixed: false, frozen: true, currentKey })) {
                   await this.writeConserved(tx, recalcConservedRow(row, dials), run.id, startedAt);
                   priced += 1;
                   continue;
@@ -1075,7 +1054,8 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
       const r = out.get(item.id)!;
       const hasFixed = hasFixedSalePrice(this.decider, item, { stamps, variantOverrides });
       if (conservedDials) {
-        if (isConservedRow(item, r, { hasFixed, frozen: true })) out.set(item.id, recalcConservedRow(r, conservedDials));
+        // `r` ya pasó el filtro de llave vigente de arriba.
+        if (isConservedRow(item, r, { hasFixed, frozen: true, currentKey: r.variantKey })) out.set(item.id, recalcConservedRow(r, conservedDials));
         else out.delete(item.id);
       } else if (isRetiredRow(item, r, hasFixed)) {
         out.delete(item.id); // como «sin fila»: en vivo + `missing_row`

@@ -15,6 +15,10 @@ import { SettingsService } from '../../src/modules/settings/settings.service';
 import { SEALED_SALE_PRICE_INCLUDE, saleDisplayCentsOf, usdToMxnCents } from '../../src/common/money';
 import { resetEvidenceSignal } from '../../src/modules/pricing/price-evidence-signal';
 import type { SaleItem } from '../../src/modules/pricing/sale-decision.service';
+import { OrdersService } from '../../src/modules/orders/orders.service';
+import { CostFloorService } from '../../src/modules/pricing/cost-floor.service';
+import { isCostFloorHeld } from '../../src/modules/pricing/cost-floor';
+import { costSkuKeyOf } from '../../src/modules/inventory/cost-capture';
 import { FakePpt, FakeTcgcsv, Fixture, addProduct, cleanup, newFixture, withFakes } from './helpers/price-evidence-kit';
 
 jest.setTimeout(240_000);
@@ -29,6 +33,7 @@ const P_STRIPE_5 = 49_300; // comisión 5 %
 const P_IVA_8 = 45_000; // IVA 8
 const P_TRANSFER_50 = 45_100; // traslado 50
 const MIN_P = 61_200; // mínimo del freno (P fijo)
+const ADDRESS = { line1: 'Av. Reforma 100', neighborhood: 'Juárez', city: 'Ciudad de México', state: 'CDMX', postalCode: '06600', country: 'MX', phone: '5512345678', recipientFirstName: 'Juan', recipientLastName: 'Pérez López' };
 const DIALS = { iva_pct: 16, iva_transfer_pct: 100, stripe_fee_pct: 0.036 };
 const TOUCHED = ['price_evidence_mode', 'price_provider', 'thin_market_sell_policy', 'cost_floor_mode', ...Object.keys(DIALS)];
 
@@ -190,6 +195,8 @@ describe('E2E — §EVIDENCIA-L3: piezas conservadas, cambio de fórmula y preci
     await lp.idle();
     await repairTable();
     await h.prisma.priceEvidence.deleteMany({});
+    await h.prisma.costFloorPiece.deleteMany({});
+    await h.prisma.costFloorSku.deleteMany({});
     resetEvidenceSignal();
     await h.prisma.listingPriceRun.updateMany({ where: { error: RUN_ERROR }, data: { error: null } });
     for (const [k, v] of Object.entries(DIALS)) await setting(k, v);
@@ -205,6 +212,8 @@ describe('E2E — §EVIDENCIA-L3: piezas conservadas, cambio de fórmula y preci
     await lp.idle();
     await repairTable();
     await h.prisma.priceEvidence.deleteMany({});
+    await h.prisma.costFloorPiece.deleteMany({});
+    await h.prisma.costFloorSku.deleteMany({});
     await h.prisma.listingPriceRun.updateMany({ where: { error: RUN_ERROR }, data: { error: null } });
     await cleanup(h.prisma, fixtures);
     await h.prisma.configSetting.deleteMany({ where: { key: { in: TOUCHED } } });
@@ -468,5 +477,221 @@ describe('E2E — §EVIDENCIA-L3: piezas conservadas, cambio de fórmula y preci
       spy.mockRestore();
     }
     expect([await sale(id), await charge(id)]).toEqual([ok, ok]);
+  });
+
+  // ───────────────────────────── A41 apartado con freno de costo (R9) ─────────────────────────────
+
+  const skuOfCard = (cardId: string) => costSkuKeyOf({ cardId, finish: 'holofoil', language: 'en', cardProductId: null });
+  const pieceCache = (pieceId: string) => h.prisma.costFloorPiece.findUnique({ where: { pieceId } });
+  const skuState = (cardId: string, status: 'blocked' | 'released', minPriceCents: number | null = null) =>
+    h.prisma.costFloorSku.create({
+      data: {
+        skuKey: skuOfCard(cardId), status, minPriceCents, avgCostNetCents: 1_000, minCostCents: 1_000, maxCostCents: 1_000, marketPriceCents: 100, marketNetCents: 50,
+        estLossPerPieceCents: 950, piecesCount: 1, blockedSince: new Date(), evaluatedAt: new Date(), lastStockAt: new Date(),
+      },
+    });
+
+  /** El apartado solo (`reserveItems` en su `tx`), con `quoted` como precio de la línea. Deja todo como estaba. */
+  async function reserve(id: string, quoted?: number): Promise<string> {
+    const piece = await h.prisma.inventoryItem.findUniqueOrThrow({ where: { id } });
+    seq += 1;
+    const order = await h.prisma.order.create({
+      data: {
+        userId: null, fulfillmentMode: 'direct_ship', orderNumber: `PL3R-${Date.now()}-${seq}`, status: 'pending', subtotalCents: 100, processingFeeCents: 0, ivaCents: 0,
+        totalCents: 100, priceConvention: 'IVA_EXCLUSIVE', feeConvention: 'FEE_ON_TOP', shippingAddressSnapshot: { line1: 'x' }, guestEmail: `pl3r.${Date.now()}.${seq}@example.com`,
+      },
+    });
+    const priced = {
+      id, folio: piece.folio, language: piece.language, cardProductId: piece.cardProductId, listPriceCents: piece.listPriceCents,
+      gradingCompany: piece.gradingCompany, gradeValue: piece.gradeValue,
+    };
+    try {
+      await h.prisma.$transaction((tx) =>
+        h.app.get(OrdersService).reserveItems(tx, [priced as never], null, { orderId: order.id, reservedUntil: new Date(Date.now() + 600_000) }, quoted == null ? undefined : new Map([[id, quoted]])),
+      );
+      return (await h.prisma.inventoryItem.findUniqueOrThrow({ where: { id } })).status;
+    } catch (e) {
+      return isCostFloorHeld(e) ? 'cost_floor_held' : ((e as { code?: string }).code ?? (e as Error).message);
+    } finally {
+      await h.prisma.inventoryItem.update({ where: { id }, data: { status: 'listed', reservedByOrderId: null, reservedUntil: null } });
+      await h.prisma.order.delete({ where: { id: order.id } });
+    }
+  }
+
+  type Source = 'precio a mano' | 'sellOverrideCents';
+  /**
+   * Pieza con precio del dueño `po`, su fila `priced` ya escrita con el freno en `on`. `loses`: el costo sube DESPUÉS y la evaluación de piezas deja
+   * la caché `held` de ese precio sin que la fila se reescriba. `retire` quita el precio SIN disparador (la corrida no llegó).
+   */
+  async function unrewritten(source: Source, kind: 'wins' | 'loses') {
+    const po = kind === 'wins' ? MARKET_MXN * 2 : 1_000;
+    const w = await world(null);
+    const id = await ownItem(w.cardId, { acquisitionCostCents: 500, ...(source === 'precio a mano' ? { listPriceCents: po } : {}) });
+    if (source === 'sellOverrideCents') {
+      await h.prisma.variantPriceOverride.create({ data: { cardId: w.cardId, productType: 'raw', gradeKey: 'raw:NM', finish: 'holofoil', sellOverrideCents: po } });
+    }
+    await setting('cost_floor_mode', 'on');
+    await run([id]);
+    const first = (await row(id))!;
+    expect([first.status, first.priceBasis]).toEqual(['priced', 'override']);
+    if (kind === 'loses') {
+      await h.prisma.inventoryItem.update({ where: { id }, data: { acquisitionCostCents: Math.round(MARKET_MXN / 2) } });
+      const floor = h.app.get(CostFloorService);
+      await floor.evaluatePieces(
+        [{ pieceId: id, skuKey: skuOfCard(w.cardId), source: source === 'precio a mano' ? 'piece' : 'override', po: first.unitPriceCents! }],
+        [id],
+        await floor.config(),
+      );
+      expect((await pieceCache(id))?.status).toBe('held');
+    }
+    const retire = async () => {
+      if (source === 'precio a mano') await h.prisma.inventoryItem.update({ where: { id }, data: { listPriceCents: null } });
+      else await h.prisma.variantPriceOverride.deleteMany({ where: { cardId: w.cardId } });
+    };
+    return { id, cardId: w.cardId, po: first.unitPriceCents!, retire };
+  }
+  it.each(['precio a mano', 'sellOverrideCents'] as const)('A41a retirada (%s) con la caché de pieza `held` del precio viejo: la ficha la ofrece en vivo y se aparta', async (source) => {
+    const w = await unrewritten(source, 'loses');
+    await w.retire();
+    const spy = jest.spyOn(lp, 'enqueue').mockResolvedValue(undefined); // la fila sigue sin reescribirse
+    try {
+      const expected = (await live(w.id)) as number;
+      expect([await listing(w.id), await cart(w.id)]).toEqual([expected, expected]);
+      expect(await reserve(w.id, expected)).toBe('reserved');
+      expect([(await row(w.id))!.priceBasis, (await pieceCache(w.id))?.status]).toEqual(['override', 'held']);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('A41a checkout de invitado (Stripe doble) de una retirada sin reescribir: `201` y cobra el precio en vivo exhibido', async () => {
+    const w = await unrewritten('precio a mano', 'loses');
+    await w.retire();
+    const spy = jest.spyOn(lp, 'enqueue').mockResolvedValue(undefined);
+    try {
+      const expected = await live(w.id);
+      const r = await h.api<{ orderId: string }>('POST', '/checkout/guest/session', {
+        json: { inventoryItemIds: [w.id], email: `pl3.${Date.now()}@example.com`, shippingAddress: ADDRESS, acceptedTerms: true, locale: 'es' },
+      });
+      expect([r.status, r.status === 201 ? null : r.body]).toEqual([201, null]);
+      const line = await h.prisma.orderItem.findFirstOrThrow({ where: { orderId: r.body.orderId } });
+      expect(line.unitPriceCents).toBe(expected);
+      // Sin esto la limpieza del archivo no puede borrar la pieza.
+      await h.prisma.orderItem.deleteMany({ where: { orderId: r.body.orderId } });
+      await h.prisma.inventoryItem.update({ where: { id: w.id }, data: { status: 'listed', reservedByOrderId: null, reservedUntil: null } });
+      await h.prisma.order.delete({ where: { id: r.body.orderId } });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it.each(['precio a mano', 'sellOverrideCents'] as const)('A41b retirada (%s) en un SKU frenado ⇒ `cost_floor_held`', async (source) => {
+    const w = await unrewritten(source, 'wins');
+    await w.retire();
+    await skuState(w.cardId, 'blocked');
+    expect(await reserve(w.id)).toBe('cost_floor_held');
+  });
+
+  it('A41b retirada con el mínimo del SKU subido tras cotizar ⇒ `cost_floor_held`; cotizada en el mínimo, se aparta', async () => {
+    const w = await unrewritten('precio a mano', 'wins');
+    await w.retire();
+    const quoted = (await live(w.id)) as number;
+    await skuState(w.cardId, 'released', quoted + 1_000);
+    expect(await reserve(w.id, quoted)).toBe('cost_floor_held');
+    expect(await reserve(w.id, quoted + 1_000)).toBe('reserved');
+  });
+
+  it('A41 retirada: tampoco cuenta una caché de pieza `released` (rigen las guardas del SKU)', async () => {
+    const w = await unrewritten('precio a mano', 'wins');
+    await w.retire();
+    await h.prisma.costFloorPiece.create({
+      data: {
+        pieceId: w.id, skuKey: skuOfCard(w.cardId), source: 'piece', ownPriceCents: w.po, avgCostNetCents: 1_000, netCents: 500, lossCents: 500, status: 'released',
+        releasedPriceCents: MARKET_MXN * 9, releasedAt: new Date(), evaluatedAt: new Date(),
+      },
+    });
+    expect(await reserve(w.id, (await live(w.id)) as number)).toBe('reserved');
+  });
+
+  it.each(['precio a mano', 'sellOverrideCents'] as const)('A41 con precio fijo vigente (%s), como hoy: el SKU frenado no le aplica y bajo costo no se aparta', async (source) => {
+    const gana = await unrewritten(source, 'wins');
+    await skuState(gana.cardId, 'blocked');
+    expect(await reserve(gana.id, gana.po)).toBe('reserved');
+    const pierde = await unrewritten(source, 'loses');
+    expect(await reserve(pierde.id, pierde.po)).toBe('cost_floor_held');
+  });
+
+  it('A41 si la lectura nueva falla dentro del apartado: no se aparta (`ITEM_UNAVAILABLE`, 409), nunca 500', async () => {
+    const w = await unrewritten('precio a mano', 'wins');
+    await w.retire();
+    const spy = jest.spyOn(pricing, 'getVariantOverridesBatch').mockRejectedValue(new Error('boom'));
+    try {
+      expect(await reserve(w.id)).toBe('ITEM_UNAVAILABLE');
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await h.prisma.inventoryItem.findUniqueOrThrow({ where: { id: w.id } })).status).toBe('listed');
+  });
+
+  // ───────────────────────────── A42 fila de otra llave (R1) ─────────────────────────────
+
+  it('A42 congelada con fila de OTRA llave: la corrida escribe la llave vigente con el precio en vivo', async () => {
+    const w = await pair();
+    const vigente = (await row(w.conserved))!.variantKey;
+    await h.prisma.listingPrice.update({ where: { inventoryItemId: w.conserved }, data: { variantKey: `${vigente}|v:vieja` } });
+    const expected = await live(w.conserved);
+    expect(expected).not.toBe(P_BASE);
+    expect((await run([w.conserved])).status).toBe('ok');
+    const after = (await row(w.conserved))!;
+    expect([after.variantKey, after.unitPriceCents]).toEqual([vigente, expected]);
+    expect(after.listPriceCents).not.toBe(BASE);
+  });
+
+  // ───────────────────────────── A40 falla cerrada (R8), una prueba por lectura ─────────────────────────────
+
+  const snapshot = async () => ({
+    rows: await h.prisma.listingPrice.findMany({ orderBy: { inventoryItemId: 'asc' } }),
+    runs: await h.prisma.listingPriceRun.count(),
+  });
+  /** Ficha, carrito, cobro y sesión (HTTP) de una pieza que no se puede ofrecer. */
+  async function expectNotOffered(id: string) {
+    expect([await sale(id), await charge(id), await listing(id), await cart(id)]).toEqual(['held', 'ITEM_UNAVAILABLE', 'HTTP 404', null]);
+    const r = await h.api('POST', '/checkout/guest/session', {
+      json: { inventoryItemIds: [id], email: `pl3h.${Date.now()}@example.com`, shippingAddress: ADDRESS, acceptedTerms: true, locale: 'es' },
+    });
+    expect(r.status).toBe(409);
+  }
+
+  it('A40 falla la lectura de las filas conservadas (fórmula vieja): ficha 404, el carrito la omite, cobro 409, nada escrito', async () => {
+    const w = await pair();
+    await setting('stripe_fee_pct', 0.05);
+    const before = await snapshot();
+    const normal = await live(w.normal);
+    const spy = jest.spyOn(lp, 'rowsFor').mockRejectedValue(new Error('boom'));
+    try {
+      await expectNotOffered(w.conserved);
+      expect([await sale(w.normal), await charge(w.normal)]).toEqual([normal, normal]); // lo no conservado sigue en vivo
+    } finally {
+      spy.mockRestore();
+    }
+    await lp.idle();
+    expect(await snapshot()).toEqual(before);
+    expect(await sale(w.conserved)).toBe(P_STRIPE_5);
+  });
+
+  it('A40 falla la lectura que decide «retirada»: ficha 404, el carrito la omite, cobro 409, nada escrito', async () => {
+    const w = await world(null);
+    const id = await ownItem(w.cardId);
+    await h.prisma.variantPriceOverride.create({ data: { cardId: w.cardId, productType: 'raw', gradeKey: 'raw:NM', finish: 'holofoil', sellOverrideCents: 12_000 } });
+    await run([id]);
+    const before = await snapshot();
+    const spy = jest.spyOn(pricing, 'getVariantOverridesBatch').mockRejectedValue(new Error('boom'));
+    try {
+      await expectNotOffered(id);
+    } finally {
+      spy.mockRestore();
+    }
+    await lp.idle();
+    expect(await snapshot()).toEqual(before);
   });
 });
