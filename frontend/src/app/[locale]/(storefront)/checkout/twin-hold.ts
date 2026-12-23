@@ -16,6 +16,38 @@ export interface TwinHold {
   latest: GuestAttempt | null;
 }
 
+export interface HeldItem {
+  key: TwinHoldKey;
+  kind: 'piece' | 'accessory' | 'bundle';
+  /** Id de pieza o accesorio; `slug` del deck en un paquete. */
+  id: string;
+  name: string | null;
+}
+
+/** Lo retenido que SIGUE en el carrito, con el nombre que se conozca: cada uno lleva su «Quitar» (§2, salida siempre). */
+export function heldItemsOf(
+  quote: GuestCheckoutQuoteResponse | undefined,
+  keys: Set<TwinHoldKey>,
+  cart: { ids: string[]; accessories: { id: string }[]; deckPulls: { slug: string; deckName?: string }[] },
+  quotedName: (id: string) => string | null | undefined,
+): HeldItem[] {
+  return [...keys].flatMap((key): HeldItem[] => {
+    const at = key.indexOf(':');
+    const kind = key.slice(0, at) as HeldItem['kind'];
+    const id = key.slice(at + 1);
+    if (kind === 'piece') {
+      if (!cart.ids.includes(id)) return [];
+      return [{ key, kind, id, name: quote?.unavailableItems?.find((u) => u.inventoryItemId === id)?.cardName ?? quotedName(id) ?? null }];
+    }
+    if (kind === 'accessory') {
+      if (!cart.accessories.some((a) => a.id === id)) return [];
+      return [{ key, kind, id, name: quote?.unavailableAccessories?.find((u) => u.accessoryId === id)?.name ?? null }];
+    }
+    const pull = cart.deckPulls.find((p) => p.slug === id);
+    return pull ? [{ key, kind, id, name: pull.deckName ?? null }] : [];
+  });
+}
+
 export function twinHoldOf(
   quote: GuestCheckoutQuoteResponse | undefined,
   pulls: { slug: string }[],

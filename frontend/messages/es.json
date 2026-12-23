@@ -686,8 +686,11 @@
       }
     },
     "twin": {
-      "held": "Lo que falta está apartado por un pago que empezaste en este navegador. Sigue en tu carrito y aquí no se cobró nada. Termina en la pestaña donde abriste el pago; si la cerraste, podrás intentar de nuevo a más tardar a las {time} (hora de la Ciudad de México).",
-      "heldNoTime": "Lo que falta está apartado por un pago que empezaste en este navegador. Sigue en tu carrito y aquí no se cobró nada. Termina en la pestaña donde abriste el pago; si la cerraste, podrás intentar de nuevo en una hora y cuarto como máximo."
+      "held": "Lo que falta está apartado por un pago que empezaste en este navegador. Sigue en tu carrito y aquí no se cobró nada. Si abriste el pago en otra pestaña, termínalo ahí; si no, podrás intentar de nuevo a más tardar a las {time} (hora de la Ciudad de México).",
+      "heldNoTime": "Lo que falta está apartado por un pago que empezaste en este navegador. Sigue en tu carrito y aquí no se cobró nada. Si abriste el pago en otra pestaña, termínalo ahí; si no, podrás intentar de nuevo en una hora y cuarto como máximo.",
+      "remove": "Quitar",
+      "unnamed": "Producto apartado",
+      "removeHint": "Para pagar lo demás ahora, quita lo apartado."
     },
     "retry": {
       "reused": "Recuperamos tu reserva anterior ({orderNumber}): es el mismo pedido y el mismo cobro, no se duplica nada.",

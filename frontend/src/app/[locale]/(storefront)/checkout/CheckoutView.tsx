@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { createCheckoutSession, getCheckoutQuote, getPublicShippingRule } from '@/lib/api';
@@ -23,6 +23,7 @@ import { StripePaymentModal } from '@/components/domain/StripePaymentModal';
 import { trackAddPaymentInfo, trackBeginCheckout, trackPurchase } from '@/lib/measurement/ecommerce';
 import { EmailNotVerifiedNotice } from '@/components/domain/EmailNotVerifiedNotice';
 import { useSession } from '@/lib/session';
+import { useAccountOwner } from './use-account-owner';
 import { GuestCheckoutView } from './GuestCheckoutView';
 import { UnavailableItemsNotice } from './UnavailableItemsNotice';
 import { PricePendingNotice } from './PricePendingNotice';
@@ -91,6 +92,17 @@ function sameCart(prevIds: unknown, ids: string[]): boolean {
 }
 
 export function CheckoutView() {
+  // `API_CONTRACT_GEMELAS.md` §3: si la cuenta sale o cambia, todo se rehace: estado nuevo y sin caché del anterior.
+  const queryClient = useQueryClient();
+  const [epoch, setEpoch] = useState(0);
+  const rebuild = useCallback(() => {
+    queryClient.removeQueries();
+    setEpoch((n) => n + 1);
+  }, [queryClient]);
+  return <CheckoutViewOfOwner key={epoch} onAccountGone={rebuild} />;
+}
+
+function CheckoutViewOfOwner({ onAccountGone }: { onAccountGone: () => void }) {
   const t = useTranslations('checkout');
   const tn = useTranslations('nav');
   const tc = useTranslations('common');
@@ -113,6 +125,7 @@ export function CheckoutView() {
   // `API_CONTRACT_GEMELAS.md` §3: con la ventana de tarjeta abierta (aquí o en la vista de invitado) no se cambia de vista.
   const [guestWindow, setGuestWindow] = useState(false);
   const [creating, setCreating] = useState(false);
+  useAccountOwner({ ready, userId: user?.id ?? null, guestFlow: guestWindow || guestPaid, onGone: onAccountGone });
   const [session, setSession] = useState<CheckoutSessionResponse | null>(null);
   /**
    * v1.68: el último desenlace de `POST /checkout/session`, SEPARADO de `session` (que es el

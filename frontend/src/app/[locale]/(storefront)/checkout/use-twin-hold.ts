@@ -12,10 +12,13 @@ import { twinHoldOf, type TwinHoldKey } from './twin-hold';
 export function useTwinHold({
   quote,
   pulls,
+  stale,
   refetch,
 }: {
   quote: GuestCheckoutQuoteResponse | undefined;
   pulls: { slug: string }[];
+  /** La cotización en mano es la del carrito anterior (`isPlaceholderData`). */
+  stale: boolean;
   refetch: () => unknown;
 }) {
   const [attempts, setAttempts] = useState<GuestAttempt[]>([]);
@@ -30,7 +33,11 @@ export function useTwinHold({
     return subscribeGuestAttempts(reread);
   }, [reread]);
 
-  const hold = useMemo(() => twinHoldOf(quote, pulls, attempts), [quote, pulls, attempts]);
+  const computed = useMemo(() => twinHoldOf(quote, pulls, attempts), [quote, pulls, attempts]);
+  // Tras «Quitar», lo retenido no se suelta hasta la cotización NUEVA: con la vieja, PAGAR no se enciende.
+  const fresh = useRef(computed);
+  if (!stale) fresh.current = computed;
+  const hold = stale && fresh.current.keys.size > 0 ? fresh.current : computed;
 
   /**
    * Para los efectos que corrigen el carrito. Lee el registro AHORA (no el estado, que puede ir un paso

@@ -686,8 +686,11 @@
       }
     },
     "twin": {
-      "held": "What's missing is on hold for a payment you started in this browser. It's still in your cart and nothing was charged here. Finish in the tab where you opened the payment; if you closed it, you can try again by {time} (Mexico City time).",
-      "heldNoTime": "What's missing is on hold for a payment you started in this browser. It's still in your cart and nothing was charged here. Finish in the tab where you opened the payment; if you closed it, you can try again within an hour and 15 minutes at most."
+      "held": "What's missing is on hold for a payment you started in this browser. It's still in your cart and nothing was charged here. If you opened the payment in another tab, finish it there; if not, you can try again by {time} (Mexico City time).",
+      "heldNoTime": "What's missing is on hold for a payment you started in this browser. It's still in your cart and nothing was charged here. If you opened the payment in another tab, finish it there; if not, you can try again within an hour and 15 minutes at most.",
+      "remove": "Remove",
+      "unnamed": "Held item",
+      "removeHint": "To pay for the rest now, remove the held items."
     },
     "retry": {
       "reused": "We recovered your previous reservation ({orderNumber}): same order, same charge, nothing is duplicated.",

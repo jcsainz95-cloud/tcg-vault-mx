@@ -35,6 +35,19 @@ async function fill(page: Page) {
   await expect(payButton(page)).toBeEnabled();
 }
 
+/** Recarga del formulario en una pestaña que ya tiene token/correo o que vuelve del catálogo. */
+async function fill2(page: Page) {
+  await page.getByLabel(t('es', 'checkout.guest.email.label'), { exact: true }).fill('invitado@dominio.com');
+  await page.locator('#guest-recipientFirstName').fill('Juan');
+  await page.locator('#guest-recipientLastName').fill('Pérez');
+  await page.getByLabel(t('es', 'addresses.line1')).fill('Av. Vallarta 1234');
+  await page.getByLabel(t('es', 'addresses.postalCode')).fill('44100');
+  await chooseNeighborhood(page, 'Guadalajara Centro');
+  await page.getByLabel(t('es', 'addresses.phone')).fill('3312345678');
+  await page.getByRole('checkbox', { name: /Confirmo que/ }).check();
+  await page.locator('#guest-terms').check();
+}
+
 /** Las dos pestañas, ya cotizadas y con el formulario lleno ANTES de que nadie pague. */
 async function twoTabs(a: Page) {
   await a.goto('/es/catalog');
@@ -116,6 +129,68 @@ test.describe('dos pestañas de invitado (GEMELAS)', () => {
       expect(await cartIds(page)).toEqual([]);
       expect(await page.evaluate(() => localStorage.getItem('tcg.guestPruned'))).toBeNull();
     }
+  });
+});
+
+test.describe('dos pestañas (GEMELAS, segundo arreglo)', () => {
+  test('retenida + pieza nueva: hay salida', async ({ page: a }) => {
+    const b = await twoTabs(a);
+    const [mine] = await cartIds(a);
+    await payButton(a).click();
+    await expect(modal(a)).toBeVisible();
+    await shareServer(a, b);
+    await a.close(); // la ganadora se cierra sin pagar
+
+    await payButton(b).click();
+    await expect(held(b)).toBeVisible();
+    await b.goto('/es/catalog');
+    await b.getByRole('button', { name: t('es', 'catalog.addToCart') }).nth(1).click();
+    await b.goto('/es/checkout');
+    await fill2(b);
+    await expect(held(b)).toBeVisible();
+    await expect(payButton(b)).toBeDisabled();
+    await held(b).getByRole('button', { name: /^Quitar / }).click();
+    await expect(held(b)).toHaveCount(0);
+    const rest = await cartIds(b);
+    expect(rest).toHaveLength(1);
+    expect(rest).not.toContain(mine);
+    await expect(payButton(b)).toBeEnabled();
+    await payButton(b).click();
+    await expect(modal(b)).toBeVisible();
+  });
+
+  test('cerrar sesión con la ventana abierta', async ({ page: a }) => {
+    await a.goto('/es/catalog');
+    await a.evaluate(() => {
+      localStorage.setItem('tcg.accessToken', 'mock.session.token');
+      localStorage.setItem('tcg.user', JSON.stringify({ id: 'u-e2e', email: 'anterior@example.com', name: 'Ana Anterior', role: 'customer', locale: 'es', emailVerified: true }));
+    });
+    await a.reload();
+    await a.getByRole('button', { name: t('es', 'catalog.addToCart') }).first().click();
+    await a.goto('/es/checkout');
+    const address = a.getByTestId('vault-address-summary');
+    await expect(address).toBeVisible();
+    const shown = (await address.textContent())!;
+    await payButton(a).click();
+    await expect(modal(a)).toBeVisible();
+
+    const b = await a.context().newPage();
+    await b.goto('/es/catalog');
+    await b.evaluate(() => {
+      localStorage.removeItem('tcg.accessToken');
+      localStorage.removeItem('tcg.user');
+    });
+
+    await expect(modal(a)).toHaveCount(0);
+    // La pieza quedó apartada por el pedido de la cuenta: para el invitado, como hoy, ya no está disponible.
+    await expect(a.getByText(t('es', 'checkout.empty'))).toBeVisible();
+    await expect(a.locator('body')).not.toContainText(shown);
+    await a.goto('/es/catalog');
+    await a.getByRole('button', { name: t('es', 'catalog.addToCart') }).nth(1).click();
+    await a.goto('/es/checkout');
+    await expect(a.getByLabel(t('es', 'checkout.guest.email.label'), { exact: true })).toHaveValue('');
+    await expect(a.locator('body')).not.toContainText(shown);
+    await expect(a.locator('body')).not.toContainText('anterior@example.com');
   });
 });
 

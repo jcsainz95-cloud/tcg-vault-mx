@@ -43,7 +43,7 @@ import { DISCOUNT_QUOTE_GC_MS, useDiscountCode } from '@/components/domain/useDi
 import { UnavailableItemsNotice } from './UnavailableItemsNotice';
 import { PricePendingNotice } from './PricePendingNotice';
 import { usePricePendingFocus } from './use-price-pending-focus';
-import { pricePendingIds, rememberQuotedNames } from './price-pending';
+import { pricePendingIds, quotedNameOf, rememberQuotedNames } from './price-pending';
 import { announcePruned, pruneCandidates, pushUnavailableNotice, subscribePruned } from './unavailable-notice';
 import {
   CheckoutRetryNotice,
@@ -63,6 +63,9 @@ import {
 } from './guest-validation';
 import { dropGuestAttempt, dropGuestAttemptsFor, readGuestAttempts, reserveGuestAttempt, startGuestAttempt, type GuestAttempt } from './guest-attempts';
 import { useTwinHold } from './use-twin-hold';
+import { TwinHeldNotice } from './TwinHeldNotice';
+import { heldItemsOf } from './twin-hold';
+import { useHeldExit } from './use-held-exit';
 import { formatReservationTime } from './reservation-clock';
 import { TrustStrip } from '../_shared/TrustStrip';
 
@@ -309,19 +312,20 @@ export function GuestCheckoutView({ onPaid, onAccountReady, onPaymentWindow }: G
   const titleRef = useRef<HTMLHeadingElement>(null);
   const armPendingFocus = usePricePendingFocus({ pendingCount: pendingIds.length, settled: !query.isFetching, headingRef: titleRef });
   const { prune, deckPulls: localPulls } = cart; // `prune` es estable (useCallback sin deps)
-  const twin = useTwinHold({ quote: query.data, pulls: localPulls, refetch: query.refetch });
+  const twin = useTwinHold({ quote: query.data, pulls: localPulls, stale: query.isPlaceholderData, refetch: query.refetch });
   const { keeper, attempts } = twin;
   const held = twin.hold.keys.size > 0;
   const heldShown = held && !creating; // §4: oculto mientras `creating`
-  const heldRef = useRef<HTMLDivElement>(null);
-  /** Tras un PAGAR, el aviso recibe el foco y queda a la vista (en el teléfono está lejos del botón). */
-  const focusHeld = useRef(false);
-  useEffect(() => {
-    if (!heldShown || !focusHeld.current) return;
-    focusHeld.current = false;
-    heldRef.current?.focus({ preventScroll: true });
-    heldRef.current?.scrollIntoView?.({ block: 'center' });
-  }, [heldShown]);
+  const { heldRef, focusHeld, removeHeld } = useHeldExit({
+    shown: heldShown,
+    titleRef,
+    cart,
+    onRemoved: () => {
+      setOutcome(null);
+      setPayError(null);
+      setAccessoryPayError(null);
+    },
+  });
 
   const cartIdsRef = useRef(cart.ids);
   cartIdsRef.current = cart.ids;
@@ -646,7 +650,8 @@ export function GuestCheckoutView({ onPaid, onAccountReady, onPaymentWindow }: G
       });
       // El token recién emitido (también en el `200` de reuso) sustituye al anterior: es la
       // llave del reintento siguiente, con su propio vencimiento.
-      reserveGuestAttempt(attempt, res.reservedUntil);
+      reserveGuestAttempt(attempt, res.reservedUntil, res.stripe?.paymentIntentId);
+      focusHeld.current = false; // el PAGAR no terminó en retenido: un aviso posterior no roba el foco
       sessionAttempt.current = attempt;
       const emailUsed = form.email.trim().toLowerCase();
       saveGuestRetryToken(res.checkoutToken, res.checkoutTokenExpiresAt, emailUsed);
@@ -1017,19 +1022,15 @@ export function GuestCheckoutView({ onPaid, onAccountReady, onPaymentWindow }: G
       <UnavailableItemsNotice className="gutter mb-6 max-w-[680px]" />
       <AccessoryCartNotices className="gutter mb-6 max-w-[680px]" />
       {/* `API_CONTRACT_GEMELAS.md` §4: por qué no se puede pagar aquí. PAGAR lo referencia (`aria-describedby`). */}
-      {heldShown && (
-        <div
-          ref={heldRef}
-          id={HELD_ID}
-          tabIndex={-1}
-          data-testid="twin-held"
-          className="gutter mb-6 max-w-[680px] outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
-        >
-          <Banner variant="warning" role="status">
-            {heldTime ? t('twin.held', { time: heldTime }) : t('twin.heldNoTime')}
-          </Banner>
-        </div>
-      )}
+      <TwinHeldNotice
+        ref={heldRef}
+        id={HELD_ID}
+        visible={heldShown}
+        message={heldTime ? t('twin.held', { time: heldTime }) : t('twin.heldNoTime')}
+        items={heldItemsOf(query.data, twin.hold.keys, cart, quotedNameOf)}
+        hint={!nothingChargeable}
+        onRemove={removeHeld}
+      />
 
       {pendingIds.length > 0 && <PricePendingNotice ids={pendingIds} onRemove={(id) => { armPendingFocus(); cart.remove(id); }} className="gutter mb-6 max-w-[680px]" />}
       <QueryState

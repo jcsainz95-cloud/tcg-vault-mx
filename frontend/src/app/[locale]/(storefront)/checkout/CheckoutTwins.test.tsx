@@ -17,13 +17,14 @@ vi.mock('@/i18n/navigation', () => ({
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>();
-  return { ...actual, createCheckoutSession: vi.fn(), createGuestCheckoutSession: vi.fn(), getGuestCheckoutQuote: vi.fn(), getPublicShippingRule: vi.fn(actual.getPublicShippingRule) };
+  return { ...actual, createCheckoutSession: vi.fn(), createGuestCheckoutSession: vi.fn(), getGuestCheckoutQuote: vi.fn(), getPublicShippingRule: vi.fn(actual.getPublicShippingRule), listAddresses: vi.fn(actual.listAddresses) };
 });
 
-import { createCheckoutSession, createGuestCheckoutSession, getGuestCheckoutQuote, getPublicShippingRule } from '@/lib/api';
+import { createCheckoutSession, createGuestCheckoutSession, getGuestCheckoutQuote, getPublicShippingRule, listAddresses } from '@/lib/api';
 import { mockListings, orderItemCard } from '@/lib/mock/fixtures';
 import { ApiClientError } from '@/lib/api-client';
 import { CheckoutView } from './CheckoutView';
+import { TrackingPageClient } from '../../pedido/TrackingPageClient';
 import { announcePruned, clearUnavailableNotice, subscribePruned } from './unavailable-notice';
 import { clearAccessoryNotices } from './accessory-notice';
 import { setCheckoutViewport } from './test-viewport';
@@ -40,7 +41,8 @@ setCheckoutViewport('desktop');
 
 const PREFIX = 'tcg.guestAttempt.';
 const PIECE = 'inv-1002';
-const ENTRY_KEYS = ['accessoryIds', 'attemptId', 'deckSlugs', 'expiresAt', 'inventoryItemIds', 'reservedUntil'];
+const NEW = 'inv-nueva';
+const ENTRY_KEYS = ['accessoryIds', 'attemptId', 'deckSlugs', 'expiresAt', 'inventoryItemIds', 'paymentIntentId', 'reservedUntil'];
 const inMin = (m: number) => new Date(Date.now() + m * 60_000).toISOString();
 
 type Entry = { attemptId: string; inventoryItemIds: string[]; accessoryIds: string[]; deckSlugs: string[]; reservedUntil?: string; expiresAt: string };
@@ -66,16 +68,17 @@ function otherTabCart(record: object) {
 const storedCart = () => JSON.parse(window.localStorage.getItem('tcg.cart')!) as { ids: string[]; accessories?: { id: string; qty: number }[] };
 
 /** Lo que el «servidor» dice ahora mismo. */
-let gone: { pieces: boolean; accessory: boolean; bundle?: 'deck_incomplete' };
+let gone: { pieces: boolean; accessory: boolean; bundle?: 'deck_incomplete' | 'insufficient_stock' };
 
 const money = (totalCents: number) => ({
   subtotalCents: totalCents, shippingFeeCents: totalCents ? 10_000 : 0, ivaCents: 0, ivaRatePct: 16, processingFeeCents: 0, totalCents,
   currency: 'MXN' as const, priceConvention: 'IVA_EXCLUSIVE' as const, ivaIncluded: false,
 });
 
-function quote(ids: string[], accessories: { accessoryId: string }[]): GuestCheckoutQuoteResponse {
+function quote(ids: string[], accessories: { accessoryId: string }[], pulls = 1): GuestCheckoutQuoteResponse {
   const l = mockListings.find((x) => x.inventoryItemId === PIECE)!;
   const items = gone.pieces || !ids.includes(PIECE) ? [] : [{ ...IDS_EN, inventoryItemId: PIECE, card: orderItemCard(l), unitPriceCents: 1000 }];
+  if (ids.includes(NEW)) items.push({ ...IDS_EN, inventoryItemId: NEW, card: orderItemCard(mockListings[0]), unitPriceCents: 2000 });
   return {
     items,
     fulfillmentMode: 'direct_ship',
@@ -88,7 +91,7 @@ function quote(ids: string[], accessories: { accessoryId: string }[]): GuestChec
       gone.accessory && accessories.length
         ? [{ accessoryId: 'acc-sleeves', name: 'Micas', reason: 'sold_out' as const }]
         : [],
-    unavailableBundles: gone.bundle ? [{ index: 0, withEnergyBundle: true, deckSlug: 'deck-x', reason: gone.bundle }] : [],
+    unavailableBundles: gone.bundle && pulls > 0 ? [{ index: 0, withEnergyBundle: true, deckSlug: 'deck-x', reason: gone.bundle }] : [],
   } as unknown as GuestCheckoutQuoteResponse;
 }
 
@@ -109,7 +112,10 @@ function session(over: Partial<GuestCheckoutSessionResponse> = {}): GuestCheckou
 
 const unavailableError = () => new ApiClientError(409, { code: 'ITEM_UNAVAILABLE', message: 'unavailable' });
 
+const realListAddresses = vi.mocked(listAddresses).getMockImplementation()!;
+
 beforeEach(() => {
+  vi.mocked(listAddresses).mockImplementation(realListAddresses);
   window.localStorage.clear();
   window.sessionStorage.clear();
   setStoredUser(null);
@@ -118,7 +124,7 @@ beforeEach(() => {
   gone = { pieces: false, accessory: false };
   vi.mocked(createGuestCheckoutSession).mockReset();
   vi.mocked(getGuestCheckoutQuote).mockReset();
-  vi.mocked(getGuestCheckoutQuote).mockImplementation(async (ids, _a, _r, extras) => quote(ids, extras?.accessoryLines ?? []));
+  vi.mocked(getGuestCheckoutQuote).mockImplementation(async (ids, _a, _r, extras) => quote(ids, extras?.accessoryLines ?? [], extras?.deckPulls?.length ?? 0));
   otherTabCart({ ids: [PIECE] });
 });
 
@@ -162,23 +168,25 @@ describe('GEMELAS §2 · el registro de intentos', () => {
     expect(Date.parse(atPost[0].expiresAt) - Date.now()).toBeLessThanOrEqual(76 * 60_000);
     for (const e of [...atPost, ...registry()]) expect(Object.keys(e).every((k) => ENTRY_KEYS.includes(k))).toBe(true);
     for (const text of [raw, JSON.stringify(registry())]) {
-      expect(text).not.toMatch(/juan|dominio|tok-secreto|pi_g1|TCG-000123|Reforma|18660/);
+      expect(text).not.toMatch(/juan|dominio|tok-secreto|pi_g1_secret|TCG-000123|Reforma|18660/);
     }
   });
 
-  it('201: guarda `reservedUntil` (+16 min) y retira los intentos anteriores que ya tenían reserva', async () => {
+  it('201: guarda `reservedUntil` (+16 min) y `paymentIntentId`, y solo retira las reservas que comparten algún id', async () => {
     const usr = userEvent.setup();
     const reservedUntil = inMin(50);
-    otherTabWrites({ attemptId: 'vieja', inventoryItemIds: ['inv-x'], reservedUntil: inMin(10) });
+    otherTabWrites({ attemptId: 'vieja', inventoryItemIds: ['inv-x', PIECE], reservedUntil: inMin(10) });
+    otherTabWrites({ attemptId: 'ajena', inventoryItemIds: ['inv-w'], reservedUntil: inMin(10) });
     otherTabWrites({ attemptId: 'en-vuelo', inventoryItemIds: ['inv-y'] });
     vi.mocked(createGuestCheckoutSession).mockResolvedValue(session({ reservedUntil }));
     renderWithProviders(<CheckoutView />, 'es');
     await fillAndPay(usr);
     await screen.findByRole('dialog');
-    const mine = registry().find((e) => e.inventoryItemIds.includes(PIECE))!;
+    const mine = registry().find((e) => !['vieja', 'ajena', 'en-vuelo'].includes(e.attemptId))!;
+    expect((mine as Entry & { paymentIntentId?: string }).paymentIntentId).toBe('pi_g1');
     expect(mine.reservedUntil).toBe(reservedUntil);
     expect(Date.parse(mine.expiresAt)).toBe(Date.parse(reservedUntil) + 16 * 60_000);
-    expect(registry().map((e) => e.attemptId).sort()).toEqual(['en-vuelo', mine.attemptId].sort());
+    expect(registry().map((e) => e.attemptId).sort()).toEqual(['ajena', 'en-vuelo', mine.attemptId].sort());
   });
 
   it('409 propio sin otro intento: borra su entrada y poda y avisa como hoy (GI-5)', async () => {
@@ -478,5 +486,182 @@ describe('GEMELAS §2 · el anuncio de poda (`tcg.guestPruned`)', () => {
     expect(notice).toHaveTextContent('<img src=x onerror=alert(1)>');
     expect(notice.querySelector('img')).toBeNull();
     expect(storedCart().ids).toEqual([PIECE]);
+  });
+});
+
+/** Carrito con la pieza retenida y una añadida después (`inv-nueva`, cobrable). */
+function heldPlusNew() {
+  gone.pieces = true;
+  otherTabWrites();
+  otherTabCart({ ids: [PIECE, NEW] });
+}
+const payCta = () => screen.getByRole('button', { name: /^Pagar/ });
+
+describe('GEMELAS §2 · salida siempre (GEM-Q1)', () => {
+  it('cada retenida se lista por nombre con «Quitar»; al quitarla se paga lo demás', async () => {
+    const usr = userEvent.setup();
+    heldPlusNew();
+    vi.mocked(createGuestCheckoutSession).mockResolvedValue(session());
+    renderWithProviders(<CheckoutView />, 'es');
+    const notice = await screen.findByTestId('twin-held');
+    expect(notice).toHaveTextContent('Pikachu');
+    expect(notice).toHaveTextContent('Para pagar lo demás ahora, quita lo apartado.');
+    await settle();
+    expect(payCta()).toBeDisabled();
+    expect(storedCart().ids).toEqual([PIECE, NEW]);
+    await usr.click(screen.getByRole('button', { name: 'Quitar Pikachu' }));
+    await waitFor(() => expect(screen.queryByTestId('twin-held')).toBeNull());
+    expect(storedCart().ids).toEqual([NEW]);
+    expect(screen.queryByTestId('unavailable-notice')).toBeNull();
+    await fillAndPay(usr);
+    await screen.findByRole('dialog');
+    expect(vi.mocked(createGuestCheckoutSession).mock.calls[0][0].inventoryItemIds).toEqual([NEW]);
+    // lo retenido sigue anotado: el `201` de la pieza nueva no toca su entrada
+    expect(registry().map((e) => e.attemptId)).toContain('otra');
+  });
+
+  it('mientras llega la cotización nueva PAGAR sigue apagado', async () => {
+    const usr = userEvent.setup();
+    heldPlusNew();
+    renderWithProviders(<CheckoutView />, 'es');
+    await screen.findByTestId('twin-held');
+    await settle();
+    vi.mocked(getGuestCheckoutQuote).mockImplementation(() => new Promise(() => {}));
+    await usr.click(screen.getByRole('button', { name: 'Quitar Pikachu' }));
+    await settle();
+    expect(payCta()).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Quitar Pikachu' })).toBeNull();
+  });
+
+  it('sin nombre: «Producto apartado»; sin nada cobrable no hay frase de pagar lo demás', async () => {
+    const usr = userEvent.setup();
+    gone.pieces = true;
+    otherTabWrites();
+    vi.mocked(getGuestCheckoutQuote).mockImplementation(async (ids) => {
+      const q = quote(ids, []);
+      return { ...q, unavailableItems: q.unavailableItems.map((u) => ({ ...u, cardName: null })) };
+    });
+    renderWithProviders(<CheckoutView />, 'es');
+    const notice = await screen.findByTestId('twin-held');
+    expect(notice).toHaveTextContent('Producto apartado');
+    expect(notice).not.toHaveTextContent('Para pagar lo demás');
+    await usr.click(screen.getByRole('button', { name: 'Quitar Producto apartado' }));
+    expect(await screen.findByText(/Tu carrito está vacío/)).toBeInTheDocument();
+  });
+
+  it('accesorio y paquete retenidos: «Quitar» saca la línea y el `deckPull`', async () => {
+    const usr = userEvent.setup();
+    gone.accessory = true;
+    gone.bundle = 'insufficient_stock';
+    otherTabWrites({ inventoryItemIds: [], accessoryIds: ['acc-sleeves'], deckSlugs: ['deck-x'] });
+    otherTabCart({ ids: [NEW], accessories: [{ id: 'acc-sleeves', qty: 2 }], deckPulls: [{ token: 't', slug: 'deck-x', withEnergyBundle: true, deckName: 'Mazo X' }] });
+    renderWithProviders(<CheckoutView />, 'es');
+    await screen.findByTestId('twin-held');
+    await usr.click(screen.getByRole('button', { name: 'Quitar Micas' }));
+    await usr.click(await screen.findByRole('button', { name: 'Quitar Mazo X' }));
+    await waitFor(() => expect(screen.queryByTestId('twin-held')).toBeNull());
+    expect(storedCart().accessories).toEqual([]);
+    expect((storedCart() as { deckPulls?: unknown[] }).deckPulls).toEqual([]);
+  });
+
+  it('el aviso se anuncia: la región viva ya existe antes de que aparezca', async () => {
+    renderWithProviders(<CheckoutView />, 'es');
+    await screen.findByLabelText('Correo electrónico');
+    const region = screen.getByTestId('twin-live');
+    expect(region).toHaveAttribute('aria-live', 'polite');
+    expect(region).toBeEmptyDOMElement();
+    gone.pieces = true;
+    otherTabWrites();
+    act(() => otherTabCart({ ids: [PIECE, NEW] }));
+    const notice = await screen.findByTestId('twin-held');
+    expect(region).toContainElement(notice);
+    expect(notice).not.toHaveFocus();
+  });
+});
+
+describe('GEMELAS §2 · vuelta de 3DS en el seguimiento público', () => {
+  const SECRET = 'pi_g1_secret_no';
+  function arrive(pi: string, status: string) {
+    window.history.replaceState(null, '', `/es/pedido?token=tok&payment_intent=${pi}&payment_intent_client_secret=${SECRET}&redirect_status=${status}`);
+    otherTabWrites({ attemptId: 'mio', paymentIntentId: 'pi_g1' } as Partial<Entry>);
+    otherTabCart({ ids: [PIECE, NEW] });
+    window.sessionStorage.setItem('tcg.guestCheckoutRetry', JSON.stringify({ token: 'tok', expiresAt: inMin(60) }));
+    renderWithProviders(<TrackingPageClient />, 'es');
+  }
+  const retryToken = () => window.sessionStorage.getItem('tcg.guestCheckoutRetry');
+  const noSecret = () => {
+    expect(window.location.search).toBe('');
+    expect(JSON.stringify([{ ...window.localStorage }, { ...window.sessionStorage }])).not.toContain(SECRET);
+  };
+
+  it.each(['succeeded', 'processing'])('`%s` con el pago de una entrada: quita sus piezas, la entrada y el token', async (status) => {
+    arrive('pi_g1', status);
+    await settle();
+    expect(storedCart().ids).toEqual([NEW]);
+    expect(registry()).toEqual([]);
+    expect(retryToken()).toBeNull();
+    noSecret();
+  });
+
+  it.each([
+    ['pi inventado', 'pi_otro', 'succeeded'],
+    ['`failed`', 'pi_g1', 'failed'],
+  ])('%s: nada cambia (y la URL se limpia)', async (_n, pi, status) => {
+    arrive(pi, status);
+    await settle();
+    expect(storedCart().ids).toEqual([PIECE, NEW]);
+    expect(registry()).toHaveLength(1);
+    expect(retryToken()).not.toBeNull();
+    noSecret();
+  });
+});
+
+describe('GEMELAS §3 · la cuenta que abrió la ventana sale o cambia (GEM-S1)', () => {
+  const user = (id: string, name: string) => ({ id, email: `${id}@example.com`, name, role: 'customer', locale: 'es', emailVerified: true }) as UserDTO;
+  async function accountWindow() {
+    const usr = userEvent.setup();
+    const base = (await realListAddresses())[0];
+    vi.mocked(listAddresses).mockResolvedValue([{ ...base, recipientName: 'Ana Anterior', isDefault: true }]);
+    setStoredUser(user('u-1', 'Ana'));
+    vi.mocked(createCheckoutSession).mockResolvedValue({
+      orderId: 'ord-1', orderNumber: 'TCG-000001', breakdown: money(777700),
+      stripe: { paymentIntentId: 'pi_1', clientSecret: 'pi_1_secret' }, reused: false, reservedUntil: inMin(60), supersededOrderIds: [],
+    } as never);
+    renderWithProviders(<CheckoutView />, 'es');
+    await screen.findByText(/Ana Anterior/);
+    await pay(usr);
+    await screen.findByRole('dialog');
+  }
+
+  it('cierra sesión: la ventana se cierra y queda el checkout de invitado en limpio', async () => {
+    await accountWindow();
+    act(() => setStoredUser(null));
+    expect(await screen.findByLabelText('Correo electrónico')).toHaveValue('');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Ana Anterior|u-1@example/);
+  });
+
+  it('cierra sesión con el carrito vaciado: nada de checkout en blanco', async () => {
+    await accountWindow();
+    act(() => otherTabCart({ ids: [], accessories: [], deckPulls: [] }));
+    act(() => setStoredUser(null));
+    expect(await screen.findByText(/Tu carrito está vacío/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('entra otra cuenta: la ventana se cierra y no se ve ni la dirección guardada de la anterior', async () => {
+    await accountWindow();
+    vi.mocked(listAddresses).mockImplementation(() => new Promise(() => {}));
+    act(() => setStoredUser(user('u-2', 'Beto')));
+    await settle();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Ana Anterior/);
+  });
+
+  it('la misma cuenta que se vuelve a leer no cierra nada', async () => {
+    await accountWindow();
+    act(() => setStoredUser(user('u-1', 'Ana María')));
+    await settle();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });

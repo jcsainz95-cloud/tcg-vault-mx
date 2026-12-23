@@ -29,6 +29,8 @@ export interface GuestAttemptItems {
 
 export interface GuestAttempt extends GuestAttemptItems {
   attemptId: string;
+  /** Solo cuando el servidor respondió `201`/`200`: reconoce la vuelta de 3DS. No es secreto (el `clientSecret` sí). */
+  paymentIntentId?: string;
   /** ISO — solo cuando el servidor respondió `201`/`200`. */
   reservedUntil?: string;
   /** ISO. */
@@ -65,6 +67,7 @@ function parse(raw: string): GuestAttempt | null {
       inventoryItemIds,
       accessoryIds,
       deckSlugs,
+      ...(typeof r.paymentIntentId === 'string' && r.paymentIntentId.length <= MAX_ID ? { paymentIntentId: r.paymentIntentId } : {}),
       ...(reserved ? { reservedUntil: reserved } : {}),
       expiresAt: r.expiresAt,
     };
@@ -140,16 +143,26 @@ export function startGuestAttempt(items: GuestAttemptItems, now = Date.now()): G
   return entry;
 }
 
-/** `201`/`200`: fija la reserva y retira las entradas de intentos anteriores que ya tenían la suya. */
-export function reserveGuestAttempt(entry: GuestAttempt, reservedUntil: string | undefined, now = Date.now()): void {
+const touches = (a: string[], b: string[]) => a.some((x) => b.includes(x));
+const sharesIds = (a: GuestAttemptItems, b: GuestAttemptItems) =>
+  touches(a.inventoryItemIds, b.inventoryItemIds) || touches(a.accessoryIds, b.accessoryIds) || touches(a.deckSlugs, b.deckSlugs);
+
+/** `201`/`200`: fija la reserva y retira las reservas anteriores que comparten algún id (las demás siguen vivas). */
+export function reserveGuestAttempt(
+  entry: GuestAttempt,
+  reservedUntil: string | undefined,
+  paymentIntentId?: string,
+  now = Date.now(),
+): void {
   const s = storage();
   const until = reservedUntil ? Date.parse(reservedUntil) : NaN;
   if (!s || !Number.isFinite(until)) return;
   for (const other of readGuestAttempts(now)) {
-    if (other.attemptId !== entry.attemptId && other.reservedUntil) s.removeItem(GUEST_ATTEMPT_PREFIX + other.attemptId);
+    if (other.attemptId !== entry.attemptId && other.reservedUntil && sharesIds(other, entry)) s.removeItem(GUEST_ATTEMPT_PREFIX + other.attemptId);
   }
   put(s, {
     ...entry,
+    ...(paymentIntentId ? { paymentIntentId } : {}),
     reservedUntil: reservedUntil!,
     expiresAt: new Date(Math.min(until + SWEEP_MS, now + GUEST_ATTEMPT_MAX_MS)).toISOString(),
   });
@@ -166,15 +179,8 @@ export function dropGuestAttempt(entry: GuestAttempt): void {
 export function dropGuestAttemptsFor(items: GuestAttemptItems): void {
   const s = storage();
   if (!s) return;
-  const touches = (a: string[], b: string[]) => a.some((x) => b.includes(x));
   for (const e of readGuestAttempts()) {
-    if (
-      touches(e.inventoryItemIds, items.inventoryItemIds) ||
-      touches(e.accessoryIds, items.accessoryIds) ||
-      touches(e.deckSlugs, items.deckSlugs)
-    ) {
-      s.removeItem(GUEST_ATTEMPT_PREFIX + e.attemptId);
-    }
+    if (sharesIds(e, items)) s.removeItem(GUEST_ATTEMPT_PREFIX + e.attemptId);
   }
   emit();
 }
