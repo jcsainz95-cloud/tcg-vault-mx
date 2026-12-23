@@ -807,4 +807,56 @@ describe('E2E — §EVIDENCIA-L3: piezas conservadas, cambio de fórmula y preci
     });
     expect(await row(w.conserved)).toEqual(left);
   });
+
+  // ───────────────────────────── A45 la página de la carta y el listado también fallan cerrado (R8) ─────────────────────────────
+
+  type Detail = { listings: { displayPriceCents: number }[]; units: { inventoryItemId: string; displayPriceCents: number }[]; versions: { fromPriceCents: number }[]; pricePending: boolean };
+  const page = (cardId: string) => h.api<Detail>('GET', `/catalog/cards/${cardId}`);
+  const listed = async (cardId: string) => {
+    const { setId } = await h.prisma.card.findUniqueOrThrow({ where: { id: cardId } });
+    const r = await h.api<{ data: { card: { id: string }; displayPriceCents: number }[] }>('GET', `/catalog/cards?setId=${setId}`);
+    expect(r.status).toBe(200);
+    return r.body.data.filter((g) => g.card.id === cardId).map((g) => g.displayPriceCents);
+  };
+  /** Pieza cuya fila obliga a preguntar «¿retirada?» (override de variante, `P` de 12 000). */
+  async function askingPiece() {
+    const w = await world(null);
+    const id = await ownItem(w.cardId);
+    await h.prisma.variantPriceOverride.create({ data: { cardId: w.cardId, productType: 'raw', gradeKey: 'raw:NM', finish: 'holofoil', sellOverrideCents: 12_000 } });
+    await run([id]);
+    return { id, cardId: w.cardId };
+  }
+  async function withBrokenOverrides<T>(fn: () => Promise<T>): Promise<T> {
+    const spy = jest.spyOn(pricing, 'getVariantOverridesBatch').mockRejectedValue(new Error('boom'));
+    try {
+      return await fn();
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  it('A45 falla la lectura de «retirada» y es la única pieza de la carta: página `200` sin ella y listado sin ella', async () => {
+    const w = await askingPiece();
+    expect((await page(w.cardId)).body.units.map((u) => u.inventoryItemId)).toEqual([w.id]);
+    expect(await listed(w.cardId)).toHaveLength(1);
+    await withBrokenOverrides(async () => {
+      const r = await page(w.cardId);
+      expect([r.status, r.status === 200 ? null : r.body]).toEqual([200, null]);
+      expect([r.body.listings, r.body.units, r.body.versions, r.body.pricePending]).toEqual([[], [], [], false]);
+      expect(await listed(w.cardId)).toEqual([]);
+    });
+  });
+
+  it('A45 con otra pieza ofrecible en la carta: nada de la que no se puede comprobar en `units` ni en un «desde»', async () => {
+    const w = await askingPiece();
+    const other = await ownItem(w.cardId, { listPriceCents: 33_333 });
+    await run([other]);
+    const price = (await live(other)) as number;
+    await withBrokenOverrides(async () => {
+      const r = await page(w.cardId);
+      expect(r.status).toBe(200);
+      expect(r.body.units.map((u) => u.inventoryItemId)).toEqual([other]);
+      expect([r.body.listings.map((l) => l.displayPriceCents), r.body.versions.map((v) => v.fromPriceCents), await listed(w.cardId)]).toEqual([[price], [price], [price]]);
+    });
+  });
 });

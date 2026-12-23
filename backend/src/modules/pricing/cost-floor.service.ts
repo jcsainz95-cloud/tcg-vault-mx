@@ -29,6 +29,7 @@ import {
   pieceMinOf,
 } from './cost-floor';
 import { SaleDecisionService } from './sale-decision.service';
+import { errorTag } from './error-tag';
 import type { VersionPiece } from './sale-decision.service';
 import { hasFixedSalePrice, isRetiredRow } from './retired-row';
 import { manualSaleOf, ownPieceDisplayCents } from '../../common/money';
@@ -270,7 +271,7 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
       const variantOverrides = await this.decider.variantOverridesFor(items, stamps, tx);
       return new Set(items.filter((i) => isRetiredRow(i, rows.get(i.id)!, hasFixedSalePrice(this.decider, i, { stamps, variantOverrides }))).map((i) => i.id));
     } catch (e) {
-      this.logger.warn(`reserva rechazada: no se pudo comprobar el precio fijo de ${items.length} piezas: ${(e as Error).name}`);
+      this.logger.warn(`reserva rechazada: no se pudo comprobar el precio fijo de ${items.length} piezas: ${errorTag(e)}`);
       throw new BusinessException('ITEM_UNAVAILABLE', HttpStatus.CONFLICT, `Item ${items[0].folio} unavailable`, {});
     }
   }

@@ -43,6 +43,7 @@ import {
 } from './sale-decision.service';
 import { hasFixedSalePrice, isRetiredRow } from './retired-row';
 import { applyCostFloor, COST_FLOOR_OFF, CostFloorContext, CostFloorHeldException, isCostFloorHeld, isMarketDecision, isOwnerPriceDecision, skuKeyOfItem } from './cost-floor';
+import { errorTag } from './error-tag';
 import { CostFloorService } from './cost-floor.service';
 import { registerStockChangeSink } from './stock-change';
 
@@ -1013,7 +1014,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
     try {
       return await this.ownRowsFor(pool, ctx, dials);
     } catch (e) {
-      this.logger.warn(`listing-price: no se pudieron leer las conservadas: ${(e as Error).name}`);
+      this.logger.warn(`listing-price: no se pudieron leer las conservadas: ${errorTag(e)}`);
       return new Map(pool.map((i) => [i.id, unknownRow(i.id)]));
     }
   }
@@ -1055,7 +1056,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
       variantOverrides = await this.decider.variantOverridesFor(ask, stamps);
     } catch (e) {
       // Sin saber si el precio se retiró no se exhibe ni se cobra (`held`): ni 500 ni un precio retirado.
-      this.logger.warn(`listing-price: no se pudo comprobar el precio fijo de ${ask.length} piezas: ${(e as Error).name}`);
+      this.logger.warn(`listing-price: no se pudo comprobar el precio fijo de ${ask.length} piezas: ${errorTag(e)}`);
       for (const item of ask) out.set(item.id, { ...out.get(item.id)!, status: 'held' });
       return out;
     }
