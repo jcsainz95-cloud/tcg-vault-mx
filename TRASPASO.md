@@ -2820,3 +2820,6 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   Al dueño se le dijo: PR 214 abierta; el cierre a 30 días (leído, no medido) y su pregunta con valor por defecto.
 - 18:18 UTC: PR 214: comentario único de DEP-1 (8003704230) y respuesta al aviso de Semgrep (5036757775; queda abierto para el
   dueño). CI de la 214 sigue (19 en curso a las 18:17). Reglas de vigilancia recibidas otra vez en `subscription.created`.
+- 18:21 UTC: §AJUSTE-LEGADO: el `backend` (ac4d2af2ea661a7ce, reanudable) PARÓ en la medición previa: abandono de lo pagable
+  reproducido 1/1 y PAGO DE MÁS 4/4 por API (fila nueva `AJUSTE-PAGO-DE-MAS`); STATUS `bceb1d50` subido (0 corridas).
+  Arquitecto NUEVO acaecce7cbda71208 rediseñando (topes del anexo 46 / 5,632). Corriendo: `backend` SPEI, `backend` L3, ese arquitecto.
