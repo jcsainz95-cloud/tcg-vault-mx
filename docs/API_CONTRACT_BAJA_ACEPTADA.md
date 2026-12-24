@@ -6,7 +6,7 @@ Sobre §AJUSTE-LEGADO. **Solo backend (`buylist`)**: sin pantalla, esquema, verb
 2. **Sin cambio:** baja `pending` + «Aprobar al pactado (retira la baja)» ⇒ ofertado y `cancelled`; sin baja, `cancelled`, `declined` o `expired` ⇒ lo de hoy.
 3. **Carreras:** candado (regla 9 de §AJUSTE-LEGADO) y CAS de `approve` por `itemStatus` y `revisionState`: quien leyó `pending` y llega tarde recibe `409`.
 4. **Filas ya mal:** `pay-spei`, tras sus salidas por pagada o cerrada, busca líneas `accepted`, `aprobada` o `convertida_inventario`, con `approvedPriceCents != revisedPriceCents`. Si hay, en una transacción **que confirma aparte**, las iguala a `revisedPriceCents` (sin `paidAt` ni `closedAt`), recalcula el total y deja `warn`. La pantalla mandaba el neto viejo ⇒ `409 PAYOUT_CHANGED`.
-5. **Costo al convertir:** línea `accepted` de solicitud **sin `paidAt`** ⇒ `acquisitionCostCents = revisedPriceCents`. Con `paidAt`, como hoy (lo pagado). La línea no se escribe aquí.
+5. **Costo al convertir:** línea `accepted` de solicitud **sin `paidAt`** ⇒ `acquisitionCostCents = revisedPriceCents`. Con `paidAt`: lo pagado, el `approvedPriceCents` releído. `revisedPriceCents` nulo (no alcanzable): como hoy. La línea no se escribe aquí.
 
 ## 2. Criterios (prueba roja primero; ofertado 50000, aceptado 40000, `F` = envío; una línea salvo «dos»)
 - **BA-1** Aceptar, `approve`: línea y total 40000, neto 40000−F; `pay-spei` sella lo mismo. Rojo: sin regla 1.
@@ -21,6 +21,7 @@ Con **una** línea, `reject` cierra la solicitud y `approve` da `409 NO_LIVE_ADJ
 
 ## 3. Límites
 - Lo ya pagado no se toca (Pregunta 2 de §AJUSTE-LEGADO). Una pieza dada de alta antes de este lote conserva su costo: falla a costo de más (menos ganancia en reportes, piso más alto), nunca paga de más. Cuántas: NO MEDIDO.
+- El alta manual de inventario con `sourceSellRequestItemId` guarda el costo que teclea una persona: la regla 5 no la toca (leído).
 - `declined` o `expired` y luego `approve` paga lo ofertado, como hoy.
 - Sin versión confirmada, `approve` que manda lo recibido sobre una línea ya resuelta puede dar `409` sin escribir (previo; leído).
 - Ninguna prueba previa cambia: si una queda roja, PARAR.
