@@ -408,6 +408,16 @@ m_ficcion_corta_en_docs() {    # VERDE: la ficción que el repo ya cita (< 24 tr
   printf '%s\n' 'Ejemplos: `sk_live_deadbeef`, `sk_live_51ClaveRealDelDueno`, `whsec_9f2b7c1d…`, `rk_live_…`.' > "$1/docs/GUIA.md"
   regenerar "$1"
 }
+m_live_en_node_modules_raiz() {  # CG-S8: `node_modules/` de la RAÍZ metido a la fuerza
+  mkdir -p "$1/node_modules"
+  printf '%s\n' "clave $LIVE_SK" > "$1/node_modules/x.md"
+  printf 'node_modules/\n' > "$1/.gitignore"
+  regenerar "$1"
+  git -C "$1" init -q && git -C "$1" add -f node_modules/x.md
+}
+m_live_en_fichero_guion() {      # CG-S9: un fichero llamado `-` en la raíz
+  printf '%s\n' "clave $LIVE_SK" > "$1/-"
+}                                # sin `regenerar`: el generador lee `-` como su entrada estándar
 
 printf '\n\033[1mBloque H — forma de valor Stripe live, *.md incluidos (P-GL-2)\033[0m\n'
 caso ROJO  "sk_live_ de forma real en docs/*.md"              "docs/GUIA.md:1 — valor con forma de \`sk_live_"        m_live_en_docs
@@ -418,6 +428,8 @@ caso VERDE "la ficción corta que docs/ ya cita"               "-"              
 caso ROJO  "tcghr_ de forma real en docs/*.md (§LECTURA)"     "docs/LECTURA.md:1 — valor con forma de \`tcghr_"      m_tcghr_en_docs
 caso ROJO  "tcghr_ en un .md sin regenerar el manifiesto"     "DESFASADO"                                             m_tcghr_en_md_sin_regenerar
 caso VERDE "tcghr_… y tcghr_<…> en docs (ficción)"            "-"                                                     m_tcghr_ficcion_en_docs
+caso ROJO  "node_modules/ de la raíz versionado a la fuerza (CG-S8)" "node_modules/x.md:1 — valor con forma de \`sk_live_" m_live_en_node_modules_raiz
+caso ROJO  "un fichero llamado \`-\` en la raíz (CG-S9)"           "./-:1 — valor con forma de \`sk_live_"              m_live_en_fichero_guion </dev/null
 
 # =============================================================================
 # ★ BLOQUE G — EL CASO QUE SE NOS ESCAPÓ
@@ -1004,6 +1016,12 @@ fi
 copia_fc roto; ln -s /no/existe "$FC/docker-compose.roto.yml"
 salida="$(correr "$FC")"; rc=$?
 juzga "enlace roto con nombre de compose" "$salida" "$rc" "No pude leer docker-compose.roto.yml" "(A)"
+salida="$(sin_color <<< "$salida")"   # CG-S11: el rojo de lectura dice qué hacer, también en el pie
+if grep -qF 'sparse-checkout disable' <<< "$salida" && grep -qF 'eso no se midió' <<< "$salida"; then
+  ok "el «No pude leer» dice qué hacer y el pie no lo da por «un valor escrito»."
+else
+  bad "el «No pude leer» o el pie no dicen qué hacer."
+fi
 
 printf '\nCG-S1 (a) — falla quien produce la lista\n'
 # Un doble de `git`/`find`/`grep` que falla SOLO cuando sus argumentos casan con el patrón.

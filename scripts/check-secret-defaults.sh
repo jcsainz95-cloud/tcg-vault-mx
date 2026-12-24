@@ -105,7 +105,7 @@ en_nulos()  { local -n _z="$1"; shift; _z=(); "$@" | mapfile -d '' -t _z; local 
 # un fichero que no se abre o un error de lectura.
 leer() {
   [ -f "$2" ] && en_lineas "$1" tr -d '\000' < "$2" && return 0
-  no_pude "No pude leer $2: este bloque no puede darse por bueno."
+  no_pude "No pude leer $2: este bloque no puede darse por bueno. Revisa sus permisos y repite."
   return 1
 }
 # `se_mira ruta` → 0 si hay que leerla. Un directorio (submódulo, enlace a carpeta)
@@ -113,7 +113,7 @@ leer() {
 se_mira() {
   [ -f "$1" ] && return 0
   [ -d "$1" ] && return 1
-  no_pude "No pude leer $1: está en la lista y no es un fichero (¿enlace roto, o borrado sin \`git rm\`?)."
+  no_pude "No pude leer $1: está en la lista y no es un fichero (¿enlace roto, o borrado sin \`git rm\`?). Restáuralo o quítalo con \`git rm\` (checkout disperso: \`git sparse-checkout disable\`)."
   return 1
 }
 # Un glob sobre una carpeta sin permiso devuelve vacío y calla: se mira antes.
@@ -209,10 +209,6 @@ tiene_credencial_en_url() {
   [[ "$1" =~ ://[^@[:space:]]*\$ ]] && return 1
   return 0
 }
-
-# `limpio <fichero>` → el fichero sin comentarios de línea completa, conservando
-# el número de línea (`sed` sustituye por vacío en vez de borrar).
-limpio() { sed 's/^[[:space:]]*#.*$//' "$1"; }
 
 # --- S-CLASE-1: la FORMA del default, en todas sus grafías ------------------
 # `${VAR:-lit}` era la única que se miraba. Seguridad plantó `${VAR-lit}` (un
@@ -766,10 +762,11 @@ fi
 HMIRAR=()
 for f in "${HFILES[@]}"; do
   f="${f#./}"
-  [[ "/$f" == */node_modules/* ]] && continue
+  [[ "$f" == */node_modules/* ]] && continue   # el de la RAÍZ, si está versionado, SÍ se mira (CG-S8)
+  [ "$f" = - ] && f=./-                        # `grep -- -` leería la entrada estándar (CG-S9)
   h_excluido "$f" && continue
   se_mira "$f" || continue
-  [ -r "$f" ] || { no_pude "No pude leer $f."; continue; }
+  [ -r "$f" ] || { no_pude "No pude leer $f. Revisa sus permisos y repite."; continue; }
   HMIRAR+=("$f")
 done
 H_MIRADOS=${#HMIRAR[@]}
@@ -804,7 +801,8 @@ printf '\n'
 if [ "$FALLOS" -gt 0 ]; then
   printf '\033[1;31m✗ %s incumplimiento(s). La clase S-88-1 NO está cerrada.\033[0m\n' "$FALLOS"
   printf '  La regla es una: un valor que sirva como secreto no puede estar escrito en un\n'
-  printf '  fichero versionado de un repositorio público. Ver DEVOPS_NOTES §50.\n\n'
+  printf '  fichero versionado de un repositorio público. Ver DEVOPS_NOTES §50.\n'
+  printf '  Si arriba dice «No pude leer/listar», eso no se midió: arregla la lectura y repite.\n\n'
   exit 1
 fi
 printf '\033[1;32m✓ Clase S-88-1 cerrada: ningún secreto —ni los que aún no existen— puede nacer con un valor del repo.\033[0m\n\n'
