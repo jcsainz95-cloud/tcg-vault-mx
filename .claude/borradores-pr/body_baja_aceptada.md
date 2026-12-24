@@ -1,0 +1,73 @@
+## Qué entra
+
+- **De dónde sale:** no es un pedido tuyo. Seguridad lo encontró el 23 de diciembre al revisar el arreglo de los ajustes de precio (AL ABRIR: su número de publicación). Ya existía en la tienda; no lo introdujo ningún cambio reciente.
+- **El problema** (medido en pruebas, y por pantalla sobre el mismo código que hoy tiene tu tienda): cuando el vendedor acepta una baja de precio, por ejemplo de MX$500.00 a MX$400.00, la carta queda aprobada en MX$400.00. Pero si después alguien volvía a aprobar esa carta, la tienda ponía otra vez los MX$500.00 y eso era lo que se depositaba. Pasaba por dos caminos: con la mesa sin recargar y el botón «Aprobar al pactado (retira la baja)», o rechazando la carta y aprobándola de nuevo.
+- **Ahora:**
+  - **Lo que el vendedor aceptó es lo que se paga.** Aprobar una carta con la baja ya aceptada deja siempre el precio aceptado, también si antes se rechazó o si lo recibido vale más.
+  - **Si dos acciones se cruzan** (el vendedor acepta justo cuando el operador aprueba), gana la aceptación: el operador recibe un aviso y la carta queda en lo aceptado.
+  - **Red de seguridad al pagar:** si una carta guardara de más, «Pagar por SPEI» la corrige antes de pagar y te pide confirmar el importe nuevo.
+  - **El costo de inventario** de esa carta queda en lo aceptado, no en lo ofrecido.
+  - **Rastro:** cada corrección queda en Configuración, «Bitácora de auditoría», con el importe anterior y el nuevo.
+- **Lo que deja de poderse:** después de que el vendedor aceptó una baja, la mesa ya no puede regresar al precio original (es la pregunta de abajo).
+- No cambia pantallas ni textos.
+- También entran notas del proyecto (registro de decisiones, tablero de estado y documentos de diseño). No cambian nada en la tienda.
+
+## Base de datos
+
+**Esta publicación corrige datos al publicarse, una sola vez.** Busca las cartas de ventas sin pagar y sin cerrar que tengan la baja aceptada y guarden un importe MAYOR que el aceptado; las baja a lo aceptado y recalcula el total de esa venta.
+
+- Solo baja importes; nunca sube ninguno.
+- No toca ventas pagadas, cerradas, rechazadas, abandonadas ni vencidas.
+- No manda correos.
+- Deja un asiento en la bitácora por cada carta corregida, con el importe anterior y el nuevo.
+- Si no hay ninguna carta así, no cambia nada.
+- Cuántas hay en tu tienda: NO MEDIDO (no tengo lectura de esos datos).
+
+No cambia la estructura de la base de datos.
+
+## Antes de publicar
+
+1. En «Solicitudes de venta», mira las ventas sin pagar. Una carta que diga «Aprobada con la baja aceptada» debe mostrar «Ofertado: …» debajo, y su importe grande debe ser MENOR que ese ofertado. Si no es así, esa carta está mal: no la transfieras por lo que dice la pantalla. Al publicar se corrige sola.
+2. Si ya transferiste alguna de esas por el banco y todavía no la registras con «Pagar por SPEI», regístrala ANTES de publicar. Después la tienda mostrará el importe aceptado, no el que enviaste.
+3. No apruebes ventas durante los minutos que tarda la publicación.
+
+## Dinero
+
+Toca lo que la tienda paga al comprar cartas cuando hubo una baja aceptada. Solo puede bajar un pago a lo que el vendedor aceptó; nunca lo sube. Lo ya pagado no se toca. AL ABRIR: las cifras de seguridad y de calidad de la segunda pasada.
+
+## Cómo se revierte
+
+AL ABRIR: decir si sirve el botón «Revert» de esta PR o si la reversa me la tienes que pedir a mí (depende del ensayo que hace el servidor). En los dos casos: lo que la corrección ya bajó NO se deshace solo; queda en la bitácora el importe anterior de cada carta para reponerlo a mano si hiciera falta.
+
+## Qué revisar en la tienda después de publicar
+
+- En Configuración, «Bitácora de auditoría», usa «Filtrar por acción» con `buylist.item.accepted_price_restore`. Cada fila es una carta corregida; con «Ver detalle» ves el importe anterior, el nuevo y la venta. Si no sale ninguna, no había nada mal. No hay una lista por venta.
+- En «Solicitudes de venta», pestaña «Por pagar»: las cartas con baja aceptada muestran el importe aceptado y «Ofertado: …» debajo.
+
+## Límites conocidos
+
+- **Lo ya pagado de más, si lo hubo, no se recupera con esto.** Cuántas ventas: NO MEDIDO.
+- Una pieza dada de alta en inventario antes de este arreglo conserva su costo anterior (de más). No paga de más. Cuántas: NO MEDIDO.
+- Rechazar una carta y volver a aprobarla solo se puede si la venta tiene otra carta en pie. Si era la única, la venta se cierra y no se paga nada.
+- Si alguien aprobó una carta tecleando MENOS de lo que el vendedor aceptó (solo es posible en ventas muy viejas), no se toca: se paga lo tecleado, como hoy. Tiene su pendiente aparte, con fecha 31 de enero.
+- Anotado con fecha 31 de enero, sin bloquear: el alta manual de inventario ligada a una venta admite un costo tecleado; no mueve pagos.
+- AL ABRIR: lo que digan calidad y seguridad en la segunda pasada.
+
+## Pregunta para ti (no frena; rige lo que está entre paréntesis)
+
+1. Después de que el vendedor aceptó una baja, ¿quieres una forma de regresar al precio original? (No: aprobar paga siempre lo aceptado.)
+
+## Orden
+
+AL ABRIR: confirmar el orden y los números. Va justo después del arreglo de los ajustes de precio, que trae dentro: si aquel se publica antes, aquí solo queda lo propio.
+
+## Revisiones
+
+- **Servidor (backend):** AL ABRIR.
+- **Seguridad (seguridad-lead):** AL ABRIR (primera pasada, antes de la corrección al publicar: aprobado con observaciones; dicho por él, la falla sale 0 de 10 veces con el arreglo y 10 de 10 sin él).
+- **Calidad (qa):** AL ABRIR.
+- **Revisiones automáticas:** AL ABRIR (las de la cabeza de la PR).
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01S6V7FxVDCBhLduwdp4Jv4R
