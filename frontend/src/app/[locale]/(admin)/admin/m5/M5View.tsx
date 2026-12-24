@@ -1760,7 +1760,8 @@ export function M5View() {
                         )}
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        {canDecide && decidable && !notBought && (
+                        {/* §NO-LLEGO-APROBADA regla 5: ya devuelta al vendedor ⇒ sin decisión (el servidor responde 409). */}
+                        {canDecide && decidable && !notBought && !it.pickup?.doneAt && (
                           <>
                             {/* §BUYLIST-FLUJO F2 (diseño A): Aprobar al pactado · Bajar precio · No aceptar · No llegó, en la fila. */}
                             {/* §BUYLIST-ES F3 (§4.1): «Idioma recibido» por línea, SIN default (§4.7); también con baja viva (B1). */}
