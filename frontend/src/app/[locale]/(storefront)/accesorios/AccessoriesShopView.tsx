@@ -209,7 +209,7 @@ export function AccessoriesShopView({ initialData, initialAgeMs, initialFilters 
         </div>
       </div>
 
-      <div className="gutter pb-14" ref={resultsRef}>
+      <div className="gutter scroll-mt-[var(--app-header-h,0px)] pb-14" ref={resultsRef}>
         {query.isLoading ? (
           <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" aria-busy="true">
             {Array.from({ length: 8 }).map((_, i) => (
