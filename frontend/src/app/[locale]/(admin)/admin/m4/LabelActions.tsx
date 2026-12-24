@@ -373,6 +373,7 @@ export function CancelLabelDialog({
   onClose,
   onDone,
   inbound = false,
+  pickup = false,
 }: {
   open: boolean;
   variant: 'reissue' | 'retry';
@@ -382,6 +383,8 @@ export function CancelLabelDialog({
   onDone: (msg: string) => void;
   /** 💰 rev BSD-1 (§BSD-UX.6a, §BSD.4.6): la guía de ENTRADA (re-emitir re-ancla el cierre de la solicitud). */
   inbound?: boolean;
+  /** §CONTACTO §3.3: la guía de un «Recoger en persona» se anula sin comprar otra ni avisar al cliente. */
+  pickup?: boolean;
 }) {
   const t = useTranslations('admin.m4.label.cancel');
   const sellStatus = useSellStatusLabel();
@@ -409,7 +412,7 @@ export function CancelLabelDialog({
       // 💰 rev BSD-1: `done` dice «el envío volvió a preparado» (salida). En entrada devuelve `''` con `cancelled` y el panel
       // de M5 compone `inbound.reissueDone` con el id de la solicitud (✏ vBSD-1.1).
       else if (inbound) onDone(res.outcome === 'cancelled' ? '' : t('already'));
-      else onDone(res.outcome === 'cancelled' ? t('done') : t('already'));
+      else onDone(res.outcome === 'cancelled' ? t(pickup ? 'pickupDone' : 'done') : t('already'));
       onClose();
     },
     onError: (e) => {
@@ -451,7 +454,7 @@ export function CancelLabelDialog({
       }
     >
       <div className="flex flex-col gap-3">
-        <p className="text-sm text-text">{variant === 'retry' ? tr('body') : inbound ? tSdx('inbound.reissueBody') : t('body')}</p>
+        <p className="text-sm text-text">{variant === 'retry' ? tr('body') : inbound ? tSdx('inbound.reissueBody') : t(pickup ? 'pickupBody' : 'body')}</p>
         <Textarea label={t('reason')} hint={t('reasonHint')} value={reason} onChange={(e) => setReason(e.target.value)} />
         {error && (
           <Banner variant="danger" role="alert">

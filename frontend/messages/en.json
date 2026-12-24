@@ -565,12 +565,16 @@
         "confirmReset": "You changed the email: confirm it again before paying."
       },
       "payBlocked": {
+        "emailAction": "Go to checkbox",
         "email": "To pay, confirm that your email is correct.",
         "vault": "To pay, create your account or choose home delivery.",
         "vaultAction": "Choose home delivery",
         "address": "To pay, complete your shipping address in Mexico.",
         "terms": "To pay, accept the terms."
       },
+      "rejected": "Nothing was charged. Check:",
+      "rejectedGeneric": "Nothing was charged. {message}",
+      "serverFieldInvalid": "Check this field.",
       "optionalFold": "Unit and references (optional)",
       "shippingGroupMx": "SHIPPING TO MEXICO"
     },
@@ -585,7 +589,9 @@
       "option": "Pick up in person (by appointment)",
       "free": "Free",
       "place": "{name} · {address}",
-      "hint": "You schedule your appointment on WhatsApp after paying. Without an appointment we can't hand it over. We don't ask for a shipping address.",
+      "hint": "You schedule your appointment on WhatsApp after paying. Without an appointment we can't hand it over. We ask for your name, mobile number and address so we can reach you; nothing is shipped.",
+      "detailsTitle": "Your details",
+      "formIncomplete": "To pay, complete your details.",
       "breakdownLabel": "Pick up in person (by appointment)",
       "breakdownFree": "Free",
       "bar": "Pick up in person · free",
@@ -3637,6 +3643,19 @@
       "whatsappNone": "No WhatsApp",
       "whatsappAria": "Message {name} on WhatsApp about order {folio}",
       "whatsappMsg": "Hola {name}, te escribimos de TCG HUNT sobre tu pedido {folio}.",
+      "pickupContact": {
+        "guiaSkydropx": "Picked up in person. Press “Void label”, then “Delivered in person”.",
+        "guiaManual": "Picked up in person: the label recorded earlier isn't used. When you hand it over, press “Delivered in person”.",
+        "stepPack": "Step 2 of 2 · Pack and hand over in person",
+        "unprepareBody": "The marks stay as they are and become editable again. Cards already refunded or with a “To replace” case stay locked: that money or that debt is already out. No card moves. To hand it over you'll have to mark it as prepared again.",
+        "here": "Picks up in person",
+        "toHandOver": "To hand over",
+        "delivery": "Delivery",
+        "noData": "Order placed before we asked for name and mobile. The customer books by WhatsApp; if they haven't written, email them.",
+        "mailSubject": "Tu pedido {folio} en TCG HUNT",
+        "printNoName": "No name (earlier order)",
+        "addressTitle": "Customer address (picks up in person: nothing is shipped)"
+      },
       "whatsappMsgLak": "Hola {name}, te escribimos de TCG HUNT para agendar la entrega de tu pedido {folio} en Lak Rincón Deli.",
       "whatsappMsgVault": "Hola {name}, te escribimos de TCG HUNT sobre tu bóveda (pedido {folio}).",
       "whatsappMsgVaultNoOrder": "Hola {name}, te escribimos de TCG HUNT sobre tu bóveda.",
@@ -4319,6 +4338,9 @@
         "refreshOff": "Skydropx is turned off: tracking isn't refreshed.",
         "cancel": {
           "cta": "Cancel label and buy another",
+          "pickupCta": "Void label",
+          "pickupBody": "It's cancelled in Skydropx and the balance comes back; if Skydropx doesn't return all of it, the difference is recorded as an adjustment in “Finance”. The order isn't cancelled: it goes back to “prepared” so you can hand it over in person. No other label is bought and the customer gets no email for voiding it.",
+          "pickupDone": "Label voided. Hand the order over with “Delivered in person”.",
           "title": "Cancel label {number}?",
           "body": "It's cancelled in Skydropx and the balance comes back; if Skydropx doesn't return all of it, the difference is recorded as an adjustment in “Finance”. The shipment isn't cancelled: it goes back to “prepared” and you buy another label. The customer will get the email with the new label.",
           "reason": "Why you're cancelling it (required)",
@@ -11849,6 +11871,14 @@
     "mockPayAmount": "Pay {amount} (simulated)"
   },
   "addresses": {
+    "pickup": {
+      "phoneHint": "10 digits. We use it to arrange your pickup on WhatsApp.",
+      "manualHint": "Type it as it appears on an electricity or water bill.",
+      "cpNotInCatalog": "We don’t have the neighborhood list for postal code {cp}. If it’s correct, type your neighborhood, municipality and state.",
+      "manualAllIntro": "Type your neighborhood, municipality and state.",
+      "references": "References (optional)",
+      "referencesHint": "Up to {max} characters."
+    },
     "title": "Shipping addresses",
     "add": "Add",
     "emptyTitle": "No addresses",

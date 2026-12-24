@@ -32,7 +32,8 @@ import { CheckoutLines } from './CheckoutLines';
 import { CheckoutPayBar } from './CheckoutPayBar';
 import { VaultUpsellPanel } from './VaultUpsellPanel';
 import { useIsDesktop } from './use-is-desktop';
-import { GuestCheckoutForm, type Destination } from './GuestCheckoutForm';
+import { GuestCheckoutForm, FIELD_ID, FIELD_ORDER, type Destination } from './GuestCheckoutForm';
+import { serverRejectedFields, type ServerField, type ServerRejectedField } from './guest-server-errors';
 import { GuestOrderConfirmation } from './GuestOrderConfirmation';
 import { GuestSpeiScreen } from './GuestSpeiScreen';
 import { PaymentMethodChoice } from './PaymentMethodChoice';
@@ -135,10 +136,19 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   const tsq = useTranslations('checkout.shippingQuote');
   const [paid, setPaid] = useState<GuestCheckoutSessionResponse | null>(null);
   /**
-   * v1.80.12.5 (§M4-SHIP.19.25): ⛔ sin `422` geográficos. Lo único que la sesión puede devolver sobre la
-   * colonia, el municipio o el estado es un `400 {field, max}` de longitud: va bajo su campo (§43.18m.7).
+   * §CONTACTO §3.1: lo que la sesión rechazó de la dirección, ya traducido, por casilla. Se pinta bajo su campo y en
+   * el aviso junto a PAGAR; se retira al tocar esa casilla. ⛔ Sin `422` geográficos (§M4-SHIP.19.25).
    */
-  const [serverAddressError, setServerAddressError] = useState<{ field: 'neighborhood' | 'city' | 'state' | 'phone' | 'recipientFirstName' | 'recipientLastName'; message: string } | null>(null);
+  const [serverErrors, setServerErrors] = useState<Partial<Record<ServerField, string>>>({});
+  /** Sube en cada rechazo del servidor: el aviso recibe el foco y queda a la vista (también en el teléfono). */
+  const [rejectionId, setRejectionId] = useState(0);
+  const rejectionRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = rejectionRef.current;
+    if (rejectionId === 0 || !el?.textContent) return;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView?.({ block: 'center' });
+  }, [rejectionId]);
   /** El modo de la colonia (§43.18m.1): decide el texto del error y si municipio y estado se exigen. */
   const [geoMode, setGeoMode] = useState<NeighborhoodMode>('pending');
   const ta = useTranslations('addresses');
@@ -360,13 +370,14 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
       ? { orderId: own.orderId, orderNumber: own.orderNumber, reservedUntil: own.reservedUntil, own: { expired: own.expired } }
       : null);
 
-  const errors: GuestErrors = useMemo(() => validateGuestForm(form, geoMode, isPickup), [form, geoMode, isPickup]);
+  const errors: GuestErrors = useMemo(() => validateGuestForm(form, geoMode), [form, geoMode]);
   const formHasErrors = Object.keys(errors).length > 0;
   // Formulario corregido ⇒ el aviso N-3 se apaga y no vuelve a encenderse hasta el siguiente clic en «Pagar».
   useEffect(() => {
     if (!formHasErrors) setFormIncompleteAttempt(false);
   }, [formHasErrors]);
-  const formIncompleteMessage = formIncompleteAttempt && formHasErrors ? t('guest.formIncomplete') : null;
+  const formIncompleteMessage =
+    formIncompleteAttempt && formHasErrors ? (isPickup ? t('pickupLak.formIncomplete') : t('guest.formIncomplete')) : null;
   // `shippingFeeLabel` sale SIEMPRE del `breakdown` de envío directo (la tarifa REAL): alimenta
   // el hint del radio «envío {amount}» y el upsell «te ahorras {amount}» — es cuánto se ahorra
   // el invitado al NO enviar, NO un dato del desglose de bóveda (N-12).
@@ -416,16 +427,49 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   }
   function patchAddress(patch: Partial<GuestAddressInput>) {
     setForm((f) => ({ ...f, address: { ...f.address, ...patch } }));
-    // Tocar el CP retira el error del servidor sobre la dirección; tocar un campo, el suyo.
-    if (patch.postalCode !== undefined && patch.postalCode !== form.address.postalCode) {
-      setServerAddressError(null);
-    } else {
-      for (const f of ['neighborhood', 'city', 'state', 'phone', 'recipientFirstName', 'recipientLastName'] as const) {
-        if (patch[f] !== undefined && patch[f] !== form.address[f]) {
-          setServerAddressError((cur) => (cur?.field === f ? null : cur));
-        }
-      }
+    // Tocar un campo retira su error del servidor; el CP rellena colonia, municipio y estado, así que retira los cuatro.
+    const stale = (Object.keys(serverErrors) as ServerField[]).filter(
+      (f) =>
+        (patch[f] !== undefined && patch[f] !== form.address[f]) ||
+        (patch.postalCode !== undefined && patch.postalCode !== form.address.postalCode && ['neighborhood', 'city', 'state'].includes(f)),
+    );
+    if (stale.length) {
+      setServerErrors((cur) => {
+        const next = { ...cur };
+        for (const f of stale) delete next[f];
+        return next;
+      });
     }
+  }
+
+  /** Lleva el foco a la casilla (motivo junto a PAGAR ⇒ campo que falta). Municipio/estado sin casilla ⇒ el CP. */
+  function focusField(field: GuestField) {
+    const byId = (f: GuestField) => document.getElementById(FIELD_ID[f]) as HTMLInputElement | null;
+    let el = byId(field) ?? byId('postalCode');
+    // La casilla de confirmar correo está apagada sin correo: se va al correo.
+    if (el?.disabled) el = byId('email');
+    el?.focus();
+    el?.scrollIntoView?.({ block: 'center' });
+  }
+
+  function fieldLabel(field: ServerField): string {
+    if (field === 'recipientFirstName') return nameCopy.firstName;
+    if (field === 'recipientLastName') return nameCopy.lastName;
+    if (field === 'references' && isPickup) return ta('pickup.references');
+    return ta(field);
+  }
+
+  function serverFieldMessage({ field, reason, max }: ServerRejectedField): string {
+    if (field === 'recipientFirstName' || field === 'recipientLastName') {
+      return nameErrorText(nameCopy, field === 'recipientFirstName' ? 'firstName' : 'lastName', reason ?? 'bad_chars');
+    }
+    if (field === 'phone') return ta('guestPhoneInvalid');
+    if (field === 'postalCode') return ta('postalCodeInvalid');
+    if (max !== undefined && (field === 'neighborhood' || field === 'city' || field === 'state')) return ta('geo.tooLong', { max });
+    if (field === 'neighborhood') return ta('geo.neighborhoodRequired');
+    if (field === 'city') return ta('geo.cityRequired');
+    if (field === 'state') return ta('geo.stateRequired');
+    return t('guest.serverFieldInvalid');
   }
 
   function chooseDestination(next: Destination) {
@@ -449,12 +493,21 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
     : errors.emailConfirmed
       ? t('guest.payBlocked.email')
       : null;
+  // El motivo junto a PAGAR apagado lleva a lo que falta (la bóveda, a envío; el correo, a su casilla).
+  const payBlockedAction = vaultBlocked
+    ? { label: t('guest.payBlocked.vaultAction'), onClick: () => backToShip() }
+    : errors.emailConfirmed
+      ? { label: t('guest.payBlocked.emailAction'), onClick: () => focusField('emailConfirmed') }
+      : undefined;
+  const firstMissing = FIELD_ORDER.find((f) => errors[f]);
+  const rejectedList = FIELD_ORDER.filter((f): f is ServerField => f in serverErrors);
 
   async function pay() {
     if (payInFlight.current) return;
     setSubmitAttempted(true);
     setSubmitAttemptId((n) => n + 1);
     setPayError(null);
+    setServerErrors({});
     setSpeiFailed(false);
     setFormIncompleteAttempt(false);
     if (destination === 'vault') {
@@ -493,8 +546,9 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
       const res = await createGuestCheckoutSession({
         inventoryItemIds: cart.ids,
         email: form.email.trim(),
-        // §LAK A.1.3: con `pickup_lak` no viaja dirección (ni CP, ni teléfono de envío, ni cotización).
-        ...(isPickup ? { fulfillment: 'pickup_lak' as const } : { shippingAddress: toAddressPayload(form.address) }),
+        // §CONTACTO §3.1: la dirección (con nombre y celular) viaja SIEMPRE; con `pickup_lak` no se cotiza ni se cobra envío.
+        shippingAddress: toAddressPayload(form.address),
+        ...(isPickup ? { fulfillment: 'pickup_lak' as const } : {}),
         ...(useSpei ? { paymentMethod: 'spei' as const } : {}),
         locale,
         acceptedTerms: true,
@@ -536,6 +590,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
         trackAddPaymentInfo(res.breakdown, (query.data ?? quote)?.items);
       }
     } catch (e) {
+      const rejected = e instanceof ApiClientError ? serverRejectedFields(e.code, e.details) : [];
       // 💰 §DSC.6 / C12: `422 DISCOUNT_CODE_*` o `429` ⇒ la sesión no creó nada y NO se cobró. El código se quita con
       // aviso, la clave cambia y la cotización nueva pinta el total sin código antes de volver a pulsar.
       if (dsc.handleSessionError(e)) {
@@ -558,33 +613,17 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
         // señal del upsell de bóveda (contrato §4-G.2, criterio 48).
         setDestination('vault');
         setUpsellOpen(true);
-      } else if (
-        e instanceof ApiClientError &&
-        e.code === 'VALIDATION_ERROR' &&
-        (e.details?.field === 'neighborhood' || e.details?.field === 'city' || e.details?.field === 'state') &&
-        (typeof e.details?.max === 'number' || typeof e.details?.max === 'string')
-      ) {
-        // §43.18m.7: la cota la da el servidor (⛔ la pantalla no la replica). Cero órdenes creadas.
-        setServerAddressError({ field: e.details.field, message: ta('geo.tooLong', { max: String(e.details.max) }) });
-        setPayError(getMessage(e));
-      } else if (
-        e instanceof ApiClientError &&
-        e.code === 'VALIDATION_ERROR' &&
-        (e.details?.field === 'recipientFirstName' || e.details?.field === 'recipientLastName' || e.details?.field === 'firstName' || e.details?.field === 'lastName')
-      ) {
-        // §NOMBRE-APELLIDO: el servidor manda; su motivo se pinta en la casilla del nombre, no en el mensaje genérico.
-        const first = e.details.field === 'recipientFirstName' || e.details.field === 'firstName';
-        const reason = typeof e.details.reason === 'string' ? e.details.reason : 'bad_chars';
-        setServerAddressError({
-          field: first ? 'recipientFirstName' : 'recipientLastName',
-          message: nameErrorText(nameCopy, first ? 'firstName' : 'lastName', reason),
-        });
-        setPayError(null);
+      } else if (rejected.length > 0) {
+        // §CONTACTO §3.1: cada rechazo bajo su casilla y en el aviso junto a PAGAR (con `details.max`, la cota la da
+        // el servidor, §43.18m.7). La sesión valida ANTES de crear nada: cero órdenes, cero cobros.
+        setServerErrors(Object.fromEntries(rejected.map((r) => [r.field, serverFieldMessage(r)])));
+        setRejectionId((n) => n + 1);
       } else if (e instanceof ApiClientError && (e.code === 'PICKUP_DISABLED' || e.code === 'SPEI_UNAVAILABLE' || e.code === 'SPEI_PENDING_LIMIT' || e.code === 'AMOUNT_TOO_LOW')) {
         // §LAK/§SPEI: 409/400 sin cobro. El interruptor pudo apagarse entre la sesión pública y el pago: se refresca y se explica.
         void ruleQuery.refetch();
         if (e.code === 'PICKUP_DISABLED') setDestination('ship');
         if (e.code === 'SPEI_UNAVAILABLE') setPaymentMethod('card');
+        setRejectionId((n) => n + 1);
         setPayError(
           e.code === 'PICKUP_DISABLED'
             ? t('pickupLak.disabledError')
@@ -599,15 +638,12 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
         setOutcome(null);
         setSpeiFailed(true);
         setPayError(t('paymentMethod.instructionsUnavailable'));
+        setRejectionId((n) => n + 1);
       } else if (e instanceof ApiClientError && e.code === 'ORDER_SUPERSEDED') {
         // §BOVEDA-COBRADA R1: el intento ya no es el vigente; sin `clientSecret`. Se re-cotiza y el carrito no se toca.
         setPayError(getMessage(e));
         shipQuote.retry();
         setOutcome(null);
-      } else if (e instanceof ApiClientError && e.code === 'PHONE_INVALID') {
-        // §CELULAR-ALTA §6.6: 422 del servidor sobre el celular ⇒ el mismo texto en el campo (cero órdenes creadas).
-        setServerAddressError({ field: 'phone', message: ta('guestPhoneInvalid') });
-        setPayError(null);
       } else if (e instanceof ApiClientError && e.code === 'PAYMENT_IN_PROGRESS') {
         // §4-R.2/.3: el PI del intento anterior ya está en curso o cobrado ⇒ no se abre otro. El
         // invitado no tiene `/orders/:id`: el bloqueo explica y ofrece reintentar en un momento.
@@ -619,6 +655,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
         // 💰 §AC.4 / §AC-UX.5: la sesión valida ANTES de crear nada ⇒ «No se cobró nada» es verdad. El carrito se
         // corrige y la clave nueva re-cotiza sola.
         setAccessoryPayError(accessoryPayErrorOf(e, sentBundlePulls));
+        setRejectionId((n) => n + 1);
       } else if (
         e instanceof ApiClientError &&
         (e.code === 'ITEM_UNAVAILABLE' || e.code === 'NOT_FOUND')
@@ -632,8 +669,12 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
         // Respaldo: si la re-cotización MISMA falla, sí se muestra el mensaje.
         const requote = await query.refetch();
         if (requote.error) setPayError(getMessage(e));
+      } else if (e instanceof ApiClientError && (e.code === 'VALIDATION_ERROR' || e.code === 'ADDRESS_NOT_MX')) {
+        setPayError(t('guest.rejectedGeneric', { message: getMessage(e) }));
+        setRejectionId((n) => n + 1);
       } else {
         setPayError(getMessage(e));
+        setRejectionId((n) => n + 1);
       }
     } finally {
       payInFlight.current = false;
@@ -782,9 +823,42 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
       <div role="status" aria-live="polite" className="text-xs text-muted">
         {shippingChangedTo !== null && tacc('shippingChanged', { amount: formatMoneyCents(shippingChangedTo, locale) })}
       </div>
-      {(payError ?? formIncompleteMessage) && (
+      {/* §CONTACTO: el aviso del rechazo (foco y a la vista). Con casillas rechazadas, cada una es un salto. */}
+      <div ref={rejectionRef} tabIndex={-1} data-testid="pay-rejection" className="outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
+        {rejectedList.length > 0 && (
+          <div role="alert" className="mt-6 border-l-2 border-accent py-1 pl-4">
+            <p className="font-mono text-xs text-accent">{t('guest.rejected')}</p>
+            <ul className="mt-1 flex flex-col">
+              {rejectedList.map((field) => (
+                <li key={field}>
+                  <button type="button" onClick={() => focusField(field)} className="min-h-[44px] text-left text-sm text-text underline underline-offset-4 [overflow-wrap:anywhere] hover:text-accent">
+                    {fieldLabel(field)}: {serverErrors[field]}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {payError && (
+          <p role="alert" className="mt-6 font-mono text-xs text-accent [overflow-wrap:anywhere]">
+            {payError}
+          </p>
+        )}
+        {accessoryPayError && (
+          <Banner variant="danger" role="alert" className="mt-6">
+            {accessoryPayError}
+          </Banner>
+        )}
+      </div>
+      {!payError && formIncompleteMessage && (
         <p role="alert" className="mt-6 font-mono text-xs text-accent [overflow-wrap:anywhere]">
-          {payError ?? formIncompleteMessage}
+          {firstMissing ? (
+            <button type="button" onClick={() => focusField(firstMissing)} className="min-h-[44px] text-left underline underline-offset-4">
+              {formIncompleteMessage}
+            </button>
+          ) : (
+            formIncompleteMessage
+          )}
         </p>
       )}
       {speiFailed && payError && (
@@ -799,11 +873,6 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
         >
           {t('paymentMethod.switchToCard')}
         </button>
-      )}
-      {accessoryPayError && (
-        <Banner variant="danger" role="alert" className="mt-6">
-          {accessoryPayError}
-        </Banner>
       )}
       {/* v1.68: reuso / sustitución / cuenta atrás de la reserva (§4-R.3). */}
       <CheckoutRetryNotice outcome={notice} className="mt-6" />
@@ -918,7 +987,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
                     </span>
                   )}
                 </button>
-                {/* §LAK A.1: tercera forma de entrega, solo con `pickupLak.enabled` de la sesión pública. Gratis y sin dirección. */}
+                {/* §LAK A.1: tercera forma de entrega, solo con `pickupLak.enabled` de la sesión pública. Gratis; pide los mismos datos que a domicilio y no envía nada. */}
                 {pickupLak && (
                   <button
                     type="button"
@@ -1009,9 +1078,10 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
                   onBlurField={(field) => setTouched((s) => ({ ...s, [field]: true }))}
                   submitAttempted={submitAttempted}
                   submitAttemptId={submitAttemptId}
-                  serverAddressError={serverAddressError}
+                  serverErrors={serverErrors}
                   onGeoModeChange={setGeoMode}
-                  shippingHidden={destination !== 'ship'}
+                  shippingHidden={destination === 'vault'}
+                  pickup={isPickup}
                 />
               </div>
 
@@ -1066,14 +1136,14 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
                     {payBlockedReason}
                   </p>
                 )}
-                {/* N1: el aviso de bóveda lleva a la opción de envío (antes, la salida quedaba bajo el panel). */}
-                {vaultBlocked && (
+                {/* N1: el motivo lleva a lo que falta (antes, la salida quedaba bajo el panel). */}
+                {payBlockedAction && (
                   <button
                     type="button"
-                    onClick={backToShip}
+                    onClick={payBlockedAction.onClick}
                     className="mt-1 inline-flex min-h-[44px] items-center text-xs text-text underline underline-offset-4 hover:text-accent"
                   >
-                    {t('guest.payBlocked.vaultAction')}
+                    {payBlockedAction.label}
                   </button>
                 )}
                 {config.useMocks && (
@@ -1089,7 +1159,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
         <CheckoutPayBar
           summaryLine={barLine}
           blockedReason={payBlockedReason}
-          blockedAction={vaultBlocked ? { label: t('guest.payBlocked.vaultAction'), onClick: backToShip } : undefined}
+          blockedAction={payBlockedAction}
           totalLabel={formatMoneyCents((outcome?.breakdown ?? activeBreakdown ?? data.breakdown).totalCents, locale)}
           payLabel={creating ? t('preparing') : useSpei ? t('paymentMethod.speiPay') : t('payNoAmount')}
           loading={creating}

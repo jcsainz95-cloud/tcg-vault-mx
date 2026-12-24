@@ -10,6 +10,7 @@ import { LINE2_MAX, REFERENCES_MAX } from '@/lib/address-rules';
 import { PrivacySiteNote, privacyPlainTags } from '@/components/legal/PrivacyNoticeLink';
 import { RefundPromiseLine } from '../_shared/ShippingFeeHint';
 import { nameErrorText, useNameCopy } from '@/lib/person-name/copy';
+import type { ServerField } from './guest-server-errors';
 import { suggestEmailTypo, type GuestErrors, type GuestField, type GuestFormState } from './guest-validation';
 
 /** Destino de la compra; la fila de estado vive en `GuestCheckoutView` (CHK-MOVIL.2.3). */
@@ -31,11 +32,12 @@ export interface GuestCheckoutFormProps {
    */
   submitAttemptId: number;
   /**
-   * Un `400 VALIDATION_ERROR {field, max}` de la sesión sobre la colonia, el municipio o el estado, pintado
-   * BAJO su campo (§43.18m.7, `geo.tooLong`). Lo retira quien monta al tocar ese campo. v1.80.12.5
-   * (§M4-SHIP.19.25): ⛔ ya no hay `422` geográficos que pintar.
+   * Lo que la sesión rechazó, ya traducido, pintado BAJO su campo (§CONTACTO §3.1; §43.18m.7 `geo.tooLong`). Lo
+   * retira quien monta al tocar ese campo. ⛔ Sin `422` geográficos (§M4-SHIP.19.25).
    */
-  serverAddressError?: { field: 'neighborhood' | 'city' | 'state' | 'phone' | 'recipientFirstName' | 'recipientLastName'; message: string } | null;
+  serverErrors?: Partial<Record<ServerField, string>>;
+  /** §CONTACTO §3.5: recoger en persona usa este mismo grupo, titulado «Tus datos». */
+  pickup?: boolean;
   /** El modo de la colonia (§43.18m.1): la validación de quien monta depende de él. */
   onGeoModeChange?: (mode: NeighborhoodMode) => void;
   /**
@@ -65,7 +67,7 @@ export const FIELD_ORDER: GuestField[] = [
   'terms',
 ];
 
-/** Los campos del grupo «ENVÍO A MÉXICO» (N1: fuera del resumen cuando el destino es bóveda). */
+/** Los campos del grupo «ENVÍO A MÉXICO» / «Tus datos» (N1: fuera del resumen cuando el destino es bóveda). */
 const SHIPPING_FIELDS: ReadonlySet<GuestField> = new Set<GuestField>([
   'recipientFirstName',
   'recipientLastName',
@@ -121,9 +123,10 @@ export function GuestCheckoutForm({
   onBlurField,
   submitAttempted,
   submitAttemptId,
-  serverAddressError = null,
+  serverErrors = {},
   onGeoModeChange,
   shippingHidden = false,
+  pickup = false,
 }: GuestCheckoutFormProps) {
   const t = useTranslations('checkout');
   const ta = useTranslations('addresses');
@@ -135,7 +138,7 @@ export function GuestCheckoutForm({
   const visible = (field: GuestField) => !!errors[field] && (submitAttempted || !!touched[field]);
   const listed = FIELD_ORDER.filter((f) => !!errors[f] && !(shippingHidden && SHIPPING_FIELDS.has(f)));
   // T5: plegado por defecto; un error visible en lo plegado lo abre (el resumen enlaza a esos campos).
-  const optionalOpen = foldOpen || visible('line2') || visible('references');
+  const optionalOpen = foldOpen || visible('line2') || visible('references') || !!serverErrors.line2 || !!serverErrors.references;
 
   // El resumen recibe el foco al fallar el intento de pago (DESIGN_SYSTEM §15.3): sustituye al scroll a ciegas.
   // ⛔ Depende SOLO de `submitAttemptId` (cada clic en pagar). Con `listed.length` en las dependencias, la
@@ -181,15 +184,14 @@ export function GuestCheckoutForm({
         // (⛔ nunca una segunda copia de una frase legal).
         return tp.markup('guestCheckout', privacyPlainTags);
       case 'references':
-        return ta('references');
+        return ta(pickup ? 'pickup.references' : 'references');
       default:
         return ta(field);
     }
   }
 
   function geoError(field: 'neighborhood' | 'city' | 'state'): string | undefined {
-    if (serverAddressError?.field === field) return serverAddressError.message;
-    return visible(field) ? messageFor(field) : undefined;
+    return serverErrors[field] ?? (visible(field) ? messageFor(field) : undefined);
   }
 
   const typo = suggestEmailTypo(state.email);
@@ -294,7 +296,7 @@ export function GuestCheckoutForm({
       {/* ---- Grupo 2 · ENVÍO A MÉXICO: 5 obligatorios en el orden de CHK-MOVIL.2.2 + lo opcional plegado ---- */}
       <section aria-labelledby="guest-shipping-group" hidden={shippingHidden} className="mt-8 border-t border-border pt-8">
         <h2 id="guest-shipping-group" className="eyebrow">
-          {t('guest.shippingGroupMx')}
+          {pickup ? t('pickupLak.detailsTitle') : t('guest.shippingGroupMx')}
         </h2>
         <div className="mt-5 flex max-w-[620px] flex-col gap-6">
           {/* §NOMBRE-APELLIDO NA-9: quien recibe, Nombre y Apellidos en casillas separadas (la guía y el paquete llevan el nombre completo). */}
@@ -306,7 +308,7 @@ export function GuestCheckoutForm({
               value={state.address.recipientFirstName}
               onChange={(e) => onAddressChange({ recipientFirstName: e.target.value })}
               onBlur={() => onBlurField('recipientFirstName')}
-              error={serverAddressError?.field === 'recipientFirstName' ? serverAddressError.message : visible('recipientFirstName') ? messageFor('recipientFirstName') : undefined}
+              error={serverErrors.recipientFirstName ?? (visible('recipientFirstName') ? messageFor('recipientFirstName') : undefined)}
             />
             <Input
               id={FIELD_ID.recipientLastName}
@@ -315,7 +317,7 @@ export function GuestCheckoutForm({
               value={state.address.recipientLastName}
               onChange={(e) => onAddressChange({ recipientLastName: e.target.value })}
               onBlur={() => onBlurField('recipientLastName')}
-              error={serverAddressError?.field === 'recipientLastName' ? serverAddressError.message : visible('recipientLastName') ? messageFor('recipientLastName') : undefined}
+              error={serverErrors.recipientLastName ?? (visible('recipientLastName') ? messageFor('recipientLastName') : undefined)}
             />
           </div>
           {/* v1.80.12.5 (§M4-SHIP.19.25, §43.18m): CP → colonia de la lista o escrita → municipio y estado
@@ -333,12 +335,13 @@ export function GuestCheckoutForm({
             onNeighborhood={(neighborhood) => onAddressChange({ neighborhood })}
             onCity={(city) => onAddressChange({ city })}
             onState={(st) => onAddressChange({ state: st })}
+            pickup={pickup}
             onModeChange={onGeoModeChange}
             onBlurPostalCode={() => onBlurField('postalCode')}
             onBlurNeighborhood={() => onBlurField('neighborhood')}
             onBlurCity={() => onBlurField('city')}
             onBlurState={() => onBlurField('state')}
-            postalCodeError={visible('postalCode') ? messageFor('postalCode') : undefined}
+            postalCodeError={serverErrors.postalCode ?? (visible('postalCode') ? messageFor('postalCode') : undefined)}
             neighborhoodError={geoError('neighborhood')}
             cityError={geoError('city')}
             stateError={geoError('state')}
@@ -350,7 +353,7 @@ export function GuestCheckoutForm({
             value={state.address.line1}
             onChange={(e) => onAddressChange({ line1: e.target.value })}
             onBlur={() => onBlurField('line1')}
-            error={visible('line1') ? messageFor('line1') : undefined}
+            error={serverErrors.line1 ?? (visible('line1') ? messageFor('line1') : undefined)}
           />
           <Input
             id={FIELD_ID.phone}
@@ -361,8 +364,8 @@ export function GuestCheckoutForm({
             value={state.address.phone}
             onChange={(e) => onAddressChange({ phone: e.target.value })}
             onBlur={() => onBlurField('phone')}
-            error={serverAddressError?.field === 'phone' ? serverAddressError.message : visible('phone') ? messageFor('phone') : undefined}
-            hint={ta('phoneHint')}
+            error={serverErrors.phone ?? (visible('phone') ? messageFor('phone') : undefined)}
+            hint={ta(pickup ? 'pickup.phoneHint' : 'phoneHint')}
           />
 
           {/* T5: interior y referencias, plegados (no se quitan: son del contrato). */}
@@ -389,18 +392,18 @@ export function GuestCheckoutForm({
                     value={state.address.line2 ?? ''}
                     onChange={(e) => onAddressChange({ line2: e.target.value })}
                     onBlur={() => onBlurField('line2')}
-                    error={visible('line2') ? messageFor('line2') : undefined}
+                    error={serverErrors.line2 ?? (visible('line2') ? messageFor('line2') : undefined)}
                   />
                   <Textarea
                     id={FIELD_ID.references}
-                    label={ta('references')}
-                    hint={ta('referencesHint', { max: String(REFERENCES_MAX) })}
+                    label={ta(pickup ? 'pickup.references' : 'references')}
+                    hint={ta(pickup ? 'pickup.referencesHint' : 'referencesHint', { max: String(REFERENCES_MAX) })}
                     rows={2}
                     counter={{ max: REFERENCES_MAX }}
                     value={state.address.references ?? ''}
                     onChange={(e) => onAddressChange({ references: e.target.value })}
                     onBlur={() => onBlurField('references')}
-                    error={visible('references') ? messageFor('references') : undefined}
+                    error={serverErrors.references ?? (visible('references') ? messageFor('references') : undefined)}
                   />
                 </>
               )}

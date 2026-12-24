@@ -112,6 +112,17 @@ export interface EvidenceInfo {
   ownFrozen?: boolean;
 }
 
+/** §EVIDENCIA-L4: la evidencia de un conjunto de cartas, ya leída. Mismo veredicto que `infoForVariant` / `infoForProduct`. */
+export interface EvidenceReader {
+  variant(cardId: string, finish: Finish): EvidenceInfo | null;
+  product(cardProductId: string, finish: Finish): EvidenceInfo | null;
+}
+
+/** Columnas que hacen un `EvidenceInfo`. */
+const INFO_SELECT = { cardProductId: true, finish: true, verdict: true, midUsdCents: true, marketUsdCents: true, buyAnchorUsdCents: true, sellOwnAnchorUsdCents: true } as const;
+const INFO_VERDICTS = ['sin_respaldo', 'sin_verificar', 'sospechosa'];
+type InfoRow = { verdict: string; midUsdCents: number | null; marketUsdCents: number; buyAnchorUsdCents: number | null; sellOwnAnchorUsdCents: number | null };
+
 const VERDICT_RANK: Record<string, number> = { sospechosa: 0, sin_verificar: 1, sin_respaldo: 2 };
 /** `null` primero; luego menor. */
 const nullFirst = (a: number | null, b: number | null): number => (a === b ? 0 : a == null ? -1 : b == null ? 1 : a - b);
@@ -131,6 +142,23 @@ function compareEvidence(a: EvidenceInfo, b: EvidenceInfo): number {
 }
 
 const ownFrozenRow = (r: { verdict: string; sellOwnAnchorUsdCents: number | null }): boolean => r.verdict === 'sin_verificar' || r.sellOwnAnchorUsdCents == null;
+
+const infoOfRow = (r: InfoRow): EvidenceInfo => ({
+  verdict: r.verdict as EvidenceVerdict,
+  midUsdCents: r.midUsdCents,
+  marketUsdCents: r.marketUsdCents,
+  buyAnchorUsdCents: r.buyAnchorUsdCents,
+  sellOwnAnchorUsdCents: r.sellOwnAnchorUsdCents,
+  frozen: r.verdict === 'sospechosa',
+  ownFrozen: ownFrozenRow(r),
+});
+
+/** PE-22: la fila que manda (lado seguro, orden total); `frozen` y `ownFrozen` miran TODAS las filas del par. */
+function mergeEvidence(cur: EvidenceInfo | undefined, row: InfoRow): EvidenceInfo {
+  const info = infoOfRow(row);
+  const winner = !cur || compareEvidence(info, cur) < 0 ? info : cur;
+  return { ...winner, frozen: (cur?.frozen ?? false) || info.frozen, ownFrozen: (cur?.ownFrozen ?? false) || info.ownFrozen };
+}
 
 /** `GET /admin/pricing/evidence/status` (PE-15, DTO EXACTO). */
 export interface PriceEvidenceStatusDto {
@@ -983,27 +1011,13 @@ export class PriceEvidenceService {
       const found = new Map<string, EvidenceInfo>();
       for (let i = 0; i < productIds.length; i += INFO_CHUNK) {
         const rows = await this.prisma.priceEvidence.findMany({
-          where: { cardProductId: { in: productIds.slice(i, i + INFO_CHUNK) }, finish: { in: finishes }, verdict: { in: ['sin_respaldo', 'sin_verificar', 'sospechosa'] } },
-          select: { cardProductId: true, finish: true, verdict: true, midUsdCents: true, marketUsdCents: true, buyAnchorUsdCents: true, sellOwnAnchorUsdCents: true },
+          where: { cardProductId: { in: productIds.slice(i, i + INFO_CHUNK) }, finish: { in: finishes }, verdict: { in: INFO_VERDICTS } },
+          select: INFO_SELECT,
         });
         // La lectura trae el cruce cartas × acabados pedidos; los pares que nadie pidió se quedan fuera abajo (la llave es carta|acabado).
         for (const r of rows) {
           const k = `${cardOf.get(r.cardProductId)}|${r.finish}`;
-          const cur = found.get(k);
-          const info: EvidenceInfo = {
-            verdict: r.verdict as EvidenceVerdict,
-            midUsdCents: r.midUsdCents,
-            marketUsdCents: r.marketUsdCents,
-            buyAnchorUsdCents: r.buyAnchorUsdCents,
-            sellOwnAnchorUsdCents: r.sellOwnAnchorUsdCents,
-          };
-          // PE-22: la fila que manda (lado seguro, orden total); `frozen` y `ownFrozen` miran TODAS las filas del par.
-          const winner = !cur || compareEvidence(info, cur) < 0 ? info : cur;
-          found.set(k, {
-            ...winner,
-            frozen: (cur?.frozen ?? false) || r.verdict === 'sospechosa',
-            ownFrozen: (cur?.ownFrozen ?? false) || ownFrozenRow(r),
-          });
+          found.set(k, mergeEvidence(found.get(k), r));
         }
       }
       for (const n of need) {
@@ -1014,6 +1028,44 @@ export class PriceEvidenceService {
       }
     }
     return out;
+  }
+
+  /**
+   * §EVIDENCIA-L4 — la forma EN LOTE de `infoForVariant` / `infoForProduct`: toda la evidencia de compra de estas cartas en UNA lectura (por tandas de
+   * productos), sin crecer por versión ni por bounty. `null` fuera de `on` (0 lecturas de `PriceEvidence`). Sin caché: cada petición lee lo vigente.
+   * Lanza si no se puede leer (el llamador falla cerrado y señala).
+   */
+  async readerForCards(cardIds: readonly string[]): Promise<EvidenceReader | null> {
+    if ((await this.mode()) !== 'on') return null;
+    const ids = [...new Set(cardIds)];
+    const owner = new Map<string, { cardId: string; variantKind: boolean }>(); // cardProductId → carta
+    for (let i = 0; i < ids.length; i += INFO_CHUNK) {
+      const products = await this.prisma.cardProduct.findMany({
+        where: { cardId: { in: ids.slice(i, i + INFO_CHUNK) } },
+        select: { id: true, cardId: true, kind: true },
+      });
+      for (const p of products) owner.set(p.id, { cardId: p.cardId, variantKind: p.kind === 'variant' });
+    }
+    const byProduct = new Map<string, EvidenceInfo>();
+    const byVariant = new Map<string, EvidenceInfo>();
+    const productIds = [...owner.keys()];
+    for (let i = 0; i < productIds.length; i += INFO_CHUNK) {
+      const rows = await this.prisma.priceEvidence.findMany({
+        where: { cardProductId: { in: productIds.slice(i, i + INFO_CHUNK) }, verdict: { in: INFO_VERDICTS } },
+        select: INFO_SELECT,
+      });
+      for (const r of rows) {
+        byProduct.set(keyOf(r.cardProductId, r.finish), infoOfRow(r));
+        const o = owner.get(r.cardProductId);
+        if (!o || o.variantKind) continue; // como `infoFor`: la versión alterna (`variant`) tiene su propio precio
+        const k = `${o.cardId}|${r.finish}`;
+        byVariant.set(k, mergeEvidence(byVariant.get(k), r));
+      }
+    }
+    return {
+      variant: (cardId, finish) => byVariant.get(`${cardId}|${finish}`) ?? null,
+      product: (cardProductId, finish) => byProduct.get(keyOf(cardProductId, finish)) ?? null,
+    };
   }
 
   /** §EVIDENCIA-FALLA PE-21: la señal de «evidencia ilegible» de un consumidor, con la alarma del día. No lanza. */

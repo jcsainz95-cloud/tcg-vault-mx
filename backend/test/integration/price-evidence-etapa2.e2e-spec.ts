@@ -102,8 +102,12 @@ describe('E2E — §PRECIO-EVIDENCIA L1 etapa 2: corte (on)', () => {
   let MARKET_MXN = 0;
   let MID_MXN = 0;
 
+  /** Modo previo del candado de evidencia: la suite lo deja como lo encontró (`null` = no había fila). */
+  let prevMode: { valueJson: unknown } | null | undefined;
+
   beforeAll(async () => {
     h = await E2EHarness.create(withFakes(tcgcsv, ppt));
+    prevMode = await h.prisma.configSetting.findUnique({ where: { key: 'price_evidence_mode' }, select: { valueJson: true } });
     await seedE2E(h.prisma);
     ingest = h.app.get(PriceIngestService);
     pricing = h.app.get(PricingService);
@@ -145,6 +149,11 @@ describe('E2E — §PRECIO-EVIDENCIA L1 etapa 2: corte (on)', () => {
       await h.prisma.priceEvidence.deleteMany({});
       await h.prisma.auditLog.deleteMany({ where: { action: { startsWith: 'pricing.evidence_' } } });
       await cleanup(h.prisma, fixtures);
+      if (prevMode === null) await h.prisma.configSetting.deleteMany({ where: { key: 'price_evidence_mode' } });
+      else if (prevMode) {
+        const valueJson = prevMode.valueJson as never;
+        await h.prisma.configSetting.upsert({ where: { key: 'price_evidence_mode' }, update: { valueJson }, create: { key: 'price_evidence_mode', valueJson } });
+      }
       await h.close();
     }
   });
