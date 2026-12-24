@@ -9222,7 +9222,11 @@ export class BuylistService implements OnModuleInit {
       // mercancía ajena en el inventario vendible con costo 0, y el reloj de §H sin arrancar.
       // *El `!` no es confianza: es la afirmación de un invariante que se acaba de comprobar.*
       const versionPay = BuylistService.receivedPayCentsOf(item);
-      const effective = inOfferCycle
+      // §BAJA-ACEPTADA regla 1: con la baja aceptada se paga ESO, y manda sobre lo ofertado y sobre lo recibido aunque
+      // valga más. Sale de `revisedPriceCents`: rechazar la línea borra `approvedPriceCents` pero no éste.
+      const effective = item.revisionState === 'accepted'
+        ? BuylistService.acceptedRevisionCents(item)
+        : inOfferCycle
         ? // §BUYLIST-ES F3 §4.1 punto 2: llegó una versión que vale MÁS ⇒ se paga `min(oferta, referencia)` congeladas de lo recibido (sin consentimiento).
           versionPay != null && versionPay > (item.offeredPriceCents as number)
           ? versionPay
@@ -9379,6 +9383,62 @@ export class BuylistService implements OnModuleInit {
       },
       { label, logger: this.logger },
     );
+  }
+
+  /** §BAJA-ACEPTADA regla 1 — el precio que el vendedor aceptó. Sin él no se escribe nada: jamás se cae a lo ofertado. */
+  private static acceptedRevisionCents(item: { id: string; revisedPriceCents: number | null }): number {
+    if (item.revisedPriceCents != null) return item.revisedPriceCents;
+    throw BusinessException.internal(
+      'OFFERED_PRICE_MISSING',
+      'This line has an accepted price revision with no price on record; it cannot be approved',
+      { itemId: item.id },
+    );
+  }
+
+  /**
+   * §BAJA-ACEPTADA regla 4 — una línea comprada con la baja aceptada que guarda OTRO precio se devuelve al aceptado. Va
+   * en su propia transacción, que CONFIRMA APARTE del pago: el `409 PAYOUT_CHANGED` que sigue no debe deshacerla.
+   */
+  private async restoreAcceptedPrices(
+    sellRequestId: string,
+    items: readonly {
+      id: string;
+      itemStatus: SellItemStatus;
+      revisionState: SellItemRevisionState | null;
+      approvedPriceCents: number | null;
+      revisedPriceCents: number | null;
+    }[],
+  ): Promise<void> {
+    const bought: SellItemStatus[] = ['aprobada', 'convertida_inventario'];
+    const off = items.filter(
+      (i) =>
+        i.revisionState === 'accepted' &&
+        bought.includes(i.itemStatus) &&
+        i.revisedPriceCents != null &&
+        i.approvedPriceCents !== i.revisedPriceCents,
+    );
+    if (off.length === 0) return;
+    const fixed = await this.runWithSellRequestLocked(sellRequestId, 'paySpeiAcceptedPrice', async (tx) => {
+      const ids: string[] = [];
+      for (const i of off) {
+        const res = await tx.sellRequestItem.updateMany({
+          where: {
+            id: i.id,
+            revisionState: 'accepted',
+            itemStatus: { in: bought },
+            revisedPriceCents: i.revisedPriceCents,
+            sellRequest: { paidAt: null, closedAt: null },
+          },
+          data: { approvedPriceCents: i.revisedPriceCents },
+        });
+        if (res.count === 1) ids.push(i.id);
+      }
+      if (ids.length > 0) await this.recomputeApprovedTotal(sellRequestId, tx);
+      return ids;
+    });
+    if (fixed.length > 0) {
+      this.logger.warn(`pay-spei: ${sellRequestId} líneas devueltas al precio que el vendedor aceptó: ${fixed.join(', ')}`);
+    }
   }
 
   /**
@@ -11296,6 +11356,8 @@ export class BuylistService implements OnModuleInit {
         { status: req.status, closedAt: req.closedAt },
       );
     }
+    // §BAJA-ACEPTADA regla 4: las filas ya mal se corrigen aquí; el pago sigue igual y relee las líneas en su transacción.
+    await this.restoreAcceptedPrices(id, req.items ?? []);
     // v1.51 (M-46, §4.39c **SITIO 8**) — el «estado pagable» estaba escrito INLINE **dos veces en
     // este mismo método**: aquí (pre-check) y en el `where` del `updateMany` de abajo (la guarda
     // atómica real). Dos literales en un método de DINERO SALIENTE es la forma más barata de que una
