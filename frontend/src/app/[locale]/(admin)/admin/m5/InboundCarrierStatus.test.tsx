@@ -61,7 +61,7 @@ describe('Plazo vencido sin confirmar', () => {
     return (
       <div data-testid="card">
         {isShipDeadlinePassed(r) && <ShipDeadlineNotice onConfirm={() => setTick((n) => n + 1)} />}
-        <AcceptedRequestPanel req={r} onNotice={() => {}} confirmTick={tick} />
+        <AcceptedRequestPanel req={r} onNotice={() => {}} confirmTick={tick} optionsOpen={false} onToggleOptions={() => {}} />
       </div>
     );
   }

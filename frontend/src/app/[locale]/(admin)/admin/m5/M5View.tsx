@@ -41,6 +41,7 @@ import { SellerGuideBlock, hasSellerGuide, sellerGuideOf } from './SellerGuideBl
 import { liveSkydropxGuide } from './DeclineAcceptedDialog';
 import { BuylistCycleQueues } from './BuylistCycleQueues';
 import { CardPhotoLightbox } from './CardPhotoLightbox';
+import { readLiveRequests, type LiveRequests } from './live-requests';
 import { ITEM_GRID, ItemListHeader, NotBoughtGroup } from './BuylistItemList';
 import {
   PayoutBar,
@@ -117,7 +118,7 @@ type M5TabAll = M5OpTab | 'cerradas' | 'piezas_rechazadas';
  * ⚠️ **ASIGNACIÓN TOTAL estado → pestaña. Es el candado de esta pantalla, no una tabla de
  * conveniencia.**
  *
- * El filtro de las pestañas operativas es `filtered.filter(r => activeStatuses.includes(r.status))`:
+ * El filtro de las pestañas operativas es `filtered.filter(r => m5TabOf(r) === activeTab)`:
  * **un status que no esté en ninguna pestaña no sale en ninguna vista y nadie lo ve nunca.** No
  * falla, no avisa, no rompe un test — simplemente desaparece del back-office. Eso ya pasó: al
  * crecer el enum en cuatro valores (M-46), `ofertada`, `aceptada`, `en_transito` y `expirada`
@@ -125,11 +126,13 @@ type M5TabAll = M5OpTab | 'cerradas' | 'piezas_rechazadas';
  *
  * `Record<SellRequestStatus, M5TabAll>` convierte esa desaparición silenciosa en un **error de
  * compilación**: añadir un valor al enum del contrato deja de compilar esta pantalla hasta que
- * alguien decida en qué pestaña vive. Las listas de abajo se DERIVAN de aquí; no se escriben
- * dos veces.
+ * alguien decida en qué pestaña vive.
  *
  * ⚠️ Esto NO es una copia del set terminal: es dónde se PINTA cada estado (decisión de UI). Qué
  * solicitudes admiten acciones lo dice el servidor con `isTerminal` — ver `canRejectRequest`.
+ *
+ * ⚠️ §M5-POR-PAGAR: el mapa es la pestaña POR ESTADO. «Por pagar» no sale de ningún estado, sale del dato
+ * `isPayable` del servidor; quien decide la pestaña de una solicitud es `m5TabOf`, no este mapa.
  *
  * ⚠️ Se EXPORTA solo para la comprobación normativa de §23.14.6-3bis (partición total); ninguna
  * otra pantalla lo consume.
@@ -155,7 +158,7 @@ export const M5_STATUS_TAB: Record<SellRequestStatus, M5TabAll> = {
   en_transito: 'con_vendedor',
   recibida: 'verificando',
   verificacion: 'verificando',
-  aprobada: 'por_pagar',
+  aprobada: 'verificando',
   // Los CUATRO terminales viven en «Cerradas». `expirada` es el cuarto (criterio 113): sin esta
   // línea una solicitud expirada no aparecía en ninguna pestaña de M5.
   // ⚠️ Aquí es donde vive la solicitud `rechazada` — NO en «Piezas rechazadas» (§23.8ac). El
@@ -166,18 +169,18 @@ export const M5_STATUS_TAB: Record<SellRequestStatus, M5TabAll> = {
   expirada: 'cerradas',
 };
 
-/** Estados asignados a una pestaña dada, DERIVADOS del mapa total (nunca escritos a mano). */
-function statusesForTab(tab: M5TabAll): SellRequestStatus[] {
-  return (Object.keys(M5_STATUS_TAB) as SellRequestStatus[]).filter(
-    (status) => M5_STATUS_TAB[status] === tab,
-  );
+/**
+ * §M5-POR-PAGAR reglas 1-2 · la ÚNICA decisión de pestaña (lista, contadores y avisos). «Por pagar» ⇔ solicitud viva con
+ * `isPayable === true`: lo dice el servidor, aquí no se recalcula. Un estado de «Cerradas» nunca va a «Por pagar».
+ * `=== true`: sin el dato se queda en la pestaña de su estado.
+ */
+export function m5TabOf(req: Pick<AdminBuylistDTO, 'status' | 'isPayable'>): M5TabAll {
+  const byStatus = M5_STATUS_TAB[req.status];
+  return byStatus !== 'cerradas' && req.isPayable === true ? 'por_pagar' : byStatus;
 }
 
-// Orden de las pestañas OPERATIVAS en la barra (sigue el pipeline). Sus estados salen del mapa.
+// Orden de las pestañas OPERATIVAS en la barra (sigue el pipeline).
 export const M5_OP_TAB_ORDER: M5OpTab[] = ['por_ofertar', 'con_vendedor', 'verificando', 'por_pagar'];
-const M5_OP_TABS: { key: M5OpTab; statuses: SellRequestStatus[] }[] = M5_OP_TAB_ORDER.map(
-  (key) => ({ key, statuses: statusesForTab(key) }),
-);
 const M5_PAGE_SIZE = 25;
 
 /** Límites del motivo de rechazo (contrato §M5: 3–500 chars; 400 si no cumple). */
@@ -264,22 +267,21 @@ export function M5View() {
   // y `APPROVED_PRICE_CAP_EXCEEDED` de la mesa de verificación, que **solo** existen de este lado.
   const getError = useErrorMessage('operator');
   const tRoot = useTranslations();
-  // Operativas: fetch de la página actual del server (las etapas vivas siguen filtrando en memoria).
+  // Operativas: TODAS las solicitudes vivas (§M5-VIVAS, `live-requests`); las etapas y el buscador filtran en memoria.
   // 💰 rev BSD-1 (BSD-1.3 punto 4): «solo con alerta en su guía de entrada» ⇒ `?inboundLabelAlert=true` (filtra el
   // SERVIDOR con el mismo `labelAlertOf` de M4). Sin el filtro, la petición es la de siempre.
   const [inboundAlertOnly, setInboundAlertOnly] = useState(false);
   // §FICHA-CLIENTE: `?userId=<id>` (enlace «Abrir en M5» de la ficha de M6) ⇒ solo las solicitudes de ese cliente; se quita con su ✕.
   const urlUserId = useSearchParams()?.get('userId') ?? null;
   const [userFilter, setUserFilter] = useState<string | null>(urlUserId && /^[0-9a-zA-Z-]{1,64}$/.test(urlUserId) ? urlUserId : null);
+  const listKey = [...(inboundAlertOnly ? ['admin-buylist', 'inbound-alert'] : ['admin-buylist']), ...(userFilter ? [userFilter] : [])];
   const query = useQuery({
-    queryKey: [...(inboundAlertOnly ? ['admin-buylist', 'inbound-alert'] : ['admin-buylist']), ...(userFilter ? [userFilter] : [])],
+    queryKey: listKey,
     queryFn: () =>
-      inboundAlertOnly || userFilter
-        ? getAdminBuylist({
-            ...(inboundAlertOnly ? { inboundLabelAlert: true } : {}),
-            ...(userFilter ? { userId: userFilter } : {}),
-          })
-        : getAdminBuylist(),
+      readLiveRequests({
+        ...(inboundAlertOnly ? { inboundLabelAlert: true } : {}),
+        ...(userFilter ? { userId: userFilter } : {}),
+      }),
   });
 
   // Feedback de la última acción, anclado a SU solicitud (éxito o mensaje real del backend).
@@ -302,6 +304,8 @@ export function M5View() {
    * la cola en el «tablero de aeropuerto» que §23.6 existe para evitar.
    */
   const [deskFor, setDeskFor] = useState<string | null>(null);
+  /** §M5-VIVAS regla 8: la ÚNICA ficha `aceptada` con «Opciones de guía» abiertas (su detalle es el único que se pide). */
+  const [guideOptionsFor, setGuideOptionsFor] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<{ requestId: string; clabe: string } | null>(null);
 
   function refresh() {
@@ -431,9 +435,12 @@ export function M5View() {
       void qc.invalidateQueries({ queryKey: ['admin-buylist-closed'] });
       // ⛔ La pantalla NO predice «se cerrará»: lo dice la solicitud RECARGADA (regla de auto-transición del servidor).
       await qc.invalidateQueries({ queryKey: ['admin-buylist'] });
-      const fresh = qc.getQueryData<{ data: AdminBuylistDTO[] }>(['admin-buylist'])?.data.find((r) => r.id === vars.requestId);
-      // `requestClosed` (§PNL.10.1) lo dice el servidor; la lista recargada lo confirma.
-      if (res?.requestClosed === true || fresh?.status === 'rechazada') {
+      // §M5-VIVAS regla 6: una solicitud cerrada SALE de las vivas. El cierre lo confirma `requestClosed` (§PNL.10.1) o,
+      // si no viniera, su ausencia en una lista recargada ENTERA (ni error ni lista que se movió).
+      const reload = qc.getQueryState<LiveRequests>(listKey);
+      const complete = reload?.status === 'success' && !reload.data?.changed ? reload.data : undefined;
+      const gone = complete != null && !complete.data.some((r) => r.id === vars.requestId);
+      if (res?.requestClosed === true || (res?.requestClosed == null && gone)) {
         setFeedback(null);
         setGoVerifying(false);
         setPageNotice(`${t('bulkReject.done', { k })} ${t('bulkReject.closed')}`);
@@ -689,13 +696,36 @@ export function M5View() {
             (r.seller?.email.toLowerCase().includes(searchTerm) ?? false),
         );
   const counts = Object.fromEntries(
-    M5_OP_TABS.map((tb) => [tb.key, filtered.filter((r) => tb.statuses.includes(r.status)).length]),
+    M5_OP_TAB_ORDER.map((key) => [key, filtered.filter((r) => m5TabOf(r) === key).length]),
   ) as Record<M5OpTab, number>;
   // Etapa activa: la elegida por el operador o, por defecto, la primera con solicitudes.
-  const firstNonEmpty = M5_OP_TABS.find((tb) => counts[tb.key] > 0)?.key ?? M5_OP_TABS[0].key;
+  const firstNonEmpty = M5_OP_TAB_ORDER.find((key) => counts[key] > 0) ?? M5_OP_TAB_ORDER[0];
   const activeTab: M5TabAll = tab ?? firstNonEmpty;
-  const activeStatuses = M5_OP_TABS.find((tb) => tb.key === activeTab)?.statuses ?? [];
-  const visible = filtered.filter((r) => activeStatuses.includes(r.status));
+  const visible = filtered.filter((r) => m5TabOf(r) === activeTab);
+  // §M5-POR-PAGAR regla 5: una en revisión SIN el dato no está en «Por pagar» y ahí se avisa (el buscador no lo calla).
+  const payUnconfirmed = all.some(
+    (r) => (r.status === 'verificacion' || r.status === 'aprobada') && typeof r.isPayable !== 'boolean',
+  );
+  // Regla 6: las que se veían en «Verificando» y, tras recargar la MISMA lista, pasaron a «Por pagar». Si la pestaña era
+  // la automática se fija en «Verificando»: el aviso ofrece ir, la pantalla no salta sola.
+  const [readyIds, setReadyIds] = useState<string[]>([]);
+  const listId = JSON.stringify(listKey);
+  const verifyingNow = activeTab === 'verificando' ? visible.map((r) => r.id).join(' ') : '';
+  const seenRef = useRef<{ list: string; data: typeof query.data; verifying: string }>();
+  useEffect(() => {
+    const prev = seenRef.current;
+    seenRef.current = { list: listId, data: query.data, verifying: verifyingNow };
+    if (!query.data || !prev || prev.list !== listId || prev.data === query.data) return;
+    const seen = prev.verifying.split(' ');
+    const ready = query.data.data.filter((r) => seen.includes(r.id) && m5TabOf(r) === 'por_pagar');
+    if (ready.length === 0) return;
+    setReadyIds((ids) => [...new Set([...ids, ...ready.map((r) => r.id)])]);
+    setTab('verificando');
+  }, [listId, query.data, verifyingNow]);
+  // Se deja de anunciar la que ya no está en «Por pagar» (se pagó o cambió).
+  const readyNow = readyIds.filter((id) => all.some((r) => r.id === id && m5TabOf(r) === 'por_pagar'));
+  // Cambiar de pestaña cierra la ficha abierta: volver a pintar «Con el vendedor» no pide ningún detalle.
+  useEffect(() => setGuideOptionsFor(null), [activeTab]);
 
   // --- Pestaña «Cerradas» (v1.25-buylist-orders-pagination · GET /admin/buylist server-side) ---
   // Query dedicada y paginada (mismo patrón que «Piezas rechazadas»): pide `status` CSV + filtros
@@ -808,6 +838,24 @@ export function M5View() {
         </div>
       )}
 
+      {readyNow.length > 0 && (
+        <div data-testid="m5-ready-notice">
+          <Banner variant="success" role="status">
+            {readyNow.map((id) => `${t('readyToPay.notice', { id })} `)}
+            <button
+              type="button"
+              className="underline underline-offset-4 hover:text-accent"
+              onClick={() => {
+                setTab('por_pagar');
+                setReadyIds([]);
+              }}
+            >
+              {t('readyToPay.go')}
+            </button>
+          </Banner>
+        </div>
+      )}
+
       {/* Buscador por folio/usuario (clave i18n admin.searchGlobal) */}
       <label className="flex min-h-[44px] items-center gap-2 text-sm text-text" data-testid="m5-inbound-alert-filter">
         <input
@@ -839,20 +887,20 @@ export function M5View() {
           «Cerradas» (v1.25) y «Piezas rechazadas» (v1.18) son transversales, server-side paginadas; su
           conteo es el `total` del query dedicado (solo tras cargar). */}
       <div role="tablist" aria-label={t('title')} className="flex flex-wrap gap-1 border-b border-border">
-        {M5_OP_TABS.map((tb) => (
+        {M5_OP_TAB_ORDER.map((key) => (
           <button
-            key={tb.key}
+            key={key}
             role="tab"
             type="button"
-            aria-selected={activeTab === tb.key}
-            onClick={() => setTab(tb.key)}
+            aria-selected={activeTab === key}
+            onClick={() => setTab(key)}
             className={cn(
               '-mb-px flex items-center gap-2 px-3 py-2 text-sm font-medium focus-visible:shadow-focus focus-visible:outline-none',
-              activeTab === tb.key ? 'border-b-2 border-primary text-text' : 'text-muted hover:text-text',
+              activeTab === key ? 'border-b-2 border-primary text-text' : 'text-muted hover:text-text',
             )}
           >
-            {t(`tabs.${tb.key}`)}
-            <span className="tabular text-xs text-muted">{counts[tb.key]}</span>
+            {t(`tabs.${key}`)}
+            {query.data && !query.isError && <span className="tabular text-xs text-muted">{counts[key]}</span>}
           </button>
         ))}
         <button
@@ -1201,6 +1249,20 @@ export function M5View() {
         error={query.error}
         onRetry={() => query.refetch()}
       >
+        {query.data?.changed && (
+          <div data-testid="m5-list-changed">
+            <Banner variant="warning" role="status">
+              {t('listChanged')}
+            </Banner>
+          </div>
+        )}
+        {activeTab === 'por_pagar' && payUnconfirmed && (
+          <div data-testid="m5-pay-unconfirmed">
+            <Banner variant="warning" role="status">
+              {t('payUnconfirmed')}
+            </Banner>
+          </div>
+        )}
         {query.data &&
           (visible.length === 0 ? (
             <EmptyState title={searchTerm !== '' ? t('emptySearch') : t('emptyTab')} />
@@ -1447,6 +1509,8 @@ export function M5View() {
                 <AcceptedRequestPanel
                   req={req}
                   confirmTick={confirmTicks[req.id] ?? 0}
+                  optionsOpen={guideOptionsFor === req.id}
+                  onToggleOptions={() => setGuideOptionsFor((cur) => (cur === req.id ? null : req.id))}
                   onNotice={(n) => {
                     // `409` de «Declinar» ⇒ `warning` sobre la ficha releída; éxito ⇒ aviso de página (tras declinar, la
                     // solicitud SALE de su pestaña y su ficha ya no está para anclarlo).

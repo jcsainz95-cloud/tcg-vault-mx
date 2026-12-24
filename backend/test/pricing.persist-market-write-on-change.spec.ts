@@ -69,6 +69,7 @@ function build(seed: Row[] = []) {
   };
 
   const prisma = {
+    priceEvidence: { findUnique: jest.fn(async () => null) }, // §PRECIO-EVIDENCIA PE-8: sin veredicto (§EVIDENCIA-FALLA PE-18: una lectura que falla ya no se traga sin releer el modo)
     $executeRaw: jest.fn(async () => 0), // §PRICE-PATTERN 6.6: candado compartido de precios (`pg_advisory_xact_lock_shared`)
     priceReference: {
       findFirst: jest.fn(async (args: { where?: Record<string, unknown>; orderBy?: any }) => {
