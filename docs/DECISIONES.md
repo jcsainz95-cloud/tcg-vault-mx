@@ -1311,3 +1311,11 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Descartado:** deuda con fecha (cobro de menos que R10 agrava); tocar la corrida (no es la causa); recalcular al soltar (muchas rutas de liberación y ventana hasta la corrida).
 - **DYN-B22:** protege que una variante no reencole piezas ajenas a la tienda; la protección queda en el `where` exacto (`toEqual`) y en A46 (`in_custody` no se encola).
 - **Ratificado:** `asStorePiece` (R10), `409` sin `cost_floor_held` (R9), A24 enmendada por R5 y `pricedCount` (R2).
+
+## §BUSCADOR-MOVIL · Buscador fijo en celular: barra de 137 px (2026-12-24; pedido del dueño; solo frontend, sin contrato ni `schema.prisma`)
+- **Barra:** se queda en 137 px (cifra del dueño). El pedido nuevo prevalece sobre el «margen ≥ 20 px a 360×740» del criterio 943 (`HECHOS.md`, fila 2026-11-01 «Estimado PSA fuera de la teja»); el estimado PSA sigue fuera de la teja.
+- **Umbrales vigentes** a 360×740 con el aviso de cookies abierto: sin insignias, 2 tejas completas y margen ≥ 10 (medido 10.5); con insignias, margen ≥ −14 (medido −13.5: la 1.ª fila queda 5.5 px tras el aviso). Arranque de la rejilla ≤ 310. Medidas de `frontend`.
+- **Descartado:** barra de ~120 px (se aparta de la cifra y alarga un lote urgente); rediseñar cabecera del catálogo o aviso (lote aparte si el dueño lo pide).
+- **Fila de FILTROS:** no se hace fija en celular. No lo era (`CatalogView.tsx` no lleva `sticky`); se va con la página y no queda tapada.
+- **Textos de portada:** `HOME_MESSAGES_MAX_BYTES` 49,850 → 50,000 (medido 49,954: los tres textos del campo salen en todas las páginas).
+- **Alcance:** `/card-show` (cabecera propia) queda sin buscador en este lote; el campo sale solo en la tienda y en `< lg`, y el de dentro de FILTROS se queda.
