@@ -382,6 +382,108 @@ describe('E2E — §NETO-VENDEDOR', () => {
     }
   });
 
+  describe('Unión con §BAJA-ACEPTADA — la fila mal la corrige solo `publishedSellRequest`: vendedor = mesa = pago', () => {
+    interface Published {
+      approvedTotalCents: number | null;
+    }
+    const spoil = async (s: Sale, itemStatus: 'aprobada' | 'convertida_inventario', total: number) => {
+      await h.prisma.sellRequestItem.update({ where: { id: s.ids[0] }, data: { itemStatus, approvedPriceCents: OFFERED } });
+      await h.prisma.sellRequest.update({ where: { id: s.srId }, data: { approvedTotalCents: total } });
+    };
+    /** Primera carta con baja aceptada y fila mal a 50000 (el servidor viejo la dejó así). */
+    async function bad(prices = [OFFERED], itemStatus: 'aprobada' | 'convertida_inventario' = 'aprobada'): Promise<Sale> {
+      const s = await sale(prices);
+      await revise(s.ids[0]);
+      await accept(s, s.ids[0]);
+      await spoil(s, itemStatus, OFFERED);
+      return s;
+    }
+    const adminNet = async (srId: string) =>
+      ((await ok(h.api('GET', `/admin/buylist/${srId}`, { token: adm }))).body as { payout: { netCents: number } }).payout.netCents;
+    /** El detalle del vendedor, comprobando que leer no escribe. */
+    async function readOnly(s: Sale) {
+      const before = JSON.stringify(await rowOf(s.srId));
+      const v = await seen(s);
+      expect(JSON.stringify(await rowOf(s.srId))).toBe(before);
+      return { ...v, total: (v.body as unknown as Published).approvedTotalCents };
+    }
+    const sum = (cents: (number | null | undefined)[]) => cents.reduce<number>((a, c) => a + (c ?? 0), 0);
+    async function paysWhatIsRead(s: Sale, net: number) {
+      await ok(pay(s.srId, net));
+      expect((await rowOf(s.srId)).payoutNetCents).toBe(net);
+    }
+    /** No pagada: depósito = `payout` de la mesa = lo que sella `pay-spei`; las líneas suman el total publicado. */
+    async function expectSame(s: Sale, gross: number, lines: number[]) {
+      const v = await readOnly(s);
+      expect([v.deposit, v.lines, v.total]).toEqual([dep('current', gross, Math.max(0, gross - FEE)), lines, gross]);
+      expect(sum(v.lines)).toBe(v.total);
+      expect(await adminNet(s.srId)).toBe(v.deposit!.netCents);
+      await paysWhatIsRead(s, v.deposit!.netCents);
+    }
+
+    it.each(['aprobada', 'convertida_inventario'] as const)('fila mal viva (%s): 22000 en las tres partes', async (itemStatus) => {
+      await expectSame(await bad([OFFERED], itemStatus), ACCEPTED, [ACCEPTED]);
+    });
+
+    it('ya corregida (guardado = aceptado): 22000 en las tres partes', async () => {
+      const s = await sale();
+      await revise(s.ids[0]);
+      await accept(s, s.ids[0]);
+      await approve(s.ids[0]);
+      await expectSame(s, ACCEPTED, [ACCEPTED]);
+    });
+
+    it('guardado 30000, por debajo de lo aceptado: no se sube', async () => {
+      const s = await sale();
+      await revise(s.ids[0]);
+      await accept(s, s.ids[0]);
+      await h.prisma.sellRequestItem.update({ where: { id: s.ids[0] }, data: { itemStatus: 'aprobada', approvedPriceCents: 30_000 } });
+      await h.prisma.sellRequest.update({ where: { id: s.srId }, data: { approvedTotalCents: 30_000 } });
+      await expectSame(s, 30_000, [30_000]);
+    });
+
+    it('fila mal junto a una carta rechazada', async () => {
+      const s = await sale([OFFERED, OTHER]);
+      await revise(s.ids[0]);
+      await accept(s, s.ids[0]);
+      await reject(s.ids[1]);
+      await spoil(s, 'aprobada', OFFERED);
+      await expectSame(s, ACCEPTED, [ACCEPTED, 0]);
+    });
+
+    it('fila mal junto a una baja vencida sin barrer: la vencida no cuenta; sellada, mesa y pago dan lo leído', async () => {
+      const s = await bad([OFFERED, OTHER]);
+      await revise(s.ids[1], 20_000);
+      await ageRevision(s.ids[1], 8);
+      const v = await readOnly(s);
+      expect([v.deposit, v.lines, v.total]).toEqual([dep('current', ACCEPTED, 22_000), [ACCEPTED, 0], ACCEPTED]);
+      expect(sum(v.lines)).toBe(v.total);
+      // Antes del barrido la mesa aún cuenta la propuesta (deuda NV-Q1) y `pay-spei` no paga; se compara tras sellarla.
+      expect((await pay(s.srId, v.deposit!.netCents)).status).toBe(409);
+      expect(await h.app.get(BuylistService).sweepExpiredRevisions(new Date())).toBeGreaterThan(0);
+      await expectSame(s, ACCEPTED, [ACCEPTED, 0]);
+    });
+
+    it('pagada: publica lo SELLADO, no recalcula a lo aceptado', async () => {
+      const s = await bad();
+      // La pagó el servidor viejo: selló 50000 − envío.
+      await h.prisma.sellRequest.update({
+        where: { id: s.srId },
+        data: { status: 'pagada', paidAt: new Date(), closedAt: new Date(), payoutNetCents: OFFERED - FEE },
+      });
+      const v = await readOnly(s);
+      expect([v.deposit, v.lines, v.total]).toEqual([dep('paid', OFFERED, OFFERED - FEE), [OFFERED], OFFERED]);
+      expect(await adminNet(s.srId)).toBe(OFFERED - FEE);
+    });
+
+    it.each(['rechazada', 'expirada', 'abandonada'] as const)('fila mal cerrada (%s): `deposit: null`', async (status) => {
+      const s = await bad();
+      await h.prisma.sellRequest.update({ where: { id: s.srId }, data: { status, closedAt: new Date() } });
+      const v = await readOnly(s);
+      expect([v.deposit, v.lines]).toEqual([null, [null]]);
+    });
+  });
+
   it('NV-8: con el neto en el piso, bruto 10000 − envío 18000 ⇒ 0', async () => {
     const s = await sale([10_000, OFFERED]);
     await reject(s.ids[1]);

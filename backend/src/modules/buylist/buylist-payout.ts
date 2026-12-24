@@ -234,8 +234,9 @@ const SELLER_DEPOSIT_STATUSES = ['aceptada', 'en_transito', 'recibida', 'verific
 
 /**
  * §NETO-VENDEDOR §1 — el depósito que se le va a hacer (o se le hizo) al vendedor. PURA: ni lee ni escribe.
- * Sin pagar: `projectPayoutNetCents` (la de la mesa) sobre las líneas como quedarán al pagar (fila mal a lo aceptado, baja
- * vencida fuera). Pagada: lo SELLADO; bruto, envío y líneas solo si cuadran con él.
+ * Sin pagar: `projectPayoutNetCents` (la de la mesa) sobre las líneas como quedarán al pagar (baja vencida fuera). `r`
+ * llega YA publicada (`publishedSellRequest`, §BAJA-ACEPTADA regla 8): la fila mal no se corrige aquí.
+ * Pagada: lo SELLADO; bruto, envío y líneas solo si cuadran con él.
  */
 export function sellerDepositOf(
   r: PayoutMoneyRow & {
@@ -278,10 +279,8 @@ export function sellerDepositOf(
   }
 
   if (r.offerState !== 'sent' || !SELLER_DEPOSIT_STATUSES.includes(r.status)) return none;
-  const lines = r.lines.map((l) => {
-    if (expiredItemIds.has(l.id)) return { ...l, itemStatus: 'rechazada' as const }; // como la sella el barrido
-    return isAboveAcceptedPrice(l) ? { ...l, approvedPriceCents: l.revisedPriceCents } : l;
-  });
+  // La vencida cuenta como la sella el barrido.
+  const lines = r.lines.map((l) => (expiredItemIds.has(l.id) ? { ...l, itemStatus: 'rechazada' as const } : l));
   const p = projectPayoutNetCents({ lines, offerShippingFeeCents: r.offerShippingFeeCents, legacy: r });
   return {
     deposit: {
