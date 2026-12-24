@@ -491,7 +491,11 @@ describe('E2E — §NO-LLEGO-APROBADA (dinero)', () => {
       const withMark = await mine();
       expect(withMark.items.find((i: any) => i.id === ids[0]).pickup).toBeNull();
       await h.prisma.sellRequestItem.update({ where: { id: ids[0] }, data: { pickupDoneAt: null } });
-      expect(await mine()).toEqual(withMark);
+      // El servidor no fija el orden de `items[]` ni de `offer.lines[]` (sin `orderBy`) y el `UPDATE` de arriba puede cambiarlo: se ordenan por
+      // `id` en los dos lados; todo lo demás se compara entero.
+      const byId = (rows: any[]) => [...rows].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+      const sorted = (r: any) => ({ ...r, items: byId(r.items), offer: { ...r.offer, lines: byId(r.offer.lines) } });
+      expect(sorted(await mine())).toEqual(sorted(withMark));
     });
 
     it.each([
