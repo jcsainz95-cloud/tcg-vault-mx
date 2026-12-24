@@ -60,8 +60,12 @@ describe('E2E — §PRECIO-EVIDENCIA L1 etapa 1: evidencia y veredicto (shadow, 
   /** Días recientes dentro de los 90 días de la historia. */
   const d = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
 
+  /** Modo previo del candado de evidencia: la suite lo deja como lo encontró (`null` = no había fila). */
+  let prevMode: { valueJson: unknown } | null | undefined;
+
   beforeAll(async () => {
     h = await E2EHarness.create(withFakes(tcgcsv, ppt));
+    prevMode = await h.prisma.configSetting.findUnique({ where: { key: 'price_evidence_mode' }, select: { valueJson: true } });
     await seedE2E(h.prisma);
     ingest = h.app.get(PriceIngestService);
     evidence = h.app.get(PriceEvidenceService);
@@ -100,6 +104,11 @@ describe('E2E — §PRECIO-EVIDENCIA L1 etapa 1: evidencia y veredicto (shadow, 
       await h.prisma.priceEvidence.deleteMany({});
       await h.prisma.auditLog.deleteMany({ where: { action: { startsWith: 'pricing.evidence_' } } });
       await cleanup(h.prisma, fixtures);
+      if (prevMode === null) await h.prisma.configSetting.deleteMany({ where: { key: 'price_evidence_mode' } });
+      else if (prevMode) {
+        const valueJson = prevMode.valueJson as never;
+        await h.prisma.configSetting.upsert({ where: { key: 'price_evidence_mode' }, update: { valueJson }, create: { key: 'price_evidence_mode', valueJson } });
+      }
       await h.close();
     }
   });
