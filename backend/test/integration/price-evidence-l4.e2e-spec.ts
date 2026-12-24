@@ -1,5 +1,5 @@
 /**
- * price-evidence-l4.e2e-spec.ts — 💰 §EVIDENCIA-L4 «la compra anuncia lo que paga» (API_CONTRACT_EVIDENCIA_L4, criterios 1-8), por HTTP contra
+ * price-evidence-l4.e2e-spec.ts — 💰 §EVIDENCIA-L4 «la compra anuncia lo que paga» (API_CONTRACT_EVIDENCIA_L4, criterios 1-14), por HTTP contra
  * Postgres REAL. Anunciado = cotizado = congelado = pagado. «Romper» = la tabla `PriceEvidence` renombrada. Propiedad: backend.
  */
 import { E2EHarness, closeOpenSellRequests } from './helpers/e2e-app';
@@ -642,6 +642,90 @@ describe('E2E — §EVIDENCIA-L4: la compra anuncia lo que paga', () => {
     const after = await lineOf(row.id);
     const b = after.receivedBreakdown as { marketMxnCents: number | null; languagePenalty: unknown; finalOfferCents: number };
     expect([after.revisionState, b.marketMxnCents, b.languagePenalty, b.finalOfferCents]).toEqual(['pending', null, null, esOf(mxn(ANCHOR_USD))]);
+  });
+
+  // ───────────────────────────── 12 ─────────────────────────────
+  for (const verdict of ['sin_respaldo', 'sospechosa'] as const) {
+    it(`12: fila \`${verdict}\` SIN ancla de compra ⇒ bounty en pausa en cotizar, \`versions[]\`, vitrina, solicitud y recepción; a mano sí; \`off\`/\`shadow\` como hoy`, async () => {
+      const MARKET = 74_160;
+      const BOUNTY = 50_000_000;
+      const MANUAL = 55_000;
+      /** Normal con fila sin ancla (mercado 74160) + liga con ancla. */
+      async function noAnchor(data: { buyOverrideCents?: number }) {
+        const w = await world({ league: { anchor: ANCHOR_USD } });
+        await h.prisma.priceReference.updateMany({ where: { cardId: w.cardId, cardProductId: null }, data: { priceMxnCents: MARKET } });
+        await h.prisma.priceEvidence.create({
+          data: { cardProductId: w.baseCpId, finish: w.finish, lowUsdCents: null, midUsdCents: null, highUsdCents: null, marketUsdCents: MARKET_USD, verdict, verdictSince: new Date(), capturedDate: today(), buyAnchorUsdCents: null, sellOwnAnchorUsdCents: null },
+        });
+        evidence.resetCache();
+        await override(w, { bountyEnabled: true, bountyPriceCents: BOUNTY, ...data });
+        return w;
+      }
+      const w = await noAnchor({});
+      const man = await noAnchor({ buyOverrideCents: MANUAL });
+      const league = w.league!.productId;
+      const surfaces = async (card: World) => {
+        const one = await quote({ cardId: card.cardId });
+        const v = versionOf(await quote({ cardId: card.cardId, productId: card.league!.productId }), 'en', null);
+        return { quote: one.quote.quotedPriceCents, version: [v.offerCents, v.reason], showcase: (await showcase([card])).map((d) => d.bountyPriceCents) };
+      };
+
+      for (const m of ['off', 'shadow'] as const) {
+        await mode(m);
+        expect(await surfaces(w)).toEqual({ quote: MARKET, version: [MARKET, null], showcase: [MARKET] });
+        const { rows } = await request([{ cardId: w.cardId }]);
+        expect(rows[0].quotedPriceCents).toBe(MARKET);
+      }
+
+      await mode('on');
+      const seen = await surfaces(w);
+      const normal = (await request([{ cardId: w.cardId }])).rows[0];
+      const { id, rows } = await request([{ cardId: w.cardId, productId: league }]);
+      const declared = rows[0];
+      const frozen = JSON.stringify([normal, declared]);
+      await toTransit(id, [declared.id]);
+      const before = await lineOf(declared.id);
+      const r = await receive(id, [{ itemId: declared.id, receivedProductId: null }]);
+      expect({
+        ...seen,
+        request: [normal.quotedPriceCents, map(normal.versionOffers).en, map(declared.versionOffers).en, map(declared.versionMarkets).en],
+        leaked: [BOUNTY, MARKET].filter((n) => new RegExp(`:${n}[,}\\]]`).test(frozen)),
+        receive: [r.status, r.body.error?.code, r.body.error?.details?.reason],
+      }).toEqual({
+        quote: null,
+        version: [null, 'no_reference'],
+        showcase: [],
+        request: [null, null, null, null],
+        leaked: [],
+        receive: [422, 'VERSION_PRICE_UNAVAILABLE', 'no_price'],
+      });
+      expect(await lineOf(declared.id)).toEqual(before);
+
+      expect(await surfaces(man)).toEqual({ quote: MANUAL, version: [MANUAL, null], showcase: [] });
+    });
+  }
+
+  // ───────────────────────────── 13 ─────────────────────────────
+  it('13: la marca sale del lector USADO: `readerForCards` sin lector en `on` (modo cambiado a mitad) ⇒ sin `@anclado`; lectura fallida ⇒ con marca', async () => {
+    const w = await world({ base: { anchor: ANCHOR_USD } });
+    const reader = jest.spyOn(evidence, 'readerForCards').mockResolvedValueOnce(null);
+    try {
+      const { rows } = await request([{ cardId: w.cardId }]);
+      expect([reader.mock.calls.length, await evidence.mode(), map(rows[0].versionMarkets)[MARK]]).toEqual([1, 'on', undefined]);
+    } finally {
+      reader.mockRestore();
+    }
+    const failed = await broken(() => request([{ cardId: w.cardId }]));
+    expect(map(failed.rows[0].versionMarkets)[MARK]).toBe(1);
+  });
+
+  // ───────────────────────────── 14 ─────────────────────────────
+  it('14: tras 9, pasar a `off`: reenviar la liga por encima de lo guardado ⇒ 422 `OVER_VERSION_CAP` con lo guardado, 0 escrituras', async () => {
+    const s = await superior(ANCHOR_USD);
+    expect((await receive(s.id, s.items)).status).toBe(200);
+    expect(s.today + 2_000).toBeLessThan(s.declared);
+    await mode('off');
+    await reviseOverSaved(s, s.today, s.today + 2_000, s.today - 1_000);
   });
 
   it('8b: la mesa con 10 líneas consulta la evidencia las mismas veces que con 2', async () => {
