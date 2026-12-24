@@ -1282,3 +1282,7 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **La causa de rechazo solo vale mientras la línea está `rechazada`:** se quita la exclusión al leer (arregla filas viejas sin migración). Descartado exigir «desmarcar»: no existe ese botón.
 - **Devuelta (`pickupDoneAt`): `409`.** Pagarla sería pagar una carta que la tienda ya no tiene. Entra en este lote porque admitir `received` en una rechazada lo haría más fácil; sustituye la deuda anotada en §NETO-VENDEDOR. Costo aceptado: un «Entregada» por error no tiene vuelta.
 - **Recogida elegida sin entregar:** aprobar la borra; la carta se queda y se paga.
+- **Carrera aprobar / «Entregada»:** quien no escribió no ve éxito (`pickup-done` mira `count`; `409 CONFLICT` existente, sin bitácora). El riesgo es físico: devolver una carta que se va a pagar. Los avisos en la mesa entran en el lote, con recarga; dejarlos como deuda mostraba inglés crudo o un texto genérico en ese momento.
+- **`422 OVER_VERSION_CAP` ratificado** (versión menor con baja retirada): no escribe nada y es el código de antes; cambiarlo a `409` no protege más dinero.
+- **Vieja aprobada ya entregada:** la salida es rechazarla con el rechazo múltiple; sin camino nuevo. Fuera de `verificacion` queda como límite.
+- **Sin camino para versión menor, baja aceptada o solicitud cerrada:** excepción a AUTO anotada con fecha; aprobar «a lo declarado» pagaría de más. Descartado recomendar «rechazar como Otra y aprobar»: puede cerrar la solicitud sin pago.
