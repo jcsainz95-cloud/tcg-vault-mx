@@ -125,11 +125,12 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-23 · §AJUSTE-LEGADO construido (reglas 0-7 y 9, AL-1..17) · rama `claude/ajuste-legado`, sin push · pendiente qa + seguridad-lead
-- Medido: unit 691/691 suites, 12025/12025 (entorno sin llaves); integración de `buylist*`, `ajuste-legado`, SPEI, barridos, avisos y lo que toca `/admin/buylist` 59/59 suites, 2157/2157 (8 tandas; no es la batería entera); `tsc` 0; eslint de lo tocado 0 (`--max-old-space-size=6144`).
-- Mutaciones: cada «Rojo:» de AL-1..13, 15..17 y las dos de la regla 9 caen, salvo AL-6 tal como está escrito: sin estado ni `paidAt` en el `where` sigue 30/30 verde (lo cubre `closedAt: null`); quitando además `closedAt`, AL-6 rojo.
-- Por ratificar: (1) `reject-items` y la decisión comparten un cuerpo (tx + `FOR UPDATE`), el censo de `serializable-retry.guard` sigue en 37; (2) si el ajuste a media operación cambia el importe, sale `409 PAYOUT_CHANGED` y el reintento da `REVISION_PENDING` (AL-17).
-- NO MEDIDO: S2 por pantalla (qa); filas en la tienda con total y sin precios; CI de la rama.
+## Backend (backend) — 2026-12-24 · §AJUSTE-LEGADO reglas 10 y 11 construidas; detenido en §3 por 2 unitarias rojas · rama `claude/ajuste-legado`, sin push · NO publicable
+- **Lo decide diseño:** `no-raw-entity-response.spec.ts`, `respond` `accept` y `decline`: ROJAS (`tx.$queryRaw is not a function`); la regla 10 pide el `FOR UPDATE` y §3 solo permite `$queryRaw` en `respond-guard`. En copia temporal (borrada), `$queryRaw: jest.fn(async () => [])` en su doble ⇒ 14/14.
+- AL-18..21 en rojo antes del código (7 rojas + control «verificado hace 8 días» verde): barrido 7 d `rechazada`, barrido 30 d `abandonada`, `respond` tardío `200`, AL-20 `abandonada` y `REVISION_CHANGED`. Después: `ajuste-legado` + `reject-items` 51/51.
+- Medido: unit 12072/12074 (las 2 de arriba); `tsc` 0 y eslint de lo tocado 0 (6144 MB). `bsd.structural` se cumple sin tocarla: cada escritura sigue en la función de su regla.
+- Falta: mutaciones de AL-18..21 y las repetidas (AL-4, 5, 7, 9, 11), regresión de integración (59 suites), latencia del barrido con 200 filas. El último commit sigue con `[skip ci]`.
+- Previos sin cambio: el «Rojo» de AL-6 ya lo corrigió el contrato; `reject-items` y la decisión comparten cuerpo (censo serializable 37). NO MEDIDO: S2 por pantalla, tienda, CI.
 
 ## Frontend (frontend) — 2026-12-23 · §M5-POR-PAGAR reglas 1-3 y 5-7 (MP-1..7, 9..11) · rama `claude/m5-por-pagar`, sin push · pendiente qa + seguridad-lead
 - `m5TabOf` (`M5View.tsx`) es la única decisión de pestaña: «Por pagar» ⇔ `isPayable === true` en estado vivo. Claves nuevas `admin.m5.payUnconfirmed` y `readyToPay`. El servidor falso ahora recalcula `approvedTotalCents` al decidir una carta.
