@@ -124,12 +124,12 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-24 · §NETO-VENDEDOR §1 (servidor) construido · rama `claude/neto-vendedor`, `e98ff1b3`, sin push · pendiente frontend + qa + seguridad-lead
-- `GET /buylist/requests/:id` gana `deposit` e `items[].depositCents` (solo lectura, sin esquema ni migración). `offer`, lista, admin y correos sin cambio. `POST …/revision-response` y la elección de recogida devuelven el mismo detalle.
-- Medido (PG/Redis propios, Stripe doble): `neto-vendedor` 42/42 en 3 órdenes; rojo previo 28/42 (verdes: S2 y NV-6); 21/21 mutaciones rojas; 35 suites previas de `buylist`/pago/mesa + `baja-aceptada`, 36 en total, 600/600; unit `buylist|sell-request` 1707/1707; `tsc` 0; eslint 0.
-- Por ratificar (arquitecto): `offer.lines[].revision` sigue `pending` en una baja vencida sin sellar (`items[]` dice `expired`); estado vivo con `closedAt`/`paidAt` puesto aún enseña `deposit` (el anexo filtra solo por estado).
-- En esta copia la migración de §BAJA-ACEPTADA no trae el reintento de la regla 6 (`af5fd444`, BA-S5): va en su rama.
-- NO MEDIDO: pantalla (frontend/qa), integración completa, CI, tienda, Stripe real. `node_modules` copiado del árbol principal.
+## Backend (backend) — 2026-12-24 · §NETO-VENDEDOR §1 unido a §BAJA-ACEPTADA `1791d54b` · rama `claude/neto-vendedor`, fusión `72f5293c` + código `7937239a`, sin push · pendiente qa + seguridad-lead
+- `deposit`/`depositCents` en el detalle del vendedor. La fila mal la corrige solo `publishedSellRequest`; `sellerDepositOf` recibe la solicitud ya publicada. Huella de migraciones `b16baa26…` = FS-12; `backend/prisma` igual que `1791d54b`.
+- Medido (PG/Redis propios, Stripe doble): `neto-vendedor` 52/52 y `baja-aceptada` 42/42 en 2 órdenes; 46 suites de `buylist`/pago/bajas/ajustes 884/884 + `buylist-quote-batch-throttle` 2/2; unit 12092/12093 (la roja, `health.stripe-mode`, era mi `STRIPE_SECRET_KEY`: 10/10 sin ella); 7/7 mutaciones rojas; `tsc` 0; eslint de lo tocado 0.
+- `closedAt` sin estado terminal: ningún escritor hoy lo deja, y `pay-spei` no lo paga (`buylist.service.ts:11423`, `:11653`). En filas viejas así (o con `paidAt`) `deposit` enseña lo GUARDADO: deuda ya anotada.
+- Baja vencida sin barrer: `pay-spei` da 409 hasta sellarla; la mesa aún la cuenta (deuda NV-Q1, `DECISIONES`).
+- NO MEDIDO: pantalla, resto de la integración, CI, tienda, Stripe real. `node_modules` copiado del árbol principal.
 
 ## Frontend (frontend) — 2026-12-24 · §NETO-VENDEDOR §2 (pantalla) con la «Frase de versión» · rama `claude/neto-vendedor`, `e989d0a3` + `85e2d16f`, sin push · pendiente qa + seguridad-lead
 - `SellerDeposit.tsx` decide el bloque; las cifras salen de `deposit` o de `offer`, nunca mezcladas. Textos en `sellerFlujo.deposit`. `SellerVersionOutcome` calla la frase y el desglose sobre carta resuelta o fuera del depósito.
