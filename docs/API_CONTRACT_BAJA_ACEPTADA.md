@@ -12,7 +12,7 @@ Sobre §AJUSTE-LEGADO. **Solo `buylist` y una migración de datos**: sin pantall
    - **Espera acotada:** antes del `LOOP` y fuera del bloque, `set_config('lock_timeout', '5s', true)` (dentro, los `_deferred` esperarían sin límite). Cubre la tx normal de una solicitud (5 s); los 5 intentos (≈29 s), la de la fusión (30 s).
    - **Agotados: no aborta.** Termina sin error y, sin candados, deja por cada solicitud que siga mal un `AuditLog` `buylist.request.accepted_price_restore_deferred` (`SellRequest`, id; `after` `{attempts, sqlstate}`; actor nulo). Ese `INSERT` va en su propio bloque con los mismos dos errores: si no puede, termina sin rastro. Las corrige la regla 4 o la 1, sin job; mientras, rige la 8.
 7. **Bitácora:** cada línea que corrijan 4 o 6 deja, en la misma transacción, un `AuditLog` `buylist.item.accepted_price_restore` (`SellRequestItem`, id; `before` `{approvedPriceCents}`, `after` `{approvedPriceCents, sellRequestId}`). Actor: `actorUserId` de quien registra el pago, sin rol; en 6, nulo.
-8. **Lo que se lee es lo que se sella** (se transfiere **antes** de confirmar): una fila mal, aún sin corregir, se **publica** a `revisedPriceCents` en toda lectura (admin y vendedor): `items[].approvedPriceCents`, `approvedTotalCents` y `projectPayoutNetCents` (`payout`, vista previa, `netIfAcceptedCents`). Una sola función con las condiciones de la 4; leer no escribe.
+8. **Lo que se lee es lo que se sella** (se transfiere **antes** de confirmar): una fila mal, aún sin corregir, se **publica** a `revisedPriceCents` en toda lectura (admin y vendedor): `items[].approvedPriceCents`, `approvedTotalCents` y `projectPayoutNetCents` (`payout`, vista previa, `netIfAcceptedCents`). Una sola función con las condiciones de la 4; leer no escribe. Excepción: §3.
 
 ## 2. Criterios (rojo primero; ofertado 50000, aceptado 40000, `F` = envío; «mal» = fila mal a 50000)
 - **BA-1** Aceptar, `approve`: línea y total 40000; `pay-spei` sella 40000−F. Rojo: sin regla 1.
@@ -32,8 +32,10 @@ Sobre §AJUSTE-LEGADO. **Solo `buylist` y una migración de datos**: sin pantall
 - **BA-15** Otra tx retiene `AuditLog` (`LOCK … SHARE`): sin error (≈34 s), nada escrito. Rojo: `INSERT` diferido sin bloque (`55P03`); `set_config` dentro (no termina).
 - **BA-16** Conexión única con `statement_timeout` 3 s por defecto y una línea retenida: difiere sin error; tras confirmar, `lock_timeout` y `statement_timeout` como antes. Rojo: sin `SET` (`57014`); sin `RESET`; `set_config(…, false)`. Una vez, igual por `migrate deploy` (rc 0).
 - **BA-17** (BA-Q7) Mal sin corregir: detalle y lista admin y DTO del vendedor dan 40000 (neto 40000−F), la base sigue en 50000 y `pay-spei` con la cifra leída da `200` a la primera. Pagada, o en 30000: se publica lo guardado. Rojo: publicar lo guardado; corregir solo `payout`; sin filtro de `paidAt`.
+- **BA-18** Mal; repetir `accept` con 40000: `200` sin escribir; con 50000: `409 REVISION_CHANGED`, `currentRevisedPriceCents` 40000. Pagada, con 40000: `409` con 50000. Rojo: usar lo guardado; sin filtro de `paidAt`.
 
 ## 3. Límites
+- **Ficha (`backend`, 2027-01-31):** `salesInProgressCents` (`customer-overview.service.ts:222`) suma lo guardado; informa, desde ahí no se paga.
 - Lo ya pagado no se toca. Una pieza ya dada de alta conserva su costo (no cambia pagos). Cuántas: NO MEDIDO.
 - **Despliegue:** mientras sirva el servidor viejo, enseña y paga lo repuesto (lo de hoy). Cuánto dura: NO MEDIDO.
 - **Sin tope total (aceptado):** la cota es por candado; con 1, 2 y 3 líneas retenidas y re-tomadas, 29.7, 53.2 y 76.4 s (≈25k+4); k≥12 pasa los 300 s de `railway.json:9`. Qué haría la plataforma: NO MEDIDO.
@@ -45,7 +47,7 @@ Sobre §AJUSTE-LEGADO. **Solo `buylist` y una migración de datos**: sin pantall
 - **§AJUSTE-PANTALLA (2027-01-31):** BA-Q1, Q3 y Q4. Pruebas previas: solo cambia `FROZEN_MIGRATIONS_SHA` (FS-12); otra roja, PARAR.
 
 ## 4. Compuerta y reversa
-- **Última pasada** (la suite corre las 3 sentencias una a una; por medir): `seguridad-lead`: BA-12 a BA-17 con mutaciones y `migrate deploy` (vacía, filas mal, 2.ª vez, sin la carpeta). `qa`: suite, FS-12 y BA-17 en pantalla.
+- **Última pasada** (la suite corre las 3 sentencias una a una; por medir): `seguridad-lead`: BA-12 a BA-18 con mutaciones y `migrate deploy` (vacía, filas mal, 2.ª vez, sin la carpeta). `qa`: suite, FS-12 y BA-17 en pantalla.
 - AUTO: el despliegue corre la 6. Reversa: revertir el código **sin borrar la carpeta de la migración**; lo corregido se queda.
 
 ## 5. Pregunta abierta
