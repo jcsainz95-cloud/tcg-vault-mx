@@ -116,13 +116,13 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-24 · §REFERENCIA-HERMANA (`99e7cc7d` regla, `25c91d46` migración) · rama `claude/referencia-hermana`, sin push · pendiente qa + seguridad-lead
-- Hecho: el precio de la carta normal sale solo de la normal (árbitro/candado, abasto, estimado PSA); las hermanas se frenan contra SU producto en refresco y enlace (`pricing.sibling_hold`, máx. 14 días, sin caso). Migración de datos `20270117000000_sibling_reference_cases` (solo datos, censo `pricing.sibling_reference.census`); huella FS-12 al día. Sin cambio de schema.
-- Medido: RH-1..RH-10 en verde (32/32 por orden en RH-1/RH-2); unitarias 693 suites 12072/12072; 107 suites de integración de precio/compra/catálogo 1217/1218 (la roja es `ids-stamped-ingest`) y 17 que leen migraciones 425/425; del resto, 77 suites sin fallo antes de cortar la corrida (la batería completa la corre CI); tsc 0; lint 0.
-- `ids-stamped-ingest` (ajena, roja también en `432ec830`): la prueba no simula la lista de grupos de TCGCSV; sin red el sello queda retenido (`b3_unverified`). Con la lista simulada: 2/2. No se cambió.
-- Por ratificar (arquitecto): el barrido diario escribe la fila de la hermana sin freno (el freno §3 solo actúa en refresco y enlace); un producto aún no guardado se juzga como normal; nombre `pricing.review.sibling_accept_deleted`; el pedido de compra ignora casos abiertos (previo).
-- Riesgo de despliegue (por lectura): si Postgres aborta la migración, Prisma la marca fallida y el servidor nuevo no arranca hasta `prisma migrate resolve --rolled-back` en producción. La instancia vieja puede reabrir un caso contaminado tras migrar.
-- NO MEDIDO: producción (cuántas cartas afecta), pedidos pasados, migración con escritores concurrentes, proveedor real.
+## Backend (backend) — 2026-12-24 · §REFERENCIA-HERMANA, 2.ª vuelta · rama `claude/referencia-hermana`, sin push · pendiente qa + seguridad-lead
+- Hecho: el precio de la normal sale solo de la normal; la hermana se frena contra SU producto (sin caso, máx. 3 días) también en el primer enlace (RH-11). Migración `20270117000000` (solo datos) que asienta solo lo que cambia (RH-12). Las cinco acciones del lote con detalle en la bitácora para el súper-admin (RH-15). Huella FS-12 al día; schema igual.
+- Medido: unitarias 693 suites 12072/12072; 125 suites de integración (precio/compra/catálogo y las que leen migraciones) 1653/1654; migración 7/7 en 3 órdenes; `migrate deploy` en base vacía y con contaminados rc 0; tsc 0; lint 0. La batería completa la corre CI.
+- Reintento de la migración HOY (RH-13/14 en verde): 12 intentos, `lock_timeout` 5 s, pausa 1 s, atrapa interbloqueo y candado ocupado, al agotar deja `sibling_deferred`. El diseño cambia en la vuelta siguiente (decidido; falta en el anexo).
+- Ajena: `ids-stamped-ingest` (roja también en `432ec830`): no simula la lista de grupos TCGCSV; sin red el sello queda retenido. No se cambió.
+- Por ratificar (arquitecto): en el primer enlace los productos normales van antes que sus hermanas (una carta admite un enlace por corrida; sin ese orden RH-11 no se cumple con la hermana primero). La hermana queda sin enlazar, como ya pasaba con la normal primero.
+- NO MEDIDO: producción, proveedor real, pantalla de la bitácora, migración con el servidor viejo escribiendo (lo mide seguridad).
 
 ## Frontend (frontend) — 2026-12-22 · §M5-VIVAS ronda 3 (reglas 1-8, MV-12; solo pantalla) · sin push · pendiente re-medición qa + seguridad-lead
 - Todas las vivas (`m5/live-requests.ts`). Detalle de una `aceptada` solo con «Opciones de guía», una ficha a la vez; en `label_unknown` sin detalle sale `releaseCheck` (prop `releaseNotice` de `LabelAlertBlock`; M4 no la pasa).
