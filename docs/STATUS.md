@@ -122,12 +122,10 @@
 - **ABIERTO de EVIDENCIA-L2, no re-medido aquí:** con una pieza congelada y cambio de fórmula, `formulaTick` queda `partial` (`listing-price.service.ts`). `versions[]` de liga/patrón sin ancla ni PE-16; la vitrina `/buylist/bounties` muestra el bounty sin mirar evidencia (ambos por lectura).
 - NO MEDIDO: producción, CI, integración fuera de esas 4 suites.
 
-## Frontend (frontend) — 2026-12-24 · EVIDENCIA-L5 (pantalla) · rama `claude/evidencia-l5`, sin push · **PARADO: 1 prueba existente en rojo, falta permiso para cambiarla**
-- Reglas 2-6 construidas: modo desde `['admin-settings']` (`PriceEvidenceSection.tsx`), aviso solo dueño en Inicio y en la sección (`admin/_price-evidence/`), llegada con `#` (`m10/sections/useHashArrival.ts`), textos `admin.m10.priceEvidence.failure.*` es/en.
-- **Rojo abierto:** `PriceEvidenceSection.test.tsx` «salir de Encendida avisa…» simula «Activa» solo en el informe; con la regla 2 el modo sale de los ajustes. Arreglo (una línea, probado en copia: 13/13): `vi.spyOn(api, 'getSettings').mockResolvedValue({ ...mockSettings, priceEvidenceMode: 'on' })`.
-- Medido: vitest `admin/m10`+Inicio+i18n 1068/1069 (la roja es esa); `tsc` 0, lint 0 errores; Playwright criterio 9 4/4 sobre `next build` de mocks. Mutaciones de criterios 5-9 y regla 6: todas rojas.
-- Por ratificar: el informe espera a los ajustes antes de pintarse; el aviso va bajo el título de la sección; ajustes sin `priceEvidenceMode` ⇒ error con reintento; 4.º interruptor de mock `tcg.mock.evidenceMode`.
-- NO MEDIDO: servidor real, compilación sin mocks, lector de pantalla, Safari/Firefox, tacto real, vitest y Playwright completos.
+## Frontend (frontend) — 2026-12-24 · EVIDENCIA-L5 (pantalla) · rama `claude/evidencia-l5`, sin push · parte terminada, faltan qa + seguridad-lead
+- Reglas 2-6: modo desde `['admin-settings']` (`PriceEvidenceSection.tsx`), aviso solo dueño en Inicio y en la sección (`admin/_price-evidence/`), llegada con `#` (`m10/sections/useHashArrival.ts`), textos `admin.m10.priceEvidence.failure.*` es/en. Cuatro casos informe/ajustes y «prueba previa» cubiertos.
+- Medido: vitest `admin/m10`+Inicio+i18n 1072/1072; `tsc` 0; eslint de lo tocado 0. Sin cambio de pantalla desde `5f17d2d6`, donde: lint completo 0 errores, Playwright criterio 9 4/4 sobre `next build` de mocks, mutaciones de criterios 5-9 y regla 6 todas rojas.
+- NO MEDIDO (compuerta de qa): servidor real, compilación sin mocks (interruptores sin efecto), lector de pantalla, Safari/Firefox, tacto real, vitest y Playwright completos.
 - Previo, sigue pendiente re-medición de qa: §BOVEDA-DIRECCION con BD-Q3/BD-Q4 (abiertos SPEI-PANTALLA y BD-Q2) y §BURBUJAS pasada 2.
 
 ## Cierre de stream / release (devops)
