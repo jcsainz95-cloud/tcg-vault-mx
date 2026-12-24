@@ -128,8 +128,8 @@
 
 ## Frontend (frontend) — 2026-12-24 · §NO-LLEGO-APROBADA reglas 5, 7 y 8 (NL-7, NL-8, NL-9) · rama `claude/no-llego-aprobada`, sin push · pendiente qa + seguridad-lead
 - Reglas 5 y 7: fila entregada sin selector ni decisión; `409 PICKUP_ALREADY_DONE` y `409/422` de «Entregada» con aviso y recarga. Regla 8 (fila vieja): sin barra `PayoutBar`, botón de pagar, `netIf` ni vista previa de bajar precio; aviso «No transfieras…»; el diálogo SPEI se bloquea (también tras `409` de `pay-spei`); «Entregada el …» y «Quitar de la cuenta» (`decision` `reject`, `reasonCode:other`) en `recibida`/`verificacion`/`aprobada`.
-- Medido: NL-9 roja 8 antes; después vitest `admin/m5` 421/421 (28 archivos), paridad es/en 10293/10293 claves, tsc, eslint y lint 0; mutaciones: aviso 3 rojas de 22, pago 3, botón 3, diálogo 1, otras cifras 1.
-- Abierto, por lectura: en la fila vieja sigue «Convertir a inventario» (el servidor lo rechaza, sin texto propio); siguen «Total aprobado», «Ofertado» de la cinta y «lista para pagar»; en «Piezas rechazadas» los demás avisos de «Entregada» no se pintan; aprobar no recarga esa lista; un panel «No aceptar» ya abierto no se cierra.
+- Medido: NL-9 roja 8 antes; después (con convertir y «lista para pagar»: roja 2 antes, 1 roja cada mutación) vitest `admin/m5` 424/424 (28 archivos), paridad es/en 10293/10293 claves, tsc, eslint y lint 0; mutaciones: aviso 3 rojas de 22, pago 3, botón 3, diálogo 1, otras cifras 1.
+- La fila vieja tampoco ofrece «Convertir a inventario» y su solicitud no sale como «lista para pagar»; «Total aprobado» y «Ofertado» no cambian (decisión del arquitecto). Abierto, por lectura: en «Piezas rechazadas» los demás avisos de «Entregada» no se pintan; aprobar no recarga esa lista; un panel «No aceptar» ya abierto no se cierra.
 - NO MEDIDO: navegador, servidor real (la fila de admin con `pickup` en línea no rechazada la manda `backend`). Previo abierto: SPEI-PANTALLA, BD-Q2; §BOVEDA-DIRECCION sin lector de pantalla ni Safari/Firefox; §BURBUJAS pasada 2 pendiente de gate.
 
 ## Cierre de stream / release (devops)
