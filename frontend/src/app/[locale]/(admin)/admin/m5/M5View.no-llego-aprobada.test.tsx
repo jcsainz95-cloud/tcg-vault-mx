@@ -158,3 +158,107 @@ describe('M5 · §NO-LLEGO-APROBADA NL-8', () => {
     );
   });
 });
+
+/** NL-9 (regla 8): «fila vieja» = no rechazada ni `skip`, con `pickup.doneAt`. La mesa falla cerrada. */
+const NO_TRANSFER = 'No transfieras: hay una carta que ya se devolvió al vendedor.';
+const REMOVE = 'Quitar de la cuenta';
+const PAY = es.admin.m5.paySpei;
+const oldRow: SellItemDTO = { ...delivered, itemStatus: 'aprobada', rejectionCode: null, receivedVersionSet: true };
+const fine: SellItemDTO = { ...oldRow, id: 'it-2', pickup: null };
+const payout = { grossCents: 80_000, shippingFeeCents: 18_000, netCents: 62_000, isFinal: true, clabeOnFile: true };
+type Status = 'recibida' | 'verificacion' | 'aprobada';
+const request = (items: SellItemDTO[], status: Status) => ({
+  ...srv({ id: 'sr-1', userId: 'u1', seller: { id: 'u1', name: 'V', email: 'v@example.com' }, status, quotedTotalCents: 80_000,
+    createdAt: '2026-09-01T00:00:00.000Z', receivedAt: '2026-09-02T00:00:00.000Z', verifiedAt: status === 'recibida' ? null : '2026-09-03T00:00:00.000Z',
+    approvedTotalCents: null, offerSentAt: '2026-09-01T10:00:00.000Z', items }),
+  payout: status === 'recibida' ? null : payout,
+  isPayable: status !== 'recibida',
+});
+const page = (items: SellItemDTO[], status: Status) => ({ data: [request(items, status)], page: 1, pageSize: 25, total: 1 });
+async function openRequest(items: SellItemDTO[], status: Status = 'verificacion') {
+  const list = vi.spyOn(api, 'getAdminBuylist').mockResolvedValue(page(items, status));
+  renderWithProviders(<M5View />, 'es');
+  const tab = status === 'recibida' ? /^Verificando/ : /^Por pagar/;
+  fireEvent.click(await screen.findByRole('tab', { name: tab }));
+  await screen.findByTestId('m5-request-sr-1');
+  return list;
+}
+const card$ = () => screen.getByTestId('m5-request-sr-1');
+
+describe('M5 · §NO-LLEGO-APROBADA NL-9', () => {
+  it.each(['verificacion', 'aprobada'] as const)('con fila vieja (%s): ni «Se deposita» ni botón de pagar; sí el aviso', async (status) => {
+    await openRequest([oldRow, fine], status);
+    expect(screen.getByTestId('m5-no-transfer-sr-1').textContent).toBe(NO_TRANSFER);
+    expect(screen.queryByTestId('payout-bar-sr-1')).toBeNull();
+    expect(screen.queryByTestId('payout-net')).toBeNull();
+    expect(within(card$()).queryByRole('button', { name: PAY })).toBeNull();
+  });
+
+  it('con fila vieja y sin `payout`: tampoco el botón suelto de pagar', async () => {
+    vi.spyOn(api, 'getAdminBuylist').mockResolvedValue({ data: [{ ...request([oldRow], 'aprobada'), payout: null }], page: 1, pageSize: 25, total: 1 });
+    renderWithProviders(<M5View />, 'es');
+    fireEvent.click(await screen.findByRole('tab', { name: /^Por pagar/ }));
+    await screen.findByTestId('m5-no-transfer-sr-1');
+    expect(within(card$()).queryByRole('button', { name: PAY })).toBeNull();
+  });
+
+  it.each([
+    ['sin fila vieja', [fine]],
+    ['rechazada ya entregada', [delivered, fine]],
+    ['`skip` entregada', [{ ...oldRow, offerDecision: 'skip' as const }, fine]],
+  ])('%s: la cifra y el botón de pagar salen como siempre', async (_name, items) => {
+    await openRequest(items);
+    expect(screen.getByTestId('payout-net')).toBeInTheDocument();
+    expect(within(card$()).getByRole('button', { name: PAY })).toBeEnabled();
+    expect(screen.queryByText(NO_TRANSFER)).toBeNull();
+    expect(screen.queryByRole('button', { name: REMOVE })).toBeNull();
+  });
+
+  it.each(['recibida', 'verificacion', 'aprobada'] as const)('«Quitar de la cuenta» (%s): la decisión exacta, recarga y aviso de éxito', async (status) => {
+    const decide = vi.spyOn(api, 'decideBuylistItem').mockResolvedValue({} as never);
+    const list = await openRequest([oldRow, fine], status);
+    const row = screen.getByTestId('m5-item-it-1');
+    expect(within(row).getByTestId('f2-pickup-state-it-1').textContent).toMatch(/^Entregada el /);
+    expect(within(row).queryByTestId('f2-approve-it-1')).toBeNull();
+    const spy = invalidated();
+    const before = list.mock.calls.length;
+    fireEvent.click(within(row).getByRole('button', { name: REMOVE }));
+    const notice = await screen.findByText('Alakazam: quitada de la cuenta.');
+    expect(notice.closest('[role="status"]')).not.toBeNull();
+    expect(decide).toHaveBeenCalledTimes(1);
+    expect(decide).toHaveBeenCalledWith('it-1', { decision: 'reject', reasonCode: 'other', reason: 'Carta ya devuelta al vendedor' });
+    expect(keys(spy)).toContain('admin-buylist');
+    expect(keys(spy)).toContain('admin-buylist-rejected');
+    await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it('las otras cifras de depósito de la ficha (baja pendiente y vista previa de bajar precio) tampoco salen', async () => {
+    const pending: SellItemDTO = { ...fine, id: 'it-3', itemStatus: 'ajustada',
+      revision: { state: 'pending', proposedCents: 7_000, previousCents: 10_000, netIfAcceptedCents: 59_000, proposedAt: '2026-11-20T00:00:00Z', expiresAt: '2030-11-27T00:00:00Z' } };
+    const free: SellItemDTO = { ...fine, itemStatus: 'recibida', offeredPriceCents: 10_000 };
+    const preview = vi.spyOn(api, 'previewBuylistRevision').mockResolvedValue({ revisedPriceCents: 7_000, payout } as never);
+    await openRequest([oldRow, pending, free]);
+    expect(screen.queryByTestId('f2-net-if-it-3')).toBeNull();
+    fireEvent.click(screen.getByTestId('f2-reduce-it-2'));
+    fireEvent.change(await screen.findByTestId('f2-revise-amount-it-2'), { target: { value: '70' } });
+    await waitFor(() => expect(preview).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByTestId('f2-revise-net-it-2').textContent).toContain(NO_TRANSFER));
+    expect(screen.queryByTestId('f2-revise-net-value-it-2')).toBeNull();
+  });
+
+  it('pago abierto: `pay-spei` responde 409 PICKUP_ALREADY_DONE ⇒ aviso, recarga y sin cifra ni botón de confirmar', async () => {
+    vi.spyOn(api, 'revealBuylistClabe').mockResolvedValue({ clabe: '012345678901234567', holderName: 'V' } as never);
+    vi.spyOn(api, 'paySpeiBuylist').mockRejectedValue(serverError(409, 'PICKUP_ALREADY_DONE'));
+    const list = await openRequest([fine]);
+    fireEvent.click(within(card$()).getByRole('button', { name: PAY }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'ref-1' } });
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: /620/ })).toBeEnabled());
+    list.mockResolvedValue(page([oldRow, fine], 'verificacion'));
+    fireEvent.click(within(dialog).getByRole('button', { name: /620/ }));
+    await waitFor(() => expect(within(screen.getByRole('dialog')).queryByTestId('spei-net')).toBeNull());
+    expect(within(screen.getByRole('dialog')).getByText(NO_TRANSFER)).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: /620/ })).toBeNull();
+    expect(screen.queryByText('srv')).toBeNull();
+  });
+});

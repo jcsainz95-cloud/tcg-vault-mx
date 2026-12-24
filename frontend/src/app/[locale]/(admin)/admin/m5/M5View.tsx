@@ -52,6 +52,7 @@ import {
   ReviewPhoto,
   ShipmentReceipt,
   SpeiPayModal,
+  isReturnedRow,
 } from './BuylistFlowParts';
 import {
   ConvertAllButton,
@@ -571,6 +572,21 @@ export function M5View() {
       if (vars.decision === 'adjust') setAdjustError(vText ?? getError(e));
       else if (vText) setFeedback({ requestId: vars.requestId, kind: 'error', message: vText });
       else fail(vars.requestId, e);
+    },
+  });
+
+  // §NO-LLEGO-APROBADA regla 8: «Quitar de la cuenta» = rechazo `other` de la carta ya devuelta. El motivo es dato que viaja al
+  // servidor (el texto del contrato), no copy de la pantalla: no cambia con el idioma del operador.
+  const removeReturnedMutation = useMutation({
+    mutationFn: (vars: { requestId: string; itemId: string; cardName: string }) =>
+      decideBuylistItem(vars.itemId, { decision: 'reject', reasonCode: 'other', reason: 'Carta ya devuelta al vendedor' }),
+    onSuccess: (_d, vars) => {
+      void qc.invalidateQueries({ queryKey: ['admin-buylist-rejected'] });
+      ok(vars.requestId, tf2('pickup.removed', { card: vars.cardName }));
+    },
+    onError: (e, vars) => {
+      refresh();
+      fail(vars.requestId, e);
     },
   });
 
@@ -1361,7 +1377,10 @@ export function M5View() {
           const showMoneyOut = req.status === 'verificacion' || req.status === 'aprobada';
           // §BUYLIST-FLUJO F1b: revisión física (diseño A) = filas con foto ampliable, PACTADO y mercado de hoy.
           const reviewMode = canDecide || showMoneyOut;
-          const payBar = showMoneyOut && req.payout != null;
+          // §NO-LLEGO-APROBADA regla 8: con una carta ya devuelta que aún suma, la ficha falla cerrada (ni cifra ni pago).
+          const hasReturned = req.items.some(isReturnedRow);
+          const canRemoveReturned = canDecide || req.status === 'aprobada';
+          const payBar = showMoneyOut && !hasReturned && req.payout != null;
           // «Rechazar solicitud» (v1.24): cierre explícito del hueco de estado (bug P-4). Desde v1.82.3
           // (contrato §PNL.12.3) la precondición la DERIVA EL SERVIDOR: `isRejectable = isTerminal === false ∧
           // Regla C` (las líneas `skip` no cuentan). Aquí vivía `allItemsRejected`, la copia local de la regla
@@ -1658,7 +1677,7 @@ export function M5View() {
                         )}
                       </div>
                     )}
-                    {isRejected && (
+                    {(isRejected || isReturnedRow(it)) && (
                       <div className="pl-14">
                         <PickupLine
                           itemId={it.id}
@@ -1789,6 +1808,16 @@ export function M5View() {
                         )}
                       </div>
                       <div className="flex flex-wrap gap-2">
+                        {canRemoveReturned && isReturnedRow(it) && !ITEM_TERMINAL.has(it.itemStatus) && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            loading={removeReturnedMutation.isPending && removeReturnedMutation.variables?.itemId === it.id}
+                            onClick={() => removeReturnedMutation.mutate({ requestId: req.id, itemId: it.id, cardName: it.card.name })}
+                          >
+                            {tf2('pickup.remove')}
+                          </Button>
+                        )}
                         {/* §NO-LLEGO-APROBADA regla 5: ya devuelta al vendedor ⇒ sin decisión (el servidor responde 409). */}
                         {canDecide && decidable && !notBought && !it.pickup?.doneAt && (
                           <>
@@ -1807,6 +1836,7 @@ export function M5View() {
                             )}
                             <ReviewItemActions
                               item={it}
+                              hideNet={hasReturned}
                               panel={reviewPanel}
                               onPanel={setReviewPanel}
                               approving={decisionPending && decisionMutation.variables?.decision === 'approve'}
@@ -1873,6 +1903,7 @@ export function M5View() {
                     )}
                     {reviewPanel?.itemId === it.id && reviewPanel.kind === 'reduce' && (
                       <RevisePricePanel
+                        hideNet={hasReturned}
                         req={req}
                         item={it}
                         getError={getError}
@@ -1982,11 +2013,11 @@ export function M5View() {
                           {t('revealClabe')}
                         </Button>
                       )}
-                      {!payBar && payButton}
+                      {!payBar && !hasReturned && payButton}
                     </div>
                   </div>
                   {/* §M5-V.5 + §27.1.4: POR QUÉ está apagado, en texto secundario y bajo el botón. */}
-                  {pendingDecisionsNote && (
+                  {pendingDecisionsNote && !hasReturned && (
                     <p id={pendingDecisionsId} className="text-xs text-muted sm:text-right">
                       {pendingDecisionsNote}
                     </p>
@@ -1999,6 +2030,13 @@ export function M5View() {
               )}
               {/* §BUYLIST-FLUJO F1b: barra fija Bruto − Envío = Se deposita (servidor); el pago sale de aquí. */}
               {payBar && <PayoutBar req={req} pendingDecisions={pendingDecisions} action={payButton} />}
+              {hasReturned && canRemoveReturned && (
+                <div data-testid={`m5-no-transfer-${req.id}`}>
+                  <Banner variant="danger" role="alert">
+                    {tf2('pickup.noTransfer')}
+                  </Banner>
+                </div>
+              )}
 
               {feedback?.requestId === req.id && feedback.kind === 'final' && (
                 <div ref={finalNoticeRef} tabIndex={-1} className="focus-visible:shadow-focus focus-visible:outline-none">
