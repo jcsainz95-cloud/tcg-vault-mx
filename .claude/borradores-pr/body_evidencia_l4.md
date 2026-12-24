@@ -43,7 +43,7 @@ Nada distinto a la vista. **No la pases a «Activa» todavía:** falta el sexto 
 
 ## Orden
 
-Va después de la #215 (tercer arreglo), que trae dentro. Después vienen el quinto (aviso en el panel) y el sexto (precio de venta).
+AL ABRIR: confirmar el orden y los números. Hoy: #214, #215, los dos arreglos de dinero de la mesa (ajustes y baja aceptada, independientes de este), este cuarto arreglo, el quinto (aviso en el panel) y el sexto (precio de venta). Trae dentro la #215 (tercer arreglo): si se publica antes, aquí solo queda lo propio.
 
 ## Revisiones
 

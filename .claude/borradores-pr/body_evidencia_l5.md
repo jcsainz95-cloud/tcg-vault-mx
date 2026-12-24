@@ -42,7 +42,7 @@ Con el botón «Revert» de esta PR. Vuelve lo de «Antes».
 
 ## Orden
 
-Va después del cuarto arreglo, y el cuarto después de la #215. Trae dentro los arreglos tercero y cuarto: si se publican antes, aquí solo queda lo propio.
+AL ABRIR: confirmar el orden y los números. Hoy: #214, #215, los dos arreglos de dinero de la mesa (ajustes y baja aceptada, independientes de este), el cuarto arreglo, este quinto y el sexto. Trae dentro los arreglos tercero y cuarto: si se publican antes, aquí solo queda lo propio.
 
 ## Revisiones
 
