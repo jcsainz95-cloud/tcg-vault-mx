@@ -121,13 +121,13 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-24 · §BAJA-ACEPTADA cierre (migración sin límite de sentencia + regla 8), código en `3e9e901e` + BA-18 en `eac55c02` · rama `claude/baja-aceptada`, sin push · pendiente última pasada (seguridad-lead y qa)
-- Migración: `SET statement_timeout = 0` / `RESET` como sentencias propias; el `INSERT` de los `_deferred` en su bloque. Regla 8: `publishedSellRequest` (`buylist-published.ts`) publica la fila mal a lo aceptado (detalle y lista admin y vendedor, vista previa, respuestas de acciones), solo en copia; `isAboveAcceptedPrice` movida a `buylist-payout.ts` (igual que §NETO-VENDEDOR). Huella FS-12 `6a09522e…` → `b16baa26…`.
-- BA-18 (`respondRevision` compara lo publicado, relectura incluida): rojo previo 3/4 (repetir 40000 ⇒ `409` con 50000); `baja-aceptada` 42/42 en dos órdenes (normal, seed 2027), 4/4 mutaciones rojas, sus 6 suites hermanas + `photo-stock` 122/122, unit `buylist` 1664, `tsc` y eslint 0.
-- Rojo previo (código de `9ac844b2`): BA-15 `55P03`, BA-16 `57014`, BA-17 publica 50000; `migrate deploy` con límite de 3 s en la base: `57014` y `P3009`. Prisma manda el fichero entero en UNA consulta (log de Postgres). Verde (PG/Redis propios, Stripe doble): `baja-aceptada` 38/38 en tres órdenes (normal, seed 11, seed 2027); BA-12 5/5 y 30/30; mutaciones 16/16 rojas; integración de `buylist` 48/48 suites, 2085; unit `buylist` 68 suites, 1664; `tsc` 0; eslint de lo tocado 0.
-- `migrate deploy`: vacía rc 0; filas mal con límite 3 s, corregidas; 2.ª vez sin pendientes; sin la carpeta, `deploy` y `status` rc 0. Una línea retenida: 29.6 s; `AuditLog` retenido: 34.6 s, rc 0 sin rastro.
-- Por ratificar (arquitecto), fuera de los tres campos de la regla 8 y SIN cambiar: `customer-overview` `salesInProgressCents` suma el total guardado (admin, fila mal viva). Residual: el límite es por espera, no por intento (varias líneas retenidas pasan de 29 s).
-- NO MEDIDO: fusión de versiones manuales contra la migración, rol de producción, los 300 s de arranque, agotamiento por `40P01`, integración completa (solo la de `buylist`), CI, pantalla (qa).
+## Backend (backend) — 2026-12-24 · §BAJA-ACEPTADA unida con `production` `24d83f12` (§REFERENCIA-HERMANA) en `54e982dc` · rama `claude/baja-aceptada`, sin push
+- La unión no cambia código: solo FS-12 `ece04042…` (schema igual, `5a6d3729…`). Este STATUS se quedó con el de la rama: los hallazgos RH-* solo están en `git show 24d83f12:docs/STATUS.md` (orquestador: reponerlos).
+- Orden invertido (PG propio; base con las 151 de la tienda, `20270117` incluida): `migrate deploy` aplica solo `20270116` (rc 0, 0.51 s), 3/3 filas mal corregidas con total y asiento, 8/8 líneas restantes intactas; `status` al día; 3.er `deploy` sin pendientes.
+- Medido en la unión: `baja-aceptada` 42/42 en dos órdenes (normal, `--randomize` 20261224), `ajuste-legado` 38/38, `photo-stock` 23/23, `sibling-reference` 16/16, `-migration` 16/16, unit `buylist` 68 suites 1664, `tsc` 0, eslint 0 (`undici` instalado 6.29.1; el lock pide ^6.29.2).
+- Límites: regla 8 no cubre `customer-overview` `salesInProgressCents` (suma lo guardado; anexo §3, 2027-01-31). El límite de la migración es por espera, no por intento (varias líneas retenidas pasan de 29 s).
+- Migración: `SET`/`RESET statement_timeout` como sentencias propias; `_deferred` en su bloque. Una línea retenida: 29.6 s; `AuditLog` retenido: 34.6 s, rc 0 sin rastro (medido antes de unir).
+- NO MEDIDO: datos y rol de producción, fusión de versiones manuales contra la migración, los 300 s de arranque, agotamiento por `40P01`, integración completa, CI, pantalla.
 
 
 ## Frontend (frontend) — 2026-12-23 · §M5-POR-PAGAR reglas 1-3 y 5-7 (MP-1..7, 9..11) · rama `claude/m5-por-pagar`, sin push · pendiente qa + seguridad-lead
