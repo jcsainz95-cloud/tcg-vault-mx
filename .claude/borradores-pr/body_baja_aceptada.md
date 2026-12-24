@@ -6,10 +6,11 @@
   - **Lo que el vendedor aceptó es lo que se paga.** Aprobar una carta con la baja ya aceptada deja siempre el precio aceptado, también si antes se rechazó o si lo recibido vale más.
   - **Si dos acciones se cruzan** (el vendedor acepta justo cuando el operador aprueba), gana la aceptación: el operador recibe un aviso y la carta queda en lo aceptado.
   - **Red de seguridad al pagar:** si una carta guardara de más, «Pagar por SPEI» la corrige antes de pagar y te pide confirmar el importe nuevo.
+  - **Lo que ves es lo que se paga:** tú transfieres en tu banco ANTES de pulsar «Confirmar pago de …». Por eso, si una carta todavía guardara de más, la mesa y la página del vendedor ya muestran el importe aceptado, y la cifra del botón es la que se registra a la primera. AL ABRIR: confirmarlo con lo que calidad vea en pantalla.
   - **El costo de inventario** de esa carta queda en lo aceptado, no en lo ofrecido.
   - **Rastro:** cada corrección queda en Configuración, «Bitácora de auditoría», con el importe anterior y el nuevo.
 - **Lo que deja de poderse:** después de que el vendedor aceptó una baja, la mesa ya no puede regresar al precio original (es la pregunta de abajo).
-- No cambia pantallas ni textos.
+- No cambia textos ni botones; solo las cifras que la pantalla muestra en ese caso.
 - También entran notas del proyecto (registro de decisiones, tablero de estado y documentos de diseño). No cambian nada en la tienda.
 
 ## Base de datos
@@ -29,11 +30,11 @@ No cambia la estructura de la base de datos.
 
 1. En «Solicitudes de venta», en las pestañas «Verificando» y «Por pagar», una carta que diga «Aprobada con la baja aceptada» debe mostrar «Ofertado: …» debajo, y su importe grande debe ser MENOR que ese ofertado. Si dice «Precio pactado · lo que ofrecimos» sin «Ofertado:», esa carta está mal: no la transfieras por lo que dice la pantalla. Al publicar se corrige sola. Las que ya están «En inventario» no llevan esa etiqueta, y las de «Cerradas» no se corrigen.
 2. Si ya transferiste alguna de esas por el banco y todavía no la registras con «Pagar por SPEI», regístrala ANTES de publicar. Después la tienda mostrará el importe aceptado, no el que enviaste.
-3. No hay horas que evitar. Solo te pido que durante los minutos que tarda la publicación no apruebes ni pagues compras. Si la corrección choca con algo que se esté guardando en ese instante, lo vuelve a intentar sola hasta cinco veces (medio minuto como mucho). Si aun así no pudiera, no se atora nada: deja una anotación en la bitácora y esas ventas se corrigen solas en el momento de aprobarlas o de registrar su pago. AL ABRIR: las cifras de la tercera pasada y cómo se ve esa anotación en «Bitácora de auditoría».
+3. No hay horas que evitar. **Mientras publica, no apruebes ni pagues compras. Al terminar, recarga la página y transfiere la cifra del botón «Confirmar pago de …».** Si la corrección choca con algo que se esté guardando en ese instante, no se queda esperando: lo vuelve a intentar sola hasta cinco veces. En las pruebas de quien lo construyó tardó 30 segundos con una carta ocupada y 35 con la bitácora ocupada. Si aun así no pudiera, no se atora nada ni falla la publicación: deja una anotación en la bitácora y esas ventas se corrigen solas al aprobarlas o al registrar su pago; mientras tanto la pantalla ya muestra el importe aceptado. Tampoco depende de ningún límite de tiempo que tenga configurado la base de datos (antes, con un límite corto, la publicación podía fallar: medido en pruebas por quien lo construyó). AL ABRIR: las cifras de la última pasada de seguridad y cómo se ve esa anotación en «Bitácora de auditoría».
 
 ## Dinero
 
-Toca lo que la tienda paga al comprar cartas cuando hubo una baja aceptada. Solo puede bajar un pago a lo que el vendedor aceptó; nunca lo sube. Lo ya pagado no se toca. AL ABRIR: las cifras de seguridad y de calidad de la segunda pasada.
+Toca lo que la tienda paga al comprar cartas cuando hubo una baja aceptada. Solo puede bajar un pago a lo que el vendedor aceptó; nunca lo sube. Lo ya pagado no se toca. AL ABRIR: las cifras de seguridad y de calidad de la última pasada.
 
 ## Cómo se revierte
 
@@ -53,7 +54,7 @@ AL ABRIR: decir si sirve el botón «Revert» de esta PR o si la reversa me la t
 - Rechazar una carta y volver a aprobarla solo funciona si la venta tiene otra carta en pie y esa carta tiene su versión confirmada; si no, la mesa lo niega con un mensaje que no explica el motivo (ya pasaba; se corrige en la publicación de pantalla, 31 de enero). Si era la única carta, la venta se cierra y no se paga nada.
 - Si alguien aprobó una carta tecleando MENOS de lo que el vendedor aceptó (solo es posible en ventas muy viejas), no se toca: se paga lo tecleado, como hoy. Tiene su pendiente aparte, con fecha 31 de enero.
 - Anotado con fecha 31 de enero, sin bloquear: el alta manual de inventario ligada a una venta admite un costo tecleado; no mueve pagos.
-- AL ABRIR: lo que digan calidad y seguridad en la segunda pasada.
+- AL ABRIR: lo que digan calidad y seguridad en la última pasada, lo que decida el arquitecto sobre la ficha del cliente en «Usuarios» y sobre el vendedor que repite «aceptar», y si el límite de «La página del vendedor…» sigue siendo cierto con la regla nueva de lectura.
 
 ## Pregunta para ti (no frena; rige lo que está entre paréntesis)
 
