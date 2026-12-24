@@ -4658,7 +4658,9 @@
             },
             "done": "Entregada el {date}",
             "markDone": "Entregada",
-            "doneFeedback": "{card}: marcada como entregada."
+            "doneFeedback": "{card}: marcada como entregada.",
+            "alreadyDone": "Esta carta ya se le devolvió al vendedor; no se aprueba ni se ajusta. No se guardó nada.",
+            "changed": "No se marcó como entregada porque la carta cambió. No la devuelvas todavía: revisa su estado."
           },
           "convertAll": {
             "cta": "Convertir todas ({count})",

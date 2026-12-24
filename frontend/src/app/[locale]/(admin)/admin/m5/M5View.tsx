@@ -289,7 +289,8 @@ export function M5View() {
   // la aplicación ⇒ `role="status"` y variante `warning`, con el foco en el aviso (el botón que abrió el diálogo
   // desaparece al recargar).
   const [feedback, setFeedback] = useState<
-    { requestId: string; kind: 'success' | 'error' | 'final'; message: string } | null
+    // `pickup`: aviso de «Entregada», que también se pinta en «Piezas rechazadas» (ahí no hay ficha de solicitud).
+    { requestId: string; kind: 'success' | 'error' | 'final'; message: string; pickup?: boolean } | null
   >(null);
   const finalNoticeRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -317,6 +318,21 @@ export function M5View() {
   }
   function fail(requestId: string, error: unknown) {
     setFeedback({ requestId, kind: 'error', message: personaError(error) });
+  }
+  // §NO-LLEGO-APROBADA regla 7: la pantalla está atrasada respecto al servidor ⇒ aviso `final` y releer las dos consultas.
+  function staleNotice(requestId: string, message: string, pickup = false) {
+    setFeedback({ requestId, kind: 'final', message, pickup });
+    refresh();
+    void qc.invalidateQueries({ queryKey: ['admin-buylist-rejected'] });
+  }
+  /** «Entregada» (los dos `PickupLine`): la carta cambió entre la lectura y el clic. */
+  function pickupFailed(requestId: string, error: unknown) {
+    const err = asApiError(error);
+    if ((err?.status === 409 && err.code === 'CONFLICT') || (err?.status === 422 && err.code === 'VALIDATION_ERROR')) {
+      staleNotice(requestId, tf2('pickup.changed'), true);
+      return;
+    }
+    fail(requestId, error);
   }
 
   /**
@@ -517,6 +533,11 @@ export function M5View() {
       // solicitud) ni `CONCURRENT_UPDATE`. Cierra el diálogo (el motivo tecleado ya no tiene uso), recarga como
       // `refresh()` y pinta el aviso en la fila. `itemStatus` solo elige la rama del `select`; desconocido ⇒ la base.
       const err = asApiError(e);
+      if (err?.status === 409 && err.code === 'PICKUP_ALREADY_DONE') {
+        if (vars.decision === 'adjust') closeAdjust();
+        staleNotice(vars.requestId, tf2('pickup.alreadyDone'));
+        return;
+      }
       if (err?.status === 409 && err.code === 'CONFLICT' && err.details?.reason === 'ITEM_FINAL') {
         if (vars.decision === 'adjust') closeAdjust();
         refresh();
@@ -947,6 +968,14 @@ export function M5View() {
               {/* PROJECT criterio 16 / contrato §M5: una carta rechazada (no-NM) JAMÁS se
                   convierte a inventario vendible → esta pestaña no ofrece esa acción. */}
               <p className="text-xs text-muted">{t('rejected.intro')}</p>
+              {/* §NO-LLEGO-APROBADA regla 7: a nivel de pestaña, porque al releer la fila puede salir de la lista. */}
+              {feedback?.kind === 'final' && feedback.pickup && (
+                <div ref={finalNoticeRef} tabIndex={-1} className="focus-visible:shadow-focus focus-visible:outline-none">
+                  <Banner variant="warning" role="status">
+                    {feedback.message}
+                  </Banner>
+                </div>
+              )}
               {rejectedQuery.data.data.length === 0 ? (
                 <EmptyState title={t('rejected.empty')} />
               ) : (
@@ -1019,7 +1048,7 @@ export function M5View() {
                             void qc.invalidateQueries({ queryKey: ['admin-buylist-rejected'] });
                             ok(row.sellRequestId, msg);
                           }}
-                          onError={(e) => fail(row.sellRequestId, e)}
+                          onError={(e) => pickupFailed(row.sellRequestId, e)}
                         />
                       </div>
                     );
@@ -1640,7 +1669,7 @@ export function M5View() {
                             refresh();
                             ok(req.id, msg);
                           }}
-                          onError={(e) => fail(req.id, e)}
+                          onError={(e) => pickupFailed(req.id, e)}
                         />
                       </div>
                     )}
