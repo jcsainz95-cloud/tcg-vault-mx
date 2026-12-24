@@ -9323,11 +9323,10 @@ export class BuylistService implements OnModuleInit {
     // §AJUSTE-LEGADO regla 9: línea, plazo del ajuste y total aprobado en UNA transacción con la solicitud `FOR UPDATE`.
     const updated = await this.runWithSellRequestLocked(item.sellRequestId, 'itemDecision', async (tx) => {
       // M5: la versión recibida y la aprobación van en UNA transacción (un 409/422 de la versión o del CAS de abajo deshace las dos).
-      // §NO-LLEGO-APROBADA regla 4: SOLO desde esta decisión se admite escribir la versión de una `rechazada`, y solo si no abre baja ni
-      // vale menos (con baja ya aceptada tampoco: lo exige el `where`).
-      vw.w = pendingVersion
-        ? await this.writeReceivedVersion(tx, pendingVersion, { admitRejected: item.itemStatus === 'rechazada' && pendingVersion.kind !== 'lower' })
-        : null;
+      // §NO-LLEGO-APROBADA regla 4: SOLO desde esta decisión se admite escribir la versión de una `rechazada`: si no abre baja ni vale menos,
+      // o si la rebaja ya está aceptada (vale menos que lo ofertado pero el precio es el aceptado; el tope de arriba ya la acotó).
+      const admitRejected = item.itemStatus === 'rechazada' && (pendingVersion?.kind !== 'lower' || item.revisionState === 'accepted');
+      vw.w = pendingVersion ? await this.writeReceivedVersion(tx, pendingVersion, { admitRejected }) : null;
       const guard = await tx.sellRequestItem.updateMany({
         where: {
           id: itemId,
@@ -10577,13 +10576,17 @@ export class BuylistService implements OnModuleInit {
     return plan.kind === 'lower' && plan.inCycle && !opts.suppressRevision && !hasLivePendingRevision(item) && item.revisionState == null && item.offerDecision === 'buy' && plan.targetCents != null;
   }
 
-  /** Correos de la decisión de versión (best-effort, SIEMPRE post-commit): baja ⇒ C3 con `version_mismatch`; alza ⇒ «te pagamos MX$X». */
+  /**
+   * Correos de la decisión de versión (best-effort, SIEMPRE post-commit): baja ⇒ C3 con `version_mismatch`; alza ⇒ «te pagamos MX$X».
+   * Con la rebaja ACEPTADA no sale el de alza (§NO-LLEGO-APROBADA regla 4): prometería lo que vale la versión, no lo aceptado.
+   */
   private async mailReceivedVersion(
     plan: VersionPlan,
     w: { applied: boolean; revised: boolean; now: Date },
     user: { email: string | null; name: string; locale: string | null } | null,
   ): Promise<void> {
-    if (w.applied && (w.revised || (plan.kind === 'higher' && plan.breakdown?.finalOfferCents != null))) {
+    const higher = plan.kind === 'higher' && plan.breakdown?.finalOfferCents != null && plan.item.revisionState !== 'accepted';
+    if (w.applied && (w.revised || higher)) {
       await this.sendVersionMail(plan, w.revised, w.now, user);
     }
   }
@@ -10626,12 +10629,10 @@ export class BuylistService implements OnModuleInit {
       receivedVersionSet: false,
       itemStatus: { notIn: BuylistService.REVISION_RESOLVED_ITEM_STATUSES as SellItemStatus[] },
     };
-    // §NO-LLEGO-APROBADA regla 4: la decisión de aprobar/ajustar admite además la `rechazada`, salvo con la baja ACEPTADA (aprobar ahí
-    // pagaría lo ofertado, no lo aceptado). `revise` nunca coincide con `rechazada` (su `where` de abajo lo restringe). `OR` y no `NOT`:
-    // con `revisionState` nulo un `NOT` dejaría la fila fuera.
+    // §NO-LLEGO-APROBADA regla 4: la decisión de aprobar/ajustar admite además la `rechazada`, también con la baja ACEPTADA (§BAJA-ACEPTADA
+    // regla 1: aprobar paga lo aceptado, no lo ofertado). `revise` nunca coincide con `rechazada` (su `where` de abajo lo restringe).
     if (opts.admitRejected) {
       where.itemStatus = { notIn: BuylistService.REVISION_RESOLVED_ITEM_STATUSES.filter((s) => s !== 'rechazada') as SellItemStatus[] };
-      where.OR = [{ itemStatus: { not: 'rechazada' } }, { revisionState: null }, { revisionState: { not: 'accepted' } }];
     }
     if (revise) {
       Object.assign(data, {

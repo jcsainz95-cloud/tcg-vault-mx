@@ -80,8 +80,8 @@ describe('E2E — §NO-LLEGO-APROBADA (dinero)', () => {
     net: (await detail(srId)).payout?.netCents,
   });
 
-  /** `verificacion` con dos cartas ofertadas en 50000 y 30000 (envío 18000). */
-  async function make(): Promise<{ srId: string; ids: string[] }> {
+  /** `verificacion` con dos cartas ofertadas en 50000 y 30000 (envío 18000). Con `receivedWithVersion`, la recepción confirma la versión declarada. */
+  async function make(receivedWithVersion = false): Promise<{ srId: string; ids: string[] }> {
     await h.prisma.kycProfile.updateMany({ where: { userId: customerUserId }, data: { capPerMonthCentsOverride: 100_000_000 } });
     // El vendedor tiene un máximo de solicitudes abiertas: las de casos anteriores (ya medidas) se cierran a mano.
     await h.prisma.sellRequest.updateMany({ where: { userId: customerUserId, closedAt: null }, data: { status: 'abandonada', closedAt: new Date() } });
@@ -100,7 +100,8 @@ describe('E2E — §NO-LLEGO-APROBADA (dinero)', () => {
     expect(offer.status).toBe(200);
     expect((await h.api('POST', `/buylist/requests/${srId}/offer-response`, { token: customerToken, json: { decision: 'accept' } })).status).toBe(200);
     expect((await h.api('POST', `/admin/buylist/${srId}/confirm-shipment`, { token: operatorToken, json: {} })).status).toBe(200);
-    expect((await h.api('POST', `/admin/buylist/${srId}/receive`, { token: operatorToken })).status).toBe(200);
+    const versions = receivedWithVersion ? { json: { items: ids.map((itemId) => ({ itemId, ...RECEIVED })) } } : {};
+    expect((await h.api('POST', `/admin/buylist/${srId}/receive`, { token: operatorToken, ...versions })).status).toBe(200);
     expect((await h.api('POST', `/admin/buylist/${srId}/verify`, { token: operatorToken })).status).toBe(200);
     expect((await requestRow(srId)).offerShippingFeeCents).toBe(18000);
     return { srId, ids };
@@ -554,6 +555,124 @@ describe('E2E — §NO-LLEGO-APROBADA (dinero)', () => {
     });
   });
 
+  // ───────────────────────── rebaja aceptada ─────────────────────────
+  /** La línea declarada EN tiene congelada una oferta ES: `cents` es lo que vale lo recibido. */
+  const freezeSpanishOffer = (itemId: string, cents: number) =>
+    h.prisma.sellRequestItem.update({ where: { id: itemId }, data: { versionOffers: { es: cents }, versionMarkets: {} } });
+  const RECEIVED_ES = { receivedLanguage: 'es' };
+
+  /** ids[0]: ofertada 50000, rebaja ACEPTADA a 40000. */
+  async function acceptedRevision(confirmed = false): Promise<{ srId: string; ids: string[] }> {
+    const { srId, ids } = await make(confirmed);
+    expect(
+      (await h.api('POST', `/admin/buylist/items/${ids[0]}/revise-price`, { token: operatorToken, json: { revisedPriceCents: 40000, reasonCode: 'condition_mismatch' } })).status,
+    ).toBe(200);
+    expect(
+      (await h.api('POST', `/buylist/requests/${srId}/items/${ids[0]}/revision-response`, { token: customerToken, json: { decision: 'accept', expectedRevisedPriceCents: 40000 } })).status,
+    ).toBe(200);
+    expect((await row(ids[0])).receivedVersionSet).toBe(confirmed);
+    return { srId, ids };
+  }
+  /** La misma, marcada «No llegó» por el verbo de la decisión; los correos de la siembra no cuentan. */
+  async function acceptedThenNotReceived(confirmed = false) {
+    const s = await acceptedRevision(confirmed);
+    expect((await rejectDecision(s.ids[0], 'not_received')).status).toBe(200);
+    expect(await row(s.ids[0])).toMatchObject({ itemStatus: 'rechazada', revisionState: 'accepted', revisedPriceCents: 40000, receivedVersionSet: confirmed });
+    mails = [];
+    return s;
+  }
+
+  describe('NL-10 — rebaja ACEPTADA y «No llegó»: aprobar paga SIEMPRE lo aceptado (40000, no 50000)', () => {
+    it.each([
+      ['versión confirmada al recibir', true],
+      ['versión sin confirmar', false],
+    ])('%s · approve sin received', async (_n, confirmed) => {
+      const { srId, ids } = await acceptedThenNotReceived(confirmed);
+      expect((await approve(ids[1], RECEIVED)).status).toBe(200);
+      expect((await approve(ids[0])).status).toBe(200);
+      expect(await row(ids[0])).toMatchObject({
+        itemStatus: 'aprobada',
+        approvedPriceCents: 40000,
+        rejectionCode: null,
+        rejectionReason: null,
+        rejectedAt: null,
+        pickupMethod: null,
+        pickupChosenAt: null,
+      });
+      expect((await requestRow(srId)).approvedTotalCents).toBe(70000);
+      const seller = await h.api('GET', `/buylist/requests/${srId}`, { token: customerToken });
+      expect(seller.status).toBe(200);
+      expect((seller.body as any).items.find((i: any) => i.id === ids[0])).toMatchObject({ approvedPriceCents: 40000, pickup: null });
+      await expectThreeFigures(srId, 52000);
+    });
+
+    it.each([
+      ['45000 (menos que lo ofertado)', 45000],
+      ['60000 (más que lo ofertado): sin correo de alza', 60000],
+    ])('sin confirmar · approve con received que vale %s ⇒ 200 y 40000', async (_n, cents) => {
+      const { srId, ids } = await acceptedThenNotReceived();
+      expect((await approve(ids[1], RECEIVED)).status).toBe(200);
+      await freezeSpanishOffer(ids[0], cents);
+      mails = [];
+      expect((await approve(ids[0], RECEIVED_ES)).status).toBe(200);
+      expect(await row(ids[0])).toMatchObject({ itemStatus: 'aprobada', approvedPriceCents: 40000, receivedLanguage: 'es', receivedVersionSet: true, rejectionCode: null });
+      expect(mails).toHaveLength(0);
+      await expectThreeFigures(srId, 52000);
+    });
+
+    it('sin confirmar · lo recibido vale menos que lo aceptado ⇒ 422 OVER_VERSION_CAP sin escribir (ni versión)', async () => {
+      const { srId, ids } = await acceptedThenNotReceived();
+      await freezeSpanishOffer(ids[0], 30000);
+      mails = [];
+      const before = await photo(srId, ids[0]);
+      const res = await approve(ids[0], RECEIVED_ES);
+      expect({ status: res.status, code: (res.body as any).error?.code }).toEqual({ status: 422, code: 'OVER_VERSION_CAP' });
+      expect(await photo(srId, ids[0])).toEqual(before);
+    });
+
+    it('versión ya confirmada y received distinto ⇒ 409 VERSION_ALREADY_SET sin escribir', async () => {
+      const { srId, ids } = await acceptedThenNotReceived(true);
+      await freezeSpanishOffer(ids[0], 60000);
+      mails = [];
+      const before = await photo(srId, ids[0]);
+      const res = await approve(ids[0], RECEIVED_ES);
+      expect({ status: res.status, code: (res.body as any).error?.code }).toEqual({ status: 409, code: 'VERSION_ALREADY_SET' });
+      expect(await photo(srId, ids[0])).toEqual(before);
+    });
+
+    it.each([
+      ['sin received', {}],
+      ['con received', RECEIVED],
+    ])('`adjust` %s ⇒ 409 sin escribir', async (_n, extra) => {
+      const { srId, ids } = await acceptedThenNotReceived();
+      const before = await photo(srId, ids[0]);
+      const res = await decide(ids[0], { decision: 'adjust', approvedPriceCents: 100, ...extra });
+      expect(res.status).toBe(409);
+      expect(await photo(srId, ids[0])).toEqual(before);
+    });
+
+    it('a la vez devuelta y mal (50000 guardado, 40000 aceptado): `pay-spei` y `convert-to-inventory` 409, sin pago ni sello', async () => {
+      const { srId, ids } = await acceptedRevision();
+      expect((await approve(ids[1], RECEIVED)).status).toBe(200);
+      await h.prisma.sellRequestItem.update({ where: { id: ids[0] }, data: { approvedPriceCents: 50000, pickupDoneAt: new Date() } });
+      await h.prisma.sellRequest.update({ where: { id: srId }, data: { approvedTotalCents: 80000 } });
+      mails = [];
+      const paid = await pay(srId, 52000);
+      expect({ status: paid.status, code: (paid.body as any).error?.code, details: (paid.body as any).error?.details }).toEqual({
+        status: 409,
+        code: 'PICKUP_ALREADY_DONE',
+        details: { itemIds: [ids[0]] },
+      });
+      const request = await requestRow(srId);
+      expect(request).toMatchObject({ paidAt: null, payoutNetCents: null, closedAt: null });
+      expect(request.status).not.toBe('pagada');
+      const converted = await h.api('POST', `/admin/buylist/items/${ids[0]}/convert-to-inventory`, { token: adminToken, json: {} });
+      expect({ status: converted.status, code: (converted.body as any).error?.code }).toEqual({ status: 409, code: 'PICKUP_ALREADY_DONE' });
+      expect(await h.prisma.inventoryItem.count({ where: { sourceSellRequestItemId: ids[0] } })).toBe(0);
+      expect(mails).toHaveLength(0);
+    });
+  });
+
   // ───────────────────────────── NL-6 ─────────────────────────────
   describe('NL-6 — lo que NO cambia', () => {
     it.each(['not_received', 'condition_mismatch', 'wrong_card', 'other'])('`%s` que sigue rechazada no entra: 12000', async (code) => {
@@ -571,23 +690,13 @@ describe('E2E — §NO-LLEGO-APROBADA (dinero)', () => {
       expect(await photo(srId, itemId)).toEqual(before);
     }
 
-    it('baja ACEPTADA y luego rechazada: aprobar con received sigue en 409 (pagaría lo ofertado, no lo aceptado)', async () => {
-      const { srId, ids } = await make();
-      expect(
-        (await h.api('POST', `/admin/buylist/items/${ids[0]}/revise-price`, { token: operatorToken, json: { revisedPriceCents: 40000, reasonCode: 'condition_mismatch' } })).status,
-      ).toBe(200);
-      expect(
-        (await h.api('POST', `/buylist/requests/${srId}/items/${ids[0]}/revision-response`, { token: customerToken, json: { decision: 'accept', expectedRevisedPriceCents: 40000 } })).status,
-      ).toBe(200);
+    it('baja ACEPTADA y luego rechazada: aprobar con received da 200 y paga lo aceptado (regla 4)', async () => {
+      const { srId, ids } = await acceptedRevision();
       expect((await rejectItems(srId, ids[0], 'not_received')).status).toBe(200);
       expect((await row(ids[0])).revisionState).toBe('accepted');
-      await expectStillFinal(srId, ids[0], RECEIVED);
+      expect((await approve(ids[0], RECEIVED)).status).toBe(200);
+      expect(await row(ids[0])).toMatchObject({ itemStatus: 'aprobada', approvedPriceCents: 40000, receivedVersionSet: true });
     });
-
-    /** La línea declarada EN tiene congelada una oferta ES: `cents` es lo que vale lo recibido. */
-    const freezeSpanishOffer = (itemId: string, cents: number) =>
-      h.prisma.sellRequestItem.update({ where: { id: itemId }, data: { versionOffers: { es: cents }, versionMarkets: {} } });
-    const RECEIVED_ES = { receivedLanguage: 'es' };
 
     it('versión recibida que vale menos (abriría baja): sigue en 409', async () => {
       const { srId, ids } = await make();
