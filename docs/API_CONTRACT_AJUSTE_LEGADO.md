@@ -46,13 +46,13 @@ Sobre §M5-POR-PAGAR. **Solo backend (`buylist`); sin pantalla, esquema ni migra
 - Lo permitido para las reglas 0-9 ya está aplicado (lista: §3 en `e240d30a`).
 - **Código:** regla 5 plana (`...unansweredAdjustmentWhere()` + `adjustmentSentAt:{not,lte}` + el `OR` de la 11), sin `AND`.
 - Reglas 10-11, nada más: todo doble unitario de prisma que pase por `respond`, `respondRevision` o los barridos 5 y 6 sin `$queryRaw` (hoy `respond-guard` y `no-raw-entity-response`) recibe solo la línea `$queryRaw: jest.fn(async () => [])`, con sus aserciones intactas; `sweep.closedat`, el `OR` literal de la 11 en R5; `ajuste-legado.e2e` AL-4, AL-5 y AL-9, envejecer `verifiedAt` junto con el sello. Los dobles `buylist-sweep.*` ya traen `$transaction` y `$queryRaw`: no se tocan.
-- En compuerta: `qa` mide S2 por pantalla (paga 32000, nunca 82000 ni 112000); `seguridad-lead`, `pay-spei` contra rechazo o aprobación de línea y contra los barridos (por lectura ya se excluyen: predicados disjuntos sobre la misma fila).
 
 ## 4. AUTO, reversa, límites, fuera
 - Se corrige al pagar, sin saneo ni mano. Reversa: revertir el commit.
 - Límites: en filas viejas «Total aprobado» se ve inflado hasta pagar; lo ya pagado o rechazado no se toca; cuántas hay: NO MEDIDO. Una fila escrita a mano (total sin precios) no sale en «Por pagar» y queda abierta, sin alerta; reaprobar sus cartas le pondría precio (NO MEDIDO).
 - Fuera: MP-S4 (antes 2027-01-31); MP-Q4 (`frontend`, 2027-01-31); lo no pagable se abandona a 30 días.
-- **§AJUSTE-RESPUESTA** (antes 2027-01-31), ⚠ **dinero sin regla**: tras un segundo `adjust`, `accept` aprueba un importe que el vendedor no vio; pide el importe visto en `respond` y pantalla.
-- **§AJUSTE-PANTALLA** (antes 2027-01-31): AL-Q1..Q7 de `qa`. Deuda `backend` (2027-01-31): AL-S4 y AL-Q1 de `seguridad-lead` (pre-check de la 3 sin prueba propia).
-- **Pregunta 1:** si las cartas llegaron y en 30 días no acabamos de revisarlas, ¿se cierra sola como «abandonada»? Por defecto: sí, como hoy.
+- **§BAJA-ACEPTADA** (`backend`, lote siguiente, antes 2027-01-08), ⚠ **paga de más** (AL-S7): tras aceptar el vendedor una baja, `approve` repone lo ofertado. Regla: con `revisionState='accepted'`, `approve` escribe `revisedPriceCents`. Rojo: aceptar y aprobar, o rechazar y aprobar, dejan lo ofertado.
+- **§AJUSTE-RESPUESTA** (`backend` y `frontend`, antes 2027-01-31), ⚠ **dinero sin regla**: el vendedor puede cobrar menos de lo que creyó aceptar si el personal cambia el ajuste mientras él decide (MX$25 por MX$50, 5/5). Pide el importe visto en `respond` y pantalla, y el correo del ajuste, que hoy no existe (AL-Q9).
+- **§AJUSTE-PANTALLA** (antes 2027-01-31): AL-Q1..Q8 de `qa`. Deuda `backend` (2027-01-31): AL-S4 y AL-S5 de `seguridad-lead` (pre-check de la 3 sin prueba propia).
+- **Pregunta 1** (AL-S6, antes 2027-01-31): las cartas llegaron hace 31 días; hoy las revisamos, aprobamos una y propusimos otro precio por otra. En la siguiente pasada automática la venta se cierra como «abandonada»: el vendedor ya no puede contestar, no cobra ni la aprobada, no recibe correo y sus cartas siguen en la tienda sin devolución registrada. Igual si en 30 días no acabamos de revisarlas. ¿Debe ser así? Por defecto: sí, como hoy.
 - **Pregunta 2:** ¿revisar si alguna venta ya pagada salió de más? Por defecto: no.
