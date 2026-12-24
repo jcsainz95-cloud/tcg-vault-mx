@@ -135,8 +135,8 @@
 - NO MEDIDO: S2 por pantalla (qa), tienda (filas viejas), CI, latencia con la base remota. `node_modules` copiado del árbol principal: 7 paquetes difieren del lock de la rama (`domutils`, `semver`, `undici`).
 
 ## Frontend (frontend) — 2026-12-24 · §BUSCADOR-MOVIL + BM-Q1 (lo escrito antes de cargar ya no se borra) · rama `claude/buscador-antes-de-cargar`, sin push · pendiente qa
-- `HeaderSearch` (< lg): en Comprar usa el término de la vista (URL), fuera navega a `/catalog?q=`. BM-Q1: reproducido 10/10 en Inicio y Comprar; corregido, `header-search-early-typing.spec.ts` 40/40 (sin `mockOnly` ni `skip`).
-- Medido (BM-Q1): vitest 7967 + 13 saltadas, tsc 0, eslint 0 en lo tocado, `next build` 0, Playwright mocks de barra/carrito/catálogo/checkout 114 + 3 saltadas, sin JS 20/20. NO MEDIDO: servidor real, CI, iPhone físico, medición encendida (no cambia alto ni orden de carga).
+- `HeaderSearch` (< lg): en Comprar usa el término de la vista (URL), fuera navega a `/catalog?q=`. BM-Q1: reproducido 10/10 en Inicio y Comprar; corregido, `header-search-early-typing.spec.ts` 50/50 (sin `mockOnly` ni `skip`). BQ1-S1 con candado (vitest y e2e; sin la comparación de ruta fallan 10/10).
+- Medido (BM-Q1): vitest 7968 + 13 saltadas, tsc 0, eslint 0 en lo tocado, `next build` 0, Playwright mocks de barra/carrito/catálogo/checkout 114 + 3 saltadas, sin JS 20/20. NO MEDIDO: servidor real, CI, iPhone físico, medición encendida (no cambia alto ni orden de carga).
 - POR RATIFICAR: a 360×740 con aviso de cookies el margen de PROJECT 943 baja (10.5 px; con insignias −13.5); FILTROS no es fija (ni antes); trinquete de textos de portada 49 850 → 50 000; Enter ANTES de cargar usa el formulario nativo (llega a `?q=` sin filtros ni orden, igual que antes).
 - Sigue de §M5-POR-PAGAR (2026-12-23): a 390 px M5 se desborda por «Colas del ciclo»; deuda 2027-01-31: MV-S5, MV-Q3, MV-Q4; §CONTACTO aviso solo en español; SPEI-PANTALLA, BD-Q2.
 
