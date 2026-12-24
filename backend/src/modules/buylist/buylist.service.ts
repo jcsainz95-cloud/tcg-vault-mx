@@ -182,7 +182,15 @@ import { INBOUND_LABEL_SELECT, labelPdfAvailableOf } from '../shipments/label-in
 import { inboundCarrierOf, isLiveSkydropxInbound, InboundCarrierCtx } from '../shipments/inbound-carrier';
 import { ShipmentLabelService } from '../shipments/label-purchase.service';
 import type { LabelOptionsDTO } from '../shipments/label-view';
-import { computePayoutNetCents, hasLivePendingRevision, payoutDTOOf, projectPayoutNetCents, statusClockOf } from './buylist-payout';
+import {
+  computePayoutNetCents,
+  hasLivePendingRevision,
+  isAboveAcceptedPrice,
+  payoutDTOOf,
+  projectPayoutNetCents,
+  sellerDepositOf,
+  statusClockOf,
+} from './buylist-payout';
 import type { ProjectionLine } from './buylist-payout';
 import {
   INBOUND_SHIPMENT_SELECT,
@@ -3334,6 +3342,8 @@ export class BuylistService implements OnModuleInit {
     const conditionLabel = offerTermsCopy(req.user?.locale ?? null).perLineConditionLabel;
     const redactMoney = isMoneyRedactedClosure(req);
     await this.primeStamps([req]);
+    // §NETO-VENDEDOR: solo lectura y solo en este DTO (ni `offer`, ni la lista, ni admin).
+    const seller = sellerDepositOf({ ...req, lines: req.items }, new Date());
     return {
       ...toCustomerSellRequestDTO(req),
       // 💰 rev BSD-1.1 C-1: el MISMO valor que la lista (`labelPdfAvailableOf`).
@@ -3379,7 +3389,15 @@ export class BuylistService implements OnModuleInit {
       // razón que `expiredReason`: pertenece a la ficha de UNA solicitud, y la lista solo necesita
       // identificarla y decir si sigue viva (§6, tabla de alcance de v1.51.8).
       rejectedReason: deriveRejectedReason(req, req.items),
-      items: req.items.map((i) => this.itemDTO(i, { conditionLabel, redactQuotedPrice: redactMoney, locale: req.user?.locale ?? null })),
+      items: req.items.map((i) => {
+        const line = this.itemDTO(i, { conditionLabel, redactQuotedPrice: redactMoney, locale: req.user?.locale ?? null });
+        return {
+          ...line,
+          revision: seller.expiredItemIds.has(i.id) && line.revision ? { ...line.revision, state: 'expired' as const } : line.revision,
+          depositCents: seller.depositCentsByItemId.get(i.id) ?? null,
+        };
+      }),
+      deposit: seller.deposit,
       // v1.51 (§6) — LA OFERTA COMO LA VE EL VENDEDOR. `null` salvo con `offerState='sent'`: una
       // oferta que espera autorización **no existe para él** (D13/D24), y una cancelada se limpió.
       // ⚠️ NUNCA lleva `offerState` ni ninguna cifra interna de la mesa.
@@ -9396,23 +9414,6 @@ export class BuylistService implements OnModuleInit {
   }
 
   /**
-   * §BAJA-ACEPTADA regla 4 — «FILA MAL» (una definición para 4, 5 y 6): baja aceptada que guarda MÁS que lo aceptado.
-   * Lo que guarda menos no se toca: nunca se sube un precio sin una persona.
-   */
-  private static isAboveAcceptedPrice(i: {
-    revisionState: SellItemRevisionState | null;
-    approvedPriceCents: number | null;
-    revisedPriceCents: number | null;
-  }): boolean {
-    return (
-      i.revisionState === 'accepted' &&
-      i.approvedPriceCents != null &&
-      i.revisedPriceCents != null &&
-      i.approvedPriceCents > i.revisedPriceCents
-    );
-  }
-
-  /**
    * §BAJA-ACEPTADA reglas 4 y 7 — `pay-spei` baja la fila mal (comprada, solicitud viva y sin pagar) al precio aceptado y
    * deja su asiento en la MISMA transacción, que CONFIRMA APARTE del pago: el `409 PAYOUT_CHANGED` que sigue no debe
    * deshacerla. El `where` exige todo lo leído: si algo cambió entretanto, no escribe ni asienta.
@@ -9429,7 +9430,7 @@ export class BuylistService implements OnModuleInit {
     actorUserId: string,
   ): Promise<void> {
     const bought: SellItemStatus[] = ['aprobada', 'convertida_inventario'];
-    const off = items.filter((i) => bought.includes(i.itemStatus) && BuylistService.isAboveAcceptedPrice(i));
+    const off = items.filter((i) => bought.includes(i.itemStatus) && isAboveAcceptedPrice(i));
     if (off.length === 0) return;
     const fixed = await this.runWithSellRequestLocked(sellRequestId, 'paySpeiAcceptedPrice', async (tx) => {
       const ids: string[] = [];
@@ -9477,7 +9478,7 @@ export class BuylistService implements OnModuleInit {
     approvedPriceCents: number | null;
     revisedPriceCents: number | null;
   }): Promise<number | null> {
-    if (!BuylistService.isAboveAcceptedPrice(item)) return null;
+    if (!isAboveAcceptedPrice(item)) return null;
     const paid = await this.prisma.sellRequest.findFirst({
       where: { items: { some: { id: item.id } }, paidAt: { not: null } },
       select: { id: true },
