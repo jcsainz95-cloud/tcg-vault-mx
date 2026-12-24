@@ -1,5 +1,5 @@
 # §REFERENCIA-HERMANA · el precio de la normal no sale de otra versión (URGENTE, DINERO; `pricing`; antes del 2027-01-08)
-L6-S1, en todo modo. Se publica solo. Sin endpoint ni esquema. «Hermana» = producto `stamped`, `promo`, `deck_exclusive` o `variant`.
+L6-S1, en todo modo. Se publica solo. Sin endpoint nuevo ni esquema. «Hermana» = producto `stamped`, `promo`, `deck_exclusive` o `variant`.
 ## 1. La regla
 **La normal** = filas `PriceReference` sin producto o de producto `set_base`/`other`. Una hermana nunca cotiza, frena ni abre caso a la normal. Excepción: carta **sin** `CardProduct` `set_base`/`other` ⇒ sus `stamped`/`promo`/`deck_exclusive` cuentan como antes.
 Una sola constante (`NORMAL_CARD_REF_WHERE`, `pricing/pricing.service.ts:197`) para §2.
@@ -24,6 +24,8 @@ El precio publicado sana con la `daily` (≤ 24 h). Opcional, adelantarlo: «Cat
 ## 5. Cuántas cartas (AUTO)
 Una fila `pricing.sibling_reference.census` en «Bitácora de auditoría»: cartas, casos vigentes y **cerrados**, `accepted`, filas borradas, piezas normales `listed`, cuántas sin precio (cota superior: no mira precio a mano), cartas sin producto normal; **`deferredCases` y `deferredRows` (deben ser 0)**.
 AUTO: despliegue, barrido y `daily`; proveedor caído ⇒ el siguiente; dudoso ⇒ no se escribe; sets nuevos salen del `kind`.
+**Detalle legible:** `GET /admin/audit-log` manda `before`/`after` solo de `AUDIT_DETAIL_ACTIONS` (`settings.controller.ts:35-51,344`). Entran las cinco: `pricing.sibling_reference.census`, `pricing.review.sibling_closed`, `…sibling_accept_deleted`, `…sibling_deferred`, `pricing.sibling_hold` (conteos, ids, llaves, estados y precios de catálogo; sin datos personales). Solo súper-admin.
+**Cómo se mira:** «Configuración» → «Bitácora de auditoría» → «Filtrar por acción» (coincidencia exacta, `:311`): `pricing.sibling_reference.census` → «Ver detalle» → «Después». Renglones, **por nombre** (sin rótulo): `deferredCases` y `deferredRows` = 0; corregido: `closedCards` (cartas), `closedCases` y `deletedAcceptRows`. Rótulos: deuda §ROTULOS-BITACORA (`frontend`, 2027-01-31).
 ## 6. Previo y deuda
 S1–S7 y RH-1…10: medidos (dicho por `backend`). Deuda §SOLICITUD-CASO-ABIERTO (`backend`, 2027-01-31; previo): crear la solicitud de compra ignora casos abiertos aunque la cotización se apague.
 ## 7. Criterios (rojo primero)
@@ -32,10 +34,11 @@ RH-1 a RH-10: en `test/integration/sibling-reference*.e2e-spec.ts`.
 - RH-12 Un rival acepta el caso sin confirmar, arranca el SQL, confirma: sin `sibling_closed`, no cuenta en `closedCases` y su fila se borra. Rojo: SQL de `4013cf55`.
 - RH-13 Interbloqueo forzado (casos A<B; rival `deadlock_timeout` 10 s, SQL 2 s): sin error, 2/2 cerrados con asiento; 5/5 en batería y 30/30 una vez. Rojo: sin `EXCEPTION`.
 - RH-14 Rival retiene B, sesión sin `lock_timeout`: sin error en ≥ 70 s, intacto, `_deferred` y censo. Otro error (`check_violation`): falla sin dejar nada. Rojo: abortar; sin `set_config`; atrapar `OTHERS`.
+- RH-15 Súper-admin, asientos escritos por el SQL y el freno reales: el listado, sin filtro y filtrado, trae el `before`/`after` de las cinco; el censo, todas sus claves (los `0` se ven como `0`). `vault_operator` y cliente: 403; sin sesión: 401; ninguno recibe detalle. Rojo: `7e7852c2` (sin `before`/`after`; en pantalla «Sin detalle»).
 **Pueden** cambiar: `ids-stamped-ingest`, `stamped-ingest-verdict.spec`, `auto-link-*.spec`, FS-12. Otra previa que caiga: PARA.
 ## 8. En compuerta
-- `qa`: RH-1…14; RH-1, 3 y 6 por HTTP antes y después de migrar; censo.
-- `seguridad-lead`: RH-11…14 con mutaciones; la migración contra el servidor viejo escribiendo (barrido, «Aceptar», «Conservar», caducidad, enlace; N=30); lector fuera de §2; asientos sin datos personales.
+- `qa`: RH-1…15; RH-1, 3 y 6 por HTTP antes y después de migrar; censo. RH-15 también en pantalla: la cuenta del dueño sigue «Cómo se mira»; con otra cuenta (operador) no hay detalle.
+- `seguridad-lead`: RH-11…14 con mutaciones; la migración contra el servidor viejo escribiendo (barrido, «Aceptar», «Conservar», caducidad, enlace; N=30); lector fuera de §2; asientos sin datos personales (todo lo que escriba esas cinco acciones); RH-15: nadie sin súper-admin recibe el detalle, y la lista gana solo esas cinco.
 - `migrate deploy`: vacía, con contaminados, 2.ª vez y sin la carpeta (con `migrate status`; rc y salida; si no arrancaría, PARA).
 - **L6-S4:** §1 quita su causa (por lectura; NO MEDIDO con L6). L6, tras unir: importar→barrer→`daily` en `on`, sin historia, hermana `sin_verificar` (`stamped`, `promo`, `deck_exclusive`), normal sana: 106000 en ficha, carrito, cobro y fila, 30/30 por clase, dos órdenes. Rojo: sin §1.
 Reversa: revertir el código **sin borrar la carpeta**; lo cerrado y borrado está en la bitácora.
