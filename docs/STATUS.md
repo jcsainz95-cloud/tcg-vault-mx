@@ -116,13 +116,12 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-24 · §REFERENCIA-HERMANA, 2.ª vuelta · rama `claude/referencia-hermana`, sin push · pendiente qa + seguridad-lead
-- Hecho: el precio de la normal sale solo de la normal; la hermana se frena contra SU producto (sin caso, máx. 3 días) también en el primer enlace (RH-11). Migración `20270117000000` (solo datos) que asienta solo lo que cambia (RH-12). Las cinco acciones del lote con detalle en la bitácora para el súper-admin (RH-15). Huella FS-12 al día; schema igual.
-- Medido: unitarias 693 suites 12072/12072; 125 suites de integración (precio/compra/catálogo y las que leen migraciones) 1653/1654; migración 7/7 en 3 órdenes; `migrate deploy` en base vacía y con contaminados rc 0; tsc 0; lint 0. La batería completa la corre CI.
-- Reintento de la migración HOY (RH-13/14 en verde): 12 intentos, `lock_timeout` 5 s, pausa 1 s, atrapa interbloqueo y candado ocupado, al agotar deja `sibling_deferred`. El diseño cambia en la vuelta siguiente (decidido; falta en el anexo).
-- Ajena: `ids-stamped-ingest` (roja también en `432ec830`): no simula la lista de grupos TCGCSV; sin red el sello queda retenido. No se cambió.
-- Por ratificar (arquitecto): en el primer enlace los productos normales van antes que sus hermanas (una carta admite un enlace por corrida; sin ese orden RH-11 no se cumple con la hermana primero). La hermana queda sin enlazar, como ya pasaba con la normal primero.
-- NO MEDIDO: producción, proveedor real, pantalla de la bitácora, migración con el servidor viejo escribiendo (lo mide seguridad).
+## Backend (backend) — 2026-12-24 · §REFERENCIA-HERMANA, 3.ª vuelta · rama `claude/referencia-hermana` (`7c467c95`), sin push · pendiente qa + seguridad-lead
+- Hecho: la limpieza `20270117000000` no espera filas (`NOWAIT`), reintenta hasta 75 s, aplica lo libre por carta entera (`SKIP LOCKED`) y difiere solo lo ocupado; sin `statement_timeout` durante el bloque. Los normales se enlazan antes del tope `maxLinks` (RH-19).
+- Medido: `sibling-reference*` 32/32 en 3 órdenes; RH-13 30/30; archivo tal cual: RH-14 75.2 s, RH-16 93.0 s, RH-18 75.2 s (1, 3, 5, 10 cartas), soltando a 70 s todo aplicado; por `migrate deploy` con límite de 3 s: rc 0, 76 s. Unitarias de catálogo y precios 1756/1756; 118 suites de integración 1662/1665; tsc 0; lint 0.
+- Las 3 rojas: `ids-stamped-ingest` (1, conocida IDS-B7) y `graded-estimate-inv-d-inverse` (2): sola en base nueva 6/6; con la base ya llena falla igual con el enlazador anterior. Deuda de aislamiento de esa suite; no se cambió.
+- Por ratificar (arquitecto): la batería de la limpieza tarda 166 s y solo RH-14 corre el archivo tal cual (las demás acortan el plazo; `RH_REAL=1` las corre enteras). En la última pasada, los candados de una carta que no se toca duran hasta el final de la sentencia. `deferredCases`/`deferredRows` se cuentan sobre los datos, no sobre la bitácora.
+- NO MEDIDO: producción, proveedor real, pantalla de la bitácora, limpieza con el servidor viejo escribiendo (lo mide seguridad); las 318 suites completas (las corre CI).
 
 ## Frontend (frontend) — 2026-12-22 · §M5-VIVAS ronda 3 (reglas 1-8, MV-12; solo pantalla) · sin push · pendiente re-medición qa + seguridad-lead
 - Todas las vivas (`m5/live-requests.ts`). Detalle de una `aceptada` solo con «Opciones de guía», una ficha a la vez; en `label_unknown` sin detalle sale `releaseCheck` (prop `releaseNotice` de `LabelAlertBlock`; M4 no la pasa).
