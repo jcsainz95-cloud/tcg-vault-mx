@@ -30,20 +30,25 @@ No cambia la estructura de la base de datos.
 
 1. En «Solicitudes de venta», en las pestañas «Verificando» y «Por pagar», una carta que diga «Aprobada con la baja aceptada» debe mostrar «Ofertado: …» y su importe grande debe ser MENOR que ese ofertado (ejemplo sano: «MX$400.00 · Precio pactado · Ofertado: MX$500.00 · Aprobada con la baja aceptada»). Está mal solo si dice «Aprobada con la baja aceptada» y NO muestra «Ofertado: …»: esa no la transfieras por lo que dice la pantalla; al publicar se corrige sola. Las cartas sin baja dicen «Precio pactado · lo que ofrecimos» y están bien. Una carta que ya está «En inventario» no lleva esa etiqueta y hoy enseña el importe ofertado: si esa venta tuvo una baja aceptada y aún no la pagas, no la transfieras hasta publicar. Las de «Cerradas» no se corrigen.
 2. Si ya transferiste alguna de esas por el banco y todavía no la registras con «Pagar por SPEI», regístrala ANTES de publicar. Después la tienda mostrará el importe aceptado, no el que enviaste.
-3. No hay horas que evitar. **Mientras publica, no apruebes ni pagues compras. Al terminar, recarga la página y transfiere la cifra del botón «Confirmar pago de …».** Si la corrección choca con algo que se esté guardando en ese instante, no se queda esperando: lo vuelve a intentar sola hasta cinco veces. En las pruebas de quien lo construyó tardó 30 segundos con una carta ocupada y 35 con la bitácora ocupada. Si aun así no pudiera, no se atora nada ni falla la publicación: deja una anotación en la bitácora y esas ventas se corrigen solas al aprobarlas o al registrar su pago; mientras tanto la pantalla ya muestra el importe aceptado. Tampoco depende de ningún límite de tiempo que tenga configurado la base de datos (antes, con un límite corto, la publicación podía fallar: medido en pruebas por quien lo construyó). AL ABRIR: las cifras de la última pasada de seguridad y cómo se ve esa anotación en «Bitácora de auditoría».
+3. No hay horas que evitar. **Mientras publica, no apruebes ni pagues compras. Al terminar, recarga la página y transfiere la cifra del botón «Confirmar pago de …».** Si la corrección choca con algo que se esté guardando en ese instante, no se queda esperando: lo vuelve a intentar sola hasta cinco veces. Medido por seguridad: con una carta ocupada tardó 29.6 segundos y con la bitácora ocupada 34.5. Si aun así no pudiera, no se atora nada ni falla la publicación: deja una anotación en la bitácora (si lo ocupado es la propia bitácora, termina igual pero sin esa anotación) y esas ventas se corrigen solas al aprobarlas o al registrar su pago; mientras tanto la pantalla ya muestra el importe aceptado. Tampoco depende de ningún límite de tiempo que tenga configurado la base de datos (medido por seguridad con límites de 3 y de 10 segundos: 4 de 4 terminaron bien). Contra una copia de tu tienda de hoy guardando cosas a la vez: 0 de 20 publicaciones fallidas.
 
 ## Dinero
 
-Toca lo que la tienda paga al comprar cartas cuando hubo una baja aceptada. Solo puede bajar un pago a lo que el vendedor aceptó; nunca lo sube. Lo ya pagado no se toca. AL ABRIR: las cifras de seguridad y de calidad de la última pasada.
+Toca lo que la tienda paga al comprar cartas cuando hubo una baja aceptada. Solo puede bajar un pago a lo que el vendedor aceptó; nunca lo sube. Lo ya pagado no se toca.
+
+- Medido por seguridad en la última pasada: pagar al mismo tiempo que el vendedor acepta, que el operador aprueba o que entra otro pago, 40 intentos de cada uno: 0 pagos dobles y 0 pagos por encima de lo aceptado. Ninguna consulta del importe aprobado, del total aprobado ni de lo que se deposita devolvió la cifra de antes de la baja (lo que se le ofreció al vendedor es otro dato y sigue a la vista: mira «Límites conocidos»).
+- Medido por calidad en pantalla: 4 de 4 pagos a la primera, con la cifra del botón.
 
 ## Cómo se revierte
 
-AL ABRIR: decir si sirve el botón «Revert» de esta PR o si la reversa me la tienes que pedir a mí (depende del ensayo que hace el servidor). En los dos casos: lo que la corrección ya bajó NO se deshace solo; queda en la bitácora el importe anterior de cada carta para reponerlo a mano si hiciera falta.
+Con el botón «Revert» de esta PR: la tienda vuelve a comportarse como antes (vuelve también la falla). Seguridad ensayó ese regreso: con la corrección ya aplicada y el código anterior, la revisión de la base de datos que hace el servidor al arrancar termina bien, y el servidor anterior funciona sobre los datos ya corregidos.
+
+Lo que la corrección ya bajó NO se deshace solo: queda en la bitácora el importe anterior de cada carta, para reponerlo a mano si hiciera falta (eso me lo pides a mí).
 
 ## Qué revisar en la tienda después de publicar
 
 - En Configuración, «Bitácora de auditoría», usa «Filtrar por acción» con `buylist.item.accepted_price_restore` (tiene que ser exacto). Cada fila es una carta corregida. La fila enseña la fecha, el código y un identificador; «Ver detalle» dice «Sin detalle» (los importes no se ven ahí todavía).
-- Repite el filtro con `buylist.request.accepted_price_restore_deferred`. Si salen filas, esas ventas no se pudieron corregir al publicar: ya se ven con el importe aceptado y se corrigen solas al aprobarlas o al registrar su pago (medido por calidad: 2 de 2 se pagaron bien). Si no sale ninguna fila en ninguno de los dos filtros, no había nada mal.
+- Repite el filtro con `buylist.request.accepted_price_restore_deferred`. Si salen filas, esas ventas no se pudieron corregir al publicar: ya se ven con el importe aceptado y se corrigen solas al aprobarlas o al registrar su pago (medido por calidad: 2 de 2 se pagaron bien). Si no sale ninguna fila en ninguno de los dos filtros, lo normal es que no hubiera nada mal. Caso raro: si la bitácora estaba ocupada justo en ese instante, la anotación de pendientes no se escribe; no cambia lo que pagas, porque esas ventas igual se ven con el importe aceptado y se corrigen solas.
 - En «Solicitudes de venta», pestaña «Por pagar»: las cartas con baja aceptada muestran el importe aceptado y «Ofertado: …». Lo que transfieres es la cifra del botón «Confirmar pago de …».
 
 ## Límites conocidos
@@ -58,7 +63,9 @@ AL ABRIR: decir si sirve el botón «Revert» de esta PR o si la reversa me la t
 - Si alguien aprobó una carta tecleando MENOS de lo que el vendedor aceptó (solo es posible en ventas muy viejas), no se toca: se paga lo tecleado, como hoy. Tiene su pendiente aparte, con fecha 31 de enero.
 - Anotado con fecha 31 de enero, sin bloquear: el alta manual de inventario ligada a una venta admite un costo tecleado; no mueve pagos.
 - No comprobado en pantalla por calidad en la última pasada (sí por las pruebas automáticas): el aviso cuando dos acciones se cruzan y el costo de inventario.
-- AL ABRIR: lo que diga seguridad en la última pasada.
+- **Mientras se publica sigue atendiendo la versión anterior, con la falla de antes** (son unos minutos). Por eso se pide no aprobar ni pagar en ese rato. Si en ese rato se volviera a aprobar una carta, podría guardar otra vez el importe de antes; al terminar, la versión nueva la muestra y la paga en lo aceptado (medido por calidad en pantalla con ventas que quedaron sin corregir: 2 de 2 se pagaron bien).
+- La corrección no tiene un tope total de tiempo. Peor caso medido por seguridad, con cada venta mal ocupada casi 5 segundos y una tras otra: 24.5 segundos con 5 ventas, 95.3 con 20, 237.3 con 50 y 308.1 con 65. El servidor tiene 5 minutos para arrancar: pasarse pediría 64 ventas mal o más, todas ocupadas en fila, y eso no pasa si nadie aprueba ni paga mientras publica. Si pasara (no medido en tu servidor real), la publicación fallaría, la tienda seguiría con la versión anterior y habría que destrabar la base de datos a mano antes de volver a publicar.
+- Anotado con fecha 31 de enero, sin bloquear: falta una prueba automática que vigile que una venta cerrada o rechazada siga mostrando lo guardado. Hoy lo hace bien; no mueve pagos.
 
 ## Pregunta para ti (no frena; rige lo que está entre paréntesis)
 
@@ -70,8 +77,8 @@ AL ABRIR: confirmar el orden y los números. Va justo después del arreglo de lo
 
 ## Revisiones
 
-- **Servidor (backend):** AL ABRIR.
-- **Seguridad (seguridad-lead):** AL ABRIR (primera pasada, antes de la corrección al publicar: aprobado con observaciones; dicho por él, la falla sale 0 de 10 veces con el arreglo y 10 de 10 sin él).
+- **Servidor (backend):** dicho por quien lo construyó, en su última vuelta: 42 de 42 en la batería propia, en dos órdenes; 122 de 122 en las baterías vecinas; 1,664 pruebas unitarias; y los defectos que sembró a propósito los detectó alguna prueba (16 de 16 y 4 de 4).
+- **Seguridad (seguridad-lead):** aprobado con observaciones en la última pasada, sobre `ab9e8629`: ningún hallazgo crítico, alto ni medio, y nada que frene publicar. La corrección al publicar, contra una copia de tu tienda de hoy guardando a la vez: 0 de 20 fallidas y los totales cuadran. Pagos cruzados: 0 de 40 dobles y 0 de 40 por encima de lo aceptado en cada combinación. De 29 defectos sembrados a propósito, las pruebas detectaron 26; de los otros 3, uno lo frena el compilador y dos no mueven pagos (la prueba que falta, anotada arriba). Observaciones: todas menores, con fecha 31 de enero o ya descritas en «Límites conocidos».
 - **Calidad (qa):** aprobado con observaciones en la última pasada, sobre `ab9e8629`. Por pantalla, sin simulados: 4 de 4 pagos a la primera con la cifra del botón; la corrección al publicar arregló 3 de 3 ventas y no tocó la ya pagada; con una carta ocupada tardó 29.8 segundos, dejó 2 ventas anotadas como pendientes y las dos se pagaron bien; el vendedor que repite «aceptar» recibe la cifra aceptada (3 de 3). Pruebas del servidor: 43 de 43 baterías. Observaciones, todas fuera de este lote: la bitácora sin detalle, la página del vendedor y dos rótulos de la mesa.
 - **Revisiones automáticas:** AL ABRIR (las de la cabeza de la PR).
 
