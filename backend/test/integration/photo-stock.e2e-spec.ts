@@ -410,7 +410,7 @@ describe('§FOTO-STOCK — existencias por carta y tope (servidor)', () => {
     // «ruta + sha256 del contenido» de cada archivo bajo prisma/migrations. Sirve cuando el checkout
     // es superficial (CI) y no hay historial. Una feature futura que sí migre debe actualizarla.
     const FROZEN_SCHEMA_SHA = '5a6d3729ca5195a10e5b650d2935fe8c00190e8efcad6d986d92e5d64310a8da';
-    const FROZEN_MIGRATIONS_SHA = '6a09522e8b27462ef3db306bade3e04e5166156cc2452261b292305a586e1db8';
+    const FROZEN_MIGRATIONS_SHA = 'b16baa26ad35e5a85dd8d2717518fb2913324b05cc2966d483dd83477e17a513';
     const root = `${__dirname}/../..`;
     const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
     const walk = (d: string): string[] =>

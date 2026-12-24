@@ -7,10 +7,16 @@
 -- entero (suelta sus candados de solicitud y de línea, y sus asientos) y se repite, hasta 5 intentos con 1 s entre
 -- ellos. Nunca un bloque por solicitud: conservaría líneas ya tomadas y el ciclo volvería. Ningún otro error se
 -- atrapa. Agotados los intentos NO aborta (el servidor no arrancaría): sin candados, deja un asiento `_deferred` por
--- cada solicitud que siga mal; las corrige `pay-spei` (regla 4) o `approve` (regla 1).
+-- cada solicitud que siga mal; las corrige `pay-spei` (regla 4) o `approve` (regla 1). Ese `INSERT` va en su propio
+-- bloque con los mismos dos errores: si tampoco puede (p. ej. `AuditLog` tomado), termina sin error y sin rastro.
+-- Límite de sentencia: `statement_timeout = 0` mientras corre y `RESET` al terminar, para que un límite de la base o del
+-- rol no aborte el despliegue. Van como sentencias propias ANTES y DESPUÉS del `DO`: dentro no apagan el reloj de la
+-- sentencia que ya corre.
 -- Espera acotada: `lock_timeout` de 5 s, local a la transacción. Sin él, la rama `lock_not_available` dependía de un
 -- ajuste de producción que nadie puede leer, y una línea retenida se esperaba sin límite. Va antes del `LOOP` y fuera
 -- del bloque: vale para todos los intentos. Peor caso con una línea retenida: 5 esperas de 5 s + 4 pausas ≈ 29 s.
+SET statement_timeout = 0;
+
 DO $$
 DECLARE
   r RECORD;
@@ -70,22 +76,28 @@ BEGIN
     END;
 
     IF attempt >= 5 THEN
-      INSERT INTO "AuditLog" ("id", "action", "entityType", "entityId", "after")
-      SELECT gen_random_uuid()::text, 'buylist.request.accepted_price_restore_deferred', 'SellRequest', s."id",
-             jsonb_build_object('attempts', attempt, 'sqlstate', failed_state)
-        FROM "SellRequest" s
-       WHERE s."status" NOT IN ('pagada', 'rechazada', 'abandonada', 'expirada')
-         AND s."paidAt" IS NULL
-         AND s."closedAt" IS NULL
-         AND EXISTS (
-           SELECT 1 FROM "SellRequestItem" i
-            WHERE i."sellRequestId" = s."id"
-              AND i."revisionState" = 'accepted'
-              AND i."itemStatus" IN ('aprobada', 'convertida_inventario')
-              AND i."approvedPriceCents" > i."revisedPriceCents"
-         );
+      BEGIN
+        INSERT INTO "AuditLog" ("id", "action", "entityType", "entityId", "after")
+        SELECT gen_random_uuid()::text, 'buylist.request.accepted_price_restore_deferred', 'SellRequest', s."id",
+               jsonb_build_object('attempts', attempt, 'sqlstate', failed_state)
+          FROM "SellRequest" s
+         WHERE s."status" NOT IN ('pagada', 'rechazada', 'abandonada', 'expirada')
+           AND s."paidAt" IS NULL
+           AND s."closedAt" IS NULL
+           AND EXISTS (
+             SELECT 1 FROM "SellRequestItem" i
+              WHERE i."sellRequestId" = s."id"
+                AND i."revisionState" = 'accepted'
+                AND i."itemStatus" IN ('aprobada', 'convertida_inventario')
+                AND i."approvedPriceCents" > i."revisedPriceCents"
+           );
+      EXCEPTION WHEN deadlock_detected OR lock_not_available THEN
+        NULL;
+      END;
       EXIT;
     END IF;
     PERFORM pg_sleep(1);
   END LOOP;
 END $$;
+
+RESET statement_timeout;

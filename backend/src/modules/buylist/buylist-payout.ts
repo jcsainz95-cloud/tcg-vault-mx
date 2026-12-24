@@ -184,3 +184,20 @@ export function projectPayoutNetCents(
   const shippingFeeCents = r.offerShippingFeeCents ?? 0;
   return { grossCents: gross, shippingFeeCents, netCents: Math.max(0, gross - shippingFeeCents), isFinal };
 }
+
+/**
+ * §BAJA-ACEPTADA regla 4 — «FILA MAL» (una definición para 4, 5 y 6, y para §NETO-VENDEDOR): baja aceptada que guarda
+ * MÁS que lo aceptado. Lo que guarda menos no se toca: nunca se sube un precio sin una persona.
+ */
+export function isAboveAcceptedPrice(i: {
+  revisionState?: string | null;
+  approvedPriceCents?: number | null;
+  revisedPriceCents?: number | null;
+}): boolean {
+  return (
+    i.revisionState === 'accepted' &&
+    i.approvedPriceCents != null &&
+    i.revisedPriceCents != null &&
+    i.approvedPriceCents > i.revisedPriceCents
+  );
+}
