@@ -45,6 +45,8 @@ Con el botón «Revert» de esta PR: la tienda vuelve a comportarse como antes (
 
 Lo que la corrección ya bajó NO se deshace solo: queda en la bitácora el importe anterior de cada carta, para reponerlo a mano si hiciera falta (eso me lo pides a mí).
 
+Si usas «Revert», avísame: el botón también quita del código el registro de la corrección de datos. La tienda arranca bien sin él (es lo que ensayó seguridad), pero el diseño pide conservarlo y lo repongo yo en una publicación aparte.
+
 ## Qué revisar en la tienda después de publicar
 
 - En Configuración, «Bitácora de auditoría», usa «Filtrar por acción» con `buylist.item.accepted_price_restore` (tiene que ser exacto). Cada fila es una carta corregida. La fila enseña la fecha, el código y un identificador; «Ver detalle» dice «Sin detalle» (los importes no se ven ahí todavía).
