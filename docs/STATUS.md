@@ -134,10 +134,10 @@
 - **ABIERTO de EVIDENCIA-L2, no re-medido aquí:** con una pieza congelada y cambio de fórmula, `formulaTick` queda `partial` (`listing-price.service.ts`). `versions[]` de liga/patrón sin ancla ni PE-16; la vitrina `/buylist/bounties` muestra el bounty sin mirar evidencia (ambos por lectura).
 - NO MEDIDO: producción, CI, resto de la integración.
 
-## Frontend (frontend) — 2026-12-24 · EVIDENCIA-L5 (pantalla) · rama `claude/evidencia-l5`, sin push · parte terminada, faltan qa + seguridad-lead
-- Reglas 2-6: modo desde `['admin-settings']` (`PriceEvidenceSection.tsx`), aviso solo dueño en Inicio y en la sección (`admin/_price-evidence/`), llegada con `#` (`m10/sections/useHashArrival.ts`), textos `admin.m10.priceEvidence.failure.*` es/en. Cuatro casos informe/ajustes y «prueba previa» cubiertos.
-- Medido: vitest `admin/m10`+Inicio+i18n 1072/1072; `tsc` 0; eslint de lo tocado 0. Sin cambio de pantalla desde `5f17d2d6`, donde: lint completo 0 errores, Playwright criterio 9 4/4 sobre `next build` de mocks, mutaciones de criterios 5-9 y regla 6 todas rojas.
-- NO MEDIDO (compuerta de qa): servidor real, compilación sin mocks (interruptores sin efecto), lector de pantalla, Safari/Firefox, tacto real, vitest y Playwright completos.
+## Frontend (frontend) — 2026-12-24 · EVIDENCIA-L5 (pantalla, 2.ª vuelta `ed5d953c`) · rama `claude/evidencia-l5`, sin push · faltan qa + seguridad-lead
+- Corregidos L5-Q1..Q5 (pantalla) y L5-S4 (criterios 11, 12, 15): marca y foco tras el `PUT` (modo y política), `loadError.report`/`.mode` (`errorTitle` nuevo en `QueryState`; debajo sigue la causa del servidor), textos del aviso es/en, «Leave Active?».
+- Medido: vitest `(admin)`+`components/ui`+i18n 3585/3585 (264 archivos); `tsc` 0; eslint de lo tocado 0; Playwright `price-evidence-failure.spec.ts` 4/4; 7/7 mutaciones rojas; ninguna prueba previa cambiada.
+- NO MEDIDO: servidor real, compilación sin mocks, lector de pantalla, Safari/Firefox, tacto real, vitest y Playwright completos, foco tras un guardado con error.
 - Previo, sigue pendiente re-medición de qa: §BOVEDA-DIRECCION con BD-Q3/BD-Q4 (abiertos SPEI-PANTALLA y BD-Q2) y §BURBUJAS pasada 2.
 
 ## Cierre de stream / release (devops)
