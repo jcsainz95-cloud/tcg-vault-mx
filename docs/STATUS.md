@@ -124,14 +124,14 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-24 · §BAJA-ACEPTADA reglas 1-7 construidas y medidas (BA-1..11) · rama `claude/baja-aceptada`, sin push · pendiente qa + seguridad-lead
-- Lote: aprobar y pagar usan lo aceptado; la «fila mal» (guarda MÁS que lo aceptado) solo se baja: en `pay-spei` (solicitud viva, sin pagar, con asiento `buylist.item.accepted_price_restore`) y, una vez al desplegar, con la migración de datos `20270116000000_baja_aceptada_restore_price`.
-- FS-12 (`photo-stock.e2e-spec.ts`) **verde** con la huella de migraciones nueva (autorizado y ratificado); el archivo, 23/23. `schema.prisma` sin cambios.
-- Medido (PG/Redis propios, Stripe doble): `baja-aceptada` 26/26 en tres órdenes; mutaciones de BA-8..11 16/16 rojas; BA-9 30/30 (un asiento, un pago); integración completa 318 suites, 5739 casos, 3 rojos en esa corrida: FS-12 (ya verde); IDS-B7 (rojo igual en base); `finish-sweep` CA-1 (solo, verde). Unit `buylist`/`inventory`/`money` 118/118, 2391; `tsc` 0; eslint de lo tocado 0; `prisma validate` ok.
-- Migración: base vacía, con datos sin filas mal (0 cambios), 100 filas mal (100 corregidas, 200 intactas) y 2.ª corrida (0 cambios). **Reversa:** sin su carpeta, `migrate deploy` rc 0 («No pending migrations») y `migrate status` rc 0 («up to date»).
-- Ratificado por el arquitecto sin cambios de código (`87a0879b`).
-- Riesgo residual (leído, no medido): si durante el segundo del despliegue un operador decide justo una línea mal, el servidor viejo y la migración podrían bloquearse entre sí; si la abortada fuera la migración, el arranque fallaría.
-- NO MEDIDO: pantalla (qa), filas así en la tienda, CI, suites que necesitan S3 con S3 arriba. `node_modules` copiado del árbol principal.
+## Backend (backend) — 2026-12-24 · §BAJA-ACEPTADA reglas 1-7 + reintento de la migración (BA-S5) y filas de BA-S6, en `48b73b7f` · rama `claude/baja-aceptada`, sin push · pendiente 3.ª pasada (seguridad-lead y qa)
+- Lote: aprobar y pagar usan lo aceptado; la «fila mal» (guarda MÁS que lo aceptado) solo se baja: en `pay-spei` (con asiento `buylist.item.accepted_price_restore`) y, al desplegar, con la migración `20270116000000_baja_aceptada_restore_price`.
+- BA-S5 y BA-S6 atendidos (los cierra seguridad): un solo `DO`, todo el recorrido en un bloque con `EXCEPTION` (interbloqueo o candado ocupado), 5 intentos con 1 s; agotados no aborta y deja `..._restore_deferred` por solicitud. BA-8 siembra `declined`/`cancelled`. `src` y `schema.prisma` sin cambios; huella de FS-12 al día.
+- Rojo previo (SQL anterior): BA-12 `40P01` con el rival confirmando; BA-13 `55P03`. Verde (PG/Redis propios, Stripe doble): `baja-aceptada` 29/29 en tres órdenes; BA-12 5/5 en batería y 30/30 seguidas; mutaciones 8/8 rojas; `photo-stock` 23/23; unit `buylist` 68 suites, 1664; `tsc` 0; eslint de lo tocado 0.
+- Migración: base vacía rc 0; con 2 filas mal, corregidas; 2.ª corrida sin cambios. Reversa (sin su carpeta): `migrate deploy` y `migrate status` rc 0. Peor caso con `lock_timeout` 200 ms: 5.0 s.
+- Riesgo residual (leído, no medido): sin interbloqueo y sin `lock_timeout`, el SQL espera el candado lo que dure; otro error (p. ej. `statement_timeout`) sigue abortando.
+- NO MEDIDO: la fusión del servidor anterior contra la migración (N=30, seguridad), `lock_timeout`/rol de producción, agotamiento por `40P01`, integración completa en esta vuelta (la anterior: 318 suites, 3 rojos explicados), CI, pantalla (qa).
+
 
 ## Frontend (frontend) — 2026-12-23 · §M5-POR-PAGAR reglas 1-3 y 5-7 (MP-1..7, 9..11) · rama `claude/m5-por-pagar`, sin push · pendiente qa + seguridad-lead
 - `m5TabOf` (`M5View.tsx`) es la única decisión de pestaña: «Por pagar» ⇔ `isPayable === true` en estado vivo. Claves nuevas `admin.m5.payUnconfirmed` y `readyToPay`. El servidor falso ahora recalcula `approvedTotalCents` al decidir una carta.
