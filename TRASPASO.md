@@ -3015,3 +3015,4 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 11:42 UTC del 24: NO-LLEGO-APROBADA: servidor 2.ª vuelta subido (`fbbcc4e7`, CI corriendo); el arquitecto ab992befa124dc874 decide el hallazgo de la fila vieja ya entregada antes de lanzar `qa` y `seguridad-lead`.
 - 11:47 UTC del 24: NO-LLEGO-APROBADA: tercera vuelta en curso (regla 8, falla cerrada para la carta aprobada ya devuelta): `backend` a3e89d9f8f1b029a7 y `frontend` a8973ff095985a03c; contrato `84e314d4`.
 - 11:54 UTC del 24: NO-LLEGO-APROBADA: pantalla de la regla 8 subida (`e72b1025`); contrato `1a56406b` (sin «Convertir a inventario» ni «lista para pagar» en la fila ya devuelta); faltan el retoque mínimo de `frontend` y el servidor de `backend`.
+- 11:56 UTC del 24: NO-LLEGO-APROBADA: toda la pantalla subida (`1b701ede`); falta solo el servidor de la tercera vuelta (`backend` a3e89d9f8f1b029a7).
