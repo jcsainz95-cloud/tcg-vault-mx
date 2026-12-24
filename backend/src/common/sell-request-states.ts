@@ -279,6 +279,11 @@ export function pendingBuyDecisionItemIds(
  * silencio**, que es exactamente cómo el botón de pagar acabó mintiéndole al súper-admin en v1.57
  * (§M5-P, defecto ALTA). Con **dos funciones** el que quiere la respuesta completa **tiene que
  * traer las líneas**, y el compilador se lo cobra.
+ *
+ * **§M5-POR-PAGAR regla 4** — además, lo que el panel no puede ofrecer pagar: ya pagada (`paidAt`), ya cerrada
+ * (`closedAt`) o con un **ajuste sin responder** = `adjustmentSentAt` **y** alguna línea `ajustada`. El sello solo
+ * no basta: aprobar o rechazar la línea no lo limpia, y escondería una pagable. Los tres campos son obligatorios por
+ * el mismo motivo que `items`. No entran en `isPayableSellRequest`: la guarda de `pay-spei` no cambia.
  */
 export function isPayableSellRequestWithItems(
   sr: {
@@ -287,10 +292,20 @@ export function isPayableSellRequestWithItems(
     verifiedAt: Date | null;
     approvedTotalCents: number | null;
     offerSentAt?: Date | null;
+    paidAt: Date | null;
+    closedAt: Date | null;
+    adjustmentSentAt: Date | null;
   },
   items: readonly { id: string; offerDecision?: BuyDecision | null; itemStatus: SellItemStatus }[],
 ): boolean {
-  return isPayableSellRequest(sr) && pendingBuyDecisionItemIds(sr, items).length === 0;
+  const unansweredAdjustment = sr.adjustmentSentAt != null && items.some((i) => i.itemStatus === 'ajustada');
+  return (
+    isPayableSellRequest(sr) &&
+    sr.paidAt == null &&
+    sr.closedAt == null &&
+    !unansweredAdjustment &&
+    pendingBuyDecisionItemIds(sr, items).length === 0
+  );
 }
 
 /**

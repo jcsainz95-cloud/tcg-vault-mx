@@ -1208,6 +1208,11 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **D8 (cierre).** Conciliación servidor↔pantalla cerrada (CB-1..CB-10 hechas): foto, buylist, `setCode`, pedido y correos coinciden con el contrato; el detalle de la tabla original vive en git.
 - **PA-1 · Códigos de la bandeja (2026-12-17).** `kind`/`reasonCode`/`evidence` fijados en `API_CONTRACT_PRECIOS_AUTO.md` §C (tabla); se adopta lo de backend, se quita G-4 «≤ 105 % de sueltos» (`g4_size`), `on` no se acepta hasta PA-2, la sombra puede leer TCGCSV público con tope y `shadow_pass` sí sale como fila (la regla no actúa en sombra).
 
+## §M5-POR-PAGAR · «Por pagar» sale de `isPayable`, no del estado (2026-12-23; QA-LD2; contrato `API_CONTRACT_M5_POR_PAGAR.md`; `buylist` ⇒ gates qa + seguridad-lead; sin migración)
+- **Decisión.** La pestaña la decide el `isPayable` del servidor; `aprobada` no pagable cae en «Verificando». Se descartó meter `verificacion` entera en «Por pagar» (mostraría dinero no pagable) y recalcular en el panel (segunda copia de la regla).
+- **Ajuste en servidor.** El `isPayable` publicado suma `paidAt`/`closedAt` nulos (ya los exige `pay-spei`) y «sin ajuste sin responder» (`adjustmentSentAt` con alguna línea `ajustada`): el dueño deposita antes de registrar, así que la pestaña no puede esperar al rechazo del servidor, ni este lo da para el ajuste. Se descartó exigir solo `adjustmentSentAt == null`: queda puesto si el personal aprueba o rechaza la línea y escondería una pagable. El reporte de lectura usa la función sin estos términos.
+- **Deuda.** El tope mensual y `PAYOUT_CHANGED` no se anticipan en la pestaña.
+
 ## §EVIDENCIA-FALLA · Evidencia ilegible y empate (2026-12-23; EVM-S1/S2; contrato `API_CONTRACT_EVIDENCIA_FALLA.md`, PE-16..23; sin migración)
 - **Compra cerrada, venta abierta.** Ilegible con `on` ⇒ no se ofrece precio de compra (dinero que sale y no vuelve); la venta sigue con la fila o la referencia guardada, porque cerrar ahí tumbaría catálogo y pago. «Fila» = fila vigente. Residual aceptado: sin fila vigente se cobra la referencia guardada; con `listado` nunca es menor que con evidencia, con `alto` una `sin_respaldo` puede salir al mid (más barata). Cerrar la venta se descartó: con la fórmula desactualizada sería todo el catálogo.
 - **Bounty apagado, precio a mano no** (PE-16): con referencia `null` el bounty pierde su tope de mercado; el monto a mano es absoluto con o sin evidencia. `sospechosa` sin ancla sigue como hoy (bounty entero, HECHOS «sin mercado»): se pregunta, no se cambia.
@@ -1243,4 +1248,3 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **El freno de una versión hermana se mide contra ella misma** y se suelta solo a los `PRICE_HOLD_MAX_DAYS`; no abre casos.
 - **Corrección de datos por migración**, no por job: el candado solo revisa piezas `listed` y los casos de las demás quedarían sin fin. El conteo de afectadas va en la bitácora de auditoría.
 - **La evidencia (`price-evidence`) queda fuera:** es L4-S2, de §EVIDENCIA-L4/L6.
-

@@ -85,6 +85,9 @@ describe('§M5-V.5 — `isPayable` compone LOS DOS términos (la señal no puede
     receivedAt: new Date(),
     verifiedAt: new Date(),
     approvedTotalCents: 50_000,
+    paidAt: null,
+    closedAt: null,
+    adjustmentSentAt: null,
     ...CICLO,
   };
 

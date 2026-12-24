@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ReactNode } from 'react';
 import { screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '@/test/render';
-import { M5View, M5_STATUS_TAB } from './M5View';
+import { M5View, M5_STATUS_TAB, m5TabOf } from './M5View';
 import es from '../../../../../../messages/es.json';
 import en from '../../../../../../messages/en.json';
 import * as api from '@/lib/api';
@@ -76,8 +76,10 @@ const openTab = (key: string) => fireEvent.click(tabEl(key));
 const search = (text: string) =>
   fireEvent.change(document.querySelector(`input[placeholder="${es.admin.searchGlobal}"]`)!, { target: { value: text } });
 
-/** 24 cotizadas nuevas + la más antigua en `aprobada`. */
-const twentyFive = () => [...Array.from({ length: 24 }, (_, i) => row(i, 'cotizada')), row(24, 'aprobada')];
+/** §M5-POR-PAGAR: «Por pagar» sale de `isPayable` (servidor), no del estado. */
+const payable = { isPayable: true } as const;
+/** 24 cotizadas nuevas + la más antigua en `aprobada` pagable. */
+const twentyFive = () => [...Array.from({ length: 24 }, (_, i) => row(i, 'cotizada')), row(24, 'aprobada', payable)];
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -85,7 +87,7 @@ beforeEach(() => {
 });
 
 describe('§M5-VIVAS', () => {
-  it('MV-1: con 25 solicitudes, la más antigua en `aprobada` aparece en «Por pagar»', async () => {
+  it('MV-1: con 25 solicitudes, la más antigua en `aprobada` pagable aparece en «Por pagar»', async () => {
     server(twentyFive);
     renderWithProviders(<M5View />, 'es');
     await loaded(25);
@@ -125,11 +127,11 @@ describe('§M5-VIVAS', () => {
     renderWithProviders(<M5View />, 'es');
     await loaded(28);
     const live = rows.filter((r) => !r.isTerminal);
-    expect(counts()).toEqual(OP.map((tab) => live.filter((r) => M5_STATUS_TAB[r.status] === tab).length));
+    expect(counts()).toEqual(OP.map((tab) => live.filter((r) => m5TabOf(r) === tab).length));
   });
 
   it('MV-5: cerradas más nuevas que una viva no la desplazan', async () => {
-    const rows = [...Array.from({ length: 30 }, (_, i) => row(i, 'pagada')), row(30, 'aprobada')];
+    const rows = [...Array.from({ length: 30 }, (_, i) => row(i, 'pagada')), row(30, 'aprobada', payable)];
     server(() => rows);
     renderWithProviders(<M5View />, 'es');
     await loaded(1);
@@ -193,7 +195,7 @@ describe('§M5-VIVAS', () => {
 
   it('MV-8: con filtro de cliente salen las que pasan de la fila 100', async () => {
     params.value = 'userId=u-cliente';
-    const mine = Array.from({ length: 130 }, (_, i) => row(i, i === 129 ? 'aprobada' : i === 0 ? 'cotizada' : 'aceptada', { userId: 'u-cliente' }));
+    const mine = Array.from({ length: 130 }, (_, i) => row(i, i === 129 ? 'aprobada' : i === 0 ? 'cotizada' : 'aceptada', { userId: 'u-cliente', ...(i === 129 ? payable : {}) }));
     const spy = server(() => [row(500, 'cotizada'), ...mine]);
     renderWithProviders(<M5View />, 'es');
     await loaded(130);
@@ -205,7 +207,7 @@ describe('§M5-VIVAS', () => {
   it('MV-8: con filtro de alerta de guía salen las que pasan de la fila 100', async () => {
     const alerted = { inboundShipment: { labelAlert: { since: '2026-09-01T00:00:00.000Z' } } } as unknown as Partial<AdminBuylistDTO>;
     // La alerta es solo un dato de filtro aquí: la fila no la pinta (sin `inboundShipment` en la respuesta).
-    const rows = Array.from({ length: 130 }, (_, i) => row(i, i === 129 ? 'aprobada' : i === 0 ? 'cotizada' : 'aceptada'));
+    const rows = Array.from({ length: 130 }, (_, i) => row(i, i === 129 ? 'aprobada' : i === 0 ? 'cotizada' : 'aceptada', i === 129 ? payable : {}));
     const spy = vi.spyOn(api, 'getAdminBuylist').mockImplementation(async (f: Filters = {}) => {
       const data = f.inboundLabelAlert ? rows : rows.slice(0, 1).map((r) => ({ ...r, ...alerted, inboundShipment: null }));
       const page = f.page ?? 1;
