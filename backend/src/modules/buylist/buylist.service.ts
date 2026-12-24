@@ -8876,8 +8876,10 @@ export class BuylistService implements OnModuleInit {
       // «cerrada» (`NO_LIVE_ADJUSTMENT`) mentiría. Mismo código y forma que la carrera de §M5-S (I5).
       const freshItem = await db.sellRequestItem.findUnique({
         where: { id: item.id },
-        select: { itemStatus: true },
+        select: { itemStatus: true, pickupDoneAt: true },
       });
+      // §NO-LLEGO-APROBADA regla 3: perdió la carrera contra «Entregada» ⇒ el mismo 409 que el pre-check.
+      if (freshItem?.pickupDoneAt != null) throw BuylistService.pickupDoneDecisionConflict(item.id);
       if (freshItem && freshItem.itemStatus !== item.itemStatus) {
         throw BusinessException.conflict(
           'CONFLICT',
@@ -9030,6 +9032,10 @@ export class BuylistService implements OnModuleInit {
     // del `reject` (`rechazada` no es final: no se solapan). Cero escrituras, correo, bitácora y recálculo.
     // La guarda REAL del rechazo es el `where` de `rejectItemWrite`; la de `approve`/`adjust`, su CAS por estado.
     this.assertItemNotFinal(item);
+
+    // §NO-LLEGO-APROBADA regla 3: una carta ya devuelta al vendedor no se aprueba ni se ajusta. Antes de cualquier escritura (ni versión
+    // recibida, ni correo, ni bitácora); la guarda REAL contra la carrera con `pickup-done` es el `pickupDoneAt: null` del CAS de abajo.
+    if (decision !== 'reject' && item.pickupDoneAt != null) throw BuylistService.pickupDoneDecisionConflict(itemId);
 
     // ⚠️ v1.51.20 · BL-27 — PRE-CHECK del CICLO DE OFERTA. Va DESPUÉS del de terminal (precedencia
     // normativa: `NO_LIVE_ADJUSTMENT` gana) y ANTES de cualquier escritura. La guarda REAL —la del
@@ -9269,6 +9275,10 @@ export class BuylistService implements OnModuleInit {
     if (item.itemStatus === 'rechazada') {
       data.rejectedAt = null;
       data.rejectionReason = null;
+      // §NO-LLEGO-APROBADA regla 2: la causa y la recogida solo valen mientras la línea está rechazada; se limpian en la MISMA escritura.
+      data.rejectionCode = null;
+      data.pickupMethod = null;
+      data.pickupChosenAt = null;
     }
     // v1.51.5 · BL-14 — las DOS escrituras de esta rama van en UN SOLO boundary atómico, cada una
     // con la guarda de terminal en su `where`. Antes, el `adjustmentSentAt` se escribía **primero y
@@ -9278,7 +9288,11 @@ export class BuylistService implements OnModuleInit {
     const vw: { w: { applied: boolean; revised: boolean; now: Date } | null } = { w: null };
     const updated = await this.prisma.$transaction(async (tx) => {
       // M5: la versión recibida y la aprobación van en UNA transacción (un 409/422 de la versión o del CAS de abajo deshace las dos).
-      vw.w = pendingVersion ? await this.writeReceivedVersion(tx, pendingVersion) : null;
+      // §NO-LLEGO-APROBADA regla 4: SOLO desde esta decisión se admite escribir la versión de una `rechazada`, y solo si no abre baja ni
+      // vale menos (con baja ya aceptada tampoco: lo exige el `where`).
+      vw.w = pendingVersion
+        ? await this.writeReceivedVersion(tx, pendingVersion, { admitRejected: item.itemStatus === 'rechazada' && pendingVersion.kind !== 'lower' })
+        : null;
       const guard = await tx.sellRequestItem.updateMany({
         where: {
           id: itemId,
@@ -9288,6 +9302,8 @@ export class BuylistService implements OnModuleInit {
           // de arriba decide la limpieza con la lectura vieja): **aprobada y rechazada a la vez**. Con el CAS,
           // la decisión tomada sobre una vista vieja no escribe (`409 CONFLICT · CONCURRENT_UPDATE`).
           itemStatus: item.itemStatus,
+          // §NO-LLEGO-APROBADA regla 3: si `pickup-done` confirmó entre la lectura y aquí, no se escribe nada.
+          pickupDoneAt: null,
           ...(cancelsRevision ? { revisionState: 'pending' as const } : {}),
           sellRequest: { ...this.notTerminalWhere(), ...offerCycleWhere, ...receivedWhere },
         },
@@ -10384,6 +10400,11 @@ export class BuylistService implements OnModuleInit {
     return BusinessException.conflict('VERSION_NOT_CONFIRMED', message, { itemId: itemIds[0], itemIds });
   }
 
+  /** §NO-LLEGO-APROBADA regla 3: decidir sobre una carta ya entregada al vendedor. */
+  private static pickupDoneDecisionConflict(itemId: string): BusinessException {
+    return BusinessException.conflict('PICKUP_ALREADY_DONE', 'This card was already handed back to the seller; it can no longer be approved or adjusted', { itemId });
+  }
+
   private async loadVersionItem(itemId: string): Promise<VersionItemRow> {
     const row = await this.prisma.sellRequestItem.findUnique({ where: { id: itemId }, include: { card: true } });
     if (!row) throw BusinessException.notFound();
@@ -10429,7 +10450,7 @@ export class BuylistService implements OnModuleInit {
   private async writeReceivedVersion(
     db: Pick<Prisma.TransactionClient, 'sellRequestItem'>,
     plan: VersionPlan,
-    opts: { suppressRevision?: boolean } = {},
+    opts: { suppressRevision?: boolean; admitRejected?: boolean } = {},
   ): Promise<{ applied: boolean; revised: boolean; now: Date }> {
     const { item } = plan;
     const target = plan.targetCents;
@@ -10455,6 +10476,13 @@ export class BuylistService implements OnModuleInit {
       receivedVersionSet: false,
       itemStatus: { notIn: BuylistService.REVISION_RESOLVED_ITEM_STATUSES as SellItemStatus[] },
     };
+    // §NO-LLEGO-APROBADA regla 4: la decisión de aprobar/ajustar admite además la `rechazada`, salvo con la baja ACEPTADA (aprobar ahí
+    // pagaría lo ofertado, no lo aceptado). `revise` nunca coincide con `rechazada` (su `where` de abajo lo restringe). `OR` y no `NOT`:
+    // con `revisionState` nulo un `NOT` dejaría la fila fuera.
+    if (opts.admitRejected) {
+      where.itemStatus = { notIn: BuylistService.REVISION_RESOLVED_ITEM_STATUSES.filter((s) => s !== 'rechazada') as SellItemStatus[] };
+      where.OR = [{ itemStatus: { not: 'rechazada' } }, { revisionState: null }, { revisionState: { not: 'accepted' } }];
+    }
     if (revise) {
       Object.assign(data, {
         itemStatus: 'ajustada',
