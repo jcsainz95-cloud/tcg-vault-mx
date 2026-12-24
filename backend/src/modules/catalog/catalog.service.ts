@@ -1,4 +1,4 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable, Optional, Logger } from '@nestjs/common';
 import { Card, CardSet, Finish, GradingCompany, InventoryItem, Prisma, ProductType, RawCondition, SealedCondition, SealedSubtype, VariantPriceOverride } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 // MERGE v1.50.2: `GradedEstimateRef` (gancho de grading) entra JUNTO a lo de main. Lo que se BORRA es
@@ -15,6 +15,7 @@ import {
 import { SettingsService } from '../settings/settings.service';
 import { hypotheticalRawSaleItem, SaleDecisionService } from '../pricing/sale-decision.service';
 import { liveSalesFor, ListingPriceService, PieceSale } from '../pricing/listing-price.service';
+import { errorTag } from '../pricing/error-tag';
 // v2.0 (P-48, §4.36): la CURVA sustituye a las reglas por rareza/acabado. `sealedPriceBasisOf` deriva
 // el `priceBasis` del SELLADO (cuya matemática NO cambia) para que el front tenga UNA sola regla de
 // visibilidad del «Valor de mercado» en las dos fichas.
@@ -713,6 +714,8 @@ export interface GradedEstimateReviewResponse {
 
 @Injectable()
 export class CatalogService {
+  private readonly logger = new Logger(CatalogService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly pricing: PricingService,
@@ -1604,10 +1607,16 @@ export class CatalogService {
     const hypos = finishes.map((finish) =>
       hypotheticalRawSaleItem({ id: `pending-probe:${finish}`, folio: 'PROBE', card, finish, language: 'en', cardProductId: null }),
     );
-    const dials = await this.ivaDialsOf();
-    const batch = await this.decider.loadBatch(hypos);
-    const sales = await liveSalesFor(this.decider, hypos, dials, batch);
-    return hypos.every((h) => sales.get(h.id)?.kind === 'pending');
+    try {
+      const dials = await this.ivaDialsOf();
+      const batch = await this.decider.loadBatch(hypos);
+      const sales = await liveSalesFor(this.decider, hypos, dials, batch);
+      return hypos.every((h) => sales.get(h.id)?.kind === 'pending');
+    } catch (e) {
+      // §EVIDENCIA-L3 R8 (A45): si no se puede calcular, `false`; la ficha responde `200` sin ofrecer nada, nunca `500`.
+      this.logger.warn(`catalog: no se pudo calcular pricePending de la carta ${card.id}: ${errorTag(e)}`);
+      return false;
+    }
   }
 
   async getCard(cardId: string): Promise<GroupedListingDetailResponse> {
