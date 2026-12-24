@@ -460,6 +460,7 @@ describe('E2E — §AJUSTE-LEGADO', () => {
 
     it('AL-4: esa misma fila a los 8 días queda intacta', async () => {
       const { srId } = await legacy('aprobada', ago(8));
+      await h.prisma.sellRequest.update({ where: { id: srId }, data: { verifiedAt: ago(8) } });
       const before = await snapshot(srId);
       await sweep();
       expect(await snapshot(srId)).toBe(before);
@@ -469,6 +470,8 @@ describe('E2E — §AJUSTE-LEGADO', () => {
     it('AL-5: sin responder, a los 8 días `rechazada`; a los 6, no', async () => {
       const old = await legacy('ajustada', ago(8));
       const young = await legacy('ajustada', ago(6));
+      await h.prisma.sellRequest.update({ where: { id: old.srId }, data: { verifiedAt: ago(8) } });
+      await h.prisma.sellRequest.update({ where: { id: young.srId }, data: { verifiedAt: ago(6) } });
       await sweep();
       expect((await rowOf(old.srId)).status).toBe('rechazada');
       expect((await rowOf(young.srId)).status).toBe('verificacion');
@@ -518,7 +521,7 @@ describe('E2E — §AJUSTE-LEGADO', () => {
       await h.prisma.sellRequestItem.update({ where: { id: open.ids[0] }, data: { itemStatus: 'ajustada' } });
       await h.prisma.sellRequest.updateMany({
         where: { id: { in: [done.srId, open.srId] } },
-        data: { adjustmentSentAt: ago(8) },
+        data: { adjustmentSentAt: ago(8), verifiedAt: ago(8) },
       });
       await sweep();
       expect([(await rowOf(done.srId)).status, (await rowOf(open.srId)).status]).toEqual(['verificacion', 'verificacion']);
@@ -619,6 +622,182 @@ describe('E2E — §AJUSTE-LEGADO', () => {
       expect(await snapshot(srId)).toBe(afterAdjust);
       revisionPending(await pay(srId, LINE + 6_000), [ids[1]]);
       expect(await snapshot(srId)).toBe(afterAdjust);
+      await release([srId]);
+    });
+
+    // ── Reglas 10 y 11: candado por fila y plazo desde la verificación ──────────────────────────────────────────────
+
+    /** Espera a que `other` quede detenida en un candado de la base, o a que termine sin detenerse. */
+    async function blockedOrDone(done: () => boolean): Promise<void> {
+      const hasta = Date.now() + 4_000;
+      while (!done()) {
+        const [{ n }] = await h.prisma.$queryRaw<{ n: bigint }[]>`
+          SELECT count(*) AS n FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock' AND state = 'active'`;
+        if (Number(n) >= 1) return;
+        if (Date.now() > hasta) throw new Error('la segunda operación ni se detuvo en un candado ni terminó');
+        await new Promise((r) => setTimeout(r, 25));
+      }
+    }
+    /**
+     * Detiene a `first` con su línea YA escrita y sin recalcular ni confirmar (entra a `recomputeApprovedTotal`), deja
+     * que `other` llegue hasta donde pueda, y suelta.
+     */
+    async function whileWriting<A, B>(first: () => PromiseLike<A>, other: () => PromiseLike<B>): Promise<[A, B]> {
+      const reached = diferida();
+      const go = diferida();
+      const original = svc().recomputeApprovedTotal.bind(svc());
+      const spy = jest.spyOn(svc(), 'recomputeApprovedTotal').mockImplementationOnce(async (...args: unknown[]) => {
+        reached.abrir();
+        await go.promesa;
+        return original(...args);
+      });
+      let done = false;
+      try {
+        const a = Promise.resolve(first().then((res) => res));
+        // Si `first` responde sin llegar al recálculo, la prueba lo dice en vez de colgarse.
+        await Promise.race([
+          reached.promesa,
+          a.then((res) => {
+            throw new Error(`la primera operación terminó sin recalcular: ${JSON.stringify((res as any).body)}`);
+          }),
+        ]);
+        const b = Promise.resolve(other().then((res) => res)).finally(() => {
+          done = true;
+        });
+        await blockedOrDone(() => done);
+        go.abrir();
+        return await Promise.all([a, b]);
+      } finally {
+        go.abrir();
+        spy.mockRestore();
+      }
+    }
+    const openRow = async (srId: string) => {
+      const row = await rowOf(srId);
+      return [row.status, row.closedAt];
+    };
+    /** Sin responder desde hace 8 días y verificada entonces: el barrido de 7 días ya puede vencerla. */
+    async function expiring(): Promise<{ srId: string; ids: string[] }> {
+      const r = await legacy('ajustada', ago(8));
+      await h.prisma.sellRequest.update({ where: { id: r.srId }, data: { verifiedAt: ago(8) } });
+      return r;
+    }
+
+    it('AL-18 (barrido 7 días): decisión con la línea ya escrita contra el barrido ⇒ `200` y solicitud abierta', async () => {
+      const { srId, ids } = await expiring();
+      const [decided] = await whileWriting(() => decide(ids[1], { decision: 'approve' }), sweep);
+      expect(decided.status).toBe(200);
+      expect(await openRow(srId)).toEqual(['verificacion', null]);
+      await release([srId]);
+    });
+
+    it('AL-18 (barrido 30 días): decisión de la última línea contra el barrido ⇒ `200` y solicitud abierta', async () => {
+      // Con oferta y la segunda línea comprada sin veredicto: no es pagable hasta que la decisión confirme.
+      const { srId, ids } = await legacy('aprobada', null);
+      await h.prisma.sellRequestItem.updateMany({ where: { sellRequestId: srId }, data: { offerDecision: 'buy', offeredPriceCents: LINE } });
+      await h.prisma.sellRequestItem.update({ where: { id: ids[1] }, data: { itemStatus: 'verificacion', approvedPriceCents: null } });
+      await h.prisma.sellRequest.update({
+        where: { id: srId },
+        data: { offerSentAt: ago(32), receivedAt: ago(31), verifiedAt: ago(31), approvedTotalCents: LINE },
+      });
+      const [decided] = await whileWriting(() => decide(ids[1], { decision: 'approve' }), sweep);
+      expect(decided.status).toBe(200);
+      expect(await openRow(srId)).toEqual(['verificacion', null]);
+      await release([srId]);
+    });
+
+    it.each(['accept', 'decline'])('AL-19 (%s): decisión con la línea ya escrita contra `respond` ⇒ `409 NO_LIVE_ADJUSTMENT`, sin cerrar', async (answer) => {
+      const { srId, ids } = await legacy('ajustada', new Date());
+      const [decided, answered] = await whileWriting(
+        () => decide(ids[1], { decision: 'approve' }),
+        () => respond(srId, answer),
+      );
+      expect(decided.status).toBe(200);
+      expect(answered.status).toBe(409);
+      expect(errorOf(answered).code).toBe('NO_LIVE_ADJUSTMENT');
+      expect(await openRow(srId)).toEqual(['verificacion', null]);
+      await release([srId]);
+    });
+
+    /** Una línea con baja de precio pendiente (ciclo de oferta), recibida hace 31 días: el barrido de 30 la abandona. */
+    async function revisionPendingOld(): Promise<{ srId: string; itemId: string; answer: () => ReturnType<typeof post> }> {
+      const { srId, ids } = await create(1);
+      await offer(srId, ids, ['buy']);
+      await toVerification(srId);
+      const revised = await post(`/admin/buylist/items/${ids[0]}/revise-price`, op, {
+        revisedPriceCents: 40_000,
+        reasonCode: 'condition_mismatch',
+      });
+      expect(revised.status).toBe(200);
+      await h.prisma.sellRequest.update({ where: { id: srId }, data: { receivedAt: ago(31) } });
+      const answer = () =>
+        post(`/buylist/requests/${srId}/items/${ids[0]}/revision-response`, cus, {
+          decision: 'accept',
+          expectedRevisedPriceCents: 40_000,
+        });
+      return { srId, itemId: ids[0], answer };
+    }
+
+    it('AL-20: aceptar la baja con la línea ya escrita contra el barrido de 30 días ⇒ `200`, sin abandonar', async () => {
+      const { srId, answer } = await revisionPendingOld();
+      const [accepted] = await whileWriting(answer, sweep);
+      expect(accepted.status).toBe(200);
+      expect(await openRow(srId)).toEqual(['verificacion', null]);
+      expect((await rowOf(srId)).approvedTotalCents).toBe(40_000);
+      await release([srId]);
+    });
+
+    it('AL-20: con el barrido primero ⇒ `409 NO_LIVE_ADJUSTMENT`, línea intacta', async () => {
+      const { srId, answer } = await revisionPendingOld();
+      const before = JSON.stringify(await linesOf(srId));
+      const reached = diferida();
+      const go = diferida();
+      // La respuesta ya leyó la solicitud viva; el barrido cierra antes de que escriba.
+      const original = svc().versionRequired.bind(svc());
+      jest.spyOn(svc(), 'versionRequired').mockImplementationOnce(async (...args: unknown[]) => {
+        reached.abrir();
+        await go.promesa;
+        return original(...args);
+      });
+      const answering = answer().then((res) => res);
+      try {
+        await reached.promesa;
+        await sweep();
+        expect((await rowOf(srId)).status).toBe('abandonada');
+      } finally {
+        go.abrir();
+      }
+      const res = await answering;
+      expect(res.status).toBe(409);
+      expect(errorOf(res).code).toBe('NO_LIVE_ADJUSTMENT');
+      expect(JSON.stringify(await linesOf(srId))).toBe(before);
+      await release([srId]);
+    });
+
+    /** Ajuste enviado hace 8 días con la solicitud `recibida`; se verifica por la puerta. */
+    async function adjustedOnArrival(): Promise<string> {
+      const { srId, ids } = await create(1);
+      await h.prisma.sellRequest.update({ where: { id: srId }, data: { status: 'recibida', receivedAt: ago(9) } });
+      expect((await decide(ids[0], { decision: 'adjust', approvedPriceCents: LINE })).status).toBe(200);
+      await h.prisma.sellRequest.update({ where: { id: srId }, data: { adjustmentSentAt: ago(8) } });
+      expect((await post(`/admin/buylist/${srId}/verify`, op)).status).toBe(200);
+      return srId;
+    }
+
+    it('AL-21: ajuste en `recibida` hace 8 días, verificado hoy ⇒ no vence y `accept` da `200`', async () => {
+      const srId = await adjustedOnArrival();
+      await sweep();
+      expect(await openRow(srId)).toEqual(['verificacion', null]);
+      expect((await respond(srId, 'accept')).status).toBe(200);
+      await release([srId]);
+    });
+
+    it('AL-21: verificado hace 8 días ⇒ `rechazada`', async () => {
+      const srId = await adjustedOnArrival();
+      await h.prisma.sellRequest.update({ where: { id: srId }, data: { verifiedAt: ago(8) } });
+      await sweep();
+      expect((await rowOf(srId)).status).toBe('rechazada');
       await release([srId]);
     });
   });
