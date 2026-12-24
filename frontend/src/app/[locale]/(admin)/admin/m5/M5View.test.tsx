@@ -358,7 +358,8 @@ describe('M5View · Buylist admin end-to-end', () => {
     expect(payable(cycle).getAttribute('aria-describedby')).toBe(hint.id);
 
     // Y el camino normal del ciclo SIGUE pagando: sin este assert, un predicado que bloqueara
-    // todo pasaría los dos anteriores.
+    // todo pasaría los dos anteriores. Ya es pagable ⇒ vive en «Por pagar» (§M5-POR-PAGAR).
+    await openStage('Por pagar');
     const cherryPick = requestCard('sr-3006');
     expect(within(cherryPick).queryByText(/por decidir/)).toBeNull();
     fireEvent.click(payable(cherryPick));
@@ -396,7 +397,7 @@ describe('M5View · Buylist admin end-to-end', () => {
       }),
     );
     renderWithProviders(<M5View />, 'es');
-    await openStage('Verificando');
+    await openStage('Por pagar');
     await screen.findByText('sr-3006');
     fireEvent.click(
       within(requestCard('sr-3006')).getByRole('button', { name: 'Pagar por SPEI' }),
@@ -1107,7 +1108,7 @@ describe('M5View · §23.8a — la partición es TOTAL y los rótulos dicen de q
       en_transito: 'con_vendedor',
       recibida: 'verificando',
       verificacion: 'verificando',
-      aprobada: 'por_pagar',
+      aprobada: 'verificando',
       pagada: 'cerradas',
       rechazada: 'cerradas',
       abandonada: 'cerradas',
@@ -1162,7 +1163,7 @@ describe('M5View · §23.8a — la partición es TOTAL y los rótulos dicen de q
     expect(M5_OP_TAB_ORDER).toEqual(['por_ofertar', 'con_vendedor', 'verificando', 'por_pagar']);
     // El desfase que §23.8a vino a quitar del texto no puede volver por el código: si alguien
     // renombra el rótulo sin renombrar el discriminante, esto se pone rojo.
-    const tabs = new Set(Object.values(M5_STATUS_TAB));
+    const tabs = new Set([...M5_OP_TAB_ORDER, ...Object.values(M5_STATUS_TAB)]);
     for (const key of tabs) {
       expect(Object.keys(es.admin.m5.tabs), `sin clave i18n: ${key}`).toContain(key);
       expect(Object.keys(en.admin.m5.tabs), `sin clave i18n: ${key}`).toContain(key);

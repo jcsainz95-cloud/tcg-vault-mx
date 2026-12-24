@@ -4447,6 +4447,11 @@
       },
       "searchLabel": "Buscar solicitud",
       "listChanged": "La lista cambió mientras se cargaba. Actualiza la página.",
+      "payUnconfirmed": "No se pudo confirmar qué está listo para pagar. Actualiza la página.",
+      "readyToPay": {
+        "notice": "La solicitud {id} ya está lista para pagar.",
+        "go": "Ir a «Por pagar»"
+      },
       "emptyTab": "No hay solicitudes en esta etapa.",
       "emptySearch": "Ninguna solicitud coincide con la búsqueda.",
       "seller": "Vendedor",

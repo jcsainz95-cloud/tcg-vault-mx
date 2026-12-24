@@ -6519,6 +6519,8 @@ export async function decideBuylistItem(
   item.itemStatus = next[input.decision];
   item.approvedPriceCents =
     input.approvedPriceCents ?? (hadPendingBaja ? (item.offeredPriceCents ?? item.quotedPriceCents ?? 0) : (item.quotedPriceCents ?? 0));
+  // Espeja el recálculo del total aprobado del backend: sin él el servidor falso nunca volvía pagable lo decidido aquí.
+  req.approvedTotalCents = req.items.reduce((sum, i) => sum + (i.itemStatus === 'rechazada' ? 0 : (i.approvedPriceCents ?? 0)), 0);
   return delay({ ...item });
 }
 
