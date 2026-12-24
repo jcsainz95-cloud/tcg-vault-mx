@@ -23,6 +23,7 @@
 - Deja una anotación en la bitácora por cada carta corregida (guarda el importe anterior y el nuevo; la pantalla aún no los enseña).
 - Si no hay ninguna carta así, no cambia nada.
 - Cuántas hay en tu tienda: NO MEDIDO (no tengo lectura de esos datos).
+- Esta corrección lleva una fecha interna anterior a la del arreglo urgente de precios que ya publicaste (la 218), así que en tu tienda se aplicará después de aquella. Medido por quien la construyó, sobre una base que ya tenía la otra: se aplicó sola en 0.5 segundos, corrigió 3 de 3 y dejó intactas 8 de 8 que no debía tocar. Las dos tocan datos distintos: esta, las compras a vendedores; la otra, los precios.
 
 No cambia la estructura de la base de datos.
 
@@ -80,6 +81,7 @@ AL ABRIR: confirmar el orden y los números. Va justo después del arreglo de lo
 ## Revisiones
 
 - **Servidor (backend):** dicho por quien lo construyó, en su última vuelta: 42 de 42 en la batería propia, en dos órdenes; 122 de 122 en las baterías vecinas; 1,664 pruebas unitarias; y los defectos que sembró a propósito los detectó alguna prueba (16 de 16 y 4 de 4).
+- **Unión con lo ya publicado (backend):** dicho por quien la hizo, el 24 de diciembre, después de publicarse la 218: 42 de 42 en la batería propia, en dos órdenes; 93 de 93 en las cuatro baterías vecinas; 1,664 pruebas unitarias. No cambió el código de este lote: solo se actualizó una constante de una prueba.
 - **Seguridad (seguridad-lead):** aprobado con observaciones en la última pasada, sobre `ab9e8629`: ningún hallazgo crítico, alto ni medio, y nada que frene publicar. La corrección al publicar, contra una copia de tu tienda de hoy guardando a la vez: 0 de 20 fallidas y los totales cuadran. Pagos cruzados: 0 de 40 dobles y 0 de 40 por encima de lo aceptado en cada combinación. De 29 defectos sembrados a propósito, las pruebas detectaron 26; de los otros 3, uno lo frena el compilador y dos no mueven pagos (la prueba que falta, anotada arriba). Observaciones: todas menores, con fecha 31 de enero o ya descritas en «Límites conocidos».
 - **Calidad (qa):** aprobado con observaciones en la última pasada, sobre `ab9e8629`. Por pantalla, sin simulados: 4 de 4 pagos a la primera con la cifra del botón; la corrección al publicar arregló 3 de 3 ventas y no tocó la ya pagada; con una carta ocupada tardó 29.8 segundos, dejó 2 ventas anotadas como pendientes y las dos se pagaron bien; el vendedor que repite «aceptar» recibe la cifra aceptada (3 de 3). Pruebas del servidor: 43 de 43 baterías. Observaciones, todas fuera de este lote: la bitácora sin detalle, la página del vendedor y dos rótulos de la mesa.
 - **Revisiones automáticas:** AL ABRIR (las de la cabeza de la PR).
