@@ -45,7 +45,7 @@ Sobre §M5-POR-PAGAR. **Solo backend (`buylist`); sin pantalla, esquema ni migra
 **Se permite solo esto** (⛔ tocar importes, códigos u otras aserciones; borrar o saltar; si algo sigue rojo, PARAR):
 - Lo permitido para las reglas 0-9 ya está aplicado (lista: §3 en `e240d30a`).
 - **Código:** regla 5 plana (`...unansweredAdjustmentWhere()` + `adjustmentSentAt:{not,lte}` + el `OR` de la 11), sin `AND`.
-- Reglas 10-11, nada más: `respond-guard`, en el doble, `$queryRaw: jest.fn(async () => [])`; `sweep.closedat`, el `OR` literal de la 11 en R5; `ajuste-legado.e2e` AL-4, AL-5 y AL-9, envejecer `verifiedAt` junto con el sello. Los dobles `buylist-sweep.*` ya traen `$transaction` y `$queryRaw`: no se tocan.
+- Reglas 10-11, nada más: todo doble unitario de prisma que pase por `respond`, `respondRevision` o los barridos 5 y 6 sin `$queryRaw` (hoy `respond-guard` y `no-raw-entity-response`) recibe solo la línea `$queryRaw: jest.fn(async () => [])`, con sus aserciones intactas; `sweep.closedat`, el `OR` literal de la 11 en R5; `ajuste-legado.e2e` AL-4, AL-5 y AL-9, envejecer `verifiedAt` junto con el sello. Los dobles `buylist-sweep.*` ya traen `$transaction` y `$queryRaw`: no se tocan.
 - En compuerta: `qa` mide S2 por pantalla (paga 32000, nunca 82000 ni 112000); `seguridad-lead`, `pay-spei` contra rechazo o aprobación de línea y contra los barridos (por lectura ya se excluyen: predicados disjuntos sobre la misma fila).
 
 ## 4. AUTO, reversa, límites, fuera
