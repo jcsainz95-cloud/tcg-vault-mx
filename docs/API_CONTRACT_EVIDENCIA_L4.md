@@ -1,7 +1,7 @@
 # §EVIDENCIA-L4 · La compra anuncia lo que paga (2026-12-23; `buylist`; solo `backend/`; SIN migración)
 Completa PE-5/6 (`_PRECIO_EVIDENCIA` §1) y PE-16 (`_EVIDENCIA_FALLA`, su «Fuera»); R7 exceptúa «no se recalcula» (`_BUYLIST_ES` §1, §4.1). `BS` = `backend/src/modules/buylist/buylist.service.ts`.
 ## Alcance
-Cotizar/lote, `versions[]`, vitrina, solicitud, mesa, oferta y recepción; los correos heredan lo congelado. «Personal» no paga y queda fuera (`inventory-versions.service.ts:158,203`, `pricing/variant-pricing.ts:193`).
+Cotizar/lote, `versions[]`, vitrina, solicitud, mesa, oferta y recepción; los correos heredan lo congelado. «Personal» queda fuera: el servidor no paga con ello (`inventory-versions.service.ts:158,203`, `pricing/variant-pricing.ts:193`); límite L4-P1.
 ## Reglas (`on`)
 1. **Un camino.** Todo número de compra (salvo «Personal») usa la referencia de `evidenceBuyRef` (`:1047`) o su forma en lote; nadie más en `buylist` lee evidencia. Ancla primero, castigo de idioma después.
 2. **Llave = la de la fila de mercado:** normal ⇒ (carta, acabado); liga/promo ⇒ (producto, acabado); patrón ⇒ (producto, `refFinish`), ya no la de la reverse normal (`:1622`): tiene precio propio.
@@ -23,11 +23,11 @@ Cotizar/lote, `versions[]`, vitrina, solicitud, mesa, oferta y recepción; los c
 7. Creada en `shadow` tras publicar, recibida en `on`: congelado 11371, cotización 2711 ⇒ 2711. Creada en `on`: lleva marca y paga lo congelado. Rojo: marcar en todo modo; quitar el tope; no marcar en `on`.
 8. 50 líneas o 500 bounties: tantas consultas de evidencia como con 5. Rojo: leer dentro del bucle.
 9. Sin marca, `on`: normal congelada 11371, liga sin oferta al crear; hoy liga con corte cotiza 2711 ⇒ recibirla paga 2711; sin corte, 11371. Rojo: la rama «superior» retorna antes del tope. La evidencia de la liga se siembra DESPUÉS de crear (antes anclaría también la normal, PE-22); el barrido no da veredicto a ligas (H4): el caso real es un patrón.
-10. Tras 9 (guardado 2711): baja por condición reenviando la liga con 5000 ⇒ `422 OVER_VERSION_CAP`, 0 escrituras; con 2000 pasa. Rojo: topar con el plan recalculado.
+10. Tras 9 (G = lo guardado): baja por condición reenviando la liga con G+2000 ⇒ `422 OVER_VERSION_CAP`, 0 escrituras; con G−1000 pasa. Rojo: topar con el plan recalculado.
 11. Como 9 con normal ES → liga ES sin mercado al crear ⇒ `receivedBreakdown.languagePenalty` = `null`. Rojo: pasar `frozenP` en `BS:10393`.
 12. `on`, mercado 74160, bounty 50000000, **fila** de corte con `buyAnchorUsdCents` null: cotizar la normal y `versions[]` desde la liga ⇒ `null` (`no_reference`); vitrina sin la carta; solicitud sin 50000000 ni 74160; liga declarada (con ancla) y llega normal ⇒ `422 VERSION_PRICE_UNAVAILABLE` `no_price`, 0 escrituras. A mano 55000 ⇒ 55000 (vitrina, sin ella). `off`/`shadow` ⇒ 74160. Igual con `sospechosa`. Rojo: en `BS:1070`, no apagar el bounty (50000000) o dejar la referencia cruda (74160).
 13. `on` y `readerForCards` devuelve `null` en esa petición (modo cambiado a mitad) ⇒ solicitud sin `@anclado`. Rojo: marcar según `mode()`.
-14. Tras 9 (guardado 2711), pasar a `off`: reenviar la liga con 5000 ⇒ `422 OVER_VERSION_CAP` (2711), 0 escrituras. Rojo: tope guardado solo en `on`.
+14. Tras 9, pasar a `off`: reenviar la liga con G+2000 ⇒ `422 OVER_VERSION_CAP` (tope G), 0 escrituras. Rojo: tope guardado solo en `on`.
 ## Base, reversa, AUTO
 Sin `schema.prisma`, cambio de forma HTTP ni textos. Reversa: revertir la PR (el código viejo ignora `@anclado`). AUTO: se calcula en cada lectura, sin job; rige al publicar y la siguiente lectura reintenta; sets y versiones salen del catálogo; R7 no necesita censo.
 ## Preguntas al dueño (rige el defecto)
@@ -44,6 +44,7 @@ En la «superior»: «declarado congelado» es lo que se iba a pagar (ofertado; 
 **En compuerta (2.ª pasada):** `qa`: 12 a 14, suites tocadas en ambos órdenes y qué deja hacer la mesa tras el `422` de 12. `seguridad-lead`: L4-S1, L4-S4 y otra superficie que pague bounty sin ancla. Lo ya medido que no cambia no se repite. Producción: NO MEDIDO.
 ## Fuera
 Recálculo con piezas congeladas (EVIDENCIA-L3); EVF-S1; freno de costo sin ancla en la falla. **Visto en código, sin ejecutar (todo modo):** el candado de revisión solo detiene la cotización (`BS:1413,2213`); solicitud, vitrina y `versions[]` no lo consultan: lote propio (`backend`, 2027-01-15, con R7).
-**Deuda** (`backend`, 2027-01-31): L4-S3 (previo; CAS en `reviseItemPrice` y prueba de cruce); L4-S6 (solo `on`, no paga de más; una caché anunciaría distinto de lo cotizado, contra 3); L4-Q1 (`infoForVariant`/`infoForProduct` los usan pruebas, una fija su caché). L4-Q2 (`frontend`, 2027-01-31, §AJUSTE-PANTALLA): pantalla previa.
+**Deuda** (`backend`, 2027-01-31): L4-S3 (previo; CAS en `reviseItemPrice` y prueba de cruce); L4-S6 (solo `on`, no paga de más; una caché anunciaría distinto de lo cotizado, contra 3); L4-Q1 (`infoForVariant`/`infoForProduct`: solo pruebas). L4-Q2 (`frontend`, 2027-01-31, §AJUSTE-PANTALLA): pantalla previa.
+**L4-P1** (`backend`+`frontend`, 2027-01-31 y antes de «Activa»): en `on` las consolas usan mercado crudo; un bounty en pausa sale «activa» y el alta «Comprar» prellena ese monto (`QuickAdd.tsx:170`, editable). Anclar o mostrar la pausa.
 **Condición para «Activa»:** L4-S2 (venta, PE-22; lote §EVIDENCIA-L6).
 **DT-A28** (`backend`, 2027-01-15): `price-evidence-falla` A28 cruzando la medianoche UTC; solo esos `it`, reloj fijo o fecha de antes o después; sin `src`.
