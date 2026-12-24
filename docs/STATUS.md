@@ -131,10 +131,10 @@
 - En esta copia la migración de §BAJA-ACEPTADA no trae el reintento de la regla 6 (`af5fd444`, BA-S5): va en su rama.
 - NO MEDIDO: pantalla (frontend/qa), integración completa, CI, tienda, Stripe real. `node_modules` copiado del árbol principal.
 
-## Frontend (frontend) — 2026-12-24 · §NETO-VENDEDOR §2 (pantalla) construido · rama `claude/neto-vendedor`, `e989d0a3`, sin push · pendiente qa + seguridad-lead
-- `SellerDeposit.tsx` decide el bloque; las cifras salen de `deposit` o de `offer`, nunca mezcladas. Textos nuevos en `sellerFlujo.deposit` (en `buylist` rompían el trinquete de la portada). Las bajas se leen de `items[].revision`.
-- Medido: rojo previo 20/24; vitest completo 694/694 archivos (7973, 13 saltadas), tsc 0, lint 0, mutaciones 6/6 rojas. NO MEDIDO: 390/1280 en navegador, `next build`, Playwright, contra el servidor real, CI.
-- Por ratificar (arquitecto): `SellerVersionOutcome` dice «(antes MX$…)» fuera de «Antes ofrecimos»; `depositCents` se pinta en las dos listas; pagada sin oferta mostrable va sin «Lo que te ofrecimos»; las respuestas de `revision-response`/recogida refrescan la pantalla (con `deposit`).
+## Frontend (frontend) — 2026-12-24 · §NETO-VENDEDOR §2 (pantalla) con la «Frase de versión» · rama `claude/neto-vendedor`, `e989d0a3` + `85e2d16f`, sin push · pendiente qa + seguridad-lead
+- `SellerDeposit.tsx` decide el bloque; las cifras salen de `deposit` o de `offer`, nunca mezcladas. Textos en `sellerFlujo.deposit`. `SellerVersionOutcome` calla la frase y el desglose sobre carta resuelta o fuera del depósito.
+- Medido: rojo previo 10/15; vitest completo 695 archivos (7988, 13 saltadas), tsc 0, lint 0, mutaciones 3/3 rojas. NO MEDIDO: 390/1280 en navegador, `next build`, Playwright, contra el servidor real, CI.
+- Por ratificar (arquitecto): sin precio (`unavailable`) y `rechazada` sigue pintando «te recogemos la carta» (lo fija `SellerVersionOutcome.test.tsx`); el alza sin aprobar lee «Te pagamos {alza}» con el depósito en lo ofrecido (límite §4).
 - Deuda 2027-01-31: MV-S5 (`signal`), MV-Q3, MV-Q4; §CONTACTO lote 1: aviso de privacidad solo en español; previos SPEI-PANTALLA, BD-Q2.
 
 ## Cierre de stream / release (devops)
