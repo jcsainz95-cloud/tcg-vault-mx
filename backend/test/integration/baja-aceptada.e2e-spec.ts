@@ -828,6 +828,77 @@ describe('E2E — §BAJA-ACEPTADA', () => {
     });
   });
 
+  describe('BA-18 — repetir «aceptar» sobre una fila mal responde con lo publicado (regla 8), sin escribir', () => {
+    const acceptAt = (s: Sale, cents: number) =>
+      post(`/buylist/requests/${s.srId}/items/${s.itemId}/revision-response`, cus, {
+        decision: 'accept',
+        expectedRevisedPriceCents: cents,
+      });
+    const expectChanged = (res: { status: number; body: unknown }, expected: number, current: number) => {
+      expect([res.status, res.status === 409 ? errorOf(res).code : res.body]).toEqual([409, 'REVISION_CHANGED']);
+      expect(errorOf(res).details).toMatchObject({ expectedRevisedPriceCents: expected, currentRevisedPriceCents: current });
+    };
+
+    it('BA-18: con lo que aceptó (40000) ⇒ `200` y la base sigue en 50000', async () => {
+      const s = await broken('aprobada');
+      const before = await snapshot(s.srId);
+      const res = await s.accept();
+      expect([res.status, res.status === 200 ? '' : res.body]).toEqual([200, '']);
+      expect((res.body as { approvedTotalCents: number }).approvedTotalCents).toBe(ACCEPTED);
+      expect(await snapshot(s.srId)).toBe(before);
+    });
+
+    it('BA-18: con 50000 ⇒ `409 REVISION_CHANGED` que dice 40000, sin escribir', async () => {
+      const s = await broken('aprobada');
+      const before = await snapshot(s.srId);
+      expectChanged(await acceptAt(s, OFFERED), OFFERED, ACCEPTED);
+      expect(await snapshot(s.srId)).toBe(before);
+    });
+
+    it('BA-18: con `paidAt` (también sin estado terminal) manda lo guardado: 40000 ⇒ `409` que dice 50000', async () => {
+      const s = await broken('aprobada');
+      await seedRow(s.srId, { paidAt: new Date() });
+      expectChanged(await s.accept(), ACCEPTED, OFFERED);
+      await seedRow(s.srId, { status: 'pagada', payoutNetCents: OFFERED - s.fee });
+      expectChanged(await s.accept(), ACCEPTED, OFFERED);
+    });
+
+    it('BA-18: la fila queda mal entre la lectura y la escritura ⇒ la relectura también compara con lo publicado (`200`)', async () => {
+      const s = await sale();
+      await revise(s);
+      const locked = diferida();
+      const free = diferida();
+      // El rival toma la solicitud; el `accept` lee `pending` y espera el candado; el rival deja la fila mal y confirma.
+      const rival = h.prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM "SellRequest" WHERE id = ${s.srId} FOR UPDATE`;
+          locked.abrir();
+          await free.promesa;
+          await tx.sellRequestItem.update({
+            where: { id: s.itemId },
+            data: { itemStatus: 'aprobada', revisionState: 'accepted', approvedPriceCents: OFFERED },
+          });
+        },
+        { timeout: 20_000 },
+      );
+      await locked.promesa;
+      const pending = s.accept().then((r) => r);
+      let waiting = 0;
+      for (const end = Date.now() + 4_000; waiting === 0 && Date.now() < end; await new Promise((r) => setTimeout(r, 20))) {
+        const rows = await h.prisma.$queryRaw<{ n: number }[]>`
+          SELECT count(*)::int AS n FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%"SellRequest"%FOR UPDATE%'`;
+        waiting = rows[0].n;
+      }
+      free.abrir();
+      await rival;
+      const res = await pending;
+      expect(waiting).toBe(1);
+      expect([res.status, res.status === 200 ? '' : res.body]).toEqual([200, '']);
+      expect((await lineOf(s.itemId)).approvedPriceCents).toBe(OFFERED);
+    });
+  });
+
   describe('BA-9 — cada corrección deja UN asiento', () => {
     const expectOneAudit = async (s: Sale) => {
       const audits = await auditsOf([s.itemId]);

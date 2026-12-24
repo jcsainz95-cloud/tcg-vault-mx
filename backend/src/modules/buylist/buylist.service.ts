@@ -20,7 +20,9 @@ import {
   SellItemRevisionState,
   SellItemStatus,
   SellOfferState,
+  SellRequest,
   SellRequestExpiryReason,
+  SellRequestItem,
   SellRequestStatus,
   StampType,
   VariantPriceOverride,
@@ -10959,7 +10961,7 @@ export class BuylistService implements OnModuleInit {
       where: { id: itemId, sellRequestId: requestId },
       include: {
         card: { select: { name: true, number: true, set: { select: { name: true } } } },
-        sellRequest: { select: { userId: true, status: true, closedAt: true, offerShippingFeeCents: true, user: { select: { email: true, name: true, locale: true } } } },
+        sellRequest: { select: { userId: true, status: true, closedAt: true, paidAt: true, offerShippingFeeCents: true, user: { select: { email: true, name: true, locale: true } } } },
       },
     });
     if (!item || item.sellRequest.userId !== userId || item.revisionState == null) throw BusinessException.notFound();
@@ -10971,12 +10973,18 @@ export class BuylistService implements OnModuleInit {
         expectedRevisedPriceCents,
         currentRevisedPriceCents: current,
       });
+    // §BAJA-ACEPTADA regla 8 (BA-18): se compara y se responde con el aprobado PUBLICADO, no con el guardado.
+    const publishedApproved = (
+      sellRequest: Pick<SellRequest, 'status' | 'closedAt' | 'paidAt'>,
+      line: Pick<SellRequestItem, 'itemStatus' | 'revisionState' | 'approvedPriceCents' | 'revisedPriceCents'>,
+    ) => publishedSellRequest({ ...sellRequest, items: [line] }).items[0].approvedPriceCents;
     // Misma decision repetida ⇒ 200 (accept repetido solo si el monto visto es el aceptado); la contraria o una baja retirada ⇒ 409.
     const sameDecisionOk = (st: SellItemRevisionState | null, approved: number | null) =>
       resolvedAs(st) === decision && (decision === 'decline' || approved === expectedRevisedPriceCents);
     if (!hasLivePendingRevision(item)) {
-      if (sameDecisionOk(item.revisionState, item.approvedPriceCents)) return this.getMine(userId, requestId);
-      if (decision === 'accept' && item.revisionState === 'accepted') throw changed(item.approvedPriceCents);
+      const approved = publishedApproved(item.sellRequest, item);
+      if (sameDecisionOk(item.revisionState, approved)) return this.getMine(userId, requestId);
+      if (decision === 'accept' && item.revisionState === 'accepted') throw changed(approved);
       throw already();
     }
     const now = new Date();
@@ -11030,10 +11038,10 @@ export class BuylistService implements OnModuleInit {
           itemStatus: true,
           revisedPriceCents: true,
           approvedPriceCents: true,
-          sellRequest: { select: { status: true, closedAt: true } },
+          sellRequest: { select: { status: true, closedAt: true, paidAt: true } },
         },
       });
-      if (fresh && sameDecisionOk(fresh.revisionState, fresh.approvedPriceCents)) return this.getMine(userId, requestId);
+      if (fresh && sameDecisionOk(fresh.revisionState, publishedApproved(fresh.sellRequest, fresh))) return this.getMine(userId, requestId);
       // Regla 10: la baja sigue pendiente pero la solicitud se cerró entre la lectura y el candado (mismo orden que arriba).
       const closed = fresh?.sellRequest;
       if (fresh && hasLivePendingRevision(fresh) && closed && (closed.closedAt != null || isTerminalSellRequestStatus(closed.status))) {
