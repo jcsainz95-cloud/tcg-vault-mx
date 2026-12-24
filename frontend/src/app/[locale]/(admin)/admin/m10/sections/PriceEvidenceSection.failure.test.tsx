@@ -91,6 +91,34 @@ describe('§EVIDENCIA-L5 · el modo no depende del informe', () => {
     expect(put).not.toHaveBeenCalled();
   });
 
+  it('cuatro casos · informe caído y ajustes bien: se guarda «Vigilando» desde «Activa»', async () => {
+    status.mockRejectedValue(boom());
+    settings();
+    const put = vi.spyOn(api, 'updateSettings').mockResolvedValue(mockSettings);
+    renderWithProviders(<PriceEvidenceSection />, 'es');
+    await waitFor(() => expect(radio('on').checked).toBe(true));
+    fireEvent.click(radio('shadow'));
+    fireEvent.click(screen.getByTestId('price-evidence-mode-save'));
+    fireEvent.click(await screen.findByTestId('price-evidence-confirm'));
+    await waitFor(() => expect(put).toHaveBeenCalledWith({ priceEvidenceMode: 'shadow' }));
+  });
+
+  it.each([
+    ['bien', () => status.mockResolvedValue(report())],
+    ['caído', () => status.mockRejectedValue(boom())],
+  ])('cuatro casos · informe %s y ajustes caídos: error con reintento y el modo no se guarda', async (_n, arrange) => {
+    arrange();
+    vi.spyOn(api, 'getSettings').mockRejectedValue(boom());
+    const put = vi.spyOn(api, 'updateSettings').mockResolvedValue(mockSettings);
+    renderWithProviders(<PriceEvidenceSection />, 'es');
+    await screen.findAllByRole('button', { name: es.common.retry });
+    await waitFor(() => expect(screen.queryByText(es.common.loading)).toBeNull());
+    expect(screen.getAllByRole('button', { name: es.common.retry })).toHaveLength(_n === 'bien' ? 1 : 2);
+    expect(screen.queryByTestId('price-evidence-mode-on')).toBeNull();
+    expect(screen.queryByTestId('price-evidence-mode-save')).toBeNull();
+    expect(put).not.toHaveBeenCalled();
+  });
+
   it('criterio 6: ajustes «off» e informe «on» ⇒ marca «Apagada»', async () => {
     server.mode = 'off';
     settings();

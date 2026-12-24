@@ -111,6 +111,7 @@ describe('PE-15 · precios con evidencia', () => {
 
   it('salir de Encendida avisa que lo publicado no se reescribe y guarda al confirmar', async () => {
     status.mockResolvedValue(s({ mode: 'on' }));
+    vi.spyOn(api, 'getSettings').mockResolvedValue({ ...mockSettings, priceEvidenceMode: 'on' });
     const put = vi.spyOn(api, 'updateSettings').mockResolvedValue(mockSettings);
     renderWithProviders(<PriceEvidenceSection />, 'es');
     await screen.findByTestId('price-evidence-current');
