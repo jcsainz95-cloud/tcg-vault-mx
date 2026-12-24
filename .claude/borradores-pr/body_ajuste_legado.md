@@ -1,6 +1,6 @@
 ## Qué entra
 
-Quién lo originó: no es un pedido tuyo directo. Salió el 23 de diciembre al revisar el diseño de la 214 («Por pagar»): el pago y el cierre automático de las solicitudes viejas quedaban fuera de ese lote, y aquí se cierran. AL ABRIR: confirmar esta frase con lo que midieron las revisiones.
+Quién lo originó: no es un pedido tuyo directo. Salió el 23 de diciembre al revisar el diseño de la 214 («Por pagar»): el pago y el cierre automático de las solicitudes viejas quedaban fuera de ese lote, y aquí se cierran.
 
 - **Una carta que no compraste ya no suma al pago.** En pruebas, una solicitud que debía MX$320 se pagaba por MX$820 o por MX$1,120 cuando, antes de la oferta, alguien había ajustado por una vía que la pantalla no ofrece una carta que luego no se compró. Ahora el monto a depositar se calcula al pagar solo con las cartas compradas y aprobadas, también en solicitudes que ya estuvieran así.
 - **El sistema ya no cierra sola como «Abandonada» una solicitud que ya toca pagar.** Antes, a los 30 días de recibidas las cartas se cerraba aunque estuviera lista y sin pagar. Ahora se queda en «Por pagar». Lo que no está listo para pagar se sigue cerrando a los 30 días, igual que hoy.
@@ -12,8 +12,8 @@ Quién lo originó: no es un pedido tuyo directo. Salió el 23 de diciembre al r
 - Contestar una baja que ya no está viva se rechaza, en vez de aceptarse fuera de tiempo.
 - Decidir una carta (aprobar, ajustar o rechazar) y pagar la misma solicitud a la vez: el que llega segundo vuelve a leer; si el monto cambió, no se paga y sale el aviso de que el monto cambió.
 - No cambia: ninguna pantalla, ningún texto, los importes de las solicitudes sanas ni quién puede pagar.
-- **Va después de la 214** (y la 214, después de la 212). Esta PR está montada sobre la 214 y trae también todo lo suyo.
-- AL ABRIR: listar qué más entra (documentos de diseño, notas) según el diff real.
+- **La 214 ya está publicada** (24 de diciembre). Esta PR iba montada sobre ella y ya trae unido lo publicado.
+- En total cambian 29 archivos: 3 de programa del servidor, 23 de pruebas automáticas y 3 documentos internos (el diseño de este lote, las decisiones de diseño y el estado de las revisiones).
 
 ## Base de datos
 
@@ -48,14 +48,14 @@ Con el botón «Revert» de esta PR. No hay nada que deshacer en la base de dato
 - No medido: cuántas solicitudes de la tienda están en alguno de estos casos, ni si alguna ya se pagó de más. Hoy no se revisa; si quieres que se revise, se prepara aparte.
 - Queda fuera, para antes del 31 de enero: en solicitudes viejas el servidor todavía deja aprobar una carta a un precio menor sin el «sí» del vendedor (requiere una cuenta del equipo).
 - Quedan fuera, para antes del 31 de enero, ocho mejoras de pantalla que anotó calidad (por ejemplo, que el botón de pagar apagado explique por qué).
-- **Otro caso de dinero que ya existía; se arregla en la publicación siguiente.** Si el vendedor ya aceptó una baja y después alguien del equipo aprueba esa carta otra vez (con la página sin recargar, o rechazándola y volviéndola a aprobar), queda aprobada al precio original y no al rebajado. Mientras tanto: recarga la página antes de pulsar «Aprobar al pactado (retira la baja)» y no rechaces y vuelvas a aprobar una carta con baja aceptada.
+- **Otro caso de dinero que ya existía; se arregla en una publicación aparte, que ya está en construcción.** Si el vendedor ya aceptó una baja y después alguien del equipo aprueba esa carta otra vez (con la página sin recargar, o rechazándola y volviéndola a aprobar), queda aprobada al precio original y no al rebajado. Mientras tanto: recarga la página antes de pulsar «Aprobar al pactado (retira la baja)» y no rechaces y vuelvas a aprobar una carta con baja aceptada.
 - **Pregunta para ti (si no dices nada, queda como hoy):** las cartas de un vendedor llegaron hace más de 30 días; hoy las revisas, apruebas una y propones otro precio por otra. En la siguiente pasada automática la venta se cierra como «Abandonada»: el vendedor ya no puede contestar, no cobra ni la aprobada, no recibe correo y sus cartas siguen en la tienda sin devolución registrada. Pasa igual si en 30 días no terminas de revisarlas. ¿Debe seguir así?
 
 ## Revisiones
 
 - **Calidad (qa):** aprobado con observaciones en sus dos revisiones; la segunda sobre `ebd4f2c3`. Por pantalla: pago de MX$320.00 en la solicitud inflada (1 de 1); el vendedor acepta y rechaza un ajuste verificado hoy (1 y 1); el cierre automático como trabajo programado, 16 de 16 filas como debían, con 4 listas para pagar intactas. Observaciones, todas para lotes aparte: ocho mejoras de pantalla y el correo que falta al proponer un ajuste.
 - **Seguridad (seguridad-lead):** la primera revisión RECHAZÓ el lote porque el cierre automático podía cerrar una solicitud que se debía; se corrigió y la segunda, sobre `ebd4f2c3`, lo aprobó con observaciones, sin hallazgos críticos ni altos: ese caso 0 de 60 forzado y 0 de 408 al azar; 1,830 operaciones mezcladas sin un solo error del servidor ni bloqueo. Queda abierto, para lote aparte, el caso de la baja cambiada mientras el vendedor decide.
-- **Revisiones automáticas:** 51 de 51 en verde sobre `ebd4f2c3`. AL ABRIR: las de la cabeza de la PR.
+- **Revisiones automáticas:** 51 de 51 en verde sobre el código de este lote (`ebd4f2c3`, corrida de `41e724d2`). Las de esta PR empiezan al abrirla; aviso cuando terminen.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
