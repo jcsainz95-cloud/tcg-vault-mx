@@ -41,6 +41,7 @@ import { SellerGuideBlock, hasSellerGuide, sellerGuideOf } from './SellerGuideBl
 import { liveSkydropxGuide } from './DeclineAcceptedDialog';
 import { BuylistCycleQueues } from './BuylistCycleQueues';
 import { CardPhotoLightbox } from './CardPhotoLightbox';
+import { readLiveRequests, type LiveRequests } from './live-requests';
 import { ITEM_GRID, ItemListHeader, NotBoughtGroup } from './BuylistItemList';
 import {
   PayoutBar,
@@ -264,22 +265,21 @@ export function M5View() {
   // y `APPROVED_PRICE_CAP_EXCEEDED` de la mesa de verificación, que **solo** existen de este lado.
   const getError = useErrorMessage('operator');
   const tRoot = useTranslations();
-  // Operativas: fetch de la página actual del server (las etapas vivas siguen filtrando en memoria).
+  // Operativas: TODAS las solicitudes vivas (§M5-VIVAS, `live-requests`); las etapas y el buscador filtran en memoria.
   // 💰 rev BSD-1 (BSD-1.3 punto 4): «solo con alerta en su guía de entrada» ⇒ `?inboundLabelAlert=true` (filtra el
   // SERVIDOR con el mismo `labelAlertOf` de M4). Sin el filtro, la petición es la de siempre.
   const [inboundAlertOnly, setInboundAlertOnly] = useState(false);
   // §FICHA-CLIENTE: `?userId=<id>` (enlace «Abrir en M5» de la ficha de M6) ⇒ solo las solicitudes de ese cliente; se quita con su ✕.
   const urlUserId = useSearchParams()?.get('userId') ?? null;
   const [userFilter, setUserFilter] = useState<string | null>(urlUserId && /^[0-9a-zA-Z-]{1,64}$/.test(urlUserId) ? urlUserId : null);
+  const listKey = [...(inboundAlertOnly ? ['admin-buylist', 'inbound-alert'] : ['admin-buylist']), ...(userFilter ? [userFilter] : [])];
   const query = useQuery({
-    queryKey: [...(inboundAlertOnly ? ['admin-buylist', 'inbound-alert'] : ['admin-buylist']), ...(userFilter ? [userFilter] : [])],
+    queryKey: listKey,
     queryFn: () =>
-      inboundAlertOnly || userFilter
-        ? getAdminBuylist({
-            ...(inboundAlertOnly ? { inboundLabelAlert: true } : {}),
-            ...(userFilter ? { userId: userFilter } : {}),
-          })
-        : getAdminBuylist(),
+      readLiveRequests({
+        ...(inboundAlertOnly ? { inboundLabelAlert: true } : {}),
+        ...(userFilter ? { userId: userFilter } : {}),
+      }),
   });
 
   // Feedback de la última acción, anclado a SU solicitud (éxito o mensaje real del backend).
@@ -302,6 +302,8 @@ export function M5View() {
    * la cola en el «tablero de aeropuerto» que §23.6 existe para evitar.
    */
   const [deskFor, setDeskFor] = useState<string | null>(null);
+  /** §M5-VIVAS regla 8: la ÚNICA ficha `aceptada` con «Opciones de guía» abiertas (su detalle es el único que se pide). */
+  const [guideOptionsFor, setGuideOptionsFor] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<{ requestId: string; clabe: string } | null>(null);
 
   function refresh() {
@@ -431,9 +433,12 @@ export function M5View() {
       void qc.invalidateQueries({ queryKey: ['admin-buylist-closed'] });
       // ⛔ La pantalla NO predice «se cerrará»: lo dice la solicitud RECARGADA (regla de auto-transición del servidor).
       await qc.invalidateQueries({ queryKey: ['admin-buylist'] });
-      const fresh = qc.getQueryData<{ data: AdminBuylistDTO[] }>(['admin-buylist'])?.data.find((r) => r.id === vars.requestId);
-      // `requestClosed` (§PNL.10.1) lo dice el servidor; la lista recargada lo confirma.
-      if (res?.requestClosed === true || fresh?.status === 'rechazada') {
+      // §M5-VIVAS regla 6: una solicitud cerrada SALE de las vivas. El cierre lo confirma `requestClosed` (§PNL.10.1) o,
+      // si no viniera, su ausencia en una lista recargada ENTERA (ni error ni lista que se movió).
+      const reload = qc.getQueryState<LiveRequests>(listKey);
+      const complete = reload?.status === 'success' && !reload.data?.changed ? reload.data : undefined;
+      const gone = complete != null && !complete.data.some((r) => r.id === vars.requestId);
+      if (res?.requestClosed === true || (res?.requestClosed == null && gone)) {
         setFeedback(null);
         setGoVerifying(false);
         setPageNotice(`${t('bulkReject.done', { k })} ${t('bulkReject.closed')}`);
@@ -696,6 +701,8 @@ export function M5View() {
   const activeTab: M5TabAll = tab ?? firstNonEmpty;
   const activeStatuses = M5_OP_TABS.find((tb) => tb.key === activeTab)?.statuses ?? [];
   const visible = filtered.filter((r) => activeStatuses.includes(r.status));
+  // Cambiar de pestaña cierra la ficha abierta: volver a pintar «Con el vendedor» no pide ningún detalle.
+  useEffect(() => setGuideOptionsFor(null), [activeTab]);
 
   // --- Pestaña «Cerradas» (v1.25-buylist-orders-pagination · GET /admin/buylist server-side) ---
   // Query dedicada y paginada (mismo patrón que «Piezas rechazadas»): pide `status` CSV + filtros
@@ -852,7 +859,7 @@ export function M5View() {
             )}
           >
             {t(`tabs.${tb.key}`)}
-            <span className="tabular text-xs text-muted">{counts[tb.key]}</span>
+            {query.data && !query.isError && <span className="tabular text-xs text-muted">{counts[tb.key]}</span>}
           </button>
         ))}
         <button
@@ -1201,6 +1208,13 @@ export function M5View() {
         error={query.error}
         onRetry={() => query.refetch()}
       >
+        {query.data?.changed && (
+          <div data-testid="m5-list-changed">
+            <Banner variant="warning" role="status">
+              {t('listChanged')}
+            </Banner>
+          </div>
+        )}
         {query.data &&
           (visible.length === 0 ? (
             <EmptyState title={searchTerm !== '' ? t('emptySearch') : t('emptyTab')} />
@@ -1447,6 +1461,8 @@ export function M5View() {
                 <AcceptedRequestPanel
                   req={req}
                   confirmTick={confirmTicks[req.id] ?? 0}
+                  optionsOpen={guideOptionsFor === req.id}
+                  onToggleOptions={() => setGuideOptionsFor((cur) => (cur === req.id ? null : req.id))}
                   onNotice={(n) => {
                     // `409` de «Declinar» ⇒ `warning` sobre la ficha releída; éxito ⇒ aviso de página (tras declinar, la
                     // solicitud SALE de su pestaña y su ficha ya no está para anclarlo).
