@@ -1238,3 +1238,9 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Ajuste de A26: ratificado** (la fila que esperaba ya no nace, A26c). Fijar a mano la versión de fórmula en esas pruebas es provisional hasta L3, que lo retira.
 - **L3:** R1 toma `hasFixedSalePrice`, las citas de línea se actualizan a `3ec59c63` y A31 pide retirar la versión fijada a mano.
 
+## §REFERENCIA-HERMANA · el precio de la carta normal sale solo de la normal (2026-12-24; L6-S1 ALTO; contrato `API_CONTRACT_REFERENCIA_HERMANA.md`, RH-1..10; `pricing` ⇒ gates qa + seguridad-lead; lote propio desde `production` `432ec830`)
+- **Una sola definición:** la de las lecturas de precio (`BASE_CARD_REF_WHERE`), aplicada al árbitro y candado. Excepción: carta sin producto `set_base`/`other` sigue como hoy (quitarle el precio no corrige mezcla alguna).
+- **El freno de una versión hermana se mide contra ella misma** y se suelta solo a los `PRICE_HOLD_MAX_DAYS`; no abre casos.
+- **Corrección de datos por migración**, no por job: el candado solo revisa piezas `listed` y los casos de las demás quedarían sin fin. El conteo de afectadas va en la bitácora de auditoría.
+- **La evidencia (`price-evidence`) queda fuera:** es L4-S2, de §EVIDENCIA-L4/L6.
+
