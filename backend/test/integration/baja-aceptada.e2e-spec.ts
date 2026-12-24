@@ -3,11 +3,14 @@
  * lo que se paga. Propiedad: backend. Postgres real; las puertas van por HTTP. Lo que no se puede fabricar por la puerta
  * (una fila ya mal, lo recibido valiendo más) se siembra por Prisma y se dice.
  */
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { E2EHarness } from './helpers/e2e-app';
 import { pinBuylistEsDialsOff } from './helpers/buylist-es-dials';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { E2E_CARDS, E2E_USERS } from '../../prisma/e2e-fixtures';
 import { BuylistService } from '../../src/modules/buylist/buylist.service';
+import { countingLineWhere, SELL_REQUEST_TERMINAL_STATES } from '../../src/common/sell-request-states';
 import { diferida } from './helpers/row-lock-barrier';
 
 /** CLABE válida (18 dígitos). */
@@ -15,6 +18,8 @@ const CLABE = '012345678901234567';
 /** Centavos. El neto es la línea menos el envío `F` de la oferta. */
 const OFFERED = 50_000;
 const ACCEPTED = 40_000;
+/** Regla 6: se ejecuta el TEXTO del fichero que corre `migrate deploy`, no una copia. */
+const MIGRATION = join(__dirname, '../../prisma/migrations/20270116000000_baja_aceptada_restore_price/migration.sql');
 
 describe('E2E — §BAJA-ACEPTADA', () => {
   let h: E2EHarness;
@@ -37,7 +42,10 @@ describe('E2E — §BAJA-ACEPTADA', () => {
   const lineOf = async (itemId: string) => (await h.prisma.sellRequestItem.findUnique({ where: { id: itemId } }))!;
   /** La base es compartida y el vendedor de prueba tiene topes: lo anterior deja de contar. */
   const release = () =>
-    h.prisma.sellRequest.updateMany({ where: { id: { in: created } }, data: { status: 'rechazada', closedAt: new Date() } });
+    h.prisma.sellRequest.updateMany({
+      where: { id: { in: created } },
+      data: { status: 'rechazada', closedAt: new Date(), paidAt: null }, // `paidAt` cuenta para el tope mensual
+    });
 
   interface Sale {
     srId: string;
@@ -53,9 +61,9 @@ describe('E2E — §BAJA-ACEPTADA', () => {
    * Oferta de 50000 por línea, recibida y verificada. `withOther` añade una segunda línea comprada y ya aprobada: con
    * una sola, rechazar o declinar cierra la solicitud entera y ya no hay `approve` posible.
    */
-  async function sale(withOther = false): Promise<Sale> {
+  async function sale(withOther = false, lineCount = withOther ? 2 : 1): Promise<Sale> {
     const res = await post('/buylist/requests', cus, {
-      items: Array.from({ length: withOther ? 2 : 1 }, () => ({ cardId, productType: 'raw', rawCondition: 'NM' })),
+      items: Array.from({ length: lineCount }, () => ({ cardId, productType: 'raw', rawCondition: 'NM' })),
       clabe: CLABE,
       addressId,
     });
@@ -64,7 +72,8 @@ describe('E2E — §BAJA-ACEPTADA', () => {
     created.push(srId);
     const detail = await h.api('GET', `/admin/buylist/${srId}`, { token: adm });
     const ids = (detail.body as { items: { id: string }[] }).items.map((i) => i.id);
-    const offered = await post(`/admin/buylist/${srId}/offer`, op, {
+    // Con cuatro líneas la oferta pasa del tope del operador: la emite el super-admin.
+    const offered = await post(`/admin/buylist/${srId}/offer`, lineCount > 2 ? adm : op, {
       lines: ids.map((itemId) => ({
         itemId,
         decision: 'buy',
@@ -320,5 +329,224 @@ describe('E2E — §BAJA-ACEPTADA', () => {
       expect(seen.filter((x) => !/^(409\/200 accepted 40000|200\/409 cancelled 50000|200\/200 accepted 40000)$/.test(x))).toEqual([]);
       process.stdout.write(`BA-6 ${JSON.stringify(seen.reduce<Record<string, number>>((m, x) => ({ ...m, [x]: (m[x] ?? 0) + 1 }), {}))}\n`);
     });
+  });
+
+  const auditsOf = (itemIds: string[]) =>
+    h.prisma.auditLog.findMany({
+      where: { action: 'buylist.item.accepted_price_restore', entityId: { in: itemIds } },
+      orderBy: { createdAt: 'asc' },
+    });
+  const seedRow = (srId: string, data: Record<string, unknown>) => h.prisma.sellRequest.update({ where: { id: srId }, data });
+  const seedLine = (itemId: string, data: Record<string, unknown>) =>
+    h.prisma.sellRequestItem.update({ where: { id: itemId }, data });
+  const runMigration = () => h.prisma.$executeRawUnsafe(readFileSync(MIGRATION, 'utf8'));
+  /** La solicitud y sus líneas tal cual están guardadas. */
+  const snapshot = async (srId: string) =>
+    JSON.stringify([await rowOf(srId), await h.prisma.sellRequestItem.findMany({ where: { sellRequestId: srId }, orderBy: { id: 'asc' } })]);
+  /** El agregado del servidor (`countingLineWhere()`); `null` si ninguna línea cuenta. */
+  const linesTotal = async (srId: string) =>
+    (await h.prisma.sellRequestItem.aggregate({ where: { sellRequestId: srId, ...countingLineWhere() }, _sum: { approvedPriceCents: true } }))
+      ._sum.approvedPriceCents;
+
+  describe('BA-8 — la migración corrige al desplegar las ventas por pagar que estuvieran mal', () => {
+    it('BA-8: sin filas mal, correr el SQL no cambia nada', async () => {
+      const s = await accepted();
+      const before = await snapshot(s.srId);
+      const count = () => h.prisma.auditLog.count({ where: { action: 'buylist.item.accepted_price_restore' } });
+      const audits = await count();
+      await runMigration();
+      expect(await snapshot(s.srId)).toBe(before);
+      expect(await count()).toBe(audits);
+    });
+
+    it('BA-8: filas mal ⇒ aceptado y total del servidor, sin intentar pagar; las aparte intactas; dos corridas, un asiento', async () => {
+      // La principal: cuatro líneas, todas con precio. 0 = mal · 1 = `rechazada` · 2 = `skip` · 3 = sin `offerDecision`.
+      const main = await sale(false, 4);
+      await revise(main);
+      expect((await main.accept()).status).toBe(200);
+      const ids = (await h.prisma.sellRequestItem.findMany({ where: { sellRequestId: main.srId, id: { not: main.itemId } } })).map((i) => i.id);
+      // La `rechazada` y la `skip` tienen además forma de «mal» por lo demás: el estado de la línea decide.
+      const looksOff = { revisionState: 'accepted', approvedPriceCents: OFFERED, revisedPriceCents: ACCEPTED };
+      await release();
+      const nothing = await broken('aprobada');
+      await release();
+      const plain = await broken('convertida_inventario');
+      await release();
+      const apart: { name: string; sale: Sale; data: Record<string, unknown> }[] = [];
+      for (const [name, data] of [
+        ['paidAt', { status: 'aprobada', closedAt: null, paidAt: new Date() }],
+        ['closedAt', { status: 'aprobada', closedAt: new Date(), paidAt: null }],
+        ...SELL_REQUEST_TERMINAL_STATES.map((status) => [status, { status, closedAt: null, paidAt: null }] as const),
+      ] as const) {
+        apart.push({ name, sale: await broken('aprobada'), data });
+        await release();
+      }
+      expect(apart.map((a) => a.name)).toEqual(['paidAt', 'closedAt', 'pagada', 'rechazada', 'abandonada', 'expirada']);
+      for (const a of apart) await seedRow(a.sale.srId, a.data);
+
+      await seedLine(main.itemId, { approvedPriceCents: OFFERED });
+      await seedLine(ids[0], { ...looksOff, itemStatus: 'rechazada' });
+      await seedLine(ids[1], { itemStatus: 'aprobada', offerDecision: 'skip', approvedPriceCents: 7_000 });
+      await seedLine(ids[2], { itemStatus: 'aprobada', offerDecision: null, approvedPriceCents: 3_000 });
+      await seedRow(main.srId, { status: 'aprobada', closedAt: null, approvedTotalCents: 99_999 });
+      // Ninguna línea cuenta (la mal es `skip`): el total queda nulo, como lo deja el recálculo del servidor.
+      await seedLine(nothing.itemId, { offerDecision: 'skip' });
+      await seedRow(nothing.srId, { status: 'aprobada', closedAt: null });
+      // Una de una sola línea, como las de verdad: su neto es el que leen mesa y «Por pagar».
+      await seedRow(plain.srId, { status: 'aprobada', closedAt: null });
+
+      const untouched = await Promise.all(apart.map((a) => snapshot(a.sale.srId)));
+      const others = (await h.prisma.sellRequestItem.findMany({ where: { id: { in: ids } }, orderBy: { id: 'asc' } }));
+
+      await runMigration();
+      const afterFirst = [await snapshot(main.srId), await snapshot(nothing.srId)];
+      await runMigration();
+      expect([await snapshot(main.srId), await snapshot(nothing.srId)]).toEqual(afterFirst);
+
+      expect((await lineOf(main.itemId)).approvedPriceCents).toBe(ACCEPTED);
+      expect(await h.prisma.sellRequestItem.findMany({ where: { id: { in: ids } }, orderBy: { id: 'asc' } })).toEqual(others);
+      expect((await rowOf(main.srId)).approvedTotalCents).toBe(ACCEPTED + 3_000);
+      expect((await rowOf(main.srId)).approvedTotalCents).toBe(await linesTotal(main.srId));
+      expect((await lineOf(nothing.itemId)).approvedPriceCents).toBe(ACCEPTED);
+      expect((await rowOf(nothing.srId)).approvedTotalCents).toBeNull();
+      expect(await linesTotal(nothing.srId)).toBeNull();
+      for (const [n, a] of apart.entries()) expect([a.name, await snapshot(a.sale.srId)]).toEqual([a.name, untouched[n]]);
+
+      expect((await lineOf(plain.itemId)).approvedPriceCents).toBe(ACCEPTED);
+      expect((await rowOf(plain.srId)).approvedTotalCents).toBe(ACCEPTED);
+      const audits = await auditsOf([main.itemId, ...ids, nothing.itemId, plain.itemId, ...apart.map((a) => a.sale.itemId)]);
+      expect(audits.map((a) => a.entityId).sort()).toEqual([main.itemId, nothing.itemId, plain.itemId].sort());
+      expect(audits.find((a) => a.entityId === main.itemId)).toMatchObject({
+        actorUserId: null,
+        actorRole: null,
+        entityType: 'SellRequestItem',
+        before: { approvedPriceCents: OFFERED },
+        after: { approvedPriceCents: ACCEPTED, sellRequestId: main.srId },
+      });
+
+      // Las pantallas, sin intentar pagar.
+      const admin = (await h.api('GET', `/admin/buylist/${main.srId}`, { token: adm })).body as {
+        approvedTotalCents: number;
+        payout: { netCents: number };
+        items: { id: string; approvedPriceCents: number | null }[];
+      };
+      expect(admin.approvedTotalCents).toBe(ACCEPTED + 3_000);
+      const plainAdmin = (await h.api('GET', `/admin/buylist/${plain.srId}`, { token: adm })).body as typeof admin;
+      expect([plainAdmin.approvedTotalCents, plainAdmin.payout.netCents]).toEqual([ACCEPTED, ACCEPTED - plain.fee]);
+      // Del vendedor solo las líneas (`items[]`): `offer` es el neto congelado de la oferta y este lote no lo mueve.
+      const seller = (await h.api('GET', `/buylist/requests/${main.srId}`, { token: cus })).body as typeof admin;
+      for (const view of [admin, seller]) {
+        expect(view.items.find((i) => i.id === main.itemId)!.approvedPriceCents).toBe(ACCEPTED);
+      }
+    });
+  });
+
+  describe('BA-9 — cada corrección deja UN asiento', () => {
+    const expectOneAudit = async (s: Sale) => {
+      const audits = await auditsOf([s.itemId]);
+      const admin = await h.prisma.user.findUnique({ where: { email: E2E_USERS.admin.email } });
+      expect(audits).toHaveLength(1);
+      expect(audits[0]).toMatchObject({
+        actorUserId: admin!.id,
+        entityType: 'SellRequestItem',
+        before: { approvedPriceCents: OFFERED },
+        after: { approvedPriceCents: ACCEPTED, sellRequestId: s.srId },
+      });
+    };
+
+    it('BA-9: dos `pay-spei` que leyeron la fila mal a la vez ⇒ un asiento, 50000 → 40000', async () => {
+      const s = await broken('aprobada');
+      const svc = h.app.get(BuylistService) as any;
+      const original = svc.runWithSellRequestLocked.bind(svc);
+      const both = diferida();
+      let arrived = 0;
+      // Barrera: ninguno abre su transacción hasta que los DOS leyeron la línea en 50000.
+      jest.spyOn(svc, 'runWithSellRequestLocked').mockImplementation(async (...args: unknown[]) => {
+        if (args[1] === 'paySpeiAcceptedPrice') {
+          if (++arrived === 2) both.abrir();
+          await both.promesa;
+        }
+        return original(...args);
+      });
+      const res = await Promise.all([pay(s.srId, OFFERED - s.fee), pay(s.srId, OFFERED - s.fee)]);
+      expect(arrived).toBe(2);
+      expect(res.map((r) => r.status)).toEqual([409, 409]);
+      expect((await lineOf(s.itemId)).approvedPriceCents).toBe(ACCEPTED);
+      expect((await rowOf(s.srId)).paidAt).toBeNull();
+      await expectOneAudit(s);
+    });
+
+    it('BA-9: si la transacción de la corrección falla, no queda ni línea ni asiento', async () => {
+      const s = await broken('aprobada');
+      const svc = h.app.get(BuylistService) as any;
+      jest.spyOn(svc, 'recomputeApprovedTotal').mockRejectedValueOnce(new Error('fallo sembrado'));
+      expect((await pay(s.srId, ACCEPTED - s.fee)).status).toBe(500);
+      expect((await lineOf(s.itemId)).approvedPriceCents).toBe(OFFERED);
+      expect(await auditsOf([s.itemId])).toEqual([]);
+    });
+
+    it('BA-9: N=30 dos `pay-spei` a la vez ⇒ siempre un asiento y un pago', async () => {
+      const seen: string[] = [];
+      for (let i = 0; i < 30; i++) {
+        await release();
+        const s = await broken(i % 2 ? 'aprobada' : 'convertida_inventario');
+        const res = await Promise.all(
+          ['A', 'B'].map((ref) =>
+            post(`/admin/buylist/${s.srId}/pay-spei`, adm, { speiReference: `SPEI-${ref}`, expectedNetCents: ACCEPTED - s.fee }),
+          ),
+        );
+        const row = await rowOf(s.srId);
+        const paid = await h.prisma.auditLog.findMany({ where: { action: 'sellrequest.pay_spei', entityId: s.srId } });
+        const applied = paid.filter((a) => (a.after as { applied?: boolean }).applied !== false).length;
+        await expectOneAudit(s);
+        seen.push(
+          `${res.map((r) => r.status).sort().join('/')} ${row.status} ${row.payoutNetCents! + s.fee} applied=${applied} audits=${(await auditsOf([s.itemId])).length}`,
+        );
+      }
+      expect(seen.filter((x) => !/^200\/(200|409) pagada 40000 applied=1 audits=1$/.test(x))).toEqual([]);
+      process.stdout.write(`BA-9 ${JSON.stringify(seen.reduce<Record<string, number>>((m, x) => ({ ...m, [x]: (m[x] ?? 0) + 1 }), {}))}\n`);
+    });
+  });
+
+  describe('BA-10 — lo que cambió entre la lectura y la corrección manda: la regla 4 no escribe', () => {
+    it.each([
+      ['paidAt', (s: Sale) => seedRow(s.srId, { paidAt: new Date() })],
+      ['closedAt', (s: Sale) => seedRow(s.srId, { closedAt: new Date() })],
+      ['estado terminal', (s: Sale) => seedRow(s.srId, { status: 'expirada' })],
+      ['itemStatus', (s: Sale) => seedLine(s.itemId, { itemStatus: 'rechazada' })],
+      ['revisedPriceCents', (s: Sale) => seedLine(s.itemId, { revisedPriceCents: 45_000 })],
+    ] as const)('BA-10 (%s): ni línea ni asiento', async (_name, seed) => {
+      const s = await broken('aprobada');
+      const svc = h.app.get(BuylistService) as any;
+      const original = svc.runWithSellRequestLocked.bind(svc);
+      let seeded = false;
+      jest.spyOn(svc, 'runWithSellRequestLocked').mockImplementationOnce(async (...args: unknown[]) => {
+        expect(args[1]).toBe('paySpeiAcceptedPrice');
+        await seed(s);
+        seeded = true;
+        return original(...args);
+      });
+      await pay(s.srId, ACCEPTED - s.fee);
+      expect(seeded).toBe(true);
+      expect((await lineOf(s.itemId)).approvedPriceCents).toBe(OFFERED);
+      expect((await rowOf(s.srId)).approvedTotalCents).toBe(OFFERED);
+      expect(await auditsOf([s.itemId])).toEqual([]);
+    });
+  });
+
+  it('BA-11: aprobado 30000 con aceptado 40000 ⇒ ni la migración ni `pay-spei` la suben, y su costo es 30000', async () => {
+    const s = await accepted();
+    await seedLine(s.itemId, { approvedPriceCents: 30_000 });
+    await seedRow(s.srId, { approvedTotalCents: 30_000 });
+    const before = await snapshot(s.srId);
+    await runMigration();
+    expect(await snapshot(s.srId)).toBe(before);
+    expect((await post(`/admin/buylist/items/${s.itemId}/convert-to-inventory`, adm, {})).status).toBe(200);
+    const piece = await h.prisma.inventoryItem.findFirst({ where: { sourceSellRequestItemId: s.itemId } });
+    expect(piece!.acquisitionCostCents).toBe(30_000);
+    expect((await pay(s.srId, 30_000 - s.fee)).status).toBe(200);
+    expect((await lineOf(s.itemId)).approvedPriceCents).toBe(30_000);
+    expect((await rowOf(s.srId)).approvedTotalCents).toBe(30_000);
+    expect(await auditsOf([s.itemId])).toEqual([]);
   });
 });

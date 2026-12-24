@@ -9396,8 +9396,26 @@ export class BuylistService implements OnModuleInit {
   }
 
   /**
-   * §BAJA-ACEPTADA regla 4 — una línea comprada con la baja aceptada que guarda OTRO precio se devuelve al aceptado. Va
-   * en su propia transacción, que CONFIRMA APARTE del pago: el `409 PAYOUT_CHANGED` que sigue no debe deshacerla.
+   * §BAJA-ACEPTADA regla 4 — «FILA MAL» (una definición para 4, 5 y 6): baja aceptada que guarda MÁS que lo aceptado.
+   * Lo que guarda menos no se toca: nunca se sube un precio sin una persona.
+   */
+  private static isAboveAcceptedPrice(i: {
+    revisionState: SellItemRevisionState | null;
+    approvedPriceCents: number | null;
+    revisedPriceCents: number | null;
+  }): boolean {
+    return (
+      i.revisionState === 'accepted' &&
+      i.approvedPriceCents != null &&
+      i.revisedPriceCents != null &&
+      i.approvedPriceCents > i.revisedPriceCents
+    );
+  }
+
+  /**
+   * §BAJA-ACEPTADA reglas 4 y 7 — `pay-spei` baja la fila mal (comprada, solicitud viva y sin pagar) al precio aceptado y
+   * deja su asiento en la MISMA transacción, que CONFIRMA APARTE del pago: el `409 PAYOUT_CHANGED` que sigue no debe
+   * deshacerla. El `where` exige todo lo leído: si algo cambió entretanto, no escribe ni asienta.
    */
   private async restoreAcceptedPrices(
     sellRequestId: string,
@@ -9408,15 +9426,10 @@ export class BuylistService implements OnModuleInit {
       approvedPriceCents: number | null;
       revisedPriceCents: number | null;
     }[],
+    actorUserId: string,
   ): Promise<void> {
     const bought: SellItemStatus[] = ['aprobada', 'convertida_inventario'];
-    const off = items.filter(
-      (i) =>
-        i.revisionState === 'accepted' &&
-        bought.includes(i.itemStatus) &&
-        i.revisedPriceCents != null &&
-        i.approvedPriceCents !== i.revisedPriceCents,
-    );
+    const off = items.filter((i) => bought.includes(i.itemStatus) && BuylistService.isAboveAcceptedPrice(i));
     if (off.length === 0) return;
     const fixed = await this.runWithSellRequestLocked(sellRequestId, 'paySpeiAcceptedPrice', async (tx) => {
       const ids: string[] = [];
@@ -9427,11 +9440,23 @@ export class BuylistService implements OnModuleInit {
             revisionState: 'accepted',
             itemStatus: { in: bought },
             revisedPriceCents: i.revisedPriceCents,
-            sellRequest: { paidAt: null, closedAt: null },
+            approvedPriceCents: i.approvedPriceCents,
+            sellRequest: { AND: [this.liveRequestWhere(), { paidAt: null }] },
           },
           data: { approvedPriceCents: i.revisedPriceCents },
         });
-        if (res.count === 1) ids.push(i.id);
+        if (res.count !== 1) continue;
+        ids.push(i.id);
+        await tx.auditLog.create({
+          data: {
+            actorUserId,
+            action: 'buylist.item.accepted_price_restore',
+            entityType: 'SellRequestItem',
+            entityId: i.id,
+            before: { approvedPriceCents: i.approvedPriceCents },
+            after: { approvedPriceCents: i.revisedPriceCents, sellRequestId },
+          },
+        });
       }
       if (ids.length > 0) await this.recomputeApprovedTotal(sellRequestId, tx);
       return ids;
@@ -9442,7 +9467,7 @@ export class BuylistService implements OnModuleInit {
   }
 
   /**
-   * §BAJA-ACEPTADA regla 5 — costo de una línea `accepted` que guarda OTRO precio. Sin `paidAt`: lo aceptado. Con
+   * §BAJA-ACEPTADA regla 5 — costo de una fila mal. Sin `paidAt`: lo aceptado. Con
    * `paidAt`: lo que guarda la línea, releída DESPUÉS de `paidAt`, porque `pay-spei` la corrige y la paga entre la
    * lectura de la conversión y ésta. `null` = no aplica (manda lo de siempre). No escribe la línea.
    */
@@ -9452,8 +9477,7 @@ export class BuylistService implements OnModuleInit {
     approvedPriceCents: number | null;
     revisedPriceCents: number | null;
   }): Promise<number | null> {
-    if (item.revisionState !== 'accepted' || item.revisedPriceCents == null) return null;
-    if (item.approvedPriceCents === item.revisedPriceCents) return null;
+    if (!BuylistService.isAboveAcceptedPrice(item)) return null;
     const paid = await this.prisma.sellRequest.findFirst({
       where: { items: { some: { id: item.id } }, paidAt: { not: null } },
       select: { id: true },
@@ -11381,7 +11405,7 @@ export class BuylistService implements OnModuleInit {
       );
     }
     // §BAJA-ACEPTADA regla 4: las filas ya mal se corrigen aquí; el pago sigue igual y relee las líneas en su transacción.
-    await this.restoreAcceptedPrices(id, req.items ?? []);
+    await this.restoreAcceptedPrices(id, req.items ?? [], paidBy);
     // v1.51 (M-46, §4.39c **SITIO 8**) — el «estado pagable» estaba escrito INLINE **dos veces en
     // este mismo método**: aquí (pre-check) y en el `where` del `updateMany` de abajo (la guarda
     // atómica real). Dos literales en un método de DINERO SALIENTE es la forma más barata de que una
