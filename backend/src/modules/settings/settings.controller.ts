@@ -48,6 +48,12 @@ export const AUDIT_DETAIL_ACTIONS: ReadonlySet<string> = new Set([
   'vault.orphan_replaced',
   'vault.orphan_attention',
   'vault.orphan_repair_run',
+  // §REFERENCIA-HERMANA RH-15: conteos, ids, llaves, estados y precios de catálogo (sin datos personales).
+  'pricing.sibling_reference.census',
+  'pricing.review.sibling_closed',
+  'pricing.review.sibling_accept_deleted',
+  'pricing.review.sibling_deferred',
+  'pricing.sibling_hold',
 ]);
 
 /**

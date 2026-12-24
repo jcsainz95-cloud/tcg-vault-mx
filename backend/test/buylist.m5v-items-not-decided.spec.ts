@@ -92,14 +92,14 @@ describe('§M5-V.5 — `isPayable` compone LOS DOS términos (la señal no puede
   };
 
   it('con bruto aprobado y todas las `buy` juzgadas ⇒ true', () => {
-    expect(isPayableSellRequestWithItems(base, [line('a', 'buy', 'aprobada'), line('b', 'skip', 'verificacion')])).toBe(true);
+    expect(isPayableSellRequestWithItems(base, [{ ...line('a', 'buy', 'aprobada'), approvedPriceCents: 50_000 }, line('b', 'skip', 'verificacion')])).toBe(true);
   });
 
   it('⚠️ una `buy` sin veredicto lo apaga AUNQUE V-a pase — es lo que distingue V-b de V-a', () => {
     // Si alguien implementa V-b como «approvedTotalCents IS NOT NULL» (o sea, lo mismo que V-a),
     // ESTA aserción se pone roja: aquí el bruto aprobado existe y aun así falta juzgar una carta.
     expect(isPayableSellRequest(base)).toBe(true);
-    expect(isPayableSellRequestWithItems(base, [line('a', 'buy', 'aprobada'), line('b', 'buy', 'verificacion')])).toBe(false);
+    expect(isPayableSellRequestWithItems(base, [{ ...line('a', 'buy', 'aprobada'), approvedPriceCents: 50_000 }, line('b', 'buy', 'verificacion')])).toBe(false);
   });
 
   it('⚠️ sin bruto aprobado lo apaga AUNQUE todas las `buy` estén juzgadas — es el agujero de dinero', () => {
@@ -113,7 +113,7 @@ describe('§M5-V.5 — `isPayable` compone LOS DOS términos (la señal no puede
   it('⛔ un bruto aprobado de CERO SIGUE siendo pagable (depósito de cero, D40 / criterio 140)', () => {
     // *`null` = «nadie decidió nada»; `0` = «se decidió y salió cero».* Escribir `> 0` en V-a rompe
     // esta línea, y con ella una norma de producto explícita.
-    expect(isPayableSellRequestWithItems({ ...base, approvedTotalCents: 0 }, [line('a', 'buy', 'rechazada')])).toBe(true);
+    expect(isPayableSellRequestWithItems({ ...base, approvedTotalCents: 0 }, [line('a', 'buy', 'rechazada'), { ...line('c', 'buy', 'aprobada'), approvedPriceCents: 0 }])).toBe(true);
   });
 });
 
