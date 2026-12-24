@@ -126,12 +126,11 @@
 - Abierto, fuera del lote: L3-S-2, L3-S-5 (etiqueta del panel), QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla; con la tabla de evidencia ilegible el barrido del set falla sin señal de `escritor`.
 - NO MEDIDO: producción, CI, navegador, Stripe real, webhooks, las otras 223 suites de integración, liga en bóveda (`stampsOf` con `tx`), liquidación pagada de la apartada del A43.
 
-## Frontend (frontend) — 2026-12-22 · §BOVEDA-DIRECCION (dirección al comprar a bóveda), con BD-Q3 y BD-Q4 corregidos · local, sin push · pendiente re-medición de qa
-- `checkout/VaultAddressSection.tsx` («Tu dirección» en `CheckoutView` con cuenta): sin dirección MX alta en la página; incompleta o sin destinatario «Completar dirección»; utilizable resumen + enlace a `/account#addresses`. «Pagar» apagado con motivo (`aria-describedby`; en móvil, en la barra con salida al formulario). Los tres `422` se pintan ahí y releen la libreta. Invitado sin cambio. Claves `checkout.address.*` (9, ES/EN). **BD-Q4:** el motivo junto a «Pagar» (escritorio) es un botón que desplaza a «Tu dirección» y le da el foco (sin animación con `prefers-reduced-motion`). **BD-Q3:** tras el `422` el aviso se centra en la ventana y recibe el foco. `error.ADDRESS_INCOMPLETE` dice «tu dirección» (no hay selector).
-- Medido (correcciones): `CheckoutVaultAddress.test.tsx` 22/22 (con componentes y textos de `49406abb`: 6 rojas de 22); vitest `checkout`+`i18n` 59 archivos 944/944; tsc, lint y `next build` 0. Navegador (copia en mocks con libreta y `422` forzados por `localStorage`), ES/EN a 1280×800 y 390×844: motivo ⇒ bloque visible y con foco 32/32 (ratón y teclado, con y sin movimiento reducido); tres `422` ⇒ aviso dentro de la ventana y con foco 24/24; desborde 0. Del lote base (`0720d1ae`, no repetido): vitest completo 7842 + 13 saltadas; Playwright en mocks 93 + 6 saltadas.
-- Contrato: el DTO no trae fecha, así que sin predeterminada la «candidata» a completar antes del `422` es la última de la lista (después manda `details.addressId`).
-- NO MEDIDO: servidor real, lector de pantalla (incl. si anuncia dos veces el aviso: `role="alert"` + foco), Safari/Firefox, Playwright de la suite tras la corrección. Abierto fuera de lote: SPEI-PANTALLA y BD-Q2.
-- §BURBUJAS pasada 2: sin cambios; pendiente del gate qa + seguridad-lead.
+## Frontend (frontend) — 2026-12-24 · §NO-LLEGO-APROBADA regla 5 (NL-7) · rama `claude/no-llego-aprobada`, `a410fea3`, sin push · pendiente qa + seguridad-lead
+- `M5View.tsx`: con `pickup.doneAt` la fila no pinta selector de versión ni botones de decisión; sin textos ni estilos nuevos. Prueba `M5View.no-llego-aprobada.test.tsx`.
+- Medido: antes 1/3 roja (pintaba selector + «Aprobar al pactado», «Bajar precio», «No aceptar», «No llegó»); después vitest `admin/m5` 402/402 (28 archivos), tsc y lint 0; mutación (quitar la condición) 1 roja de 3.
+- Por lectura, sin arreglar: (1) `409 PICKUP_ALREADY_DONE` en la mesa no tiene texto propio (sale el mensaje del servidor) ni recarga; (2) aprobar no invalida `admin-buylist-rejected`; (3) un panel «No aceptar»/«No llegó» ya abierto sigue abierto si la carta pasa a «Entregada».
+- NO MEDIDO: navegador («Se deposita» sube sin recargar; por lectura `ok()` invalida `admin-buylist`). Previo abierto: SPEI-PANTALLA, BD-Q2; §BOVEDA-DIRECCION sin lector de pantalla ni Safari/Firefox; §BURBUJAS pasada 2 pendiente de gate.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
