@@ -116,15 +116,15 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-23 · EVIDENCIA-L3, vuelta de arreglos (`pricing`, `catalog`) · rama `claude/evidencia-l3`, desde `10c555e4`, sin push · pendiente qa + seguridad-lead
-- Construido: A31-A46. **Cierra L3-S-1/QA-L3-3** (R10, A43), L3-S-3 (A44), QA-L3-1 (R8 ampliada, A45), L3-S-4 (10/10 mutantes rojos; los avisos llevan clase y código, `error-tag.ts`) y **R11** (un cambio de precio alcanza a la apartada a bóveda). Sin esquema, migración ni contrato HTTP.
-- R11: `enqueueVariant` y `enqueueWhere` (`listing-price.service.ts`, `REPRICE_SCOPE_WHERE` unida con `AND`) toman las `platform` o las `reserved` con fila; también `cost_change`. DYN-B22 exige el `where` completo. Ninguna otra prueba previa se cambió.
-- S8: A46 rojo antes por sus dos caminos, en `off` y `on` (variante 14600 en vez de 24300; sellado 100000 en vez de 150000; apartada para envío, verde). Mutantes R11 5/5 rojos (solo `platform`; `reserved` sin fila; `in_custody` con fila; sin la constante en cada recolector).
-- S7: A43 rojo antes (48500→36400 `daily`, →37000 `formulaTick`) y verde después. Pieza apartada a bóveda con y sin fila: 17 lecturas HTTP iguales. Solo leído, filtran `platform`: `cost-floor.service.ts` `statsFor`, `master-set.service.ts:1302`, `master-set-cost-view.ts:62`, `marketing-analytics.service.ts:849,912,1069,1948`, `pattern-reclassify.service.ts:468`, `inventory.service.ts` (chips ~3395), `purgePieceRows`.
-- Medido (local): `price-evidence-l3` 62/62; integración de precio, freno y cobro 93 de 316 suites, 93/93 (2738 + 2 saltadas); unit 694/694 suites, 12075/12075 (`health.stripe-mode` y `pii-crypto` solo verdes sin variables de entorno puestas); tsc y eslint de lo tocado 0.
-- Ratificados en `0ee0d6e5` (contrato): R10 (freno sobre la fila de la apartada a bóveda), R9 (`409 ITEM_UNAVAILABLE`), R5 (cambia A24) y R2 (`pricedCount`).
-- Abierto, fuera del lote: L3-S-2, L3-S-5 (etiqueta del panel), QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla; con la tabla de evidencia ilegible el barrido del set falla sin señal de `escritor`.
-- NO MEDIDO: producción, CI, navegador, Stripe real, webhooks, las otras 223 suites de integración, liga en bóveda (`stampsOf` con `tx`), liquidación pagada de la apartada del A43.
+## Backend (backend) — 2026-12-24 · §NO-LLEGO-APROBADA reglas 1-4 (NL-1 a NL-6) · rama `claude/no-llego-aprobada`, `1d977756`, sin push · pendiente qa + seguridad-lead
+- Construido (`buylist-payout.ts`, `buylist.service.ts`, `no-llego-aprobada.e2e-spec.ts`): la causa ya no excluye del neto; aprobar/ajustar una rechazada limpia causa y recogida; entregada ⇒ `409 PICKUP_ALREADY_DONE` (pre-check y CAS); versión recibida admitida solo desde la decisión. Sin esquema, migración, códigos ni correos nuevos; ninguna aserción previa cambió.
+- Medido antes (`996e2e9d`, HTTP): (a) mesa 12000, pagar 12000 `409`, sella 62000; (b) `409 ITEM_FINAL`; (c) mesa = sello 62000, correos «Tu carta te espera» y «Te pagamos»; (d) `200` y suma. La suite: 23 de 31 rojas.
+- Medido después (local): suite 32/32 (orden normal y `--randomize` semilla 5); unitarias `buylist|payout|pickup` 1662/1662; integración `buylist*`, `ball-buylist`, `photo-stock`, `avisos*`, `staff-without-email`, `bsd-b2/b3/b4` 38/38 suites, 633/633; mutantes 10/10 rojos; tsc y eslint de lo tocado 0.
+- ⚠️ El arreglo provisional (§2 (c): rechazar `other` y aprobar) NO sirve si la carta es la única que cuenta: la solicitud se cierra `rechazada`, correo «no hay pago», aprobar `409 NO_LIVE_ADJUSTMENT`.
+- ⚠️ ABIERTO (arquitecto): carrera aprobar / «Entregada»: en 3/20 rondas ambas dan `200` y la carta queda `aprobada` sin `pickupDoneAt` (`markPickupDone` no mira `count`; el controlador anota bitácora `pickup_done`).
+- Por ratificar: versión menor con baja retirada da `422 OVER_VERSION_CAP` (como antes), no `409`; fila vieja `aprobada` ya entregada y sin versión confirmada: confirmar la versión da `409`.
+- Previos de EVIDENCIA-L3 abiertos: L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
+- NO MEDIDO: producción, CI, navegador, Stripe real, el resto de suites (unit e integración), MinIO, diales ES encendidos con estos casos.
 
 ## Frontend (frontend) — 2026-12-24 · §NO-LLEGO-APROBADA regla 5 (NL-7) · rama `claude/no-llego-aprobada`, `a410fea3`, sin push · pendiente qa + seguridad-lead
 - `M5View.tsx`: con `pickup.doneAt` la fila no pinta selector de versión ni botones de decisión; sin textos ni estilos nuevos. Prueba `M5View.no-llego-aprobada.test.tsx`.
