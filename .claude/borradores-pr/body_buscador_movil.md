@@ -43,6 +43,7 @@ Desde tu celular (espera unos dos minutos a que suba la versión nueva y recarga
 - La página del Card Show tiene su propia barra y queda sin el campo (pregunta 3).
 - Las cuatro pruebas automáticas nuevas que buscan «Pikachu» y «PRE 078» corren con cartas de ejemplo, no con tu catálogo. La búsqueda del servidor tiene sus propias pruebas y no cambió.
 - **Si alguien escribe en el campo antes de que la página termine de cargar, se le borra lo escrito** y tiene que escribirlo otra vez. Pasa sobre todo con internet lento. Lo encontró calidad y no frena; el arreglo ya está en construcción y saldrá en una publicación chica aparte.
+- Si alguien pulsa buscar antes de que la página termine de cargar, la búsqueda funciona, pero en Comprar se pierden los filtros y el orden que hubiera puestos. Es un caso raro y se deja así.
 - En la página de pago, buscar desde el campo saca al cliente de la página, igual que tocar el logo. Al volver, el carrito sigue ahí, pero lo que había escrito en el formulario se pierde. Con el logo hoy ya pasa lo mismo.
 - Las páginas para entrar a la cuenta, para registrarse y la del pedido tienen su propio diseño, sin la barra de la tienda: ahí tampoco sale el campo.
 - Buscar por la clave «30C» (30th Celebration) no encuentra: «30C 054» da 0 aunque la carta está publicada; «Pikachu 54» sí la encuentra. Ya pasaba antes de este cambio; queda anotado para arreglarlo aparte.
