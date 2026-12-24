@@ -886,13 +886,15 @@ export interface BuyVersionOffer {
   marketCents?: number | null;
 }
 
-/** §EVIDENCIA-L4: marca de `versionMarkets` — «congelado con ancla» (modo `on` antes y después de calcular las líneas). No es una `versionKey`. */
+/** §EVIDENCIA-L4: marca de `versionMarkets` — «congelado con ancla» (la lectura de evidencia USADA para las líneas fue en `on`). No es una `versionKey`. */
 const ANCHORED_MARK = '@anclado';
 
 /** §EVIDENCIA-L4: la evidencia de compra de una petición, leída en lote. `read` lanza si la lectura falló; `fx` se resuelve una sola vez. */
 interface BuyEvidence {
   read(cardId: string, finish: Finish, cardProductId: string | null): EvidenceInfo | null;
   fx(): Promise<{ rate: number; bufferPct: number } | null>;
+  /** Regla 7: esta lectura rigió en `on` (hubo lector, o fallar lanza en cada `read`). Lo dice el lector, no el modo vigente. */
+  anchored: boolean;
 }
 
 interface BuyLineDecision {
@@ -1050,8 +1052,9 @@ export class BuylistService implements OnModuleInit {
   /**
    * §PRECIO-EVIDENCIA PE-5/PE-6 — la referencia de compra de una fila `sin_respaldo`/`sin_verificar` (modo `on`) nunca pasa del ANCLA DE COMPRA
    * (min(mid, mediana de ventas NM 90 d si hay ≥ 3)), y sin señal creíble (sin mid y < 3 ventas) NO hay oferta (`null` ⇒ sin cotización). Las demás filas, intactas.
-   * §EVIDENCIA-FALLA PE-16: evidencia ilegible, o con evidencia y sin tipo de cambio ⇒ referencia `null` y `unpriceable`: el llamador apaga el bounty
-   * (sin mercado se pagaría entero) y no toca la cola de precios pendientes. El precio de compra a mano sí se ofrece.
+   * §EVIDENCIA-FALLA PE-16: evidencia ilegible, o con evidencia y sin tipo de cambio ⇒ referencia `null` y `unpriceable`: no se toca la cola de precios
+   * pendientes. §EVIDENCIA-L4 4b: evidencia legible sin ancla ⇒ referencia `null` (no `unpriceable`). En ambos casos `bountyPaused`: el llamador apaga el
+   * bounty (sin mercado se pagaría entero). El precio de compra a mano sí se ofrece.
    */
   private async evidenceBuyRef(
     evidence: BuyEvidence,
@@ -1060,18 +1063,18 @@ export class BuylistService implements OnModuleInit {
     cardProductId: string | null,
     productType: string,
     referenceMxnCents: number | null,
-  ): Promise<{ referenceMxnCents: number | null; unpriceable: boolean }> {
-    const asIs = { referenceMxnCents, unpriceable: false };
+  ): Promise<{ referenceMxnCents: number | null; unpriceable: boolean; bountyPaused: boolean }> {
+    const asIs = { referenceMxnCents, unpriceable: false, bountyPaused: false };
     if (!this.evidence || productType !== 'raw') return asIs;
-    const unpriceable = { referenceMxnCents: null, unpriceable: true };
+    const unpriceable = { referenceMxnCents: null, unpriceable: true, bountyPaused: true };
     try {
       const info = evidence.read(card.id, f, cardProductId);
       if (!info) return asIs;
-      if (info.buyAnchorUsdCents == null) return { referenceMxnCents: null, unpriceable: false };
+      if (info.buyAnchorUsdCents == null) return { referenceMxnCents: null, unpriceable: false, bountyPaused: true };
       const fx = await evidence.fx();
       if (!fx) return unpriceable;
       const anchorMxn = usdToMxnCents(info.buyAnchorUsdCents, fx.rate, fx.bufferPct);
-      return { referenceMxnCents: referenceMxnCents == null ? anchorMxn : Math.min(referenceMxnCents, anchorMxn), unpriceable: false };
+      return { referenceMxnCents: referenceMxnCents == null ? anchorMxn : Math.min(referenceMxnCents, anchorMxn), unpriceable: false, bountyPaused: false };
     } catch (e) {
       await this.evidence.signalUnreadable('compra', e);
       return unpriceable;
@@ -1085,18 +1088,19 @@ export class BuylistService implements OnModuleInit {
   private async loadBuyEvidence(cardIds: readonly string[]): Promise<BuyEvidence> {
     let fx: Promise<{ rate: number; bufferPct: number } | null> | undefined;
     const fxOnce = () => (fx ??= this.pricing.fxSnapshotSafe());
-    const none: BuyEvidence = { read: () => null, fx: fxOnce };
+    const none: BuyEvidence = { read: () => null, fx: fxOnce, anchored: false };
     if (!this.evidence) return none;
     try {
       const reader = await this.evidence.readerForCards(cardIds);
       if (!reader) return none;
-      return { read: (cardId, finish, cardProductId) => (cardProductId != null ? reader.product(cardProductId, finish) : reader.variant(cardId, finish)), fx: fxOnce };
+      return { read: (cardId, finish, cardProductId) => (cardProductId != null ? reader.product(cardProductId, finish) : reader.variant(cardId, finish)), fx: fxOnce, anchored: true };
     } catch (e) {
       return {
         read: () => {
           throw e;
         },
         fx: fxOnce,
+        anchored: true,
       };
     }
   }
@@ -1668,9 +1672,10 @@ export class BuylistService implements OnModuleInit {
         : await this.pricing.getReference(card.id, productType, gradeKey, f);
       referenceMxnCents =
         ref.status === 'priced' && ref.referenceMxnCents != null ? ref.referenceMxnCents : null;
-      ({ referenceMxnCents, unpriceable: evidenceUnpriceable } = await this.evidenceBuyRef(evidence, card, f, null, productType, referenceMxnCents));
-      // PE-16: sin referencia por evidencia ilegible, el bounty perdería su tope de mercado: se apaga (el precio a mano, peldaño 2, sigue).
-      if (evidenceUnpriceable && effectiveOverride) effectiveOverride = { ...effectiveOverride, bountyEnabled: false };
+      const anchored = await this.evidenceBuyRef(evidence, card, f, null, productType, referenceMxnCents);
+      ({ referenceMxnCents, unpriceable: evidenceUnpriceable } = anchored);
+      // PE-16 / 4b: sin referencia por evidencia ilegible o sin ancla, el bounty perdería su tope de mercado: se apaga (el precio a mano, peldaño 2, sigue).
+      if (anchored.bountyPaused && effectiveOverride) effectiveOverride = { ...effectiveOverride, bountyEnabled: false };
     }
     // v2.0 (P-48, §4.36.1): el monto sale SOLO del valor de mercado — NO de la rareza ni del acabado
     // (criterio 84). El acabado ya hizo su único trabajo: elegir DE QUÉ VARIANTE se lee el mercado.
@@ -1807,7 +1812,7 @@ export class BuylistService implements OnModuleInit {
     return { rows, options: refs.map((p) => ({ productId: p.productId, code: p.pattern!.code, label: p.pattern!.label })) };
   }
 
-  /** §EVIDENCIA-L4: referencia anclada de UNA versión (misma regla que la elegida); ilegible ⇒ sin referencia y bounty apagado (PE-16). */
+  /** §EVIDENCIA-L4: referencia anclada de UNA versión (misma regla que la elegida); ilegible o sin ancla ⇒ sin referencia y bounty apagado (PE-16, 4b). */
   private async anchoredVersion(
     evidence: BuyEvidence,
     card: { id: string },
@@ -1817,8 +1822,8 @@ export class BuylistService implements OnModuleInit {
     marketMxnCents: number | null,
     override: VariantPriceOverride | null,
   ): Promise<{ ref: number | null; override: VariantPriceOverride | null }> {
-    const { referenceMxnCents, unpriceable } = await this.evidenceBuyRef(evidence, card, finish, cardProductId, productType, marketMxnCents);
-    return { ref: referenceMxnCents, override: unpriceable && override ? { ...override, bountyEnabled: false } : override };
+    const { referenceMxnCents, bountyPaused } = await this.evidenceBuyRef(evidence, card, finish, cardProductId, productType, marketMxnCents);
+    return { ref: referenceMxnCents, override: bountyPaused && override ? { ...override, bountyEnabled: false } : override };
   }
 
   private static validPenalty(p: number | null | undefined): p is number {
@@ -2775,8 +2780,6 @@ export class BuylistService implements OnModuleInit {
         await this.prisma.card.findMany({ where: { id: { in: [...new Set(items.map((it) => it.cardId))] } } })
       ).map((c) => [c.id, c]),
     );
-    // §EVIDENCIA-L4 §7: la marca de «congelado con ancla» exige modo `on` ANTES y DESPUÉS de calcular las líneas.
-    const onBefore = (await this.evidence?.mode()) === 'on';
     const evidence = await this.loadBuyEvidence(items.filter((it) => it.productType === 'raw').map((it) => it.cardId));
     for (const it of items) {
       const card = cardsById.get(it.cardId);
@@ -2852,7 +2855,8 @@ export class BuylistService implements OnModuleInit {
       });
     }
 
-    if (onBefore && (await this.evidence?.mode()) === 'on') {
+    // §EVIDENCIA-L4 §7: la marca de «congelado con ancla» sale de la lectura usada arriba, no del modo vigente (L4-S4).
+    if (evidence.anchored) {
       for (const data of itemsData) data.versionMarkets = { ...(data.versionMarkets as Record<string, number | null>), [ANCHORED_MARK]: 1 };
     }
 
@@ -10390,7 +10394,8 @@ export class BuylistService implements OnModuleInit {
         // §EVIDENCIA-L4 §8 — R7 también aquí: lo declarado topa con la cotización de hoy de lo recibido; menor ⇒ baja. Si no baja, como siempre.
         if (baseline != null) {
           const capped = await this.capUnanchored(baseline, item, markets, { language: recvLang, productId: recvPid ?? null, penaltyPct: frozenP, receivedKey });
-          if (capped < baseline) return decide(capped, market, frozenP);
+          // Sin mercado congelado no hay castigo que mostrar (se pintaría «−MX$0.00»).
+          if (capped < baseline) return decide(capped, market, market == null ? null : frozenP);
         }
         return { ...base, kind: 'nochange', baselineCents: baseline, targetCents: null, breakdown: null };
       }

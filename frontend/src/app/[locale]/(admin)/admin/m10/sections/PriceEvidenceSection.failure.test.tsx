@@ -144,6 +144,95 @@ describe('§EVIDENCIA-L5 · el modo no depende del informe', () => {
   });
 });
 
+describe('§EVIDENCIA-L5 · regla 7: tras guardar, la marca queda en lo enviado y con el foco', () => {
+  const hang = () => new Promise<never>(() => {});
+  const press = (testid: string) => {
+    const b = screen.getByTestId(testid);
+    b.focus();
+    fireEvent.click(b);
+  };
+
+  it.each([
+    ['guardado directo', 'off', 'shadow', false],
+    ['diálogo al salir de «Activa»', 'on', 'off', true],
+    ['diálogo al pasar a «Activa»', 'shadow', 'on', true],
+  ] as const)('criterio 11 · %s, con la relectura sin responder', async (_n, from, to, dialog) => {
+    const read = settings().mockResolvedValueOnce({ ...mockSettings, priceEvidenceMode: from });
+    read.mockImplementation(hang);
+    const put = vi.spyOn(api, 'updateSettings').mockResolvedValue(mockSettings);
+    renderWithProviders(<PriceEvidenceSection />, 'es');
+    await waitFor(() => expect(radio(from).checked).toBe(true));
+    fireEvent.click(radio(to));
+    press('price-evidence-mode-save');
+    if (dialog) {
+      await waitFor(() => expect((screen.getByTestId('price-evidence-confirm') as HTMLButtonElement).disabled).toBe(false));
+      press('price-evidence-confirm');
+    }
+    await screen.findByText(es.admin.m10.priceEvidence.saved);
+    expect(put).toHaveBeenCalledWith({ priceEvidenceMode: to });
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(radio(to).checked).toBe(true);
+    expect(radio(from).checked).toBe(false);
+    await waitFor(() => expect(document.activeElement).toBe(radio(to)));
+  });
+
+  it('criterio 11 · política, con la relectura sin responder', async () => {
+    status.mockResolvedValueOnce(report()).mockImplementation(hang);
+    settings();
+    const put = vi.spyOn(api, 'updateSettings').mockResolvedValue(mockSettings);
+    renderWithProviders(<PriceEvidenceSection />, 'es');
+    const alto = (await screen.findByTestId('price-evidence-policy-alto')) as HTMLInputElement;
+    fireEvent.click(alto);
+    press('price-evidence-policy-save');
+    await screen.findByText(es.admin.m10.priceEvidence.policy.saved);
+    expect(put).toHaveBeenCalledWith({ thinMarketSellPolicy: 'alto' });
+    expect(alto.checked).toBe(true);
+    await waitFor(() => expect(document.activeElement).toBe(alto));
+  });
+
+  it('el foco no se le quita a quien ya se movió a otro control mientras guardaba', async () => {
+    server.mode = 'off';
+    settings();
+    let finish: () => void = () => {};
+    vi.spyOn(api, 'updateSettings').mockImplementation(
+      () => new Promise((r) => (finish = () => r(mockSettings))),
+    );
+    renderWithProviders(<PriceEvidenceSection />, 'es');
+    await waitFor(() => expect(radio('off').checked).toBe(true));
+    fireEvent.click(radio('shadow'));
+    press('price-evidence-mode-save');
+    const other = await screen.findByTestId('price-evidence-policy-listado');
+    other.focus();
+    server.mode = 'shadow';
+    await act(async () => finish());
+    await screen.findByText(es.admin.m10.priceEvidence.saved);
+    expect(document.activeElement).toBe(other);
+  });
+});
+
+describe('§EVIDENCIA-L5 · regla 8: cada caja dice qué falló', () => {
+  it.each([
+    ['es', 'el informe', es, true, false],
+    ['es', 'los ajustes', es, false, true],
+    ['es', 'los dos', es, true, true],
+    ['en', 'el informe', en, true, false],
+    ['en', 'los ajustes', en, false, true],
+    ['en', 'los dos', en, true, true],
+  ] as const)('criterio 12 (%s) · falla %s', async (locale, _n, m, reportDown, settingsDown) => {
+    if (reportDown) status.mockRejectedValue(boom());
+    if (settingsDown) vi.spyOn(api, 'getSettings').mockRejectedValue(boom());
+    else settings();
+    renderWithProviders(<PriceEvidenceSection />, locale);
+    const E = m.admin.m10.priceEvidence.loadError;
+    const expected = [...(reportDown ? [E.report] : []), ...(settingsDown ? [E.mode] : [])];
+    await waitFor(() => expect(screen.queryByText(m.common.loading)).toBeNull());
+    await waitFor(() => expect(screen.getAllByRole('button', { name: m.common.retry })).toHaveLength(expected.length));
+    const boxes = screen.getAllByRole('alert');
+    expect(boxes.map((b) => b.querySelector('p')?.textContent)).toEqual(expected);
+    expect(screen.queryByText(m.common.errorTitle)).toBeNull();
+  });
+});
+
 describe('§EVIDENCIA-L5 · aviso en la sección', () => {
   it.each([
     ['es', es],
@@ -248,6 +337,35 @@ describe('§EVIDENCIA-L5 · regla 6: llegada con #precios-evidencia', () => {
     scroll.mockClear();
     act(() => grow());
     expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it.each(['un gesto', 'los 10 segundos'])('criterio 15: soltada la llegada por %s, no queda oyente en la ventana', async (how) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const types = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    const live = new Set<string>();
+    const ids = new Map<unknown, number>();
+    const key = (type: string, fn: unknown, o: unknown) => {
+      if (!ids.has(fn)) ids.set(fn, ids.size);
+      const capture = typeof o === 'boolean' ? o : !!(o as AddEventListenerOptions | undefined)?.capture;
+      return `${type}:${ids.get(fn)}:${capture}`;
+    };
+    const add = window.addEventListener.bind(window);
+    const remove = window.removeEventListener.bind(window);
+    vi.spyOn(window, 'addEventListener').mockImplementation((type, fn, o) => {
+      if (types.includes(type)) live.add(key(type, fn, o));
+      add(type, fn, o);
+    });
+    vi.spyOn(window, 'removeEventListener').mockImplementation((type, fn, o) => {
+      live.delete(key(type, fn, o));
+      remove(type, fn, o);
+    });
+    window.location.hash = '#precios-evidencia';
+    renderWithProviders(<PriceEvidenceSection />, 'es');
+    await screen.findByTestId('price-evidence-current');
+    expect(live.size).toBe(types.length);
+    if (how === 'un gesto') window.dispatchEvent(new Event('wheel'));
+    else await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect([...live]).toEqual([]);
   });
 
   it('sin # no se mueve nada', async () => {

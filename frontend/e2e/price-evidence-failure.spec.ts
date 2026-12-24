@@ -107,9 +107,13 @@ for (const locale of ['es', 'en'] as const) {
       expect(Math.round((await top()) - before)).toBeGreaterThanOrEqual(600);
 
       await page.getByTestId('price-evidence-mode-off').check();
-      await save.click();
+      // Con teclado, y con la relectura de ajustes aún sin llegar: la marca queda en lo enviado y con el foco.
+      await save.press('Enter');
       await expect(page.getByTestId('price-evidence-confirm')).toBeEnabled();
-      await page.getByTestId('price-evidence-confirm').click();
+      await page.getByTestId('price-evidence-confirm').press('Enter');
+      await expect(page.getByText(t(locale, 'admin.m10.priceEvidence.saved'))).toBeVisible();
+      expect(await page.getByTestId('price-evidence-mode-off').isChecked()).toBe(true);
+      await expect(page.getByTestId('price-evidence-mode-off')).toBeFocused();
       await expect(notice).toHaveCount(0);
     });
   }

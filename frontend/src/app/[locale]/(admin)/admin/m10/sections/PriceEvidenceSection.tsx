@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { getSettings, updateSettings } from '@/lib/api';
@@ -50,6 +50,19 @@ export function PriceEvidenceSection() {
 
   useHashArrival('precios-evidencia');
 
+  // §EVIDENCIA-L5 regla 7: «Guardar» se deshabilita (o el diálogo se desmonta) y el foco caería en la página. Pasa al
+  // radio guardado, salvo que la persona ya esté en otro control.
+  const sectionRef = useRef<HTMLElement>(null);
+  const [savedRadio, setSavedRadio] = useState<string | null>(null);
+  useEffect(() => {
+    if (!savedRadio) return;
+    const active = document.activeElement;
+    if (!active || active === document.body || (active as HTMLButtonElement).disabled) {
+      sectionRef.current?.querySelector<HTMLInputElement>(`[data-testid="${savedRadio}"]`)?.focus();
+    }
+    setSavedRadio(null);
+  }, [savedRadio]);
+
   // La misma consulta que ya hace la página: no añade petición.
   const settings = useQuery({ queryKey: ['admin-settings'], queryFn: getSettings });
 
@@ -67,16 +80,21 @@ export function PriceEvidenceSection() {
   };
   const saveMode = useMutation({
     mutationFn: (mode: PriceEvidenceMode) => updateSettings({ priceEvidenceMode: mode }),
-    onSuccess: () => {
+    onSuccess: (_res, mode) => {
+      // La marca queda en lo ENVIADO mientras llega la relectura: se escribe antes de soltar el borrador.
+      qc.setQueryData<Awaited<ReturnType<typeof getSettings>>>(['admin-settings'], (old) => old && { ...old, priceEvidenceMode: mode });
       setModeDraft(null);
+      setSavedRadio(`price-evidence-mode-${mode}`);
       done();
     },
     onError: () => setConfirm(null),
   });
   const savePolicy = useMutation({
     mutationFn: (p: ThinMarketSellPolicy) => updateSettings({ thinMarketSellPolicy: p }),
-    onSuccess: () => {
+    onSuccess: (_res, sellPolicy) => {
+      qc.setQueryData<PriceEvidenceStatusDTO>([...PRICE_EVIDENCE_KEY, 'status'], (old) => old && { ...old, sellPolicy });
       setPolicyDraft(null);
+      setSavedRadio(`price-evidence-policy-${sellPolicy}`);
       done();
     },
   });
@@ -130,6 +148,7 @@ export function PriceEvidenceSection() {
 
   return (
     <section
+      ref={sectionRef}
       className="flex scroll-mt-24 flex-col gap-3"
       data-testid="price-evidence-section"
       id="precios-evidencia"
@@ -144,6 +163,7 @@ export function PriceEvidenceSection() {
           isError={current.isError}
           error={current.error}
           onRetry={() => current.refetch()}
+          errorTitle={t('loadError.report')}
         >
           {s && (
             <div className="flex flex-col gap-1 text-sm" data-testid="price-evidence-status">
@@ -184,6 +204,7 @@ export function PriceEvidenceSection() {
           isError={settings.isError || (settings.isSuccess && !savedMode)}
           error={settings.error}
           onRetry={() => settings.refetch()}
+          errorTitle={t('loadError.mode')}
         >
           <div className="flex flex-col gap-5">
             <fieldset className="flex flex-col gap-2">

@@ -14,6 +14,7 @@ import { evidenceEmittedUsd } from '../../src/modules/pricing/price-evidence-wri
 import { SettingsService } from '../../src/modules/settings/settings.service';
 import { PriceEvidenceService, AUDIT_ALARM, AUDIT_FUSE, AUDIT_PROMOTED, AUDIT_RUN } from '../../src/modules/pricing/price-evidence.service';
 import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
+import { diferida, esperarBloqueoDeFila } from './helpers/row-lock-barrier';
 import { FakePpt, FakeTcgcsv, FeedItem, Fixture, addProduct, cleanup, newFixture, withFakes } from './helpers/price-evidence-kit';
 
 jest.setTimeout(240_000);
@@ -542,5 +543,108 @@ describe('E2E — §PRECIO-EVIDENCIA L1 ronda B: presupuesto, fallo cerrado, top
     const deps = { prisma: h.prisma, settings: h.app.get(SettingsService) };
     expect(await evidenceEmittedUsd(deps, made[0].cardProductId, 'holofoil', 10_000)).toBe(10_000); // mid 40 000 > market 10 000 ⇒ tope
     expect(await evidenceEmittedUsd(deps, made[0].cardProductId, 'holofoil', 90_000)).toBe(40_000); // mid < market ⇒ el mid
+  });
+
+  // ─── §EVIDENCIA-L5 criterio 14 (regla 9): el interruptor del dueño le gana al encendido automático ───
+  // El orden lo fuerza la prueba (promesa controlada y candado de fila de Postgres), nunca un `sleep`.
+  describe('L5 C14 el dueño guarda `off` mientras el job se enciende solo', () => {
+    const putOff = () => h.api<Record<string, unknown>>('PUT', '/admin/settings', { token: adminToken, json: { priceEvidenceMode: 'off' } });
+    const ownerSetNow = async () => (await h.prisma.configSetting.findUnique({ where: { key: 'price_evidence_owner_set' } }))?.valueJson;
+    const promotedRows = () => h.prisma.auditLog.count({ where: { action: AUDIT_PROMOTED } });
+
+    /** Deja el estreno listo para encenderse en la siguiente corrida. */
+    async function ready(tag: string) {
+      const w = await world(tag, suspects(tag, 2));
+      await seedCoverage(dayN(1), w.made, { suspect: { cp: w.made[0].cardProductId } });
+      await startMarker(dayN(1));
+      await resultMarker(dayN(2), true);
+      return w;
+    }
+
+    type Audit = NonNullable<Parameters<SettingsService['update']>[2]>;
+    /**
+     * Detiene UNA de las dos escrituras de `settings.update` (la del job no lleva actor): `before` = antes de abrir su transacción;
+     * `inside` = con el modo ya escrito y su asiento hecho, sin confirmar.
+     */
+    function holdUpdate(who: 'job' | 'owner', where: 'before' | 'inside') {
+      const settings = h.app.get(SettingsService);
+      const real = settings.update.bind(settings);
+      const reached = diferida();
+      const gate = diferida();
+      const stop = async () => {
+        reached.abrir();
+        await gate.promesa;
+      };
+      jest.spyOn(settings, 'update').mockImplementation(async (dto, actor, audit) => {
+        if ((actor === undefined ? 'job' : 'owner') !== who) return real(dto, actor, audit);
+        if (where === 'before') {
+          await stop();
+          return real(dto, actor, audit);
+        }
+        const held: Audit = async (tx, applied, extra) => {
+          await audit?.(tx, applied, extra);
+          await stop();
+        };
+        return real(dto, actor, held);
+      });
+      /** Si la operación termina sin haber pasado por la pausa, la prueba ya no mide nada: revienta. */
+      const arrived = (op: Promise<unknown>) =>
+        Promise.race([
+          reached.promesa,
+          op.then(() => {
+            throw new Error(`la escritura de «${who}» no pasó por la pausa`);
+          }),
+        ]);
+      return { arrived, release: gate.abrir };
+    }
+
+    it('el dueño confirma `off` entre la comprobación del job y su escritura ⇒ queda `off`, sin `AUDIT_PROMOTED`', async () => {
+      const { fx } = await ready('l5c14a');
+      const hold = holdUpdate('job', 'before');
+      const job = run(fx);
+      try {
+        await hold.arrived(job);
+        expect((await putOff()).status).toBe(200);
+        expect([await modeNow(), await ownerSetNow()]).toEqual(['off', true]);
+      } finally {
+        hold.release();
+        await job;
+      }
+      expect([await modeNow(), await promotedRows(), await ownerSetNow()]).toEqual(['off', 0, true]);
+    });
+
+    it('el guardado del dueño sigue sin confirmar cuando el job escribe (el job espera la fila) ⇒ queda `off`, sin `AUDIT_PROMOTED`', async () => {
+      const { fx } = await ready('l5c14b');
+      const hold = holdUpdate('owner', 'inside');
+      const owner = putOff();
+      let job: Promise<unknown> = Promise.resolve();
+      try {
+        await hold.arrived(owner);
+        job = run(fx);
+        await esperarBloqueoDeFila(h.prisma, 'ConfigSetting');
+      } finally {
+        hold.release();
+        await Promise.all([owner, job]);
+      }
+      expect((await owner).status).toBe(200);
+      expect([await modeNow(), await promotedRows(), await ownerSetNow()]).toEqual(['off', 0, true]);
+    });
+
+    it('orden inverso: el job escribe primero y el guardado del dueño espera la fila ⇒ queda `off` (el encendido anterior sí consta)', async () => {
+      const { fx } = await ready('l5c14c');
+      const hold = holdUpdate('job', 'inside');
+      const job = run(fx);
+      let owner: ReturnType<typeof putOff> | null = null;
+      try {
+        await hold.arrived(job);
+        owner = putOff();
+        await esperarBloqueoDeFila(h.prisma, 'ConfigSetting');
+      } finally {
+        hold.release();
+        await Promise.all([job, owner]);
+      }
+      expect((await owner!).status).toBe(200);
+      expect([await modeNow(), await promotedRows(), await ownerSetNow()]).toEqual(['off', 1, true]);
+    });
   });
 });

@@ -16,6 +16,8 @@ export interface QueryStateProps {
   isError: boolean;
   error?: unknown;
   onRetry?: () => void;
+  /** Dice QUÉ no cargó, en vez de «Algo salió mal» (§EVIDENCIA-L5 regla 8: dos cajas en la misma pantalla). */
+  errorTitle?: string;
   loading?: React.ReactNode;
   children: React.ReactNode;
 }
@@ -262,7 +264,7 @@ export function useErrorMessage(surfaceAudience?: ErrorAudience) {
   };
 }
 
-export function QueryState({ isLoading, isError, error, onRetry, loading, children }: QueryStateProps) {
+export function QueryState({ isLoading, isError, error, onRetry, errorTitle, loading, children }: QueryStateProps) {
   const t = useTranslations('common');
   const getMessage = useErrorMessage();
 
@@ -272,7 +274,7 @@ export function QueryState({ isLoading, isError, error, onRetry, loading, childr
       <Banner
         variant="danger"
         role="alert"
-        title={t('errorTitle')}
+        title={errorTitle ?? t('errorTitle')}
         action={
           onRetry && (
             <Button size="sm" variant="secondary" onClick={onRetry}>
