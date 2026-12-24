@@ -125,12 +125,12 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-24 · §AJUSTE-LEGADO reglas 10 y 11 construidas; detenido en §3 por 2 unitarias rojas · rama `claude/ajuste-legado`, sin push · NO publicable
-- **Lo decide diseño:** `no-raw-entity-response.spec.ts`, `respond` `accept` y `decline`: ROJAS (`tx.$queryRaw is not a function`); la regla 10 pide el `FOR UPDATE` y §3 solo permite `$queryRaw` en `respond-guard`. En copia temporal (borrada), `$queryRaw: jest.fn(async () => [])` en su doble ⇒ 14/14.
-- AL-18..21 en rojo antes del código (7 rojas + control «verificado hace 8 días» verde): barrido 7 d `rechazada`, barrido 30 d `abandonada`, `respond` tardío `200`, AL-20 `abandonada` y `REVISION_CHANGED`. Después: `ajuste-legado` + `reject-items` 51/51.
-- Medido: unit 12072/12074 (las 2 de arriba); `tsc` 0 y eslint de lo tocado 0 (6144 MB). `bsd.structural` se cumple sin tocarla: cada escritura sigue en la función de su regla.
-- Falta: mutaciones de AL-18..21 y las repetidas (AL-4, 5, 7, 9, 11), regresión de integración (59 suites), latencia del barrido con 200 filas. El último commit sigue con `[skip ci]`.
-- Previos sin cambio: el «Rojo» de AL-6 ya lo corrigió el contrato; `reject-items` y la decisión comparten cuerpo (censo serializable 37). NO MEDIDO: S2 por pantalla, tienda, CI.
+## Backend (backend) — 2026-12-24 · §AJUSTE-LEGADO reglas 0-7 y 9-11 construidas y medidas (AL-1..21) · rama `claude/ajuste-legado`, sin push · pendiente qa + seguridad-lead
+- Lote: líneas que cuentan y total derivado al pagar; ajuste sin responder (no se paga, vence a 7 días y no antes de 7 desde verificar); `adjust` exige recepción; lo pagable no se abandona; candado de la solicitud en barridos 5 y 6 (tx por fila), `respond` y `respondRevision` (AL-S1..S3: los re-mide seguridad).
+- Medido (`cd8a7b5d`, PG/Redis propios, Stripe doble): unit 693/693 suites, 12074/12074; `ajuste-legado` + `reject-items` 51/51; integración de `buylist*`, SPEI, barridos, avisos, correo y lo que toca `/admin/buylist`, `sellRequest` o el barrido 62/62 suites, 2269/2269 (no es la batería entera); `tsc` 0; eslint de lo tocado 0 (6144 MB).
+- Mutaciones 11/11 rojas (`src` restaurado): sin `FOR UPDATE` en barrido (AL-18, 2/2), `respond` (AL-19, 2/2) y `respondRevision` (AL-20, 1.ª; la de «barrido primero» sigue verde: la cubre el `where`); sin `OR` de la 11 (AL-21); barrido sin `ajustada` (AL-4), exigiendo que no haya (AL-5), sin `offerSentAt` (AL-9); `respond` sin regla 6 (AL-7); AL-11 sin `NOT`, excluyendo `verificacion` y exigiendo línea que cuente.
+- Latencia del barrido, 200 solicitudes vencidas de 2 líneas, mediana de 3 (ms; antes = `b2b22cd2`, carga 5.6): 7 días 413 → 624; 30 días 795 → 951.
+- NO MEDIDO: S2 por pantalla (qa), tienda (filas viejas), CI, latencia con la base remota. `node_modules` copiado del árbol principal: 7 paquetes difieren del lock de la rama (`domutils`, `semver`, `undici`).
 
 ## Frontend (frontend) — 2026-12-23 · §M5-POR-PAGAR reglas 1-3 y 5-7 (MP-1..7, 9..11) · rama `claude/m5-por-pagar`, sin push · pendiente qa + seguridad-lead
 - `m5TabOf` (`M5View.tsx`) es la única decisión de pestaña: «Por pagar» ⇔ `isPayable === true` en estado vivo. Claves nuevas `admin.m5.payUnconfirmed` y `readyToPay`. El servidor falso ahora recalcula `approvedTotalCents` al decidir una carta.
