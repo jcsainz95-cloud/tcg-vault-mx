@@ -1293,3 +1293,7 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Descartado:** un botón de apagado sin ajustes (el `PUT` los lee antes de escribir, `settings.controller.ts:105`: fallaría igual; leído, no ejecutado). Fuera de EVIDENCIA-L5 (2026-12-24), sin lote programado.
 - **Criterio 9 escrito después del código:** bastan sus mutaciones más su repetición independiente por `qa` (k/N). NO MEDIDO: servidor real, compilación sin simulados.
 - **Apagar con la evidencia rota se fija en servidor (criterio 10, `backend`):** por lectura, el `PUT` del modo solo toca ajustes y bitácora en una transacción, y al terminar solo vacía una caché (`price-evidence.service.ts:209`); la prueba aún no existe (NO MEDIDO).
+- **Tras las compuertas (2026-12-24, sobre `d0647847`):** se arreglan en el lote L5-Q1 a Q5 y L5-S1, S2 y S4 (reglas 7-9, criterios 11-15); S2 aunque sea previo, porque pisa el apagado del dueño. Las cartas sin producto TCGplayer quedan cubiertas por el texto («que necesitan esa comprobación»; cuántas son, NO MEDIDO).
+- **Fuera, L5-S3 (pregunta al dueño, por defecto No; deuda 2027-01-31 si dice que sí):** guardar el mismo modo sigue sin contar; el encendido del estreno es el diseño aprobado en PE y la pantalla lo avisa.
+- **Fuera, apagar con la bitácora rota:** no se separan cambio y registro; sería un camino sin rastro para un dial del dueño, y esa rotura no es la falla que cubre el lote. Límite declarado en el contrato.
+- **Parpadeo del selector de política** tras guardar: no observado por las compuertas; NO MEDIDO.
