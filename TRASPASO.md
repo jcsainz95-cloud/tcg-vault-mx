@@ -8,6 +8,13 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 que traer esta rama).
 
 ## 1 · Abierto ahora
+- **URGENTE, DOBLE VENTA DEL CHESPIN (dueño 2026-12-22 ≈17:57 UTC, HECHOS:614; PENDIENTES `INV-CHESPIN-2`):** el Chespin 058 (ME: Mega Evolution
+  Promo, holo) se vendió el 13 y el 21 de diciembre; el dueño dice que solo tenía uno. La Nidorina 101 repite el patrón. Medido solo con ventas
+  (conector de lectura) y la ficha pública (0 piezas hoy). El orquestador NO puede ver el historial de piezas (rol de operador o súper-admin).
+  Se le pidió al dueño la captura de «Detalle de pieza → Historial de movimientos» de la pieza vendida el 21, y que revise si tiene físicamente
+  las cartas antes de empacar. CUANDO LLEGUE EL DATO: `backend` diagnostica (alta duplicada o fallo que revive/duplica piezas) en lote propio;
+  reembolso o reposición los decide el dueño. También preguntó por descargar la bitácora: hoy no existe (PENDIENTES `BITACORA-DESCARGA`; lote
+  chico si dice que sí).
 - **RAMAS (dueño 2026-12-22 15:03 UTC, HECHOS:608): la PR 208 NO se toca (rama `claude/exciting-mayer-kcarzm`, cabeza `818c254f`, verde 103/103 a las
   10:51 UTC, espera su botón). Se trabaja en ramas APARTE y apiladas, una por lote: `claude/contacto-lote1` (desde `818c254f`) = §CONTACTO lote 1;
   la siguiente nace de la cabeza final de la anterior. Cada PR a `production` se abre cuando la anterior ya se fusionó (así enseña solo su lote).
@@ -26,18 +33,21 @@ que traer esta rama).
   `claude/contacto-lote1` (`ba5d0cd3`); PENDIENTE en la copia de SPEI (cuando termine su CI sobre `baba6ed0`) y en la de LECTURA (cuando
   `seguridad-lead` deje de medir ahí). `claude/exciting-mayer-kcarzm` queda fusionada: no se le empuja nada (no apuntar ramas a la cabeza de
   `production`). Las PR siguientes salen de sus ramas aparte, una por publicación.
-- **§LECTURA-2 (conector de lectura; dueño 2026-12-22, HECHOS:608): LOTE A CONSTRUIDO, CON TRES CORRECCIONES DEL ARQUITECTO PENDIENTES; rama
-  `claude/lectura2-a`** (copia aislada `.claude/worktrees/agent-aa6395949b03c7f1a`, rama local `worktree-agent-aa6395949b03c7f1a`; subida hasta `184119d7`;
-  local además `4a47946f`, contrato ratificado, SIN SUBIR). `backend` `5ef7f0e8` + `7a259b8c` (17 archivos, solo `backend/`, sin migración; su informe:
-  unitarias 12025/12025, `lectura*` 45/45 en 3 bases nuevas, suites de `report()` + lectura 1212/1212, primera página con 5,000 piezas en 1.0-1.2 s,
-  0 filas cambiadas y 0 encolados; integración completa NO MEDIDA; orquestador: unitarias de lectura 41/41). **`arquitecto` (16:58 UTC) RECHAZÓ hasta
-  T1-T3 de `backend`: T1 `version` legible y sin filas gemelas (`lectura-inventario.service.ts:45-49,72-92`); T2 `mercado {cents, fecha, totalCents,
-  piezasSinMercado}` para que la suma de filas cuadre con `totales` (`lectura-inventario.ts:382-383,402`; cambia `fixtures/lectura-keys.json`); T3
-  `sinCosto` como conjunto cerrado (`lectura-inventario.ts:117-119`, sale de `query-axis-cross.ts:291`).** `frontend` LISTO: etiqueta «Inventario» en
-  `defc143a` (copia `.claude/worktrees/agent-aabac30554745ed44`, rama `worktree-agent-aabac30554745ed44`, desde `2cd328bc`; orquestador: vitest de
-  reportes 69/69), SIN FUSIONAR en la rama del lote. EN CURSO desde las 16:56 UTC: `seguridad-lead` (af23888c8dcbc8d79) en la copia del lote, puertos
-  57000-57999. ORDEN AL VOLVER SEGURIDAD: reanudar `backend` aa6395949b03c7f1a con T1-T3 + hallazgos `L2-Sn` → fusionar `defc143a` → subir → `qa` +
-  segunda pasada de `seguridad-lead`. Lotes B a F: solo ruta (§10). Rigen por defecto sus 4 respuestas (§11).
+- **§LECTURA-2 (conector de lectura; dueño 2026-12-22, HECHOS:608): LOTE A EN RONDA DE CORRECCIÓN; rama `claude/lectura2-a`** (copia aislada
+  `.claude/worktrees/agent-aa6395949b03c7f1a`, rama local `worktree-agent-aa6395949b03c7f1a`; subida hasta `184119d7`; local SIN SUBIR: `4a47946f`
+  contrato ratificado, `f3b76803` STATUS de seguridad, `7ed67c1f` fusión de §CONTACTO corregido `164e7428` (trae baseline del censo y arreglo de
+  `supply-f1-gate`), `aa3b18f0` fusión de la etiqueta «Inventario» `defc143a`, `5c72622a` contrato con L2-11 y L2-12; censo y tope de documentos
+  VERDES ahí). Construido: `backend` `5ef7f0e8` + `7a259b8c` (17 archivos, solo `backend/`, sin migración). **`seguridad-lead` (17:52 UTC, sobre
+  `7a259b8c`): SEGURIDAD APROBADO (0 críticos/altos/medios); CALIDAD APROBADO CON OBSERVACIONES, tres bajos: L2-S1 (la 1.ª página precia toda la
+  tienda sin tope de simultáneas), L2-S2 (cursor de `orden=nombre` > 500 con nombres patológicos ⇒ 400 en la página 2), L2-S3 (`texto` distingue
+  acentos). Pide un delta suyo tras el cambio (incluye `lectura-keys.json`).** `arquitecto`: T1 `version` legible y sin filas gemelas, T2 `mercado`
+  con `totalCents` y `piezasSinMercado` por fila (la suma cuadra con `totales`), T3 `sinCosto` como conjunto cerrado; S1 ⇒ un solo turno de 1.ª
+  página, las demás esperan ≤ 10 s y si no `429 RATE_LIMITED` + `Retry-After: 5` (el turno es por proceso); S3 ⇒ `tcgFold` solo en el filtro, sin
+  migración; REST sin tope de bytes: aceptado. **EN CURSO desde las 17:54 UTC: `backend` aa6395949b03c7f1a con T1-T3 + L2-S1/S2/S3 (base propia,
+  puertos 58000-58999, `/var/tmp/be-lectura2-pg`).** AL VOLVER: `git status`/`git log` en su copia → subir (`git -C <copia> push origin
+  HEAD:claude/lectura2-a`) y mirar su CI → `qa` + delta de `seguridad-lead` → PR DESPUÉS de la de §CONTACTO (antes, fusionar `origin/production`;
+  `docs/STATUS.md` chocará en la sección de seguridad: unión mecánica de las dos versiones, sin redactar nada). Lotes B a F: solo ruta (§10). Rigen
+  por defecto sus 4 respuestas (§11).
 - **Dos precios que pidió comprobar (HECHOS:609): la «copia vieja» del catálogo NO se reproduce (nada que arreglar); el Mewtwo
   VSTAR PGO 31 sigue a MX$2,062 contra ≈MX$160 de mercado (PENDIENTES `PRECIO-MEWTWO-PGO31`): se le dijo, no se tocó el precio.**
 - **§CONTACTO (dueño 2026-12-22, HECHOS:601-602): LOTE 1 CONSTRUIDO EN `claude/contacto-lote1`; PRIMERA PASADA DE COMPUERTAS HECHA; RONDA DE
@@ -54,32 +64,48 @@ que traer esta rama).
   `orders/guest-contact-snapshot.ts:6` + `guest-checkout.service.ts:1152-1176`; `frontend` (a5ab35803b46ffcfb): `lib/api/shipments-in-person.ts:14-16`,
   `admin/m4/ShipmentsQueue.tsx:332-378`, `checkout/GuestCheckoutForm.tsx:325-406`, `lib/person-name/validate.ts:34,52`,
   `components/domain/PhoneGateForm.tsx:64-68`, `admin/m4/PickupNoData.tsx:7`; `devops`: baseline del censo (`mockOnly` 192→194, justificado por `qa`).
-  **Ronda de corrección (17:07 UTC →): `frontend` `dc7537f0` LISTO (19 archivos; su informe: vitest 1678/1678 + 460/460, `e2e/contacto.spec.ts` 16/16, `tsc`
-  y lint 0; orquestador 89/89 de nombre, `mailto` y puerta) y rematando los textos de «Anular guía» en un retiro (contrato `712f0fa5`); `backend`
-  construyendo (archivos sin commitear en `backend/`; base propia en `/var/tmp/be-contacto-pg`, puertos 56000-56999), con el añadido `CI-AZAR-GA`
-  (solo prueba).** Contrato de la ronda: `9f38d9e4` + `da3561f3` + `712f0fa5` (106 líneas, 15,287 B). La rama ya trae `production` (`ba5d0cd3`).
-  DESPUÉS: `devops` regenera el baseline del censo (`mockOnly` 194 en 46 ficheros; esta ronda no añadió guardas) → segunda pasada de `qa` y
-  `seguridad-lead` → PR a `production` (la 208 ya está publicada: es la siguiente). **CI del código de §CONTACTO, medido en la rama apilada
-  `claude/lectura2-a` (`184119d7`, 17:23 UTC): integración 1/2 VERDE (157 suites, 2424/2424; pasan `contacto-recoger`, `lak-spei`, `sdx-d2d-orphans`
-  e `ids-stamped-ingest` ⇒ CT-LOCAL es del entorno local) y 2/2 con UN rojo por azar (`CI-AZAR-GA`, 3223/3224); `frontend-e2e` verde.**
-- **SPEI-PANTALLA: rama `claude/spei-pantalla`, cabeza subida `baba6ed0` = servidor y pantallas YA UNIDOS (copia del lote
-  `.claude/worktrees/agent-a34133f5f450045e0`, rama local `worktree-agent-a34133f5f450045e0`; se sube con `git -C <copia> push origin
-  HEAD:claude/spei-pantalla`).** Hallazgo comprobado en el código: «Reanudar pago» sobre un pedido SPEI pendiente lo CANCELA al pagar con tarjeta (la
-  guarda de `closePaymentIntent`, `orders.service.ts:1128-1148`, no alcanza a SPEI: `stripe.service.ts:299` busca
-  `display_bank_transfer_instructions.expires_at`, que no existe en `stripe` 16.12.0) y el dinero que llegue después queda en «Saldos a favor SPEI» hasta
-  que el dueño pulse «Devolver» (HECHOS:509). **Contrato `35f84b64` + `bb133ca4` (`docs/API_CONTRACT_SPEI_PANTALLA.md`, 50 líneas, SP-1..13, solo en esa
-  rama): un SPEI vigente NO se sustituye (`409 PAYMENT_IN_PROGRESS`), no ofrece «Reanudar pago», el invitado puede corregir nombre, celular o dirección
-  sin tocar el cobro (SP-12, manda sobre §CONTACTO §3.1), y `/pedido` deja de prometer devolución automática (SP-11). Pregunta P-SP-1 al dueño.**
-  Construido: `frontend` `ac1633f1` + `e9bb3ccd` + `ca99032d` (su informe: vitest de checkout, orders, pedido, i18n y messages 1088/1088, `tsc` y lint
-  0; Playwright, `next build` y batería completa NO MEDIDOS) y `backend` `80d1b0c1` + `4574429a` en SU copia (`.claude/worktrees/agent-a5f32144c056f6cb1`,
-  desde `2cd328bc`, puertos 59000-59999; su informe: unitarias 146/146 focalizadas, `tsc` y eslint 0; INTEGRACIÓN ESCRITA Y SIN EJECUTAR; la corre el CI
-  de la rama sobre `baba6ed0`). `backend` añadió en zona de dinero: al liquidar un SPEI, `payments.service.ts` relee la dirección dentro de la
-  transacción. EN CURSO desde las 16:59 UTC: `arquitecto` (aa0268567567b62dc), tercera pasada: 4 decisiones de `backend` donde el contrato calla, la
-  relectura al liquidar, el hueco de SP-13 con pedidos de solo accesorios, las dos frases de `docs/API_CONTRACT_CONTACTO.md` (L47 y L90) y quitar el
-  «24 h» como hecho. FALTA: fase 2 del `backend` a5f32144c056f6cb1 (cuando haya hueco pesado), Playwright y `next build` del `frontend`
-  a34133f5f450045e0, `devops` regenera el baseline del censo (`mockOnly` 192→196; motivo de `frontend`: «Requiere SPEI activo en Stripe (cuenta real
-  y sondeo) para obtener una CLABE; el stack de CI no lo tiene»; después del de §CONTACTO para no chocar), y `qa` + `seguridad-lead` (zona `payments`).
-  Aparte, fuera del lote: PENDIENTES `SPEI-REANUDAR-ACC` y **`SPEI-TTL-24` (el apartado de 24 h que decidió el dueño NO está construido: sigue en 72)**.
+  **Ronda de corrección HECHA (17:07–17:29 UTC), cabeza subida `164e7428`:** `backend` `b3c68649` (9 archivos; su informe: unitarias 12023/12023, 22
+  suites de integración afectadas 1670/1670, carrera de 12 entregas en paralelo ⇒ una salida de piezas, una bitácora y un correo; sin migración) +
+  `952789f6` (`CI-AZAR-GA`, solo prueba: 6/6 con el cliente sembrado); `frontend` `dc7537f0` + `71e25899` (su informe: vitest 1678/1678 + 460/460 +
+  1431/1431, `e2e/contacto.spec.ts` 16/16; el `71e25899` arrastró la sección Backend de `docs/STATUS.md`, contenido correcto); `devops` `8e03ebdd`
+  (baseline del censo `mockOnly` 194/46: VERDE, medido por el orquestador). Orquestador: 89/89 (nombre, `mailto`, puerta) y 78/78
+  (`contacto.units` + `person-name`). Contrato de la ronda: `9f38d9e4`, `da3561f3`, `712f0fa5` (textos de «Anular guía» en un retiro), `164e7428` (el
+  costo de envío anotado a mano se CONSERVA y sigue contando en Finanzas; pregunta opcional al dueño, por defecto sí). La rama ya trae `production`
+  (`ba5d0cd3`). **SEGUNDA PASADA HECHA sobre `164e7428`: `seguridad-lead` `7d578730` SEGURIDAD APROBADO (0 críticos, altos o medios) y
+  CALIDAD APROBADO; `qa` `4d22ef2b` APROBADO CON OBSERVACIONES, sin condiciones (su condición de mirar producción antes del botón quedó LEVANTADA).
+  CI de `164e7428`: 51/51 en verde (17:51 UTC). Bajos nuevos al siguiente lote: CT-Q7…CT-Q11 (PENDIENTES).** SIGUIENTE PASO (en curso al escribir
+  esto, 18:10 UTC): subir la rama con estas notas → abrir la PR `claude/contacto-lote1 → production` (cuerpo en
+  `/tmp/claude-0/s/336600705582/scratchpad/pr/body_contacto.md`) → `subscribe_pr_activity` → vigilar hasta verde → avisar al dueño. CON LA PR
+  ABIERTA NO SE COMMITEA NADA MÁS EN `claude/contacto-lote1`: las notas siguientes van en una rama de notas propia de la copia principal
+  (`claude/notas-…`, nacida con commit propio), que se fusiona en el lote siguiente antes de su PR.
+  Residuo aceptado por el
+  `arquitecto` y por juzgar en compuertas: un retiro con guía Skydropx que la paquetería ya movió sigue sin salida salvo reembolso.
+  CI del código de §CONTACTO antes de la corrección, medido en la rama apilada `claude/lectura2-a` (`184119d7`, 17:23 UTC): integración 1/2 VERDE
+  (157 suites, 2424/2424; pasan `contacto-recoger`, `lak-spei`, `sdx-d2d-orphans` e `ids-stamped-ingest` ⇒ CT-LOCAL es del entorno local) y 2/2 con
+  UN rojo por azar (`CI-AZAR-GA`, 3223/3224, ya corregido en `952789f6`); `frontend-e2e` verde.
+- **SPEI-PANTALLA: rama `claude/spei-pantalla` (copia del lote `.claude/worktrees/agent-a34133f5f450045e0`, rama local
+  `worktree-agent-a34133f5f450045e0`; se sube con `git -C <copia> push origin HEAD:claude/spei-pantalla`). Subida hasta `baba6ed0`; local SIN SUBIR
+  hasta `238dca2a`:** `2b064110` (contrato 3.ª pasada: SP-14), `720e7ad2` (fusión de §CONTACTO corregido `164e7428`; un solo conflicto, el import de
+  `guest-contact-snapshot` en `guest-checkout.service.ts`, con la resolución de `backend` `59bfa7c1`), `d6c2d7f3` (fusión del arreglo de `backend`
+  `86994a9c`), `20f206d7` (`devops`: baseline del censo `mockOnly` 196/47 por `spei-cuenta.spec.ts`, VERDE), `238dca2a` (contrato 4.ª pasada: SP-15
+  y aviso único del 409; 51 líneas, 7,904 B). Hallazgo de origen: «Reanudar pago» sobre un pedido SPEI pendiente lo CANCELABA al pagar con tarjeta
+  (`orders.service.ts:1128-1148`; `stripe.service.ts:299` no ve vencimiento en SPEI) y el dinero que llegara después quedaba en «Saldos a favor
+  SPEI» hasta que el dueño pulse «Devolver» (HECHOS:509). **Contrato (`docs/API_CONTRACT_SPEI_PANTALLA.md`, SP-1..15, solo en esa rama): un SPEI
+  vigente NO se sustituye (`409 PAYMENT_IN_PROGRESS`), no ofrece «Reanudar pago», el invitado puede corregir nombre, celular o dirección sin tocar el
+  cobro (SP-12, manda sobre §CONTACTO §3.1), al liquidar se relee la dirección dentro de la transacción (SP-14), corregir datos lee las
+  instrucciones ANTES de escribir y si el dinero ya llegó a Stripe da 409 sin cambios (SP-15), y `/pedido` deja de prometer devolución automática
+  (SP-11). P-SP-1 al dueño (por defecto: el cliente NO puede cancelar su transferencia).** Construido: `frontend` `ac1633f1` + `e9bb3ccd` +
+  `ca99032d`; `backend` `80d1b0c1` + `4574429a` + `86994a9c` (este último, 17:50 UTC: de las dos rojas de CI `SPEI-INTEG-ROJA`, la de `:394` era de
+  la prueba —token sin `email`— y la de `:352` era de CÓDIGO —la corrección se escribía y luego respondía 503—; su informe: `tsc` y eslint 0,
+  unitarias 660/660 tras la fusión y 479/479 focalizadas tras el arreglo; INTEGRACIÓN SIN EJECUTAR: la mide el CI de la rama). La lectura a Stripe
+  de SP-15 va DENTRO de la transacción del checkout: aceptado por el `arquitecto`, lo juzga `seguridad-lead` (precedente medido:
+  `stripe-in-tx-pool.e2e-spec.ts`). **EN CURSO desde las 17:54 UTC: `frontend` a34133f5f450045e0, texto nuevo del aviso del 409
+  (`messages/es.json:696-697`, `en.json:696-697`) y repaso de la unión (fase ligera).** AL VOLVER: subir la rama → mirar su CI (ahí se miden la
+  integración, Playwright y `next build`) → rojos al rol dueño → `qa` + `seguridad-lead` (zona `payments`) → PR después de §LECTURA-2 A. Los
+  agentes aislados solo pueden usar git en SU copia (a `backend` a5f32144c056f6cb1 se le negó en la del lote; la suya quedó en `86994a9c`): las
+  uniones entre copias las hace el orquestador con `git -C`. Fuera del lote: PENDIENTES `SPEI-REANUDAR-ACC`, `SPEI-REUSO-503` (recargar con los
+  mismos datos cuando el dinero ya llegó sigue dando 503) y **`SPEI-TTL-24` (el apartado de 24 h que decidió el dueño NO está construido: sigue en
+  72)**.
 - **§PISO-DECKS (dueño 2026-12-22, HECHOS:600): piso de MX$23 VISIBLES para las cartas de los decks publicados.**
   **Contrato listo `e80479c3`** (`docs/API_CONTRACT_PISO_DECKS.md`, PD-1..10): el dial guarda el precio que ve el
   cliente; pertenencia derivada sola de los decks publicados; fusible de 28 días; sin migración; dial solo de
@@ -195,13 +221,13 @@ que traer esta rama).
   PRECIO-SIN-TOPE-EDAD.
 
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
-0. Orden vigente (dueño 2026-12-22 15:03 UTC, HECHOS:608; ramas aparte y apiladas, una publicación por lote): §BOVEDA-DIRECCION (PUBLICADO, #208) → §CONTACTO lote 1 (ronda de corrección; es la siguiente PR) → §LECTURA-2 lote A (`inventario` + tope de `mas_vendido`) → SPEI-PANTALLA (antes si el dueño va a encender SPEI) → SPEI-TTL-24 (lote chico, con migración; antes de encender SPEI) → §PISO-DECKS → §LECTURA-2 lotes B a F y resto de huecos de §CONTACTO, alternados; §PROMO-NOMBRE y §PARSE5 ya publicados (#207). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
+0. Orden vigente (dueño 2026-12-22 15:03 UTC, HECHOS:608; ramas aparte y apiladas, una publicación por lote): §BOVEDA-DIRECCION (PUBLICADO, #208) → §CONTACTO lote 1 (compuertas aprobadas; PR abriéndose 2026-12-22 18:10 UTC) → §LECTURA-2 lote A (`inventario` + tope de `mas_vendido`) → SPEI-PANTALLA (antes si el dueño va a encender SPEI) → SPEI-TTL-24 (lote chico, con migración; antes de encender SPEI) → §PISO-DECKS → §LECTURA-2 lotes B a F y resto de huecos de §CONTACTO, alternados; §PROMO-NOMBRE y §PARSE5 ya publicados (#207). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
 comprobar el encendido; L2 con el sí del dueño. 4. §PRECIOS-AUTO PA-1a → PA-2. 5. «Precios por revisar» en dos
 pestañas (FRENO-10..14). 6. (hecho, publicado en #206: burbujas del binder.) 7. §DECKS-POKEMON.
 8. SPEI-L6-i, FRENO-S4-IMPUTA, LOTE5-MENORES. Marketplace (construcción): fuera de la cola hasta su «sí».
 
 ## 4 · Pendientes del dueño
-Piso general de precio (el de decks ya lo fijó en MX$23; sus tres preguntas valen por defecto, §1); las dos preguntas de §BOVEDA-DIRECCION (§1); si a quien recoge en persona se le pide también dirección (rige que sí, §1); confirmar en el binder la carta 192 de Obsidian Flames. Entrada del marketplace (A, B, C o A + B); las propuestas de precio libre de arriba y las preguntas de
+**Doble venta del Chespin: captura del historial de la pieza vendida el 21 y decir si tiene las cartas (Chespin 058, Nidorina 101, Alolan Exeggutor 094); si quiere la descarga de la bitácora.** Botón de la PR de §CONTACTO lote 1 cuando esté en verde. Piso general de precio (el de decks ya lo fijó en MX$23; sus tres preguntas valen por defecto, §1); las dos preguntas de §BOVEDA-DIRECCION (§1); si a quien recoge en persona se le pide también dirección (rige que sí, §1); confirmar en el binder la carta 192 de Obsidian Flames. Entrada del marketplace (A, B, C o A + B); las propuestas de precio libre de arriba y las preguntas de
 `…_MARKETPLACE_INVENTARIO.md` §7 y `…_PANEL.md` §4 (bandeja); las tres del seguro (valen por defecto); confirmar que el interruptor de
 «Precios con evidencia» dice «Vigilando»; `listado`/`alto`; contador, abogado y lista de ≥ 15 proveedores;
 revisar «Saldos a favor SPEI» y probar Recoger en Lak en producción; agrandar el disco de Postgres en Railway.

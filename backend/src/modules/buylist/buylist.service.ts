@@ -887,6 +887,8 @@ export interface BuyVersionOffer {
 }
 
 interface BuyLineDecision {
+  /** §EVIDENCIA-FALLA PE-16: la evidencia no se pudo comprobar (ilegible o sin tipo de cambio) ⇒ sin referencia ni bounty, y fuera de la cola. */
+  evidenceUnpriceable?: boolean;
   /** Idioma de la versión decidida (`en` si no se pidió otro). */
   language: CardLanguage;
   /** Ofertas de las dos versiones de idioma de ESTA línea (`null` = sin oferta). El español solo existe con el interruptor encendido. */
@@ -1039,7 +1041,8 @@ export class BuylistService implements OnModuleInit {
   /**
    * §PRECIO-EVIDENCIA PE-5/PE-6 — la referencia de compra de una fila `sin_respaldo`/`sin_verificar` (modo `on`) nunca pasa del ANCLA DE COMPRA
    * (min(mid, mediana de ventas NM 90 d si hay ≥ 3)), y sin señal creíble (sin mid y < 3 ventas) NO hay oferta (`null` ⇒ sin cotización). Las demás filas, intactas.
-   * Best-effort: si la evidencia no se puede leer, la referencia queda como estaba (ya es el mid o el market de siempre).
+   * §EVIDENCIA-FALLA PE-16: evidencia ilegible, o con evidencia y sin tipo de cambio ⇒ referencia `null` y `unpriceable`: el llamador apaga el bounty
+   * (sin mercado se pagaría entero) y no toca la cola de precios pendientes. El precio de compra a mano sí se ofrece.
    */
   private async evidenceBuyRef(
     card: { id: string },
@@ -1047,18 +1050,21 @@ export class BuylistService implements OnModuleInit {
     cardProductId: string | null,
     productType: string,
     referenceMxnCents: number | null,
-  ): Promise<number | null> {
-    if (!this.evidence || productType !== 'raw') return referenceMxnCents;
+  ): Promise<{ referenceMxnCents: number | null; unpriceable: boolean }> {
+    const asIs = { referenceMxnCents, unpriceable: false };
+    if (!this.evidence || productType !== 'raw') return asIs;
+    const unpriceable = { referenceMxnCents: null, unpriceable: true };
     try {
       const info = cardProductId != null ? await this.evidence.infoForProduct(cardProductId, f) : await this.evidence.infoForVariant(card.id, f);
-      if (!info) return referenceMxnCents;
-      if (info.buyAnchorUsdCents == null) return null;
+      if (!info) return asIs;
+      if (info.buyAnchorUsdCents == null) return { referenceMxnCents: null, unpriceable: false };
       const fx = await this.pricing.fxSnapshotSafe();
-      if (!fx) return referenceMxnCents;
+      if (!fx) return unpriceable;
       const anchorMxn = usdToMxnCents(info.buyAnchorUsdCents, fx.rate, fx.bufferPct);
-      return referenceMxnCents == null ? anchorMxn : Math.min(referenceMxnCents, anchorMxn);
-    } catch {
-      return referenceMxnCents;
+      return { referenceMxnCents: referenceMxnCents == null ? anchorMxn : Math.min(referenceMxnCents, anchorMxn), unpriceable: false };
+    } catch (e) {
+      await this.evidence.signalUnreadable('compra', e);
+      return unpriceable;
     }
   }
 
@@ -1587,6 +1593,7 @@ export class BuylistService implements OnModuleInit {
     let f: Finish;
     let referenceMxnCents: number | null;
     let effectiveOverride: VariantPriceOverride | null | undefined = input.override;
+    let evidenceUnpriceable = false;
     if (productId != null) {
       // v1.30 (§4.29b): rama PRODUCTO SEPARADO. La identidad de la línea es ESE CardProduct: whitelist de
       // acabado = CardProduct.finishes (NO Card.availableFinishes); la referencia se lee filtrada por su
@@ -1612,7 +1619,7 @@ export class BuylistService implements OnModuleInit {
         : await this.pricing.getReferenceByCardProduct(cp.id, productType, gradeKey, patRefFinish ?? f);
       referenceMxnCents =
         ref.status === 'priced' && ref.referenceMxnCents != null ? ref.referenceMxnCents : null;
-      referenceMxnCents = await this.evidenceBuyRef(card, f, chosenPattern ? null : cp.id, productType, referenceMxnCents);
+      ({ referenceMxnCents, unpriceable: evidenceUnpriceable } = await this.evidenceBuyRef(card, f, chosenPattern ? null : cp.id, productType, referenceMxnCents));
       effectiveOverride = null;
     } else {
       // Rama SET_BASE (comportamiento v1.29 idéntico).
@@ -1624,7 +1631,9 @@ export class BuylistService implements OnModuleInit {
         : await this.pricing.getReference(card.id, productType, gradeKey, f);
       referenceMxnCents =
         ref.status === 'priced' && ref.referenceMxnCents != null ? ref.referenceMxnCents : null;
-      referenceMxnCents = await this.evidenceBuyRef(card, f, null, productType, referenceMxnCents);
+      ({ referenceMxnCents, unpriceable: evidenceUnpriceable } = await this.evidenceBuyRef(card, f, null, productType, referenceMxnCents));
+      // PE-16: sin referencia por evidencia ilegible, el bounty perdería su tope de mercado: se apaga (el precio a mano, peldaño 2, sigue).
+      if (evidenceUnpriceable && effectiveOverride) effectiveOverride = { ...effectiveOverride, bountyEnabled: false };
     }
     // v2.0 (P-48, §4.36.1): el monto sale SOLO del valor de mercado — NO de la rareza ni del acabado
     // (criterio 84). El acabado ya hizo su único trabajo: elegir DE QUÉ VARIANTE se lee el mercado.
@@ -1668,7 +1677,8 @@ export class BuylistService implements OnModuleInit {
       const { rows, options: patternOptions } = await this.collectPatternVersions({ card, gradeKey, curve, spanishCfg, chosenProductId: productId ?? null, baseOverride: input.override ?? null });
       if (rows.length > 0) catalog = { options: catalog?.options ?? [], rows: [...(catalog?.rows ?? []), ...rows], patternOptions };
     }
-    return this.withLanguage({ card, curve, language, spanishCfg, structural, en, chosenStamp, chosenPattern, chosenProductId: productId ?? null, catalog });
+    const line = this.withLanguage({ card, curve, language, spanishCfg, structural, en, chosenStamp, chosenPattern, chosenProductId: productId ?? null, catalog });
+    return evidenceUnpriceable ? { ...line, evidenceUnpriceable } : line;
   }
 
   /**
@@ -2741,7 +2751,8 @@ export class BuylistService implements OnModuleInit {
       // v2.1.6 (fase de seguridad) — la escritura en la cola se DIFIERE hasta después de que la
       // solicitud exista de verdad (ver abajo). Aquí solo se ACUMULA la intención.
       // §BUYLIST-ES §3.2: toda línea pendiente (EN, ES o liga) entra al mismo filtro de la cola del dueño (sin exclusión de solo-ES).
-      pendingSettlements.push({
+      // §EVIDENCIA-FALLA PE-16: salvo la que no se pudo comprobar (ni abre ni cierra entradas de la cola).
+      if (!line.evidenceUnpriceable) pendingSettlements.push({
         reason: line.pendingReason,
         key: {
           cardId: it.cardId,
