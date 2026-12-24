@@ -1294,3 +1294,10 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Fuera:** «Aportación» a mercado (valuación, no pago; 2027-01-31).
 - **Foto del súper-admin:** la confirmación `COST_ABOVE_MARKET` compara contra min(mercado, ancla); contra el crudo dejaba pasar sin aviso un costo por encima de lo comprobado. No es tope nuevo.
 - **Sin supuesto sobre el modo pasado:** nadie lee producción; lo que pudo quedar si estuvo en `on` se declara y no se hace backfill (no se sabe qué número estaba comprobado).
+
+## §MESA-VERSION · L4-Q4: la versión recibida sin precio se paga con «Bajar precio» (2026-12-24; contrato `API_CONTRACT_MESA_VERSION.md`)
+- **Elegido:** monto tecleado, siempre menor que lo ofertado, con el «sí» del vendedor y registrado como la versión que llegó. Reusa la baja que ya existe, como la mesa ya oferta «con precio y motivo» una línea sin precio.
+- **Descartado:** aprobar al pactado (registra algo falso y paga la versión que no llegó); tope por el mercado crudo (es justo el número sin respaldo); permitir igual o más que lo ofertado sin precio comprobado; endpoint nuevo.
+- **Motivo forzado a `version_mismatch`:** garantiza que el correo diga la versión y que no se pueda «retirar la baja» aprobando al pactado. El desperfecto, si lo hay, va en la nota.
+- **Tope = lo enviado (un dedazo a la baja no se corrige al alza):** romperlo abriría el criterio 14 de §EVIDENCIA-L4; el vendedor puede rechazar.
+- **Dónde:** lote §CONSOLAS-ANCLA (pide pantalla; §EVIDENCIA-L4 es solo servidor y ya está medido), en anexo propio porque el de consolas no tiene espacio.

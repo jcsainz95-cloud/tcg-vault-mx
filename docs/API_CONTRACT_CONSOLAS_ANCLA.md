@@ -29,6 +29,8 @@ Línea sin ancla, **con mercado crudo** y sin precio: no abre ni cierra entrada 
 - Foto, súper-admin: «El costo está por encima del precio comprobado.» / «The cost is above the verified price.»
 - Mesa: «Bounty en pausa: sin precio comprobado.» / «Bounty paused: no verified price.»
 - `cappedByAnchor` (y aria): «Se pagan {amount} · topado por el precio comprobado» / «Pays {amount} · capped by the verified price».
+## Salida de la mesa (L4-Q4; entra en este lote)
+Versión recibida sin precio: se paga con «Bajar precio». Regla, textos y criterios en `API_CONTRACT_MESA_VERSION.md`.
 ## Supuestos (medir ANTES; si fallan, PARAR)
 S1 `I/` y `P/` inyectan `PriceEvidenceService` sin ciclo. S2 `grep` de `composeVariantPricing|isBountyEffective|photoCostFromMarket|buyEffectiveCents|buySuggestedCents` sin superficies fuera de la tabla. S3 `vault_operator` puede usar «Comprar».
 ## Historia previa (declarado; sin backfill)
