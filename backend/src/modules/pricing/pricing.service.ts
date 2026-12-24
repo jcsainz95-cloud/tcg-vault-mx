@@ -185,6 +185,26 @@ export const BASE_CARD_REF_WHERE: Prisma.PriceReferenceWhereInput = {
   ],
 };
 
+/** Los productos que SON la carta normal; una «hermana» (`stamped`/`promo`/`deck_exclusive`/`variant`) es cualquier otro. */
+export const NORMAL_PRODUCT_KINDS: CardProductKind[] = [CardProductKind.set_base, CardProductKind.other];
+
+/**
+ * 💰 §REFERENCIA-HERMANA §1 (API_CONTRACT_REFERENCIA_HERMANA) — **las filas que pueden cotizar, frenar o abrir caso a la carta NORMAL**:
+ * `BASE_CARD_REF_WHERE` (sin producto o de producto `set_base`/`other`), más la excepción: en una carta SIN ningún producto
+ * `set_base`/`other`, sus `stamped`/`promo`/`deck_exclusive` cuentan como siempre (quitarle el precio no corrige mezcla alguna).
+ * `variant` no cuenta nunca. ÚNICA definición para el árbitro/candado, el abasto y el estimado PSA. Se compone con `AND` (lleva `OR`).
+ */
+export const NORMAL_CARD_REF_WHERE: Prisma.PriceReferenceWhereInput = {
+  OR: [
+    { cardProductId: null },
+    { cardProduct: { kind: { in: NORMAL_PRODUCT_KINDS } } },
+    {
+      cardProduct: { kind: { in: [CardProductKind.stamped, CardProductKind.promo, CardProductKind.deck_exclusive] } },
+      card: { cardProducts: { none: { kind: { in: NORMAL_PRODUCT_KINDS } } } },
+    },
+  ],
+};
+
 /**
  * v1.50.3-f (M-43, ARCHITECTURE §4.38l.4.4A, NORMATIVO, DINERO) — **PREDICADO DE LA RUTA DE DINERO.**
  *
@@ -1120,9 +1140,8 @@ export class PricingService {
         finish: { in: [...new Set(keys.map((k) => k.finish))] },
         isManualOverride: false,
         source: { in: dials.admittedSources as PriceSource[] },
-        ...MONEY_REF_WHERE,
-        // §PRICE-PATTERN: la cotización de una versión alterna («Master Ball Pattern»…) NO es evidencia del precio de la carta base.
-        NOT: { cardProduct: { kind: CardProductKind.variant } },
+        // §REFERENCIA-HERMANA L1 (y con él L2/L3): solo la NORMAL vota su precio; ninguna versión hermana es evidencia de ella.
+        AND: [MONEY_REF_WHERE, NORMAL_CARD_REF_WHERE],
       },
       orderBy: { capturedDate: 'desc' },
       select: PRICE_REF_SELECT,
