@@ -143,13 +143,14 @@ describe('Buscador de la cabecera · < lg', () => {
  * BM-Q1: el HTML del servidor llega antes que el JavaScript; lo que el cliente ya escribió no se borra al hidratar.
  */
 describe('Buscador de la cabecera · escrito antes de cargar', () => {
-  async function hydrateTyped(typed: string, inShop: boolean) {
+  async function hydrateTyped(typed: string, inShop: boolean, extra?: React.ReactNode) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     const tree = (
       <QueryClientProvider client={client}>
         <NextIntlClientProvider locale="es" messages={es}>
           <StorefrontHeader />
           {inShop && <CatalogView />}
+          {extra}
         </NextIntlClientProvider>
       </QueryClientProvider>
     );
@@ -192,6 +193,29 @@ describe('Buscador de la cabecera · escrito antes de cargar', () => {
     expect(url().get('sort')).toBe('price_asc');
     for (const el of screen.getAllByRole('searchbox', { name: /Nombre, número/ })) expect(el).toHaveValue('Pik');
     expect(push).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it('BQ1-S1: lo escrito en otra página, sin enviar, no se aplica al llegar a Comprar con ?q=', async () => {
+    function LaterShop() {
+      const [inShop, setInShop] = useState(false);
+      return inShop ? (
+        <CatalogView />
+      ) : (
+        <button type="button" onClick={() => setInShop(true)}>
+          ir a Comprar
+        </button>
+      );
+    }
+    const { input, cleanup } = await hydrateTyped('Mew', false, <LaterShop />);
+    expect(input).toHaveValue('Mew');
+    nav.pathname = '/catalog';
+    nav.params = new URLSearchParams('q=Char');
+    window.history.replaceState(null, '', '/es/catalog?q=Char');
+    fireEvent.click(screen.getByRole('button', { name: 'ir a Comprar' }));
+    await waitFor(() => expect(input).toHaveValue('Char'));
+    for (const el of screen.getAllByRole('searchbox', { name: /Nombre, número/ })) expect(el).toHaveValue('Char');
+    expect(url().get('q')).toBe('Char');
     cleanup();
   });
 });

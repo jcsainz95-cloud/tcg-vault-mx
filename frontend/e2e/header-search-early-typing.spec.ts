@@ -86,3 +86,18 @@ test('Comprar: escribir antes de cargar y dar Enter sin teclear más también bu
   await expect(page).toHaveURL(/sort=price_asc/);
   await expect(page.locator('main').getByRole('link', { name: /Charizard/ })).toHaveCount(0);
 });
+
+test('lo escrito en otra página, sin enviar, no se aplica al volver a Comprar con ?q=', async ({ page }) => {
+  await page.goto('/es/catalog?q=Char');
+  await expect(box(page)).toHaveValue('Char');
+  await page.evaluate(() => Object.assign(window, { __sameDocument: true }));
+  await page.locator('header').getByRole('link', { name: 'TCG HUNT — inicio' }).filter({ visible: true }).click();
+  await expect(page).toHaveURL(/\/es$/);
+  await expect(box(page)).toHaveValue('');
+  await box(page).fill('Mew');
+  await page.goBack();
+  await expect(page).toHaveURL(/\/es\/catalog\?q=Char$/);
+  await expect(box(page)).toHaveValue('Char');
+  await expect(page).toHaveURL(/\/es\/catalog\?q=Char$/);
+  expect(await sameDocument(page)).toBe(true);
+});
