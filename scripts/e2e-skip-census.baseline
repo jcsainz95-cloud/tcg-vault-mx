@@ -29,7 +29,8 @@
 # 2026-12-18 · frontend/e2e/buylist-row-add.spec.ts (lote §BUYLIST-AGREGAR-DESDE-FILA): 1 import + 1 mockOnly en beforeEach; busca cartas literales del fixture (Pikachu ex) como sus hermanos buylist-bsd y sell-cart-persist; la medición real contra stack la hizo qa a mano (fila = binder 10/10, importe guardado = mostrado 2/2, HECHOS)
 # 2026-12-22 · frontend/e2e/contacto.spec.ts (§CONTACTO lote 1, fichero nuevo): mockOnly 192→194 (45→46) = import (L3) + beforeEach (L10) que marca todo el spec como solo-mock; según qa (2026-12-22) 8 de sus 12 casos dependen de interruptores tcg.mock.* e ids shp-pickup-* del servidor falso, y sus flujos los recorrió contra pila real propia (CT-1..CT-9); los 4 del formulario podrían correr en real (deuda BAJA de frontend, PENDIENTES CT-CENSO). Ninguna otra clave cambia (devops, medido sobre 71e25899).
 # 2026-12-23 · frontend/e2e/m5-por-pagar.spec.ts (§M5-POR-PAGAR MP-11, frontend 68d56b5d): mockOnly 194→196 (46→47 ficheros), fichero nuevo = import (L3) + UNA llamada (L27). Legítimo: el caso decide las dos líneas compradas de sr-3005 (fixture) y backend/prisma/seed-e2e.ts solo siembra una ofertada y una cotizada, ninguna solicitud en verificacion con líneas por decidir; lo real lo midió qa a mano contra pila propia sobre 78456393 (MP-1..MP-11; docs/STATUS.md QA). Pendiente, no medido: con utils/m5-scenario (receive + verify por API) frontend podría volverlo agnóstico; con mocks no se cubre la diferencia MP-Q4
-mockOnly 196 47
+# 2026-12-24 · §BUSCADOR-MOVIL: header-search-mobile.spec.ts suma 4 pruebas mockOnly («Pikachu» y «PRE 078», desde Inicio y en Comprar; 3 ocurrencias = import + 2 llamadas dentro de un bucle) que afirman cartas del fixture (Pikachu, Noctowl, sin Charizard) y por eso solo miden con datos simulados; la búsqueda contra Postgres real la cubre backend/test/integration/card-search.e2e-spec.ts (API, no la cabecera del celular)
+mockOnly 199 48
 needsSeed 33 9
 harnessLimit 5 3
 skipIfSeedMissing 15 7
