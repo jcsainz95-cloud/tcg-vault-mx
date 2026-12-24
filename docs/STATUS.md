@@ -116,13 +116,13 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-24 · §NO-LLEGO-APROBADA reglas 1-4 (NL-1 a NL-6) · rama `claude/no-llego-aprobada`, `1d977756`, sin push · pendiente qa + seguridad-lead
-- Construido (`buylist-payout.ts`, `buylist.service.ts`, `no-llego-aprobada.e2e-spec.ts`): la causa ya no excluye del neto; aprobar/ajustar una rechazada limpia causa y recogida; entregada ⇒ `409 PICKUP_ALREADY_DONE` (pre-check y CAS); versión recibida admitida solo desde la decisión. Sin esquema, migración, códigos ni correos nuevos; ninguna aserción previa cambió.
-- Medido antes (`996e2e9d`, HTTP): (a) mesa 12000, pagar 12000 `409`, sella 62000; (b) `409 ITEM_FINAL`; (c) mesa = sello 62000, correos «Tu carta te espera» y «Te pagamos»; (d) `200` y suma. La suite: 23 de 31 rojas.
-- Medido después (local): suite 32/32 (orden normal y `--randomize` semilla 5); unitarias `buylist|payout|pickup` 1662/1662; integración `buylist*`, `ball-buylist`, `photo-stock`, `avisos*`, `staff-without-email`, `bsd-b2/b3/b4` 38/38 suites, 633/633; mutantes 10/10 rojos; tsc y eslint de lo tocado 0.
-- ⚠️ El arreglo provisional (§2 (c): rechazar `other` y aprobar) NO sirve si la carta es la única que cuenta: la solicitud se cierra `rechazada`, correo «no hay pago», aprobar `409 NO_LIVE_ADJUSTMENT`.
-- ⚠️ ABIERTO (arquitecto): carrera aprobar / «Entregada»: en 3/20 rondas ambas dan `200` y la carta queda `aprobada` sin `pickupDoneAt` (`markPickupDone` no mira `count`; el controlador anota bitácora `pickup_done`).
-- Por ratificar: versión menor con baja retirada da `422 OVER_VERSION_CAP` (como antes), no `409`; fila vieja `aprobada` ya entregada y sin versión confirmada: confirmar la versión da `409`.
+## Backend (backend) — 2026-12-24 · §NO-LLEGO-APROBADA reglas 1-4, 6 y 8 (NL-1 a NL-6) · rama `claude/no-llego-aprobada`, sin push · pendiente qa + seguridad-lead
+- Construido: la causa ya no excluye del neto; aprobar/ajustar una rechazada limpia causa y recogida; entregada ⇒ `409 PICKUP_ALREADY_DONE` (pre-check y CAS); regla 6: «Entregada» que no escribe y la carta no quedó entregada ⇒ `409 CONFLICT · CONCURRENT_UPDATE`, sin bitácora. Sin esquema, migración, códigos ni correos nuevos.
+- NL-5 (local, HTTP): cada orden forzado entre lectura y escritura, con y sin `received`; antes del arreglo 3 rojas de 37; después 37/37 en los órdenes normal y `--randomize` 7 y 991, 20 rondas con un solo `200` cada una. Mutantes (ignorar `count`; CAS sin `pickupDoneAt`; `409` aunque ganara otra «Entregada») 3/3 rojos.
+- Medido: regla 8 confirmar versión `409`, rechazo múltiple la saca, `pay-spei` sella 12000 a la primera; versión menor sin baja sobre rechazada `409 ITEM_FINAL`. Unitarias `buylist|payout|pickup` 1662/1662; integración de `buylist`, pagos, rechazos, recogida y `photo-stock` 38/38 suites, 638/638; tsc y eslint de lo tocado 0.
+- ⚠️ ABIERTO (arquitecto): fila vieja ya entregada SIN rechazar: `pay-spei` la sella (200, 62000). Al rechazarla sale el correo «Tu carta te espera» a quien ya la tiene.
+- ⚠️ El arreglo provisional (rechazar `other` y aprobar) NO sirve si la carta es la única que cuenta: la solicitud se cierra `rechazada`, correo «no hay pago», aprobar `409 NO_LIVE_ADJUSTMENT`.
+- Por ratificar: versión menor con baja retirada da `422 OVER_VERSION_CAP` (como antes), no `409`.
 - Previos de EVIDENCIA-L3 abiertos: L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
 - NO MEDIDO: producción, CI, navegador, Stripe real, el resto de suites (unit e integración), MinIO, diales ES encendidos con estos casos.
 
