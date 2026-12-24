@@ -126,11 +126,11 @@
 - Previos de EVIDENCIA-L3 abiertos: L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
 - NO MEDIDO: producción, CI, navegador, Stripe real, el resto de suites (unit e integración), MinIO, diales ES encendidos con estos casos.
 
-## Frontend (frontend) — 2026-12-24 · §NO-LLEGO-APROBADA regla 5 (NL-7) · rama `claude/no-llego-aprobada`, `a410fea3`, sin push · pendiente qa + seguridad-lead
-- `M5View.tsx`: con `pickup.doneAt` la fila no pinta selector de versión ni botones de decisión; sin textos ni estilos nuevos. Prueba `M5View.no-llego-aprobada.test.tsx`.
-- Medido: antes 1/3 roja (pintaba selector + «Aprobar al pactado», «Bajar precio», «No aceptar», «No llegó»); después vitest `admin/m5` 402/402 (28 archivos), tsc y lint 0; mutación (quitar la condición) 1 roja de 3.
-- Por lectura, sin arreglar: (1) `409 PICKUP_ALREADY_DONE` en la mesa no tiene texto propio (sale el mensaje del servidor) ni recarga; (2) aprobar no invalida `admin-buylist-rejected`; (3) un panel «No aceptar»/«No llegó» ya abierto sigue abierto si la carta pasa a «Entregada».
-- NO MEDIDO: navegador («Se deposita» sube sin recargar; por lectura `ok()` invalida `admin-buylist`). Previo abierto: SPEI-PANTALLA, BD-Q2; §BOVEDA-DIRECCION sin lector de pantalla ni Safari/Firefox; §BURBUJAS pasada 2 pendiente de gate.
+## Frontend (frontend) — 2026-12-24 · §NO-LLEGO-APROBADA reglas 5 y 7 (NL-7, NL-8) · rama `claude/no-llego-aprobada`, sin push · pendiente qa + seguridad-lead
+- `M5View.tsx`: con `pickup.doneAt` la fila no pinta selector ni botones de decisión. `409 PICKUP_ALREADY_DONE` al aprobar/ajustar y `409 CONFLICT`/`422 VALIDATION_ERROR` en «Entregada» ⇒ aviso `final` (`pickup.alreadyDone`/`changed`, es y en) y recarga de `admin-buylist` y `-rejected`; el de «Entregada» se ve también en «Piezas rechazadas».
+- Medido: NL-8 roja 8/8 antes; después vitest `admin/m5` 410/410 (28 archivos), paridad es/en 10290/10290 claves, tsc, eslint y lint 0; mutación: sin mapeo 7 rojas de 11, sin aviso de la pestaña 2 de 11.
+- Por lectura, sin arreglar: (1) en «Piezas rechazadas» el éxito y los demás errores de «Entregada» no se pintan (previo); (2) aprobar con éxito no invalida `admin-buylist-rejected`; (3) un panel «No aceptar»/«No llegó» ya abierto sigue abierto si la carta pasa a «Entregada».
+- NO MEDIDO: navegador, servidor real (el `409` de la regla 6 lo hace `backend`). Previo abierto: SPEI-PANTALLA, BD-Q2; §BOVEDA-DIRECCION sin lector de pantalla ni Safari/Firefox; §BURBUJAS pasada 2 pendiente de gate.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
