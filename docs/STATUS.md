@@ -130,10 +130,10 @@
 - **ABIERTO de EVIDENCIA-L2, no re-medido aquí:** con una pieza congelada y cambio de fórmula, `formulaTick` queda `partial` (`listing-price.service.ts`). `versions[]` de liga/patrón sin ancla ni PE-16; la vitrina `/buylist/bounties` muestra el bounty sin mirar evidencia (ambos por lectura).
 - NO MEDIDO: producción, CI, unit completo y resto de la integración.
 
-## Frontend (frontend) — 2026-12-24 · EVIDENCIA-L5 (pantalla, 2.ª vuelta `ed5d953c`) · rama `claude/evidencia-l5`, sin push · faltan qa + seguridad-lead
-- Corregidos L5-Q1..Q5 (pantalla) y L5-S4 (criterios 11, 12, 15): marca y foco tras el `PUT` (modo y política), `loadError.report`/`.mode` (`errorTitle` nuevo en `QueryState`; debajo sigue la causa del servidor), textos del aviso es/en, «Leave Active?».
-- Medido: vitest `(admin)`+`components/ui`+i18n 3585/3585 (264 archivos); `tsc` 0; eslint de lo tocado 0; Playwright `price-evidence-failure.spec.ts` 4/4; 7/7 mutaciones rojas; ninguna prueba previa cambiada.
-- NO MEDIDO: servidor real, compilación sin mocks, lector de pantalla, Safari/Firefox, tacto real, vitest y Playwright completos, foco tras un guardado con error.
+## Frontend (frontend) — 2026-12-24 · EVIDENCIA-L5 (pantalla, 3.ª vuelta `459b1f80`) · rama `claude/evidencia-l5`, sin push · falta re-medición de qa
+- Corregidos L5-Q1..Q6 (pantalla) y L5-S4: marca y foco tras el `PUT`, `loadError.*` (`errorTitle` en `QueryState`), textos del aviso según contrato `29d221af` y, en `recorded`, enlace `failure.linkView` («Ver el modo»).
+- Medido (3.ª vuelta): vitest `admin/m10`+Inicio+i18n 913/913 (45 archivos); `tsc` 0; lint 0 errores; un solo enlace ⇒ rojo 2/2. 2.ª vuelta (`ed5d953c`): Playwright `price-evidence-failure.spec.ts` 4/4.
+- NO MEDIDO: `next build` y Playwright con estos textos, servidor real, lector de pantalla, Safari/Firefox, tacto real, foco tras un guardado con error.
 - Previo, sigue pendiente re-medición de qa: §BOVEDA-DIRECCION con BD-Q3/BD-Q4 (abiertos SPEI-PANTALLA y BD-Q2) y §BURBUJAS pasada 2.
 
 ## Cierre de stream / release (devops)
