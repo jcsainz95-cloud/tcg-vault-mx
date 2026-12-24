@@ -133,11 +133,11 @@
 - Latencia del barrido, 200 solicitudes vencidas de 2 líneas, mediana de 3 (ms; antes = `b2b22cd2`, carga 5.6): 7 días 413 → 624; 30 días 795 → 951.
 - NO MEDIDO: S2 por pantalla (qa), tienda (filas viejas), CI, latencia con la base remota. `node_modules` copiado del árbol principal: 7 paquetes difieren del lock de la rama (`domutils`, `semver`, `undici`).
 
-## Frontend (frontend) — 2026-12-23 · §M5-POR-PAGAR reglas 1-3 y 5-7 (MP-1..7, 9..11) · rama `claude/m5-por-pagar`, sin push · pendiente qa + seguridad-lead
-- `m5TabOf` (`M5View.tsx`) es la única decisión de pestaña: «Por pagar» ⇔ `isPayable === true` en estado vivo. Claves nuevas `admin.m5.payUnconfirmed` y `readyToPay`. El servidor falso ahora recalcula `approvedTotalCents` al decidir una carta.
-- Medido: vitest completo 7949 + 13 saltadas, tsc 0, lint sin avisos nuevos, Playwright mocks (`m5-por-pagar`, `m5-transitions`, `admin`) 24/24. NO MEDIDO: servidor real, `next build`, CI, aviso «no se pudo confirmar» en navegador (el servidor falso siempre manda el dato; lo mide qa).
-- Para qa: a 390 px la página de M5 ya se desborda por la tabla de «Colas del ciclo» (ajeno a este lote; MP-11 mide pestañas y aviso, no la página).
-- Deuda 2027-01-31: MV-S5 (`signal`), MV-Q3, MV-Q4; §CONTACTO lote 1: aviso de privacidad solo en español; previos SPEI-PANTALLA, BD-Q2.
+## Frontend (frontend) — 2026-12-24 · §BUSCADOR-MOVIL (buscador fijo en celular, pedido del dueño) · rama `claude/buscador-movil`, sin push · pendiente qa
+- `HeaderSearch` en la barra (< lg): en Comprar usa el término de la vista (URL), fuera navega a `/catalog?q=`. Barra 77 → 137 px. El servidor falso ya busca por número y código impreso.
+- Medido: vitest 7965 + 13 saltadas, tsc 0, lint sin avisos en lo tocado, `next build` 0, Playwright mocks 568 + 45 saltadas, medición encendida 39/39. NO MEDIDO: servidor real, CI, iPhone físico.
+- POR RATIFICAR: a 360×740 con aviso de cookies el margen de PROJECT 943 baja (10.5 px; con insignias −13.5); FILTROS no es fija (ni antes); trinquete de textos de portada 49 850 → 50 000.
+- Sigue de §M5-POR-PAGAR (2026-12-23): a 390 px M5 se desborda por «Colas del ciclo»; deuda 2027-01-31: MV-S5, MV-Q3, MV-Q4; §CONTACTO aviso solo en español; SPEI-PANTALLA, BD-Q2.
 
 ## Cierre de stream / release (devops)
 - 2026-12-23 censo E2E: base `mockOnly` 194→196 por `m5-por-pagar.spec.ts` (motivo en `scripts/e2e-skip-census.baseline`). Deuda BAJA (frontend): el caso podría sembrarse por API con `frontend/e2e/utils/m5-scenario.ts` y medir en real; NO MEDIDO.
