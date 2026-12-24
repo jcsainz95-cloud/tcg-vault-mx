@@ -186,7 +186,7 @@ export const BASE_CARD_REF_WHERE: Prisma.PriceReferenceWhereInput = {
 };
 
 /** Los productos que SON la carta normal; una «hermana» (`stamped`/`promo`/`deck_exclusive`/`variant`) es cualquier otro. */
-export const NORMAL_PRODUCT_KINDS = [CardProductKind.set_base, CardProductKind.other];
+export const NORMAL_PRODUCT_KINDS: CardProductKind[] = [CardProductKind.set_base, CardProductKind.other];
 
 /**
  * 💰 §REFERENCIA-HERMANA §1 (API_CONTRACT_REFERENCIA_HERMANA) — **las filas que pueden cotizar, frenar o abrir caso a la carta NORMAL**:

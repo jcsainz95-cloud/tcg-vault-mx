@@ -644,6 +644,35 @@ describe('E2E — §REFERENCIA-HERMANA: el precio de la normal no sale de otra v
     expect(sales).toEqual(RH7_BASE);
   });
 
+  it('RH-11 primer enlace (`onlyUnlinked`) de una carta sin `CardProduct`: la hermana aún sin guardar no toca a la normal', async () => {
+    const NOW_USD = 54; // 108000: distinta de la historia (106000) para ver que la normal trae SU cifra de hoy
+    const suffix = { variant: ' (Master Ball Pattern)', promo: ' (Prerelease)', deck_exclusive: ' (Deck Exclusive)' } as const;
+    const got: Record<string, string> = {};
+    const want: Record<string, unknown> = {};
+    for (const kind of ['variant', 'promo', 'deck_exclusive'] as const) {
+      for (const [mag, usd] of [['x20', NOW_USD * 20], ['entre20', NOW_USD / 20]] as const) {
+        for (const order of ['normal_first', 'sister_first'] as const) {
+          const { setId, groupId } = await manualSet('release');
+          const c = await card(setId, groupId, 1);
+          for (const ago of [3, 2, 1]) await ref(c.id, null, NORMAL_USD, ago);
+          const normal = { productId: nextPid(), name: c.name, number: `${c.number}/200`, subs: sub(NOW_USD) };
+          const sister = { productId: nextPid(), name: `${c.name}${suffix[kind]}`, number: `${c.number}/200`, subs: sub(usd) };
+          feed.set(groupId, order === 'normal_first' ? [normal, sister] : [sister, normal]);
+          await resolve(setId);
+          const key = { cardId: c.id, productType: 'raw' as const, gradeKey: 'raw:NM', finish: 'holofoil' as const };
+          const linked = await h.prisma.cardProduct.findMany({ where: { cardId: c.id }, select: { kind: true } });
+          const row = await h.prisma.priceReference.findFirst({ where: { cardId: c.id, cardProduct: { tcgplayerProductId: normal.productId } } });
+          const robust = (await pricing.arbiterDetailForKeys([key])).get(variantKey(key))?.result.robustMarketMxnCents ?? null;
+          const label = `${kind} ${mag} ${order}`;
+          got[label] = `casos=${await casesOf(c.id)} enlazados=${linked.map((l) => l.kind).sort().join('+')} filaNormal=${row?.priceMxnCents ?? 'ninguna'} arbitro=${robust}`;
+          want[label] = expect.stringMatching(/^casos=0 .*filaNormal=108000 arbitro=108000$/);
+        }
+      }
+    }
+    process.stdout.write(`RH11 ${JSON.stringify(got, null, 1)}\n`);
+    expect(got).toEqual(want);
+  });
+
   // ───────────────────────────── abasto y estimado PSA ─────────────────────────────
 
   it('RH-10 el «salto de mercado» del abasto ignora la hermana (y la cuenta en una carta sin producto normal)', async () => {

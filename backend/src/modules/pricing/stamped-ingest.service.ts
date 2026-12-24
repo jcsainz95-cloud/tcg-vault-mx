@@ -195,7 +195,7 @@ export class StampedIngestService {
       if (!row) continue;
       await this.pricing.persistMarketReference(c.entry.cardId, c.finish, row, fx, c.entry.cardProductId);
       res.written.push({ entry: c.entry, finish: c.finish });
-      if (!v?.siblingCardProductId) writtenKeys.push({ cardId: c.entry.cardId, finish: c.finish }); // una hermana no abre ni cierra casos
+      if (!v?.sibling) writtenKeys.push({ cardId: c.entry.cardId, finish: c.finish }); // una hermana no abre ni cierra casos
     }
     await this.gate.recordHeld(heldVerdicts);
     await this.gate.recordWritten(writtenKeys);

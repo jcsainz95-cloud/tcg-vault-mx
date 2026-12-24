@@ -6,7 +6,7 @@
 import { randomUUID } from 'crypto';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { Finish, PriceAxis, PriceReviewStatus } from '@prisma/client';
+import { Finish, PriceAxis, PriceReviewStatus, PrismaClient } from '@prisma/client';
 import { E2EHarness } from './helpers/e2e-app';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { seedE2E } from '../../prisma/seed-e2e';
@@ -14,9 +14,24 @@ import { FxService } from '../../src/modules/pricing/fx.service';
 import { PricingService } from '../../src/modules/pricing/pricing.service';
 import { PriceReviewService } from '../../src/modules/pricing/price-review.service';
 import { ListingPriceService } from '../../src/modules/pricing/listing-price.service';
+import { AutoLinkPriceGate } from '../../src/modules/pricing/auto-link-price-gate.service';
+import { AUDIT_DETAIL_ACTIONS } from '../../src/modules/settings/settings.controller';
 import { releaseTcgcsvRow } from '../../src/modules/pricing/providers/tcgcsv-group-match';
 
-jest.setTimeout(120_000);
+jest.setTimeout(300_000);
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const ACTIONS = [
+  'pricing.sibling_reference.census',
+  'pricing.review.sibling_closed',
+  'pricing.review.sibling_accept_deleted',
+  'pricing.review.sibling_deferred',
+  'pricing.sibling_hold',
+];
+const CENSUS_KEYS = [
+  'acceptedCasesInThoseCards', 'cardsWithNormalAndSister', 'cardsWithSisterWithoutNormalWithListed', 'cardsWithoutNormalProductWithListed', 'closedCards', 'closedCases',
+  'deferredCases', 'deferredRows', 'deletedAcceptRows', 'listedNormalPieces', 'listedNormalPiecesWithoutPrice', 'liveCasesInThoseCards',
+];
 
 const SQL = readFileSync(join(__dirname, '..', '..', 'prisma', 'migrations', '20270117000000_sibling_reference_cases', 'migration.sql'), 'utf8');
 const FX = { rate: 20, bufferPct: 0 };
@@ -221,6 +236,8 @@ describe('E2E — §REFERENCIA-HERMANA RH-8: la migración de los datos ya conta
       closedCards: 7,
       acceptedCasesInThoseCards: 3, // 2 contaminados + 1 legítimo
       deletedAcceptRows: 2,
+      deferredCases: 0,
+      deferredRows: 0,
       listedNormalPieces: 2,
       listedNormalPiecesWithoutPrice: 1,
       cardsWithoutNormalProductWithListed: 1,
@@ -237,5 +254,301 @@ describe('E2E — §REFERENCIA-HERMANA RH-8: la migración de los datos ya conta
     const first = await snapshot();
     await migrate();
     expect(await snapshot()).toEqual(first);
+  });
+
+  // ───────────────────────────── el servidor viejo escribiendo a la vez (§4: exactitud y reintento) ─────────────────────────────
+
+  /** Dos casos contaminados (A < B por id), sin base. */
+  async function twoCases(): Promise<{ a: string; b: string }> {
+    const one = async () => {
+      const c = await card();
+      await write(c, c.normal!, N);
+      await write(c, c.sister!, HIGH);
+      return openCase(c, HIGH, null);
+    };
+    const [x, y] = [await one(), await one()].sort();
+    return { a: x, b: y };
+  }
+  /** Un caso contaminado «abierto» y el paso «Aceptar» REAL dentro de la transacción del llamador (lo que hace `resolve`). */
+  async function acceptable() {
+    const c = await card();
+    await write(c, c.normal!, N);
+    await write(c, c.sister!, HIGH);
+    return { c, id: await openCase(c, HIGH, null) };
+  }
+  async function acceptIn(tx: Parameters<Parameters<PrismaClient['$transaction']>[0]>[0], c: C, id: string): Promise<string> {
+    await tx.priceReviewCase.updateMany({ where: { id, status: PriceReviewStatus.open }, data: { status: PriceReviewStatus.accepted, resolvedAction: 'accept', resolvedByUserId: adminId, resolvedAt: new Date() } });
+    const { ref } = await pricing.promoteRobustReference({ cardId: c.id, productType: 'raw', gradeKey: 'raw:NM', finish: 'holofoil', priceMxnCents: HIGH, source: 'tcgcsv_singles', tx });
+    await tx.priceReviewCase.update({ where: { id }, data: { resolvedPriceRefId: ref.id } });
+    return ref.id;
+  }
+  /** ¿Hay alguien esperando un candado dentro del bloque de la migración? */
+  async function migrationWaiting(): Promise<void> {
+    for (let i = 0; i < 400; i += 1) {
+      // El texto de la sentencia de la migración empieza por su encabezado (pg_stat_activity lo trunca a 1 KB).
+      const rows = await h.prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%§REFERENCIA-HERMANA%' AND pid <> pg_backend_pid()`;
+      if (Number(rows[0].n) > 0) return;
+      await sleep(25);
+    }
+    throw new Error('la migración nunca quedó esperando un candado');
+  }
+  /** Candado de fila sin cambiar nada (lo que un escritor ajeno retiene mientras no confirma). */
+  const lockCase = (tx: Parameters<Parameters<PrismaClient['$transaction']>[0]>[0], id: string) => tx.$executeRaw`UPDATE "PriceReviewCase" SET "gradeKey" = "gradeKey" WHERE "id" = ${id}`;
+  const closedLogs = (ids: string[]) => h.prisma.auditLog.count({ where: { action: 'pricing.review.sibling_closed', entityId: { in: ids } } });
+  /** Aplica lo pendiente de pruebas anteriores y deja en cero los asientos de cierre/borrado y el censo (los conteos son sobre la bitácora). */
+  const settle = async () => {
+    await migrate();
+    await h.prisma.auditLog.deleteMany({ where: { action: { in: ['pricing.review.sibling_closed', 'pricing.review.sibling_accept_deleted'] } } });
+    await dropCensus();
+  };
+
+  it('RH-12 un «Aceptar» ajeno sin confirmar al arrancar: no se asienta como cerrado y su fila se borra', async () => {
+    await settle();
+    const { c, id } = await acceptable();
+    const rival = new PrismaClient();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let refId = '';
+    let held!: () => void;
+    const isHeld = new Promise<void>((r) => (held = r));
+    const accept = rival.$transaction(
+      async (tx) => {
+        refId = await acceptIn(tx, c, id);
+        held();
+        await gate;
+      },
+      { timeout: 60_000 },
+    );
+    await Promise.race([isHeld, accept]);
+    const run1 = migrate().then((n) => n); // `PrismaPromise` es perezosa: sin `then` no arranca
+    try {
+      await migrationWaiting();
+    } finally {
+      release();
+      await Promise.allSettled([accept, run1]);
+      await rival.$disconnect();
+    }
+    await Promise.all([accept, run1]);
+    expect((await statusOf(id)).status).toBe('accepted');
+    expect(await closedLogs([id])).toBe(0);
+    expect((await census()).closedCases).toBe(0);
+    expect(await h.prisma.priceReference.findUnique({ where: { id: refId } })).toBeNull();
+    expect(await h.prisma.auditLog.count({ where: { action: 'pricing.review.sibling_accept_deleted', entityId: refId } })).toBe(1);
+  });
+
+  it(`RH-13 interbloqueo forzado con un escritor ajeno: el SQL no falla, reintenta y cierra los dos (${process.env.RH13_N ?? 5} veces)`, async () => {
+    const times = Number(process.env.RH13_N ?? 5);
+    const deadlocks = async () => Number((await h.prisma.$queryRaw<{ deadlocks: bigint }[]>`SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()`)[0].deadlocks);
+    const rival = new PrismaClient();
+    const results: string[] = [];
+    const before = await deadlocks();
+    for (let i = 0; i < times; i += 1) {
+      await settle();
+      const { a, b } = await twoCases();
+      let locked!: () => void;
+      let go!: () => void;
+      const isLocked = new Promise<void>((r) => (locked = r));
+      const cross = new Promise<void>((r) => (go = r));
+      const other = rival.$transaction(
+        async (tx) => {
+          await tx.$executeRawUnsafe("SET LOCAL deadlock_timeout = '10s'");
+          await lockCase(tx, b);
+          locked();
+          await cross;
+          await lockCase(tx, a);
+        },
+        { timeout: 60_000 },
+      );
+      await Promise.race([isLocked, other]);
+      const sql = h.prisma.$transaction(
+        async (tx) => {
+          await tx.$executeRawUnsafe("SET LOCAL deadlock_timeout = '2s'");
+          await tx.$executeRawUnsafe(SQL);
+        },
+        { timeout: 120_000 },
+      );
+      const outcome = Promise.allSettled([sql, other]);
+      try {
+        await migrationWaiting(); // ya tiene A y espera B
+      } finally {
+        go(); // el rival pide A: ciclo
+      }
+      const [mine, theirs] = await outcome;
+      const st = [(await statusOf(a)).status, (await statusOf(b)).status].join('+');
+      process.stdout.write(`RH13 it=${i} ${mine.status} ${theirs.status}\n`);
+      results.push(`sql=${mine.status === 'fulfilled' ? 'ok' : String((mine as PromiseRejectedResult).reason).slice(-160)} rival=${theirs.status} casos=${st} asientos=${await closedLogs([a, b])}`);
+    }
+    await rival.$disconnect();
+    expect(results).toEqual(Array(times).fill('sql=ok rival=fulfilled casos=superseded+superseded asientos=2'));
+    await sleep(1_200); // las estadísticas se publican con retardo
+    expect((await deadlocks()) - before).toBeGreaterThanOrEqual(times);
+  });
+
+  interface Exhausted {
+    error: string | null;
+    ms: number;
+    ids: { a: string; b: string; accepted: string; row: string };
+    statuses: string[];
+    closed: number;
+    rowStays: boolean;
+    deferred: unknown[];
+    census: Record<string, number>;
+  }
+  let exhaustedRun: Promise<Exhausted> | undefined;
+  /** El rival retiene B hasta que el SQL acaba (tope 100 s). La sesión del SQL NO fija `lock_timeout`. */
+  const exhausted = () =>
+    (exhaustedRun ??= (async () => {
+      await h.prisma.auditLog.deleteMany({ where: { action: 'pricing.review.sibling_deferred' } });
+      await settle();
+      const acc = await acceptable();
+      let row = '';
+      await h.prisma.$transaction(async (tx) => {
+        row = await acceptIn(tx, acc.c, acc.id);
+      });
+      const { a, b } = await twoCases();
+      const rival = new PrismaClient();
+      let locked!: () => void;
+      let release!: () => void;
+      const isLocked = new Promise<void>((r) => (locked = r));
+      const done = new Promise<void>((r) => (release = r));
+      const other = rival.$transaction(
+        async (tx) => {
+          await lockCase(tx, b);
+          locked();
+          await done;
+        },
+        { timeout: 150_000 },
+      );
+      await Promise.race([isLocked, other]);
+      const cap = setTimeout(() => release(), 100_000);
+      const t0 = Date.now();
+      const error = await migrate().then(() => null, (e: Error) => e.message.slice(-200));
+      const ms = Date.now() - t0;
+      clearTimeout(cap);
+      release();
+      await other;
+      await rival.$disconnect();
+      const deferred = await h.prisma.auditLog.findMany({ where: { action: 'pricing.review.sibling_deferred', entityId: { in: [a, b, row] } }, orderBy: { entityId: 'asc' }, select: { entityType: true, entityId: true, before: true, after: true } });
+      const out: Exhausted = {
+        error,
+        ms,
+        ids: { a, b, accepted: acc.id, row },
+        statuses: [(await statusOf(a)).status, (await statusOf(b)).status],
+        closed: await closedLogs([a, b]),
+        rowStays: (await h.prisma.priceReference.findUnique({ where: { id: row } })) != null,
+        deferred,
+        census: error == null ? await census() : {},
+      };
+      return out;
+    })());
+
+  it('RH-14 candado que no se suelta: no falla, no toca nada, deja `sibling_deferred` y el censo; el siguiente pase lo aplica', async () => {
+    const r = await exhausted();
+    process.stdout.write(`RH14 ms=${r.ms} censo=${JSON.stringify(r.census)}\n`);
+    expect(r.error).toBeNull();
+    expect(r.ms).toBeGreaterThanOrEqual(70_000);
+    expect(r.statuses).toEqual(['open', 'open']);
+    expect(r.closed).toBe(0);
+    expect(r.rowStays).toBe(true);
+    const after = { attempts: 12, sqlstate: '55P03' };
+    expect(r.deferred).toEqual(
+      [
+        { entityType: 'PriceReviewCase', entityId: r.ids.a, before: null, after },
+        { entityType: 'PriceReviewCase', entityId: r.ids.b, before: null, after },
+        { entityType: 'PriceReference', entityId: r.ids.row, before: null, after },
+      ].sort((x, y) => (x.entityId < y.entityId ? -1 : 1)),
+    );
+    expect(r.census).toMatchObject({ deferredCases: 2, deferredRows: 1, closedCases: 0, deletedAcceptRows: 0 });
+    await settle(); // sin el candado ajeno se aplica todo
+    expect([(await statusOf(r.ids.a)).status, (await statusOf(r.ids.b)).status]).toEqual(['superseded', 'superseded']);
+    expect(await h.prisma.priceReference.findUnique({ where: { id: r.ids.row } })).toBeNull();
+  });
+
+  it('RH-14 otro error (`check_violation`) a mitad del bloque: el SQL falla y no deja nada', async () => {
+    await settle();
+    const acc = await acceptable();
+    await h.prisma.$transaction(async (tx) => void (await acceptIn(tx, acc.c, acc.id)));
+    const { a, b } = await twoCases();
+    const before = await h.prisma.auditLog.count({ where: { action: { startsWith: 'pricing.' } } });
+    // Falla el asiento del BORRADO, con el cierre ya hecho dentro del mismo intento.
+    await h.prisma.$executeRawUnsafe(`ALTER TABLE "AuditLog" ADD CONSTRAINT "zz_rh14" CHECK ("action" <> 'pricing.review.sibling_accept_deleted') NOT VALID`);
+    let error: string | null;
+    try {
+      error = await migrate().then(() => null, (e: Error) => e.message);
+    } finally {
+      await h.prisma.$executeRawUnsafe(`ALTER TABLE "AuditLog" DROP CONSTRAINT "zz_rh14"`);
+    }
+    expect(error).toMatch(/zz_rh14/);
+    expect([(await statusOf(a)).status, (await statusOf(b)).status]).toEqual(['open', 'open']);
+    expect(await h.prisma.auditLog.count({ where: { action: { startsWith: 'pricing.' } } })).toBe(before);
+    await settle();
+  });
+
+  it('`lock_timeout` de la sesión es el mismo antes y después del `DO`', async () => {
+    const one = new PrismaClient({ datasourceUrl: `${process.env.DATABASE_URL}?connection_limit=1` });
+    const show = async () => (await one.$queryRawUnsafe<{ lock_timeout: string }[]>('SHOW lock_timeout'))[0].lock_timeout;
+    const before = await show();
+    await one.$executeRawUnsafe(SQL);
+    const after = await show();
+    await one.$disconnect();
+    process.stdout.write(`LOCK_TIMEOUT antes=${before} despues=${after}\n`);
+    expect(after).toBe(before);
+    await dropCensus();
+  });
+
+  // ───────────────────────────── RH-15: el dueño puede leerlo en la bitácora ─────────────────────────────
+
+  it('RH-15 el súper-admin recibe el `before`/`after` de las cinco (con y sin filtro); nadie más', async () => {
+    const x = await exhausted(); // asientos `sibling_deferred` escritos por el SQL real
+    const acc = await acceptable();
+    await h.prisma.$transaction(async (tx) => void (await acceptIn(tx, acc.c, acc.id)));
+    await twoCases();
+    await dropCensus();
+    // el freno REAL: la fila propia de la hermana y una cotización ×20 de su producto
+    const c = await card();
+    await write(c, c.sister!, N);
+    const gate = h.app.get(AutoLinkPriceGate);
+    const verdicts = await gate.evaluate([{ cardId: c.id, finish: 'holofoil', candidateMxnCents: HIGH, cardProductId: c.sister! }]);
+    await gate.recordHeld([...verdicts.values()].filter((v) => v.held));
+    await migrate(); // censo
+
+    const token = await h.login(E2E_USERS.admin.email, E2E_USERS.admin.password);
+    type Row = { action: string; entityId: string; before?: unknown; after?: unknown };
+    const list = async (query: string, t: string | undefined = token) => h.api('GET', `/admin/audit-log?pageSize=100${query}`, t ? { token: t } : {});
+    const rowsOf = async (query: string) => (await list(query)).body as { data: Row[] };
+    const unfiltered = (await rowsOf('')).data;
+    const stored = async (action: string) => h.prisma.auditLog.findFirstOrThrow({ where: { action }, orderBy: { createdAt: 'desc' } });
+    for (const action of ACTIONS) {
+      const db = await stored(action);
+      const filtered = (await rowsOf(`&action=${action}`)).data;
+      for (const [label, rows] of [['filtrado', filtered], ['sin filtro', unfiltered]] as const) {
+        const row = rows.find((r) => r.action === action && r.entityId === db.entityId);
+        expect([action, label, row?.after ?? 'SIN DETALLE', row?.before ?? null]).toEqual([action, label, db.after, db.before]);
+      }
+    }
+    expect(x.deferred).toHaveLength(3);
+    // el censo: todas sus claves; los 0 son 0 (ni nulos ni ausentes)
+    const c1 = (await rowsOf('&action=pricing.sibling_reference.census')).data[0].after as Record<string, unknown>;
+    expect(Object.keys(c1).sort()).toEqual(CENSUS_KEYS);
+    expect(Object.values(c1).every((v) => typeof v === 'number')).toBe(true);
+    expect([c1.deferredCases === Number(c1.deferredCases), c1.closedCases]).toEqual([true, expect.any(Number)]);
+
+    for (const [who, expected] of [['operator', 403], ['customer', 403], [null, 401]] as const) {
+      const t = who ? await h.login(E2E_USERS[who].email, E2E_USERS[who].password) : undefined;
+      for (const query of ['', ...ACTIONS.map((a) => `&action=${a}`)]) {
+        const res = await h.api('GET', `/admin/audit-log?pageSize=100${query}`, t ? { token: t } : {});
+        expect([who, query, res.status]).toEqual([who, query, expected]);
+        expect(res.text).not.toMatch(/"before"|"after"|MxnCents|deferredCases/);
+      }
+    }
+    expect(ACTIONS.every((a) => AUDIT_DETAIL_ACTIONS.has(a))).toBe(true);
+
+    // Con todo aplicado y sin nada pendiente, los conteos en cero llegan como 0.
+    await h.prisma.auditLog.deleteMany({ where: { OR: [{ action: { startsWith: 'pricing.review.sibling' } }, { action: 'pricing.sibling_reference.census' }] } });
+    await migrate();
+    const zero = (await rowsOf('&action=pricing.sibling_reference.census')).data[0].after as Record<string, unknown>;
+    expect(Object.keys(zero).sort()).toEqual(CENSUS_KEYS);
+    expect(zero).toMatchObject({ closedCases: 0, closedCards: 0, deletedAcceptRows: 0, deferredCases: 0, deferredRows: 0 });
+    await dropCensus();
   });
 });

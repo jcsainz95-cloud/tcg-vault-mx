@@ -5,6 +5,7 @@ import { lockPriceWriteShared, withPriceWriteShared } from '../pricing/price-wri
 import { SettingsService } from '../settings/settings.service';
 import { patternClassifyEnabled } from '../pricing/pattern-dials';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NORMAL_PRODUCT_KINDS } from '../pricing/pricing.service';
 import { FinishReconciler, unionAvailableFinishes } from './finish-reconciler.service';
 import { AuditService } from '../audit/audit.service';
 import { AutoLinkPriceGate, type GateVerdict } from '../pricing/auto-link-price-gate.service';
@@ -239,7 +240,7 @@ export class CardProductResolverService {
     const cardInfo = new Map(localCards.map((c) => [c.id, { name: c.name, number: c.number }]));
 
     // ── Fase 1 (sin escribir): qué se liga, qué acabados se añaden y qué precios se quieren publicar ──
-    interface PriceJob { cardId: string; cardProductId: string | null; productId: number; finish: Finish; usd: number; kind: 'new' | 'linked' | 'finish_add' }
+    interface PriceJob { cardId: string; cardProductId: string | null; productId: number; finish: Finish; usd: number; kind: 'new' | 'linked' | 'finish_add'; productKind?: CardProductKind }
     const toLink: { dp: (typeof derived)[number]; cardId: string }[] = [];
     let joined = 0;
     let unjoined = 0;
@@ -261,6 +262,12 @@ export class CardProductResolverService {
       toLink.push({ dp, cardId: link.cardId });
     }
 
+    // §REFERENCIA-HERMANA §3 (RH-11): en modo reparación cada carta admite UN enlace por corrida (`createLinkIfFree`): los productos
+    // normales van primero, para que el orden del proveedor no le dé el lugar de la normal a una hermana.
+    const isNormal = (k: CardProductKind): boolean => NORMAL_PRODUCT_KINDS.includes(k);
+    if (opts.onlyUnlinked) toLink.sort((a, b) => Number(isNormal(b.dp.kind)) - Number(isNormal(a.dp.kind)));
+    const runNormalCardIds = new Set(toLink.filter((l) => isNormal(l.dp.kind)).map((l) => l.cardId));
+
     const gating = opts.onlyUnlinked === true && this.gate != null;
     const jobs: PriceJob[] = [];
     let pricesPending = 0;
@@ -271,7 +278,7 @@ export class CardProductResolverService {
           pricesPending += 1; // estructura sin precio ⇒ «—»/PRICE_PENDING (money-safe, jamás 0)
           continue;
         }
-        jobs.push({ cardId, cardProductId: null, productId: dp.productId, finish: pf.finish, usd, kind: 'new' });
+        jobs.push({ cardId, cardProductId: null, productId: dp.productId, finish: pf.finish, usd, kind: 'new', productKind: dp.kind });
       }
     }
 
@@ -337,7 +344,12 @@ export class CardProductResolverService {
     }
 
     // ── Fase 2: el candado de precios (mismo que `price-ingest`) ANTES de escribir nada ──
-    const verdicts = gating ? await this.gate!.evaluate([...jobs, ...adds].map((j) => ({ cardId: j.cardId, finish: j.finish, candidateMxnCents: mxnOf(j.usd), cardProductId: j.cardProductId }))) : new Map<string, GateVerdict>();
+    const verdicts = gating
+      ? await this.gate!.evaluate(
+          [...jobs, ...adds].map((j) => ({ cardId: j.cardId, finish: j.finish, candidateMxnCents: mxnOf(j.usd), cardProductId: j.cardProductId, productId: j.productId, kind: j.productKind })),
+          runNormalCardIds,
+        )
+      : new Map<string, GateVerdict>();
     const verdictOf = (j: PriceJob): GateVerdict | undefined => AutoLinkPriceGate.verdictFor(verdicts, j);
     const sanity = AutoLinkPriceGate.sanity(verdicts.values());
     const unknown = unknownSubtypes.length;
@@ -367,7 +379,7 @@ export class CardProductResolverService {
     const samples: { cardName: string; number: string; finish: Finish; newPriceCents: number; previousPriceCents: number | null }[] = [];
     const noteWritten = (j: PriceJob, v?: GateVerdict): void => {
       pricesWritten += 1;
-      if (!v?.siblingCardProductId) writtenKeys.push({ cardId: j.cardId, finish: j.finish }); // §REFERENCIA-HERMANA: una hermana no abre ni cierra casos
+      if (!v?.sibling) writtenKeys.push({ cardId: j.cardId, finish: j.finish }); // §REFERENCIA-HERMANA: una hermana no abre ni cierra casos
       if (samples.length < 5) {
         const ci = cardInfo.get(j.cardId);
         samples.push({ cardName: ci?.name ?? '', number: ci?.number ?? '', finish: j.finish, newPriceCents: mxnOf(j.usd), previousPriceCents: v?.hasBase ? v.baselineMxnCents : null });
