@@ -205,15 +205,15 @@ describe('E2E — §BAJA-ACEPTADA', () => {
     await expectPaidAt(s, OFFERED);
   });
 
-  describe('BA-5 — una fila que ya está mal se corrige al pagar', () => {
-    /** `accepted` con 50000 (lo que dejaba el `approve` de antes): no se puede fabricar por la puerta. */
-    async function broken(itemStatus: 'aprobada' | 'convertida_inventario'): Promise<Sale> {
-      const s = await accepted();
-      await h.prisma.sellRequestItem.update({ where: { id: s.itemId }, data: { itemStatus, approvedPriceCents: OFFERED } });
-      await h.prisma.sellRequest.update({ where: { id: s.srId }, data: { approvedTotalCents: OFFERED } });
-      return s;
-    }
+  /** `accepted` con 50000 (lo que dejaba el `approve` de antes): no se puede fabricar por la puerta. */
+  async function broken(itemStatus: 'aprobada' | 'convertida_inventario'): Promise<Sale> {
+    const s = await accepted();
+    await h.prisma.sellRequestItem.update({ where: { id: s.itemId }, data: { itemStatus, approvedPriceCents: OFFERED } });
+    await h.prisma.sellRequest.update({ where: { id: s.srId }, data: { approvedTotalCents: OFFERED } });
+    return s;
+  }
 
+  describe('BA-5 — una fila que ya está mal se corrige al pagar', () => {
     it.each(['aprobada', 'convertida_inventario'] as const)(
       'BA-5 (%s): el neto viejo da `409 PAYOUT_CHANGED` sin pago y con la línea ya en 40000; el nuevo, `200`',
       async (itemStatus) => {
@@ -234,6 +234,49 @@ describe('E2E — §BAJA-ACEPTADA', () => {
       expect((await pay(s.srId, OFFERED - s.fee)).status).toBe(200);
       expect((await lineOf(s.itemId)).approvedPriceCents).toBe(OFFERED);
       expect((await rowOf(s.srId)).approvedTotalCents).toBe(OFFERED);
+    });
+  });
+
+  describe('BA-7 — una fila ya mal que se convierte antes de pagarse nace con el costo aceptado', () => {
+    const convert = (itemId: string) => post(`/admin/buylist/items/${itemId}/convert-to-inventory`, adm, {});
+    const costOf = async (itemId: string) =>
+      (await h.prisma.inventoryItem.findFirst({ where: { sourceSellRequestItemId: itemId } }))!.acquisitionCostCents;
+
+    it('BA-7: sin `paidAt` ⇒ costo 40000, y la línea no se escribe aquí', async () => {
+      const s = await broken('aprobada');
+      expect((await convert(s.itemId)).status).toBe(200);
+      expect(await costOf(s.itemId)).toBe(ACCEPTED);
+      expect((await lineOf(s.itemId)).approvedPriceCents).toBe(OFFERED);
+    });
+
+    it('BA-7: con `paidAt` ⇒ costo 50000, lo que se pagó', async () => {
+      const s = await broken('aprobada');
+      await h.prisma.sellRequest.update({ where: { id: s.srId }, data: { status: 'pagada', paidAt: new Date(), closedAt: new Date() } });
+      expect((await convert(s.itemId)).status).toBe(200);
+      expect(await costOf(s.itemId)).toBe(OFFERED);
+    });
+
+    it('BA-7 (carrera): `pay-spei` corrige y paga entre la lectura de la línea y el alta ⇒ costo 40000', async () => {
+      const s = await broken('aprobada');
+      const items = h.prisma.sellRequestItem;
+      const original = items.findUnique.bind(items) as (args: unknown) => Promise<unknown>;
+      let paid: number | undefined;
+      // La primera lectura de la línea es la de la conversión: se entrega YA leída (vieja) después de pagar.
+      const spy = jest.spyOn(items, 'findUnique').mockImplementationOnce(((args: unknown) =>
+        (async () => {
+          const stale = await original(args);
+          expect((await pay(s.srId, OFFERED - s.fee)).status).toBe(409);
+          paid = (await pay(s.srId, ACCEPTED - s.fee)).status;
+          return stale;
+        })()) as never);
+      try {
+        expect((await convert(s.itemId)).status).toBe(200);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(paid).toBe(200);
+      expect(await costOf(s.itemId)).toBe(ACCEPTED);
+      expect((await lineOf(s.itemId)).approvedPriceCents).toBe(ACCEPTED);
     });
   });
 

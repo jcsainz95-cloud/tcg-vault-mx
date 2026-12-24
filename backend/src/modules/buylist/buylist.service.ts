@@ -9442,6 +9442,28 @@ export class BuylistService implements OnModuleInit {
   }
 
   /**
+   * §BAJA-ACEPTADA regla 5 — costo de una línea `accepted` que guarda OTRO precio. Sin `paidAt`: lo aceptado. Con
+   * `paidAt`: lo que guarda la línea, releída DESPUÉS de `paidAt`, porque `pay-spei` la corrige y la paga entre la
+   * lectura de la conversión y ésta. `null` = no aplica (manda lo de siempre). No escribe la línea.
+   */
+  private async unpaidAcceptedCostCents(item: {
+    id: string;
+    revisionState: SellItemRevisionState | null;
+    approvedPriceCents: number | null;
+    revisedPriceCents: number | null;
+  }): Promise<number | null> {
+    if (item.revisionState !== 'accepted' || item.revisedPriceCents == null) return null;
+    if (item.approvedPriceCents === item.revisedPriceCents) return null;
+    const paid = await this.prisma.sellRequest.findFirst({
+      where: { items: { some: { id: item.id } }, paidAt: { not: null } },
+      select: { id: true },
+    });
+    if (!paid) return item.revisedPriceCents;
+    const fresh = await this.prisma.sellRequestItem.findUnique({ where: { id: item.id }, select: { approvedPriceCents: true } });
+    return fresh?.approvedPriceCents ?? null;
+  }
+
+  /**
    * §AJUSTE-LEGADO regla 0 — el total aprobado que dicen las LÍNEAS (`countingLineWhere`). `null` = ninguna cuenta
    * (distinto de `0`, que es «aprobado en cero» y se paga). UN cuerpo para el recálculo y para `pay-spei`.
    */
@@ -10138,7 +10160,8 @@ export class BuylistService implements OnModuleInit {
     // ⭐ §PISO-COSTO F0b (CB-2): la pieza nace con el costo PACTADO. Antes `?? 0` convertía una línea sin precio en una pieza de costo 0
     // (invisible para el piso de costo y con 100 % de «margen» en M7). Sin precio pactado/aprobado/cotizado ⇒ 422 `BUYLIST_COST_MISSING`,
     // ANTES de reservar folio o escribir nada: la línea no se convierte y conserva su estado. (El 0 pactado de verdad sí pasa: es un número.)
-    const agreedCostCents = agreedPriceCentsOf(item) ?? item.approvedPriceCents ?? item.quotedPriceCents ?? null;
+    const agreedCostCents =
+      (await this.unpaidAcceptedCostCents(item)) ?? agreedPriceCentsOf(item) ?? item.approvedPriceCents ?? item.quotedPriceCents ?? null;
     if (agreedCostCents == null) {
       throw BusinessException.validation(
         'BUYLIST_COST_MISSING',
@@ -10192,7 +10215,8 @@ export class BuylistService implements OnModuleInit {
             // bruto tienen el MISMO costo y el MISMO margen, llegue una en un paquete caro y la otra
             // no. Mezclarlos ensuciaría el P&L por carta que M7 existe para mostrar.
             // §BUYLIST-FLUJO F2c: con baja ACEPTADA el costo es lo realmente pactado (`approvedPriceCents`); sin baja, `offeredPriceCents`
-            // como siempre (`agreedPriceCentsOf`: UNA definicion del pactado para el DTO y para el costo).
+            // como siempre (`agreedPriceCentsOf`: UNA definicion del pactado para el DTO y para el costo). Excepción:
+            // §BAJA-ACEPTADA regla 5 (`unpaidAcceptedCostCents`).
             acquisitionCostCents: agreedCostCents,
             // §PISO-COSTO F0b: el costo viene de un precio pactado de verdad (un 0 aquí es un 0 pactado, no un hueco).
             costExplicit: true,
