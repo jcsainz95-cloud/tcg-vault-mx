@@ -1376,11 +1376,14 @@ export class PricingService {
     return new Set(rows.map((r) => r.tcgplayerProductId));
   }
 
-  async findStampedProducts(tcgplayerProductIds: readonly (number | null | undefined)[]): Promise<Map<number, StampRef>> {
+  async findStampedProducts(
+    tcgplayerProductIds: readonly (number | null | undefined)[],
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+  ): Promise<Map<number, StampRef>> {
     const ids = [...new Set(tcgplayerProductIds.filter((n): n is number => n != null))];
     if (ids.length === 0) return new Map();
     // PROJECTION-EXEMPT: lectura interna de resolución de versión; se proyecta a `StampRef`.
-    const rows = await this.prisma.cardProduct.findMany({
+    const rows = await db.cardProduct.findMany({
       where: { tcgplayerProductId: { in: ids }, OR: [{ kind: 'stamped' }, { kind: 'variant', pattern: { not: null } }] },
       select: { id: true, tcgplayerProductId: true, kind: true, stampType: true, stampLabel: true, finishes: true, inheritsBase: true, pattern: true, patternLabel: true },
     });
@@ -1389,7 +1392,7 @@ export class PricingService {
     const refFinish = new Map<string, Finish>();
     if (patternIds.length > 0) {
       // PPT-22-EXEMPT: lee por cardProductId de patrones (variant); PPT escribe con cardProductId nulo, no devuelve filas PPT.
-      const refs = await this.prisma.priceReference.findMany({
+      const refs = await db.priceReference.findMany({
         where: { cardProductId: { in: patternIds }, productType: 'raw', gradeKey: 'raw:NM', ...MONEY_REF_WHERE },
         select: { cardProductId: true, finish: true },
       });
@@ -1900,6 +1903,7 @@ export class PricingService {
    */
   async getVariantOverridesBatch(
     items: { cardId: string; productType: ProductType; gradeKey: string; finish: Finish }[],
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
   ): Promise<Map<string, VariantPriceOverride>> {
     const map = new Map<string, VariantPriceOverride>();
     if (items.length === 0) return map;
@@ -1907,7 +1911,7 @@ export class PricingService {
     const keyOf = (i: { cardId: string; productType: ProductType; gradeKey: string; finish: Finish }) =>
       variantKey(i);
     const wanted = new Set(items.map(keyOf));
-    const rows = await this.prisma.variantPriceOverride.findMany({
+    const rows = await db.variantPriceOverride.findMany({
       where: {
         cardId: { in: [...new Set(items.map((i) => i.cardId))] },
         productType: { in: [...new Set(items.map((i) => i.productType))] },

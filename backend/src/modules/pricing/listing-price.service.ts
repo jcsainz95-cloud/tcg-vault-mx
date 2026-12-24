@@ -19,7 +19,7 @@ import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, Optional }
 import { ListingPrice, ListingPriceRunTrigger, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
-import { manualSaleOf, SEALED_SALE_PRICE_INCLUDE } from '../../common/money';
+import { manualSaleOf, saleDisplayCentsOf, SEALED_SALE_PRICE_INCLUDE } from '../../common/money';
 import type { IvaDials } from '../../common/money';
 import { marketBracketOf } from '../../common/pricing-curve';
 import { variantKey } from '../../common/variant-key';
@@ -41,7 +41,9 @@ import {
   SaleDecisionService,
   SaleItem,
 } from './sale-decision.service';
+import { hasFixedSalePrice, isRetiredRow } from './retired-row';
 import { applyCostFloor, COST_FLOOR_OFF, CostFloorContext, CostFloorHeldException, isCostFloorHeld, isMarketDecision, isOwnerPriceDecision, skuKeyOfItem } from './cost-floor';
+import { errorTag } from './error-tag';
 import { CostFloorService } from './cost-floor.service';
 import { registerStockChangeSink } from './stock-change';
 
@@ -63,6 +65,30 @@ export function formulaVersionOf(d: { stripeFeePct: number; ivaRatePct: number }
 export const EVIDENCE_UNREADABLE_RUN_ERROR = 'price_evidence_unreadable';
 export const EVIDENCE_UNREADABLE_RETRY_MS = 60 * 60_000;
 
+export { isRetiredRow };
+
+/**
+ * §EVIDENCIA-L3 R1 — LA función que decide «conservada», para el escritor y el lector: raw sin precio fijo de venta, congelada (evidencia
+ * propia congelada o ilegible) y con fila `priced` de su llave vigente (`currentKey`) y no retirada.
+ */
+export function isConservedRow(
+  item: Pick<SaleItem, 'productType'>,
+  row: ListingPrice | undefined,
+  f: { hasFixed: boolean; frozen: boolean; currentKey: string },
+): row is ListingPrice {
+  return item.productType === 'raw' && f.frozen && !f.hasFixed && row?.status === 'priced' && isCurrentRow(row, f.currentKey) && !isRetiredRow(item, row, f.hasFixed);
+}
+
+/** §EVIDENCIA-L3 R2 — la fila conservada con la fórmula vigente: mismo precio base (o mínimo fijo), nuevo `P`. No lee la referencia. */
+export function recalcConservedRow(row: ListingPrice, dials: IvaDials): ListingPrice {
+  return {
+    ...row,
+    unitPriceCents: saleDisplayCentsOf({ listPriceCents: row.listPriceCents!, fixedDisplayCents: row.fixedDisplayCents }, dials),
+    ivaRatePct: dials.ivaRatePct,
+    ivaTransferPct: dials.ivaTransferPct,
+  };
+}
+
 /** §DYN.5.3: lotes de 500 piezas por transacción. */
 export const LISTING_PRICE_BATCH_SIZE = 500;
 /** §DYN.5.10 (v1.114.4): una `ListingPriceRun` sin fila que la cite se poda pasados estos días (constante, no dial). */
@@ -73,6 +99,19 @@ export const LISTING_PRICE_RUN_PRUNE_BATCH = 5_000;
 export const DAILY_RUN_LEAD_MS = 60 * 60_000;
 /** Estados en alcance: el `isSellable` del checkout (`ownerType = platform ∧ status ∈ {listed, in_stock}`, §DYN.5.2). */
 const SCOPE_STATUSES = ['listed', 'in_stock'] as const;
+
+/**
+ * §EVIDENCIA-L3 R11 — las piezas que un cambio de precio reencola (`enqueueVariant` y `enqueueWhere`, todos los modos): las de la tienda, o las apartadas
+ * que YA tienen fila (a bóveda ya son `customer` y al soltarse vuelven a venta). Una `customer` no apartada (`in_custody`…) no se encola.
+ * ⛔ Una sola constante para los dos recolectores; se une con `AND` al filtro de cada uno.
+ */
+const REPRICE_SCOPE_WHERE: Prisma.InventoryItemWhereInput = {
+  OR: [{ ownerType: 'platform' }, { status: 'reserved', listingPrice: { isNot: null } }],
+};
+
+/** R10 — el apartado a bóveda se trata como los demás apartados: el freno mira SU fila como la de una pieza de la tienda (⛔ no entra en mercado ni costo). */
+const asStorePiece = (item: SaleItem): SaleItem =>
+  item.status === 'reserved' && item.ownerType !== 'platform' ? { ...item, ownerType: 'platform' } : item;
 
 /**
  * Cómo resolvió un lector el precio de una pieza. `reference` = el «valor de mercado» exhibible (§DYN.5.5) de la MISMA foto
@@ -142,6 +181,11 @@ export function referenceOfRow(row: ListingPrice): PriceInfo {
     referenceMxnCents: row.referenceMxnCents,
     capturedDate: row.referenceCapturedDate ? ymdOf(row.referenceCapturedDate) : null,
   });
+}
+
+/** La marca «no se sabe su precio» de una pieza cuya fila no se pudo leer: `held` (los lectores solo miran `status` y la referencia). */
+function unknownRow(inventoryItemId: string): ListingPrice {
+  return { inventoryItemId, status: 'held', referenceMxnCents: null, referenceCapturedDate: null } as unknown as ListingPrice;
 }
 
 /**
@@ -334,13 +378,13 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
   }
 
   /**
-   * Encola el cálculo de las piezas de plataforma que cumplan `where` (override de variante, precio del producto sellado:
-   * las piezas afectadas, §DYN.5.3 `manual_price`). Nunca lanza: un fallo de la lectura se loguea.
+   * Encola el cálculo de las piezas de `REPRICE_SCOPE_WHERE` (plataforma, o apartadas con fila) que cumplan `where` (precio del
+   * producto sellado, cambio de costo: las piezas afectadas, §DYN.5.3 `manual_price`). Nunca lanza: un fallo de la lectura se loguea.
    */
   enqueueWhere(trigger: ListingPriceRunTrigger, where: Prisma.InventoryItemWhereInput): Promise<unknown> {
     // En la cadena (no suelto): `idle()` espera también a esta lectura, y su corrida va detrás de las anteriores.
     this.chain = this.chain
-      .then(() => this.prisma.inventoryItem.findMany({ where: { ...where, ownerType: 'platform' }, select: { id: true } }))
+      .then(() => this.prisma.inventoryItem.findMany({ where: { AND: [where, REPRICE_SCOPE_WHERE] }, select: { id: true } }))
       .then((rows) => {
         void this.enqueue(trigger, rows.map((r) => r.id));
       })
@@ -600,7 +644,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
 
   /**
    * 💰 v1.113.3 (§DYN.5.3 `manual_price`) — encola el cálculo SOLO de las piezas que leen esta variante: las de plataforma
-   * cuya clave de referencia (`SaleDecisionService.refKeyOf`: sellado ⇒ la de mercado `sealed:tcg:<id>` en `normal`; resto ⇒
+   * (o apartadas con fila, `REPRICE_SCOPE_WHERE`) cuya clave de referencia (`SaleDecisionService.refKeyOf`: sellado ⇒ la de mercado `sealed:tcg:<id>` en `normal`; resto ⇒
    * `gradeKey` + acabado) es exactamente la escrita. Precio a mano por variante, override de `POST /admin/pricing/override` y
    * la cola de revisión (`manual`, `accept`). v1.114 (§DYN.5.9): `review_open` con `onlyWithRow` — solo las piezas que YA
    * tienen fila (una sin fila se precia en vivo, ya con la retención). Nunca lanza: un fallo de la lectura se loguea.
@@ -610,10 +654,10 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
       .then(() =>
         this.prisma.inventoryItem.findMany({
           where: {
-            ownerType: 'platform',
             cardId: v.cardId,
             productType: v.productType,
             ...(opts.onlyWithRow ? { listingPrice: { isNot: null } } : {}),
+            AND: [REPRICE_SCOPE_WHERE],
           },
           include: { card: { include: { set: true } }, ...SEALED_SALE_PRICE_INCLUDE },
         }),
@@ -665,15 +709,16 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
   // ───────────────────────────────────────────── escritor ─────────────────────────────────────────────
 
   /**
-   * §PRECIO-EVIDENCIA PE-4/PE-6 + §EVIDENCIA-FALLA PE-19: ids de las piezas del lote que la corrida NO escribe. Solo raw sin precio fijo.
-   * Evidencia legible: las de acabado congelado CON fila (la conservan). Ilegible (en `loadBatch` o aquí): TODAS, con fila o sin ella
-   * (sin fila sigue sin fila: se precia en vivo, PE-17).
+   * §PRECIO-EVIDENCIA PE-4/PE-6 + §EVIDENCIA-FALLA PE-19: de estas raw, las CONGELADAS (acabado `sin_verificar` o sin ancla). Ilegible (en el
+   * lote, `alreadyUnreadable`, o aquí): TODAS. Cuál de ellas se conserva lo decide `isConservedRow` con su fila.
    */
-  private async frozenWithRow(chunk: readonly SaleItem[], batch: SaleDecisionBatch): Promise<{ ids: Set<string>; unreadable: boolean }> {
-    let unreadable = batch.evidenceUnreadable === true;
-    if (!this.evidence) return { ids: new Set(), unreadable };
-    const raw = chunk.filter((c) => c.productType === 'raw' && !this.hasFixedSalePrice(c, batch));
-    if (raw.length === 0) return { ids: new Set(), unreadable };
+  private async frozenRawOf(
+    raw: readonly SaleItem[],
+    consumer: 'venta' | 'reprecio',
+    alreadyUnreadable = false,
+  ): Promise<{ ids: Set<string>; unreadable: boolean }> {
+    let unreadable = alreadyUnreadable;
+    if (!this.evidence || raw.length === 0) return { ids: new Set(), unreadable };
     let cand = raw;
     let cause: unknown;
     if (!unreadable) {
@@ -685,25 +730,9 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
         cause = e;
       }
     }
-    if (unreadable) {
-      // `loadBatch` ya dio la señal de `venta`; esta es la del reprecio.
-      await this.evidence.signalUnreadable('reprecio', cause ?? new Error('loadBatch'));
-      return { ids: new Set(raw.map((c) => c.id)), unreadable };
-    }
-    if (cand.length === 0) return { ids: new Set(), unreadable };
-    const rows = await this.prisma.listingPrice.findMany({ where: { inventoryItemId: { in: cand.map((c) => c.id) } }, select: { inventoryItemId: true } });
-    return { ids: new Set(rows.map((r) => r.inventoryItemId)), unreadable };
-  }
-
-  /**
-   * PE-19 «precio fijo» de VENTA: precio a mano de la pieza o `sellOverrideCents` (> 0, como lo lee el cuerpo único) de su variante.
-   * Bounty y precio de compra no cuentan. El override de variante es de la versión (en, sin liga), D-IDS-L.
-   */
-  private hasFixedSalePrice(item: SaleItem, batch: SaleDecisionBatch): boolean {
-    if (manualSaleOf(item) != null) return true;
-    if (!isDefaultVersion(this.decider.versionOf(item, batch))) return false;
-    const k = this.decider.refKeyOf(item);
-    return k != null && (batch.variantOverrides.get(variantKey(k))?.sellOverrideCents ?? 0) > 0;
+    // En el reprecio, `loadBatch` ya dio la señal de `venta`; esta es la suya.
+    if (unreadable) await this.evidence.signalUnreadable(consumer, cause ?? new Error('loadBatch'));
+    return { ids: new Set(cand.map((c) => c.id)), unreadable };
   }
 
   /** §EVIDENCIA-FALLA PE-19: ¿la última corrida que falló por evidencia ilegible empezó hace menos de 60 min? (reloj de la BD, el de `startedAt`). */
@@ -760,8 +789,8 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
       // Alcance: el `isSellable` del checkout (§DYN.5.2) MÁS las piezas apartadas que YA tienen fila: el que las apartó las
       // sigue cotizando y pagando con ella (§4-R.2), y al liberarse vuelven con el precio vigente, no con el de antes.
       const where: Prisma.InventoryItemWhereInput = {
-        ownerType: 'platform',
-        OR: [{ status: { in: [...SCOPE_STATUSES] } }, { status: 'reserved', listingPrice: { isNot: null } }],
+        // §EVIDENCIA-L3 R10: `ownerType` filtra SOLO lo que está a la venta; una apartada con fila entra sea de quien sea (a bóveda ya es `customer`).
+        OR: [{ ownerType: 'platform', status: { in: [...SCOPE_STATUSES] } }, { status: 'reserved', listingPrice: { isNot: null } }],
         ...(ids ? { id: { in: ids } } : {}),
       };
       const items = (await this.prisma.inventoryItem.findMany({
@@ -794,8 +823,10 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
           deferred.push({ items: chunk, stale: ev.stale, keys: [...markets.keys()] });
           // Precio del dueño: `N(Po) < C` ⇒ fila `held` (caché del panel y del candado de la reserva); las demás filas del lote se limpian.
           await this.costFloor.evaluatePieces(ownerEntriesOf(chunk, sales), chunk.filter((c) => c.status !== 'reserved').map((c) => c.id), cfCfg);
-          cfCtx = await this.costFloor.contextFor([...markets.keys()], chunk.map((c) => c.id));
-          const byId = new Map(chunk.map((c) => [c.id, c]));
+          const storeChunk = chunk.map(asStorePiece);
+          const reservedKeys = storeChunk.filter((c) => c.status === 'reserved').flatMap((c) => skuKeyOfItem(c) ?? []);
+          cfCtx = await this.costFloor.contextFor([...markets.keys(), ...reservedKeys], chunk.map((c) => c.id));
+          const byId = new Map(storeChunk.map((c) => [c.id, c]));
           // B-1: una pieza liberada con precio del dueño vende a `max(Pm, mínimo)`: `Pm` se mide aquí igual que en `decide`.
           const next = new Map<string, PieceSale>();
           for (const [id, sv] of sales) {
@@ -805,9 +836,13 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
           }
           sales = next;
         }
-        // §PRECIO-EVIDENCIA PE-4/PE-6: piezas propias cuyo acabado está `sin_verificar` (o sin señal creíble): CONSERVAN su fila (ni suben ni bajan);
-        // sin fila, se precian como siempre (con el mid, el lado seguro). Solo en modo `on`; con `off` el conjunto es vacío.
-        const { ids: frozenIds, unreadable } = await this.frozenWithRow(chunk, batch);
+        // §PRECIO-EVIDENCIA PE-4/PE-6: piezas propias cuyo acabado está `sin_verificar` (o sin señal creíble): CONSERVAN su precio base (ni suben ni
+        // bajan); sin fila, se precian como siempre (con el mid, el lado seguro). Solo en modo `on`; con `off` el conjunto es vacío.
+        const { ids: frozenIds, unreadable } = await this.frozenRawOf(
+          chunk.filter((c) => c.productType === 'raw' && !hasFixedSalePrice(this.decider, c, batch)),
+          'reprecio',
+          batch.evidenceUnreadable === true,
+        );
         evidenceUnreadable ||= unreadable;
         await this.prisma.$transaction(
           async (tx) => {
@@ -823,19 +858,28 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
                   ORDER BY id FOR KEY SHARE SKIP LOCKED`
               ).map((r) => r.id),
             );
+            // §EVIDENCIA-L3 R2: la fila de las congeladas se lee AQUÍ, bajo el candado de escritura.
+            const prior = await this.rowsFor([...frozenIds], tx);
             for (const item of chunk) {
               if (!held.has(item.id)) {
                 skipped += 1; // conserva su fila (exhibido = cobrado sigue cierto); la recoge el siguiente cálculo
                 continue;
               }
-              if (frozenIds.has(item.id)) {
-                skipped += 1; // conserva su fila (exhibido = cobrado sigue cierto)
-                continue;
-              }
               const s = sales.get(item.id)!;
               // A5: una pieza APARTADA bajo un SKU frenado/liberado no se reescribe (se paga al precio congelado en su reserva).
-              const sk = skuKeyOfItem(item);
+              const sk = skuKeyOfItem(asStorePiece(item));
               if (item.status === 'reserved' && cfCtx.mode === 'on' && sk != null && (cfCtx.skus.has(sk) || s.kind === 'held')) continue;
+              if (frozenIds.has(item.id)) {
+                const row = prior.get(item.id);
+                // R2/R3: la conservada se RECALCULA con los diales de la corrida (no es una saltada).
+                const currentKey = listingPriceVariantKey(item, this.decider.gradeKeyOf(item), this.decider.versionOf(item, batch));
+                if (isConservedRow(item, row, { hasFixed: false, frozen: true, currentKey })) {
+                  await this.writeConserved(tx, recalcConservedRow(row, dials), run.id, startedAt);
+                  priced += 1;
+                  continue;
+                }
+                if (unreadable) continue; // PE-19 / R5: sin fila `priced` o retirada, ilegible ⇒ no se escribe
+              }
               if (s.kind === 'priced') priced += 1;
               else if (s.kind === 'held') heldN += 1;
               else pending += 1;
@@ -888,6 +932,17 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
         .catch(() => undefined);
       return { runId: run.id, trigger, status: 'failed', scopeItemCount: scope, pricedCount: priced, pendingCount: pending, skippedCount: skipped };
     }
+  }
+
+  /**
+   * §EVIDENCIA-L3 R2 — solo `P`, los diales, la corrida y la fecha; misma guarda `computedAt` que `writeRow`. A44: como es una escritura PARCIAL,
+   * exige además la base y el mínimo con los que se calculó `P`; si otro escritor los cambió entre leer y escribir, 0 filas (nunca su base con este `P`).
+   */
+  private async writeConserved(tx: Prisma.TransactionClient, row: ListingPrice, runId: string, computedAt: Date): Promise<void> {
+    await tx.listingPrice.updateMany({
+      where: { inventoryItemId: row.inventoryItemId, computedAt: { lte: computedAt }, listPriceCents: row.listPriceCents, fixedDisplayCents: row.fixedDisplayCents },
+      data: { unitPriceCents: row.unitPriceCents, ivaRatePct: row.ivaRatePct, ivaTransferPct: row.ivaTransferPct, runId, computedAt },
+    });
   }
 
   /**
@@ -945,10 +1000,36 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
    * después— la pieza queda «sin fila» (vivo + `missing_row`), ⛔ nunca la fila vieja ni `min`/`max`. ⛔ No se borra la fila en
    * el `PATCH`: no cubre la corrida en vuelo y obliga a cada escritor a acordarse.
    * Lecturas: las filas (1) y, solo si alguna pieza CON fila trae `cardProductId`, los productos de liga (≤ 1, `stampsOf`).
+   * §EVIDENCIA-L3 R7: más una de overrides (en lote) solo si alguna raw sin precio a mano tiene fila `override` sin `fixedDisplayCents`.
    */
-  async currentRowsFor(items: readonly SaleItem[], ctx?: CostFloorContext): Promise<Map<string, ListingPrice>> {
-    // §D9 8.2 (c): mientras la versión de la fórmula difiera NINGUNA fila vieja se exhibe ni se cobra: todo se calcula en vivo.
-    if (await this.isFormulaStale()) return new Map();
+  async currentRowsFor(items: readonly SaleItem[], ctx?: CostFloorContext, dials?: IvaDials): Promise<Map<string, ListingPrice>> {
+    // §D9 8.2 (c): mientras la versión de la fórmula difiera ninguna fila vieja se exhibe ni se cobra: se calcula en vivo, SALVO las
+    // conservadas (§EVIDENCIA-L3 R4), que salen de su fila recalculada con los diales de la petición.
+    if (await this.isFormulaStale()) return dials ? this.conservedRowsFor(items, dials, ctx) : new Map();
+    return this.ownRowsFor(items, ctx);
+  }
+
+  /**
+   * R4 — solo las conservadas, ya pasadas por R2 (sin escribir). Sin evidencia congelada (`off`/`shadow`) no lee nada más. Si leer sus
+   * filas falla: no se sabe cuál es su precio ⇒ no se ofrecen (ni 500 ni un precio exhibido distinto del cobrado).
+   */
+  private async conservedRowsFor(items: readonly SaleItem[], dials: IvaDials, ctx?: CostFloorContext): Promise<Map<string, ListingPrice>> {
+    const { ids } = await this.frozenRawOf(
+      items.filter((i) => i.productType === 'raw' && manualSaleOf(i) == null),
+      'venta',
+    );
+    if (ids.size === 0) return new Map();
+    const pool = items.filter((i) => ids.has(i.id));
+    try {
+      return await this.ownRowsFor(pool, ctx, dials);
+    } catch (e) {
+      this.logger.warn(`listing-price: no se pudieron leer las conservadas: ${errorTag(e)}`);
+      return new Map(pool.map((i) => [i.id, unknownRow(i.id)]));
+    }
+  }
+
+  /** Las filas vigentes de estas piezas. Con `conservedDials` (fórmula vieja) quedan solo las conservadas, recalculadas. */
+  private async ownRowsFor(items: readonly SaleItem[], ctx?: CostFloorContext, conservedDials?: IvaDials): Promise<Map<string, ListingPrice>> {
     const rows = await this.rowsFor(items.map((i) => i.id));
     if (rows.size === 0) return rows;
     // §PISO-COSTO F1 (PC-23): con el freno apagado (`off`/`shadow`) una fila `held`, o la de un SKU liberado (puede traer su mínimo), ya no
@@ -972,6 +1053,33 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
         out.set(item.id, r);
       }
     }
+    // §EVIDENCIA-L3 R7 (retirada) y R4 (conservada): «¿tiene hoy precio fijo?» solo se pregunta donde cambia la respuesta.
+    const ask = withRow.filter((item) => {
+      const r = out.get(item.id);
+      if (!r) return false;
+      return conservedDials != null || (item.productType === 'raw' && manualSaleOf(item) == null && isRetiredRow(item, r, false));
+    });
+    if (ask.length === 0) return out;
+    let variantOverrides: SaleDecisionBatch['variantOverrides'];
+    try {
+      variantOverrides = await this.decider.variantOverridesFor(ask, stamps);
+    } catch (e) {
+      // Sin saber si el precio se retiró no se exhibe ni se cobra (`held`): ni 500 ni un precio retirado.
+      this.logger.warn(`listing-price: no se pudo comprobar el precio fijo de ${ask.length} piezas: ${errorTag(e)}`);
+      for (const item of ask) out.set(item.id, { ...out.get(item.id)!, status: 'held' });
+      return out;
+    }
+    for (const item of ask) {
+      const r = out.get(item.id)!;
+      const hasFixed = hasFixedSalePrice(this.decider, item, { stamps, variantOverrides });
+      if (conservedDials) {
+        // `r` ya pasó el filtro de llave vigente de arriba.
+        if (isConservedRow(item, r, { hasFixed, frozen: true, currentKey: r.variantKey })) out.set(item.id, recalcConservedRow(r, conservedDials));
+        else out.delete(item.id);
+      } else if (isRetiredRow(item, r, hasFixed)) {
+        out.delete(item.id); // como «sin fila»: en vivo + `missing_row`
+      }
+    }
     return out;
   }
 
@@ -993,7 +1101,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
   async salesFor(items: readonly SaleItem[], dials: IvaDials, opts: { readOnly?: boolean } = {}): Promise<Map<string, PieceSale>> {
     // 💰 v1.116.5: solo la fila VIGENTE (una de otra versión o grado = sin fila ⇒ vivo + `missing_row`).
     const cf = await costFloorCtxOf(this?.decider, items);
-    const rows = await this.currentRowsFor(items, cf);
+    const rows = await this.currentRowsFor(items, cf, dials);
     const out = new Map<string, PieceSale>();
     const missing: SaleItem[] = [];
     for (const item of items) {
@@ -1026,7 +1134,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
   async chargeDecisionsFor(items: readonly SaleItem[], dials: IvaDials): Promise<SaleDecision[]> {
     // 💰 v1.116.5: la MISMA fila vigente que exhibe `salesFor` (exhibido = cobrado). ⛔ `rowsFor` aquí cobraría la de otra versión.
     const cf = await costFloorCtxOf(this?.decider, items);
-    const rows = await this.currentRowsFor(items, cf);
+    const rows = await this.currentRowsFor(items, cf, dials);
     const out: SaleDecision[] = [];
     const missing: string[] = [];
     // 💰 v1.116⟨ids⟩ (§IDS.5): el `422 PRICE_PENDING` de hoy + `details.items: [{ inventoryItemId, version }]` (aditivo: nombra
