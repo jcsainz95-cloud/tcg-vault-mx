@@ -1,9 +1,6 @@
 # §NETO-VENDEDOR — El depósito que lee el vendedor es el que se le va a depositar
 BA-Q2 y L4-Q2 · `backend` y `frontend` (`buylist`) · antes 2027-01-08 · tras §BAJA-ACEPTADA · sin esquema, migración, verbos, códigos ni job.
-## 0. Medir antes de construir (si falla, PARAR)
-- S1: la base trae §BAJA-ACEPTADA reglas 1-7 (en esta copia falta la migración de la 6 y `buylist.service.ts:9418` usa `!==`, no `>`).
-- S2: con veredicto en toda línea `buy`, `projectPayoutNetCents` = neto que sella `pay-spei`; sin ninguno, = `offer.netCents`.
-## 1. Dato: solo en `GET /buylist/requests/:id` (`getMine`; dueño o `404`)
+## 1. Dato: solo en el detalle del vendedor (`getMine`: su `GET` y los `POST` que lo devuelven; dueño o `404`)
 `deposit: {state:'estimated'|'current'|'paid', grossCents:int|null, shippingFeeCents:int|null, netCents:int, pendingRevision:bool} | null`
 `items[].depositCents: int|null` (lo que la línea suma; `0` = no se paga).
 - Función pura nueva en `buylist-payout.ts` sobre `projectPayoutNetCents` (`:157`, la de la mesa) y `computePayoutNetCents` (`:24`, la del pago). El front no suma ni resta.
@@ -24,7 +21,9 @@ BA-Q2 y L4-Q2 · `backend` y `frontend` (`buylist`) · antes 2027-01-08 · tras 
 | cerrada sin pago, o pagada sin dato | las cifras de `offer`, rótulo «Lo que te ofrecimos», sin prosa |
 - **Bloque nuevo** (cifra distinta, o pagada aun sin oferta): tres cifras de `deposit` (bruto o envío `null`: solo el neto); si difiere, debajo «Lo que te ofrecimos». `current`: `netLabel` (`es.json:1426`) y `ruleParagraph` (`:1427`); `estimated` y `paid`: sin prosa. `grossLabel` (`:1424`) cuenta líneas con `depositCents>0`.
 - Campo **ausente** (API vieja): como hoy. En persona: sin renglón de envío.
-- Líneas compradas (`offerDecision='buy'`), solo si `depositCents ≠ offeredPriceCents`: se enseña `depositCents` con «Antes ofrecimos {amount}» (`es.json:1205`), o «No entra en el depósito» si es `0`; y no se pinta `BuylistBreakdown` (L4-Q2). Las demás, como hoy.
+- Líneas compradas (`offerDecision='buy'`), solo si `depositCents ≠ offeredPriceCents`: se enseña `depositCents` con «Antes ofrecimos {amount}» (`es.json:1205`), o «No entra en el depósito» si es `0`; y no se pinta `BuylistBreakdown` (L4-Q2). Las demás, como hoy. Vale en la lista de la oferta y en «Tus cartas».
+- **Frase de versión** (`sellerFlujo.version.lower`/`higher`): no se pinta, ni su desglose (queda «Llegó como …»), si la baja ya no está `pending`, la carta está `rechazada`, o está `aprobada`, `convertida_inventario` o `pagada` y `depositCents` es un número distinto de su cifra.
+- Pagada sin oferta mostrable: sin «Lo que te ofrecimos». Textos nuevos: `sellerFlujo.deposit`.
 - **Prosa del servidor:** la condición y `consequence` no llevan cifra: verbatim. `terms.rule` sí lleva el neto y la página no la pinta: que siga así.
 - Nuevos, `estimated`: «Se te depositarían (estimado)» / «You would receive (estimate)»; nota «Puede cambiar cuando revisemos tus cartas.» / «It may change once we check your cards.»; con baja pendiente, en su lugar, «Cuenta con el nuevo precio propuesto, que aún no aceptas.» / «Includes the proposed new price, which you have not accepted yet.».
 - Nuevos, resto: «Te depositamos» / «We deposited to you»; «Lo que te ofrecimos» / «What we offered you»; «No entra en el depósito» / «Not part of the deposit».
@@ -41,8 +40,11 @@ BA-Q2 y L4-Q2 · `backend` y `frontend` (`buylist`) · antes 2027-01-08 · tras 
 - Pruebas: se **añaden** casos y el campo en fixtures; ninguna aserción previa cambia (tampoco `e2e/buylist-offer.spec.ts`), ni pago, mesa o §BAJA-ACEPTADA. Si una queda roja, PARAR.
 ## 4. Compuerta, límites y reversa
 - `qa`: cada fila de §2, es/en. `seguridad-lead`: NV-2, 4, 5, 6; carreras aceptar/aprobar/pagar (tras cada una el `GET` coincide con lo sellado) y `offer` intacto.
+- Además, `qa`: la frase de versión con baja en sus 5 estados y carta `rechazada`; tras responder o elegir recogida, sin recargar, cifras = `GET`.
+- Además, `seguridad-lead`: esos `POST` (repetidos también) con `404` ajeno y `deposit` = `GET`; baja vencida: aceptar da `409` y `deposit` igual antes y después del barrido; `pay-spei` sobre fila viva con `closedAt` o `paidAt` no paga.
 - Límites: un alza por versión sin aprobar no entra (se lee de menos). `current` cambia si la mesa re-decide. Con piso 0 la resta no cuadra. `consequence` sigue diciendo «al precio de esta oferta» tras una baja aceptada.
-- Deuda §AJUSTE-PANTALLA (`frontend` y `backend`, antes 2027-01-31): sin oferta, «Nuevo total (ajustado)» (`es.json:1474`) lo suma la pantalla; el total cotizado de la lista no dice qué es.
+- Deuda §AJUSTE-PANTALLA (`frontend` y `backend`, antes 2027-01-31): sin oferta, «Nuevo total (ajustado)» (`es.json:1474`) lo suma la pantalla; el total cotizado de la lista no dice qué es, ni el cotizado por carta en «Tus cartas».
+- Deuda (`backend`, antes 2027-01-31): fila vieja viva con `closedAt` o `paidAt` debe dar `deposit:null` (hoy da cifra); la lista aún dice «propuesta esperando» en la baja vencida sin sellar.
 - Reversa: revertir el código basta (campo aditivo, nada escrito).
 ## 5. Pregunta abierta (dueño)
 - Cuando el depósito cambia, ¿el vendedor sigue viendo debajo «Lo que te ofrecimos: MX$…»? **Por defecto: sí.**
