@@ -93,6 +93,7 @@ function buildBuylist(row: Record<string, unknown>) {
       aggregate: aggregateOfApprovedLines(() => sellRequestRow().approvedTotalCents),
     },
     $transaction: jest.fn(async (cb: any) => cb(prisma)),
+    $queryRaw: jest.fn(async () => []),
   };
   const svc = new BuylistService(
     prisma as PrismaService,
