@@ -13,10 +13,10 @@
  * (`pricing.service.ts:3342-3353`): las dos ramas dan el mismo veredicto por construcción.
  */
 import { Injectable, Optional } from '@nestjs/common';
-import { Card, CardLanguage, CardSet, Finish, InventoryItem, MarketBracket, ProductType, VariantPriceOverride } from '@prisma/client';
+import { Card, CardLanguage, CardSet, Finish, InventoryItem, MarketBracket, ProductType, VariantPriceOverride, Prisma } from '@prisma/client';
 import { BusinessException } from '../../common/business.exception';
 import { manualSaleOf, PriceBasis, saleDisplayCentsOf, sealedPriceBasisOf, usdToMxnCents } from '../../common/money';
-import type { IvaDials, SealedProductSaleRef } from '../../common/money';
+import type { IvaDials, SealedProductSaleRef, ManualSaleInput } from '../../common/money';
 import { marketBracketOf, PremiumFloorPolicy, PricingCurve } from '../../common/pricing-curve';
 import { variantKey } from '../../common/variant-key';
 import { isDefaultVersion, PieceVersion, pieceVersionOf, refFinishOf, scaleByPct, StampRef, versionKeyOf } from '../../common/card-version';
@@ -378,7 +378,16 @@ export class SaleDecisionService {
     const refs = await this.loadReferences(items, stamps, mark);
     // v1.28 (P-18, §4.26b): overrides de variante EN LOTE — solo raw/graded que DERIVAN su precio (sin precio a mano).
     // v1.116⟨ids⟩ (§IDS.2, D-IDS-L): y solo (en, sin liga) — el override es de la inglesa.
-    const variantOverrides = !derives ? new Map<string, VariantPriceOverride>() : await this.pricing.getVariantOverridesBatch(
+    const variantOverrides = !derives ? new Map<string, VariantPriceOverride>() : await this.variantOverridesFor(items, stamps);
+    return { curve, premiumFloorPolicy, sealedSpreads, refs, variantOverrides, stamps, stampedRefs, spanishPct, separateProducts, ...mark, costFloor: hoisted?.costFloor ?? (await this.costFloorContextFor(items)) };
+  }
+
+  /**
+   * Los overrides de variante que pueden fijar el precio de estas piezas (raw/graded sin precio a mano, versión (en, sin liga)): la MISMA
+   * lectura de `loadBatch`; la usa además el lector de filas (§EVIDENCIA-L3 R7).
+   */
+  async variantOverridesFor(items: readonly (VersionPiece & ManualSaleInput)[], stamps: ReadonlyMap<number, StampRef>, db?: Prisma.TransactionClient): Promise<Map<string, VariantPriceOverride>> {
+    return this.pricing.getVariantOverridesBatch(
       items
         .filter((i) => i.productType !== 'sealed' && manualSaleOf(i) == null)
         .filter((i) => isDefaultVersion(pieceVersionOf(i, stamps)))
@@ -386,8 +395,8 @@ export class SaleDecisionService {
           const gk = this.pricing.tryGradeKeyFor(i);
           return gk ? [{ cardId: i.cardId, productType: i.productType, gradeKey: gk, finish: i.finish }] : [];
         }),
+      db,
     );
-    return { curve, premiumFloorPolicy, sealedSpreads, refs, variantOverrides, stamps, stampedRefs, spanishPct, separateProducts, ...mark, costFloor: hoisted?.costFloor ?? (await this.costFloorContextFor(items)) };
   }
 
   /**
@@ -415,9 +424,9 @@ export class SaleDecisionService {
    * hay liga posible: ninguna lectura. UNA definición de «¿hay `cardProductId`? ⇒ `findStampedProducts`» (TL-IDS-4): la usan
    * `loadVersionInputs` y el catálogo.
    */
-  async stampsOf(items: readonly Pick<VersionPiece, 'cardProductId'>[]): Promise<Map<number, StampRef>> {
+  async stampsOf(items: readonly Pick<VersionPiece, 'cardProductId'>[], db?: Prisma.TransactionClient): Promise<Map<number, StampRef>> {
     return items.some((i) => i.cardProductId != null)
-      ? this.pricing.findStampedProducts(items.map((i) => i.cardProductId))
+      ? this.pricing.findStampedProducts(items.map((i) => i.cardProductId), db)
       : new Map<number, StampRef>();
   }
 
