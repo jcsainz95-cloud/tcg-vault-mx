@@ -922,6 +922,152 @@ print('\n'.join('export %s=%s' % (k, shlex.quote('' if v is None else str(v))) f
   fi
 fi
 
+# =============================================================================
+# CG-S1 / CG-S2 / CG-S3 — el candado FALLA CERRADO: nunca ✔ sin haber leído
+# =============================================================================
+printf '\n\033[1m★ Falla cerrado — lo que no se pudo listar o leer es rojo (CG-S1, CG-S2, CG-S3)\033[0m\n'
+
+sin_color() { sed 's/\x1b\[[0-9;]*m//g'; }
+# `seccion <salida sin color> <(X)>` → solo las líneas de ese bloque.
+seccion() { awk -v h="$2" '/^\(/ { on = (index($0, h) == 1) } on' <<< "$1"; }
+# copia_fc <nombre> → copia fresca del árbol íntegro; deja la ruta en FC.
+copia_fc() { FC="$BASE/fc-$1"; rm -rf "$FC"; cp -a "$PRISTINO" "$FC"; }
+
+# juzga <nombre> <salida> <rc> <texto que cada bloque debe decir> <bloque>…
+juzga() {
+  local nombre="$1" salida rc="$3" texto="$4" b s mal_en=""
+  salida="$(sin_color <<< "$2")"; shift 4
+  if [ "$rc" -eq 0 ]; then bad "$nombre — el candado se quedó VERDE (rc=0) sin haber leído."; return; fi
+  for b in "$@"; do
+    s="$(seccion "$salida" "$b")"
+    if ! grep -qF -- "$texto" <<< "$s" || grep -qF '✔' <<< "$s"; then mal_en="$mal_en $b"; fi
+  done
+  if [ -n "$mal_en" ]; then
+    bad "$nombre — los bloques$mal_en dan ✔ o no dicen \`$texto\`."
+  else
+    ok "$nombre — ROJO, y lo dicen: $*."
+  fi
+}
+
+# --- Con qué se ejercita «no puedo leer» -------------------------------------
+# root ignora `chmod 000`: se le quitan las dos capacidades con `setpriv`. El
+# runner de CI no es root y corre directo. Si ninguna vía impide leer de verdad,
+# el caso sale ROJO: nunca se da por pasado sin ejecutarse.
+SIN_PRIV=()
+if [ "$(id -u)" -eq 0 ]; then
+  SIN_PRIV=(setpriv --bounding-set=-dac_override,-dac_read_search --inh-caps=-all)
+  nota "Casos de permisos: como root, vía \`setpriv\` sin dac_override/dac_read_search."
+else
+  nota "Casos de permisos: usuario sin privilegios (uid $(id -u)), \`chmod 000\` directo."
+fi
+
+# ilegible <nombre> <ruta> <texto> <bloque>…
+ilegible() {
+  local id="$1" ruta="$2" texto="$3" salida rc; shift 3
+  if [ -d "$FC/$ruta" ]; then
+    chmod 000 "$FC/$ruta"
+    if "${SIN_PRIV[@]}" ls "$FC/$ruta" >/dev/null 2>&1; then
+      bad "$id — NO EJECUTADO: aquí no se consigue un directorio ilegible."; chmod 755 "$FC/$ruta"; return
+    fi
+  else
+    chmod 000 "$FC/$ruta"
+    if "${SIN_PRIV[@]}" cat "$FC/$ruta" >/dev/null 2>&1; then
+      bad "$id — NO EJECUTADO: aquí no se consigue un fichero ilegible."; return
+    fi
+  fi
+  salida="$("${SIN_PRIV[@]}" bash "$FC/$GATE_REL" --root "$FC" 2>&1)"; rc=$?
+  chmod -R u+rwX "$FC"
+  juzga "$id" "$salida" "$rc" "$texto" "$@"
+}
+
+printf '\nCG-S1 (b) — fichero o directorio que no se deja leer\n'
+copia_fc compose; ilegible "compose ilegible" docker-compose.yml "No pude leer docker-compose.yml" "(A)" "(C-bis)" "(G)"
+copia_fc workflow; ilegible "workflow ilegible" .github/workflows/ci.yml "No pude leer .github/workflows/ci.yml" "(B)" "(C-bis)" "(G)"
+copia_fc script; ilegible "script ilegible" scripts/dev-up.sh "No pude leer scripts/dev-up.sh" "(C)" "(C-bis)" "(G)"
+copia_fc plantilla; ilegible ".env.example ilegible" .env.example "No pude leer .env.example" "(C-bis)" "(D)"
+copia_fc envprod; printf 'PORT=1\n' > "$FC/.env.production"
+ilegible ".env.production ilegible" .env.production "No pude leer .env.production" "(D.2)"
+copia_fc ajeno; ilegible "fuente de backend ilegible" backend/test/dummy.ts "No pude leer" "(F)"
+copia_fc doc; mkdir -p "$FC/docs"; printf 'nota\n' > "$FC/docs/nota.md"
+ilegible "documento ilegible" docs/nota.md "No pude leer" "(H)"
+copia_fc dirwf; ilegible "directorio de workflows ilegible" .github/workflows "No pude listar .github/workflows" "(B)" "(C-bis)" "(G)"
+
+# Sin depender de permisos: error de LECTURA real (EIO) y enlace roto.
+copia_fc eio
+ln -s /proc/self/mem "$FC/scripts/eio.sh"
+if cat "$FC/scripts/eio.sh" >/dev/null 2>&1; then
+  bad "error de lectura (EIO) — NO EJECUTADO: /proc/self/mem se deja leer aquí."
+else
+  salida="$(correr "$FC")"; rc=$?
+  juzga "error de lectura (EIO) en un script" "$salida" "$rc" "No pude leer scripts/eio.sh" "(C)" "(C-bis)" "(G)"
+fi
+copia_fc roto; ln -s /no/existe "$FC/docker-compose.roto.yml"
+salida="$(correr "$FC")"; rc=$?
+juzga "enlace roto con nombre de compose" "$salida" "$rc" "No pude leer docker-compose.roto.yml" "(A)"
+
+printf '\nCG-S1 (a) — falla quien produce la lista\n'
+# Un doble de `git`/`find`/`grep` que falla SOLO cuando sus argumentos casan con el patrón.
+doble() {  # doble <orden> <patrón>  → deja en DOBLE el directorio para el PATH
+  local real; real="$(command -v "$1")"
+  DOBLE="$BASE/doble-$((PASADAS+FALLOS))"; mkdir -p "$DOBLE"
+  printf '#!/bin/sh\ncase " $* " in *"%s"*) exit 2 ;; esac\nexec "%s" "$@"\n' "$2" "$real" > "$DOBLE/$1"
+  chmod +x "$DOBLE/$1"
+}
+# lista_rota <nombre> <git|find|grep> <patrón> <texto> <bloque>
+lista_rota() {
+  local id="$1" orden="$2" patron="$3" texto="$4" b="$5" salida rc
+  copia_fc "lista-$((PASADAS+FALLOS))"
+  printf 'LEDGER_HMAC=valor_inventado_2026\n' > "$FC/.env.production"
+  if [ "$orden" = git ]; then
+    git -C "$FC" init -q && git -C "$FC" add -- . \
+      || { bad "$id — NO EJECUTADO: no pude preparar el repo temporal."; return; }
+  fi
+  doble "$orden" "$patron"
+  salida="$(PATH="$DOBLE:$PATH" bash "$FC/$GATE_REL" --root "$FC" 2>&1)"; rc=$?
+  juzga "$id" "$salida" "$rc" "$texto" "$b"
+}
+lista_rota "falla \`git ls-files\` de los .env*" git "ls-files -z .env*" "No pude listar" "(D.2)"
+lista_rota "falla \`git ls-files\` de backend/frontend" git "backend/**/*.ts" "No pude listar" "(F)"
+lista_rota "falla \`git ls-files\` del árbol entero" git "--exclude-standard" "No pude listar" "(H)"
+lista_rota "falla \`find\` de los .env*" find "-maxdepth 3" "No pude listar" "(D.2)"
+lista_rota "falla \`find\` de backend/frontend" find " backend " "No pude listar" "(F)"
+lista_rota "falla \`find\` del árbol entero" find " . -type f -not" "No pude listar" "(H)"
+lista_rota "falla el \`grep\` de (H) con rc 2" grep "-IHonE" "No pude leer" "(H)"
+
+printf '\nCG-S2 — listas grandes sin sitio para un temporal (ulimit -f 0)\n'
+copia_fc grande
+relleno="$(printf 'r%.0s' {1..150})"
+for i in $(seq 1 600); do : > "$FC/backend/test/$relleno-$i.ts"; done
+printf "const k = process.env.LEDGER_HMAC || 'respaldo_inventado_2026';\n" > "$FC/backend/test/plantado.ts"
+mkdir -p "$FC/docs"; printf 'clave sk_live_%s\n' 'AbCdEfGhIjKlMnOpQrStUvWx12' > "$FC/docs/nota.md"
+if (trap '' XFSZ; ulimit -f 0; printf x > "$BASE/sonda-temporal") 2>/dev/null; then
+  bad "CG-S2 — NO EJECUTADO: aquí \`ulimit -f 0\` no impide escribir ficheros."
+else
+  salida="$( (trap '' XFSZ; ulimit -f 0; correr "$FC") )"; rc=$?
+  salida="$(sin_color <<< "$salida")"
+  for par in "(F)|backend/test/plantado.ts:1" "(H)|docs/nota.md:1"; do
+    s="$(seccion "$salida" "${par%%|*}")"
+    if [ "$rc" -ne 0 ] && grep -qF -- "${par#*|}" <<< "$s"; then
+      ok "sin temporales, ${par%%|*} sigue leyendo y señala ${par#*|}."
+    else
+      bad "sin temporales, ${par%%|*} NO señala ${par#*|}: no leyó (rc=$rc)."
+      nota "$(grep -E '✔|✗' <<< "$s" | head -2)"
+    fi
+  done
+fi
+
+printf '\nCG-S3 — la última línea sin salto final también se lee\n'
+m_fin_compose() { printf 'services:\n  x:\n    environment:\n      HSM_UNSEAL_KEY: unseal_sin_salto_2026' > "$1/docker-compose.fin.yml"; regenerar "$1"; }
+m_fin_script()  { printf '#!/bin/sh\nexport LEDGER_HMAC="clave_sin_salto_2026"' > "$1/scripts/fin.sh"; regenerar "$1"; }
+m_fin_url()     { printf '#!/bin/sh\nBASE=postgresql://app:clave_inventada_2026@db:5432/x' > "$1/scripts/fin-url.sh"; regenerar "$1"; }
+m_fin_env()     { printf 'LEDGER_HMAC=valor_inventado_2026' > "$1/.env.production"; regenerar "$1"; }
+m_fin_consumidor() { printf '#!/bin/sh\ndocker compose -f docker-compose.staging.yml up -d' > "$1/scripts/fin-levanta.sh"; regenerar "$1"; }
+caso ROJO "sin salto final: compose"      "docker-compose.fin.yml:4" m_fin_compose
+caso ROJO "sin salto final: export"       "scripts/fin.sh:2"         m_fin_script
+caso ROJO "sin salto final: URL"          "scripts/fin-url.sh:2"     m_fin_url
+caso ROJO "sin salto final: .env.production" ".env.production:1"     m_fin_env
+caso ROJO "sin salto final: consumidor del compose" "scripts/fin-levanta.sh levanta" m_fin_consumidor
+
 # --- CANDADO-G-INTERMITENTE: el candado no vuelve a usar `< <(…)` ------------
 # Con PID reciclado, bash 5.2 entrega al siguiente comando el código guardado de una
 # sustitución de procesos (rojo a ratos, o verde falso). El porqué está en la cabecera
@@ -939,6 +1085,20 @@ if usa_procsub "$plantado"; then
   ok "copia con \`< <(true)\` plantado — se detecta."
 else
   bad "copia con \`< <(true)\` plantado — NO se detecta: esta vigilancia está ciega."
+fi
+
+# CG-S2: ni here-strings ni heredocs en el candado (piden temporal por encima de 64 KiB).
+usa_temporal() { awk '!/^[[:space:]]*#/ && /<</ { f=1 } END { exit !f }' "$1"; }
+{ cat "$guion"; printf 'mapfile -t x <<< "$(ls)"\n'; } > "$BASE/con-herestring.sh"
+if usa_temporal "$guion"; then
+  bad "check-secret-defaults.sh usa \`<<\`: con el temporal lleno, el bloque no lee y puede dar ✔."
+else
+  ok "el candado no usa here-strings ni heredocs (no depende de temporales)."
+fi
+if usa_temporal "$BASE/con-herestring.sh"; then
+  ok "copia con \`<<<\` plantado — se detecta."
+else
+  bad "copia con \`<<<\` plantado — NO se detecta: esta vigilancia está ciega."
 fi
 
 TOTAL=$((PASADAS+FALLOS))
