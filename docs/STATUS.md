@@ -131,10 +131,10 @@
 - En esta copia la migración de §BAJA-ACEPTADA no trae el reintento de la regla 6 (`af5fd444`, BA-S5): va en su rama.
 - NO MEDIDO: pantalla (frontend/qa), integración completa, CI, tienda, Stripe real. `node_modules` copiado del árbol principal.
 
-## Frontend (frontend) — 2026-12-23 · §M5-POR-PAGAR reglas 1-3 y 5-7 (MP-1..7, 9..11) · rama `claude/m5-por-pagar`, sin push · pendiente qa + seguridad-lead
-- `m5TabOf` (`M5View.tsx`) es la única decisión de pestaña: «Por pagar» ⇔ `isPayable === true` en estado vivo. Claves nuevas `admin.m5.payUnconfirmed` y `readyToPay`. El servidor falso ahora recalcula `approvedTotalCents` al decidir una carta.
-- Medido: vitest completo 7949 + 13 saltadas, tsc 0, lint sin avisos nuevos, Playwright mocks (`m5-por-pagar`, `m5-transitions`, `admin`) 24/24. NO MEDIDO: servidor real, `next build`, CI, aviso «no se pudo confirmar» en navegador (el servidor falso siempre manda el dato; lo mide qa).
-- Para qa: a 390 px la página de M5 ya se desborda por la tabla de «Colas del ciclo» (ajeno a este lote; MP-11 mide pestañas y aviso, no la página).
+## Frontend (frontend) — 2026-12-24 · §NETO-VENDEDOR §2 (pantalla) construido · rama `claude/neto-vendedor`, `e989d0a3`, sin push · pendiente qa + seguridad-lead
+- `SellerDeposit.tsx` decide el bloque; las cifras salen de `deposit` o de `offer`, nunca mezcladas. Textos nuevos en `sellerFlujo.deposit` (en `buylist` rompían el trinquete de la portada). Las bajas se leen de `items[].revision`.
+- Medido: rojo previo 20/24; vitest completo 694/694 archivos (7973, 13 saltadas), tsc 0, lint 0, mutaciones 6/6 rojas. NO MEDIDO: 390/1280 en navegador, `next build`, Playwright, contra el servidor real, CI.
+- Por ratificar (arquitecto): `SellerVersionOutcome` dice «(antes MX$…)» fuera de «Antes ofrecimos»; `depositCents` se pinta en las dos listas; pagada sin oferta mostrable va sin «Lo que te ofrecimos»; las respuestas de `revision-response`/recogida refrescan la pantalla (con `deposit`).
 - Deuda 2027-01-31: MV-S5 (`signal`), MV-Q3, MV-Q4; §CONTACTO lote 1: aviso de privacidad solo en español; previos SPEI-PANTALLA, BD-Q2.
 
 ## Cierre de stream / release (devops)
