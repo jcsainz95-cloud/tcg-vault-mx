@@ -1,0 +1,30 @@
+# Encargo: compuerta de SEGURIDAD y CALIDAD de §NETO-VENDEDOR tras unir §BAJA-ACEPTADA (pasada CORTA)
+
+DINERO, módulo `buylist`. Eres un agente nuevo: no conoces los lotes. `qa` mide a la vez, por su cuenta (pantalla del vendedor y de la mesa): no lo repitas.
+
+Lee primero ENTERO `/tmp/claude-0/s/336600705582/scratchpad/_reglas_compuertas.md` (reglas duras). Tu carpeta: `/tmp/claude-0/s/336600705582/scratchpad/sg-neto-u`; datos de Postgres: `/var/tmp/sg-neto-u-pg`; puertos SOLO 61000-61499. El disco está justo: UNA sola base de datos de trabajo a la vez (borra las que ya no uses) y nada de copias repetidas de `node_modules`.
+
+## Dónde
+Copia compartida `/home/user/tcg-vault-mx/.claude/worktrees/neto-vendedor`, rama `claude/neto-vendedor`; la CABEZA a medir y el SHA de lo publicado (`production`) te los doy en el mensaje de arranque. Lee ENTEROS: `docs/API_CONTRACT_NETO_VENDEDOR.md` (50 líneas), `docs/API_CONTRACT_BAJA_ACEPTADA.md` (54 líneas: reglas 4 y 8, BA-17, BA-18) y `backend/src/modules/buylist/buylist-published.ts` (38 líneas). De `docs/STATUS.md`: `## Backend` y lo que tu sección diga de §NETO-VENDEDOR (veredicto previo, sobre `f266843e`).
+
+## El lote en corto
+§NETO-VENDEDOR: el detalle del vendedor trae `deposit {state, grossCents, shippingFeeCents, netCents, pendingRevision} | null` e `items[].depositCents`: lo que se le va a depositar (o se le depositó), con la función pura `sellerDepositOf`, la misma cuenta que la mesa. Ya fue APROBADO por las dos compuertas sobre `f266843e`. Lo NUEVO, que es lo que mides:
+1. Se unió la cabeza final de §BAJA-ACEPTADA (`1791d54b`, aprobada aparte por las dos compuertas): commit de fusión `72f5293c` (padres `871c4efc` y `1791d54b`).
+2. Decisión del arquitecto (opción B): la «fila mal» (carta comprada con baja aceptada que GUARDA más que lo aceptado; ejemplo: guardado 50000, aceptado 40000) la corrige en lectura SOLO `publishedSellRequest` (regla 8 de §BAJA-ACEPTADA). `sellerDepositOf` perdió su corrección propia (commit `7937239a`, `backend/src/modules/buylist/buylist-payout.ts`) y `getMine` le pasa la solicitud ya publicada.
+3. Prueba nueva por HTTP en `backend/test/integration/neto-vendedor.e2e-spec.ts`, bloque «Unión con §BAJA-ACEPTADA»: vendedor = mesa = pago.
+
+## Qué mides y atacas (con k/N)
+1. LA FUSIÓN: `git diff 1791d54b 72f5293c -- backend frontend` solo debe traer lo de §NETO-VENDEDOR, y `git diff 871c4efc 72f5293c -- backend frontend` solo lo de §BAJA-ACEPTADA. ¿Se perdió o se duplicó algo de alguno de los dos lados (llamadas a `publishedSellRequest`, guardas de pago, pruebas)? `backend/prisma` idéntico a `1791d54b`; FS-12 (`photo-stock`) verde.
+2. LA REGLA ÚNICA: todo lo que entrega dinero al vendedor (`deposit`, `items[].depositCents`, `approvedTotalCents`, `offer…`) sale de la solicitud PUBLICADA. Lista cada llamada a `sellerDepositOf(` y qué recibe. Busca una lectura del vendedor (detalle, lista, y los `POST` que devuelven el detalle: aceptar o rechazar la baja, etc.) que calcule el depósito sobre la fila SIN publicar.
+3. VENDEDOR = MESA = PAGO, atacando. En cada estado, primero alcanzándolo por la API y, si no se puede, sembrándolo: fila mal viva (`aprobada`, `convertida_inventario`), ya corregida, guardado por debajo de lo aceptado, junto a una carta rechazada, junto a una baja vencida sin barrer, pagada, cerrada. ¿Existe algún estado ALCANZABLE en que `deposit.netCents` ≠ `payout.netCents` de la mesa, o ≠ lo que sella `pay-spei`? El constructor declara UNO conocido: baja vencida sin barrer (deuda NV-Q1: antes del barrido la mesa aún cuenta la propuesta y `pay-spei` con la cifra del vendedor da `409`). Mídelo: ¿puede la mesa PAGAR la cifra mayor antes del barrido? Si sí, ¿ya era así en `1791d54b` y en `production`, o lo empeora la unión?
+4. EL SUPUESTO DEL ARQUITECTO: «una solicitud VIVA con `closedAt` puesto no es alcanzable y `pay-spei` no la paga». Dicho por el constructor: los `closedAt` de `buylist.service.ts:3478, 5990, 7410, 7473, 9629, 9939, 11671` dejan estado terminal, y `paySpei` rechaza con `paidAt` o `closedAt` (`:11416`, `:11423`, `:11653`). Compruébalo e intenta fabricar ese estado por la API (no por SQL). Con la opción B, en ese estado el vendedor vería lo GUARDADO.
+5. CARRERAS (N≥30 cada una): la lectura del vendedor a la vez que aprobar, pagar, aceptar la baja y el barrido de vencidas: 0 errores `500`, leer no escribe (fila idéntica antes y después) y ninguna lectura devuelve un depósito MAYOR que el que la mesa paga después.
+6. MUTACIONES propias sobre `sellerDepositOf`, `getMine` y `publishedSellRequest`. Las del constructor (dicho por él, 7/7 rojas): quitar `publishedSellRequest` de `getMine`; depósito con la fila leída; sin guarda terminal o de `paidAt`; que también suba; solo `aprobada`; la vencida cuenta; total sin publicar. Repite las que dudes y añade las tuyas.
+7. PERMISOS Y FUGA: otro cliente no ve la solicitud ni su `deposit`; `deposit` no aparece en la lista ni en respuestas de admin; la unión no saca al vendedor ningún campo interno nuevo (`closedAt`, etc.).
+8. SUITES: `neto-vendedor`, `baja-aceptada`, `ajuste-legado`, `photo-stock`, las de integración de `buylist` de pago y de respuesta a la baja (lístalas), unitarias de `buylist`, `tsc --noEmit`, eslint de lo tocado.
+
+## Conocido y ajeno (no es hallazgo salvo que resulte PEOR de lo declarado)
+`ids-stamped-ingest` (IDS-B7) roja también en la base. Deudas con fecha: NV-Q1, una sola regla para la baja vencida (2027-01-31); filas viejas vivas con `closedAt` o `paidAt` (herencia; no pagables); BA-S9 (la corrección de §BAJA-ACEPTADA no tiene tope total), BA-S10 (falta la prueba de cerradas en `publishedSellRequest`), BA-S3 (§ALTA-LIGADA); la ficha del cliente en «Usuarios» suma lo guardado; la bitácora no enseña detalle de algunas acciones.
+
+## Informe (≤14 líneas)
+VEREDICTO de seguridad y de calidad (APROBADO / APROBADO CON OBSERVACIONES / RECHAZADO) y si algo CONDICIONA publicar; k/N de los puntos 1 a 8; hallazgos con id (NV-S…, siguiendo la numeración que veas en STATUS), severidad, rol dueño y fecha; lo NO MEDIDO; SHA de tu commit; limpieza hecha.
