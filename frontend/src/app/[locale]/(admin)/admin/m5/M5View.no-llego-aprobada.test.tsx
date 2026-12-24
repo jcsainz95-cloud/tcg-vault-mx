@@ -262,3 +262,40 @@ describe('M5 · §NO-LLEGO-APROBADA NL-9', () => {
     expect(screen.queryByText('srv')).toBeNull();
   });
 });
+
+/** NL-9, resto de la regla 8: la fila vieja no ofrece «Convertir a inventario» y su solicitud no se anuncia «lista para pagar». */
+describe('M5 · §NO-LLEGO-APROBADA NL-9 · convertir y aviso «lista para pagar»', () => {
+  const CONVERT = es.admin.m5.convert;
+
+  it('fila vieja sin «Convertir a inventario»; la aprobada sin entregar de al lado sí lo conserva', async () => {
+    await openRequest([oldRow, fine]);
+    expect(within(screen.getByTestId('m5-item-it-1')).queryByRole('button', { name: CONVERT })).toBeNull();
+    expect(within(screen.getByTestId('m5-item-it-2')).getByRole('button', { name: CONVERT })).toBeInTheDocument();
+  });
+
+  /** La solicitud está en «Verificando»; al aprobar la última carta el servidor la devuelve pagable. */
+  async function becomesPayable(extra: SellItemDTO[]) {
+    const undecided: SellItemDTO = { ...fine, itemStatus: 'recibida', offeredPriceCents: 10_000 };
+    const list = vi.spyOn(api, 'getAdminBuylist').mockResolvedValue({ ...page([undecided, ...extra], 'verificacion'),
+      data: [{ ...request([undecided, ...extra], 'verificacion'), isPayable: false }] });
+    vi.spyOn(api, 'decideBuylistItem').mockImplementation(async () => {
+      list.mockResolvedValue(page([fine, ...extra], 'verificacion'));
+      return {} as never;
+    });
+    renderWithProviders(<M5View />, 'es');
+    fireEvent.click(await screen.findByRole('tab', { name: /^Verificando/ }));
+    fireEvent.click(await screen.findByTestId('f2-approve-it-2'));
+    await waitFor(() => expect(screen.queryByTestId('m5-request-sr-1')).toBeNull()); // ya pasó a «Por pagar»
+  }
+
+  it('con fila vieja no sale el aviso «lista para pagar»', async () => {
+    await becomesPayable([oldRow]);
+    expect(screen.queryByTestId('m5-ready-notice')).toBeNull();
+    expect(screen.queryByText(/ya está lista para pagar/)).toBeNull();
+  });
+
+  it('sin fila vieja el aviso sale como siempre', async () => {
+    await becomesPayable([]);
+    expect(await screen.findByTestId('m5-ready-notice')).toHaveTextContent('La solicitud sr-1 ya está lista para pagar.');
+  });
+});

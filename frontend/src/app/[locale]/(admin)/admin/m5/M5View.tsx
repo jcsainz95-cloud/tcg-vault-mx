@@ -760,7 +760,8 @@ export function M5View() {
     setTab('verificando');
   }, [listId, query.data, verifyingNow]);
   // Se deja de anunciar la que ya no está en «Por pagar» (se pagó o cambió).
-  const readyNow = readyIds.filter((id) => all.some((r) => r.id === id && m5TabOf(r) === 'por_pagar'));
+  // §NO-LLEGO-APROBADA regla 8: con una carta ya devuelta que aún suma tampoco se anuncia como lista.
+  const readyNow = readyIds.filter((id) => all.some((r) => r.id === id && m5TabOf(r) === 'por_pagar' && !r.items.some(isReturnedRow)));
   // Cambiar de pestaña cierra la ficha abierta: volver a pintar «Con el vendedor» no pide ningún detalle.
   useEffect(() => setGuideOptionsFor(null), [activeTab]);
 
@@ -1867,7 +1868,7 @@ export function M5View() {
                             (no-NM) NUNCA es convertible (contrato §M5, PROJECT criterio 16),
                             ni siquiera vencidos sus plazos: el botón no se ofrece. */}
                         {/* §BUYLIST-FLUJO F1 (auditoría): el botón DESHABILITADO de «Por ofertar» se quitó; solo aparece cuando se puede usar. */}
-                        {it.itemStatus === 'aprobada' && !isRejected && (
+                        {it.itemStatus === 'aprobada' && !isRejected && !isReturnedRow(it) && (
                           <Button
                             size="sm"
                             variant="secondary"
