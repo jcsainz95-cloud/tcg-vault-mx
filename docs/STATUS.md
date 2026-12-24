@@ -116,11 +116,13 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-23 · EVIDENCIA-L5 (parte de servidor) · rama `claude/evidencia-l5`, sin push · falta frontend y después qa + seguridad-lead
+## Backend (backend) — 2026-12-24 · EVIDENCIA-L5 (servidor, criterios 1-4 y 10) · rama `claude/evidencia-l5`, sin push · después qa + seguridad-lead
 - `GET /admin/pricing/evidence/health` (solo dueño; solo lee; sin migración): `200 { readFailure: null | { now: boolean, recordedAt: string | null } }`. `price-evidence.service.ts` `readHealth()` y `price-evidence.controller.ts` `health`.
-- Medido: supuestos (a), (b), (c) del anexo se cumplen; `price-evidence-health` 12/12 (antes 10 rojas de 12, sin la ruta); las 4 suites `price-evidence-*` del lote 81/81; unit 692 suites 12044/12044; tsc y lint 0; 6 mutaciones, todas rojas.
+- Criterio 10 (prueba en `price-evidence-health`, sin cambiar `src`): roto en `on`, el dueño hace `PUT /admin/settings` a `off` o `shadow` ⇒ 200, modo guardado, `price_evidence_owner_set` en `true`, `health` `null`. Verde a la primera; mutación (leer `priceEvidence` en el guardado) ⇒ 2/14 rojas con 500.
+- Medido 2026-12-24: `price-evidence-health` 14/14; las 8 `price-evidence-*` + `settings-cross-rules-race` 128/128; unit `settings*` y `price-evidence*` 16 suites 406/406; tsc 0; eslint del archivo tocado 0.
+- Medido 2026-12-23 (no repetido): supuestos (a), (b), (c) del anexo se cumplen; unit completo 692 suites 12044/12044; lint 0.
 - **ABIERTO de EVIDENCIA-L2, no re-medido aquí:** con una pieza congelada y cambio de fórmula, `formulaTick` queda `partial` (`listing-price.service.ts`). `versions[]` de liga/patrón sin ancla ni PE-16; la vitrina `/buylist/bounties` muestra el bounty sin mirar evidencia (ambos por lectura).
-- NO MEDIDO: producción, CI, integración fuera de esas 4 suites.
+- NO MEDIDO: producción, CI, resto de la integración.
 
 ## Frontend (frontend) — 2026-12-24 · EVIDENCIA-L5 (pantalla) · rama `claude/evidencia-l5`, sin push · parte terminada, faltan qa + seguridad-lead
 - Reglas 2-6: modo desde `['admin-settings']` (`PriceEvidenceSection.tsx`), aviso solo dueño en Inicio y en la sección (`admin/_price-evidence/`), llegada con `#` (`m10/sections/useHashArrival.ts`), textos `admin.m10.priceEvidence.failure.*` es/en. Cuatro casos informe/ajustes y «prueba previa» cubiertos.
