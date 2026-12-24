@@ -39,12 +39,26 @@ describe('§EVIDENCIA-L5 · Inicio', () => {
     const box = await screen.findByTestId('price-evidence-failure');
     const F = m.admin.m10.priceEvidence.failure;
     expect(box.textContent).toContain((now ? F.now : F.recorded).split('</strong>')[0].replace('<strong>', ''));
-    const link = screen.getByRole('link', { name: F.link });
+    const link = screen.getByRole('link', { name: now ? F.link : F.linkView });
     expect(link.getAttribute('href')).toBe('/admin/m10#precios-evidencia');
     expect(box.querySelector('button')).toBeNull();
     // Arriba: antes que las tarjetas del tablero.
     const first = await screen.findByText(m.admin.dashboard.workQueue);
     expect(box.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each([
+    ['es', 'recorded', 'Ver el modo', 'Ver y cambiar el modo'],
+    ['es', 'now', 'Ver y cambiar el modo', 'Ver el modo'],
+    ['en', 'recorded', 'View mode', 'View and change mode'],
+    ['en', 'now', 'View and change mode', 'View mode'],
+  ] as const)('%s · %s: el enlace se llama «%s»', async (locale, variant, name, other) => {
+    const now = variant === 'now';
+    health.mockResolvedValue({ readFailure: { now, recordedAt: now ? null : '2026-12-23T18:00:00.000Z' } });
+    renderWithProviders(<AdminDashboard />, locale);
+    await screen.findByTestId('price-evidence-failure');
+    expect(screen.getByRole('link', { name }).getAttribute('href')).toBe('/admin/m10#precios-evidencia');
+    expect(screen.queryByRole('link', { name: other })).toBeNull();
   });
 
   it('sin falla no hay aviso', async () => {

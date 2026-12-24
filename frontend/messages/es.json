@@ -7310,9 +7310,10 @@
           "mode": "No se pudo cargar el modo actual."
         },
         "failure": {
-          "now": "<strong>La tienda no puede comprobar los precios ahora.</strong> Mientras dure, las cartas sueltas que necesitan esa comprobación no tienen precio de compra (salvo el tuyo a mano) y los bounties quedan en pausa. La venta sigue con el último precio guardado. Se reanuda sola al arreglarse; si mañana sigue, avisa a sistemas. Con «Vigilando» o «Apagada», los precios se calculan como antes, sin revisar ventas, y no se vuelve a encender sola.",
-          "recorded": "<strong>Hubo una falla al comprobar precios.</strong> Registrada: {when}. La prueba de ahora sí funcionó. Mientras duró, las cartas sueltas que necesitan esa comprobación quedaron sin precio de compra (salvo el tuyo a mano), los bounties en pausa y la venta con el último precio guardado.",
-          "link": "Ver y cambiar el modo"
+          "now": "<strong>La tienda no puede comprobar los precios ahora.</strong> Mientras dure, las cartas sueltas sin gradear pueden quedarse sin precio de compra (salvo el tuyo a mano) y sus bounties en pausa. La venta sigue con el último precio guardado. Se reanuda sola al arreglarse; si mañana sigues viendo este aviso, avisa a sistemas. Si pones «Vigilando» o «Apagada», vuelven la compra y los bounties calculados como antes, sin revisar ventas (pagarías sin esa protección), y no se vuelve a encender sola.",
+          "recorded": "<strong>Hubo una falla al comprobar precios.</strong> Registrada: {when}. La prueba de ahora sí funcionó: se reanudó sola y no tienes que cambiar el modo. Mientras duró, las cartas sueltas sin gradear pudieron quedarse sin precio de compra (salvo el tuyo a mano) y sus bounties en pausa; la venta usó el último precio guardado. Las solicitudes de venta de ese rato pueden traer cartas sin precio: pónselo al revisarlas.",
+          "link": "Ver y cambiar el modo",
+          "linkView": "Ver el modo"
         },
         "fuse": "En la última revisión no se aplicó ningún cambio porque los datos llegaron raros. Rigen los precios de ayer.",
         "legend": "Modo",
