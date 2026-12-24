@@ -192,6 +192,32 @@ describe('E2E — §EVIDENCIA-L5: la falla al comprobar precios, leída por el p
     expect((await h.api('GET', URL)).status).toBe(401);
   });
 
+  // ───────────────────────────── criterio 13 ─────────────────────────────
+  it('C13 falta UNA columna de `PriceEvidence` (la tabla y el `id` siguen): `now=true`', async () => {
+    const column = (from: string, to: string) => h.prisma.$executeRawUnsafe(`ALTER TABLE "PriceEvidence" RENAME COLUMN "${from}" TO "${to}"`);
+    await column('highUsdCents', 'highUsdCents_roto');
+    try {
+      await expect(h.prisma.priceEvidence.findFirst({ select: { id: true } })).resolves.toBeNull();
+      expect(await body()).toEqual({ readFailure: { now: true, recordedAt: null } });
+    } finally {
+      await column('highUsdCents_roto', 'highUsdCents');
+    }
+  });
+
+  it('C13 quien no es dueño recibe 403 SIN que se llegue a probar la lectura de evidencia', async () => {
+    const probe = jest.spyOn(h.prisma.priceEvidence, 'findFirst');
+    await markOwner(h, null);
+    expect((await health()).status).toBe(403);
+    for (const u of [E2E_USERS.operator, E2E_USERS.customer]) {
+      expect((await health(await h.login(u.email, u.password))).status).toBe(403);
+    }
+    expect((await h.api('GET', URL)).status).toBe(401);
+    expect(probe).not.toHaveBeenCalled();
+    await markOwner(h, adminId);
+    expect((await health()).status).toBe(200); // control: la sonda sí ve la lectura del dueño
+    expect(probe).toHaveBeenCalledTimes(1);
+  });
+
   // ───────────────────────────── criterio 10 ─────────────────────────────
   describe('C10 la salida de `on` no depende de la evidencia', () => {
     const OWNER_SET_KEY = 'price_evidence_owner_set';

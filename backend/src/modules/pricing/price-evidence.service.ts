@@ -84,6 +84,8 @@ export const AUDIT_PREVIEW = 'pricing.evidence_preview';
 export const AUDIT_CUT_MAIL = 'pricing.evidence_cut_mail';
 export const AUDIT_PROMOTED = 'pricing.evidence_promoted';
 export { AUDIT_ALARM };
+/** §EVIDENCIA-L5 regla 9: corta (y revierte) la transacción del encendido automático. */
+class OwnerChoseMode extends Error {}
 const REASON_TEXT: Record<string, string> = {
   suspects_over_cap: 'más cartas con precio fuera de lo normal que el tope permitido',
   non_suspect_change: 'una carta normal habría cambiado de precio',
@@ -817,11 +819,20 @@ export class PriceEvidenceService {
     }
     if (await this.ownerSet()) return;
     // Por la puerta única de ajustes (valida, escribe y avisa al resto del sistema); SIN actor: la promoción del job no marca «dueño cambió el modo».
-    await this.settings.update({ priceEvidenceMode: 'on' }, undefined, async (tx) => {
-      await tx.auditLog.create({
-        data: { action: AUDIT_PROMOTED, entityType: 'PriceEvidence', entityId: day, after: { from: 'shadow', to: 'on', basedOn: prev, runs: days.length, cutRows: w.cutRows } as Prisma.InputJsonValue },
+    // §EVIDENCIA-L5 regla 9: el dueño puede guardar entre la comprobación de arriba y esta escritura. La marca se relee con el MISMO `tx`, ya
+    // escrito el modo (con la fila tomada, un guardado en vuelo ya confirmó); si está, lanzar revierte el `on` y no queda asiento.
+    try {
+      await this.settings.update({ priceEvidenceMode: 'on' }, undefined, async (tx) => {
+        if ((await this.settings.getRaw(SettingKey.PRICE_EVIDENCE_OWNER_SET, tx)) === true) throw new OwnerChoseMode();
+        await tx.auditLog.create({
+          data: { action: AUDIT_PROMOTED, entityType: 'PriceEvidence', entityId: day, after: { from: 'shadow', to: 'on', basedOn: prev, runs: days.length, cutRows: w.cutRows } as Prisma.InputJsonValue },
+        });
       });
-    });
+    } catch (e) {
+      if (!(e instanceof OwnerChoseMode)) throw e;
+      this.logger.warn('price-evidence: el dueño guardó el modo mientras se iba a encender sola; no se enciende.');
+      return;
+    }
     this.resetCache();
     this.logger.warn(`price-evidence: autopromoción shadow → on (vigilancia del ${prev}: ${w.cutRows} filas de corte, ninguna fila no sospechosa cambia).`);
   }
