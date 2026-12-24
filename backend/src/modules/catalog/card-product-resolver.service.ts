@@ -9,7 +9,6 @@ import { FinishReconciler, unionAvailableFinishes } from './finish-reconciler.se
 import { AuditService } from '../audit/audit.service';
 import { AutoLinkPriceGate, type GateVerdict } from '../pricing/auto-link-price-gate.service';
 import { orderFinishes } from '../../common/card-order';
-import { variantKey } from '../../common/variant-key';
 import { FxService } from '../pricing/fx.service';
 import { usdToMxnCents } from '../../common/money';
 import {
@@ -338,8 +337,8 @@ export class CardProductResolverService {
     }
 
     // ── Fase 2: el candado de precios (mismo que `price-ingest`) ANTES de escribir nada ──
-    const verdicts = gating ? await this.gate!.evaluate([...jobs, ...adds].map((j) => ({ cardId: j.cardId, finish: j.finish, candidateMxnCents: mxnOf(j.usd) }))) : new Map<string, GateVerdict>();
-    const verdictOf = (j: PriceJob): GateVerdict | undefined => verdicts.get(variantKey({ cardId: j.cardId, productType: 'raw', gradeKey: 'raw:NM', finish: j.finish }));
+    const verdicts = gating ? await this.gate!.evaluate([...jobs, ...adds].map((j) => ({ cardId: j.cardId, finish: j.finish, candidateMxnCents: mxnOf(j.usd), cardProductId: j.cardProductId }))) : new Map<string, GateVerdict>();
+    const verdictOf = (j: PriceJob): GateVerdict | undefined => AutoLinkPriceGate.verdictFor(verdicts, j);
     const sanity = AutoLinkPriceGate.sanity(verdicts.values());
     const unknown = unknownSubtypes.length;
     // §10.1/§13: grupo elegido por la regla B3 (sin segunda fuente que lo confirme) ⇒ la fila cuyo PRODUCTO|subtipo no tiene referencia TCGCSV previa no se
@@ -368,7 +367,7 @@ export class CardProductResolverService {
     const samples: { cardName: string; number: string; finish: Finish; newPriceCents: number; previousPriceCents: number | null }[] = [];
     const noteWritten = (j: PriceJob, v?: GateVerdict): void => {
       pricesWritten += 1;
-      writtenKeys.push({ cardId: j.cardId, finish: j.finish });
+      if (!v?.siblingCardProductId) writtenKeys.push({ cardId: j.cardId, finish: j.finish }); // §REFERENCIA-HERMANA: una hermana no abre ni cierra casos
       if (samples.length < 5) {
         const ci = cardInfo.get(j.cardId);
         samples.push({ cardName: ci?.name ?? '', number: ci?.number ?? '', finish: j.finish, newPriceCents: mxnOf(j.usd), previousPriceCents: v?.hasBase ? v.baselineMxnCents : null });
