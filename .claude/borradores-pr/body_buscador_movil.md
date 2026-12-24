@@ -52,15 +52,15 @@ Desde tu celular (espera unos dos minutos a que suba la versión nueva y recarga
 
 ## Orden
 
-No depende de ninguna otra publicación abierta. Al publicarla, las otras que estén abiertas (la 217 y la 219) marcarán «conflictos» unos minutos: las arreglo y te aviso antes de que publiques la siguiente.
+No depende de ninguna otra publicación abierta. Al publicarla, la otra que sigue abierta (la 219) marcará «conflictos» unos minutos: la arreglo y te aviso antes de que la publiques. Lo mismo al revés: si publicas primero la 219, esta vuelve a revisarse (unos 40 minutos).
 
 ## Revisiones
 
 - **Pantallas (frontend):** dicho por quien lo construyó: en celular (390 px) el campo se ve sin bajar ni abrir nada en Inicio y en Comprar, en español y en inglés (4 de 4); «Pikachu» y «PRE 078» dan resultados desde Inicio y en Comprar (4 de 4) con cartas de ejemplo; 7,965 pruebas unitarias pasan; 568 pruebas de pantalla con datos simulados, 0 fallos; compila sin errores.
 - **Diseño (arquitecto):** ratificó dejar la barra en 137 px, que la fila de FILTROS no se haga fija y los tres puntos de arriba.
 - **Calidad (qa):** en curso al abrir esta PR, en pantalla de celular contra un servidor real de prueba; pongo aquí el resultado.
-- **Seguridad (seguridad-lead):** en curso al abrir esta PR; pongo aquí el resultado.
-- **Revisiones automáticas:** están corriendo al abrir esta PR. No la publiques hasta que te avise que todo terminó en verde; entonces pongo aquí la cuenta.
+- **Seguridad (seguridad-lead):** aprobada, sin hallazgos que frenen. Probó nueve búsquedas hostiles: el campo solo manda el texto a la búsqueda de siempre, con tope de 60 caracteres, y lo que se pinta en pantalla va protegido. No guarda nada nuevo en el celular ni manda datos a terceros, y no toca el panel. Deja dos notas menores para después: en la página de pago, buscar desde el campo te saca de la página (igual que tocar el logo o el menú); y la prueba automática del caso de celular chico con el aviso de cookies quedó menos exigente (es el punto 3 de arriba).
+- **Revisiones automáticas:** están corriendo (volvieron a empezar el 24 de diciembre a la 1:48 p. m. de México, al unir lo que publicaste con la 217; esa unión no cambia nada de esta publicación). No la publiques hasta que te avise que todo terminó en verde; entonces pongo aquí la cuenta.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
