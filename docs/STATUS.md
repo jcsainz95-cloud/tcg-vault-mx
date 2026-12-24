@@ -127,14 +127,14 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-24 · EVIDENCIA-L6, 2.ª vuelta (L4-S2, L6-S2, L6-Q1) · rama `claude/evidencia-l6`, sin push · código `1697c78e` · después qa + seguridad-lead
-- Cada `stamped`, `promo` y `deck_exclusive` conserva por la fila de SU producto (`inheritsBase`: la suya o la de la normal); el ancla exige un solo producto `set_base`/`other` con el acabado. Venta solo mira `set_base`/`other`; compra sin cambio. Sin migración ni HTTP nuevo.
-- Medido antes (sobre `6ad80980`): criterio 9 ⇒ 7300 (no 260300), 10 ⇒ 260300 (no 7300), 12 ⇒ 3700 (no 106000). Después: `price-evidence-l6` + `-liga` 54/54; 12 suites `price-evidence-*` 262/262 en ambos órdenes; unit de precio/venta 1438/1438 (92 suites); tsc 0; lint 0; 11 mutaciones rojas.
-- Consultas: con piezas de producto, `frozenOwnKeys` suma a lo más 2 lecturas por tanda (productos y evidencia); 0 en `off`/`shadow`. Suites previas: ningún `it` ni `expect` cambia.
-- Integración de precio vecina (`dyn-`, `ids-`, `ball-`, `sale-queue`, liga): 211/212; la roja (`ids-stamped-ingest` 22880, `colgados` 0 en vez de 1) sale igual sobre la base `e917c7b2` en BD nueva: ajena, sin diagnosticar.
-- **POR RATIFICAR (arquitecto):** con la regla 2 contando productos, el «Rojo» de los criterios 1 y 2 (quitar el filtro `kind`) ya no muerde ni en (a) ni en (b); se añadió un montaje (normal que no declara el acabado) donde sí muerde.
-- **ABIERTO, no re-medido:** con pieza congelada y cambio de fórmula, `formulaTick` queda `partial`; `versions[]` de liga/patrón sin ancla ni PE-16; `/buylist/bounties` muestra el bounty sin mirar evidencia. L6-S1 (candado) sigue fuera: el criterio 9 no afirma el precio de la normal.
-- NO MEDIDO: producción, CI, unit completo y resto de la integración en esta vuelta, cuántas cartas tocan las reglas.
+## Backend (backend) — 2026-12-24 · EVIDENCIA-L6, 3.ª vuelta (patrón, regla 4) · rama `claude/evidencia-l6`, sin push · código `aef8941c` · después qa + seguridad-lead
+- Cada `stamped`, `promo`, `deck_exclusive` y `variant` con `pattern` conserva por la fila de SU producto (en patrón, acabado de su fila de mercado; nunca hereda); `variant` sin `pattern`, por la normal. Ancla: un solo producto `set_base`/`other` con el acabado. Compra sin cambio; sin migración ni HTTP nuevo.
+- Criterio 13 sobre `1697c78e`: rojo (i) 260300 (no 7300), (ii) 7300 (no 260300). Después verde por ficha y cobro. 5/5 mutaciones rojas (sin patrón en el filtro; acabado de la pieza; `variant` sin `pattern` como versión; en (c), venta sin filtrar `kind` y excluir solo `promo`).
+- 12 suites `price-evidence-*` 269/269 en ambos órdenes; unit completo 12075/12075 (694 suites, entorno vacío); tsc 0; lint de lo tocado 0.
+- Consultas: `frozenOwnKeys` suma 2 lecturas por tanda con piezas de producto y 3 si hay patrones (productos, evidencia, fila de mercado); 0 en `off`/`shadow`. Ningún `it` ni `expect` previo cambia.
+- Integración vecina (`dyn-`, `ids-`, `ball-`, `sale-queue`, liga): 183/184; la roja (`ids-stamped-ingest` 22880) es la ya conocida en la base, sin diagnosticar.
+- **ABIERTO, no re-medido:** con pieza congelada y cambio de fórmula, `formulaTick` queda `partial`; `versions[]` de liga/patrón sin ancla ni PE-16; `/buylist/bounties` muestra el bounty sin mirar evidencia. L6-S1 (candado) sigue fuera.
+- NO MEDIDO: producción, CI, resto de la integración, cuántas cartas tocan las reglas.
 
 ## Frontend (frontend) — 2026-12-24 · EVIDENCIA-L5 (pantalla) · rama `claude/evidencia-l5`, sin push · parte terminada, faltan qa + seguridad-lead
 - Reglas 2-6: modo desde `['admin-settings']` (`PriceEvidenceSection.tsx`), aviso solo dueño en Inicio y en la sección (`admin/_price-evidence/`), llegada con `#` (`m10/sections/useHashArrival.ts`), textos `admin.m10.priceEvidence.failure.*` es/en. Cuatro casos informe/ajustes y «prueba previa» cubiertos.
