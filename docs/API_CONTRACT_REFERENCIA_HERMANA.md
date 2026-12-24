@@ -1,58 +1,41 @@
 # §REFERENCIA-HERMANA · el precio de la normal no sale de otra versión (URGENTE, DINERO; `pricing`; antes del 2027-01-08)
-Previo (L6-S1), en todo modo. Desde `production` `432ec830`; se publica solo. Sin endpoint ni esquema. «Hermana» = producto `stamped`, `promo`, `deck_exclusive` o `variant`. Rutas bajo `backend/src/modules/`.
+L6-S1, en todo modo. Se publica solo. Sin endpoint ni esquema. «Hermana» = producto `stamped`, `promo`, `deck_exclusive` o `variant`.
 ## 1. La regla
-**La normal** = filas `PriceReference` sin producto o de producto `set_base`/`other` (`BASE_CARD_REF_WHERE`, `pricing/pricing.service.ts:181`). Una hermana nunca cotiza, frena ni abre caso a la normal. Excepción: carta **sin** `CardProduct` `set_base`/`other` ⇒ sus `stamped`/`promo`/`deck_exclusive` cuentan como hoy.
-Una sola constante (junto a `:181`, con la excepción) para §2. Las lecturas ya estrictas no se tocan.
-## 2. Lectores que hoy mezclan
-| Punto | Hoy | Cambio |
-|---|---|---|
-| L1 `pricing.service.ts:1107-1138` `admittedQuoteRowsByKey` | solo excluye `variant` (`:1125`) | la regla |
-| L2 `:1177` candado, `:1218` vista previa, `:1147` mínimo fresco, `:1068` retención de venta | leen L1 | curados |
-| L3 `price-ingest.service.ts:1305-1363`, `auto-link-price-gate.service.ts:111-125` | abren caso con L2 | curados |
-| L4 `auto-link-price-gate.service.ts:64-83`, desde `catalog/card-product-resolver.service.ts:341` y `pricing/stamped-ingest.service.ts:175` | juzga a la hermana contra la base de la normal, abre caso a la normal y el veredicto va por (carta, acabado): gana el último | §3 |
-| L5 `supply/supply-suggest.service.ts:109` | «salto de mercado» sin filtrar | la regla |
-| L6 `price-ingest.service.ts:2281-2291` (estimado PSA) | solo excluye `variant` | la regla |
-
-Ya limpios: `pricing.service.ts:1601-1605`, `:1803`, `catalog/set-value.service.ts:190`.
-**COMPRA (por lectura): no toma el precio de la hermana** (`buylist.service.ts:1631,2397,4502`; `admin-bounties.service.ts:236`); el caso apaga la oferta (`:1377`). Excepción: «Aceptar» un caso contaminado (§4).
-Las hermanas leen SU producto. Fuera: la evidencia (`price-evidence.service.ts:952`, solo `on`), de §EVIDENCIA-L4/L6.
+**La normal** = filas `PriceReference` sin producto o de producto `set_base`/`other`. Una hermana nunca cotiza, frena ni abre caso a la normal. Excepción: carta **sin** `CardProduct` `set_base`/`other` ⇒ sus `stamped`/`promo`/`deck_exclusive` cuentan como antes.
+Una sola constante (`NORMAL_CARD_REF_WHERE`, `pricing/pricing.service.ts:197`) para §2.
+## 2. Lectores
+Curados: L1 árbitro (`pricing.service.ts:1144`) y con él L2 (candado, vista previa, mínimo fresco, retención) y L3 (casos); L4 el freno (§3); L5 abasto; L6 estimado PSA.
+COMPRA no toma la hermana. Las hermanas leen SU producto. Fuera: la evidencia (§EVIDENCIA-L4/L6).
 ## 3. El freno de una hermana (L4)
-`GateCandidate` gana el producto (sin él = normal). Hermana por el `kind` **guardado**, en carta con normal:
-- se compara con la última fila de SU producto y acabado; salto ≥ `price_jump_factor` ⇒ no se escribe; sin fila previa ⇒ como hoy sin base;
-- se suelta sola: fila sin refrescar (`evidenceDate ?? capturedDate`) más de `PRICE_HOLD_MAX_DAYS` ⇒ se escribe;
-- no abre ni cierra casos; veredicto indexado por producto; sigue contando en el freno por set.
-**Límite (2026-12-24):** mientras retiene (≤ 3 días, `common/robust-market.ts:23`), sello y patrón se venden y compran al **último precio escrito de su producto** (promo/deck: solo compra), aunque el mercado haya bajado, y **no hay aviso**. Rastro: un `AuditLog` `pricing.sibling_hold` por retención.
+- Contra la última fila de SU producto y acabado; salto ≥ `price_jump_factor` ⇒ no se escribe; sin fila previa ⇒ se escribe.
+- Fila sin refrescar más de 3 días (`common/robust-market.ts:23`) ⇒ se escribe. No abre ni cierra casos; veredicto por producto; cuenta en el freno por set. Rastro: `AuditLog` `pricing.sibling_hold`.
+- **Producto aún sin guardar (CAMBIA):** hoy entra como normal (`card-product-resolver.service.ts:274` → `auto-link-price-gate.service.ts:104,111`). Se juzga por el `kind` de la fuente; «carta con normal» = guardada **o en la misma corrida**; veredicto por `productId`.
+**Límites:** mientras retiene, la hermana se vende y compra al último precio de su producto, sin aviso. El barrido escribe sin este freno (`price-ingest.service.ts:1111-1141`, previo): en lo que él precia la retención dura hasta el siguiente (≤ 12 h) y el salto se vende. Deuda §FRENO-HERMANA-BARRIDO (`backend`, 2027-01-31).
 ## 4. Datos ya contaminados
-Migración `…_sibling_reference_cases` (posterior a `20270115000000`), requisitos de la regla 6 de §BAJA-ACEPTADA: un bloque `DO`, solo SQL ya usado en migraciones, sin `RAISE`, idempotente, corre en base vacía.
-Cierra (`superseded`, `resolvedAction='sibling_reference'`) casos `open`/`kept`, `raw`, sin producto ni sellado, de cartas con normal y fila de hermana en la llave, si la base es nula, o ninguna fila normal queda a ±10 % de la base, o (propuesto > 0) ninguna a ±10 % del propuesto. La retención limpia queda. Un `AuditLog` `pricing.review.sibling_closed` por caso (estado, base y propuesto previos).
-**«Aceptar»** (`price-review.service.ts:522-535` → `pricing.service.ts:3407-3433`) escribe fila **sin producto** en MXN fijo: cuenta como normal y, sin cotización propia, no caduca. La **caducidad** (`price-review.service.ts:317-326`) no escribe fila y la venta vuelve a `getReferencesBatch`: **no publica la cifra de la hermana** (cierto por lectura). En la migración: «fila normal» excluye las de `resolvedPriceRefId` de casos `accepted`; y **borra** (valores en bitácora) esa fila si sigue intacta (`priceUsdCents` nulo, no manual), la carta tiene normal y queda a ±10 % de una hermana y de ninguna normal. «Precio a mano» no se toca.
-**Consecuencia visible:** una pieza normal `listed` cuyo único precio venía de la hermana queda `PRICE_PENDING`: **deja de venderse** hasta tener cotización propia.
-Venta sin base y compra apagada sanan al desplegar; el precio publicado ya escrito, con la `daily` (≤ 24 h). **Pedidos ya cobrados o apartados no se corrigen.** Sin migración no basta: el candado solo revisa `listed` (`price-ingest.service.ts:1444-1527`).
+Migración `20270117000000_sibling_reference_cases`: solo datos, un `DO`, sin `RAISE`, idempotente, corre en base vacía.
+Cierra (`superseded`, `sibling_reference`) casos `open`/`kept`, `raw`, sin producto ni sellado, de cartas con normal y fila de hermana en la llave, si la base es nula, o ninguna fila normal queda a ±10 % de la base, o (propuesto > 0) del propuesto. «Fila normal» excluye las de `resolvedPriceRefId` de casos `accepted`; **borra** esa fila (queda entera en bitácora) si sigue intacta, la carta tiene normal y está a ±10 % de una hermana y de ninguna normal. «Precio a mano» no se toca. Asientos `pricing.review.sibling_closed` y `…sibling_accept_deleted`.
+- **Exactitud:** `SELECT … ORDER BY id FOR UPDATE OF` casos → `UPDATE … RETURNING` → asiento; `DELETE … USING … RETURNING` → asiento. Nada se asienta por una lectura previa.
+- **Reintento:** fuera del bloque, `set_config('lock_timeout','5s',true)`; cierre y borrado juntos en `BEGIN … EXCEPTION WHEN deadlock_detected OR lock_not_available`, en un `LOOP` de 12 intentos con `pg_sleep(1)`: ≈71 s, más que la transacción más larga de la app (70 s, `price-write-lock.ts:14`). Nada más se atrapa.
+- **Agotados: no aborta.** Sin candados, un `pricing.review.sibling_deferred` (`after {attempts, sqlstate}`) por caso y fila pendientes. El censo va fuera del `LOOP`.
+**Si se agotan**, el dueño **puede** «Aceptar» un caso contaminado y publicar la cifra de la hermana. El barrido cierra o sustituye el caso (≤ 12 h; con base contaminada lo suelta la caducidad, ≤ 3 días más) si la normal tiene cotización. Sin ella, y las filas no borradas: **sin arreglo automático** ⇒ lote nuevo (`arquitecto`).
+**Ventana del servidor viejo (límite, sin guarda):** hasta el relevo (arranque ≤ 300 s, `railway.json:9`; drenado NO MEDIDO) puede reabrir un caso (barrido 00:00/12:00 UTC, enlace 05:00/09:30, `scheduler.service.ts:320-362`; reparación por temporizador) o aceptarlo. Vuelve a «Precios por revisar» y lo resuelve el barrido como arriba; lo aceptado ahí queda. Recomendado, no requisito: publicar fuera de esas horas sin resolver casos.
+**Consecuencia visible:** una pieza normal `listed` cuyo único precio venía de la hermana queda `PRICE_PENDING`: **no se vende** hasta tener cotización propia.
+El precio publicado sana con la `daily` (≤ 24 h). Opcional, adelantarlo: «Catálogo y precios» → «Actualizar precios ahora» (`es.json:5252,5437`; `admin-jobs.controller.ts:385-395`). **Pedidos cobrados o apartados no se corrigen.**
 ## 5. Cuántas cartas (AUTO)
-La migración deja **una** fila `pricing.sibling_reference.census` en «Bitácora de auditoría»: cartas con normal y hermana; casos vigentes en ellas; **cerrados (= afectadas hoy)**; `accepted` y filas borradas; piezas normales `listed` y **cuántas quedan sin precio** (sin ninguna fila normal); cartas sin producto normal con piezas `listed`. Pedidos pasados afectados: NO MEDIDO.
-AUTO: despliegue y `daily`; proveedor caído ⇒ la siguiente; dudoso ⇒ no se escribe; sets nuevos salen del `kind`.
-## 6. SUPUESTOS: se miden ANTES de construir; si uno falla, PARA y vuelve a `arquitecto`
-- S1: en la base, la cotización de compra de la normal es igual con y sin hermana.
-- S2: se reproducen L6-S1 (venta) y L4 (`b3` o promo enlazado abre caso en la normal).
-- S3: tras importador + barrido, 0 filas sin producto con la cifra de la hermana.
-- S4: la `daily` recalcula toda pieza `listed` sola.
-- S5: L1 no sube consultas por lote ni empeora > 10 % el barrido.
-- S6: `git merge-tree` con PR 215 y ramas L4/L5/L6; se espera solo `DECISIONES.md`. La regla 1 de L6 coincide con §1.
-- S7: con precio igual, la fila de una hermana avanza `evidenceDate` o `capturedDate` cada día en sus tres escritores (barrido, resolver, `b3`); si no, el plazo de §3 la soltaría el día 1.
-## 7. Criterios (importador y barrido reales; hermana primero y normal primero; 32/32 cada orden)
-- RH-1 sin historia: ficha, carrito, cobro y fila publicada = carta sin hermana. Rojo: toma 7300 o 2061000.
-- RH-2 con 3 días: mismo precio, 0 casos por la hermana. Rojo: nace un caso.
-- RH-3 cotización, bounty y solicitud de compra iguales con y sin hermana. Rojo: difiere o «pendiente».
-- RH-4 refresco `b3` y enlace de cada hermana: 0 casos en la normal, ningún veredicto cruzado. Rojo: caso o cruce.
-- RH-5 salto ×5 de hermana: retenido el día 1, escrito pasado el plazo. Rojo: escrito el día 1 o retenido sin fin.
-- RH-6 piezas sello, promo, deck y patrón: venta y compra iguales a la base. Rojo: cambia o pendiente.
-- RH-7 carta sin producto normal: igual a la base. Rojo: cambia.
-- RH-8 migración: cierra el contaminado, respeta la retención limpia, segunda pasada 0, base vacía arranca, censo; **base heredada de un caso aceptado o caducado con la cifra de la hermana** (con y sin fila normal) ⇒ cerrado, fila de «Aceptar» borrada. Rojo: cualquiera.
-- RH-9 RH-1…3 en `off`, `shadow`, `on` (en `on`, hermana sin evidencia; con ella se reporta `k/N`). Rojo: difiere.
-- RH-10 abasto y estimado PSA ignoran la hermana. Rojo: la cuentan.
-
-**Pueden** cambiar: `test/integration/ids-stamped-ingest.e2e-spec.ts`, `test/stamped-ingest-verdict.spec.ts`, `test/auto-link-*.spec.ts`. **No:** `price-review.service`, `dyn.review-retention*`, `freno-precio*`, `pricing.robust-median-read`, `pricing.references-batch-history-prune*`, `price-evidence-*`, `card-link-plan`. Otra que caiga: PARA.
+Una fila `pricing.sibling_reference.census` en «Bitácora de auditoría»: cartas, casos vigentes y **cerrados**, `accepted`, filas borradas, piezas normales `listed`, cuántas sin precio (cota superior: no mira precio a mano), cartas sin producto normal; **`deferredCases` y `deferredRows` (deben ser 0)**.
+AUTO: despliegue, barrido y `daily`; proveedor caído ⇒ el siguiente; dudoso ⇒ no se escribe; sets nuevos salen del `kind`.
+## 6. Previo y deuda
+S1–S7 y RH-1…10: medidos (dicho por `backend`). Deuda §SOLICITUD-CASO-ABIERTO (`backend`, 2027-01-31; previo): crear la solicitud de compra ignora casos abiertos aunque la cotización se apague.
+## 7. Criterios (rojo primero)
+RH-1 a RH-10: en `test/integration/sibling-reference*.e2e-spec.ts`.
+- RH-11 Primer enlace (`onlyUnlinked`): carta sin `CardProduct`, 3 días de historia; la corrida trae base y hermana (`variant`, `promo`, `deck_exclusive`), mismo acabado, ×20 y ÷20, dos órdenes: 0 casos, la normal con SU cifra. Rojo: `4013cf55`.
+- RH-12 Un rival acepta el caso sin confirmar, arranca el SQL, confirma: sin `sibling_closed`, no cuenta en `closedCases` y su fila se borra. Rojo: SQL de `4013cf55`.
+- RH-13 Interbloqueo forzado (casos A<B; rival `deadlock_timeout` 10 s, SQL 2 s): sin error, 2/2 cerrados con asiento; 5/5 en batería y 30/30 una vez. Rojo: sin `EXCEPTION`.
+- RH-14 Rival retiene B, sesión sin `lock_timeout`: sin error en ≥ 70 s, intacto, `_deferred` y censo. Otro error (`check_violation`): falla sin dejar nada. Rojo: abortar; sin `set_config`; atrapar `OTHERS`.
+**Pueden** cambiar: `ids-stamped-ingest`, `stamped-ingest-verdict.spec`, `auto-link-*.spec`, FS-12. Otra previa que caiga: PARA.
 ## 8. En compuerta
-`qa`: RH-1, 3 y 6 por HTTP, antes y después de migrar; lee el censo. `seguridad-lead`: lector fuera de §2; carrera migración/`daily` vieja; censo sin datos personales.
-**Ensayo de reversa** (como §BAJA-ACEPTADA): migración aplicada y su carpeta borrada ⇒ `migrate deploy` y `migrate status`, se reportan rc y salida; si el servidor no arrancaría, PARA.
-Reversa: revertir el código; la migración queda aplicada (sin esquema); lo cerrado y borrado se recupera de la bitácora; el barrido reabre casos si toca.
+- `qa`: RH-1…14; RH-1, 3 y 6 por HTTP antes y después de migrar; censo.
+- `seguridad-lead`: RH-11…14 con mutaciones; la migración contra el servidor viejo escribiendo (barrido, «Aceptar», «Conservar», caducidad, enlace; N=30); lector fuera de §2; asientos sin datos personales.
+- `migrate deploy`: vacía, con contaminados, 2.ª vez y sin la carpeta (con `migrate status`; rc y salida; si no arrancaría, PARA).
+- **L6-S4:** §1 quita su causa (por lectura; NO MEDIDO con L6). L6, tras unir: importar→barrer→`daily` en `on`, sin historia, hermana `sin_verificar` (`stamped`, `promo`, `deck_exclusive`), normal sana: 106000 en ficha, carrito, cobro y fila, 30/30 por clase, dos órdenes. Rojo: sin §1.
+Reversa: revertir el código **sin borrar la carpeta**; lo cerrado y borrado está en la bitácora.
