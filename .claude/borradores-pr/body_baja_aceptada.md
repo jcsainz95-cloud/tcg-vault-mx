@@ -27,9 +27,9 @@ No cambia la estructura de la base de datos.
 
 ## Antes de publicar
 
-1. En «Solicitudes de venta», mira las ventas sin pagar. Una carta que diga «Aprobada con la baja aceptada» debe mostrar «Ofertado: …» debajo, y su importe grande debe ser MENOR que ese ofertado. Si no es así, esa carta está mal: no la transfieras por lo que dice la pantalla. Al publicar se corrige sola.
+1. En «Solicitudes de venta», en las pestañas «Verificando» y «Por pagar», una carta que diga «Aprobada con la baja aceptada» debe mostrar «Ofertado: …» debajo, y su importe grande debe ser MENOR que ese ofertado. Si dice «Precio pactado · lo que ofrecimos» sin «Ofertado:», esa carta está mal: no la transfieras por lo que dice la pantalla. Al publicar se corrige sola. Las que ya están «En inventario» no llevan esa etiqueta, y las de «Cerradas» no se corrigen.
 2. Si ya transferiste alguna de esas por el banco y todavía no la registras con «Pagar por SPEI», regístrala ANTES de publicar. Después la tienda mostrará el importe aceptado, no el que enviaste.
-3. Durante los minutos que tarda la publicación no uses «Solicitudes de venta» ni des de alta cartas. Si alguien guarda algo justo en ese instante, la corrección podría chocar y fallar; es poco probable, pero dejaría atoradas las publicaciones siguientes hasta arreglarlo a mano.
+3. No hay horas que evitar. Solo te pido que durante los minutos que tarda la publicación no apruebes ni pagues compras. Si la corrección choca con algo que se esté guardando en ese instante, lo vuelve a intentar sola hasta cinco veces (medio minuto como mucho). Si aun así no pudiera, no se atora nada: deja una anotación en la bitácora y esas ventas se corrigen solas en el momento de aprobarlas o de registrar su pago. AL ABRIR: las cifras de la tercera pasada y cómo se ve esa anotación en «Bitácora de auditoría».
 
 ## Dinero
 
