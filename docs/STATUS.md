@@ -122,10 +122,12 @@
 - **ABIERTO de EVIDENCIA-L2, no re-medido aquí:** con una pieza congelada y cambio de fórmula, `formulaTick` queda `partial` (`listing-price.service.ts`). `versions[]` de liga/patrón sin ancla ni PE-16; la vitrina `/buylist/bounties` muestra el bounty sin mirar evidencia (ambos por lectura).
 - NO MEDIDO: producción, CI, integración fuera de esas 4 suites.
 
-## Frontend (frontend) — 2026-12-23 · EVIDENCIA-L5 (pantalla) · rama `claude/evidencia-l5`, sin push · **PARADO antes de construir: supuesto (d) no se cumple**
-- (d) medido (`next dev` en mocks, Chromium; `/admin/m10#precios-evidencia` por enrutador y carga directa, 1280 y 390 px): con el ancla nativa la sección queda a la vista 1/4 (queda 11 000–21 000 px abajo: lo de arriba carga después). Un solo `scrollIntoView` al montar (patrón `ShippingSection.tsx:101`): 2/4. Repetirlo mientras crece la página hasta que el usuario toque: 4/4. Falta decidir el remedio (contrato: «si uno falla, PARAR»).
-- Modo vigente: `M10View` hace 1 sola `getSettings` (vitest temporal); compartir `['admin-settings']` no añade petición. `mockSettings` (`fixtures.ts:492`) no trae `priceEvidenceMode`: hay que añadirlo para la demo y las pruebas.
-- Sin código cambiado; criterios 5-9 NO MEDIDOS. Latencia de servidor real NO MEDIDA.
+## Frontend (frontend) — 2026-12-24 · EVIDENCIA-L5 (pantalla) · rama `claude/evidencia-l5`, sin push · **PARADO: 1 prueba existente en rojo, falta permiso para cambiarla**
+- Reglas 2-6 construidas: modo desde `['admin-settings']` (`PriceEvidenceSection.tsx`), aviso solo dueño en Inicio y en la sección (`admin/_price-evidence/`), llegada con `#` (`m10/sections/useHashArrival.ts`), textos `admin.m10.priceEvidence.failure.*` es/en.
+- **Rojo abierto:** `PriceEvidenceSection.test.tsx` «salir de Encendida avisa…» simula «Activa» solo en el informe; con la regla 2 el modo sale de los ajustes. Arreglo (una línea, probado en copia: 13/13): `vi.spyOn(api, 'getSettings').mockResolvedValue({ ...mockSettings, priceEvidenceMode: 'on' })`.
+- Medido: vitest `admin/m10`+Inicio+i18n 1068/1069 (la roja es esa); `tsc` 0, lint 0 errores; Playwright criterio 9 4/4 sobre `next build` de mocks. Mutaciones de criterios 5-9 y regla 6: todas rojas.
+- Por ratificar: el informe espera a los ajustes antes de pintarse; el aviso va bajo el título de la sección; ajustes sin `priceEvidenceMode` ⇒ error con reintento; 4.º interruptor de mock `tcg.mock.evidenceMode`.
+- NO MEDIDO: servidor real, compilación sin mocks, lector de pantalla, Safari/Firefox, tacto real, vitest y Playwright completos.
 - Previo, sigue pendiente re-medición de qa: §BOVEDA-DIRECCION con BD-Q3/BD-Q4 (abiertos SPEI-PANTALLA y BD-Q2) y §BURBUJAS pasada 2.
 
 ## Cierre de stream / release (devops)
