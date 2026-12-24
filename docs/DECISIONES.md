@@ -1319,3 +1319,5 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Fila de FILTROS:** no se hace fija en celular. No lo era (`CatalogView.tsx` no lleva `sticky`); se va con la página y no queda tapada.
 - **Textos de portada:** `HOME_MESSAGES_MAX_BYTES` 49,850 → 50,000 (medido 49,954: los tres textos del campo salen en todas las páginas).
 - **Alcance:** `/card-show` (cabecera propia) queda sin buscador en este lote; el campo sale solo en la tienda y en `< lg`, y el de dentro de FILTROS se queda.
+- **BM-Q1, escrito antes de cargar:** en la misma página gana lo que escribió el cliente sobre el `?q=` de la URL (es su intención más reciente).
+- **Enter antes de cargar:** el envío nativo lleva solo `q`; filtros, pestaña y orden de la URL se pierden. Se acepta como límite conocido, sin deuda: la búsqueda funciona y conservarlos exige más código en la barra de todas las páginas.
