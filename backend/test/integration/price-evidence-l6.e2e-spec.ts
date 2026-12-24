@@ -1,5 +1,5 @@
 /**
- * price-evidence-l6.e2e-spec.ts — 💰 §EVIDENCIA-L6 (docs/API_CONTRACT_EVIDENCIA_L6.md, criterios 1-8 y 10-12; el 9, en `-liga`) contra Postgres REAL.
+ * price-evidence-l6.e2e-spec.ts — 💰 §EVIDENCIA-L6 (docs/API_CONTRACT_EVIDENCIA_L6.md, criterios 1-8 y 10-13; el 9, en `-liga`) contra Postgres REAL.
  * La evidencia de una versión (`promo`, `deck_exclusive`, `stamped`) no mueve el precio de VENTA de la normal; la compra no cambia.
  * Montaje: la normal (coherente) publica 106000; la fila del hermano, aplicada a ella, daría 3700 (barato) o 1035100 (caro, `alto`).
  */
@@ -96,7 +96,7 @@ describe('E2E — §EVIDENCIA-L6: la evidencia de una versión no mueve el preci
     await evidenceRow(cp.id, verdict, anchorUsd, sellAnchor);
     return cp;
   }
-  async function ownItem(cardId: string, extra: { cardProductId?: number } = {}): Promise<string> {
+  async function ownItem(cardId: string, extra: { cardProductId?: number; finish?: Finish } = {}): Promise<string> {
     seq += 1;
     return (
       await h.prisma.inventoryItem.create({
@@ -533,6 +533,107 @@ describe('E2E — §EVIDENCIA-L6: la evidencia de una versión no mueve el preci
     expect([...(await evidence.frozenOwnKeys(pairs))].sort()).toEqual(expected.sort());
   });
 
+  // ───────────────────────────── criterio 13: el patrón conserva por SU fila, en el acabado de su fila de mercado ─────────────────────────────
+  /** Carta con la normal `reverse_holo` (106000) y su patrón: pieza `reverse_holo`, mercado y evidencia del producto en `holofoil`. */
+  async function patternWorld() {
+    seq += 1;
+    const fx = await newFixture(h.prisma, `l6p${seq}`);
+    fixtures.push(fx);
+    const p = await addProduct(h.prisma, fx, `L6P ${seq} ${randomUUID().slice(0, 6)}`, ['reverse_holo']);
+    await h.prisma.priceReference.create({
+      data: { cardId: p.cardId, productType: 'raw', gradeKey: 'raw:NM', finish: 'reverse_holo', source: 'tcgcsv_singles', priceMxnCents: REF_MXN, capturedDate: today(), refKind: 'market' },
+    });
+    await normalRow(p.cardProductId, 'coherente');
+    const pattern = await patternProduct(p.cardId, STAFF_MXN);
+    const normalId = await ownItem(p.cardId, { finish: 'reverse_holo' });
+    const patternId = await ownItem(p.cardId, { finish: 'reverse_holo', cardProductId: pattern.tcgplayerProductId });
+    await run([normalId, patternId]);
+    expect([await stored(normalId), await stored(patternId)]).toEqual([NORMAL_P, STAFF_P]);
+    return { ...p, pattern, normalId, patternId };
+  }
+  async function patternProduct(cardId: string, refMxn: number) {
+    pid += 1;
+    const cp = await h.prisma.cardProduct.create({
+      data: { cardId, tcgplayerProductId: pid, kind: 'variant', pattern: 'poke_ball', patternLabel: 'Poke Ball Pattern', name: `Patrón ${pid}`, finishes: ['holofoil'] },
+    });
+    await h.prisma.priceReference.create({
+      data: { cardId, cardProductId: cp.id, productType: 'raw', gradeKey: 'raw:NM', finish: 'holofoil', source: 'tcgcsv_singles', priceMxnCents: refMxn, capturedDate: today(), refKind: 'market' },
+    });
+    return cp;
+  }
+  async function normalRow(cardProductId: string, verdict: string) {
+    await h.prisma.priceEvidence.deleteMany({ where: { cardProductId } });
+    await h.prisma.priceEvidence.create({
+      data: {
+        cardProductId, finish: 'reverse_holo', lowUsdCents: CHEAP_USD, midUsdCents: CHEAP_USD, highUsdCents: CHEAP_USD, marketUsdCents: MARKET_USD, verdict,
+        verdictSince: new Date(), capturedDate: today(), buyAnchorUsdCents: CHEAP_USD, sellOwnAnchorUsdCents: CHEAP_USD,
+      },
+    });
+    evidence.resetCache();
+  }
+
+  it.each([
+    ['con su fila `coherente`', true],
+    ['sin fila', false],
+  ] as const)('C13 (i) patrón %s y normal `sin_verificar`: el patrón sigue SU referencia (7300) y la normal conserva (106000)', async (_name, withRow) => {
+    const w = await patternWorld();
+    if (withRow) await evidenceRow(w.pattern.id, 'coherente', MARKET_USD);
+    await h.prisma.priceReference.updateMany({ where: { cardProductId: w.pattern.id }, data: { priceMxnCents: STAFF_LOW_MXN } });
+    await normalRef(w.cardId, REF_MXN * 2);
+    await normalRow(w.cardProductId, 'sin_verificar');
+    await daily();
+    expect([await sold(w.patternId), await sold(w.normalId)]).toEqual([[STAFF_LOW_P, STAFF_LOW_P, STAFF_LOW_P], [NORMAL_P, NORMAL_P, NORMAL_P]]);
+  });
+
+  it('C13 (ii) patrón con SU fila `sin_verificar` y normal sana: conserva 260300', async () => {
+    const w = await patternWorld();
+    await h.prisma.priceReference.updateMany({ where: { cardProductId: w.pattern.id }, data: { priceMxnCents: STAFF_LOW_MXN } });
+    await evidenceRow(w.pattern.id, 'sin_verificar', CHEAP_USD, null); // `evidenceRow` escribe en `holofoil`: el acabado de la fila de mercado del patrón
+    await daily();
+    expect([await sold(w.patternId), await sold(w.normalId)]).toEqual([[STAFF_P, STAFF_P, STAFF_P], [NORMAL_P, NORMAL_P, NORMAL_P]]);
+  });
+
+  it('regla 4: una `variant` SIN `pattern` conserva como la normal, no por su fila', async () => {
+    const own = await world(); // normal sana; el `variant` con su fila `sin_verificar` ⇒ sigue la referencia de la normal
+    const a = await sibling(own.cardId, 'variant', 'sin_verificar', CHEAP_USD, null);
+    const ownId = await ownItem(own.cardId, { cardProductId: a.tcgplayerProductId });
+    const normal = await world(); // normal `sin_verificar`; el `variant` sin fila ⇒ conserva
+    pid += 1;
+    await h.prisma.cardProduct.create({ data: { cardId: normal.cardId, tcgplayerProductId: pid, kind: 'variant', name: `Alterno ${pid}`, finishes: ['holofoil'] } });
+    const normalId = await ownItem(normal.cardId, { cardProductId: pid });
+    await run([ownId, normalId]);
+    expect([await stored(ownId), await stored(normalId)]).toEqual([NORMAL_P, NORMAL_P]);
+    await normalRef(own.cardId, STAFF_LOW_MXN);
+    await normalRef(normal.cardId, STAFF_LOW_MXN);
+    await h.prisma.priceEvidence.deleteMany({ where: { cardProductId: normal.cardProductId } });
+    await evidenceRow(normal.cardProductId, 'sin_verificar', CHEAP_USD);
+    await daily();
+    expect([await sold(ownId), await sold(normalId)]).toEqual([[STAFF_LOW_P, STAFF_LOW_P, STAFF_LOW_P], [NORMAL_P, NORMAL_P, NORMAL_P]]);
+  });
+
+  it('C8 con patrones: 3 lecturas más por tanda (productos, evidencia y fila de mercado), 0 en `shadow`', async () => {
+    const w = await patternWorld();
+    const second = await patternProduct(w.cardId, STAFF_MXN);
+    const pairs = [w.pattern, second].map((v) => ({ cardId: w.cardId, finish: 'reverse_holo' as const, cardProductId: v.tcgplayerProductId }));
+    await evidence.mode();
+    const spies = [jest.spyOn(h.prisma.cardProduct, 'findMany'), jest.spyOn(h.prisma.priceEvidence, 'findMany'), jest.spyOn(h.prisma.priceReference, 'findMany')];
+    const count = async (read: () => Promise<unknown>) => {
+      evidence.resetCache();
+      for (const s of spies) s.mockClear();
+      await read();
+      return spies.map((s) => s.mock.calls.length);
+    };
+    try {
+      expect(await count(() => evidence.frozenOwnKeys(pairs.map(({ cardId, finish }) => ({ cardId, finish }))))).toEqual([1, 1, 0]);
+      expect(await count(() => evidence.frozenOwnKeys(pairs))).toEqual([2, 2, 1]);
+      await mode('shadow');
+      await evidence.mode();
+      expect(await count(() => evidence.frozenOwnKeys(pairs))).toEqual([0, 0, 0]);
+    } finally {
+      for (const s of spies) s.mockRestore();
+    }
+  });
+
   // ───────────────────────────── criterio 5, el otro producto SIN el acabado ─────────────────────────────
   it.each(['en `CardProduct.finishes`', 'con fila'] as const)('C5 otro `other` sin ese acabado (%s) no quita el ancla', async (where) => {
     await policy('alto');
@@ -647,9 +748,18 @@ describe('E2E — §EVIDENCIA-L6: la evidencia de una versión no mueve el preci
     }
   });
 
+  it.each(POLICIES)('C1 (c) `%s`: la normal sin fila y sin el acabado en su producto no toma el ancla del hermano `promo` barato', async (p) => {
+    await policy(p);
+    const w = await world(null);
+    await h.prisma.cardProduct.update({ where: { id: w.cardProductId }, data: { finishes: ['reverse_holo'] } });
+    const id = await ownItem(w.cardId);
+    await sibling(w.cardId, 'promo', 'sin_respaldo', CHEAP_USD);
+    expect(await surfaces(id)).toEqual(all(NORMAL_P));
+  });
+
   // Con la regla 2 contando productos, un `set_base` que declara el acabado ya impide el ancla ajena por sí solo: aquí la normal no declara el
   // acabado, y lo único que protege es que el lado de venta no mire a las versiones (regla 1).
-  it.each(SIBLING_KINDS)('C1-C2 `alto`: la normal sin fila y sin el acabado en su producto no toma el ancla del hermano `%s`', async (kind) => {
+  it.each(SIBLING_KINDS)('C1-C2 (c) `alto`: la normal sin fila y sin el acabado en su producto no toma el ancla del hermano `%s`', async (kind) => {
     await policy('alto');
     const w = await world(null);
     await h.prisma.cardProduct.update({ where: { id: w.cardProductId }, data: { finishes: ['reverse_holo'] } });

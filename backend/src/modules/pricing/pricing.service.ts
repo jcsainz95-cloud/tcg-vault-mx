@@ -517,6 +517,19 @@ function pendingQueueLockKey(k: { cardId: string; productType: string; gradeKey:
 /** §BALL: orden de preferencia del acabado de la fila de mercado de un producto de patrón. */
 const PATTERN_REF_FINISH_ORDER: readonly Finish[] = ['holofoil', ...orderFinishes(FINISH_VALUES).filter((f) => f !== 'holofoil')]; // el rótulo de TCGCSV de un producto de patrón primero
 
+/** §BALL: el acabado de la fila de mercado de cada producto de patrón (por `CardProduct.id`). Sin fila, no hay entrada: quien llama usa `holofoil`. */
+export async function patternRefFinishes(db: Prisma.TransactionClient | PrismaService, patternIds: string[]): Promise<Map<string, Finish>> {
+  const refFinish = new Map<string, Finish>();
+  if (patternIds.length === 0) return refFinish;
+  // PPT-22-EXEMPT: lee por cardProductId de patrones (variant); PPT escribe con cardProductId nulo, no devuelve filas PPT.
+  const refs = await db.priceReference.findMany({
+    where: { cardProductId: { in: patternIds }, productType: 'raw', gradeKey: 'raw:NM', ...MONEY_REF_WHERE },
+    select: { cardProductId: true, finish: true },
+  });
+  for (const f of PATTERN_REF_FINISH_ORDER) for (const r of refs) if (r.finish === f && !refFinish.has(r.cardProductId!)) refFinish.set(r.cardProductId!, f);
+  return refFinish;
+}
+
 export function cardProductRefKey(p: {
   cardProductId: string;
   productType: ProductType;
@@ -1387,17 +1400,7 @@ export class PricingService {
       where: { tcgplayerProductId: { in: ids }, OR: [{ kind: 'stamped' }, { kind: 'variant', pattern: { not: null } }] },
       select: { id: true, tcgplayerProductId: true, kind: true, stampType: true, stampLabel: true, finishes: true, inheritsBase: true, pattern: true, patternLabel: true },
     });
-    // §BALL: el acabado de la fila de mercado de cada producto de patrón (preferencia: holofoil, el rótulo TCGCSV de un producto de un solo subtipo).
-    const patternIds = rows.filter((r) => r.kind === 'variant').map((r) => r.id);
-    const refFinish = new Map<string, Finish>();
-    if (patternIds.length > 0) {
-      // PPT-22-EXEMPT: lee por cardProductId de patrones (variant); PPT escribe con cardProductId nulo, no devuelve filas PPT.
-      const refs = await db.priceReference.findMany({
-        where: { cardProductId: { in: patternIds }, productType: 'raw', gradeKey: 'raw:NM', ...MONEY_REF_WHERE },
-        select: { cardProductId: true, finish: true },
-      });
-      for (const f of PATTERN_REF_FINISH_ORDER) for (const r of refs) if (r.finish === f && !refFinish.has(r.cardProductId!)) refFinish.set(r.cardProductId!, f);
-    }
+    const refFinish = await patternRefFinishes(db, rows.filter((r) => r.kind === 'variant').map((r) => r.id));
     const out = new Map<number, StampRef>();
     for (const r of rows) {
       if (r.kind === 'variant') {

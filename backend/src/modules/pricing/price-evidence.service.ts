@@ -33,7 +33,8 @@ import { OWNER_SELECT, isOwnerAccount } from '../spend-alerts/owner';
 import { BulkPriceRow } from './pricing.types';
 import { coverageOf, coverageStreakStart, coverageValid, watchViolations } from './price-evidence-promotion';
 import { biggestHeading, cutSubject, moneyText, previewSubject, todayCorrected, tomorrowChanges } from './price-evidence-text';
-import { MONEY_REF_WHERE } from './pricing.service';
+import { MONEY_REF_WHERE, patternRefFinishes } from './pricing.service';
+import { StampRef, refFinishOf } from '../../common/card-version';
 import { PptApiClient, PptDailyLimitError } from './providers/ppt-api.client';
 import {
   EvidenceVerdict,
@@ -1121,25 +1122,35 @@ export class PriceEvidenceService {
 
   /**
    * PE-6/PE-4: las piezas PROPIAS que conservan su último precio (sin_verificar o sin señal creíble), como `frozenKeyOf`. Solo en `on`; lado de
-   * venta. §EVIDENCIA-L6 regla 4: una pieza `stamped`, `promo` o `deck_exclusive` conserva por la fila de SU producto y acabado, no por la de la
-   * normal; con `inheritsBase`, por cualquiera de las dos. El resto, por la de la normal. A lo más 2 lecturas más por tanda, solo con `cardProductId`.
+   * venta. §EVIDENCIA-L6 regla 4: una pieza `stamped`, `promo`, `deck_exclusive` o `variant` con `pattern` conserva por la fila de SU producto y
+   * acabado (en patrón, el de su fila de mercado, `refFinishOf`), no por la de la normal; con `inheritsBase`, por cualquiera de las dos. El resto
+   * (incluida la `variant` sin `pattern`), por la de la normal. A lo más 3 lecturas más por tanda, solo con `cardProductId`.
    */
   async frozenOwnKeys(pairs: readonly { cardId: string; finish: Finish; cardProductId?: number | null }[]): Promise<Set<string>> {
     const frozen = new Set<string>();
     if (pairs.length === 0 || (await this.mode()) !== 'on') return frozen;
     const normal = await this.infoFor(pairs, { sale: true });
     const ids = [...new Set(pairs.flatMap((p) => (p.cardProductId == null ? [] : [p.cardProductId])))];
-    const versions = new Map<number, { id: string; inheritsBase: boolean }>(); // tcgplayerProductId → producto con precio propio
+    const versions = new Map<number, { id: string; inheritsBase: boolean } & Pick<StampRef, 'pattern'>>(); // tcgplayerProductId → producto con precio propio
     for (let i = 0; i < ids.length; i += INFO_CHUNK) {
       const products = await this.prisma.cardProduct.findMany({
-        where: { tcgplayerProductId: { in: ids.slice(i, i + INFO_CHUNK) }, kind: { in: ['stamped', 'promo', 'deck_exclusive'] } },
-        select: { id: true, tcgplayerProductId: true, inheritsBase: true },
+        where: {
+          tcgplayerProductId: { in: ids.slice(i, i + INFO_CHUNK) },
+          OR: [{ kind: { in: ['stamped', 'promo', 'deck_exclusive'] } }, { kind: 'variant', pattern: { not: null } }],
+        },
+        select: { id: true, tcgplayerProductId: true, kind: true, inheritsBase: true, pattern: true },
       });
-      for (const p of products) versions.set(p.tcgplayerProductId, p);
+      const marketFinish = await patternRefFinishes(this.prisma, products.filter((p) => p.kind === 'variant').map((p) => p.id));
+      for (const p of products) {
+        const isPattern = p.kind === 'variant';
+        // Un patrón nunca hereda (como en `findStampedProducts`); sin fila de mercado, `holofoil`.
+        const pattern = isPattern ? { code: p.pattern!, label: p.pattern!, refFinish: marketFinish.get(p.id) ?? 'holofoil' } : null;
+        versions.set(p.tcgplayerProductId, { id: p.id, inheritsBase: !isPattern && p.inheritsBase, pattern });
+      }
     }
     const own = new Set<string>(); // cardProductId|acabado cuya fila pide conservar
     const productIds = [...versions.values()].map((v) => v.id);
-    const finishes = [...new Set(pairs.map((p) => p.finish))];
+    const finishes = [...new Set([...pairs.map((p) => p.finish), ...[...versions.values()].flatMap((v) => v.pattern?.refFinish ?? [])])];
     for (let i = 0; i < productIds.length; i += INFO_CHUNK) {
       const rows = await this.prisma.priceEvidence.findMany({
         where: { cardProductId: { in: productIds.slice(i, i + INFO_CHUNK) }, finish: { in: finishes }, verdict: { in: INFO_VERDICTS } },
@@ -1150,7 +1161,7 @@ export class PriceEvidenceService {
     for (const p of pairs) {
       const v = p.cardProductId == null ? undefined : versions.get(p.cardProductId);
       const byNormal = normal.get(frozenKeyOf({ cardId: p.cardId, finish: p.finish }))?.ownFrozen === true;
-      const keeps = v ? own.has(keyOf(v.id, p.finish)) || (v.inheritsBase && byNormal) : byNormal;
+      const keeps = v ? own.has(keyOf(v.id, refFinishOf(v, p.finish))) || (v.inheritsBase && byNormal) : byNormal;
       if (keeps) frozen.add(frozenKeyOf(p));
     }
     return frozen;
