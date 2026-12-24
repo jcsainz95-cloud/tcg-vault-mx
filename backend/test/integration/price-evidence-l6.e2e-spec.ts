@@ -1,5 +1,5 @@
 /**
- * price-evidence-l6.e2e-spec.ts — 💰 §EVIDENCIA-L6 (docs/API_CONTRACT_EVIDENCIA_L6.md, criterios 1-8) contra Postgres REAL.
+ * price-evidence-l6.e2e-spec.ts — 💰 §EVIDENCIA-L6 (docs/API_CONTRACT_EVIDENCIA_L6.md, criterios 1-8 y 10-12; el 9, en `-liga`) contra Postgres REAL.
  * La evidencia de una versión (`promo`, `deck_exclusive`, `stamped`) no mueve el precio de VENTA de la normal; la compra no cambia.
  * Montaje: la normal (coherente) publica 106000; la fila del hermano, aplicada a ella, daría 3700 (barato) o 1035100 (caro, `alto`).
  */
@@ -9,7 +9,7 @@ import { CardProductKind, Finish } from '@prisma/client';
 import { E2EHarness } from './helpers/e2e-app';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { PricingService } from '../../src/modules/pricing/pricing.service';
-import { PriceEvidenceService } from '../../src/modules/pricing/price-evidence.service';
+import { PriceEvidenceService, frozenKeyOf } from '../../src/modules/pricing/price-evidence.service';
 import { PriceIngestService } from '../../src/modules/pricing/price-ingest.service';
 import { LISTING_PRICE_FORMULA_VERSION_KEY, ListingPriceService, formulaVersionOf } from '../../src/modules/pricing/listing-price.service';
 import { SettingsService } from '../../src/modules/settings/settings.service';
@@ -23,6 +23,8 @@ jest.setTimeout(240_000);
 const NORMAL_P = 106_000;
 const CHEAP_P = 3_700;
 const EXPENSIVE_P = 1_035_100;
+const STAFF_P = 260_300;
+const STAFF_LOW_P = 7_300;
 const DIALS = { iva_pct: 16, iva_transfer_pct: 100, stripe_fee_pct: 0.036 };
 const TOUCHED = ['price_evidence_mode', 'price_provider', 'thin_market_sell_policy', 'cost_floor_mode', ...Object.keys(DIALS)];
 const SIBLING_KINDS = ['promo', 'deck_exclusive', 'stamped'] as const;
@@ -46,6 +48,9 @@ describe('E2E — §EVIDENCIA-L6: la evidencia de una versión no mueve el preci
   let CHEAP_USD = 0;
   let EXPENSIVE_USD = 0;
   let MARKET_USD = 0;
+  /** Referencias MXN de una versión con sello que publica 260300 / 7300. */
+  let STAFF_MXN = 0;
+  let STAFF_LOW_MXN = 0;
 
   const today = () => new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
   const daysAgo = (n: number) => new Date(today().getTime() - n * DAY);
@@ -172,6 +177,8 @@ describe('E2E — §EVIDENCIA-L6: la evidencia de una versión no mueve el preci
       return lo;
     };
     REF_MXN = find(NORMAL_P, shown);
+    STAFF_MXN = find(STAFF_P, shown);
+    STAFF_LOW_MXN = find(STAFF_LOW_P, shown);
     CHEAP_USD = find(CHEAP_P, (u) => shown(usdToMxnCents(u, fx.rate, fx.bufferPct)));
     EXPENSIVE_USD = find(EXPENSIVE_P, (u) => shown(usdToMxnCents(u, fx.rate, fx.bufferPct)));
     MARKET_USD = EXPENSIVE_USD * 2; // tope de `alto`: el market nunca recorta las anclas del montaje
@@ -430,5 +437,224 @@ describe('E2E — §EVIDENCIA-L6: la evidencia de una versión no mueve el preci
     const items = await Promise.all(own.map(loadItem));
     const out = await lp.previewLive(items, await dials());
     expect(own.map((id) => (out.get(id) as { decision: { unitPriceCents: number } }).decision.unitPriceCents)).toEqual([NORMAL_P, NORMAL_P, NORMAL_P]);
+  });
+
+  // ───────────────────────────── criterios 10-12: cada versión conserva por SU fila ─────────────────────────────
+  /** Un producto `stamped` de la carta, con SU referencia de mercado (`refMxn`; `null` = sin mercado propio) y sin fila de evidencia. */
+  async function stampedVersion(cardId: string, refMxn: number | null, extra: { inheritsBase?: boolean } = {}) {
+    pid += 1;
+    const cp = await h.prisma.cardProduct.create({
+      data: { cardId, tcgplayerProductId: pid, kind: 'stamped', name: `Staff ${pid}`, finishes: ['holofoil'], stampType: 'staff', stampLabel: 'Staff', ...extra },
+    });
+    if (refMxn != null) {
+      await h.prisma.priceReference.create({
+        data: { cardId, cardProductId: cp.id, productType: 'raw', gradeKey: 'raw:NM', finish: 'holofoil', source: 'tcgcsv_singles', priceMxnCents: refMxn, capturedDate: today(), refKind: 'market' },
+      });
+    }
+    return cp;
+  }
+  const normalRef = (cardId: string, cents: number) => h.prisma.priceReference.updateMany({ where: { cardId, cardProductId: null }, data: { priceMxnCents: cents } });
+  const stored = async (id: string) => (await row(id))?.unitPriceCents;
+  const sold = async (id: string) => [await stored(id), await listing(id), await charge(id)];
+
+  it.each([
+    ['con su fila `coherente`', true],
+    ['sin fila', false],
+  ] as const)('C10 Staff %s y normal `sin_verificar`: la Staff sigue SU referencia (7300) y la normal conserva (106000)', async (_name, withRow) => {
+    const w = await world();
+    const staff = await stampedVersion(w.cardId, STAFF_MXN);
+    if (withRow) await evidenceRow(staff.id, 'coherente', MARKET_USD);
+    const normalId = await ownItem(w.cardId);
+    const staffId = await ownItem(w.cardId, { cardProductId: staff.tcgplayerProductId });
+    await run([normalId, staffId]);
+    expect([await stored(normalId), await stored(staffId)]).toEqual([NORMAL_P, STAFF_P]);
+    await h.prisma.priceReference.updateMany({ where: { cardProductId: staff.id }, data: { priceMxnCents: STAFF_LOW_MXN } });
+    await normalRef(w.cardId, REF_MXN * 2);
+    await h.prisma.priceEvidence.deleteMany({ where: { cardProductId: w.cardProductId } });
+    await evidenceRow(w.cardProductId, 'sin_verificar', CHEAP_USD);
+    await daily();
+    expect([await sold(staffId), await sold(normalId)]).toEqual([[STAFF_LOW_P, STAFF_LOW_P, STAFF_LOW_P], [NORMAL_P, NORMAL_P, NORMAL_P]]);
+  });
+
+  it.each(POLICIES)('C12 `%s`: `set_base` principal SIN fila + otro `set_base`/`other` `sin_respaldo` barato ⇒ 106000', async (p) => {
+    await policy(p);
+    for (const kind of ['set_base', 'other'] as const) {
+      const w = await world(null);
+      const id = await ownItem(w.cardId);
+      await sibling(w.cardId, kind, 'sin_respaldo', CHEAP_USD);
+      expect(await surfaces(id)).toEqual(all(NORMAL_P));
+    }
+  });
+
+  it.each(POLICIES)('C11 `%s`: versión `inheritsBase` sin fila y normal `sin_verificar` ⇒ conserva (106000)', async (p) => {
+    await policy(p);
+    const w = await world();
+    const version = await stampedVersion(w.cardId, null, { inheritsBase: true });
+    const id = await ownItem(w.cardId, { cardProductId: version.tcgplayerProductId });
+    await run([id]);
+    expect(await stored(id)).toBe(NORMAL_P);
+    await normalRef(w.cardId, REF_MXN * 2);
+    await h.prisma.priceEvidence.deleteMany({ where: { cardProductId: w.cardProductId } });
+    await evidenceRow(w.cardProductId, 'sin_verificar', CHEAP_USD);
+    await daily();
+    expect(await sold(id)).toEqual([NORMAL_P, NORMAL_P, NORMAL_P]);
+  });
+
+  it('regla 4: versión `inheritsBase` con SU fila `sin_verificar` y normal sana ⇒ conserva (260300)', async () => {
+    const w = await world();
+    const version = await stampedVersion(w.cardId, STAFF_MXN, { inheritsBase: true });
+    const id = await ownItem(w.cardId, { cardProductId: version.tcgplayerProductId });
+    await run([id]);
+    expect(await stored(id)).toBe(STAFF_P);
+    await h.prisma.priceReference.updateMany({ where: { cardProductId: version.id }, data: { priceMxnCents: STAFF_LOW_MXN } });
+    await evidenceRow(version.id, 'sin_verificar', CHEAP_USD, null);
+    await daily();
+    expect(await sold(id)).toEqual([STAFF_P, STAFF_P, STAFF_P]);
+  });
+
+  it('regla 4: cada `stamped`, `promo` y `deck_exclusive` conserva por su fila; el resto (sin producto, normal, `variant`) por la de la normal', async () => {
+    const own = await world(); // normal sana; la versión con su fila `sin_verificar`
+    const normal = await world('sin_verificar', CHEAP_USD); // normal `sin_verificar`; la versión sana o sin fila
+    const pairs: { cardId: string; finish: Finish; cardProductId?: number }[] = [];
+    const expected: string[] = [];
+    for (const kind of SIBLING_KINDS) {
+      const a = await sibling(own.cardId, kind, 'sin_verificar', CHEAP_USD, null);
+      const b = await sibling(normal.cardId, kind, 'coherente', CHEAP_USD);
+      pairs.push({ cardId: own.cardId, finish: 'holofoil', cardProductId: a.tcgplayerProductId });
+      pairs.push({ cardId: normal.cardId, finish: 'holofoil', cardProductId: b.tcgplayerProductId });
+      expected.push(frozenKeyOf({ cardId: own.cardId, finish: 'holofoil', cardProductId: a.tcgplayerProductId }));
+    }
+    const variant = await sibling(normal.cardId, 'variant', 'coherente', CHEAP_USD);
+    for (const extra of [{}, { cardProductId: normal.productId }, { cardProductId: variant.tcgplayerProductId }]) {
+      const pair = { cardId: normal.cardId, finish: 'holofoil' as const, ...extra };
+      pairs.push(pair, { cardId: own.cardId, finish: 'holofoil' });
+      expected.push(frozenKeyOf(pair));
+    }
+    expect([...(await evidence.frozenOwnKeys(pairs))].sort()).toEqual(expected.sort());
+  });
+
+  // ───────────────────────────── criterio 5, el otro producto SIN el acabado ─────────────────────────────
+  it.each(['en `CardProduct.finishes`', 'con fila'] as const)('C5 otro `other` sin ese acabado (%s) no quita el ancla', async (where) => {
+    await policy('alto');
+    const w = await world('sin_respaldo', EXPENSIVE_USD);
+    pid += 1;
+    const other = await h.prisma.cardProduct.create({ data: { cardId: w.cardId, tcgplayerProductId: pid, kind: 'other', name: `Otro ${pid}`, finishes: ['reverse_holo'] } });
+    if (where === 'con fila') {
+      await h.prisma.priceEvidence.create({ data: { cardProductId: other.id, finish: 'reverse_holo', marketUsdCents: MARKET_USD, verdict: 'coherente', verdictSince: new Date(), capturedDate: today() } });
+    }
+    const id = await ownItem(w.cardId);
+    expect(await surfaces(id)).toEqual(all(EXPENSIVE_P));
+  });
+
+  it('regla 2: un segundo producto que solo declara el acabado (sin fila) ya quita el ancla', async () => {
+    await policy('alto');
+    const w = await world('sin_respaldo', EXPENSIVE_USD);
+    pid += 1;
+    await h.prisma.cardProduct.create({ data: { cardId: w.cardId, tcgplayerProductId: pid, kind: 'other', name: `Otro ${pid}`, finishes: ['holofoil'] } });
+    const id = await ownItem(w.cardId);
+    expect(await surfaces(id)).toEqual(all(NORMAL_P));
+  });
+
+  // ───────────────────────────── variante (b) de los criterios 3, 4 y 7: la normal SIN fila ─────────────────────────────
+  it.each([
+    ['sin_verificar', 'sin_verificar', true],
+    ['sin ancla de venta', 'sin_respaldo', false],
+  ] as const)('C3 (b) normal sin fila, fila contaminada en 3700 y hermano %s: el `daily` la deja en 106000', async (_name, verdict, withSellAnchor) => {
+    const w = await world(null);
+    const id = await ownItem(w.cardId);
+    await run([id]);
+    const d = await dials();
+    let list = 1;
+    while (saleDisplayCentsOf({ listPriceCents: list, fixedDisplayCents: null }, d) < CHEAP_P) list += 1;
+    await h.prisma.listingPrice.update({ where: { inventoryItemId: id }, data: { listPriceCents: list, unitPriceCents: CHEAP_P, fixedDisplayCents: null, priceBasis: 'market' } });
+    await sibling(w.cardId, 'promo', verdict, CHEAP_USD, withSellAnchor ? CHEAP_USD : null);
+    await daily();
+    expect([(await row(id))?.unitPriceCents, await listing(id), await cart(id), await charge(id)]).toEqual([NORMAL_P, NORMAL_P, NORMAL_P, NORMAL_P]);
+  });
+
+  it.each([
+    ['salto ×1.87 de hoy (bajo `price_jump_factor`)', 1.87, false],
+    ['caso viejo sin salto de hoy', 1, true],
+    ['salto ×10 de hoy', 10, false],
+  ] as const)('C4 (b) normal sin fila, hermano `sospechosa`, %s: el candado decide como sin hermano', async (_name, jump, withCase) => {
+    const scenario = async (withSibling: boolean) => {
+      const w = await world(null);
+      for (let n = 1; n <= 3; n += 1) await quoteRow(w.cardId, withCase ? REF_MXN : Math.round(REF_MXN / jump), daysAgo(n));
+      if (withCase) await openCase(w.cardId, REF_MXN, Math.round(REF_MXN / 1.87));
+      if (withSibling) await sibling(w.cardId, 'promo', 'sospechosa', CHEAP_USD);
+      await sweep(w.cardId);
+      return candado(w.cardId);
+    };
+    const alone = await scenario(false);
+    expect(await scenario(true)).toEqual(alone);
+  });
+
+  it('C7 (b) normal sin fila: la cotización y el lote siguen topados por el hermano', async () => {
+    const free = await buy((await world(null)).cardId);
+    const own = await buy((await world('sin_respaldo', CHEAP_USD)).cardId);
+    const w = await world(null);
+    await sibling(w.cardId, 'promo', 'sin_respaldo', CHEAP_USD);
+    expect(own).not.toBe(free);
+    expect([await buy(w.cardId), await buyBatch(w.cardId)]).toEqual([own, own]);
+  });
+
+  it.each(['venta primero', 'compra primero'] as const)('C7 (b) normal sin fila, %s, dentro de 30 s: la caché no cruza los lados', async (order) => {
+    const w = await world(null);
+    const id = await ownItem(w.cardId);
+    await sibling(w.cardId, 'promo', 'sin_respaldo', CHEAP_USD);
+    evidence.resetCache();
+    const sale = async () => expect(await live(id)).toBe(NORMAL_P);
+    const unsided = async () => expect((await evidence.infoForVariant(w.cardId, 'holofoil'))?.buyAnchorUsdCents).toBe(CHEAP_USD);
+    const steps = order === 'venta primero' ? [sale, unsided, sale, unsided] : [unsided, sale, unsided, sale];
+    for (const step of steps) await step();
+  });
+
+  // ───────────────────────────── criterio 8 con piezas de producto ─────────────────────────────
+  it.each(['off', 'shadow'] as const)('C8 `%s` con piezas de versión: «conservar» no lee ni productos ni evidencia', async (m) => {
+    const w = await world();
+    const version = await stampedVersion(w.cardId, STAFF_MXN);
+    await mode(m);
+    const spies = [jest.spyOn(h.prisma.priceEvidence, 'findMany'), jest.spyOn(h.prisma.cardProduct, 'findMany')];
+    try {
+      expect((await evidence.frozenOwnKeys([{ cardId: w.cardId, finish: 'holofoil', cardProductId: version.tcgplayerProductId }])).size).toBe(0);
+      expect(spies.map((s) => s.mock.calls.length)).toEqual([0, 0]);
+    } finally {
+      for (const s of spies) s.mockRestore();
+    }
+  });
+
+  it('C8 con piezas de versión: 2 lecturas más por tanda (no por pieza)', async () => {
+    const w = await world();
+    const versions = [];
+    for (let n = 0; n < 3; n += 1) versions.push(await stampedVersion(w.cardId, STAFF_MXN));
+    const pairs = versions.map((v) => ({ cardId: w.cardId, finish: 'holofoil' as const, cardProductId: v.tcgplayerProductId }));
+    await evidence.mode();
+    const products = jest.spyOn(h.prisma.cardProduct, 'findMany');
+    const rows = jest.spyOn(h.prisma.priceEvidence, 'findMany');
+    const count = async (read: () => Promise<unknown>) => {
+      evidence.resetCache();
+      products.mockClear();
+      rows.mockClear();
+      await read();
+      return [products.mock.calls.length, rows.mock.calls.length];
+    };
+    try {
+      expect(await count(() => evidence.frozenOwnKeys(pairs.map(({ cardId, finish }) => ({ cardId, finish }))))).toEqual([1, 1]);
+      expect(await count(() => evidence.frozenOwnKeys(pairs))).toEqual([2, 2]);
+    } finally {
+      products.mockRestore();
+      rows.mockRestore();
+    }
+  });
+
+  // Con la regla 2 contando productos, un `set_base` que declara el acabado ya impide el ancla ajena por sí solo: aquí la normal no declara el
+  // acabado, y lo único que protege es que el lado de venta no mire a las versiones (regla 1).
+  it.each(SIBLING_KINDS)('C1-C2 `alto`: la normal sin fila y sin el acabado en su producto no toma el ancla del hermano `%s`', async (kind) => {
+    await policy('alto');
+    const w = await world(null);
+    await h.prisma.cardProduct.update({ where: { id: w.cardProductId }, data: { finishes: ['reverse_holo'] } });
+    const id = await ownItem(w.cardId);
+    await sibling(w.cardId, kind, 'sin_respaldo', EXPENSIVE_USD);
+    expect(await surfaces(id)).toEqual(all(NORMAL_P));
   });
 });

@@ -110,9 +110,13 @@ export interface EvidenceInfo {
   frozen?: boolean;
   /** PE-22: ALGUNA fila del par es `sin_verificar` o no tiene ancla de venta ⇒ la pieza propia conserva su precio. */
   ownFrozen?: boolean;
-  /** §EVIDENCIA-L6 regla 2 (solo lado de venta): más de un producto de la normal tiene fila del acabado ⇒ no hay ancla de venta. */
+  /** §EVIDENCIA-L6 regla 2 (solo lado de venta): más de un producto de la normal tiene el acabado ⇒ no hay ancla de venta. */
   severalProducts?: boolean;
 }
+
+/** §EVIDENCIA-L6 regla 4: la llave de «conservar» de una pieza; con producto, la suya (no la de la normal). */
+export const frozenKeyOf = (p: { cardId: string; finish: Finish; cardProductId?: number | null }): string =>
+  p.cardProductId == null ? `${p.cardId}|${p.finish}` : `${p.cardId}|${p.finish}|${p.cardProductId}`;
 
 /** §EVIDENCIA-L4: la evidencia de un conjunto de cartas, ya leída. Mismo veredicto que `infoForVariant` / `infoForProduct`. */
 export interface EvidenceReader {
@@ -986,7 +990,8 @@ export class PriceEvidenceService {
    *
    * §EVIDENCIA-L6 — `sale`: la lectura del precio de VENTA de la normal (ancla, «conserva su precio» y candado). Solo cuentan sus productos
    * (`set_base`/`other`, como `BASE_CARD_REF_WHERE`): el precio de una `promo`, `deck_exclusive` o `stamped` no es el suyo. Trae las filas de todo
-   * veredicto para saber cuántos productos hay (`severalProducts`). Sin `sale`, como siempre. Cada lado tiene su caché.
+   * veredicto y cuenta PRODUCTOS con el acabado (en `CardProduct.finishes` o con fila): con más de uno, `severalProducts`. Sin `sale`, como siempre.
+   * Cada lado tiene su caché.
    */
   async infoFor(pairs: readonly { cardId: string; finish: Finish }[], opts: { sale?: boolean } = {}): Promise<Map<string, EvidenceInfo>> {
     const out = new Map<string, EvidenceInfo>();
@@ -1007,17 +1012,23 @@ export class PriceEvidenceService {
       // Postgres (600 pares ≈ 2 GB por sesión). Primero los productos (sin `variant`) y después su evidencia, por tandas y solo con columnas propias.
       const cardIds = [...new Set(need.map((n) => n.cardId))];
       const cardOf = new Map<string, string>(); // cardProductId → cardId
+      const productsPerKey = new Map<string, Set<string>>(); // carta|acabado → productos de la normal que lo tienen (solo `sale`)
+      const hasFinish = (k: string, productId: string): void => {
+        productsPerKey.set(k, (productsPerKey.get(k) ?? new Set<string>()).add(productId));
+      };
       for (let i = 0; i < cardIds.length; i += INFO_CHUNK) {
         const products = await this.prisma.cardProduct.findMany({
           where: { cardId: { in: cardIds.slice(i, i + INFO_CHUNK) }, kind: sale ? { in: ['set_base', 'other'] } : { not: 'variant' } },
-          select: { id: true, cardId: true },
+          select: { id: true, cardId: true, finishes: true },
         });
-        for (const p of products) cardOf.set(p.id, p.cardId);
+        for (const p of products) {
+          cardOf.set(p.id, p.cardId);
+          if (sale) for (const f of p.finishes) hasFinish(`${p.cardId}|${f}`, p.id);
+        }
       }
       const productIds = [...cardOf.keys()];
       const finishes = [...new Set(need.map((n) => n.finish))];
       const found = new Map<string, EvidenceInfo>();
-      const rowsPerKey = new Map<string, number>(); // una fila por (producto, acabado): cuántos productos tienen el par (solo `sale`)
       for (let i = 0; i < productIds.length; i += INFO_CHUNK) {
         const rows = await this.prisma.priceEvidence.findMany({
           where: { cardProductId: { in: productIds.slice(i, i + INFO_CHUNK) }, finish: { in: finishes }, ...(sale ? {} : { verdict: { in: INFO_VERDICTS } }) },
@@ -1027,7 +1038,7 @@ export class PriceEvidenceService {
         for (const r of rows) {
           const k = `${cardOf.get(r.cardProductId)}|${r.finish}`;
           if (sale) {
-            rowsPerKey.set(k, (rowsPerKey.get(k) ?? 0) + 1);
+            hasFinish(k, r.cardProductId);
             if (!INFO_VERDICTS.includes(r.verdict)) continue;
           }
           found.set(k, mergeEvidence(found.get(k), r));
@@ -1036,7 +1047,7 @@ export class PriceEvidenceService {
       for (const n of need) {
         const k = `${n.cardId}|${n.finish}`;
         const merged = found.get(k) ?? null;
-        const info = merged && (rowsPerKey.get(k) ?? 0) > 1 ? { ...merged, severalProducts: true } : merged;
+        const info = merged && (productsPerKey.get(k)?.size ?? 0) > 1 ? { ...merged, severalProducts: true } : merged;
         this.infoCache.set(cacheKey(k), { at: now, info });
         if (info) out.set(k, info);
       }
@@ -1108,11 +1119,39 @@ export class PriceEvidenceService {
     };
   }
 
-  /** PE-6/PE-4: acabados cuya pieza PROPIA conserva su último precio (sin_verificar o sin señal creíble). Solo en `on`; lado de venta (§EVIDENCIA-L6). */
-  async frozenOwnKeys(pairs: readonly { cardId: string; finish: Finish }[]): Promise<Set<string>> {
+  /**
+   * PE-6/PE-4: las piezas PROPIAS que conservan su último precio (sin_verificar o sin señal creíble), como `frozenKeyOf`. Solo en `on`; lado de
+   * venta. §EVIDENCIA-L6 regla 4: una pieza `stamped`, `promo` o `deck_exclusive` conserva por la fila de SU producto y acabado, no por la de la
+   * normal; con `inheritsBase`, por cualquiera de las dos. El resto, por la de la normal. A lo más 2 lecturas más por tanda, solo con `cardProductId`.
+   */
+  async frozenOwnKeys(pairs: readonly { cardId: string; finish: Finish; cardProductId?: number | null }[]): Promise<Set<string>> {
     const frozen = new Set<string>();
-    for (const [k, i] of await this.infoFor(pairs, { sale: true })) {
-      if (i.ownFrozen) frozen.add(k);
+    if (pairs.length === 0 || (await this.mode()) !== 'on') return frozen;
+    const normal = await this.infoFor(pairs, { sale: true });
+    const ids = [...new Set(pairs.flatMap((p) => (p.cardProductId == null ? [] : [p.cardProductId])))];
+    const versions = new Map<number, { id: string; inheritsBase: boolean }>(); // tcgplayerProductId → producto con precio propio
+    for (let i = 0; i < ids.length; i += INFO_CHUNK) {
+      const products = await this.prisma.cardProduct.findMany({
+        where: { tcgplayerProductId: { in: ids.slice(i, i + INFO_CHUNK) }, kind: { in: ['stamped', 'promo', 'deck_exclusive'] } },
+        select: { id: true, tcgplayerProductId: true, inheritsBase: true },
+      });
+      for (const p of products) versions.set(p.tcgplayerProductId, p);
+    }
+    const own = new Set<string>(); // cardProductId|acabado cuya fila pide conservar
+    const productIds = [...versions.values()].map((v) => v.id);
+    const finishes = [...new Set(pairs.map((p) => p.finish))];
+    for (let i = 0; i < productIds.length; i += INFO_CHUNK) {
+      const rows = await this.prisma.priceEvidence.findMany({
+        where: { cardProductId: { in: productIds.slice(i, i + INFO_CHUNK) }, finish: { in: finishes }, verdict: { in: INFO_VERDICTS } },
+        select: INFO_SELECT,
+      });
+      for (const r of rows) if (ownFrozenRow(r)) own.add(keyOf(r.cardProductId, r.finish));
+    }
+    for (const p of pairs) {
+      const v = p.cardProductId == null ? undefined : versions.get(p.cardProductId);
+      const byNormal = normal.get(frozenKeyOf({ cardId: p.cardId, finish: p.finish }))?.ownFrozen === true;
+      const keeps = v ? own.has(keyOf(v.id, p.finish)) || (v.inheritsBase && byNormal) : byNormal;
+      if (keeps) frozen.add(frozenKeyOf(p));
     }
     return frozen;
   }

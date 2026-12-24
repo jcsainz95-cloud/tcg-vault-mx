@@ -30,7 +30,7 @@ import { CostFloorMode, PRICE_AFFECTING_SETTING_KEYS, SettingKey, SettingKeyType
 // TL-DYN-3: el «día de portada» vive UNA vez, compartido con Destacadas (`FeaturedService`).
 import { portadaEffectiveFrom, portadaServedDay } from '../../common/portada-day';
 import { PricingService } from './pricing.service';
-import { PriceEvidenceService } from './price-evidence.service';
+import { PriceEvidenceService, frozenKeyOf } from './price-evidence.service';
 import type { PriceInfo } from './pricing.service';
 import {
   ExhibitedReference,
@@ -723,8 +723,8 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
     let cause: unknown;
     if (!unreadable) {
       try {
-        const frozen = await this.evidence.frozenOwnKeys(raw.map((c) => ({ cardId: c.cardId, finish: c.finish })));
-        cand = raw.filter((c) => frozen.has(`${c.cardId}|${c.finish}`));
+        const frozen = await this.evidence.frozenOwnKeys(raw.map((c) => ({ cardId: c.cardId, finish: c.finish, cardProductId: c.cardProductId })));
+        cand = raw.filter((c) => frozen.has(frozenKeyOf(c)));
       } catch (e) {
         unreadable = true;
         cause = e;
