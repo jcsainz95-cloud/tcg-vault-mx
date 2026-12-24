@@ -5,7 +5,7 @@ BA-Q2 y L4-Q2 · `backend` y `frontend` (`buylist`) · antes 2027-01-08 · tras 
 `items[].depositCents: int|null` (lo que la línea suma; `0` = no se paga).
 - Función pura nueva en `buylist-payout.ts` sobre `projectPayoutNetCents` (`:157`, la de la mesa) y `computePayoutNetCents` (`:24`, la del pago). El front no suma ni resta.
 - **No pagada**, con `offerState='sent'` y estado `aceptada`, `en_transito`, `recibida`, `verificacion` o `aprobada`: `estimated` ⇔ `isFinal=false`; si no, `current`. `pendingRevision` ⇔ `hasLivePendingRevision` en alguna línea no vencida.
-- **Fila mal** (§BAJA-ACEPTADA regla 4): proyecta con `revisedPriceCents`; solo baja, no escribe.
+- **Fila mal** (§BAJA-ACEPTADA regla 8): llega corregida por `publishedSellRequest`; `sellerDepositOf` no la corrige aparte. Solo baja, no escribe.
 - **Baja vencida sin sellar** (`proposedAt ≤ revisionCutoff(now)`; el barrido es diario, `scheduler.service.ts:286`): cuenta fuera, como sellada, y el `revision.state` del vendedor sale `expired` (texto `es.json:1220`, sin botones).
 - **Pagada:** `netCents = payoutNetCents`, sin recalcular. Bruto (`approvedTotalCents`), envío y `depositCents` viajan solo si `max(0, bruto − envío) = payoutNetCents` y las líneas suman el bruto; si no, `null`. Sin `payoutNetCents`: `deposit:null`.
 - Resto: `null`. `offer`, DTO de admin, lista y correos: sin cambio.
