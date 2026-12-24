@@ -116,14 +116,13 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-22 · §CONTACTO lote 1 + ronda de corrección (`9f38d9e4`) · rama `claude/contacto-lote1`, sin push · pendiente re-medición de qa + seguridad-lead
-- Lote (`cfea7a01`): `session` de invitado exige dirección, nombre, apellido y celular también con `pickup_lak`; snapshot anidado; reuso solo con los mismos datos; `409` en guía, rastreo, `guia|enviado` y corregir dirección de lo que se recoge. Sin migración; importes sin cambio.
-- Corrección: CT-S1 (`line1` 1..200 de nuevo), CT-S3/CT-14 (invisibles se BORRAN en nombre, calle, colonia, ciudad y estado), CT-S2 (`delivered-in-person` entrega un pickup en `guia` manual o sin origen; la guía queda en `before` de la bitácora), CT-11 («Salida de hoy» excluye pickups), CT-16 (una lista `ADDRESS_KEYS`). `supply-f1-gate`: aserción exacta.
-- Medido: unit 691 suites 12023/12023; 22 suites de integración afectadas 1670/1670 con base limpia; `supply-f1-gate` 6/6 (antes 1 roja con el cliente sembrado); lint y typecheck 0. La batería completa la corre CI.
-- Ajeno al lote (igual con `818c254f`): en este entorno, solas, `sdx-d2d-orphans` 4/9 e `ids-stamped-ingest` 1/2 rojas; causa NO MEDIDA.
-- Los errores de forma (sin dirección, calle, CP) salen antes que `409 PICKUP_DISABLED`, como dice §3.7.
-- NO MEDIDO: Stripe y Skydropx reales; cuántos pickups en `guia` o nombres con invisibles hay en producción. Un costo de envío anotado a mano en esa guía sin usar se conserva en la fila.
-- Fuera de esta ronda: CT-S4, CT-Q3, CT-Q4, CT-Q5. §BOVEDA-DIRECCION: publicada (PR 208).
+## Backend (backend) — 2026-12-24 · §REFERENCIA-HERMANA (`99e7cc7d` regla, `25c91d46` migración) · rama `claude/referencia-hermana`, sin push · pendiente qa + seguridad-lead
+- Hecho: el precio de la carta normal sale solo de la normal (árbitro/candado, abasto, estimado PSA); las hermanas se frenan contra SU producto en refresco y enlace (`pricing.sibling_hold`, máx. 14 días, sin caso). Migración de datos `20270117000000_sibling_reference_cases` (solo datos, censo `pricing.sibling_reference.census`); huella FS-12 al día. Sin cambio de schema.
+- Medido: RH-1..RH-10 en verde (32/32 por orden en RH-1/RH-2); unitarias 693 suites 12072/12072; 107 suites de integración de precio/compra/catálogo 1217/1218 (la roja es `ids-stamped-ingest`) y 17 que leen migraciones 425/425; del resto, 77 suites sin fallo antes de cortar la corrida (la batería completa la corre CI); tsc 0; lint 0.
+- `ids-stamped-ingest` (ajena, roja también en `432ec830`): la prueba no simula la lista de grupos de TCGCSV; sin red el sello queda retenido (`b3_unverified`). Con la lista simulada: 2/2. No se cambió.
+- Por ratificar (arquitecto): el barrido diario escribe la fila de la hermana sin freno (el freno §3 solo actúa en refresco y enlace); un producto aún no guardado se juzga como normal; nombre `pricing.review.sibling_accept_deleted`; el pedido de compra ignora casos abiertos (previo).
+- Riesgo de despliegue (por lectura): si Postgres aborta la migración, Prisma la marca fallida y el servidor nuevo no arranca hasta `prisma migrate resolve --rolled-back` en producción. La instancia vieja puede reabrir un caso contaminado tras migrar.
+- NO MEDIDO: producción (cuántas cartas afecta), pedidos pasados, migración con escritores concurrentes, proveedor real.
 
 ## Frontend (frontend) — 2026-12-22 · §M5-VIVAS ronda 3 (reglas 1-8, MV-12; solo pantalla) · sin push · pendiente re-medición qa + seguridad-lead
 - Todas las vivas (`m5/live-requests.ts`). Detalle de una `aceptada` solo con «Opciones de guía», una ficha a la vez; en `label_unknown` sin detalle sale `releaseCheck` (prop `releaseNotice` de `LabelAlertBlock`; M4 no la pasa).
