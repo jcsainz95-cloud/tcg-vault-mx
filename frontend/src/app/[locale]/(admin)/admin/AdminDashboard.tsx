@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { getDashboard } from '@/lib/api';
 import { useRole } from '@/lib/role';
+import { PriceEvidenceFailureNotice } from './_price-evidence/PriceEvidenceFailureNotice';
 import { Link } from '@/i18n/navigation';
 import type { AppLocale } from '@/i18n/routing';
 import { formatMoneyCents, formatDate } from '@/lib/format';
@@ -189,6 +190,8 @@ export function AdminDashboard() {
           {tm('modules.dashboard')}
         </h1>
       </div>
+      {/* §EVIDENCIA-L5: solo dueño; sin falla no ocupa sitio. */}
+      <PriceEvidenceFailureNotice withLink className="mb-6" />
       <QueryState
         isLoading={query.isLoading}
         isError={query.isError}

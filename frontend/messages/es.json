@@ -7283,6 +7283,11 @@
           "sinVerificar": "{count, plural, one {# precio sin verificar todavía} other {# precios sin verificar todavía}}",
           "mercadoBajo": "{count, plural, one {# precio con el mercado por debajo de lo anunciado} other {# precios con el mercado por debajo de lo anunciado}}"
         },
+        "failure": {
+          "now": "<strong>La tienda no puede comprobar los precios ahora.</strong> Mientras dure, no ofrece precio de compra en cartas sueltas (salvo tu precio de compra a mano) y los bounties quedan en pausa. La venta sigue con el último precio guardado. Se reanuda sola al arreglarse. Si la apagas, los precios se calculan como antes, sin revisar ventas, y no se vuelve a encender sola.",
+          "recorded": "<strong>Hubo una falla al comprobar precios.</strong> Registrada: {when}. La prueba de ahora sí funcionó. Mientras duró, la compra de cartas sueltas quedó sin precio (salvo el tuyo a mano), los bounties en pausa y la venta con el último precio guardado.",
+          "link": "Ver y cambiar el modo"
+        },
         "fuse": "En la última revisión no se aplicó ningún cambio porque los datos llegaron raros. Rigen los precios de ayer.",
         "legend": "Modo",
         "mode": {

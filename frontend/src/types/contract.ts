@@ -7633,6 +7633,11 @@ export interface PriceEvidenceStatusDTO {
   fuseTripped: boolean;
 }
 
+/** §EVIDENCIA-L5: `GET /admin/pricing/evidence/health` (solo dueño). `recordedAt` en ISO. */
+export interface PriceEvidenceHealthDTO {
+  readFailure: null | { now: boolean; recordedAt: string | null };
+}
+
 /** §DYN.3: `details.rule` del `422` de combinación de los diales de Destacadas. */
 export type FeaturedDialRule = 'featured_slots_total' | 'featured_pool_lt_random';
 

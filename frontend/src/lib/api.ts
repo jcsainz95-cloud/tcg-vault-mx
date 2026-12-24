@@ -18,6 +18,7 @@ import {
 import { setStoredUser, patchStoredUser, getStoredUser, markIntentionalLogout } from './session';
 import * as fx from './mock/fixtures';
 import * as mirrorMock from './mock/mirror';
+import { mockEvidenceModeSaved, mockEvidenceSettings } from './api/price-evidence';
 import { fetchVaultPhysicalInventory } from './api/vault-physical';
 import { MOCK_LEAGUE, mockApplyLeague } from './mock/buylist-league';
 import { mockUnlinkedPrice, mockLinkRepair, mockLinkExceptions, mockLinkConfirm, mockSetAutoLink, mockFinishReview, mockFinishDecision, mockSetCards, mockCardConfirm, mockAutoLinkRuns } from './mock/link-repair';
@@ -7998,7 +7999,7 @@ export async function getAdminUserAudit(
 /** Todos los diales (contrato GET /admin/settings). */
 export async function getSettings(): Promise<SettingsDTO> {
   if (!(MOCKS_BUILD && config.useMocks)) return apiRequest<SettingsDTO>('/admin/settings');
-  return delay(fx.mockSettings);
+  return delay(await mockEvidenceSettings(fx.mockSettings));
 }
 
 /**
@@ -8017,6 +8018,7 @@ export async function updateSettings(patch: EditableSettingsPatch): Promise<Sett
     for (const k of OWNER_ONLY_SETTING_DTO_KEYS) delete body[k];
   }
   fx.setMockSettings(body);
+  mockEvidenceModeSaved(patch.priceEvidenceMode);
   return delay(fx.mockSettings);
 }
 
