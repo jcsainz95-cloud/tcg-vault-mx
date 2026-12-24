@@ -1284,3 +1284,13 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Descartado:** deuda con fecha (cobro de menos que R10 agrava); tocar la corrida (no es la causa); recalcular al soltar (muchas rutas de liberación y ventana hasta la corrida).
 - **DYN-B22:** protege que una variante no reencole piezas ajenas a la tienda; la protección queda en el `where` exacto (`toEqual`) y en A46 (`in_custody` no se encola).
 - **Ratificado:** `asStorePiece` (R10), `409` sin `cost_floor_held` (R9), A24 enmendada por R5 y `pricedCount` (R2).
+
+## §CONSOLAS-ANCLA · El panel dice lo que la tienda paga (2026-12-24; contrato `API_CONTRACT_CONSOLAS_ANCLA.md`; sin migración)
+- **Un solo lector, movido a `pricing`:** `evidenceBuyRef` vive privado en `buylist` y `pricing`/`inventory` no pueden depender de él. Descartado: copiarlo en las consolas (segundo cálculo) y pasar la referencia anclada como si fuera el mercado (mentiría la columna de mercado y movería la venta). Precisa B-14(c): `market` alimenta la venta; la compra usa una referencia ≤ mercado.
+- **Estado `en_pausa`, no una marca sobre `activa`/`rebasada`:** «activa» era el defecto y «rebasada» culpa a la tarifa. Claves ausentes si no aplican, para que `off`/`shadow` respondan igual.
+- **Entran dos superficies fuera de L4-P1:** versiones del alta (es/liga/patrón) y foto. La foto guarda costo sin que nadie vea el monto; «70 % del mercado» pasa a ser sobre el mercado comprobado. Sin ancla, el operador usa «Comprar» (no depende del dueño).
+- **Sin tope nuevo al costo tecleado:** el costo registra lo pagado; recortarlo lo falsearía y frenaría el mostrador. Pregunta al dueño con defecto «no».
+- **«Precios por revisar», dentro:** la entrada pedía algo que no desbloqueaba (regla AUTO). Se deja de abrir; la pausa se levanta sola.
+- **Fuera:** «Aportación» a mercado (valuación, no pago; 2027-01-31).
+- **Foto del súper-admin:** la confirmación `COST_ABOVE_MARKET` compara contra min(mercado, ancla); contra el crudo dejaba pasar sin aviso un costo por encima de lo comprobado. No es tope nuevo.
+- **Sin supuesto sobre el modo pasado:** nadie lee producción; lo que pudo quedar si estuvo en `on` se declara y no se hace backfill (no se sabe qué número estaba comprobado).
