@@ -110,6 +110,8 @@ export interface EvidenceInfo {
   frozen?: boolean;
   /** PE-22: ALGUNA fila del par es `sin_verificar` o no tiene ancla de venta ⇒ la pieza propia conserva su precio. */
   ownFrozen?: boolean;
+  /** §EVIDENCIA-L6 regla 2 (solo lado de venta): más de un producto de la normal tiene fila del acabado ⇒ no hay ancla de venta. */
+  severalProducts?: boolean;
 }
 
 /** §EVIDENCIA-L4: la evidencia de un conjunto de cartas, ya leída. Mismo veredicto que `infoForVariant` / `infoForProduct`. */
@@ -981,15 +983,21 @@ export class PriceEvidenceService {
   /**
    * La evidencia vigente de (carta, acabado): solo en `on` (si no ⇒ `null` y nadie cambia). Entre varios productos del mismo acabado manda el que
    * corta (el lado seguro); no cuenta la versión alterna (`kind=variant`), que tiene su propio precio.
+   *
+   * §EVIDENCIA-L6 — `sale`: la lectura del precio de VENTA de la normal (ancla, «conserva su precio» y candado). Solo cuentan sus productos
+   * (`set_base`/`other`, como `BASE_CARD_REF_WHERE`): el precio de una `promo`, `deck_exclusive` o `stamped` no es el suyo. Trae las filas de todo
+   * veredicto para saber cuántos productos hay (`severalProducts`). Sin `sale`, como siempre. Cada lado tiene su caché.
    */
-  async infoFor(pairs: readonly { cardId: string; finish: Finish }[]): Promise<Map<string, EvidenceInfo>> {
+  async infoFor(pairs: readonly { cardId: string; finish: Finish }[], opts: { sale?: boolean } = {}): Promise<Map<string, EvidenceInfo>> {
     const out = new Map<string, EvidenceInfo>();
     if (pairs.length === 0 || (await this.mode()) !== 'on') return out;
     const now = Date.now();
     const need: { cardId: string; finish: Finish }[] = [];
+    const sale = opts.sale === true;
+    const cacheKey = (k: string): string => (sale ? `venta|${k}` : k);
     for (const p of pairs) {
       const k = `${p.cardId}|${p.finish}`;
-      const hit = this.infoCache.get(k);
+      const hit = this.infoCache.get(cacheKey(k));
       if (hit && now - hit.at < CACHE_TTL_MS) {
         if (hit.info) out.set(k, hit.info);
       } else if (!need.some((n) => n.cardId === p.cardId && n.finish === p.finish)) need.push(p);
@@ -1001,7 +1009,7 @@ export class PriceEvidenceService {
       const cardOf = new Map<string, string>(); // cardProductId → cardId
       for (let i = 0; i < cardIds.length; i += INFO_CHUNK) {
         const products = await this.prisma.cardProduct.findMany({
-          where: { cardId: { in: cardIds.slice(i, i + INFO_CHUNK) }, kind: { not: 'variant' } },
+          where: { cardId: { in: cardIds.slice(i, i + INFO_CHUNK) }, kind: sale ? { in: ['set_base', 'other'] } : { not: 'variant' } },
           select: { id: true, cardId: true },
         });
         for (const p of products) cardOf.set(p.id, p.cardId);
@@ -1009,21 +1017,27 @@ export class PriceEvidenceService {
       const productIds = [...cardOf.keys()];
       const finishes = [...new Set(need.map((n) => n.finish))];
       const found = new Map<string, EvidenceInfo>();
+      const rowsPerKey = new Map<string, number>(); // una fila por (producto, acabado): cuántos productos tienen el par (solo `sale`)
       for (let i = 0; i < productIds.length; i += INFO_CHUNK) {
         const rows = await this.prisma.priceEvidence.findMany({
-          where: { cardProductId: { in: productIds.slice(i, i + INFO_CHUNK) }, finish: { in: finishes }, verdict: { in: INFO_VERDICTS } },
+          where: { cardProductId: { in: productIds.slice(i, i + INFO_CHUNK) }, finish: { in: finishes }, ...(sale ? {} : { verdict: { in: INFO_VERDICTS } }) },
           select: INFO_SELECT,
         });
         // La lectura trae el cruce cartas × acabados pedidos; los pares que nadie pidió se quedan fuera abajo (la llave es carta|acabado).
         for (const r of rows) {
           const k = `${cardOf.get(r.cardProductId)}|${r.finish}`;
+          if (sale) {
+            rowsPerKey.set(k, (rowsPerKey.get(k) ?? 0) + 1);
+            if (!INFO_VERDICTS.includes(r.verdict)) continue;
+          }
           found.set(k, mergeEvidence(found.get(k), r));
         }
       }
       for (const n of need) {
         const k = `${n.cardId}|${n.finish}`;
-        const info = found.get(k) ?? null;
-        this.infoCache.set(k, { at: now, info });
+        const merged = found.get(k) ?? null;
+        const info = merged && (rowsPerKey.get(k) ?? 0) > 1 ? { ...merged, severalProducts: true } : merged;
+        this.infoCache.set(cacheKey(k), { at: now, info });
         if (info) out.set(k, info);
       }
     }
@@ -1094,10 +1108,10 @@ export class PriceEvidenceService {
     };
   }
 
-  /** PE-6/PE-4: acabados cuya pieza PROPIA conserva su último precio (sin_verificar o sin señal creíble). Solo en `on`. */
+  /** PE-6/PE-4: acabados cuya pieza PROPIA conserva su último precio (sin_verificar o sin señal creíble). Solo en `on`; lado de venta (§EVIDENCIA-L6). */
   async frozenOwnKeys(pairs: readonly { cardId: string; finish: Finish }[]): Promise<Set<string>> {
     const frozen = new Set<string>();
-    for (const [k, i] of await this.infoFor(pairs)) {
+    for (const [k, i] of await this.infoFor(pairs, { sale: true })) {
       if (i.ownFrozen) frozen.add(k);
     }
     return frozen;

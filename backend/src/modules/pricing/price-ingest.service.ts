@@ -1319,7 +1319,7 @@ export class PriceIngestService {
       let unreadable = false;
       if (this.evidence) {
         try {
-          evInfo = await this.evidence.infoFor(keys.filter((k) => k.productType === 'raw').map((k) => ({ cardId: k.cardId, finish: k.finish })));
+          evInfo = await this.evidence.infoFor(keys.filter((k) => k.productType === 'raw').map((k) => ({ cardId: k.cardId, finish: k.finish })), { sale: true });
         } catch (e) {
           unreadable = true;
           await this.evidence.signalUnreadable('candado', e);

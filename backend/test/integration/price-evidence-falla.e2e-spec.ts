@@ -819,7 +819,7 @@ describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', ()
         data: ids.map((id, i) => ({ id, externalId: `pef-${id}`, setId: fx.setId, name: `T${i}`, number: String(i), rarity: 'Rare', rarityCanonical: 'Rare', imageSmallUrl: 'https://images.pokemontcg.io/pe/1.png', availableFinishes: ['holofoil'] })),
       });
       fx.cardIds.push(...ids);
-      const products: { id: string; cardId: string; tcgplayerProductId: number; kind: 'set_base' | 'promo'; name: string; finishes: ['holofoil'] }[] = [];
+      const products: { id: string; cardId: string; tcgplayerProductId: number; kind: 'set_base' | 'other'; name: string; finishes: ['holofoil'] }[] = [];
       const evs: Record<string, unknown>[] = [];
       const bulk = 64_000_000 + Math.floor(Math.random() * 900_000);
       ids.forEach((cardId, i) => {
@@ -828,7 +828,7 @@ describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', ()
         order.forEach((j, k) => {
           const pid = randomUUID();
           const x = rows[j];
-          products.push({ id: pid, cardId, tcgplayerProductId: bulk + i * 4 + k, kind: k === 0 ? 'set_base' : 'promo', name: `T${i}-${k}`, finishes: ['holofoil'] });
+          products.push({ id: pid, cardId, tcgplayerProductId: bulk + i * 4 + k, kind: k === 0 ? 'set_base' : 'other', name: `T${i}-${k}`, finishes: ['holofoil'] });
           evs.push({ cardProductId: pid, finish: 'holofoil', verdict: x.verdict, buyAnchorUsdCents: x.buy, sellOwnAnchorUsdCents: x.sellA, midUsdCents: x.mid, marketUsdCents: x.market, verdictSince: new Date(), capturedDate: today() });
         });
       });
