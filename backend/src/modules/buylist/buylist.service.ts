@@ -10390,7 +10390,8 @@ export class BuylistService implements OnModuleInit {
         // §EVIDENCIA-L4 §8 — R7 también aquí: lo declarado topa con la cotización de hoy de lo recibido; menor ⇒ baja. Si no baja, como siempre.
         if (baseline != null) {
           const capped = await this.capUnanchored(baseline, item, markets, { language: recvLang, productId: recvPid ?? null, penaltyPct: frozenP, receivedKey });
-          if (capped < baseline) return decide(capped, market, frozenP);
+          // Sin mercado congelado no hay castigo que mostrar (se pintaría «−MX$0.00»).
+          if (capped < baseline) return decide(capped, market, market == null ? null : frozenP);
         }
         return { ...base, kind: 'nochange', baselineCents: baseline, targetCents: null, breakdown: null };
       }

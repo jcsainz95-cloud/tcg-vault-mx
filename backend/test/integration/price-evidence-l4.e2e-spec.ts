@@ -625,6 +625,25 @@ describe('E2E — §EVIDENCIA-L4: la compra anuncia lo que paga', () => {
     await reviseOverSaved({ row: rows[0], league }, today, today + 2_000, today - 1_000);
   });
 
+  it('11: como 9 con normal ES → liga ES sin mercado al crear ⇒ la baja guarda `languagePenalty: null` (no «−MX$0.00»)', async () => {
+    const w = await world({ base: { anchor: null }, league: {} });
+    const league = w.league!;
+    await h.prisma.priceReference.deleteMany({ where: { cardProductId: league.cardProductId } });
+    await mode('shadow');
+    const { id, rows } = await request([{ cardId: w.cardId, language: 'es' }]);
+    await mode('on');
+    await toTransit(id, [rows[0].id]);
+    await ref(w.cardId, 'holofoil', league.cardProductId, MARKET_USD);
+    await cut(league.cardProductId, 'holofoil', ANCHOR_USD, MARKET_USD);
+    const row = rows[0];
+    const esOf = (cents: number) => curveOf(Math.round((cents * 85) / 100));
+    expect([map(row.versionOffers)[`es.${league.productId}`], map(row.versionMarkets)[`es.${league.productId}`], row.spanishPenaltyPctAtQuote, row.quotedPriceCents]).toEqual([null, null, 15, esOf(mxn(MARKET_USD))]);
+    expect((await receive(id, [{ itemId: row.id, receivedProductId: league.productId }])).status).toBe(200);
+    const after = await lineOf(row.id);
+    const b = after.receivedBreakdown as { marketMxnCents: number | null; languagePenalty: unknown; finalOfferCents: number };
+    expect([after.revisionState, b.marketMxnCents, b.languagePenalty, b.finalOfferCents]).toEqual(['pending', null, null, esOf(mxn(ANCHOR_USD))]);
+  });
+
   it('8b: la mesa con 10 líneas consulta la evidencia las mismas veces que con 2', async () => {
     const ws: World[] = [];
     for (let i = 0; i < 5; i++) ws.push(await world({ base: { anchor: ANCHOR_USD }, league: { anchor: ANCHOR_USD } }));
