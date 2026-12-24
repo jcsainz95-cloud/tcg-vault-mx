@@ -521,6 +521,110 @@ describe('E2E — §EVIDENCIA-L4: la compra anuncia lo que paga', () => {
     expect([q5, r5, b5]).toEqual([1, 1, 1]);
   });
 
+  // ───────────────────────────── 9 y 10 ─────────────────────────────
+  /** Declarada normal en `shadow` (sin marca) con la liga SIN referencia al crear (sin oferta congelada); después la liga gana mercado y, si `anchor`, evidencia de corte. */
+  async function superior(anchor: number | null) {
+    const w = await world({ base: { anchor: null }, league: {} });
+    const league = w.league!;
+    await h.prisma.priceReference.deleteMany({ where: { cardProductId: league.cardProductId } });
+    await mode('shadow');
+    const { id, rows } = await request([{ cardId: w.cardId }]);
+    await mode('on');
+    // La oferta de la mesa sale ANTES de que exista la evidencia: la de la liga también mueve el precio de la normal (llave carta+acabado).
+    await toTransit(id, [rows[0].id]);
+    await ref(w.cardId, 'holofoil', league.cardProductId, MARKET_USD);
+    if (anchor != null) await cut(league.cardProductId, 'holofoil', anchor, MARKET_USD);
+    const declared = curveOf(mxn(MARKET_USD));
+    const row = rows[0];
+    expect([map(row.versionOffers)[`en.${league.productId}`], map(row.versionMarkets)[MARK], row.quotedPriceCents]).toEqual([null, undefined, declared]);
+    return { w, id, row, league, declared, today: curveOf(mxn(ANCHOR_USD)), items: [{ itemId: row.id, receivedProductId: league.productId }] };
+  }
+  const lineOf = (id: string) => h.prisma.sellRequestItem.findUniqueOrThrow({ where: { id } });
+  /** Lo que la tienda termina pagando: si hay baja, la acepta el vendedor (queda aprobada); si no, aprueba el operador. */
+  async function settle(sellRequestId: string, itemId: string) {
+    const before = await lineOf(itemId);
+    const r =
+      before.revisionState === 'pending'
+        ? await h.api('POST', `/buylist/requests/${sellRequestId}/items/${itemId}/revision-response`, { token: customer, json: { decision: 'accept', expectedRevisedPriceCents: before.revisedPriceCents } })
+        : await h.api('PATCH', `/admin/buylist/items/${itemId}/decision`, { token: admin, json: { decision: 'approve' } });
+    expect(r.status).toBe(200);
+    const after = await lineOf(itemId);
+    expect(after.itemStatus).toBe('aprobada');
+    return after.approvedPriceCents;
+  }
+
+  it('9: sin marca, liga sin oferta congelada («superior») que hoy cotiza menos con corte ⇒ baja y paga la cotización de hoy', async () => {
+    const s = await superior(ANCHOR_USD);
+    expect(s.today).toBeLessThan(s.declared);
+    expect((await quote({ cardId: s.w.cardId, productId: s.league.productId })).quote.quotedPriceCents).toBe(s.today);
+    const r = await receive(s.id, s.items);
+    expect([r.status, r.body.error ?? null]).toEqual([200, null]);
+    const row = await lineOf(s.row.id);
+    const seen = [row.revisionState, row.revisionReasonCode, row.revisedPriceCents, await paidOf(s.row.id)];
+    // primero el dinero (lo que acaba pagando la tienda), después cómo quedó la línea al recibir
+    expect([await settle(s.id, s.row.id), ...seen]).toEqual([s.today, 'pending', 'version_mismatch', s.today, s.today]);
+  });
+
+  it('9: sin corte en lo recibido ⇒ se paga lo declarado, sin baja', async () => {
+    const s = await superior(null);
+    expect((await receive(s.id, s.items)).status).toBe(200);
+    const row = await lineOf(s.row.id);
+    expect([row.revisionState, row.receivedVersionSet, row.receivedBreakdown]).toEqual([null, true, null]);
+    expect(await settle(s.id, s.row.id)).toBe(s.declared);
+  });
+
+  it('9: «superior» sin cotización hoy o con la evidencia ilegible ⇒ 422 `VERSION_PRICE_UNAVAILABLE` `no_price` sin escritura', async () => {
+    const s = await superior(ANCHOR_USD);
+    const attempt = async () => {
+      const r = await receive(s.id, s.items);
+      return [r.status, r.body.error?.code, r.body.error?.details?.reason];
+    };
+    const rejected = [422, 'VERSION_PRICE_UNAVAILABLE', 'no_price'];
+    expect(await broken(attempt)).toEqual(rejected);
+    await h.prisma.priceEvidence.updateMany({ where: { cardProductId: s.league.cardProductId }, data: { buyAnchorUsdCents: null } });
+    evidence.resetCache();
+    expect(await attempt()).toEqual(rejected);
+    expect((await lineOf(s.row.id)).receivedVersionSet).toBeFalsy();
+  });
+
+  /** Con la versión ya escrita (tope guardado = `saved`), baja por condición reenviando la MISMA versión: por encima de lo guardado ⇒ 422 sin escrituras. */
+  async function reviseOverSaved(s: { row: { id: string }; league: { productId: number } }, saved: number, over: number, under: number) {
+    const revise = (revisedPriceCents: number) =>
+      h.api<{ error?: { code: string; details?: { capCents?: number } } }>('POST', `/admin/buylist/items/${s.row.id}/revise-price`, {
+        token: operator,
+        json: { revisedPriceCents, reasonCode: 'condition_mismatch', receivedProductId: s.league.productId },
+      });
+    const before = await lineOf(s.row.id);
+    expect(await paidOf(s.row.id)).toBe(saved);
+    const res = await revise(over);
+    expect([res.status, res.body.error?.code, res.body.error?.details?.capCents, (await lineOf(s.row.id)).revisedPriceCents]).toEqual([422, 'OVER_VERSION_CAP', saved, before.revisedPriceCents]);
+    expect(await lineOf(s.row.id)).toEqual(before);
+    expect((await revise(under)).status).toBe(200);
+    const after = await lineOf(s.row.id);
+    expect([after.revisedPriceCents, after.revisionReasonCode, await paidOf(s.row.id)]).toEqual([under, 'condition_mismatch', saved]);
+  }
+
+  it('10: tras 9, la versión ya escrita topa con lo GUARDADO: baja por condición reenviando la liga con más ⇒ 422 `OVER_VERSION_CAP`, 0 escrituras; con menos pasa', async () => {
+    const s = await superior(ANCHOR_USD);
+    expect((await receive(s.id, s.items)).status).toBe(200);
+    expect(s.today + 2_000).toBeLessThan(s.declared);
+    await reviseOverSaved(s, s.today, s.today + 2_000, s.today - 1_000);
+  });
+
+  it('10: también cuando lo guardado lo topó la regla 7 (versión con oferta congelada sin ancla)', async () => {
+    const w = await world({ base: { anchor: null }, league: {} });
+    const league = w.league!;
+    await mode('shadow');
+    const { id, rows } = await request([{ cardId: w.cardId }]);
+    await mode('on');
+    await toTransit(id, [rows[0].id]);
+    await cut(league.cardProductId, 'holofoil', ANCHOR_USD, MARKET_USD);
+    expect((await receive(id, [{ itemId: rows[0].id, receivedProductId: league.productId }])).status).toBe(200);
+    const today = curveOf(mxn(ANCHOR_USD));
+    expect(today + 2_000).toBeLessThan(curveOf(mxn(MARKET_USD)));
+    await reviseOverSaved({ row: rows[0], league }, today, today + 2_000, today - 1_000);
+  });
+
   it('8b: la mesa con 10 líneas consulta la evidencia las mismas veces que con 2', async () => {
     const ws: World[] = [];
     for (let i = 0; i < 5; i++) ws.push(await world({ base: { anchor: ANCHOR_USD }, league: { anchor: ANCHOR_USD } }));

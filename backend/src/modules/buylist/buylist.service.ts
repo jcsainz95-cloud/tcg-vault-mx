@@ -10387,6 +10387,11 @@ export class BuylistService implements OnModuleInit {
         const [rl, rp] = receivedKey.split('.');
         const upgrade = (dl === 'es' && rl === 'en' && dp === rp) || (dp == null && rp != null && dl === rl);
         if (!upgrade) throw BuylistService.versionUnavailable('no_price', { itemId: item.id, receivedKey });
+        // §EVIDENCIA-L4 §8 — R7 también aquí: lo declarado topa con la cotización de hoy de lo recibido; menor ⇒ baja. Si no baja, como siempre.
+        if (baseline != null) {
+          const capped = await this.capUnanchored(baseline, item, markets, { language: recvLang, productId: recvPid ?? null, penaltyPct: frozenP, receivedKey });
+          if (capped < baseline) return decide(capped, market, frozenP);
+        }
         return { ...base, kind: 'nochange', baselineCents: baseline, targetCents: null, breakdown: null };
       }
       const pay = market != null && market > 0 ? Math.min(offer, market) : offer;
@@ -10835,8 +10840,10 @@ export class BuylistService implements OnModuleInit {
     if (dto.receivedLanguage !== undefined || dto.receivedProductId !== undefined) {
       const full = await this.loadVersionItem(itemId);
       const plan = await this.planReceivedVersion(full, { offerSentAt: req.offerSentAt }, dto);
-      BuylistService.assertWithinReceivedVersion(revised, plan.breakdown?.finalOfferCents ?? null, itemId);
-      pendingVersion = plan;
+      // §EVIDENCIA-L4 §9 — versión ya escrita: no se recotiza, su tope es el GUARDADO. (Otra versión ⇒ sigue hasta el 409 `VERSION_ALREADY_SET`.)
+      const alreadyWritten = full.receivedVersionSet && full.receivedLanguage === plan.receivedLanguage && (full.receivedCardProductId ?? null) === plan.receivedCardProductId;
+      BuylistService.assertWithinReceivedVersion(revised, alreadyWritten ? BuylistService.receivedPayCentsOf(full) : (plan.breakdown?.finalOfferCents ?? null), itemId);
+      pendingVersion = alreadyWritten ? null : plan;
     } else {
       BuylistService.assertWithinReceivedVersion(revised, BuylistService.receivedPayCentsOf(item), itemId);
     }
