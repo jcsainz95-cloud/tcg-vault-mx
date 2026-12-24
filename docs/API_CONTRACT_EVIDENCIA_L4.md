@@ -44,7 +44,7 @@ En la «superior»: «declarado congelado» es lo que se iba a pagar (ofertado; 
 **En compuerta (2.ª pasada):** `qa`: 12 a 14, suites tocadas en ambos órdenes y qué deja hacer la mesa tras el `422` de 12. `seguridad-lead`: L4-S1, L4-S4 y otra superficie que pague bounty sin ancla. Lo ya medido que no cambia no se repite. Producción: NO MEDIDO.
 ## Fuera
 Recálculo con piezas congeladas (EVIDENCIA-L3); EVF-S1; freno de costo sin ancla en la falla. **Visto en código, sin ejecutar (todo modo):** el candado de revisión solo detiene la cotización (`BS:1413,2213`); solicitud, vitrina y `versions[]` no lo consultan: lote propio (`backend`, 2027-01-15, con R7).
-**Deuda** (`backend`, 2027-01-31): L4-S3 (previo; CAS en `reviseItemPrice` y prueba de cruce); L4-S6 (solo `on`, no paga de más; una caché anunciaría distinto de lo cotizado, contra 3); L4-Q1 (`infoForVariant`/`infoForProduct`: solo pruebas). L4-Q2 (`frontend`, 2027-01-31, §AJUSTE-PANTALLA): pantalla previa.
+**Deuda** (`backend`, 2027-01-31): L4-S3 (previo; CAS en `reviseItemPrice` y prueba de cruce); L4-S6 (solo `on`, no paga de más; una caché anunciaría distinto de lo cotizado, contra 3); L4-Q1 (`infoForVariant`/`infoForProduct`: solo pruebas). L4-Q2: entra en §NETO-VENDEDOR (antes 2027-01-08).
 **L4-P1** (`backend`+`frontend`, 2027-01-31 y antes de «Activa»): en `on` las consolas usan mercado crudo; un bounty en pausa sale «activa» y el alta «Comprar» prellena ese monto (`QuickAdd.tsx:170`, editable). Anclar o mostrar la pausa.
 **Condición para «Activa»:** L4-S2 (venta, PE-22; lote §EVIDENCIA-L6).
 **DT-A28** (`backend`, 2027-01-15): `price-evidence-falla` A28 cruzando la medianoche UTC; solo esos `it`, reloj fijo o fecha de antes o después; sin `src`.
