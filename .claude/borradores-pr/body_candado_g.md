@@ -8,7 +8,7 @@
   - Al revisarlo, seguridad encontró tres casos en los que el candado decía «todo bien» sin haber podido revisar (un archivo que no se puede leer o una lista que falla; el disco temporal lleno; la última línea de un archivo sin salto de línea). Ahora, si no puede revisar algo, se pone en rojo y dice qué hacer.
   - Dos huecos menores cerrados: una carpeta `node_modules` subida a la fuerza en la raíz y un archivo llamado `-`.
   - La prueba del propio candado (el «canario», que le planta secretos inventados para comprobar que los detecta) pasó de 85 a 114 casos. Ninguno de los anteriores se quitó.
-  - Corre más rápido: de unos 120 segundos (dicho por quien lo construyó) a unos 45 (medido).
+  - Corre más rápido: de unos 120 segundos (dicho por quien lo construyó) a entre 45 y 60, según lo ocupada que esté la máquina (medido).
 - **No cambia:** la tienda, el panel, el servidor, los precios ni los pedidos. La publicación toca 3 archivos: los dos guiones del candado y el estado del proyecto.
 
 ## Base de datos
@@ -40,14 +40,14 @@ Nada en la tienda. Lo único que se nota es que las revisiones automáticas de l
 
 ## Orden
 
-Es independiente de las demás: no toca la tienda ni la base de datos y se puede publicar en cualquier momento, antes o después de las otras.
+No depende de ninguna otra: no toca la tienda ni la base de datos. Pero hay otra publicación abierta, la 216, que ya está en verde: **publica primero la 216.** Cuando lo hagas, esta marcará «conflictos» durante unos minutos, porque las dos tocan el mismo archivo de estado del proyecto. No es un problema de la tienda: lo resuelvo yo y te aviso cuando vuelva a estar en verde.
 
 ## Revisiones
 
 - **Seguridad:** tres pasadas. La primera rechazó (los tres casos de «todo bien sin revisar»); se arreglaron. La segunda aprobó con una observación que introducía el propio arreglo; se corrigió. La tercera aprobó: 0 hallazgos críticos o altos, nada condiciona publicar. Canario 114 de 114 como administrador y como usuario sin privilegios; 3 defectos replantados, 3 de 3 detectados.
 - **Calidad de pantallas:** no aplica; no hay pantallas ni servidor en este cambio.
-- **Medido sobre esta misma unión con lo ya publicado:** candado en verde en 45 segundos; canario 114 de 114 en 102 segundos.
-- **Revisiones automáticas:** AL ABRIR.
+- **Medido sobre esta misma unión con lo ya publicado (hasta la 215):** candado en verde en 59 segundos; canario 114 de 114 en 126 segundos, con la máquina ocupada en otras tareas (sin carga: 45 y 102).
+- **Revisiones automáticas:** 51 de 51 en verde sobre el código de este lote (`e9f83610`). Las de esta publicación empiezan al abrirla; te aviso cuando terminen.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
