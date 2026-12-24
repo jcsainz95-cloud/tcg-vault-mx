@@ -121,12 +121,16 @@ import {
 import {
   isPayableSellRequest,
   isPayableSellRequestWithItems,
+  countingLineWhere,
+  noUnansweredAdjustmentWhere,
+  payableScalarWhere,
+  unansweredAdjustmentItemIds,
+  unansweredAdjustmentWhere,
   pendingBuyDecisionItemIds,
   isTerminalSellRequestStatus,
   SELL_REQUEST_COMMITTED_STATES,
   SELL_REQUEST_IN_TRANSIT_STATES,
   SELL_REQUEST_LIVE_STATES,
-  SELL_REQUEST_PAYABLE_STATES,
   SELL_REQUEST_VERIFYING_STATES,
 } from '../../common/sell-request-states';
 // v1.51 (M-46, §4.39c sitios 2+3) — el acumulado mensual de compromiso, en un solo cuerpo.
@@ -3453,10 +3457,12 @@ export class BuylistService implements OnModuleInit {
 
     // Guarda + movimiento de ítems + relectura en UN SOLO boundary atómico, para que «solicitud
     // transicionada» e «ítems transicionados» no puedan divergir tras un commit (mismo criterio que
-    // §4.18g). NO se pide Serializable a propósito: aquí no hay lectura-y-luego-decido que proteger
-    // (a diferencia del tope mensual de `paySpei`), la exclusión mutua la da entera el `where` del
-    // `updateMany`; subir el aislamiento sólo añadiría fallos de serialización espurios.
+    // §4.18g). NO se pide Serializable a propósito (§AJUSTE-LEGADO regla 10): la exclusión la da el candado de la
+    // solicitud más el `where` del `updateMany`; subir el aislamiento sólo añadiría fallos de serialización espurios.
     const row = await this.prisma.$transaction(async (tx) => {
+      // Regla 10: PRIMERO la solicitud `FOR UPDATE`; el `updateMany` va en OTRA sentencia y así ve las líneas que
+      // confirmó quien tenía el candado (una decisión de carta). El `SELECT` no decide nada.
+      await tx.$queryRaw`SELECT id FROM "SellRequest" WHERE id = ${id} FOR UPDATE`;
       const guard = await tx.sellRequest.updateMany({
         where: {
           id,
@@ -3464,11 +3470,10 @@ export class BuylistService implements OnModuleInit {
           // colgada de una lectura previa que una carrera pueda invalidar.
           userId,
           closedAt: null,
-          adjustmentSentAt: { not: null },
           status: { in: [...SELL_REQUEST_LIVE_ADJUSTMENT_STATES] },
-          // ✅ v1.51.5 (§4.39b.3, criterio 150): la CUARTA condición. En el ciclo de oferta el precio
-          // es vinculante desde el correo y NO se ajusta después (D2/D9) — ni por esta puerta.
-          offerSentAt: null,
+          // §AJUSTE-LEGADO regla 6: solo se responde un AJUSTE SIN RESPONDER (regla 1) — sello, sin oferta (§4.39b.3,
+          // criterio 150: en el ciclo el precio es vinculante) y alguna línea `ajustada`.
+          ...unansweredAdjustmentWhere(),
         },
         data,
       });
@@ -5075,6 +5080,8 @@ export class BuylistService implements OnModuleInit {
     offerPriceBasis: null,
     offerMarketMxnCents: null,
     offerMarketBracket: null,
+    // §AJUSTE-LEGADO regla 0: una línea sin oferta viva (o `skip`) no conserva precio aprobado.
+    approvedPriceCents: null,
   } as const;
 
   /**
@@ -8519,18 +8526,7 @@ export class BuylistService implements OnModuleInit {
    * **Ni un peso sale de una fila con `receivedAt IS NULL`.**
    */
   private payableWhere(): Prisma.SellRequestWhereInput {
-    return {
-      status: { in: [...SELL_REQUEST_PAYABLE_STATES] },
-      receivedAt: { not: null },
-      verifiedAt: { not: null },
-      // ⚠️⚠️ v1.61 · **§M5-V (V-a) — «y aprobamos ALGO».** Es **la guarda**, no el aviso: sin ella una
-      // solicitud con TODAS sus líneas compradas rechazadas y ≥1 `skip` —que impide la
-      // auto-transición a `rechazada`— **paga `max(0, offerGrossCents − fee)` por CERO cartas**.
-      // Medido en vivo contra Postgres real (`BACKEND_NOTES` §0.45.1), no derivado.
-      // ⛔ **`{ not: null }`, JAMÁS `{ gt: 0 }`**: el depósito de cero de D40 / criterio 140 tiene
-      // `approvedTotalCents = 0` **con líneas aprobadas** y **se sigue pagando**.
-      approvedTotalCents: { not: null },
-    };
+    return payableScalarWhere();
   }
 
   /**
@@ -8793,10 +8789,11 @@ export class BuylistService implements OnModuleInit {
     // 💰 rev BSD-1.3 punto 1 — en `aceptada` las cartas NO han llegado: rechazarlas mandaría el correo de cartas rechazadas,
     // con su motivo y los relojes de devolución, sobre cartas que nunca recibimos. Cerrar una `aceptada` es «Declinar».
     if (decision === 'reject' && status === 'aceptada') throw this.rejectOnAcceptedError(parent.id);
-    if (decision !== 'approve' || parent.receivedAt != null) return;
+    // §AJUSTE-LEGADO regla 2: ajustar un precio también afirma algo sobre una carta que tenemos en la mano.
+    if (decision === 'reject' || parent.receivedAt != null) return;
     throw BusinessException.validation(
       'REQUEST_NOT_RECEIVED',
-      'This sell request has no record of receipt: its lines cannot be approved',
+      'This sell request has no record of receipt: its lines cannot be approved or adjusted',
       // Nombra la SOLICITUD, no la línea, porque el remedio es sobre la solicitud: `POST …/receive`.
       // *El error nombra la palanca.*
       { sellRequestId: parent.id, status },
@@ -9059,10 +9056,9 @@ export class BuylistService implements OnModuleInit {
     };
     // ⚠️⚠️ v1.58 · §M5-R (BL-39) — **LA GUARDA REAL: el `where` del `updateMany`, con `count === 1`.**
     // El pre-check de arriba da el error honesto; **lo que impide que una carta ajena llegue a
-    // `aprobada` es esto**. Solo `approve`: `reject` (que tiene su propio `updateMany` más abajo) es
-    // la dirección segura y `adjust` no lo gana — R.3.
-    const receivedWhere: Prisma.SellRequestWhereInput =
-      decision === 'approve' ? { receivedAt: { not: null } } : {};
+    // `aprobada` es esto**. `approve` y `adjust` (§AJUSTE-LEGADO regla 2); `reject` (que tiene su propio
+    // `updateMany` más abajo) es la dirección segura.
+    const receivedWhere: Prisma.SellRequestWhereInput = decision !== 'reject' ? { receivedAt: { not: null } } : {};
 
     // ------- §BUYLIST-ES F3 §4.1: la versión recibida se decide ANTES del veredicto (CAS, una vez). Una baja `version_mismatch` es la decisión: la línea
     // queda a la espera del «sí» del vendedor y NO se aprueba ni ajusta en la misma llamada. -------
@@ -9103,7 +9099,13 @@ export class BuylistService implements OnModuleInit {
         if (!updated) throw BusinessException.notFound();
         return toAdminSellItemRow(updated);
       } else if (BuylistService.versionWouldRevise(plan)) {
-        const done = await this.persistReceivedVersion(plan, { user: item.sellRequest.user });
+        // §AJUSTE-LEGADO regla 9: la baja escribe la línea, así que va en la transacción de la decisión.
+        const done = await this.runWithSellRequestLocked(item.sellRequestId, 'itemDecision', async (tx) => {
+          const w = await this.writeReceivedVersion(tx, plan);
+          await this.recomputeApprovedTotal(item.sellRequestId, tx);
+          return w;
+        });
+        await this.mailReceivedVersion(plan, done, item.sellRequest.user);
         if (done.revised) {
           const updated = await this.prisma.sellRequestItem.findUnique({ where: { id: itemId } });
           if (!updated) throw BusinessException.notFound();
@@ -9167,17 +9169,19 @@ export class BuylistService implements OnModuleInit {
       // v1.82 · PNL-4: la escritura vive en `rejectItemWrite`, UN cuerpo con `reject-items`. Aquí sin
       // `expectedItemStatus` (el `where` es el de siempre: `PATCH …/decision {reject}` sin cambio, §PNL.4).
       // §3.2: la escritura y la cancelacion de la baja pendiente van en UNA transaccion.
-      const written = await this.prisma.$transaction((tx) =>
-        this.rejectItemWrite(tx, itemId, trimmedReason, rejectedAt, undefined, rejectionCode),
-      );
-      // v1.82.1 · §PNL.10.2.3 — `count ≠ 1` se RELEE: solicitud terminal ⇒ `NO_LIVE_ADJUSTMENT` (gana); carta en
-      // estado final ⇒ `409 CONFLICT … ITEM_FINAL` (una conversión confirmó entre la lectura y aquí).
-      if (!written) await this.throwRejectWriteConflict(this.prisma, itemId, item.sellRequestId);
-      // `updateMany` no devuelve filas: la relectura es la única forma de responder el estado ya
-      // escrito (mismo motivo que en `respond`).
-      const updated = await this.prisma.sellRequestItem.findUnique({ where: { id: itemId } });
-      if (!updated) throw BusinessException.notFound();
-      await this.recomputeApprovedTotal(item.sellRequestId);
+      // §AJUSTE-LEGADO regla 9: carta y total aprobado en UNA transacción con la solicitud `FOR UPDATE`.
+      const updated = await this.runWithSellRequestLocked(item.sellRequestId, 'itemDecision', async (tx) => {
+        const written = await this.rejectItemWrite(tx, itemId, trimmedReason, rejectedAt, undefined, rejectionCode);
+        // v1.82.1 · §PNL.10.2.3 — `count ≠ 1` se RELEE: solicitud terminal ⇒ `NO_LIVE_ADJUSTMENT` (gana); carta en
+        // estado final ⇒ `409 CONFLICT … ITEM_FINAL` (una conversión confirmó entre la lectura y aquí).
+        if (!written) await this.throwRejectWriteConflict(tx, itemId, item.sellRequestId);
+        // `updateMany` no devuelve filas: la relectura es la única forma de responder el estado ya
+        // escrito (mismo motivo que en `respond`).
+        const row = await tx.sellRequestItem.findUnique({ where: { id: itemId } });
+        if (!row) throw BusinessException.notFound();
+        await this.recomputeApprovedTotal(item.sellRequestId, tx);
+        return row;
+      });
       if (rejectionCode) {
         // §BUYLIST-FLUJO F2b: con causa, primero se resuelve si la solicitud se cerro (el correo lo dice) y luego sale C1/C2.
         const requestClosed = await this.maybeAutoRejectRequest(item.sellRequestId);
@@ -9276,7 +9280,8 @@ export class BuylistService implements OnModuleInit {
     // prosperara. *Una precondición y su efecto son una operación del motor, no dos pasos que una
     // carrera pueda separar.*
     const vw: { w: { applied: boolean; revised: boolean; now: Date } | null } = { w: null };
-    const updated = await this.prisma.$transaction(async (tx) => {
+    // §AJUSTE-LEGADO regla 9: línea, plazo del ajuste y total aprobado en UNA transacción con la solicitud `FOR UPDATE`.
+    const updated = await this.runWithSellRequestLocked(item.sellRequestId, 'itemDecision', async (tx) => {
       // M5: la versión recibida y la aprobación van en UNA transacción (un 409/422 de la versión o del CAS de abajo deshace las dos).
       vw.w = pendingVersion ? await this.writeReceivedVersion(tx, pendingVersion) : null;
       const guard = await tx.sellRequestItem.updateMany({
@@ -9309,13 +9314,14 @@ export class BuylistService implements OnModuleInit {
       // PROJECTION-EXEMPT: fila cruda DENTRO de la tx; el caller la proyecta con
       // `toAdminSellItemRow` antes de devolverla (abajo). `updateMany` no devuelve filas, así que la
       // relectura es la única forma de responder el estado ya escrito.
-      return tx.sellRequestItem.findUnique({ where: { id: itemId } });
+      const row = await tx.sellRequestItem.findUnique({ where: { id: itemId } });
+      // RB-6 / SEC-D3: deriva y persiste `approvedTotalCents` server-side desde los montos aprobados
+      // por ítem, en el punto donde esos montos cambian. Lo lee el P&L / la tarjeta "buylist del periodo".
+      await this.recomputeApprovedTotal(item.sellRequestId, tx);
+      return row;
     });
     if (!updated) throw BusinessException.notFound();
     if (pendingVersion && vw.w) await this.mailReceivedVersion(pendingVersion, vw.w, item.sellRequest.user);
-    // RB-6 / SEC-D3: deriva y persiste `approvedTotalCents` server-side desde los montos aprobados
-    // por ítem, en el punto donde esos montos cambian. Lo lee el P&L / la tarjeta "buylist del periodo".
-    await this.recomputeApprovedTotal(item.sellRequestId);
     // C5 («Retiramos la propuesta»): UNA por acto, best-effort POST-commit (su fallo no revierte la aprobacion).
     if (cancelsRevision) await this.sendRevisionCancelledMail(item, item.sellRequest.user);
     return toAdminSellItemRow(updated); // S49-R4
@@ -9354,6 +9360,44 @@ export class BuylistService implements OnModuleInit {
   }
 
   /**
+   * UNA transacción `Serializable` con la solicitud `FOR UPDATE`: el cuerpo que comparten `reject-items` (PNL-4) y la
+   * decisión por carta (§AJUSTE-LEGADO regla 9). El `pay-spei` que leyó las líneas de antes choca al escribir (40001),
+   * reintenta y relee; la decisión que llega tarde reintenta y ve `pagada`. El reintento repite `fn`: dentro, solo BD
+   * (y `logger.warn`); los correos van fuera.
+   */
+  private runWithSellRequestLocked<T>(
+    sellRequestId: string,
+    label: string,
+    fn: (tx: Prisma.TransactionClient, found: boolean) => Promise<T>,
+  ): Promise<T> {
+    return runSerializable(
+      this.prisma,
+      async (tx) => {
+        const locked = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM "SellRequest" WHERE id = ${sellRequestId} FOR UPDATE`;
+        return fn(tx, locked?.length !== 0);
+      },
+      { label, logger: this.logger },
+    );
+  }
+
+  /**
+   * §AJUSTE-LEGADO regla 0 — el total aprobado que dicen las LÍNEAS (`countingLineWhere`). `null` = ninguna cuenta
+   * (distinto de `0`, que es «aprobado en cero» y se paga). UN cuerpo para el recálculo y para `pay-spei`.
+   */
+  private async countingLinesTotalCents(
+    db: Pick<Prisma.TransactionClient, 'sellRequestItem'>,
+    sellRequestId: string,
+  ): Promise<number | null> {
+    const agg = await db.sellRequestItem.aggregate({
+      where: { sellRequestId, ...countingLineWhere() },
+      _sum: { approvedPriceCents: true },
+      _count: { approvedPriceCents: true },
+    });
+    return agg._count.approvedPriceCents > 0 ? (agg._sum.approvedPriceCents ?? 0) : null;
+  }
+
+  /**
    * RB-6 / SEC-D3: recalcula `SellRequest.approvedTotalCents` como la SUMA de `approvedPriceCents`
    * de sus ítems (derivación server-side, SEC-A1 — nunca de input del cliente). Se invoca cada vez
    * que una decisión de ítem fija/ajusta el monto aprobado. Si ningún ítem tiene monto aprobado,
@@ -9383,16 +9427,7 @@ export class BuylistService implements OnModuleInit {
       });
       return;
     }
-    const agg = await db.sellRequestItem.aggregate({
-      where: {
-        sellRequestId,
-        approvedPriceCents: { not: null },
-        itemStatus: { not: 'rechazada' },
-      },
-      _sum: { approvedPriceCents: true },
-      _count: { approvedPriceCents: true },
-    });
-    const approvedTotalCents = agg._count.approvedPriceCents > 0 ? (agg._sum.approvedPriceCents ?? 0) : null;
+    const approvedTotalCents = await this.countingLinesTotalCents(db, sellRequestId);
     // ⚠⚠ v1.56 · **§M5-T / BL-35 (P1) — EL TERCER `update({where:{id}})`, Y SÍ ESCRIBE DINERO.**
     //
     // No es un verbo de transición (no mueve `status`), y su ÚNICA entrada —`itemDecision`— ya está
@@ -9559,12 +9594,11 @@ export class BuylistService implements OnModuleInit {
     const { itemIds, reason: noteText, reasonCode } = parseRejectItemsBody(body);
     const reason = noteText || REJECTION_CODE_DEFAULT_REASON[reasonCode];
     const rejectedAt = new Date();
-    const outcome = await runSerializable(
-      this.prisma,
-      async (tx) => {
-        const locked = await tx.$queryRaw<{ id: string }[]>`
-          SELECT id FROM "SellRequest" WHERE id = ${id} FOR UPDATE`;
-        if (locked.length === 0) throw BusinessException.notFound();
+    const outcome = await this.runWithSellRequestLocked(
+      id,
+      'rejectItems',
+      async (tx, found) => {
+        if (!found) throw BusinessException.notFound();
         const req = await tx.sellRequest.findUnique({
           where: { id },
           select: { status: true, closedAt: true },
@@ -9621,7 +9655,6 @@ export class BuylistService implements OnModuleInit {
         const updatedById = new Map(updated.map((u) => [u.id, u]));
         return { items: itemIds.map((i) => toAdminSellItemRow(updatedById.get(i)!)), requestClosed };
       },
-      { label: 'rejectItems', logger: this.logger },
     );
     // §3.2: UN solo correo por acto con la causa elegida: C1 («tus cartas te esperan») o C2 si la causa es «No llegó».
     await this.sendRejectItemsFlujoMail(id, itemIds, reasonCode, noteText, rejectedAt, outcome.requestClosed);
@@ -10390,21 +10423,6 @@ export class BuylistService implements OnModuleInit {
     return row;
   }
 
-  /**
-   * §4.1 — ESCRIBE lo decidido, UNA vez y con CAS (`receivedVersionSet:false` en el `where`): dos recepciones simultáneas ⇒ un solo ajuste; la otra ve lo
-   * ya escrito (misma versión ⇒ idempotente, otra ⇒ 409 `VERSION_ALREADY_SET`). `lower` en el ciclo ⇒ baja F2c (`version_mismatch`, `offeredPriceCents`
-   * jamás se muta); con `suppressRevision` (condición distinta: manda `condition_mismatch`) solo se guarda lo recibido. `higher` no escribe monto: el tope y
-   * el pago salen de `receivedBreakdown.finalOfferCents` al aprobar (escribir `approvedPriceCents` ya lo contaría en el total aprobado).
-   */
-  private async persistReceivedVersion(
-    plan: VersionPlan,
-    opts: { suppressRevision?: boolean; locale?: string | null; user?: { email: string | null; name: string; locale: string | null } | null } = {},
-  ): Promise<{ applied: boolean; revised: boolean }> {
-    const w = await this.writeReceivedVersion(this.prisma, plan, opts);
-    await this.mailReceivedVersion(plan, w, opts.user ?? null);
-    return { applied: w.applied, revised: w.revised };
-  }
-
   /** ¿Esta decisión de versión abriría la baja F2c `version_mismatch` (la propia decisión)? Misma condición que `writeReceivedVersion`. */
   private static versionWouldRevise(plan: VersionPlan, opts: { suppressRevision?: boolean } = {}): boolean {
     const { item } = plan;
@@ -10423,6 +10441,11 @@ export class BuylistService implements OnModuleInit {
   }
 
   /**
+   * §4.1 — ESCRIBE lo decidido, UNA vez y con CAS (`receivedVersionSet:false` en el `where`): dos recepciones simultáneas ⇒ un solo ajuste; la otra ve lo
+   * ya escrito (misma versión ⇒ idempotente, otra ⇒ 409 `VERSION_ALREADY_SET`). `lower` en el ciclo ⇒ baja F2c (`version_mismatch`, `offeredPriceCents`
+   * jamás se muta); con `suppressRevision` (condición distinta: manda `condition_mismatch`) solo se guarda lo recibido. `higher` no escribe monto: el tope y
+   * el pago salen de `receivedBreakdown.finalOfferCents` al aprobar (escribir `approvedPriceCents` ya lo contaría en el total aprobado).
+   *
    * Escritura de la versión recibida SIN correo, sobre el cliente que se le pase (`this.prisma` o una `tx`): así la recepción, la aprobación y la baja por
    * condición escriben versión + efecto en UNA transacción (§4.7 M5, BES-8). Lanza 409/422 si no puede; dentro de una `tx` eso la deshace entera.
    */
@@ -10866,35 +10889,49 @@ export class BuylistService implements OnModuleInit {
       revisionProposedAt: { gt: revisionCutoff(now) },
       sellRequest: { closedAt: null, userId, status: { in: ['recibida', 'verificacion'] } },
     };
-    const written =
+    const data: Prisma.SellRequestItemUpdateManyMutationInput =
       decision === 'accept'
-        ? await this.prisma.sellRequestItem.updateMany({
-            where: guard,
-            data: { itemStatus: 'aprobada', approvedPriceCents: expectedRevisedPriceCents, revisionState: 'accepted', revisionRespondedAt: now },
-          })
-        : await this.prisma.sellRequestItem.updateMany({
-            where: guard,
-            data: {
-              itemStatus: 'rechazada',
-              approvedPriceCents: null,
-              rejectedAt: now,
-              rejectionReason: REJECTION_CODE_DEFAULT_REASON.revision_declined,
-              rejectionCode: 'revision_declined',
-              revisionState: 'declined',
-              revisionRespondedAt: now,
-            },
-          });
+        ? { itemStatus: 'aprobada', approvedPriceCents: expectedRevisedPriceCents, revisionState: 'accepted', revisionRespondedAt: now }
+        : {
+            itemStatus: 'rechazada',
+            approvedPriceCents: null,
+            rejectedAt: now,
+            rejectionReason: REJECTION_CODE_DEFAULT_REASON.revision_declined,
+            rejectionCode: 'revision_declined',
+            revisionState: 'declined',
+            revisionRespondedAt: now,
+          };
+    // §AJUSTE-LEGADO regla 10: línea y total aprobado en UNA transacción READ COMMITTED, con la solicitud `FOR UPDATE`
+    // tomada antes de tocar la línea; el barrido ve las dos cosas o ninguna.
+    const written = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "SellRequest" WHERE id = ${requestId} FOR UPDATE`;
+      const res = await tx.sellRequestItem.updateMany({ where: guard, data });
+      if (res.count === 1) await this.recomputeApprovedTotal(requestId, tx);
+      return res;
+    });
     if (written.count !== 1) {
       // Se re-lee: si otro acto gano con la MISMA decision, 200; el monto cambio ⇒ REVISION_CHANGED; si no, 409.
       const fresh = await this.prisma.sellRequestItem.findUnique({
         where: { id: itemId },
-        select: { revisionState: true, itemStatus: true, revisedPriceCents: true, approvedPriceCents: true },
+        select: {
+          revisionState: true,
+          itemStatus: true,
+          revisedPriceCents: true,
+          approvedPriceCents: true,
+          sellRequest: { select: { status: true, closedAt: true } },
+        },
       });
       if (fresh && sameDecisionOk(fresh.revisionState, fresh.approvedPriceCents)) return this.getMine(userId, requestId);
+      // Regla 10: la baja sigue pendiente pero la solicitud se cerró entre la lectura y el candado (mismo orden que arriba).
+      const closed = fresh?.sellRequest;
+      if (fresh && hasLivePendingRevision(fresh) && closed && (closed.closedAt != null || isTerminalSellRequestStatus(closed.status))) {
+        throw BusinessException.conflict('NO_LIVE_ADJUSTMENT', 'This sell request is closed: its items can no longer be decided', {
+          status: closed.status,
+        });
+      }
       if (decision === 'accept' && fresh && hasLivePendingRevision(fresh)) throw changed(fresh.revisedPriceCents);
       throw already(fresh?.revisionState ?? null);
     }
-    await this.recomputeApprovedTotal(requestId);
     if (decision === 'decline') {
       const requestClosed = await this.maybeAutoRejectRequest(requestId);
       await this.sendPickupMailFor(requestId, item.sellRequest.user, [{ item, cause: 'revision_declined' }], now, requestClosed);
@@ -11195,6 +11232,15 @@ export class BuylistService implements OnModuleInit {
     }
   }
 
+  /** §AJUSTE-LEGADO reglas 3 y 4 — el mismo `409` en las dos guardas de `pay-spei`. */
+  private static unansweredAdjustmentConflict(itemIds: string[]): BusinessException {
+    return BusinessException.conflict(
+      'REVISION_PENDING',
+      'A price revision is waiting for the seller; payment waits for their answer',
+      { itemIds },
+    );
+  }
+
   /**
    * Pago SPEI manual (super_admin, money-out). Precondición: aprobada + verificada.
    * API_CONTRACT §M5, PROJECT criterio 26.
@@ -11292,6 +11338,9 @@ export class BuylistService implements OnModuleInit {
         { itemIds: pendingRevisionItemIds },
       );
     }
+    // §AJUSTE-LEGADO regla 3: un ajuste de una solicitud sin oferta que el vendedor no ha respondido tampoco se paga.
+    const unansweredItemIds = unansweredAdjustmentItemIds(req, req.items ?? []);
+    if (unansweredItemIds.length > 0) throw BuylistService.unansweredAdjustmentConflict(unansweredItemIds);
     const pendingDecisionItemIds = pendingBuyDecisionItemIds(req, req.items ?? []);
     if (pendingDecisionItemIds.length > 0) {
       throw BusinessException.validation(
@@ -11363,7 +11412,16 @@ export class BuylistService implements OnModuleInit {
         // comparar dos cosas. Lo aprobado manda; sin decisiones por-ítem, **lo OFERTADO** (que es lo
         // vinculante, D2); y solo en filas pre-M-46, lo cotizado.
         // §BUYLIST-FLUJO F1a — UNA sola funcion para el neto (la misma que proyecta `payout` en la lectura).
-        const payout = computePayoutNetCents(fresh);
+        // §AJUSTE-LEGADO regla 0: el bruto sale de las LÍNEAS, leídas en esta transacción — el total guardado puede
+        // venir inflado (una `skip` con precio viejo). Sin ninguna línea que cuente no se paga ni se cae a `offerGrossCents`.
+        const linesTotalCents = await this.countingLinesTotalCents(tx, id);
+        if (linesTotalCents == null) {
+          throw BusinessException.validation(
+            'VALIDATION_ERROR',
+            'Payment allowed only after receipt/verification and approval',
+          );
+        }
+        const payout = computePayoutNetCents({ ...fresh, approvedTotalCents: linesTotalCents });
         const payoutCents = payout.grossCents;
         // `expectedNetCents` = el neto que la pantalla le mostro al super-admin. Difiere del que se sellaria => 409 sin
         // efectos (esta transaccion no ha escrito nada todavia; el throw la revierte entera).
@@ -11460,6 +11518,8 @@ export class BuylistService implements OnModuleInit {
               this.payableWhere(),
               // §M5-T / BL-35 (P1): los dos hechos que NO se deshacen moviendo un estado.
               { paidAt: null, closedAt: null },
+              // §AJUSTE-LEGADO regla 3: un ajuste que entró a media operación. ⛔ No va en `payableWhere()`.
+              noUnansweredAdjustmentWhere(),
               // B-2: CAS sobre las CUATRO columnas de las que sale el dinero, con el valor releído.
               {
                 approvedTotalCents: fresh.approvedTotalCents,
@@ -11495,6 +11555,8 @@ export class BuylistService implements OnModuleInit {
             // términos de esta resta tienen que venir de la MISMA lectura: mezclar un bruto releído
             // con un envío viejo produciría un neto que no corresponde a ninguna versión de la fila.
             payoutNetCents: payout.netCents,
+            // §AJUSTE-LEGADO regla 0: se sella el total con el que se pagó (el CAS de arriba es sobre lo guardado).
+            approvedTotalCents: linesTotalCents,
           },
         });
         if (res.count !== 1) return null;
@@ -11546,6 +11608,9 @@ export class BuylistService implements OnModuleInit {
           { status: current.status, closedAt: current.closedAt },
         );
       }
+      // §AJUSTE-LEGADO regla 4: lo que frenó fue un ajuste sin responder ⇒ se dice eso, no «el monto cambió».
+      const lateItemIds = current ? unansweredAdjustmentItemIds(current, current.items ?? []) : [];
+      if (lateItemIds.length > 0) throw BuylistService.unansweredAdjustmentConflict(lateItemIds);
       if (current && isPayableSellRequest(current)) {
         throw BusinessException.conflict(
           'CONFLICT',
