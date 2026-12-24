@@ -277,10 +277,10 @@ describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', ()
     }
   });
 
-  it('A23 con evidencia legible nada cambia: una `sospechosa` sin referencia de compra y con bounty paga el bounty', async () => {
+  it('A23 / §EVIDENCIA-L4 4b: una `sospechosa` sin referencia de compra y con bounty no ofrece nada (bounty en pausa)', async () => {
     const a = await world('sospechosa', MARKET_MXN, { buyAnchorUsdCents: null, sellOwnAnchorUsdCents: null });
     await setOverride(a.cardId, { bountyEnabled: true, bountyPriceCents: 60_000 });
-    expect(await buy(a.cardId)).toBe(60_000);
+    expect(await buy(a.cardId)).toBeNull();
   });
 
   it('A23 la solicitud con la evidencia ilegible: no congela el bounty, no crea PendingPriceEntry ni llama a settlePendingForVariant', async () => {
