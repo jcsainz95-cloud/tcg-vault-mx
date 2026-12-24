@@ -47,8 +47,10 @@ AL ABRIR: decir si sirve el botón «Revert» de esta PR o si la reversa me la t
 ## Límites conocidos
 
 - **Lo ya pagado de más, si lo hubo, no se recupera con esto.** Cuántas ventas: NO MEDIDO.
+- **La página del vendedor sigue mostrando el depósito anterior.** Quien aceptó una baja sigue leyendo «Se te depositan» con la cifra de antes de la baja, incluso ya pagado. Ya pasaba antes de este arreglo y este arreglo no lo cambia: se le paga lo que aceptó. Se corrige en la publicación siguiente (antes del 8 de enero). Mientras tanto conviene escribirle al vendedor el depósito correcto, el que la mesa muestra en «Se deposita».
+- En la mesa, usar «Aprobar al pactado (retira la baja)» sobre una baja que el vendedor ya aceptó NO la retira y nada lo avisa: la carta queda «Aprobada con la baja aceptada» y se paga lo aceptado. Y una carta aceptada y luego rechazada muestra el precio original como «Precio pactado», aunque al aprobarla se paga lo aceptado. Ninguno paga distinto de lo guardado; se corrigen en la publicación de pantalla (31 de enero).
 - Una pieza dada de alta en inventario antes de este arreglo conserva su costo anterior (de más). No paga de más. Cuántas: NO MEDIDO.
-- Rechazar una carta y volver a aprobarla solo se puede si la venta tiene otra carta en pie. Si era la única, la venta se cierra y no se paga nada.
+- Rechazar una carta y volver a aprobarla solo funciona si la venta tiene otra carta en pie y esa carta tiene su versión confirmada; si no, la mesa lo niega con un mensaje que no explica el motivo (ya pasaba; se corrige en la publicación de pantalla, 31 de enero). Si era la única carta, la venta se cierra y no se paga nada.
 - Si alguien aprobó una carta tecleando MENOS de lo que el vendedor aceptó (solo es posible en ventas muy viejas), no se toca: se paga lo tecleado, como hoy. Tiene su pendiente aparte, con fecha 31 de enero.
 - Anotado con fecha 31 de enero, sin bloquear: el alta manual de inventario ligada a una venta admite un costo tecleado; no mueve pagos.
 - AL ABRIR: lo que digan calidad y seguridad en la segunda pasada.
