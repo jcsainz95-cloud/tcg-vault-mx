@@ -133,10 +133,10 @@
 - Latencia del barrido, 200 solicitudes vencidas de 2 líneas, mediana de 3 (ms; antes = `b2b22cd2`, carga 5.6): 7 días 413 → 624; 30 días 795 → 951.
 - NO MEDIDO: S2 por pantalla (qa), tienda (filas viejas), CI, latencia con la base remota. `node_modules` copiado del árbol principal: 7 paquetes difieren del lock de la rama (`domutils`, `semver`, `undici`).
 
-## Frontend (frontend) — 2026-12-24 · §BUSCADOR-MOVIL (buscador fijo en celular, pedido del dueño) · rama `claude/buscador-movil`, sin push · pendiente qa
-- `HeaderSearch` en la barra (< lg): en Comprar usa el término de la vista (URL), fuera navega a `/catalog?q=`. Barra 77 → 137 px. El servidor falso ya busca por número y código impreso.
-- Medido: vitest 7965 + 13 saltadas, tsc 0, lint sin avisos en lo tocado, `next build` 0, Playwright mocks 568 + 45 saltadas, medición encendida 39/39. NO MEDIDO: servidor real, CI, iPhone físico.
-- POR RATIFICAR: a 360×740 con aviso de cookies el margen de PROJECT 943 baja (10.5 px; con insignias −13.5); FILTROS no es fija (ni antes); trinquete de textos de portada 49 850 → 50 000.
+## Frontend (frontend) — 2026-12-24 · §BUSCADOR-MOVIL + BM-Q1 (lo escrito antes de cargar ya no se borra) · rama `claude/buscador-antes-de-cargar`, sin push · pendiente qa
+- `HeaderSearch` (< lg): en Comprar usa el término de la vista (URL), fuera navega a `/catalog?q=`. BM-Q1: reproducido 10/10 en Inicio y Comprar; corregido, `header-search-early-typing.spec.ts` 40/40 (sin `mockOnly` ni `skip`).
+- Medido (BM-Q1): vitest 7967 + 13 saltadas, tsc 0, eslint 0 en lo tocado, `next build` 0, Playwright mocks de barra/carrito/catálogo/checkout 114 + 3 saltadas, sin JS 20/20. NO MEDIDO: servidor real, CI, iPhone físico, medición encendida (no cambia alto ni orden de carga).
+- POR RATIFICAR: a 360×740 con aviso de cookies el margen de PROJECT 943 baja (10.5 px; con insignias −13.5); FILTROS no es fija (ni antes); trinquete de textos de portada 49 850 → 50 000; Enter ANTES de cargar usa el formulario nativo (llega a `?q=` sin filtros ni orden, igual que antes).
 - Sigue de §M5-POR-PAGAR (2026-12-23): a 390 px M5 se desborda por «Colas del ciclo»; deuda 2027-01-31: MV-S5, MV-Q3, MV-Q4; §CONTACTO aviso solo en español; SPEI-PANTALLA, BD-Q2.
 
 ## Cierre de stream / release (devops)
