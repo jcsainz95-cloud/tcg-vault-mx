@@ -1,50 +1,51 @@
 # §EVIDENCIA-L6 · La evidencia de una versión no mueve el precio de otra (2026-12-24; `pricing`; solo `backend/`; SIN migración)
-Cierra L4-S2 (ALTO, previo). Enmienda PE-22 (`_EVIDENCIA_FALLA`) para VENTA. `PE` = `backend/src/modules/pricing/price-evidence.service.ts`, `P/` = su carpeta.
+Cierra L4-S2 (ALTO, previo). Enmienda PE-22 (`_EVIDENCIA_FALLA`) para VENTA. `PE` = `backend/src/modules/pricing/price-evidence.service.ts`.
 
 ## Modelo y causa
-Una carta agrupa productos (`CardProduct.kind`): `set_base`/`other` (la normal), `promo`, `deck_exclusive`, `stamped` (liga), `variant` (patrón). El mercado de la normal sale solo de `set_base`/`other` o de filas sin producto (`BASE_CARD_REF_WHERE`, `P/pricing.service.ts:181`); los demás tienen precio propio. `infoFor` (`PE:1004`) junta todo lo no `variant` y descarta antes las filas coherentes (`PE:1014`): la única fila de un hermano gana (`PE:1020`) y pisa la referencia de la normal (`P/sale-decision.service.ts:252-259`; `alto` pone el ancla aunque suba).
+Una carta agrupa productos (`CardProduct.kind`): `set_base`/`other` (la normal), `promo`, `deck_exclusive`, `stamped` (liga o sello), `variant` (patrón). El mercado de la normal sale de `set_base`/`other` o de filas sin producto. `infoFor` juntaba todo lo no `variant`: la fila de un hermano pisaba la referencia de la normal.
 
 ## Reglas (`on`)
-1. **Lado de venta = solo `set_base`/`other`.** `infoFor(pairs, { sale: true })` en sus tres consumidores de tienda: ancla (`applyEvidenceSellAnchor`), «conserva su precio» (`frozenOwnKeys`) y candado (`P/price-ingest.service.ts:1322`).
-2. **El ancla exige un solo producto.** Si más de un `set_base`/`other` de la carta tiene fila de ese acabado (cualquier veredicto, coherente incluido; `severalProducts`), no hay ancla: rige la referencia. Dudoso ⇒ nunca un número de otro. Conservar y candado miran todas esas filas, como PE-22.
+1. **Precio de la normal = solo `set_base`/`other`.** `infoFor(pairs, { sale: true })` en ancla, «conserva su precio» y candado.
+2. **El ancla exige un solo PRODUCTO.** Cuentan los `set_base`/`other` de la carta que tienen ese acabado (en `CardProduct.finishes` o con fila de evidencia, cualquier veredicto). Más de uno ⇒ `severalProducts`: sin ancla, rige la referencia; nada dice que sean el mismo artículo. Conservar y candado miran todas sus filas. Sale de la lectura de productos que ya se hace.
 3. **Sin evidencia propia:** precio en vivo (su referencia, con la retención del candado); ni ancla ni conserva. PE-15, PE-21 y L3 (R3) sin cambio.
-4. `infoFor` sin el parámetro, `infoForVariant` y `readerForCards` quedan como hoy. **Caché separada** por lado.
-
-## Versiones no normales en venta (límite ratificado; no condiciona «Activa»)
-«Conservar» va por (carta, acabado): su fila propia ya no decide; sí la de la normal.
-- `promo`/`deck_exclusive` (el barrido sí les da fila): sin precio a mano no se venden (`PRICE_PENDING`, `P/sale-decision.service.ts:634`). Sin efecto.
-- `stamped`: ningún escritor les da fila. El único es `applyToRows` (`P/price-ingest.service.ts:1102`), sobre el grupo del set; la liga vive en otros grupos (H4). La medición 106000→208900 exige una fila sembrada a mano. Por lectura; filas en producción NO MEDIDO.
-- `variant`: tiene fila, pero PE-22 ya la excluía: sin cambio. Deuda (`backend`, 2027-01-15): con `sin_verificar` propia no conserva; sigue su referencia (el mid, PE-5), no el market descartado.
+4. **Cada versión conserva por SU fila.** Pieza `stamped`, `promo` o `deck_exclusive` (por `cardProductId` = `tcgplayerProductId`): conserva solo si la evidencia de su producto y acabado lo pide (`sin_verificar` o sin ancla de venta); si no, o sin fila, su referencia en vivo. La de la normal no le aplica. Excepción `inheritsBase`: la suya **o** la de la normal. Sin ancla propia, como en la base. `promo`/`deck_exclusive` sin precio a mano siguen `PRICE_PENDING`. `variant`: como hoy.
+   Una `stamped` sin `inheritsBase` nunca toma la referencia de la normal (`sale-decision.service.ts:298,488,495`). Sin referencia propia ni precio a mano ⇒ `PRICE_PENDING` `no_stamped_market` (`:725`); con precio a mano, ese (`:624`).
+   `frozenOwnKeys` sigue siendo la única entrada de «conservar» (con PE-19 intacto); un par sin `cardProductId` responde como hoy. A lo más 2 lecturas más por tanda, solo con piezas de producto; 0 en `off`/`shadow`.
+5. `infoFor` sin `sale`, `infoForVariant` y `readerForCards` quedan como hoy. **Caché separada** por lado.
 
 ## COMPRA: no cambia
-El hermano puede seguir anclando la compra de la normal (L4, H4). El código de compra no se toca: no puede subir un pago. Costo: se puede ofrecer de menos.
+El hermano puede seguir anclando la compra de la normal (L4, H4): no sube un pago; se puede ofrecer de menos.
 
-## Lo ya escrito
-`PriceReference` no guarda el ancla. `ListingPrice` sí: la corrida `daily` (cron `featured-rotation`, cada 15 min, una vez al día; reintenta sola) la reescribe. Publicar no recalcula al instante: hasta 24 h.
-- En `off` nada se conserva (L3 R6): tras un `daily` en `off` no queda precio movido por un hermano.
-- Si estuvo en `on` al publicar: una fila contaminada cuya normal esté `sin_verificar` o sin ancla se conserva hasta que su propia evidencia se resuelva. Sin reparación aparte: publicar antes de «Activa».
-- Cuántas cartas: **NO MEDIDO** (sin lectura de evidencia de producción). `backend` cuenta en un clon las de regla 1 y regla 2.
+## Lo ya escrito y límites
+La corrida `daily` (cron `featured-rotation`, cada 15 min, una vez al día; reintenta sola) reescribe `ListingPrice`: hasta 24 h. En `off`/`shadow` nada se conserva (L3 R6).
+- L6-Q2: fila ya en 3700 con evidencia PROPIA `sin_verificar` sigue en 3700. Solo nace con `on` antes de publicar; una `daily` en `off`/`shadow` la corrige sola. Nada que pulsar.
+- L6-S3 (revisar 2027-01-31; no condiciona «Activa»): con dos productos, en `alto` la normal pierde el ancla y vale su referencia (caso medido: 106000 en vez de 1035100). Nunca el número de otro. Cuántas cartas quedan sin ancla: **NO MEDIBLE hoy** (no hay copia ni lectura de producción). No condiciona: pierden solo el ancla y rige su propia referencia (el mid si hubo corte, PE-5).
+- `variant` con `sin_verificar` propia no conserva; sigue su referencia (PE-5). Deuda `backend`, 2027-01-15.
 
-## Aceptación (`on`; mutación = rojo; importes en centavos MXN)
-Montaje: la normal publica 106000; la fila del hermano, aplicada a ella, daría 3700 (barato) o 1035100 (caro, `alto`). 1 y 2 se prueban en dos variantes:
-- **(a) normal `coherente` CON fila** = el caso de L4-S2 (el barrido da fila a la normal; la lectura vieja la descartaba). Reglas 1 y 2 lo cierran cada una: rojo solo quitando ambas (código base).
-- **(b) normal SIN fila propia:** solo la protege la regla 1; aquí muerden los «Rojo» de 1 y 2.
+## Aceptación (`on`; mutación = rojo; centavos MXN)
+Normal publica 106000; la fila del hermano, aplicada a ella, daría 3700 o 1035100 (`alto`). 1 a 4 y 7, en dos variantes: **(a)** normal `coherente` con fila (reglas 1 y 2 la cubren: rojo solo sin ambas) y **(b)** normal sin fila (solo regla 1: aquí muerden sus «Rojo»).
+1. Hermano `promo` barato, `listado` y `alto`: ficha, carrito, cobro y fila = 106000. Rojo: `infoFor` de venta sin filtrar `kind`.
+2. Hermano caro, `alto`, `promo`, `deck_exclusive` y `stamped`: 106000, 3/3. Rojo: excluir solo `promo`.
+3. Fila previa 3700, hermano `sin_verificar` o sin ancla: la `daily` deja 106000. Rojo: `frozenOwnKeys` sin filtro.
+4. Hermano `sospechosa`: el candado de la normal decide igual que sin hermano (`PriceReference` idénticas). Rojo: candado sin filtro.
+5. Un solo producto con el acabado `sin_respaldo` en `alto` publica su ancla, aunque haya otro `other` sin ese acabado; `sin_verificar` conserva. Rojo: contar todos los productos.
+6. `set_base` coherente + `other` `sin_respaldo`: 106000, ambas políticas. Rojo: contar después de filtrar veredictos.
+7. Compra: cotización y lote = los de antes; venta y compra en ambos órdenes dentro de 30 s. Rojo: filtrar la compra; caché compartida.
+8. `off`/`shadow`: 0 lecturas. 1,300 pares: tantas consultas como hoy. Rojo: una por carta.
+9. Staff creada por importar → barrer (escritores reales, proveedor simulado), su fila `sin_verificar`, normal sana: `daily`, ficha y cobro conservan 260300. Rojo: `aa4c6fce` da 7300.
+10. Staff (sin `inheritsBase`) publicada en 260300 y normal en 106000. Luego: referencia de la Staff → la que da 7300, la de la normal → el doble, normal `sin_verificar` (referencias con `find` del spec). Tras la `daily`, ficha y cobro: Staff (`coherente` o sin fila) = 7300; normal = 106000. Rojo: conservar por (carta, acabado) deja la Staff en 260300.
+11. Versión `inheritsBase` sin fila, normal `sin_verificar`: conserva. Rojo: tratarla como las demás.
+12. `set_base` principal SIN fila + otro `set_base`/`other` `sin_respaldo` barato: 106000 en ambas políticas. Rojo: contar filas (`aa4c6fce` da 3700).
 
-1. Hermano `promo` barato, `listado` y `alto`: ficha, carrito, cobro y fila = 106000. Rojo (b): `infoFor` de venta sin filtrar por `kind`.
-2. Hermano caro, `alto`, con `promo`, `deck_exclusive` y `stamped` (fila sembrada): 106000, 3/3. Rojo (b): excluir solo `promo`.
-3. Fila previa 3700, hermano `sin_verificar` o sin ancla de venta: el `daily` la deja en 106000, sin botón. Rojo: `frozenOwnKeys` sin filtro.
-4. Hermano `sospechosa`: el candado de la normal decide igual que sin hermano (casos y `PriceReference` idénticos). Rojo: `:1322` sin filtro.
-5. Evidencia propia intacta: un solo `set_base` `sin_respaldo` en `alto` publica su ancla; `sin_verificar` conserva. Rojo: no anclar nunca.
-6. `set_base` coherente + `other` `sin_respaldo`: 106000 en ambas políticas. Rojo: contar productos después de filtrar veredictos.
-7. Compra: cotización y lote de la normal con hermano = los de antes; venta y compra en ambos órdenes dentro de 30 s. Rojo: filtrar la compra; caché compartida.
-8. `off`/`shadow`: 0 lecturas. 1,300 pares: tantas consultas como hoy. Rojo: una consulta por carta.
+**Pruebas previas (solo esto):** `price-evidence-falla` A29: el hermano `'promo'` pasa a `'other'`; ningún `it` ni `expect`. Otra roja ⇒ PARAR.
 
-**Pruebas previas (solo esto):** `price-evidence-falla` A29 (`:822`, `:831`): el hermano `'promo'` pasa a `'other'` (tipo y valor); ningún `it` ni `expect`. `price-evidence-infofor` no se toca. Otra roja ⇒ PARAR.
+## En compuerta (SEGUNDA PASADA; lo ya medido que no cambia no se repite)
+- `qa`: 9, 10 y 12 por HTTP contra `e917c7b2`; las variantes (b) nuevas de 3, 4 y 7 con sus mutaciones; suites `price-evidence-*` en ambos órdenes.
+- `seguridad-lead`: repite L6-S2; busca otra pieza que conserve o ancle con evidencia ajena; `off`/`shadow` en las rutas nuevas y consultas con piezas de producto.
+- Reversa: revertir la PR; sin datos que deshacer. Sin `schema.prisma`, HTTP ni textos. AUTO: se calcula en cada lectura; productos del catálogo.
 
-## En compuerta, reversa, base
-- `qa`: 1-3 por HTTP, base contra nuevo (1 y 2 en (a) y (b): base 3700 y 1035100, nuevo 106000); `off`/`shadow` iguales; suites `price-evidence-*` en ambos órdenes.
-- `seguridad-lead`: repite L4-S2; busca otro camino de un hermano a la venta y otro escritor que dé fila a `stamped` (si lo hay, vuelve a `arquitecto`); consultas y latencia de catálogo en `on`.
-- Reversa: revertir la PR; vuelve el defecto, sin datos que deshacer. Sin `schema.prisma`, HTTP ni textos. AUTO: se calcula en cada lectura; sets y productos salen del catálogo.
+## Condición para «Activa»
+Publicados EVIDENCIA-L3 (PR 215), EVIDENCIA-L4, este lote (con 9 a 12) y la corrección de L4-P1 (consolas). §REFERENCIA-HERMANA no es condición: ocurre igual con «Apagada»; es urgente aparte.
 
 ## Fuera
-Patrón y liga siguen conservando precio cuando la normal lo hace (conservan el suyo, no toman otro número). La compra movida por un hermano. Precio de la normal sin producto (manual, PPT) con evidencia de un único `set_base`: como hoy.
+L6-S1 (ALTO, previo, todo modo: el candado de la normal lee referencias de `stamped`/`promo`/`deck_exclusive`): §REFERENCIA-HERMANA, rama `claude/referencia-hermana`. La compra movida por un hermano. Normal sin producto (manual, PPT) con un único `set_base` con evidencia: como hoy.
