@@ -8,12 +8,16 @@
 -- ellos. Nunca un bloque por solicitud: conservaría líneas ya tomadas y el ciclo volvería. Ningún otro error se
 -- atrapa. Agotados los intentos NO aborta (el servidor no arrancaría): sin candados, deja un asiento `_deferred` por
 -- cada solicitud que siga mal; las corrige `pay-spei` (regla 4) o `approve` (regla 1).
+-- Espera acotada: `lock_timeout` de 5 s, local a la transacción. Sin él, la rama `lock_not_available` dependía de un
+-- ajuste de producción que nadie puede leer, y una línea retenida se esperaba sin límite. Va antes del `LOOP` y fuera
+-- del bloque: vale para todos los intentos. Peor caso con una línea retenida: 5 esperas de 5 s + 4 pausas ≈ 29 s.
 DO $$
 DECLARE
   r RECORD;
   attempt INT := 0;
   failed_state TEXT;
 BEGIN
+  PERFORM set_config('lock_timeout', '5s', true);
   LOOP
     attempt := attempt + 1;
     BEGIN

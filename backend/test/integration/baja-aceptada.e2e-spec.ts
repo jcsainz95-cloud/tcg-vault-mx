@@ -467,7 +467,7 @@ describe('E2E — §BAJA-ACEPTADA', () => {
     });
   });
 
-  describe('BA-12 / BA-13 — la migración contra quien tiene tomada una línea (regla 6, reintento)', () => {
+  describe('BA-12 a BA-14 — la migración contra quien tiene tomada una línea (regla 6, reintento)', () => {
     /** Dos solicitudes vivas, cada una con su fila mal; `a` < `b` por id, que es el orden en que el SQL las toma. */
     async function twoBroken(): Promise<[Sale, Sale]> {
       await release();
@@ -496,16 +496,16 @@ describe('E2E — §BAJA-ACEPTADA', () => {
       }
     }
 
-    /** El SQL de la migración en su propia sesión, con un ajuste local. Nunca rechaza: devuelve cómo acabó. */
-    const migrationIn = (setting: string, onPid: (pid: number) => void = () => undefined): Promise<string> =>
+    /** El SQL de la migración en su propia sesión, con un ajuste local si se pide. Nunca rechaza: devuelve cómo acabó. */
+    const migrationIn = (setting?: string, onPid: (pid: number) => void = () => undefined): Promise<string> =>
       h.prisma
         .$transaction(
           async (tx) => {
-            await tx.$executeRawUnsafe(`SET LOCAL ${setting}`);
+            if (setting) await tx.$executeRawUnsafe(`SET LOCAL ${setting}`);
             onPid(await pidOf(tx));
             await tx.$executeRawUnsafe(readFileSync(MIGRATION, 'utf8'));
           },
-          { timeout: 40_000 },
+          { timeout: 60_000 },
         )
         .then(
           () => 'sin error',
@@ -529,7 +529,7 @@ describe('E2E — §BAJA-ACEPTADA', () => {
               await sqlIsWaiting.promesa;
               await touch(tx, a.itemId);
             },
-            { timeout: 40_000 },
+            { timeout: 60_000 },
           )
           .then(
             () => 'confirmó',
@@ -569,20 +569,21 @@ describe('E2E — §BAJA-ACEPTADA', () => {
           held.abrir();
           await free.promesa;
         },
-        { timeout: 40_000 },
+        { timeout: 60_000 },
       );
       await held.promesa;
       const started = Date.now();
       let outcome: string;
       try {
-        outcome = await migrationIn(`lock_timeout = '200ms'`);
+        // La sesión NO fija `lock_timeout`: la espera la acota el propio SQL.
+        outcome = await migrationIn();
       } finally {
         free.abrir();
         await rival;
       }
       expect(outcome).toBe('sin error');
-      // 5 intentos de 200 ms + 4 pausas de 1 s.
-      expect(Date.now() - started).toBeGreaterThanOrEqual(5_000);
+      // 5 intentos de 5 s + 4 pausas de 1 s.
+      expect(Date.now() - started).toBeGreaterThanOrEqual(29_000);
       // Ni siquiera la de A, que cada intento llegó a corregir: el bloque entero se deshace.
       expect([await snapshot(a.srId), await snapshot(b.srId)]).toEqual(before);
       expect(await auditsOf([a.itemId, b.itemId])).toEqual([]);
@@ -598,8 +599,9 @@ describe('E2E — §BAJA-ACEPTADA', () => {
       const stale = await pay(a.srId, OFFERED - a.fee);
       expect([stale.status, errorOf(stale).code]).toEqual([409, 'PAYOUT_CHANGED']);
       await expectPaidAt(a, ACCEPTED);
-    });
-    it('regla 6: cualquier otro error NO se atrapa: el SQL falla y no queda nada', async () => {
+    }, 120_000);
+
+    it('BA-14: cualquier otro error NO se atrapa: el SQL falla y no queda nada', async () => {
       const [a, b] = await twoBroken();
       const before = [await snapshot(a.srId), await snapshot(b.srId)];
       let outcome = 'sin error';
