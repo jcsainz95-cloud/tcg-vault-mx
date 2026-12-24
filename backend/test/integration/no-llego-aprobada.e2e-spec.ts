@@ -1,5 +1,5 @@
 /**
- * `no-llego-aprobada.e2e-spec.ts` — §NO-LLEGO-APROBADA (docs/API_CONTRACT_NO_LLEGO_APROBADA.md, NL-1 a NL-6 y reglas 6 y 8). Propiedad: backend.
+ * `no-llego-aprobada.e2e-spec.ts` — §NO-LLEGO-APROBADA (docs/API_CONTRACT_NO_LLEGO_APROBADA.md, NL-1 a NL-6, NL-9 y reglas 6 y 8). Propiedad: backend.
  * Postgres real, por HTTP. Datos inventados (seed e2e). Base: cartas de 50000 y 30000, envío 18000, EN con el español apagado.
  * Una carta aprobada cuenta en la mesa y en el pago aunque antes se marcara «No llegó»; una ya entregada no se aprueba.
  */
@@ -410,11 +410,148 @@ describe('E2E — §NO-LLEGO-APROBADA (dinero)', () => {
     expect((await rejectItems(srId, ids[0], 'other')).status).toBe(200);
     expect((await row(ids[0])).itemStatus).toBe('rechazada');
     expect((await requestRow(srId)).approvedTotalCents).toBe(30000);
-    process.stdout.write(`regla 8 correos al rechazar: ${mails.map((m) => m.subject).join(' | ')}\n`);
-    mails = [];
+    expect(mails).toHaveLength(0);
     await expectThreeFigures(srId, 12000);
-    process.stdout.write(`regla 8 correos al pagar: ${mails.map((m) => m.subject).join(' | ')}\n`);
     expect(mails).toHaveLength(1);
+  });
+
+  // ───────────────────────────── NL-9 ─────────────────────────────
+  describe('NL-9 — una carta que cuenta y ya se devolvió: no se paga ni entra al inventario', () => {
+    type State = 'recibida' | 'verificacion' | 'aprobada';
+    /** Fila vieja: ids[0] sigue contando (80000 aprobados) y ya está devuelta; ids[1] aprobada normal. */
+    async function returned(state: State = 'verificacion', line: Record<string, unknown> = {}) {
+      const { srId, ids } = await make();
+      expect((await approve(ids[1], RECEIVED)).status).toBe(200);
+      await h.prisma.sellRequestItem.update({
+        where: { id: ids[0] },
+        data: { itemStatus: 'aprobada', approvedPriceCents: 50000, pickupDoneAt: new Date(), ...line },
+      });
+      await h.prisma.sellRequest.update({
+        where: { id: srId },
+        data: { approvedTotalCents: 80000, status: state, ...(state === 'recibida' ? { verifiedAt: null } : {}) },
+      });
+      mails = [];
+      return { srId, ids };
+    }
+    const snapshot = async (srId: string, ids: string[]) => ({
+      request: await requestRow(srId),
+      items: await h.prisma.sellRequestItem.findMany({ where: { sellRequestId: srId }, orderBy: { id: 'asc' } }),
+      pieces: await h.prisma.inventoryItem.count({ where: { sourceSellRequestItemId: { in: ids } } }),
+      movements: await h.prisma.inventoryMovement.count(),
+      audit: await h.prisma.auditLog.count({ where: { entityId: { in: [srId, ...ids] } } }),
+      mails: mails.length,
+    });
+    const blocked = (res: { status: number; body: any }, itemId: string) =>
+      expect({ status: res.status, code: res.body.error?.code, details: res.body.error?.details }).toEqual({
+        status: 409,
+        code: 'PICKUP_ALREADY_DONE',
+        details: { itemIds: [itemId] },
+      });
+    const convert = (itemId: string) => h.api('POST', `/admin/buylist/items/${itemId}/convert-to-inventory`, { token: adminToken, json: {} });
+    const remove = (itemId: string) => decide(itemId, { decision: 'reject', reasonCode: 'other', reason: 'Carta ya devuelta al vendedor' });
+
+    it.each([
+      ['verificacion · aprobada', 'verificacion', {}],
+      ['aprobada · aprobada', 'aprobada', {}],
+      ['verificacion · ajustada', 'verificacion', { itemStatus: 'ajustada' }],
+    ] as Array<[string, State, Record<string, unknown>]>)('`pay-spei` (%s): 409 y no se sella nada', async (_n, state, line) => {
+      const { srId, ids } = await returned(state, line);
+      const shown = (await detail(srId)).payout.netCents;
+      const before = await snapshot(srId, ids);
+      blocked(await pay(srId, shown), ids[0]);
+      expect(await snapshot(srId, ids)).toEqual(before);
+      expect(before.request).toMatchObject({ paidAt: null, payoutNetCents: null });
+    });
+
+    it('`convert-to-inventory`: 409 sin pieza ni movimiento; `convert-all` convierte las demás y esa queda en `failed`', async () => {
+      const { srId, ids } = await returned();
+      const before = await snapshot(srId, ids);
+      blocked(await convert(ids[0]), ids[0]);
+      expect(await snapshot(srId, ids)).toEqual(before);
+
+      const all = await h.api('POST', `/admin/buylist/${srId}/convert-all`, { token: adminToken, json: {} });
+      expect(all.status).toBe(200);
+      expect(all.body).toMatchObject({ converted: [{ itemId: ids[1] }], failed: [{ itemId: ids[0], code: 'PICKUP_ALREADY_DONE' }], skipped: [] });
+      expect(await h.prisma.inventoryItem.count({ where: { sourceSellRequestItemId: ids[0] } })).toBe(0);
+      expect(await row(ids[0])).toMatchObject({ itemStatus: 'aprobada', inventoryItemId: null });
+    });
+
+    it('la mesa (detalle y lista) trae `pickup.doneAt`; la respuesta del vendedor es la misma que sin la marca', async () => {
+      const { srId, ids } = await returned();
+      const doneAt = (await row(ids[0])).pickupDoneAt!.toISOString();
+      const inDetail = (await detail(srId)).items.find((i: any) => i.id === ids[0]);
+      expect(inDetail.pickup).toMatchObject({ doneAt });
+      const list = await h.api('GET', '/admin/buylist?pageSize=100', { token: adminToken });
+      const inList = (list.body as any).data.find((r: any) => r.id === srId).items.find((i: any) => i.id === ids[0]);
+      expect(inList.pickup).toMatchObject({ doneAt });
+      expect((await detail(srId)).items.find((i: any) => i.id === ids[1]).pickup).toBeNull();
+
+      const mine = async () => (await h.api('GET', `/buylist/requests/${srId}`, { token: customerToken })).body as any;
+      const withMark = await mine();
+      expect(withMark.items.find((i: any) => i.id === ids[0]).pickup).toBeNull();
+      await h.prisma.sellRequestItem.update({ where: { id: ids[0] }, data: { pickupDoneAt: null } });
+      expect(await mine()).toEqual(withMark);
+    });
+
+    it.each([
+      ['decision `other`', 'recibida', (_sr: string, id: string) => remove(id)],
+      ['decision `other`', 'verificacion', (_sr: string, id: string) => remove(id)],
+      ['decision `other`', 'aprobada', (_sr: string, id: string) => remove(id)],
+      ['reject-items', 'verificacion', (sr: string, id: string) => rejectItems(sr, id, 'other')],
+    ] as Array<[string, State, (sr: string, id: string) => ReturnType<typeof remove>]>)(
+      '«Quitar de la cuenta» por %s (%s): sin correo y `pay-spei` sella 12000 a la primera',
+      async (_n, state, call) => {
+        const { srId, ids } = await returned(state);
+        expect((await call(srId, ids[0])).status).toBe(200);
+        expect(mails).toHaveLength(0);
+        expect((await requestRow(srId)).approvedTotalCents).toBe(30000);
+        // En `recibida` la mesa aún no enseña cifra: primero se verifica, como siempre.
+        if (state === 'recibida') expect((await h.api('POST', `/admin/buylist/${srId}/verify`, { token: operatorToken })).status).toBe(200);
+        await expectThreeFigures(srId, 12000);
+      },
+    );
+
+    it.each([
+      ['decision `other`', (_sr: string, id: string) => rejectDecision(id, 'other')],
+      ['reject-items', (sr: string, id: string) => rejectItems(sr, id, 'other')],
+    ])('rechazar OTRA línea por %s sigue mandando su correo', async (_n, call) => {
+      const { srId, ids } = await returned();
+      expect((await call(srId, ids[1])).status).toBe(200);
+      expect(mails).toHaveLength(1);
+    });
+
+    it('`reject-items` con las dos: un correo, y solo lleva la que el vendedor no tiene', async () => {
+      const { srId, ids } = await returned();
+      const service = h.app.get(BuylistService) as any;
+      const sent = jest.spyOn(service, 'sendRejectItemsFlujoMail');
+      const res = await h.api('POST', `/admin/buylist/${srId}/reject-items`, { token: operatorToken, json: { itemIds: ids, reasonCode: 'wrong_card' } });
+      const call = sent.mock.calls[0] as unknown[] | undefined;
+      sent.mockRestore();
+      expect(res.status).toBe(200);
+      expect(res.body).not.toHaveProperty('mailIds');
+      expect(call?.[1]).toEqual([ids[1]]);
+      expect(mails).toHaveLength(1);
+    });
+
+    it('si era la única que contaba, quitarla cierra la solicitud `rechazada` y no sale ningún correo', async () => {
+      const { srId, ids } = await returned();
+      await h.prisma.sellRequestItem.update({ where: { id: ids[1] }, data: { itemStatus: 'rechazada', approvedPriceCents: null, rejectionCode: 'other', rejectedAt: new Date() } });
+      expect((await remove(ids[0])).status).toBe(200);
+      expect(await requestRow(srId)).toMatchObject({ status: 'rechazada' });
+      expect(mails).toHaveLength(0);
+    });
+
+    it('una `rechazada` entregada (el caso normal) y una `skip` con la marca no frenan el pago', async () => {
+      const { srId, ids } = await make();
+      expect((await approve(ids[1], RECEIVED)).status).toBe(200);
+      expect((await rejectItems(srId, ids[0], 'other')).status).toBe(200);
+      expect((await pickupDone(ids[0])).status).toBe(200);
+      await expectThreeFigures(srId, 12000);
+
+      const skip = await returned('verificacion', { offerDecision: 'skip', offeredPriceCents: null, itemStatus: 'cotizada', approvedPriceCents: null });
+      await h.prisma.sellRequest.update({ where: { id: skip.srId }, data: { approvedTotalCents: 30000 } });
+      expect((await pay(skip.srId, (await detail(skip.srId)).payout.netCents)).status).toBe(200);
+    });
   });
 
   // ───────────────────────────── NL-6 ─────────────────────────────

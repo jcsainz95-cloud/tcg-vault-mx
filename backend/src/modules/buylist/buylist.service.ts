@@ -84,7 +84,9 @@ import {
 } from './buylist-flujo-mail.templates';
 import {
   AdminRevisionDTO,
+  adminPickupDTOOf,
   agreedPriceCentsOf,
+  isReturnedStillCounted,
   pickupDTOOf,
   revisionCutoff,
   revisionDTOOf,
@@ -314,6 +316,8 @@ const VERDICT_ITEM_SELECT = {
   approvedPriceCents: true,
   revisedPriceCents: true,
   rejectionCode: true,
+  // §NO-LLEGO-APROBADA regla 8: `pay-spei` no paga una solicitud con una línea que cuenta y ya se devolvió.
+  pickupDoneAt: true,
 } as const;
 
 /** Los diales que la proyección admin necesita, izados UNA vez por request (BL-29) — + los dos del cierre sin guía (BSD-1). */
@@ -4074,7 +4078,8 @@ export class BuylistService implements OnModuleInit {
       ).netCents;
     }
     // F2c: pactado FINAL = `approvedPriceCents` si hubo baja aceptada, si no lo ofertado.
-    return { ...dto, agreedPriceCents: agreedPriceCentsOf(i), needsVersion };
+    // §NO-LLEGO-APROBADA regla 8: la mesa ve `pickup.doneAt` también en la línea que cuenta y ya se devolvió.
+    return { ...dto, pickup: adminPickupDTOOf(i), agreedPriceCents: agreedPriceCentsOf(i), needsVersion };
   }
 
   /**
@@ -9184,10 +9189,12 @@ export class BuylistService implements OnModuleInit {
       const updated = await this.prisma.sellRequestItem.findUnique({ where: { id: itemId } });
       if (!updated) throw BusinessException.notFound();
       await this.recomputeApprovedTotal(item.sellRequestId);
+      // §NO-LLEGO-APROBADA regla 8: quitar de la cuenta una carta que el vendedor ya tiene no le manda «Tu carta te espera».
+      const alreadyReturned = isReturnedStillCounted(item);
       if (rejectionCode) {
         // §BUYLIST-FLUJO F2b: con causa, primero se resuelve si la solicitud se cerro (el correo lo dice) y luego sale C1/C2.
         const requestClosed = await this.maybeAutoRejectRequest(item.sellRequestId);
-        await this.sendFlujoRejectionMail(item, rejectionCode, rawReason, rejectedAt, requestClosed);
+        if (!alreadyReturned) await this.sendFlujoRejectionMail(item, rejectionCode, rawReason, rejectedAt, requestClosed);
         return toAdminSellItemRow(updated);
       }
       // Correo al vendedor: best-effort POST-commit — su fallo se loggea y NO revierte la decisión.
@@ -9598,7 +9605,7 @@ export class BuylistService implements OnModuleInit {
         }
         const rows = await tx.sellRequestItem.findMany({
           where: { id: { in: itemIds }, sellRequestId: id },
-          select: { id: true, itemStatus: true, offerDecision: true },
+          select: { id: true, itemStatus: true, offerDecision: true, pickupDoneAt: true },
         });
         // `404` ⇒ algún id no es de ESTA solicitud (o no existe): no se distingue cuál a propósito.
         if (rows.length !== itemIds.length) throw BusinessException.notFound();
@@ -9635,13 +9642,16 @@ export class BuylistService implements OnModuleInit {
         const requestClosed = await this.autoRejectIfAllRejectedTx(tx, id);
         const updated = await tx.sellRequestItem.findMany({ where: { id: { in: itemIds } } });
         const updatedById = new Map(updated.map((u) => [u.id, u]));
-        return { items: itemIds.map((i) => toAdminSellItemRow(updatedById.get(i)!)), requestClosed };
+        // §NO-LLEGO-APROBADA regla 8: las que el vendedor ya tiene no entran en el correo (leído ANTES del rechazo).
+        const mailIds = itemIds.filter((i) => !isReturnedStillCounted(byId.get(i)!));
+        return { items: itemIds.map((i) => toAdminSellItemRow(updatedById.get(i)!)), requestClosed, mailIds };
       },
       { label: 'rejectItems', logger: this.logger },
     );
+    const { mailIds, ...result } = outcome;
     // §3.2: UN solo correo por acto con la causa elegida: C1 («tus cartas te esperan») o C2 si la causa es «No llegó».
-    await this.sendRejectItemsFlujoMail(id, itemIds, reasonCode, noteText, rejectedAt, outcome.requestClosed);
-    return { ...outcome, itemIds, reason, reasonCode };
+    if (mailIds.length > 0) await this.sendRejectItemsFlujoMail(id, mailIds, reasonCode, noteText, rejectedAt, result.requestClosed);
+    return { ...result, itemIds, reason, reasonCode };
   }
 
   /**
@@ -10042,6 +10052,8 @@ export class BuylistService implements OnModuleInit {
         pendingPublish: await this.triggerPublish(item.inventoryItemId),
       };
     }
+    // §NO-LLEGO-APROBADA regla 8: la carta que ya se devolvió al vendedor no entra al inventario (ni folio, ni pieza, ni movimiento).
+    if (isReturnedStillCounted(item)) throw BuylistService.returnedStillCountedConflict([itemId]);
     // GUARDIA DE APROBACIÓN (PROJECT §H, criterios 3d/16): SOLO una carta cuyo resultado
     // de verificación fue `aprobada` puede convertirse en InventoryItem vendible. Una carta
     // `rechazada` (resultado de verificación NO-NM) NUNCA debe volverse vendible; tampoco
@@ -10403,6 +10415,11 @@ export class BuylistService implements OnModuleInit {
   /** §NO-LLEGO-APROBADA regla 3: decidir sobre una carta ya entregada al vendedor. */
   private static pickupDoneDecisionConflict(itemId: string): BusinessException {
     return BusinessException.conflict('PICKUP_ALREADY_DONE', 'This card was already handed back to the seller; it can no longer be approved or adjusted', { itemId });
+  }
+
+  /** §NO-LLEGO-APROBADA regla 8: pagar o dar de alta con una carta que cuenta y ya se le devolvió al vendedor. */
+  private static returnedStillCountedConflict(itemIds: string[]): BusinessException {
+    return BusinessException.conflict('PICKUP_ALREADY_DONE', 'A card already handed back to the seller is still counted; remove it before paying or adding it to inventory', { itemIds });
   }
 
   private async loadVersionItem(itemId: string): Promise<VersionItemRow> {
@@ -11321,6 +11338,10 @@ export class BuylistService implements OnModuleInit {
     // de las cuatro columnas** (B-2) más `approvedTotalCents: { not: null }` de `payableWhere()`.
     // ⚠️ El `?? []` es **solo por los mocks unitarios** (filas construidas a mano, sin `include`); el
     // tipo de `req` ya garantiza las líneas en producción.
+    // §NO-LLEGO-APROBADA regla 8 (falla cerrada): con una línea que cuenta y ya se devolvió no sale dinero ni se sella nada. Basta este
+    // chequeo previo: `pickup-done` solo marca `rechazada` y aprobar/ajustar exige `pickupDoneAt: null`, así que no nacen filas así bajo nosotros.
+    const returnedItemIds = (req.items ?? []).filter((i) => isReturnedStillCounted(i)).map((i) => i.id);
+    if (returnedItemIds.length > 0) throw BuylistService.returnedStillCountedConflict(returnedItemIds);
     // §BUYLIST-FLUJO F2c: una baja de precio SIN respuesta del vendedor bloquea el pago (nunca se paga un precio menor sin su «si»).
     // Va ANTES de `ITEMS_NOT_DECIDED`: la linea pendiente tambien carece de veredicto, y el error que nombra la palanca es este.
     const pendingRevisionItemIds = (req.items ?? []).filter((i) => hasLivePendingRevision(i)).map((i) => i.id);
