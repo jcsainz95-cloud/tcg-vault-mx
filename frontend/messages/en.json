@@ -7305,9 +7305,13 @@
           "sinVerificar": "{count, plural, one {# price not verified yet} other {# prices not verified yet}}",
           "mercadoBajo": "{count, plural, one {# price with the market below the listed price} other {# prices with the market below the listed price}}"
         },
+        "loadError": {
+          "report": "The price report couldn't load.",
+          "mode": "The current mode couldn't load."
+        },
         "failure": {
-          "now": "<strong>The store can't check prices right now.</strong> While this lasts, no buy price is offered on single cards (except your manual buy price) and bounties are paused. Sales continue at the last saved price. It resumes on its own once fixed. If you turn it off, prices are calculated as before, without checking sales, and it won't turn back on by itself.",
-          "recorded": "<strong>There was a problem checking prices.</strong> Recorded: {when}. The check just now worked. While it lasted, single cards had no buy price (except your manual one), bounties were paused and sales used the last saved price.",
+          "now": "<strong>The store can't check prices right now.</strong> While this lasts, single cards that need this check get no buy price (except your manual one) and bounties are paused. Sales continue at the last saved price. It resumes on its own once fixed; if it's still down tomorrow, tell the systems team. With “Watching” or “Off”, prices are calculated as before, without checking sales, and it won't turn back on by itself.",
+          "recorded": "<strong>There was a problem checking prices.</strong> Recorded: {when}. The check just now worked. While it lasted, single cards that need this check had no buy price (except your manual one), bounties were paused and sales used the last saved price.",
           "link": "View and change mode"
         },
         "fuse": "No changes were applied in the last check because the data arrived looking odd. Yesterday's prices stay.",
@@ -7337,7 +7341,7 @@
           "confirm": "Turn on"
         },
         "disable": {
-          "title": "Leave On?",
+          "title": "Leave Active?",
           "body": "Prices already published are not rewritten. The change applies from the next check.",
           "confirm": "Save"
         },
