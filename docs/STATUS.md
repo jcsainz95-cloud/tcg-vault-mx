@@ -126,13 +126,13 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-24 · EVIDENCIA-L5 (servidor, criterios 1-4 y 10) · rama `claude/evidencia-l5`, sin push · después qa + seguridad-lead
-- `GET /admin/pricing/evidence/health` (solo dueño; solo lee; sin migración): `200 { readFailure: null | { now: boolean, recordedAt: string | null } }`. `price-evidence.service.ts` `readHealth()` y `price-evidence.controller.ts` `health`.
-- Criterio 10 (prueba en `price-evidence-health`, sin cambiar `src`): roto en `on`, el dueño hace `PUT /admin/settings` a `off` o `shadow` ⇒ 200, modo guardado, `price_evidence_owner_set` en `true`, `health` `null`. Verde a la primera; mutación (leer `priceEvidence` en el guardado) ⇒ 2/14 rojas con 500.
-- Medido 2026-12-24: `price-evidence-health` 14/14; las 8 `price-evidence-*` + `settings-cross-rules-race` 128/128; unit `settings*` y `price-evidence*` 16 suites 406/406; tsc 0; eslint del archivo tocado 0.
-- Medido 2026-12-23 (no repetido): supuestos (a), (b), (c) del anexo se cumplen; unit completo 692 suites 12044/12044; lint 0.
+## Backend (backend) — 2026-12-24 · EVIDENCIA-L5 (servidor, 2.ª vuelta `2c47f9cb`) · rama `claude/evidencia-l5`, sin push · faltan qa + seguridad-lead
+- `GET /admin/pricing/evidence/health` (solo dueño; solo lee; sin migración): `200 { readFailure: null | { now: boolean, recordedAt: string | null } }`.
+- Regla 9 (`price-evidence.service.ts` `promotionCalendar`): el encendido automático relee `price_evidence_owner_set` con el `tx` que escribe `on`; si está, revierte (ni `on` ni `AUDIT_PROMOTED`). Criterio 14 antes de corregir: 2 cruces rojos (`on`); el orden inverso ya daba `off`.
+- Medido: 11 suites `price-evidence-*` + `settings-cross-rules-race` 215/215 en los dos órdenes; C14 30/30; unit `pricing|settings|price-evidence` 82 suites 1413/1413; tsc 0; lint 0. Ninguna prueba previa cambiada.
+- Mutaciones: `select:{id}` 1/16 roja; leer antes de mirar dueño 1/16; quitar la relectura 2/32. Releer sin `tx` sobrevive (32/32): con Read Committed lee lo mismo.
 - **ABIERTO de EVIDENCIA-L2, no re-medido aquí:** con una pieza congelada y cambio de fórmula, `formulaTick` queda `partial` (`listing-price.service.ts`). `versions[]` de liga/patrón sin ancla ni PE-16; la vitrina `/buylist/bounties` muestra el bounty sin mirar evidencia (ambos por lectura).
-- NO MEDIDO: producción, CI, resto de la integración.
+- NO MEDIDO: producción, CI, unit completo y resto de la integración.
 
 ## Frontend (frontend) — 2026-12-24 · EVIDENCIA-L5 (pantalla, 2.ª vuelta `ed5d953c`) · rama `claude/evidencia-l5`, sin push · faltan qa + seguridad-lead
 - Corregidos L5-Q1..Q5 (pantalla) y L5-S4 (criterios 11, 12, 15): marca y foco tras el `PUT` (modo y política), `loadError.report`/`.mode` (`errorTitle` nuevo en `QueryState`; debajo sigue la causa del servidor), textos del aviso es/en, «Leave Active?».
