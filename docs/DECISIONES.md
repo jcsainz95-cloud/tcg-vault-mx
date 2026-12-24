@@ -1247,6 +1247,10 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Elegido:** un solo lector de evidencia para todo número de compra, con la llave de la fila de mercado (el patrón usa la suya, no la de la reverse normal). La marca en `versionMarkets` significa «congelado con ancla» (solo en `on`); sin ella (previa al lote, o creada en `off`/`shadow`), recibir otra versión con evidencia de corte paga el menor entre lo congelado y la cotización de hoy.
 - **Descartado:** suponer que el modo nunca estuvo activo (se enciende solo, HECHOS:620); recalcular todo lo congelado (cambia montos ya prometidos); backfill o columna nueva (no hace falta); marcar en todo modo (lo congelado en `shadow` se pagaría sin ancla al activar).
 - **Residual (EVF-S2), defecto a confirmar por el dueño:** sin poder comprobar precios, el precio a mano se ofrece aunque la carta tenga bounty.
+- **Elegido (segunda pasada):** el tope R7 alcanza la versión «superior» sin oferta congelada y la versión ya escrita topa con lo guardado (reglas 8 y 9). Descartado: pagar lo declarado sin tope (un congelado inflado se pagaría por encima de la cotización de hoy) y recalcular el tope al reenviar (ignora R7).
+- **Marca dentro de `versionMarkets`, se mantiene:** la roja de `buylist-es-f3` es estado de modo compartido entre suites; se arregla fijando y restaurando el modo. Descartado: aflojar la aserción, o mover la marca a otra columna (esquema) o a `offerBreakdown` (no siempre existe).
+- **Fuera:** candado de revisión en solicitud, vitrina, `versions[]` y R7 (previo, todo modo) y DT-A28 (medianoche UTC): `backend`, 2027-01-15. Lo decidido antes de publicar no se recotiza, aunque no tenga marca.
+- **NO MEDIDO:** reglas 8 y 9 salen de leer `buylist.service.ts`, sin ejecutar; comparación HTTP en `off`/`shadow`, carga y producción.
 
 ## §EVIDENCIA-L3 · Precio fijo retirado en una conservada (2026-12-23; EVF-S6; dentro de L3, R7)
 - **Elegido:** una fila raw `priced` con `priceBasis='override'`, sin `fixedDisplayCents` y sin precio fijo vigente no es vigente: ni se sirve ni se conserva. Sin esquema; la carta toma el precio de «sin fila» (PE-4).
