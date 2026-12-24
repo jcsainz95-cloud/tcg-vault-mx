@@ -1293,3 +1293,8 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Descartado:** un botón de apagado sin ajustes (el `PUT` los lee antes de escribir, `settings.controller.ts:105`: fallaría igual; leído, no ejecutado). Fuera de EVIDENCIA-L5 (2026-12-24), sin lote programado.
 - **Criterio 9 escrito después del código:** bastan sus mutaciones más su repetición independiente por `qa` (k/N). NO MEDIDO: servidor real, compilación sin simulados.
 - **Apagar con la evidencia rota se fija en servidor (criterio 10, `backend`):** por lectura, el `PUT` del modo solo toca ajustes y bitácora en una transacción, y al terminar solo vacía una caché (`price-evidence.service.ts:209`); la prueba aún no existe (NO MEDIDO).
+
+## §EVIDENCIA-L6 · Un hermano no mueve el precio de venta (2026-12-24; L4-S2; contrato `API_CONTRACT_EVIDENCIA_L6.md`; sin migración)
+- **Elegido:** venta, «conserva su precio» y candado leen solo `set_base`/`other`; el ancla exige un único producto con fila. La compra no cambia (ratificado «solo baja», L4).
+- **Descartado:** quitar PE-22 también en compra (subiría pagos); elegir producto por preferencia de nombre (la referencia sin combo de patrón se decide por frescura, no garantiza el mismo); reparar filas escritas (la `daily` en `off` ya las reescribe).
+- **Freno técnico para «Activa», fuera del lote:** se propone no construirlo; decide el dueño.
