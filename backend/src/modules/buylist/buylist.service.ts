@@ -11111,14 +11111,25 @@ export class BuylistService implements OnModuleInit {
     if (item.itemStatus !== 'rechazada' || item.rejectionCode === 'not_received') {
       throw BusinessException.validation('VALIDATION_ERROR', 'Only a rejected card that arrived can be marked as handed over', { itemId, itemStatus: item.itemStatus });
     }
+    let lost = false;
     if (item.pickupDoneAt == null) {
-      await this.prisma.sellRequestItem.updateMany({
+      const written = await this.prisma.sellRequestItem.updateMany({
         where: { id: itemId, itemStatus: 'rechazada', pickupDoneAt: null },
         data: { pickupDoneAt: new Date(), pickupDoneBy: actorUserId },
       });
+      lost = written.count === 0;
     }
     const fresh = await this.prisma.sellRequestItem.findUnique({ where: { id: itemId } });
     if (!fresh) throw BusinessException.notFound();
+    // §NO-LLEGO-APROBADA regla 6: no escribió y nadie la había entregado (p. ej. se aprobó entre la lectura y aquí). Responder 200 haría
+    // devolver una carta que se va a pagar; al lanzar, el controlador tampoco anota la bitácora. Si otra «Entregada» ganó ⇒ 200 idempotente.
+    if (lost && fresh.pickupDoneAt == null) {
+      throw BusinessException.conflict('CONFLICT', 'This card was modified by another operation; nothing was changed. Please retry.', {
+        itemId,
+        itemStatus: fresh.itemStatus,
+        reason: 'CONCURRENT_UPDATE',
+      });
+    }
     return { ...toAdminSellItemRow(fresh), pickup: pickupDTOOf(fresh) };
   }
 

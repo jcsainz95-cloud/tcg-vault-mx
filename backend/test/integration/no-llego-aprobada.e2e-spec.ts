@@ -1,5 +1,5 @@
 /**
- * `no-llego-aprobada.e2e-spec.ts` — §NO-LLEGO-APROBADA (docs/API_CONTRACT_NO_LLEGO_APROBADA.md, NL-1 a NL-6). Propiedad: backend.
+ * `no-llego-aprobada.e2e-spec.ts` — §NO-LLEGO-APROBADA (docs/API_CONTRACT_NO_LLEGO_APROBADA.md, NL-1 a NL-6 y reglas 6 y 8). Propiedad: backend.
  * Postgres real, por HTTP. Datos inventados (seed e2e). Base: cartas de 50000 y 30000, envío 18000, EN con el español apagado.
  * Una carta aprobada cuenta en la mesa y en el pago aunque antes se marcara «No llegó»; una ya entregada no se aprueba.
  */
@@ -116,6 +116,30 @@ describe('E2E — §NO-LLEGO-APROBADA (dinero)', () => {
 
   function expectPickupDone(res: { status: number; body: any }) {
     expect({ status: res.status, code: res.body.error?.code }).toEqual({ status: 409, code: 'PICKUP_ALREADY_DONE' });
+  }
+
+  const pickupAudits = (itemId: string) => h.prisma.auditLog.count({ where: { entityId: itemId, action: 'buylist.item.pickup_done' } });
+  const outcome = (res: { status: number; body: any }) => ({ status: res.status, code: res.body.error?.code, reason: res.body.error?.details?.reason });
+  /** Regla 6: «Entregada» perdió la escritura contra la aprobación. */
+  const PICKUP_LOST = { status: 409, code: 'CONFLICT', reason: 'CONCURRENT_UPDATE' };
+
+  /** Fuerza el orden: corre `between` justo DESPUÉS de la primera lectura de la carta y antes de que quien la leyó escriba. */
+  async function afterFirstRead<T>(itemId: string, between: () => Promise<void>, call: () => Promise<T>): Promise<T> {
+    const delegate = h.prisma.sellRequestItem;
+    const original = delegate.findUnique.bind(delegate) as (args: any) => Promise<any>;
+    let readId: unknown;
+    const gate = jest.spyOn(delegate, 'findUnique').mockImplementationOnce((async (args: any) => {
+      const read = await original(args);
+      readId = args.where.id;
+      await between();
+      return read;
+    }) as never);
+    try {
+      return await call();
+    } finally {
+      gate.mockRestore();
+      expect(readId).toBe(itemId);
+    }
   }
 
   // ───────────────────────────── NL-1 ─────────────────────────────
@@ -254,10 +278,58 @@ describe('E2E — §NO-LLEGO-APROBADA (dinero)', () => {
       gate.mockRestore();
       expect(done).toBe(200);
       expectPickupDone(res);
+      expect(await pickupAudits(ids[0])).toBe(1);
       const after = await row(ids[0]);
       expect(after).toMatchObject({ itemStatus: 'rechazada', rejectionCode: 'other', approvedPriceCents: null, receivedVersionSet: false });
       expect(after.pickupDoneAt).not.toBeNull();
       expect(mails).toHaveLength(0);
+    });
+
+    it.each([
+      ['sin received', {}],
+      ['con received', RECEIVED],
+    ])('la aprobación entra entre la lectura y la escritura de «Entregada» (%s): 200 / 409 CONCURRENT_UPDATE y sin bitácora', async (_n, extra) => {
+      const { srId, ids } = await make();
+      expect((await rejectItems(srId, ids[0], 'other')).status).toBe(200);
+      let approved = 0;
+      const res = await afterFirstRead(
+        ids[0],
+        async () => {
+          approved = (await approve(ids[0], extra)).status;
+        },
+        () => pickupDone(ids[0]),
+      );
+      expect(approved).toBe(200);
+      expect(outcome(res)).toEqual(PICKUP_LOST);
+      expect((res.body as any).error.details).toEqual({ itemId: ids[0], itemStatus: 'aprobada', reason: 'CONCURRENT_UPDATE' });
+      expect(await row(ids[0])).toMatchObject({ itemStatus: 'aprobada', pickupDoneAt: null, pickupDoneBy: null });
+      expect(await pickupAudits(ids[0])).toBe(0);
+    });
+
+    it('otra «Entregada» entra entre la lectura y la escritura: las dos 200 (idempotente) y se conserva la primera', async () => {
+      const { srId, ids } = await make();
+      expect((await rejectItems(srId, ids[0], 'other')).status).toBe(200);
+      let firstAt: Date | null = null;
+      const res = await afterFirstRead(
+        ids[0],
+        async () => {
+          expect((await pickupDone(ids[0])).status).toBe(200);
+          firstAt = (await row(ids[0])).pickupDoneAt;
+        },
+        () => pickupDone(ids[0]),
+      );
+      expect(res.status).toBe(200);
+      expect(firstAt).not.toBeNull();
+      expect((await row(ids[0])).pickupDoneAt).toEqual(firstAt);
+    });
+
+    it('«Entregada» que ya lee la carta aprobada: 422 y sin bitácora', async () => {
+      const { srId, ids } = await make();
+      expect((await rejectItems(srId, ids[0], 'other')).status).toBe(200);
+      expect((await approve(ids[0])).status).toBe(200);
+      expect(outcome(await pickupDone(ids[0]))).toMatchObject({ status: 422, code: 'VALIDATION_ERROR' });
+      expect((await row(ids[0])).pickupDoneAt).toBeNull();
+      expect(await pickupAudits(ids[0])).toBe(0);
     });
 
     it('20 rondas concurrentes', async () => {
@@ -265,6 +337,7 @@ describe('E2E — §NO-LLEGO-APROBADA (dinero)', () => {
       expect((await rejectItems(srId, ids[0], 'other')).status).toBe(200);
       const rejected = await row(ids[0]);
       const wins = { approve: 0, pickup: 0 };
+      const pickupLost = { '409': 0, '422': 0 };
       for (let round = 0; round < 20; round++) {
         await h.prisma.sellRequestItem.update({
           where: { id: ids[0] },
@@ -281,12 +354,20 @@ describe('E2E — §NO-LLEGO-APROBADA (dinero)', () => {
         // Alterna quién sale primero y con qué ventaja, para que la carrera caiga a los dos lados.
         const late = <T>(ms: number, f: () => Promise<T>) => new Promise<void>((r) => setTimeout(r, ms)).then(f);
         const lag = round % 10;
-        const [ap] = await Promise.all([
+        const auditsBefore = await pickupAudits(ids[0]);
+        const [ap, pk] = await Promise.all([
           late(round < 10 ? lag : 0, () => approve(ids[0])),
           late(round < 10 ? 0 : lag, () => pickupDone(ids[0])),
         ]);
         const after = await row(ids[0]);
         expect({ round, both: after.itemStatus === 'aprobada' && after.pickupDoneAt != null }).toEqual({ round, both: false });
+        expect({ round, oks: [ap.status, pk.status].filter((s) => s === 200).length }).toEqual({ round, oks: 1 });
+        expect({ round, audits: (await pickupAudits(ids[0])) - auditsBefore }).toEqual({ round, audits: pk.status === 200 ? 1 : 0 });
+        if (ap.status === 200) {
+          // 409 si «Entregada» leyó la carta rechazada y perdió la escritura; 422 si ya la leyó aprobada.
+          expect([PICKUP_LOST, { status: 422, code: 'VALIDATION_ERROR', reason: undefined }]).toContainEqual(outcome(pk));
+          pickupLost[pk.status === 409 ? '409' : '422']++;
+        }
         if (ap.status === 200) {
           wins.approve++;
           expect(after.itemStatus).toBe('aprobada');
@@ -296,8 +377,44 @@ describe('E2E — §NO-LLEGO-APROBADA (dinero)', () => {
           expect(after.itemStatus).toBe('rechazada');
         }
       }
-      process.stdout.write(`NL-5 ganadas: aprobar ${wins.approve}/20, entregada ${wins.pickup}/20\n`);
+      process.stdout.write(`NL-5 ganadas: aprobar ${wins.approve}/20, entregada ${wins.pickup}/20 (entregada perdió con 409: ${pickupLost['409']}, con 422: ${pickupLost['422']})\n`);
     });
+  });
+
+  // ─────────────────────────── regla 8 ───────────────────────────
+  it('regla 8 — fila vieja `aprobada` ya entregada: su versión no se confirma (409); rechazada con su casilla sale de la cuenta y `pay-spei` sella a la primera', async () => {
+    const { srId, ids } = await make();
+    expect((await approve(ids[1], RECEIVED)).status).toBe(200);
+    // Sembrada como la dejaba el defecto: aprobada, entregada y sin versión confirmada.
+    await h.prisma.sellRequestItem.update({
+      where: { id: ids[0] },
+      data: {
+        itemStatus: 'aprobada',
+        approvedPriceCents: 50000,
+        receivedVersionSet: false,
+        rejectionCode: 'other',
+        pickupMethod: 'in_person',
+        pickupChosenAt: new Date(),
+        pickupDoneAt: new Date(),
+      },
+    });
+    // El total aprobado que `pay-spei` lee, como lo habría dejado aquella aprobación.
+    await h.prisma.sellRequest.update({ where: { id: srId }, data: { approvedTotalCents: 80000 } });
+    expect((await detail(srId)).payout.netCents).toBe(62000);
+    mails = [];
+    const before = await photo(srId, ids[0]);
+    expectPickupDone(await approve(ids[0], RECEIVED));
+    expect(await photo(srId, ids[0])).toEqual(before);
+
+    expect((await requestRow(srId)).status).toBe('verificacion');
+    expect((await rejectItems(srId, ids[0], 'other')).status).toBe(200);
+    expect((await row(ids[0])).itemStatus).toBe('rechazada');
+    expect((await requestRow(srId)).approvedTotalCents).toBe(30000);
+    process.stdout.write(`regla 8 correos al rechazar: ${mails.map((m) => m.subject).join(' | ')}\n`);
+    mails = [];
+    await expectThreeFigures(srId, 12000);
+    process.stdout.write(`regla 8 correos al pagar: ${mails.map((m) => m.subject).join(' | ')}\n`);
+    expect(mails).toHaveLength(1);
   });
 
   // ───────────────────────────── NL-6 ─────────────────────────────
