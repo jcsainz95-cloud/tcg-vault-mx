@@ -1,5 +1,6 @@
 /**
- * §EVIDENCIA-L5 (docs/API_CONTRACT_EVIDENCIA_L5.md) — `GET /admin/pricing/evidence/health`: criterios 1-4 y supuestos (a)-(c).
+ * §EVIDENCIA-L5 (docs/API_CONTRACT_EVIDENCIA_L5.md) — `GET /admin/pricing/evidence/health`: criterios 1-4 y supuestos (a)-(c);
+ * y criterio 10: el dueño puede salir de `on` (`PUT /admin/settings`) con la evidencia ilegible.
  * «Romper» = `PriceEvidence` renombrada (la rotura de §EVIDENCIA-FALLA). App real contra Postgres real y propio.
  */
 import { randomUUID } from 'crypto';
@@ -189,5 +190,34 @@ describe('E2E — §EVIDENCIA-L5: la falla al comprobar precios, leída por el p
       expect((await health(await h.login(u.email, u.password))).status).toBe(403);
     }
     expect((await h.api('GET', URL)).status).toBe(401);
+  });
+
+  // ───────────────────────────── criterio 10 ─────────────────────────────
+  describe('C10 la salida de `on` no depende de la evidencia', () => {
+    const OWNER_SET_KEY = 'price_evidence_owner_set';
+    let prevOwnerSet: { valueJson: unknown } | null = null;
+    const row = (key: string) => h.prisma.configSetting.findUnique({ where: { key }, select: { valueJson: true } });
+    const clearOwnerSet = () => h.prisma.configSetting.deleteMany({ where: { key: OWNER_SET_KEY } });
+
+    beforeAll(async () => {
+      prevOwnerSet = await row(OWNER_SET_KEY);
+    });
+    beforeEach(clearOwnerSet);
+    afterAll(async () => {
+      await clearOwnerSet();
+      if (prevOwnerSet) await h.prisma.configSetting.create({ data: { key: OWNER_SET_KEY, valueJson: prevOwnerSet.valueJson as never } });
+    });
+
+    it.each(['off', 'shadow'] as const)('roto en `on`, el dueño guarda `%s`: 200, marca de dueño y `health` `null`', async (target) => {
+      await breakTable();
+      expect(await body()).toEqual({ readFailure: { now: true, recordedAt: null } });
+
+      const r = await h.api<{ priceEvidenceMode?: string }>('PUT', '/admin/settings', { token: adminToken, json: { priceEvidenceMode: target } });
+
+      expect([r.status, r.body.priceEvidenceMode]).toEqual([200, target]);
+      expect((await row(MODE_KEY))?.valueJson).toBe(target);
+      expect((await row(OWNER_SET_KEY))?.valueJson).toBe(true);
+      expect(await body()).toEqual({ readFailure: null });
+    });
   });
 });
