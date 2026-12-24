@@ -14,8 +14,10 @@ Sobre §M5-POR-PAGAR. **Solo backend (`buylist`); sin pantalla, esquema ni migra
 5. **Barrido (`buylist-sweep.service.ts:411-416`):** vence a 7 días solo lo de la regla 1; lectura y escritura comparten `where`.
 6. **`respond` (`:3449`):** exige lo mismo; si no, `409 NO_LIVE_ADJUSTMENT`.
 7. **Abandono a 30 días (`:441-452`):** `NOT` el `where` de «pagable sin pagar» (con la regla 1 y **sin** el término de líneas que cuentan: con total guardado no se cierra solo); lectura y escritura lo comparten.
-8. Pantalla: sin cambios (`revisionPendingPay`).
+8. Pantalla: sin cambios. `revisionPendingPay` **no** explica el botón apagado: solo sale si el ajuste entra con el modal abierto (`qa` AL-Q2).
 9. (`e129d571`) `PATCH …/decision` (incluido `adjust`): **una** transacción como `reject-items` (`runSerializable`, `FOR UPDATE` de `SellRequest`, línea, recálculo); correos después. El que pierde no escribe ni da `500`: `pay-spei` choca (40001/P2034), `runSerializable` reintenta y relee: `409 PAYOUT_CHANGED` o `422`; agotado, `503 BUSY_TRY_AGAIN`. Decidir en `pagada`: `409 NO_LIVE_ADJUSTMENT`.
+10. **Candado** en barridos 5 y 6 (una tx por fila), `respond` y `respondRevision`: `$transaction` READ COMMITTED (⛔ `runSerializable`); **primero** `SELECT … FOR UPDATE` de la `SellRequest` (nunca antes una línea); **después**, en otra sentencia, la escritura con el mismo `where`, que así se reevalúa. El `SELECT` no decide: `count` 0 = sin escribir ni contar; `respond` da su `409` de hoy. En el barrido, el fallo de una fila: `warn`, sigue con las demás y la corrida siguiente la retoma. `respondRevision` escribe línea y recalcula en esa tx; si la solicitud ya cerró: `409 NO_LIVE_ADJUSTMENT`.
+11. **Plazo (amplía la 5):** además `OR: [{verifiedAt: null}, {verifiedAt: {lte: hace 7 días}}]`: los 7 días no vencen antes de 7 desde la verificación, cuando ya se puede responder. El abandono a 30 días no cambia.
 ## 2. Criterios (prueba roja primero; «viejo» = `offerSentAt` nulo)
 - **AL-1** Viejo sin responder, pagar: 30/30 `409`; sin `pagada`, correo ni bounty. Rojo: sin regla 3.
 - **AL-2** Ajuste que entra a media operación: `REVISION_PENDING`. Rojo: sin término del `AND` o regla 4.
@@ -34,24 +36,23 @@ Sobre §M5-POR-PAGAR. **Solo backend (`buylist`); sin pantalla, esquema ni migra
 - **AL-15** `countingLinesTotalCents` falla una vez en `approve`, `adjust` y `reject`: 3/3 `5xx` con línea, total y sello intactos. Rojo: recálculo fuera de la tx.
 - **AL-16** Con la solicitud `FOR UPDATE` tomada por la prueba y la decisión ya esperando, `FOR UPDATE NOWAIT` de su línea pasa (3/3 verbos); al soltar, `200`. Rojo: sin el `FOR UPDATE` de `runWithSellRequestLocked`.
 - **AL-17** Ajuste a otro importe a media operación: `409 PAYOUT_CHANGED`, nada escrito; pagar el `currentNetCents`: `409 REVISION_PENDING`. Rojo: sin regla 3 ni término del `AND`.
+- **AL-18** Decisión pausada dentro de su tx (ya escribió la línea) contra barrido 5 y contra barrido 6 (31 días, última línea): al soltar, `200` y solicitud abierta, 2/2. Rojo: barrido sin `FOR UPDATE`.
+- **AL-19** Igual contra `respond` `accept` y `decline`: 2/2 `409 NO_LIVE_ADJUSTMENT`, sin cerrar. Rojo: `respond` sin `FOR UPDATE`.
+- **AL-20** `respondRevision` `accept` pausado contra barrido 6: `200`, sin abandonar. Con el barrido primero: `409 NO_LIVE_ADJUSTMENT`, línea intacta. Rojo: sin su candado.
+- **AL-21** Ajuste en `recibida` hace 8 días, verificado hoy: el barrido no cierra y `accept` da `200`; verificado hace 8: `rechazada`. Rojo: sin regla 11.
 
 ## 3. Pruebas que ya estaban
 **Se permite solo esto** (⛔ tocar importes, códigos u otras aserciones; borrar o saltar; si algo sigue rojo, PARAR):
-- Dobles y fila sembrada de `buylist-cycle`: `approvedPriceCents` (`aprobada`) en líneas que sumen **exactamente** el total ya puesto, y el doble de `aggregate` que lo sume.
-- BL-1 (`buylist.reject.spec.ts`): el `OR` de `offerDecision` en el `where` esperado.
-- `pay-spei-where-composition` (B1 ventana, mutación, assert 9): `aggregate` da 40000 con la fila ya en `null`. Caso nuevo: `aggregate` `null` ⇒ `422`, sin `updateMany`.
-- Añadir `offerSentAt: null, adjustmentSentAt: null` a: `baseRow` de `m5p` y `m5t`, `PAGABLE` de `amount-cas`, `fila` de la transición en `security`.
-- `respond-guard`: el `updateMany` del doble evalúa `items.some` contra `[{itemStatus:'ajustada'}]`, sin meter `items` en la fila.
-- **Código:** regla 5 plana (`...unansweredAdjustmentWhere()` + `adjustmentSentAt:{not,lte}`), sin `AND` (el doble lo salta).
-- `offerSentAt: null` en `VENCIDA_R5` (`write-predicate`) y en `base()` (`seven-rules`); su doble no evalúa `items.some`: lo cubre AL-4.
-- `sweep.closedat`, literales sin importar el helper. R5: `{id, status:{in:['verificacion','aprobada']}, closedAt:null, offerSentAt:null, adjustmentSentAt:{not:null,lte:<la de hoy>}, items:{some:{itemStatus:'ajustada'}}}`. R6: el de hoy más `NOT:` y el objeto de `payableUnpaidWhere()` del parche, transcrito.
-- `m5r`, «`adjust` fuera del ciclo NO lo gana»: su cuerpo pasa a `receivedAt: RECIBIDA`; caso nuevo sin recepción: `422 REQUEST_NOT_RECEIVED {sellRequestId:'sr-1',status:'ofertada'}`, sin escribir. La regla 2 se queda: la pantalla solo ofrece ajustar en `recibida`/`verificacion`.
-- BRJ-8 (a) y (b): solo la 2.ª barrera: espera local en `pg_stat_activity` (`Lock`, `ILIKE '%FROM "SellRequest" WHERE id%FOR UPDATE%'`); `esperarBloqueoDeFila(…,'SellRequest')` puede contar a la 1.ª. Respuestas sin cambio: (a) `409 CONFLICT {reason:'CONCURRENT_UPDATE'}` (pantalla: «Hubo un conflicto con el estado actual.»); (b) `200` y `[200,409]`. Si sale otra, PARAR.
-- En compuerta: `qa` mide S2 por pantalla (paga 32000, nunca 82000 ni 112000); `seguridad-lead`, la carrera de `pay-spei` contra rechazo o aprobación de línea (nunca se paga una rechazada).
+- Lo permitido para las reglas 0-9 ya está aplicado (lista: §3 en `e240d30a`).
+- **Código:** regla 5 plana (`...unansweredAdjustmentWhere()` + `adjustmentSentAt:{not,lte}` + el `OR` de la 11), sin `AND`.
+- Reglas 10-11, nada más: `respond-guard`, en el doble, `$queryRaw: jest.fn(async () => [])`; `sweep.closedat`, el `OR` literal de la 11 en R5; `ajuste-legado.e2e` AL-4, AL-5 y AL-9, envejecer `verifiedAt` junto con el sello. Los dobles `buylist-sweep.*` ya traen `$transaction` y `$queryRaw`: no se tocan.
+- En compuerta: `qa` mide S2 por pantalla (paga 32000, nunca 82000 ni 112000); `seguridad-lead`, `pay-spei` contra rechazo o aprobación de línea y contra los barridos (por lectura ya se excluyen: predicados disjuntos sobre la misma fila).
 
 ## 4. AUTO, reversa, límites, fuera
 - Se corrige al pagar, sin saneo ni mano. Reversa: revertir el commit.
 - Límites: en filas viejas «Total aprobado» se ve inflado hasta pagar; lo ya pagado o rechazado no se toca; cuántas hay: NO MEDIDO. Una fila escrita a mano (total sin precios) no sale en «Por pagar» y queda abierta, sin alerta; reaprobar sus cartas le pondría precio (NO MEDIDO).
 - Fuera: MP-S4 (antes 2027-01-31); MP-Q4 (`frontend`, 2027-01-31); lo no pagable se abandona a 30 días.
+- **§AJUSTE-RESPUESTA** (antes 2027-01-31), ⚠ **dinero sin regla**: tras un segundo `adjust`, `accept` aprueba un importe que el vendedor no vio; pide el importe visto en `respond` y pantalla.
+- **§AJUSTE-PANTALLA** (antes 2027-01-31): AL-Q1..Q7 de `qa`. Deuda `backend` (2027-01-31): AL-S4 y AL-Q1 de `seguridad-lead` (pre-check de la 3 sin prueba propia).
 - **Pregunta 1:** si las cartas llegaron y en 30 días no acabamos de revisarlas, ¿se cierra sola como «abandonada»? Por defecto: sí, como hoy.
 - **Pregunta 2:** ¿revisar si alguna venta ya pagada salió de más? Por defecto: no.
