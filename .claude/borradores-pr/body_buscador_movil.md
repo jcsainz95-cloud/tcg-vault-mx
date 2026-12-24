@@ -2,14 +2,18 @@
 
 - **De dónde sale:** pedido tuyo, urgente, del 24 de diciembre: «en el celular no se ve dónde buscar una carta». Hoy la barra de arriba y el menú no tienen buscador; en Comprar, el campo está escondido dentro de FILTROS; y en Inicio aparece dos pantallas más abajo.
 - **Ahora, en el celular:**
-  - Debajo de la barra de arriba hay un campo de búsqueda siempre a la vista, a todo lo ancho, con lupa y el texto «Busca tu carta: Pikachu, PRE 078». Sale en todas las páginas de la tienda.
-  - Al buscar desde cualquier página te lleva a Comprar con los resultados. Usa la búsqueda que ya existía (nombre, número y código impreso).
-  - En Comprar filtra ahí mismo, conserva los filtros que tengas puestos y tiene una ✕ para borrar lo escrito.
-  - [POR MEDIR: alto de la barra antes y después, y que la fila de FILTROS y Novedades queda justo debajo sin quedar tapada.]
-  - [POR MEDIR: letra del campo de 16 px o más, para que el iPhone no haga zoom.]
+  - Debajo de la barra de arriba hay un campo de búsqueda siempre a la vista, a todo lo ancho, con lupa y el texto «Busca tu carta: Pikachu, PRE 078» (en inglés: «Find your card: Pikachu, PRE 078»). Sale en todas las páginas de la tienda.
+  - Al buscar desde cualquier página te lleva a Comprar con los resultados. Usa la búsqueda que ya existía (nombre, número y código impreso); no se tocó el servidor.
+  - En Comprar filtra ahí mismo, conserva los filtros y el orden que tengas puestos y tiene una ✕ que borra solo lo escrito.
+  - La barra pasa de 77 a 137 px de alto, como pediste. La letra del campo es de 16 px, para que el iPhone no haga zoom.
 - **Lo que no cambia:** en computadora la tienda se ve igual que hoy. El campo que ya estaba dentro de FILTROS se queda y enseña lo mismo que el de arriba. El panel de administración no cambia.
-- [AL ABRIR: capturas de Inicio y Comprar en celular.]
-- También entran notas del proyecto (tablero de estado [AL ABRIR: y guía de diseño, si se tocó]). No cambian nada en la tienda.
+- También entran notas del proyecto (registro de decisiones y tablero de estado) y un ajuste a la lista de pruebas. No cambian nada en la tienda.
+
+## Tres cosas que conviene que sepas
+
+1. **«PRE 078» hoy no da resultados en tu tienda, y no es una falla.** Lo consulté en tu tienda real el 24 de diciembre: «Pikachu» da 41 resultados y «PRE 078» da 0, porque hoy no tienes publicada la carta 78 de Prismatic Evolutions. La búsqueda por código sí funciona: «PRE 105» da 2 resultados y «PRE 077» también encuentra. Para probar, usa «PRE 105».
+2. **La fila de FILTROS y Novedades no es fija en celular.** En tu pedido la dabas por fija. Nunca lo fue: al bajar se va con la página, así que nada la tapa. No la hice fija (pregunta 2).
+3. **En celulares chicos, la primera visita queda más justa.** En pantallas de 360 px de ancho, y solo mientras está abierto el aviso de cookies, la primera fila de cartas tiene menos aire: sin etiquetas se ven completas con 10 px de margen (antes 20 o más); con etiquetas, los últimos 5 px de esa fila quedan detrás del aviso. En un iPhone de 390 no pasa. Viene de que la barra es 60 px más alta. El 1 de noviembre habías pedido que con el aviso abierto se vieran cartas completas; por eso te lo digo (pregunta 1).
 
 ## Base de datos
 
@@ -29,23 +33,32 @@ Desde tu celular (espera unos dos minutos a que suba la versión nueva y recarga
 
 1. Abre tcghunt.mx: el campo «Busca tu carta: Pikachu, PRE 078» se ve arriba, sin bajar ni abrir nada.
 2. Escribe «Pikachu» y pulsa buscar: te lleva a Comprar con resultados.
-3. En Comprar escribe «PRE 078»: salen resultados sin salir de la página. La ✕ borra lo escrito.
-4. Baja por la lista: la fila de FILTROS y Novedades se queda pegada debajo de la barra, sin quedar tapada.
+3. En Comprar escribe «PRE 105»: salen resultados sin salir de la página. La ✕ borra lo escrito.
+4. Pon un filtro (por ejemplo, otro orden) y busca: el filtro se conserva.
 5. Al tocar el campo, el iPhone no hace zoom.
 
 ## Límites conocidos
 
-- [AL ABRIR: lo que digan calidad y seguridad.]
-- El zoom del iPhone y el teclado en pantalla no se pueden reproducir en las pruebas de laboratorio: se midió el tamaño de letra (lo que lo provoca), no un iPhone real. Es el punto 5 de arriba.
+- El zoom del iPhone y el teclado en pantalla no se pueden reproducir en las pruebas de laboratorio: se midió el tamaño de letra (que es lo que lo provoca), no un iPhone real. Es el punto 5 de arriba.
+- La página del Card Show tiene su propia barra y queda sin el campo (pregunta 3).
+- Las cuatro pruebas automáticas nuevas que buscan «Pikachu» y «PRE 078» corren con cartas de ejemplo, no con tu catálogo. La búsqueda del servidor tiene sus propias pruebas y no cambió.
+- Buscar por la clave «30C» (30th Celebration) no encuentra: «30C 054» da 0 aunque la carta está publicada; «Pikachu 54» sí la encuentra. Ya pasaba antes de este cambio; queda anotado para arreglarlo aparte.
+
+## Preguntas para ti (no frenan; rige lo que está entre paréntesis)
+
+1. ¿Quieres después un aviso de cookies más compacto en celulares chicos, para recuperar ese margen? (No.)
+2. ¿Quieres que la fila de FILTROS y Novedades se quede fija en celular al bajar? (No: hoy no lo es.)
+3. ¿Quieres el buscador también en la página del Card Show? (No.)
 
 ## Orden
 
-No depende de ninguna otra publicación abierta: puede ir antes o después de la 217 y de la 219. [AL ABRIR: confirmar números y estado de las otras.]
+No depende de ninguna otra publicación abierta. Al publicarla, las otras que estén abiertas (la 217 y la 219) marcarán «conflictos» unos minutos: las arreglo y te aviso antes de que publiques la siguiente.
 
 ## Revisiones
 
-- **Pantallas (frontend):** [AL ABRIR: lo dicho por quien lo construyó.]
-- **Calidad (qa):** en curso al abrir esta PR; pongo aquí el resultado.
+- **Pantallas (frontend):** dicho por quien lo construyó: en celular (390 px) el campo se ve sin bajar ni abrir nada en Inicio y en Comprar, en español y en inglés (4 de 4); «Pikachu» y «PRE 078» dan resultados desde Inicio y en Comprar (4 de 4) con cartas de ejemplo; 7,965 pruebas unitarias pasan; 568 pruebas de pantalla con datos simulados, 0 fallos; compila sin errores.
+- **Diseño (arquitecto):** ratificó dejar la barra en 137 px, que la fila de FILTROS no se haga fija y los tres puntos de arriba.
+- **Calidad (qa):** en curso al abrir esta PR, en pantalla de celular contra un servidor real de prueba; pongo aquí el resultado.
 - **Seguridad (seguridad-lead):** en curso al abrir esta PR; pongo aquí el resultado.
 - **Revisiones automáticas:** están corriendo al abrir esta PR. No la publiques hasta que te avise que todo terminó en verde; entonces pongo aquí la cuenta.
 
