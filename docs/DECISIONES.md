@@ -1266,3 +1266,14 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Override de venta solo en inglés sin liga y > 0: ratificado.** Es lo que lee el precio (`sale-decision.service.ts:380-384,659-661`; `common/money.ts:227`): una pieza en español o de liga no usa ese override, su precio depende de la evidencia y se conserva.
 - **Ajuste de A26: ratificado** (la fila que esperaba ya no nace, A26c). Fijar a mano la versión de fórmula en esas pruebas es provisional hasta L3, que lo retira.
 - **L3:** R1 toma `hasFixedSalePrice`, las citas de línea se actualizan a `3ec59c63` y A31 pide retirar la versión fijada a mano.
+
+## §NETO-VENDEDOR · El depósito que lee el vendedor es el que se le va a depositar (2026-12-24; BA-Q2 y L4-Q2; contrato `API_CONTRACT_NETO_VENDEDOR.md`; `buylist` ⇒ gates qa + seguridad-lead; sin migración)
+- **Campo nuevo `deposit` calculado en servidor** con la proyección de la mesa y la resta del pago. Descartado mutar `offer` (es lo ofrecido y su prosa) y calcular en el front.
+- **Baja pendiente: se enseña el neto con la propuesta, rotulado estimado** (misma semántica que «Si acepta se depositarían»). Enseñar 320 sería mostrar más de lo aceptable. Puede subir si la mesa retira la baja.
+- **L4-Q2 entra** (es la misma cifra, y la línea que dice «Te pagamos»); el porqué ya lo da el motivo de la baja.
+- **Pagada: solo lo sellado.** Si bruto y envío guardados no cuadran con `payoutNetCents`, se enseña el neto solo.
+- **El flujo sin cambio de cifra no cambia de texto** (devolución del orquestador): con `deposit.netCents = offer.netCents` y sin pagar ni cerrar, el bloque de hoy, aunque el dato diga `estimated`; la oferta ya lleva su condición. Descartado rotular «estimado» a toda venta aceptada: toca el flujo principal en un lote urgente y rompe el espejo pantalla-correo (§23.5a). El bloque nuevo solo con cifra distinta o pagada; cerrada sin pago conserva las tres cifras rotuladas como lo ofrecido.
+- **Baja vencida sin sellar cuenta fuera**, igual que sellada: el barrido es diario y en el hueco se leería una propuesta que ya no se puede aceptar. Descartado declararlo límite.
+- **`terms`:** condición y consecuencia verbatim (161(d)); `terms.rule` no se pinta.
+- **Correos sin cambio (leído, sin ejecutar):** oferta y recordatorio salen antes de cualquier baja; el de entrega en persona y el de pago leen la cifra vigente o sellada; bajas y recogida hablan por carta, sin total.
+- **Fuera:** la lista del vendedor (no rotula depósito en el flujo vigente); «Nuevo total (ajustado)» del flujo sin oferta → §AJUSTE-PANTALLA, 2027-01-31.
