@@ -50,7 +50,7 @@ Si publicaste solo esta, sigue además los pasos de «Qué revisar» de la PR 22
 - **Pantallas (frontend):** dicho por quien lo construyó: reprodujo el detalle 10 de 10 veces en Inicio y 10 de 10 en Comprar; con el arreglo, las pruebas nuevas pasan todas; 7,968 pruebas unitarias pasan; compila sin errores; no cambió ninguna prueba que ya existiera.
 - **Diseño (arquitecto):** ratificó que gane lo que escribió el cliente y aceptó el límite de arriba.
 - **Calidad (qa):** aprobado; cerró el detalle que había encontrado. Dicho por calidad: reteniendo la carga de la página, en Inicio y en Comprar (sin búsqueda previa, con búsqueda previa y con filtros puestos) lo escrito se conservó 10 de 10 veces en cada caso, sale la ✕, lo que se teclea después se suma y al buscar se conservan los filtros. Sin escribir antes, todo sigue igual que en la 220.
-- **Seguridad (seguridad-lead):** aprobado, sin hallazgos de seguridad. Pidió una prueba más, que vigile que lo escrito en otra página sin buscar no se aplique al entrar a Comprar; ya está añadida (dicho por quien la construyó: sin esa protección la prueba falla 10 de 10 veces y con ella pasa 10 de 10). Falta que seguridad la confirme; es solo una prueba, no cambia nada de la tienda.
+- **Seguridad (seguridad-lead):** aprobado, sin hallazgos de seguridad. Pidió una prueba más, que vigile que lo escrito en otra página sin buscar no se aplique al entrar a Comprar; ya está añadida y seguridad la confirmó: sin esa protección la prueba falla 10 de 10 veces y con ella pasa 10 de 10. Es solo una prueba, no cambia nada de la tienda.
 - **Revisiones automáticas:** en curso. Aviso cuando terminen.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

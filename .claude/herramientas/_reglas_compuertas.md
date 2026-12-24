@@ -18,3 +18,4 @@ Tu carpeta, tus datos de Postgres y tus puertos vienen en tu encargo. Lo demás 
 - No afirmes nada que no mediste: comando o `fichero:línea`, o NO MEDIDO; lo repetido como k/N. Lo que te diga el encargo que «dijo» un constructor no es una medida tuya.
 - Si una prueba EXISTENTE sale roja, no la cambies: dilo.
 - Al terminar: procesos detenidos, carpeta y datos borrados (`rm -rf` con ruta literal y sin barra final), comprobado con `ls`.
+- Tu sección es la fotografía de TODO lo que sigue ABIERTO de tu rol, no solo de este lote: al sustituirla, conserva compactos (id, rol dueño, fecha) los abiertos que ya traía. Si el encargo te pasa una lista de «ids ausentes tras la unión» (sale de `.claude/herramientas/_status_ids.py`), repón los que sigan abiertos y di en tu informe cuáles diste por cerrados.
