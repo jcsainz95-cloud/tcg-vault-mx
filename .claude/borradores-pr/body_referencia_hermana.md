@@ -31,6 +31,10 @@ No cambia la estructura. Al arrancar corre **una sola vez** una corrección de d
 
 «Precio a mano» no se toca. Pedidos ya cobrados o apartados no se corrigen.
 
+## Antes de publicar
+
+AL ABRIR: decirle a qué hora NO publicar (la del recálculo diario de precios) y que no haya nadie usando «Precios por revisar» durante los minutos de la publicación; según lo que lea el servidor sobre el orden de candados de la corrección y lo que mida seguridad. Motivo en llano: si la corrección chocara con algo que se guarda en ese instante podría fallar y dejar atoradas las publicaciones siguientes.
+
 ## Cómo se revierte
 
 Con «Revert» de esta publicación vuelve el código anterior. Lo que la corrección cerró o borró **no vuelve solo**: queda anotado en la bitácora y se repone a mano. AL ABRIR: resultado del ensayo de reversa.

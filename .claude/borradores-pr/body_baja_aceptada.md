@@ -29,7 +29,7 @@ No cambia la estructura de la base de datos.
 
 1. En «Solicitudes de venta», mira las ventas sin pagar. Una carta que diga «Aprobada con la baja aceptada» debe mostrar «Ofertado: …» debajo, y su importe grande debe ser MENOR que ese ofertado. Si no es así, esa carta está mal: no la transfieras por lo que dice la pantalla. Al publicar se corrige sola.
 2. Si ya transferiste alguna de esas por el banco y todavía no la registras con «Pagar por SPEI», regístrala ANTES de publicar. Después la tienda mostrará el importe aceptado, no el que enviaste.
-3. No apruebes ventas durante los minutos que tarda la publicación.
+3. Durante los minutos que tarda la publicación no uses «Solicitudes de venta» ni des de alta cartas. Si alguien guarda algo justo en ese instante, la corrección podría chocar y fallar; es poco probable, pero dejaría atoradas las publicaciones siguientes hasta arreglarlo a mano.
 
 ## Dinero
 
