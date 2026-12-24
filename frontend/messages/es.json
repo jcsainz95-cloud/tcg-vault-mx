@@ -1190,6 +1190,14 @@
     "cancelado": "Cancelado"
   },
   "sellerFlujo": {
+    "deposit": {
+      "netEstimatedLabel": "Se te depositarían (estimado)",
+      "estimateNote": "Puede cambiar cuando revisemos tus cartas.",
+      "estimatePendingNote": "Cuenta con el nuevo precio propuesto, que aún no aceptas.",
+      "paidLabel": "Te depositamos",
+      "offeredLabel": "Lo que te ofrecimos",
+      "notInDeposit": "No entra en el depósito"
+    },
     "persona": {
       "title": "Entrega en persona",
       "body": "Acordamos contigo entregar tus cartas en persona. No hay guía que imprimir ni dirección a la que enviar.",

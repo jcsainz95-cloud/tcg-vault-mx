@@ -16,7 +16,14 @@ import { formatMoneyCents } from '@/lib/format';
  *  - sin precio: «No pudimos valorar esta versión; te recogemos la carta».
  * Siempre «Llegó como …; declaraste …» y el desglose de `receivedBreakdown` (BES-4: nunca un monto de tope).
  */
-export function SellerVersionOutcome({ line }: { line: SellItemDTO }) {
+export function SellerVersionOutcome({
+  line,
+  showBreakdown = true,
+}: {
+  line: SellItemDTO;
+  /** §NETO-VENDEDOR (L4-Q2): `false` cuando el depósito de la línea ya no es lo ofrecido. */
+  showBreakdown?: boolean;
+}) {
   const t = useTranslations('sellerFlujo.version');
   const locale = useLocale() as AppLocale;
   if (!hasVersionMismatch(line)) return null;
@@ -57,7 +64,7 @@ export function SellerVersionOutcome({ line }: { line: SellItemDTO }) {
       <p className="text-text" data-testid={`seller-version-outcome-${line.id}`}>
         {outcome}
       </p>
-      {kind !== 'unavailable' && <BuylistBreakdown breakdown={rb} audience="client" className="text-[12px]" />}
+      {showBreakdown && kind !== 'unavailable' && <BuylistBreakdown breakdown={rb} audience="client" className="text-[12px]" />}
     </div>
   );
 }
