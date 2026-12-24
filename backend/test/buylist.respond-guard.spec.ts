@@ -75,6 +75,8 @@ function fakeDb(row: Record<string, unknown>, opts: { readDelayMs?: number } = {
   const itemUpdates: any[] = [];
 
   const prisma: any = {
+    // §AJUSTE-LEGADO regla 10: `respond` toma la solicitud `FOR UPDATE` antes de escribir.
+    $queryRaw: jest.fn(async () => []),
     kycProfile: { findUnique: jest.fn().mockResolvedValue(null) },
     sellRequest: {
       findUnique: jest.fn(async () => {

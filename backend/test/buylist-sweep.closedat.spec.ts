@@ -75,6 +75,7 @@ describe('BuylistSweepJobService.run — closedAt en transiciones terminales', (
       offerSentAt: null,
       adjustmentSentAt: { not: null, lte: new Date('2026-08-09T00:00:00Z') },
       items: { some: { itemStatus: 'ajustada' } },
+      OR: [{ verifiedAt: null }, { verifiedAt: { lte: new Date('2026-08-09T00:00:00Z') } }],
     });
 
     const aba = updates.find((u) => u.where.id === 'sr-aba');

@@ -3457,10 +3457,12 @@ export class BuylistService implements OnModuleInit {
 
     // Guarda + movimiento de ítems + relectura en UN SOLO boundary atómico, para que «solicitud
     // transicionada» e «ítems transicionados» no puedan divergir tras un commit (mismo criterio que
-    // §4.18g). NO se pide Serializable a propósito: aquí no hay lectura-y-luego-decido que proteger
-    // (a diferencia del tope mensual de `paySpei`), la exclusión mutua la da entera el `where` del
-    // `updateMany`; subir el aislamiento sólo añadiría fallos de serialización espurios.
+    // §4.18g). NO se pide Serializable a propósito (§AJUSTE-LEGADO regla 10): la exclusión la da el candado de la
+    // solicitud más el `where` del `updateMany`; subir el aislamiento sólo añadiría fallos de serialización espurios.
     const row = await this.prisma.$transaction(async (tx) => {
+      // Regla 10: PRIMERO la solicitud `FOR UPDATE`; el `updateMany` va en OTRA sentencia y así ve las líneas que
+      // confirmó quien tenía el candado (una decisión de carta). El `SELECT` no decide nada.
+      await tx.$queryRaw`SELECT id FROM "SellRequest" WHERE id = ${id} FOR UPDATE`;
       const guard = await tx.sellRequest.updateMany({
         where: {
           id,
@@ -10887,35 +10889,49 @@ export class BuylistService implements OnModuleInit {
       revisionProposedAt: { gt: revisionCutoff(now) },
       sellRequest: { closedAt: null, userId, status: { in: ['recibida', 'verificacion'] } },
     };
-    const written =
+    const data: Prisma.SellRequestItemUpdateManyMutationInput =
       decision === 'accept'
-        ? await this.prisma.sellRequestItem.updateMany({
-            where: guard,
-            data: { itemStatus: 'aprobada', approvedPriceCents: expectedRevisedPriceCents, revisionState: 'accepted', revisionRespondedAt: now },
-          })
-        : await this.prisma.sellRequestItem.updateMany({
-            where: guard,
-            data: {
-              itemStatus: 'rechazada',
-              approvedPriceCents: null,
-              rejectedAt: now,
-              rejectionReason: REJECTION_CODE_DEFAULT_REASON.revision_declined,
-              rejectionCode: 'revision_declined',
-              revisionState: 'declined',
-              revisionRespondedAt: now,
-            },
-          });
+        ? { itemStatus: 'aprobada', approvedPriceCents: expectedRevisedPriceCents, revisionState: 'accepted', revisionRespondedAt: now }
+        : {
+            itemStatus: 'rechazada',
+            approvedPriceCents: null,
+            rejectedAt: now,
+            rejectionReason: REJECTION_CODE_DEFAULT_REASON.revision_declined,
+            rejectionCode: 'revision_declined',
+            revisionState: 'declined',
+            revisionRespondedAt: now,
+          };
+    // §AJUSTE-LEGADO regla 10: línea y total aprobado en UNA transacción READ COMMITTED, con la solicitud `FOR UPDATE`
+    // tomada antes de tocar la línea; el barrido ve las dos cosas o ninguna.
+    const written = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "SellRequest" WHERE id = ${requestId} FOR UPDATE`;
+      const res = await tx.sellRequestItem.updateMany({ where: guard, data });
+      if (res.count === 1) await this.recomputeApprovedTotal(requestId, tx);
+      return res;
+    });
     if (written.count !== 1) {
       // Se re-lee: si otro acto gano con la MISMA decision, 200; el monto cambio ⇒ REVISION_CHANGED; si no, 409.
       const fresh = await this.prisma.sellRequestItem.findUnique({
         where: { id: itemId },
-        select: { revisionState: true, itemStatus: true, revisedPriceCents: true, approvedPriceCents: true },
+        select: {
+          revisionState: true,
+          itemStatus: true,
+          revisedPriceCents: true,
+          approvedPriceCents: true,
+          sellRequest: { select: { status: true, closedAt: true } },
+        },
       });
       if (fresh && sameDecisionOk(fresh.revisionState, fresh.approvedPriceCents)) return this.getMine(userId, requestId);
+      // Regla 10: la baja sigue pendiente pero la solicitud se cerró entre la lectura y el candado (mismo orden que arriba).
+      const closed = fresh?.sellRequest;
+      if (fresh && hasLivePendingRevision(fresh) && closed && (closed.closedAt != null || isTerminalSellRequestStatus(closed.status))) {
+        throw BusinessException.conflict('NO_LIVE_ADJUSTMENT', 'This sell request is closed: its items can no longer be decided', {
+          status: closed.status,
+        });
+      }
       if (decision === 'accept' && fresh && hasLivePendingRevision(fresh)) throw changed(fresh.revisedPriceCents);
       throw already(fresh?.revisionState ?? null);
     }
-    await this.recomputeApprovedTotal(requestId);
     if (decision === 'decline') {
       const requestClosed = await this.maybeAutoRejectRequest(requestId);
       await this.sendPickupMailFor(requestId, item.sellRequest.user, [{ item, cause: 'revision_declined' }], now, requestClosed);
