@@ -51,7 +51,7 @@ Si publicaste solo esta, sigue además los pasos de «Qué revisar» de la PR 22
 - **Diseño (arquitecto):** ratificó que gane lo que escribió el cliente y aceptó el límite de arriba.
 - **Calidad (qa):** aprobado; cerró el detalle que había encontrado. Dicho por calidad: reteniendo la carga de la página, en Inicio y en Comprar (sin búsqueda previa, con búsqueda previa y con filtros puestos) lo escrito se conservó 10 de 10 veces en cada caso, sale la ✕, lo que se teclea después se suma y al buscar se conservan los filtros. Sin escribir antes, todo sigue igual que en la 220.
 - **Seguridad (seguridad-lead):** aprobado, sin hallazgos de seguridad. Pidió una prueba más, que vigile que lo escrito en otra página sin buscar no se aplique al entrar a Comprar; ya está añadida y seguridad la confirmó: sin esa protección la prueba falla 10 de 10 veces y con ella pasa 10 de 10. Es solo una prueba, no cambia nada de la tienda.
-- **Revisiones automáticas:** en curso. Aviso cuando terminen.
+- **Revisiones automáticas:** 103 de 103 en verde sobre la versión actual (24 de diciembre, 3:58 p. m. de México), sin conflictos. Las cinco pruebas nuevas del arreglo corrieron ahí y pasaron. Esta versión ya incluye lo que publicaste con la 217.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
