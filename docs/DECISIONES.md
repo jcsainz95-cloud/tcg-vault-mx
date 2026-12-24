@@ -1298,3 +1298,4 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Elegido:** venta, «conserva su precio» y candado leen solo `set_base`/`other`; el ancla exige un único producto con fila. La compra no cambia (ratificado «solo baja», L4).
 - **Descartado:** quitar PE-22 también en compra (subiría pagos); elegir producto por preferencia de nombre (la referencia sin combo de patrón se decide por frescura, no garantiza el mismo); reparar filas escritas (la `daily` en `off` ya las reescribe).
 - **Freno técnico para «Activa», fuera del lote:** se propone no construirlo; decide el dueño.
+- **Ratificado sobre lo construido:** en venta, la fila propia de una versión no normal no decide «conserva»: liga no tiene escritor de filas, promo y mazo no tienen precio calculado, patrón ya estaba excluido (deuda 2027-01-15). Descartado: que cada pieza mire su producto (agranda el lote para un estado que el código no produce). Leído, no ejecutado.
