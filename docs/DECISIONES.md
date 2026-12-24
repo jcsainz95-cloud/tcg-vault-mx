@@ -1277,3 +1277,8 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Descartado:** deuda con fecha (cobro de menos que R10 agrava); tocar la corrida (no es la causa); recalcular al soltar (muchas rutas de liberación y ventana hasta la corrida).
 - **DYN-B22:** protege que una variante no reencole piezas ajenas a la tienda; la protección queda en el `where` exacto (`toEqual`) y en A46 (`in_custody` no se encola).
 - **Ratificado:** `asStorePiece` (R10), `409` sin `cost_floor_held` (R9), A24 enmendada por R5 y `pricedCount` (R2).
+
+## §NO-LLEGO-APROBADA · Aprobar es decir que la carta sí está; la ya devuelta no se aprueba (2026-12-24; `API_CONTRACT_NO_LLEGO_APROBADA.md`; sin migración)
+- **La causa de rechazo solo vale mientras la línea está `rechazada`:** se quita la exclusión al leer (arregla filas viejas sin migración). Descartado exigir «desmarcar»: no existe ese botón.
+- **Devuelta (`pickupDoneAt`): `409`.** Pagarla sería pagar una carta que la tienda ya no tiene. Entra en este lote porque admitir `received` en una rechazada lo haría más fácil; sustituye la deuda anotada en §NETO-VENDEDOR. Costo aceptado: un «Entregada» por error no tiene vuelta.
+- **Recogida elegida sin entregar:** aprobar la borra; la carta se queda y se paga.
