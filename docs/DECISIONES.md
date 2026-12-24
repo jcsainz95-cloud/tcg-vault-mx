@@ -1251,6 +1251,7 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Marca dentro de `versionMarkets`, se mantiene:** la roja de `buylist-es-f3` es estado de modo compartido entre suites; se arregla fijando y restaurando el modo. Descartado: aflojar la aserción, o mover la marca a otra columna (esquema) o a `offerBreakdown` (no siempre existe).
 - **Fuera:** candado de revisión en solicitud, vitrina, `versions[]` y R7 (previo, todo modo) y DT-A28 (medianoche UTC): `backend`, 2027-01-15. Lo decidido antes de publicar no se recotiza, aunque no tenga marca.
 - **NO MEDIDO:** reglas 8 y 9 salen de leer `buylist.service.ts`, sin ejecutar; comparación HTTP en `off`/`shadow`, carga y producción.
+- **Ratificado sobre lo construido:** con marca, la «superior» sin oferta paga lo declarado aunque hoy cotice menos (nunca más que lo ofertado; recotizarlo rompería la promesa anclada). La evidencia de una liga que ancla la normal es PE-22, solo baja el número de compra y el barrido no la produce para ligas (H4; filas en producción NO MEDIDO): sin lote ni condición nueva para «Activa».
 
 ## §EVIDENCIA-L3 · Precio fijo retirado en una conservada (2026-12-23; EVF-S6; dentro de L3, R7)
 - **Elegido:** una fila raw `priced` con `priceBasis='override'`, sin `fixedDisplayCents` y sin precio fijo vigente no es vigente: ni se sirve ni se conserva. Sin esquema; la carta toma el precio de «sin fila» (PE-4).
