@@ -2,10 +2,11 @@
 
 > Lo mantiene el orquestador. Todo se comprueba con `git`. Versiones anteriores: `git show <sha>:TRASPASO.md`.
 
-Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git status`, `git log --oneline -5`,
-`HECHOS.md` (las últimas ~14 filas son del 2026-12-20 y 21) e índice de `PENDIENTES.md`. Rama de trabajo:
-`claude/exciting-mayer-kcarzm` (**ojo**: una sesión nueva arranca desde `production` y ve un TRASPASO viejo; hay
-que traer esta rama).
+Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar o tras `/clear`: lee ENTERO
+`.claude/PUNTO_DE_CONTROL.md` (estado vigente, reglas operativas y cómo retomar); después `git status`,
+`git log --oneline -5` y las últimas filas de `HECHOS.md` (`tail -14 HECHOS.md | cut -c1-700`). Rama de notas:
+`claude/notas-179796294425957` (**ojo**: una sesión nueva arranca desde `production` y ve un TRASPASO viejo; hay
+que traer esta rama). Este archivo es bitácora (≈400 KB): solo `tail -30`; lo de arriba de «## 5» es historia.
 
 ## 1 · Abierto ahora
 - **`M5-VIVAS`, 19:14 UTC: CONSTRUIDO por `frontend` (`14db568b` + `7d1d16d9` sobre `1fddabf3`; copia `.claude/worktrees/agent-ab6781cd8764b7b0b`):

@@ -37,7 +37,7 @@ a los 6 agentes de `.claude/agents/`; tú decides, coordinas, verificas y commit
 
 ## Reglas que no se negocian
 - No afirmes un estado que no mediste: cita comando o `fichero:línea`, o di **NO MEDIDO**. Lo probabilístico va como `k/N`.
-- Al arrancar o tras `/clear`: `git status`, `git log --oneline -5`, `HECHOS.md` y el índice de `PENDIENTES.md`.
+- Al arrancar o tras `/clear`: `.claude/PUNTO_DE_CONTROL.md` entero (si existe), `git status`, `git log --oneline -5`, `HECHOS.md` y el índice de `PENDIENTES.md`.
   Lo que el dueño ya decidió está en `HECHOS.md`: no se le vuelve a preguntar.
 - Git: ⛔ `commit --amend`, `add .`/`-A`, `commit -a`, `reset`, `stash`, `rebase`, force-push. ✅ `git commit -- <rutas>`
   con mensaje que describa el diff. Mientras `qa`/`seguridad-lead` miden, nadie construye encima.
