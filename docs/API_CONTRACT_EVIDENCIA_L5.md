@@ -7,11 +7,13 @@
 
 ## Reglas
 1. **backend.** Modo distinto de `on`: `null`, sin leer evidencia ni bitácora. En `on`: `now` = lanza `priceEvidence.findFirst()` (todas las columnas); `recordedAt` = `createdAt` más nuevo, de las últimas 24 h, con `action='pricing.evidence_alarm'` **y** `entityId` que empieza con `unreadable:` (otras alarmas comparten la acción, `price-evidence.service.ts:801`). Sin ninguna de las dos: `null`. Si falla la bitácora: `recordedAt: null`, nunca `500`.
-2. **frontend.** Selector y «Guardar modo» salen del `QueryState` de `status` (`S/:125`). El modo vigente y lo que decide `onSaveMode` vienen de `GET /admin/settings` (consulta `['admin-settings']`). Sin ese dato: error con reintento, nunca un modo supuesto. Informe y política siguen como hoy.
-3. Salir a `off`/`shadow` funciona sin `status`. Pasar a `on` sin `status` sigue bloqueado (`enable.countError`).
-4. **Aviso** (solo dueño, si `readFailure` no es `null`): arriba de Inicio (`AdminDashboard.tsx`), con enlace a `/admin/m10#precios-evidencia`, y arriba de la sección, sin enlace. Consulta al abrir y cada 5 min; clave bajo `PRICE_EVIDENCE_KEY` (guardar la refresca). Sin botón de cerrar. Si `health` falla, no se pinta.
+2. **frontend.** Selector y «Guardar modo» salen del `QueryState` de `status` (`S/:125`). El modo vigente y lo que decide `onSaveMode` vienen de `GET /admin/settings` (consulta `['admin-settings']`). Sin ese dato: error con reintento, nunca un modo supuesto. Informe y política siguen como hoy. Sin `priceEvidenceMode` es sin dato. El informe espera a los ajustes. Si difieren, selector y guardado siguen los ajustes; el informe es la foto de su carga (se igualan al guardar o recargar).
+3. Salir a `off`/`shadow` funciona sin `status`. Pasar a `on` sin `status` sigue bloqueado (`enable.countError`). El `PUT` no lee `PriceEvidence` (criterio 10).
+4. **Aviso** (solo dueño, si `readFailure` no es `null`): arriba de Inicio (`AdminDashboard.tsx`), con enlace a `/admin/m10#precios-evidencia`, y en la sección bajo su título, sin enlace. Consulta al abrir y cada 5 min; clave bajo `PRICE_EVIDENCE_KEY` (guardar la refresca). Sin botón de cerrar. Si `health` falla, no se pinta.
 5. Se quita solo: modo distinto de `on`, o `now=false` sin registro en 24 h.
 6. **Llegada con `#precios-evidencia`** (lo de arriba carga después y empuja la sección): desplazar hasta ella (`instant`, sin animación; `scroll-mt-24`) y repetir mientras la página crezca. Se suelta para siempre al primer `wheel`, `touchstart`, `pointerdown` o `keydown` desde que monta «Configuración», o a los 10 s. Sin `#`, nada se mueve.
+
+**Cuatro casos** (informe / ajustes): bien/bien, todo; caído/bien, se guarda `off` o `shadow`; bien o caído/caídos, error con reintento y el modo no se guarda. Sin atajo: el `PUT` lee los ajustes antes de escribir (`settings.controller.ts:105`; leído, no ejecutado).
 
 ## Textos (`admin.m10.priceEvidence.failure.*`)
 `now=true`:
@@ -33,7 +35,10 @@ Enlace: «Ver y cambiar el modo» / «View and change mode».
 6. Ajustes `off` y `status` mockeado en `on`: marca «Apagada». Rojo: leer `s.mode`.
 7. Aviso en Inicio y sección con cada variante; una cuenta no dueña no lo pide. Rojo: no montar uno, o quitar `isOwner`.
 8. Con el reloj, desaparece a los 5 min de que `health` dé `null`. Rojo: quitar `refetchInterval`.
-9. Playwright es y en, 390 y 1280 px, desde el enlace de Inicio y con lo de arriba retrasado ≥ 1 s: al dejar de crecer, título «Precios con evidencia» y aviso entero en la ventana; sin scroll horizontal; «Guardar modo» pulsable; tras `wheel`, crecer no reposiciona. Rojo: un solo `scrollIntoView`, no soltar, `whitespace-nowrap` o falta una clave `en`. `health`, `status` 500 y el retraso: interruptores `localStorage` solo bajo `NEXT_PUBLIC_USE_MOCKS` (`frontend/src/lib/api/photo-mock.ts:25`); fuera de esa compilación no existen.
+9. Playwright es y en, 390 y 1280 px, desde el enlace de Inicio y con lo de arriba retrasado ≥ 1 s: al dejar de crecer, título «Precios con evidencia» y aviso entero en la ventana; sin scroll horizontal; «Guardar modo» pulsable; tras `wheel`, crecer no reposiciona. Rojo: un solo `scrollIntoView`, no soltar, `whitespace-nowrap` o falta una clave `en`. `health`, modo, `status` 500 y el retraso: interruptores `localStorage` solo bajo `NEXT_PUBLIC_USE_MOCKS` (`frontend/src/lib/api/photo-mock.ts:25`); fuera de esa compilación no existen.
+10. **backend** (`price-evidence-health.e2e-spec.ts`): roto en `on`, el dueño hace `PUT` `off` ⇒ 200, modo `off`, `PRICE_EVIDENCE_OWNER_SET` en `true` y `health` `null`; desde `on`, igual con `shadow`. Rojo: leer `priceEvidence` al guardar el modo.
+
+**Prueba previa** «salir de Encendida…»: solo se añade el simulacro de `getSettings` con `priceEvidenceMode: 'on'`; ningún `expect` cambia.
 
 ## AUTO y reversa
 Lo disparan el panel y la señal PE-21; vale para cualquier set. Límite: el dueño lo ve al abrir el panel. Reversa: revertir el commit; no quedan datos.
@@ -42,4 +47,4 @@ Lo disparan el panel y la señal PE-21; vale para cualquier set. Límite: el due
 ¿Si la apagas durante una falla, quieres que se vuelva a encender sola al arreglarse? **No**: la enciendes tú.
 
 ## Límites medidos
-La regla 6, medida solo en simulado. No se sabe cuánto duró la falla (un registro por día).
+**En compuerta:** `qa` (servidor real y compilación sin simulados; es/en; 390 y 1280 px): `health`, `GET /admin/settings`, los cuatro casos, apagar desde la pantalla con `PriceEvidence` ilegible, llegada con `#`, interruptores sin efecto, repetir mutaciones del 9 y 10 (k/N). `seguridad-lead`: solo el dueño ve y pide el aviso; `health` 403 a otros; aviso y respuesta sin datos internos. No se sabe cuánto duró la falla (un registro por día).
