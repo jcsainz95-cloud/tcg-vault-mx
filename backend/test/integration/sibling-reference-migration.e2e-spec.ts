@@ -30,10 +30,47 @@ const ACTIONS = [
 ];
 const CENSUS_KEYS = [
   'acceptedCasesInThoseCards', 'cardsWithNormalAndSister', 'cardsWithSisterWithoutNormalWithListed', 'cardsWithoutNormalProductWithListed', 'closedCards', 'closedCases',
-  'deferredCases', 'deferredRows', 'deletedAcceptRows', 'listedNormalPieces', 'listedNormalPiecesWithoutPrice', 'liveCasesInThoseCards',
+  'deferredCases', 'deferredRows', 'deletedAcceptRows', 'finalPassCases', 'finalPassRows', 'listedNormalPieces', 'listedNormalPiecesWithoutPrice', 'liveCasesInThoseCards',
+];
+/** RH-15: la lista de acciones con detalle, literal (15 previas + las cinco del lote). Una sexta nueva la pone roja. */
+const DETAIL_ACTIONS = [
+  'order.settle_item_not_reserved', 'order.settle_item_replaced', 'order.settle_item_transferred', 'order.settle_item_recovered',
+  'order.settle_item_attention', 'order.settle_inventory_anomaly', 'order.orphan_pi', 'order.sweep_no_pi', 'order.sweep_blocked',
+  'order.remedy_item', 'vault.orphan_scan', 'vault.orphan_repaired', 'vault.orphan_replaced', 'vault.orphan_attention', 'vault.orphan_repair_run',
+  ...ACTIONS,
 ];
 
 const SQL = readFileSync(join(__dirname, '..', '..', 'prisma', 'migrations', '20270117000000_sibling_reference_cases', 'migration.sql'), 'utf8');
+/** Las sentencias del archivo (corta en `;` fuera de comentarios, comillas y bloques `$x$`), como van en la misma conexión. */
+function statements(sql: string): string[] {
+  const out: string[] = [];
+  const token = /--[^\n]*|'(?:[^']|'')*'|(\$[a-z]*\$)[\s\S]*?\1|;/g;
+  let from = 0;
+  for (let m = token.exec(sql); m; m = token.exec(sql)) {
+    if (m[0] !== ';') continue;
+    out.push(sql.slice(from, m.index).trim());
+    from = m.index + 1;
+  }
+  const rest = sql.slice(from).replace(/--[^\n]*/g, '').trim();
+  return rest ? [...out, sql.slice(from).trim()] : out;
+}
+const CUT = "interval '75 seconds'";
+/** `RH_REAL=1`: los escenarios que agotan el plazo corren el archivo TAL CUAL (medición a mano, ~80 s cada uno). */
+const REAL = process.env.RH_REAL === '1';
+/** El mismo SQL con el plazo de 75 s sustituido (exactamente UNA aparición). */
+function withCut(seconds: number): string {
+  if (REAL) return SQL;
+  const parts = SQL.split(CUT);
+  if (parts.length !== 2) throw new Error(`se esperaba UNA aparición de ${CUT}: ${parts.length - 1}`);
+  return parts.join(`interval '${seconds} seconds'`);
+}
+/** Cliente de UNA conexión: las sentencias del archivo comparten sesión, como en `migrate deploy`. */
+function oneConnection(limit = 1): PrismaClient {
+  const url = new URL(process.env.DATABASE_URL!);
+  url.searchParams.set('connection_limit', String(limit));
+  url.searchParams.set('pool_timeout', '60');
+  return new PrismaClient({ datasourceUrl: url.toString() });
+}
 const FX = { rate: 20, bufferPct: 0 };
 const N = 106_000;
 const HIGH = 2_061_000;
@@ -50,9 +87,12 @@ describe('E2E — §REFERENCIA-HERMANA RH-8: la migración de los datos ya conta
   let pid = 90_000_000 + Math.floor(Math.random() * 5_000_000);
   let seq = 0;
   const cardIds: string[] = [];
+  /** La sesión que corre la migración: sin `lock_timeout` ni ajustes propios. */
+  let runner: PrismaClient;
 
   beforeAll(async () => {
     h = await E2EHarness.create();
+    runner = oneConnection();
     await seedE2E(h.prisma);
     pricing = h.app.get(PricingService);
     review = h.app.get(PriceReviewService);
@@ -74,6 +114,7 @@ describe('E2E — §REFERENCIA-HERMANA RH-8: la migración de los datos ya conta
     await h.prisma.cardProduct.deleteMany({ where: { cardId: { in: cardIds } } });
     await h.prisma.card.deleteMany({ where: { id: { in: cardIds } } });
     await h.prisma.cardSet.deleteMany({ where: { id: setId } });
+    await runner.$disconnect();
     await h.close();
   });
 
@@ -108,7 +149,14 @@ describe('E2E — §REFERENCIA-HERMANA RH-8: la migración de los datos ya conta
     h.prisma.inventoryItem.create({
       data: { folio: `RHM-${run}-${(seq += 1)}`, cardId: c.id, productType: 'raw', rawCondition: 'NM', finish: 'holofoil', ownerType: 'platform', status: 'listed', acquisitionType: 'compra', acquisitionCostCents: 1000, firstListedAt: new Date() },
     });
-  const migrate = () => h.prisma.$executeRawUnsafe(SQL);
+  async function migrate(sql = SQL, client = runner): Promise<void> {
+    try {
+      for (const st of statements(sql)) await client.$executeRawUnsafe(st);
+    } catch (e) {
+      await client.$executeRawUnsafe('RESET statement_timeout'); // si el `DO` falla, el `SET` ya corrió
+      throw e;
+    }
+  }
   const statusOf = async (id: string) => h.prisma.priceReviewCase.findUniqueOrThrow({ where: { id }, select: { status: true, resolvedAction: true } });
   const census = async () => {
     const rows = await h.prisma.auditLog.findMany({ where: { action: 'pricing.sibling_reference.census' } });
@@ -238,6 +286,8 @@ describe('E2E — §REFERENCIA-HERMANA RH-8: la migración de los datos ya conta
       deletedAcceptRows: 2,
       deferredCases: 0,
       deferredRows: 0,
+      finalPassCases: 0,
+      finalPassRows: 0,
       listedNormalPieces: 2,
       listedNormalPiecesWithoutPrice: 1,
       cardsWithoutNormalProductWithListed: 1,
@@ -282,25 +332,78 @@ describe('E2E — §REFERENCIA-HERMANA RH-8: la migración de los datos ya conta
     await tx.priceReviewCase.update({ where: { id }, data: { resolvedPriceRefId: ref.id } });
     return ref.id;
   }
-  /** ¿Hay alguien esperando un candado dentro del bloque de la migración? */
-  async function migrationWaiting(): Promise<void> {
-    for (let i = 0; i < 400; i += 1) {
-      // El texto de la sentencia de la migración empieza por su encabezado (pg_stat_activity lo trunca a 1 KB).
-      const rows = await h.prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%§REFERENCIA-HERMANA%' AND pid <> pg_backend_pid()`;
-      if (Number(rows[0].n) > 0) return;
-      await sleep(25);
+  type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];
+  /** Qué hace la migración ahora: `pausa` (`pg_sleep` entre intentos), `candado` (esperando uno) o `fin` (terminó sin verse). */
+  async function migrationState(running: Promise<unknown>): Promise<'pausa' | 'candado' | 'fin'> {
+    let over = false;
+    void running.then(() => (over = true), () => (over = true));
+    for (let i = 0; i < 1200 && !over; i += 1) {
+      // El texto de la sentencia del `DO` empieza por su comentario (pg_stat_activity lo trunca a 1 KB).
+      const rows = await h.prisma.$queryRaw<{ t: string; e: string }[]>`SELECT wait_event_type AS t, wait_event AS e FROM pg_stat_activity WHERE datname = current_database() AND state = 'active' AND query LIKE '%§REFERENCIA-HERMANA%' AND pid <> pg_backend_pid()`;
+      if (rows.some((r) => r.t === 'Lock')) return 'candado';
+      if (rows.some((r) => r.e === 'PgSleep')) return 'pausa';
+      await sleep(20);
     }
-    throw new Error('la migración nunca quedó esperando un candado');
+    return 'fin';
   }
   /** Candado de fila sin cambiar nada (lo que un escritor ajeno retiene mientras no confirma). */
-  const lockCase = (tx: Parameters<Parameters<PrismaClient['$transaction']>[0]>[0], id: string) => tx.$executeRaw`UPDATE "PriceReviewCase" SET "gradeKey" = "gradeKey" WHERE "id" = ${id}`;
+  const lockCase = (tx: Tx, id: string) => tx.$executeRaw`UPDATE "PriceReviewCase" SET "gradeKey" = "gradeKey" WHERE "id" = ${id}`;
+  const lockRow = (tx: Tx, id: string) => tx.$executeRaw`UPDATE "PriceReference" SET "gradeKey" = "gradeKey" WHERE "id" = ${id}`;
+  /** Un rival que toma lo que `take` pida y no confirma hasta `release()` (o el tope). Vuelve cuando ya lo tiene. */
+  async function holding(take: (tx: Tx) => Promise<unknown>, capMs = 150_000): Promise<{ release: () => Promise<void> }> {
+    const rival = new PrismaClient();
+    let locked!: () => void;
+    let open!: () => void;
+    const isLocked = new Promise<void>((r) => (locked = r));
+    const gate = new Promise<void>((r) => (open = r));
+    const tx = rival.$transaction(
+      async (t) => {
+        await take(t);
+        locked();
+        await gate;
+      },
+      { timeout: capMs + 30_000 },
+    );
+    const cap = setTimeout(() => open(), capMs);
+    await Promise.race([isLocked, tx]);
+    return {
+      release: async () => {
+        clearTimeout(cap);
+        open();
+        await tx;
+        await rival.$disconnect();
+      },
+    };
+  }
   const closedLogs = (ids: string[]) => h.prisma.auditLog.count({ where: { action: 'pricing.review.sibling_closed', entityId: { in: ids } } });
-  /** Aplica lo pendiente de pruebas anteriores y deja en cero los asientos de cierre/borrado y el censo (los conteos son sobre la bitácora). */
+  const rowExists = async (id: string) => (await h.prisma.priceReference.findUnique({ where: { id } })) != null;
+  const deferredOf = (ids: string[]) =>
+    h.prisma.auditLog.findMany({ where: { action: 'pricing.review.sibling_deferred', entityId: { in: ids } }, orderBy: { entityId: 'asc' }, select: { entityType: true, entityId: true, before: true, after: true } });
+  const timed = async (p: () => Promise<void>) => {
+    const t0 = Date.now();
+    const error = await p().then(() => null, (e: Error) => e.message.slice(-300));
+    return { error, ms: Date.now() - t0 };
+  };
+  /** Aplica lo pendiente de pruebas anteriores y deja en cero los asientos de cierre/borrado/diferidos y el censo (se cuenta sobre ellos). */
   const settle = async () => {
     await migrate();
-    await h.prisma.auditLog.deleteMany({ where: { action: { in: ['pricing.review.sibling_closed', 'pricing.review.sibling_accept_deleted'] } } });
+    await h.prisma.auditLog.deleteMany({ where: { action: { in: ['pricing.review.sibling_closed', 'pricing.review.sibling_accept_deleted', 'pricing.review.sibling_deferred'] } } });
     await dropCensus();
   };
+  /** Una carta contaminada con la fila que dejó un «Aceptar» (candidata a borrar). */
+  async function acceptedRow(): Promise<{ c: C; caseId: string; row: string }> {
+    const acc = await acceptable();
+    let row = '';
+    await h.prisma.$transaction(async (tx) => {
+      row = await acceptIn(tx, acc.c, acc.id);
+    });
+    return { c: acc.c, caseId: acc.id, row };
+  }
+
+  it('el archivo: tres sentencias (`SET`, `DO`, `RESET`) y un plazo de 75 s, escrito una sola vez', () => {
+    expect(statements(SQL).map((x) => x.replace(/--[^\n]*\n/g, '').trim().split('\n')[0])).toEqual(['SET statement_timeout = 0', 'DO $$', 'RESET statement_timeout']);
+    expect(SQL.split(CUT)).toHaveLength(2);
+  });
 
   it('RH-12 un «Aceptar» ajeno sin confirmar al arrancar: no se asienta como cerrado y su fila se borra', async () => {
     await settle();
@@ -320,9 +423,9 @@ describe('E2E — §REFERENCIA-HERMANA RH-8: la migración de los datos ya conta
       { timeout: 60_000 },
     );
     await Promise.race([isHeld, accept]);
-    const run1 = migrate().then((n) => n); // `PrismaPromise` es perezosa: sin `then` no arranca
+    const run1 = migrate();
     try {
-      await migrationWaiting();
+      expect(await migrationState(run1)).not.toBe('fin');
     } finally {
       release();
       await Promise.allSettled([accept, run1]);
@@ -336,138 +439,69 @@ describe('E2E — §REFERENCIA-HERMANA RH-8: la migración de los datos ya conta
     expect(await h.prisma.auditLog.count({ where: { action: 'pricing.review.sibling_accept_deleted', entityId: refId } })).toBe(1);
   });
 
-  it(`RH-13 interbloqueo forzado con un escritor ajeno: el SQL no falla, reintenta y cierra los dos (${process.env.RH13_N ?? 5} veces)`, async () => {
+  it(`RH-13 sin ciclo: no espera la fila retenida, suelta lo tomado y el rival escribe mientras duerme (${process.env.RH13_N ?? 5} veces)`, async () => {
     const times = Number(process.env.RH13_N ?? 5);
-    const deadlocks = async () => Number((await h.prisma.$queryRaw<{ deadlocks: bigint }[]>`SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()`)[0].deadlocks);
-    const rival = new PrismaClient();
     const results: string[] = [];
-    const before = await deadlocks();
     for (let i = 0; i < times; i += 1) {
       await settle();
-      const { a, b } = await twoCases();
+      const { a, b } = await twoCases(); // los toma por id: A y luego B
+      const rival = new PrismaClient();
       let locked!: () => void;
       let go!: () => void;
       const isLocked = new Promise<void>((r) => (locked = r));
-      const cross = new Promise<void>((r) => (go = r));
+      const paused = new Promise<void>((r) => (go = r));
       const other = rival.$transaction(
         async (tx) => {
-          await tx.$executeRawUnsafe("SET LOCAL deadlock_timeout = '10s'");
           await lockCase(tx, b);
           locked();
-          await cross;
-          await lockCase(tx, a);
+          await paused;
+          await tx.$executeRawUnsafe("SET LOCAL lock_timeout = '500ms'");
+          await lockCase(tx, a); // sin esperar: la migración no retiene nada mientras duerme
         },
         { timeout: 60_000 },
       );
       await Promise.race([isLocked, other]);
-      const sql = h.prisma.$transaction(
-        async (tx) => {
-          await tx.$executeRawUnsafe("SET LOCAL deadlock_timeout = '2s'");
-          await tx.$executeRawUnsafe(SQL);
-        },
-        { timeout: 120_000 },
-      );
+      const sql = migrate();
       const outcome = Promise.allSettled([sql, other]);
+      let state = '';
       try {
-        await migrationWaiting(); // ya tiene A y espera B
+        state = await migrationState(sql);
       } finally {
-        go(); // el rival pide A: ciclo
+        go();
       }
       const [mine, theirs] = await outcome;
+      await rival.$disconnect();
       const st = [(await statusOf(a)).status, (await statusOf(b)).status].join('+');
-      process.stdout.write(`RH13 it=${i} ${mine.status} ${theirs.status}\n`);
-      results.push(`sql=${mine.status === 'fulfilled' ? 'ok' : String((mine as PromiseRejectedResult).reason).slice(-160)} rival=${theirs.status} casos=${st} asientos=${await closedLogs([a, b])}`);
+      results.push(`visto=${state} sql=${mine.status === 'fulfilled' ? 'ok' : String((mine as PromiseRejectedResult).reason).slice(-160)} rival=${theirs.status} casos=${st} asientos=${await closedLogs([a, b])}`);
     }
-    await rival.$disconnect();
-    expect(results).toEqual(Array(times).fill('sql=ok rival=fulfilled casos=superseded+superseded asientos=2'));
-    await sleep(1_200); // las estadísticas se publican con retardo
-    expect((await deadlocks()) - before).toBeGreaterThanOrEqual(times);
+    expect(results).toEqual(Array(times).fill('visto=pausa sql=ok rival=fulfilled casos=superseded+superseded asientos=2'));
   });
 
-  interface Exhausted {
-    error: string | null;
-    ms: number;
-    ids: { a: string; b: string; accepted: string; row: string };
-    statuses: string[];
-    closed: number;
-    rowStays: boolean;
-    deferred: unknown[];
-    census: Record<string, number>;
-  }
-  let exhaustedRun: Promise<Exhausted> | undefined;
-  /** El rival retiene B hasta que el SQL acaba (tope 100 s). La sesión del SQL NO fija `lock_timeout`. */
-  const exhausted = () =>
-    (exhaustedRun ??= (async () => {
-      await h.prisma.auditLog.deleteMany({ where: { action: 'pricing.review.sibling_deferred' } });
-      await settle();
-      const acc = await acceptable();
-      let row = '';
-      await h.prisma.$transaction(async (tx) => {
-        row = await acceptIn(tx, acc.c, acc.id);
-      });
-      const { a, b } = await twoCases();
-      const rival = new PrismaClient();
-      let locked!: () => void;
-      let release!: () => void;
-      const isLocked = new Promise<void>((r) => (locked = r));
-      const done = new Promise<void>((r) => (release = r));
-      const other = rival.$transaction(
-        async (tx) => {
-          await lockCase(tx, b);
-          locked();
-          await done;
-        },
-        { timeout: 150_000 },
-      );
-      await Promise.race([isLocked, other]);
-      const cap = setTimeout(() => release(), 100_000);
-      const t0 = Date.now();
-      const error = await migrate().then(() => null, (e: Error) => e.message.slice(-200));
-      const ms = Date.now() - t0;
-      clearTimeout(cap);
-      release();
-      await other;
-      await rival.$disconnect();
-      const deferred = await h.prisma.auditLog.findMany({ where: { action: 'pricing.review.sibling_deferred', entityId: { in: [a, b, row] } }, orderBy: { entityId: 'asc' }, select: { entityType: true, entityId: true, before: true, after: true } });
-      const out: Exhausted = {
-        error,
-        ms,
-        ids: { a, b, accepted: acc.id, row },
-        statuses: [(await statusOf(a)).status, (await statusOf(b)).status],
-        closed: await closedLogs([a, b]),
-        rowStays: (await h.prisma.priceReference.findUnique({ where: { id: row } })) != null,
-        deferred,
-        census: error == null ? await census() : {},
-      };
-      return out;
-    })());
-
-  it('RH-14 candado que no se suelta: no falla, no toca nada, deja `sibling_deferred` y el censo; el siguiente pase lo aplica', async () => {
-    const r = await exhausted();
-    process.stdout.write(`RH14 ms=${r.ms} censo=${JSON.stringify(r.census)}\n`);
+  it('RH-14 archivo tal cual, B retenida todo el tiempo: 75 a 90 s sin error, A corregida en la última pasada y B diferida', async () => {
+    await settle();
+    const { a, b } = await twoCases();
+    const rival = await holding((tx) => lockCase(tx, b), 100_000);
+    const r = await timed(() => migrate());
+    await rival.release();
+    process.stdout.write(`RH14 ms=${r.ms} censo=${r.error == null ? JSON.stringify(await census()) : 'sin censo'}\n`);
     expect(r.error).toBeNull();
-    expect(r.ms).toBeGreaterThanOrEqual(70_000);
-    expect(r.statuses).toEqual(['open', 'open']);
-    expect(r.closed).toBe(0);
-    expect(r.rowStays).toBe(true);
-    const after = { attempts: 12, sqlstate: '55P03' };
-    expect(r.deferred).toEqual(
-      [
-        { entityType: 'PriceReviewCase', entityId: r.ids.a, before: null, after },
-        { entityType: 'PriceReviewCase', entityId: r.ids.b, before: null, after },
-        { entityType: 'PriceReference', entityId: r.ids.row, before: null, after },
-      ].sort((x, y) => (x.entityId < y.entityId ? -1 : 1)),
-    );
-    expect(r.census).toMatchObject({ deferredCases: 2, deferredRows: 1, closedCases: 0, deletedAcceptRows: 0 });
-    await settle(); // sin el candado ajeno se aplica todo
-    expect([(await statusOf(r.ids.a)).status, (await statusOf(r.ids.b)).status]).toEqual(['superseded', 'superseded']);
-    expect(await h.prisma.priceReference.findUnique({ where: { id: r.ids.row } })).toBeNull();
+    expect(r.ms).toBeGreaterThanOrEqual(75_000);
+    expect(r.ms).toBeLessThanOrEqual(90_000);
+    expect([(await statusOf(a)).status, (await statusOf(b)).status]).toEqual(['superseded', 'open']);
+    expect([await closedLogs([a]), await closedLogs([b])]).toEqual([1, 0]);
+    const deferred = await deferredOf([a, b]);
+    expect(deferred).toEqual([{ entityType: 'PriceReviewCase', entityId: b, before: null, after: { attempts: expect.any(Number), sqlstate: '55P03' } }]);
+    const attempts = (deferred[0].after as { attempts: number }).attempts;
+    expect(attempts).toBeGreaterThan(60); // uno por segundo durante 75 s
+    expect(attempts).toBeLessThanOrEqual(76);
+    expect(await census()).toMatchObject({ closedCases: 1, finalPassCases: 1, finalPassRows: 0, deferredCases: 1, deferredRows: 0 });
+    await settle(); // sin el candado ajeno se aplica
+    expect((await statusOf(b)).status).toBe('superseded');
   });
 
   it('RH-14 otro error (`check_violation`) a mitad del bloque: el SQL falla y no deja nada', async () => {
     await settle();
-    const acc = await acceptable();
-    await h.prisma.$transaction(async (tx) => void (await acceptIn(tx, acc.c, acc.id)));
+    await acceptedRow();
     const { a, b } = await twoCases();
     const before = await h.prisma.auditLog.count({ where: { action: { startsWith: 'pricing.' } } });
     // Falla el asiento del BORRADO, con el cierre ya hecho dentro del mismo intento.
@@ -484,11 +518,140 @@ describe('E2E — §REFERENCIA-HERMANA RH-8: la migración de los datos ya conta
     await settle();
   });
 
+  it('RH-16 `AuditLog` retenida (`SHARE`) y sesión sin `lock_timeout`: termina sin error y sin escribir nada', async () => {
+    await settle();
+    const acc = await acceptedRow();
+    const { a } = await twoCases();
+    const shown = await runner.$queryRawUnsafe<{ lock_timeout: string }[]>('SHOW lock_timeout');
+    expect(shown[0].lock_timeout).toBe('0');
+    const bound = REAL ? 105_000 : 35_000;
+    const before = await h.prisma.auditLog.count();
+    const rival = await holding((tx) => tx.$executeRawUnsafe('LOCK TABLE "AuditLog" IN SHARE MODE'), bound + 15_000);
+    const r = await timed(() => migrate(withCut(6)));
+    const written = (await h.prisma.auditLog.count()) - before;
+    await rival.release();
+    process.stdout.write(`RH16 ms=${r.ms}\n`);
+    expect(r.error).toBeNull();
+    expect(r.ms).toBeLessThanOrEqual(bound);
+    expect(written).toBe(0);
+    expect((await statusOf(a)).status).toBe('open');
+    expect(await rowExists(acc.row)).toBe(true);
+    await settle();
+  });
+
+  it('RH-17 `statement_timeout` de 3 s en la base y un caso retenido: difiere sin error y ambos límites quedan como antes', async () => {
+    await settle();
+    const { a, b } = await twoCases();
+    const db = (await h.prisma.$queryRaw<{ d: string }[]>`SELECT current_database() AS d`)[0].d;
+    await h.prisma.$executeRawUnsafe(`ALTER DATABASE "${db}" SET statement_timeout = '3s'`);
+    const session = oneConnection();
+    const limits = async () => (await session.$queryRawUnsafe<{ s: string; l: string }[]>("SELECT current_setting('statement_timeout') AS s, current_setting('lock_timeout') AS l"))[0];
+    try {
+      const before = await limits();
+      expect(before).toEqual({ s: '3s', l: '0' });
+      const rival = await holding((tx) => lockCase(tx, b));
+      const r = await timed(() => migrate(withCut(6), session));
+      await rival.release();
+      expect(r.error).toBeNull();
+      expect(await limits()).toEqual(before);
+    } finally {
+      await h.prisma.$executeRawUnsafe(`ALTER DATABASE "${db}" RESET statement_timeout`);
+      await session.$disconnect();
+    }
+    expect([(await statusOf(a)).status, (await statusOf(b)).status]).toEqual(['superseded', 'open']);
+    expect((await deferredOf([b])).length).toBe(1);
+    await settle();
+  });
+
+  /** Carta con dos candidatas: el caso abierto y la fila de un «Aceptar» previo. */
+  async function caseAndRow(): Promise<{ caseId: string; row: string }> {
+    const acc = await acceptedRow();
+    return { caseId: (await openCase(acc.c, HIGH, null))!, row: acc.row };
+  }
+  /** `applied` (caso cerrado y fila borrada), `untouched` o `HALF`. */
+  async function cardState(x: { caseId: string; row: string }): Promise<string> {
+    const closed = (await statusOf(x.caseId)).status === 'superseded';
+    const gone = !(await rowExists(x.row));
+    return closed && gone ? 'applied' : !closed && !gone ? 'untouched' : `HALF(caso=${closed},fila=${gone})`;
+  }
+  /**
+   * El rival retiene las candidatas dadas y, cada 4 s (menos que `lock_timeout`), suelta una y la retoma, en el orden en que se piden;
+   * la última no la suelta. Quien ESPERE fila por fila acumula las esperas y nunca termina un intento.
+   */
+  async function retaking(takes: ((tx: Tx) => Promise<unknown>)[]): Promise<{ stop: () => Promise<void> }> {
+    const current = await Promise.all(takes.map(async (take) => holding(take)));
+    const slots = current.map((x) => Promise.resolve(x));
+    let over = false;
+    const loop = (async () => {
+      for (let j = 0; !over && takes.length > 1; j = (j + 1) % (takes.length - 1)) {
+        const until = Date.now() + 4_000;
+        while (!over && Date.now() < until) await sleep(20);
+        if (over) break;
+        await (await slots[j]).release();
+        slots[j] = holding(takes[j]); // si la migración la tiene, espera su turno
+      }
+    })();
+    return {
+      stop: async () => {
+        over = true;
+        await loop;
+        for (const slot of slots) await (await slot).release();
+      },
+    };
+  }
+  const KS = (process.env.RH18_K ?? '1,3,5,10').split(',').map(Number);
+
+  it.each([...KS.map((k) => [k, 'casos y filas'] as const), [5, 'solo filas'] as const])(
+    'RH-18 %i carta(s) retenidas y retomadas (%s): termina a tiempo, las libres aplicadas y ninguna a medias',
+    async (k, mode) => {
+      await settle();
+      const held: { caseId: string; row: string }[] = [];
+      for (let i = 0; i < k; i += 1) held.push(await caseAndRow());
+      const free = [await caseAndRow(), await caseAndRow()];
+      // UNA candidata por carta (la otra queda libre: aplicar por fila dejaría la carta a medias), en el orden en que se toman.
+      const rows = held.filter((_, i) => mode === 'solo filas' || i % 2 === 1).map((x) => x.row);
+      const cases = held.filter((_, i) => mode !== 'solo filas' && i % 2 === 0).map((x) => x.caseId).sort();
+      const rival = await retaking([...cases.map((id) => (tx: Tx) => lockCase(tx, id)), ...rows.map((id) => (tx: Tx) => lockRow(tx, id))]);
+      const r = await timed(() => migrate(withCut(8)));
+      await rival.stop();
+      const states = await Promise.all(held.map(cardState));
+      const freeStates = await Promise.all(free.map(cardState));
+      process.stdout.write(`RH18 k=${k} ${mode} ms=${r.ms} retenidas=${states.join(',')} libres=${freeStates.join(',')}\n`);
+      expect(r.error).toBeNull();
+      expect(r.ms).toBeLessThanOrEqual(REAL ? 90_000 : 16_000);
+      expect(freeStates).toEqual(['applied', 'applied']);
+      expect(states.filter((x) => x !== 'applied' && x !== 'untouched')).toEqual([]);
+      const left = states.filter((x) => x === 'untouched').length;
+      expect(left).toBeGreaterThan(0);
+      expect(await census()).toMatchObject({ deferredCases: left, deferredRows: left });
+      expect((await deferredOf(held.flatMap((x) => [x.caseId, x.row]))).length).toBe(2 * left);
+      await settle();
+    },
+  );
+
+  it('RH-18 soltando antes del plazo (70 s de 75 con el archivo tal cual): todo aplicado y `finalPassCases` 0', async () => {
+    await settle();
+    const cards = [await caseAndRow(), await caseAndRow()];
+    const rival = await holding(async (tx) => {
+      await lockCase(tx, cards[0].caseId);
+      await lockRow(tx, cards[1].row);
+    });
+    const running = timed(() => migrate(withCut(8)));
+    await sleep(REAL ? 70_000 : 4_000);
+    await rival.release();
+    const r = await running;
+    process.stdout.write(`RH18 soltando ms=${r.ms}\n`);
+    expect(r.error).toBeNull();
+    expect(await Promise.all(cards.map(cardState))).toEqual(['applied', 'applied']);
+    expect(await census()).toMatchObject({ finalPassCases: 0, finalPassRows: 0, deferredCases: 0, deferredRows: 0 });
+    await settle();
+  });
+
   it('`lock_timeout` de la sesión es el mismo antes y después del `DO`', async () => {
-    const one = new PrismaClient({ datasourceUrl: `${process.env.DATABASE_URL}?connection_limit=1` });
+    const one = oneConnection();
     const show = async () => (await one.$queryRawUnsafe<{ lock_timeout: string }[]>('SHOW lock_timeout'))[0].lock_timeout;
     const before = await show();
-    await one.$executeRawUnsafe(SQL);
+    await migrate(SQL, one);
     const after = await show();
     await one.$disconnect();
     process.stdout.write(`LOCK_TIMEOUT antes=${before} despues=${after}\n`);
@@ -499,10 +662,27 @@ describe('E2E — §REFERENCIA-HERMANA RH-8: la migración de los datos ya conta
   // ───────────────────────────── RH-15: el dueño puede leerlo en la bitácora ─────────────────────────────
 
   it('RH-15 el súper-admin recibe el `before`/`after` de las cinco (con y sin filtro); nadie más', async () => {
-    const x = await exhausted(); // asientos `sibling_deferred` escritos por el SQL real
-    const acc = await acceptable();
-    await h.prisma.$transaction(async (tx) => void (await acceptIn(tx, acc.c, acc.id)));
+    // asientos `sibling_deferred` escritos por el SQL real: una fila y un caso retenidos, otro libre.
+    await settle();
+    const acc = await acceptedRow();
+    const { a, b } = await twoCases();
+    const rival = await holding(async (tx) => {
+      await lockCase(tx, b);
+      await lockRow(tx, acc.row);
+    });
+    const r = await timed(() => migrate(withCut(3)));
+    await rival.release();
+    expect(r.error).toBeNull();
+    expect((await deferredOf([a, b, acc.row])).map((x) => x.entityType).sort()).toEqual(['PriceReference', 'PriceReviewCase']);
+    await settle();
+    const gone = await acceptedRow(); // para `sibling_closed` y `sibling_accept_deleted`
     await twoCases();
+    await dropCensus();
+    const held = await twoCases(); // y diferidos vigentes en la bitácora
+    const again = await holding((tx) => lockCase(tx, held.b));
+    await migrate(withCut(3));
+    await again.release();
+    expect(await rowExists(gone.row)).toBe(false);
     await dropCensus();
     // el freno REAL: la fila propia de la hermana y una cotización ×20 de su producto
     const c = await card();
@@ -526,7 +706,6 @@ describe('E2E — §REFERENCIA-HERMANA RH-8: la migración de los datos ya conta
         expect([action, label, row?.after ?? 'SIN DETALLE', row?.before ?? null]).toEqual([action, label, db.after, db.before]);
       }
     }
-    expect(x.deferred).toHaveLength(3);
     // el censo: todas sus claves; los 0 son 0 (ni nulos ni ausentes)
     const c1 = (await rowsOf('&action=pricing.sibling_reference.census')).data[0].after as Record<string, unknown>;
     expect(Object.keys(c1).sort()).toEqual(CENSUS_KEYS);
@@ -541,7 +720,7 @@ describe('E2E — §REFERENCIA-HERMANA RH-8: la migración de los datos ya conta
         expect(res.text).not.toMatch(/"before"|"after"|MxnCents|deferredCases/);
       }
     }
-    expect(ACTIONS.every((a) => AUDIT_DETAIL_ACTIONS.has(a))).toBe(true);
+    expect([...AUDIT_DETAIL_ACTIONS].sort()).toEqual([...DETAIL_ACTIONS].sort());
 
     // Con todo aplicado y sin nada pendiente, los conteos en cero llegan como 0.
     await h.prisma.auditLog.deleteMany({ where: { OR: [{ action: { startsWith: 'pricing.review.sibling' } }, { action: 'pricing.sibling_reference.census' }] } });

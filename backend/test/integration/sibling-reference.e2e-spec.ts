@@ -673,6 +673,30 @@ describe('E2E — §REFERENCIA-HERMANA: el precio de la normal no sale de otra v
     expect(got).toEqual(want);
   });
 
+  it('RH-19 reparación con las hermanas primero y tope `maxLinks`: los normales se enlazan primero y antes del tope', async () => {
+    const suffix = { variant: ' (Master Ball Pattern)', promo: ' (Prerelease)', deck_exclusive: ' (Deck Exclusive)' } as const;
+    const got: Record<string, string> = {};
+    const want: Record<string, string> = {};
+    for (const kind of ['variant', 'promo', 'deck_exclusive'] as const) {
+      for (const maxLinks of [1, 2]) {
+        const { setId, groupId } = await manualSet('release');
+        const cards = [await card(setId, groupId, 1), await card(setId, groupId, 2)];
+        const item = (c: (typeof cards)[number], tail: string) => ({ productId: nextPid(), name: `${c.name}${tail}`, number: `${c.number}/200`, subs: sub(NORMAL_USD) });
+        const normals = cards.map((c) => item(c, ''));
+        feed.set(groupId, [...cards.map((c) => item(c, suffix[kind])), ...normals]); // las hermanas primero
+        await h.app.get(CardProductResolverService).resolveCardProductsForSet(setId, { onlyUnlinked: true, maxLinks });
+        const linked = await Promise.all(cards.map((c) => h.prisma.cardProduct.findMany({ where: { cardId: c.id }, select: { kind: true, tcgplayerProductId: true } })));
+        const shape = linked
+          .map((rows, i) => rows.map((l) => (l.tcgplayerProductId === normals[i].productId ? 'normal' : l.kind)).sort().join('+') || 'nada')
+          .sort();
+        got[`${kind} maxLinks=${maxLinks}`] = shape.join(' | ');
+        want[`${kind} maxLinks=${maxLinks}`] = maxLinks === 1 ? 'nada | normal' : 'normal | normal';
+      }
+    }
+    process.stdout.write(`RH19 ${JSON.stringify(got)}\n`);
+    expect(got).toEqual(want);
+  });
+
   // ───────────────────────────── abasto y estimado PSA ─────────────────────────────
 
   it('RH-10 el «salto de mercado» del abasto ignora la hermana (y la cuenta en una carta sin producto normal)', async () => {

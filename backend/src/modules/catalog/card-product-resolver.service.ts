@@ -245,7 +245,12 @@ export class CardProductResolverService {
     let joined = 0;
     let unjoined = 0;
     let batchCapped = 0;
-    for (const dp of derived) {
+    // §REFERENCIA-HERMANA §3 (RH-11, RH-19): en modo reparación cada carta admite UN enlace por corrida (`createLinkIfFree`): los
+    // productos normales van primero —ANTES del tope `maxLinks`— para que ni el orden del proveedor ni el tope le den el lugar de la
+    // normal a una hermana.
+    const isNormal = (k: CardProductKind): boolean => NORMAL_PRODUCT_KINDS.includes(k);
+    const ordered = opts.onlyUnlinked ? [...derived].sort((a, b) => Number(isNormal(b.kind)) - Number(isNormal(a.kind))) : derived;
+    for (const dp of ordered) {
       // Join por productId EXACTO (ancla tcgplayerId del set_base). Sin ancla → número normalizado
       // ÚNICO (típico: Deck Exclusives). El número solo ENRUTA a qué carta colgar; NO funde acabados.
       const link = plan.links.get(dp.productId);
@@ -262,10 +267,6 @@ export class CardProductResolverService {
       toLink.push({ dp, cardId: link.cardId });
     }
 
-    // §REFERENCIA-HERMANA §3 (RH-11): en modo reparación cada carta admite UN enlace por corrida (`createLinkIfFree`): los productos
-    // normales van primero, para que el orden del proveedor no le dé el lugar de la normal a una hermana.
-    const isNormal = (k: CardProductKind): boolean => NORMAL_PRODUCT_KINDS.includes(k);
-    if (opts.onlyUnlinked) toLink.sort((a, b) => Number(isNormal(b.dp.kind)) - Number(isNormal(a.dp.kind)));
     const runNormalCardIds = new Set(toLink.filter((l) => isNormal(l.dp.kind)).map((l) => l.cardId));
 
     const gating = opts.onlyUnlinked === true && this.gate != null;
