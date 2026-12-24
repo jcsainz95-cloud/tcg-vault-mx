@@ -1,7 +1,3 @@
-<!-- BORRADOR (orquestador). Rama: claude/referencia-hermana → production. Se publica SOLA. Cabeza: 585d9162 (unión con production 924d919c).
-     Título: «El precio de la carta normal ya no toma el de otra versión (arreglo urgente de precios)»
-     Quedan 2 marcas «AL ABRIR» (al final, en «Revisiones»). Quitar este comentario al abrir. -->
-
 ## De dónde sale esto
 
 No es un pedido tuyo. Lo encontró la revisión de seguridad del sexto arreglo de «Precios con evidencia» el 24 de diciembre. El problema existe hoy en la tienda, con «Precios con evidencia» en cualquier modo, también apagada.
@@ -90,7 +86,7 @@ Con «Revert» de esta publicación vuelve el código anterior; seguridad ensay�
 - **Seguridad:** APROBADO, sin hallazgos críticos ni altos. Su condición es el paso 5. Sus pruebas detectaron 33 de 41 errores sembrados a propósito; cubrir los otros 8 queda como arreglo aparte (31 de enero). Solo tu cuenta puede leer el detalle del conteo.
 - **Diseño:** el arquitecto ratificó publicar sin más cambios de código, con el paso 5 obligatorio, y dejó cada pendiente con responsable y fecha.
 - **Pasada final de calidad sobre esta misma versión, ya unida con lo publicado el 24:** por pantalla, el paso 5 corrigió 3 de 3 con «Precios con evidencia» en «Apagada» y 3 de 3 en «Vigilando (no cambia precios)»; sin pulsarlo, la actualización diaria corrigió 3 de 3 al día siguiente (simulado). 32 de 32 pruebas del arreglo, 95 de 95 de las del arreglo publicado el 24 y 23 de 23 de la que vigila la base de datos. En 15 de 15 lecturas de venta y 15 de 15 de compra, la carta normal quedó igual que una carta sin otras versiones. Su condición era corregir tres frases de este texto y añadir el paso 8 (hecho). No medido: «Activa» con precio congelado, el proveedor real y teléfono.
-- **Revisiones automáticas:** AL ABRIR.
+- **Revisiones automáticas:** sobre esta misma versión, antes de abrir, 49 de 50 en verde y la última todavía corriendo. Al abrir se repiten todas: **no publiques hasta que te avise que están en verde.**
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
