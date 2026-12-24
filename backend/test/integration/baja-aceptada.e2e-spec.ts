@@ -5,6 +5,7 @@
  */
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import type { Prisma } from '@prisma/client';
 import { E2EHarness } from './helpers/e2e-app';
 import { pinBuylistEsDialsOff } from './helpers/buylist-es-dials';
 import { seedE2E } from '../../prisma/seed-e2e';
@@ -388,6 +389,26 @@ describe('E2E — §BAJA-ACEPTADA', () => {
       await seedLine(ids[0], { ...looksOff, itemStatus: 'rechazada' });
       await seedLine(ids[1], { itemStatus: 'aprobada', offerDecision: 'skip', approvedPriceCents: 7_000 });
       await seedLine(ids[2], { itemStatus: 'aprobada', offerDecision: null, approvedPriceCents: 3_000 });
+      // Guardan más que lo revisado, pero la baja NO se aceptó: ahí el precio mayor es el bueno. Van `skip` para no
+      // mover el total que se comprueba abajo; a la línea la decide `revisionState`, no `offerDecision`.
+      // Se añaden directo en la base: con seis líneas la venta de prueba pasaría el umbral de identificación.
+      const notAccepted: string[] = [];
+      for (const revisionState of ['declined', 'cancelled'] as const) {
+        const line = await h.prisma.sellRequestItem.create({
+          data: {
+            sellRequestId: main.srId,
+            cardId,
+            productType: 'raw',
+            rawCondition: 'NM',
+            revisionState,
+            itemStatus: 'aprobada',
+            offerDecision: 'skip',
+            approvedPriceCents: OFFERED,
+            revisedPriceCents: ACCEPTED,
+          },
+        });
+        notAccepted.push(line.id);
+      }
       await seedRow(main.srId, { status: 'aprobada', closedAt: null, approvedTotalCents: 99_999 });
       // Ninguna línea cuenta (la mal es `skip`): el total queda nulo, como lo deja el recálculo del servidor.
       await seedLine(nothing.itemId, { offerDecision: 'skip' });
@@ -405,6 +426,11 @@ describe('E2E — §BAJA-ACEPTADA', () => {
 
       expect((await lineOf(main.itemId)).approvedPriceCents).toBe(ACCEPTED);
       expect(await h.prisma.sellRequestItem.findMany({ where: { id: { in: ids } }, orderBy: { id: 'asc' } })).toEqual(others);
+      for (const [n, revisionState] of ['declined', 'cancelled'].entries()) {
+        const line = await lineOf(notAccepted[n]);
+        expect([line.revisionState, line.approvedPriceCents, line.revisedPriceCents]).toEqual([revisionState, OFFERED, ACCEPTED]);
+      }
+      expect(await auditsOf(notAccepted)).toEqual([]);
       expect((await rowOf(main.srId)).approvedTotalCents).toBe(ACCEPTED + 3_000);
       expect((await rowOf(main.srId)).approvedTotalCents).toBe(await linesTotal(main.srId));
       expect((await lineOf(nothing.itemId)).approvedPriceCents).toBe(ACCEPTED);
@@ -438,6 +464,162 @@ describe('E2E — §BAJA-ACEPTADA', () => {
       for (const view of [admin, seller]) {
         expect(view.items.find((i) => i.id === main.itemId)!.approvedPriceCents).toBe(ACCEPTED);
       }
+    });
+  });
+
+  describe('BA-12 / BA-13 — la migración contra quien tiene tomada una línea (regla 6, reintento)', () => {
+    /** Dos solicitudes vivas, cada una con su fila mal; `a` < `b` por id, que es el orden en que el SQL las toma. */
+    async function twoBroken(): Promise<[Sale, Sale]> {
+      await release();
+      const first = await broken('aprobada');
+      await release();
+      const second = await broken('aprobada');
+      const [a, b] = [first, second].sort((x, y) => (x.srId < y.srId ? -1 : 1));
+      for (const s of [a, b]) await seedRow(s.srId, { status: 'aprobada', closedAt: null });
+      return [a, b];
+    }
+
+    /** Como la fusión de versiones manuales: escribe la línea sin tomar la solicitud. No cambia valores. */
+    const touch = (tx: Prisma.TransactionClient, itemId: string) =>
+      tx.$executeRaw`UPDATE "SellRequestItem" SET "cardProductId" = "cardProductId" WHERE "id" = ${itemId}`;
+    const pidOf = async (tx: Prisma.TransactionClient) =>
+      (await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`)[0].pid;
+    const isWaiting = async (pid: number) =>
+      (await h.prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_locks WHERE pid = ${pid} AND NOT granted`)[0].n > 0;
+
+    /** No es un `sleep` de sincronización: se comprueba en `pg_locks` y, si no llega, la prueba revienta. */
+    async function until(cond: () => Promise<boolean>, what: string): Promise<void> {
+      const end = Date.now() + 10_000;
+      while (!(await cond())) {
+        if (Date.now() > end) throw new Error(what);
+        await new Promise((r) => setTimeout(r, 20));
+      }
+    }
+
+    /** El SQL de la migración en su propia sesión, con un ajuste local. Nunca rechaza: devuelve cómo acabó. */
+    const migrationIn = (setting: string, onPid: (pid: number) => void = () => undefined): Promise<string> =>
+      h.prisma
+        .$transaction(
+          async (tx) => {
+            await tx.$executeRawUnsafe(`SET LOCAL ${setting}`);
+            onPid(await pidOf(tx));
+            await tx.$executeRawUnsafe(readFileSync(MIGRATION, 'utf8'));
+          },
+          { timeout: 40_000 },
+        )
+        .then(
+          () => 'sin error',
+          (e: Error) => e.message,
+        );
+
+    it('BA-12: interbloqueo con la migración de víctima ⇒ reintenta, corrige las dos y deja un asiento por línea (5/5)', async () => {
+      for (let round = 1; round <= 5; round++) {
+        const [a, b] = await twoBroken();
+        const holdsB = diferida();
+        const sqlIsWaiting = diferida();
+        let rivalPid = 0;
+        const rival = h.prisma
+          .$transaction(
+            async (tx) => {
+              // El rival tarda más en mirar el ciclo que el SQL: la víctima es el SQL.
+              await tx.$executeRawUnsafe(`SET LOCAL deadlock_timeout = '10s'`);
+              rivalPid = await pidOf(tx);
+              await touch(tx, b.itemId);
+              holdsB.abrir();
+              await sqlIsWaiting.promesa;
+              await touch(tx, a.itemId);
+            },
+            { timeout: 40_000 },
+          )
+          .then(
+            () => 'confirmó',
+            (e: Error) => e.message,
+          );
+        await holdsB.promesa;
+        let sqlPid = 0;
+        const started = Date.now();
+        const sql = migrationIn(`deadlock_timeout = '2s'`, (pid) => (sqlPid = pid));
+        try {
+          await until(async () => sqlPid !== 0 && isWaiting(sqlPid), 'el SQL no quedó esperando la línea de B');
+        } finally {
+          sqlIsWaiting.abrir();
+        }
+        // Los dos esperando a la vez = hay ciclo: el SQL ya tenía tomada la línea de A.
+        await until(() => isWaiting(rivalPid), 'el rival no quedó esperando: no hubo ciclo');
+
+        expect([round, await rival, await sql]).toEqual([round, 'confirmó', 'sin error']);
+        // 2 s hasta que Postgres ve el ciclo + 1 s de pausa antes del segundo intento.
+        expect(Date.now() - started).toBeGreaterThanOrEqual(3_000);
+        for (const s of [a, b]) {
+          expect((await lineOf(s.itemId)).approvedPriceCents).toBe(ACCEPTED);
+          expect((await rowOf(s.srId)).approvedTotalCents).toBe(ACCEPTED);
+        }
+        expect((await auditsOf([a.itemId, b.itemId])).map((x) => x.entityId).sort()).toEqual([a.itemId, b.itemId].sort());
+      }
+    }, 120_000);
+
+    it('BA-13: cinco intentos sin poder ⇒ termina sin error, no toca nada, deja un `_deferred` por solicitud y el pago paga lo aceptado', async () => {
+      const [a, b] = await twoBroken();
+      const before = [await snapshot(a.srId), await snapshot(b.srId)];
+      const held = diferida();
+      const free = diferida();
+      const rival = h.prisma.$transaction(
+        async (tx) => {
+          await touch(tx, b.itemId);
+          held.abrir();
+          await free.promesa;
+        },
+        { timeout: 40_000 },
+      );
+      await held.promesa;
+      const started = Date.now();
+      let outcome: string;
+      try {
+        outcome = await migrationIn(`lock_timeout = '200ms'`);
+      } finally {
+        free.abrir();
+        await rival;
+      }
+      expect(outcome).toBe('sin error');
+      // 5 intentos de 200 ms + 4 pausas de 1 s.
+      expect(Date.now() - started).toBeGreaterThanOrEqual(5_000);
+      // Ni siquiera la de A, que cada intento llegó a corregir: el bloque entero se deshace.
+      expect([await snapshot(a.srId), await snapshot(b.srId)]).toEqual(before);
+      expect(await auditsOf([a.itemId, b.itemId])).toEqual([]);
+      const deferred = await h.prisma.auditLog.findMany({
+        where: { action: 'buylist.request.accepted_price_restore_deferred', entityId: { in: [a.srId, b.srId] } },
+      });
+      expect(deferred.map((d) => d.entityId).sort()).toEqual([a.srId, b.srId]);
+      for (const d of deferred) {
+        expect(d).toMatchObject({ entityType: 'SellRequest', actorUserId: null, actorRole: null, before: null });
+        expect(d.after).toEqual({ attempts: 5, sqlstate: '55P03' });
+      }
+
+      const stale = await pay(a.srId, OFFERED - a.fee);
+      expect([stale.status, errorOf(stale).code]).toEqual([409, 'PAYOUT_CHANGED']);
+      await expectPaidAt(a, ACCEPTED);
+    });
+    it('regla 6: cualquier otro error NO se atrapa: el SQL falla y no queda nada', async () => {
+      const [a, b] = await twoBroken();
+      const before = [await snapshot(a.srId), await snapshot(b.srId)];
+      let outcome = 'sin error';
+      // El disparador nace y muere en la transacción: siempre se deshace.
+      await h.prisma
+        .$transaction(async (tx) => {
+          await tx.$executeRawUnsafe(
+            `CREATE FUNCTION pg_temp.ba_otro_error() RETURNS trigger LANGUAGE plpgsql AS
+             'BEGIN RAISE EXCEPTION ''otro error'' USING ERRCODE = ''check_violation''; END'`,
+          );
+          await tx.$executeRawUnsafe(
+            `CREATE TRIGGER ba_otro_error BEFORE INSERT ON "AuditLog" FOR EACH ROW
+             WHEN (NEW."action" = 'buylist.item.accepted_price_restore') EXECUTE FUNCTION pg_temp.ba_otro_error()`,
+          );
+          await tx.$executeRawUnsafe(readFileSync(MIGRATION, 'utf8')).catch((e: Error) => (outcome = e.message));
+          throw new Error('deshacer');
+        })
+        .catch((e: Error) => expect(e.message).toBe('deshacer'));
+      expect(outcome).toContain('23514');
+      expect([await snapshot(a.srId), await snapshot(b.srId)]).toEqual(before);
     });
   });
 
