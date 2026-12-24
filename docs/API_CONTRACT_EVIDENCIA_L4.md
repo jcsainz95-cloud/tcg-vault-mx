@@ -9,10 +9,10 @@ Cotizar/lote, `versions[]`, vitrina, solicitud, mesa, oferta y recepción; los c
 4. **Ilegible o sin tipo de cambio**, también en versiones y vitrina: sin referencia y bounty apagado (sale de la vitrina); el precio a mano de la normal sí. `200`, `reason:'no_reference'`.
 4b. **Sin ancla (L4-S1).** Evidencia legible (corte o `sospechosa`) con `buyAnchorUsdCents` null ⇒ referencia `null` y **bounty en pausa** en las cuatro superficies: ni entero ni topado con el mercado sin respaldo (PE-6). El precio a mano sí. No pone `evidenceUnpriceable` (la cola, como hoy sin bounty). La normal funde las filas de la carta (PE-22): basta una. Enmienda PE-16 «Legible: sin cambio»; `HECHOS.md:29` (sin mercado ⇒ bounty completo) sigue sin evidencia y en `off`/`shadow`.
 5. Lectura en lote: las consultas de evidencia no crecen por versión ni por bounty.
-6. `off`/`shadow`: números como hoy, aun ilegible; 0 lecturas de `PriceEvidence`; sin la marca de R7.
+6. `off`/`shadow`: números como hoy (salvo 9), aun ilegible; 0 lecturas de `PriceEvidence`; sin la marca de R7.
 7. **Congelado sin ancla, sin backfill.** `versionMarkets["@anclado"]=1` significa «congelado con ancla»: solo si la lectura **usada** para las líneas fue en `on` (lo dice el lector, no `mode()`, L4-S4; lectura fallida ⇒ con marca: PE-16 no congela nada crudo). Sin marca (previa al lote, o creada en `off`/`shadow`), al recibir versión **distinta** de la declarada, con `on` y evidencia de corte o sospechosa en su llave: paga `min(congelado, cotización de hoy de esa versión)` (español: castigo congelado); sin cotización o ilegible ⇒ el `422 VERSION_PRICE_UNAVAILABLE` `no_price` actual. Lo demás se respeta.
 8. **R7 también en la «superior»** (recibida sin oferta congelada): sin marca, `on` y corte o sospecha en lo recibido ⇒ `min(declarado congelado, cotización de hoy)`; menor ⇒ baja; sin cotización ⇒ el `422` de R7. Sin mercado congelado, esa baja guarda `languagePenalty:null` (si no, el vendedor vería «−MX$0.00», `BuylistBreakdown.tsx:68`).
-9. **Versión ya escrita: no se recotiza y su tope es el guardado** (`receivedBreakdown.finalOfferCents`), también en la baja por condición que reenvía la misma. Sin guardado (no bajó) topa lo ofertado: `REVISION_NOT_LOWER` (`BS:10759,10858`).
+9. **Versión ya escrita: no se recotiza y su tope es el guardado** (`receivedBreakdown.finalOfferCents`), también en la baja por condición que reenvía la misma. Sin guardado (no bajó) topa lo ofertado: `REVISION_NOT_LOWER` (`BS:10759,10858`). **En todo modo** (L4-Q3, `BS:10844-10846`): solo acota la baja, nunca se paga más que sin ella. Frente a antes, el máximo tecleable solo cambia si lo guardado difiere del recálculo (filas pre-F3 con curva o dial movidos).
 ## Aceptación (rojo con la mutación; datos con evidencia de corte)
 1. `versions[]` liga (en/es) = cotizar esa versión, 30/30. Rojo: `push` con referencia cruda.
 2. Patrón cortado y reverse normal no ⇒ paga su ancla; al revés ⇒ sin tope; `versions[]` = cotización. Rojo: `chosenPattern ? null : cp.id`.
@@ -27,10 +27,9 @@ Cotizar/lote, `versions[]`, vitrina, solicitud, mesa, oferta y recepción; los c
 11. Como 9 con normal ES → liga ES sin mercado al crear ⇒ `receivedBreakdown.languagePenalty` = `null`. Rojo: pasar `frozenP` en `BS:10393`.
 12. `on`, mercado 74160, bounty 50000000, **fila** de corte con `buyAnchorUsdCents` null: cotizar la normal y `versions[]` desde la liga ⇒ `null` (`no_reference`); vitrina sin la carta; solicitud sin 50000000 ni 74160; liga declarada (con ancla) y llega normal ⇒ `422 VERSION_PRICE_UNAVAILABLE` `no_price`, 0 escrituras. A mano 55000 ⇒ 55000 (vitrina, sin ella). `off`/`shadow` ⇒ 74160. Igual con `sospechosa`. Rojo: en `BS:1070`, no apagar el bounty (50000000) o dejar la referencia cruda (74160).
 13. `on` y `readerForCards` devuelve `null` en esa petición (modo cambiado a mitad) ⇒ solicitud sin `@anclado`. Rojo: marcar según `mode()`.
+14. Tras 9 (guardado 2711), pasar a `off`: reenviar la liga con 5000 ⇒ `422 OVER_VERSION_CAP` (2711), 0 escrituras. Rojo: tope guardado solo en `on`.
 ## Base, reversa, AUTO
 Sin `schema.prisma`, cambio de forma HTTP ni textos. Reversa: revertir la PR (el código viejo ignora `@anclado`). AUTO: se calcula en cada lectura, sin job; rige al publicar y la siguiente lectura reintenta; sets y versiones salen del catálogo; R7 no necesita censo.
-## Pantalla (`frontend/messages/es.json`)
-Vitrina «Top Bounties», «Pagamos» (`:318,321,1475`). En la cotización, botones por carta sin título visible («Versión de {name}», `:1244`): «Normal» (`:1249`), «De liga»/«De torneo» (`:12491-12492`) o la etiqueta del servidor, «Poké Ball»/«Master Ball» (`:12612-12613`).
 ## Preguntas al dueño (rige el defecto)
 1. Sin poder comprobar precios (o sin ancla, 4b), si una carta tiene tu precio de compra a mano **y** bounty, ¿se ofrece tu precio a mano? **Sí** (EVF-S2: MX$550.00 contra MX$146.47; no pasa de la cifra que tú escribiste).
 2. Si el mercado de una carta no tiene respaldo, ¿su bounty se pausa hasta que haya señal (vuelve solo)? **Sí** (4b). Costo: recibirla sin oferta congelada da `422` y la resuelve la mesa a mano; cuántas, NO MEDIDO.
@@ -42,9 +41,9 @@ En la «superior»: «declarado congelado» es lo que se iba a pagar (ofertado; 
 - `price-evidence-etapa1`, `-etapa2`, `-rondaA`, `-rondaB`, `-rondaE`: guardar el modo en `beforeAll` y restaurarlo en `afterAll` (sin fila antes ⇒ borrarla). Ningún `it` ni `expect`.
 - `price-evidence-falla`, solo el `it` «A23 con evidencia legible nada cambia…» (`:280-284`): su título y `toBe(60_000)` → `toBeNull()`. Única hallada por `grep` que afirma lo contrario de 4b.
 
-**En compuerta (2.ª pasada):** `qa`: 12, 13, suites tocadas en ambos órdenes y qué deja hacer la mesa tras el `422` de 12. `seguridad-lead`: L4-S1, L4-S4 y otra superficie que pague bounty sin ancla. Lo ya medido que no cambia no se repite. Producción: NO MEDIDO.
+**En compuerta (2.ª pasada):** `qa`: 12 a 14, suites tocadas en ambos órdenes y qué deja hacer la mesa tras el `422` de 12. `seguridad-lead`: L4-S1, L4-S4 y otra superficie que pague bounty sin ancla. Lo ya medido que no cambia no se repite. Producción: NO MEDIDO.
 ## Fuera
 Recálculo con piezas congeladas (EVIDENCIA-L3); EVF-S1; freno de costo sin ancla en la falla. **Visto en código, sin ejecutar (todo modo):** el candado de revisión solo detiene la cotización (`BS:1413,2213`); solicitud, vitrina y `versions[]` no lo consultan: lote propio (`backend`, 2027-01-15, con R7).
-**Deuda** (`backend`, 2027-01-31): L4-S3 (previo; CAS en `reviseItemPrice` y prueba de cruce); L4-S6 (solo `on`, no paga de más; una caché anunciaría distinto de lo cotizado, contra 3); L4-Q1 (`infoForVariant`/`infoForProduct` los usan pruebas, una fija su caché).
+**Deuda** (`backend`, 2027-01-31): L4-S3 (previo; CAS en `reviseItemPrice` y prueba de cruce); L4-S6 (solo `on`, no paga de más; una caché anunciaría distinto de lo cotizado, contra 3); L4-Q1 (`infoForVariant`/`infoForProduct` los usan pruebas, una fija su caché). L4-Q2 (`frontend`, 2027-01-31, §AJUSTE-PANTALLA): pantalla previa.
 **Condición para «Activa»:** L4-S2 (venta, PE-22; lote §EVIDENCIA-L6).
 **DT-A28** (`backend`, 2027-01-15): `price-evidence-falla` A28 cruzando la medianoche UTC; solo esos `it`, reloj fijo o fecha de antes o después; sin `src`.
