@@ -81,10 +81,15 @@ interface AlertProps {
   labelPending?: LabelPendingDTO | null;
   recipient?: ReleaseRecipient | null;
   testId?: string;
+  /**
+   * §M5-VIVAS regla 8 (MV-12): en `label_unknown` sin `canRelease`, texto en lugar de «un súper-admin» cuando quien llama
+   * AÚN no sabe si el actor puede liberar (M5 antes de cargar el detalle). M4 no la pasa.
+   */
+  releaseNotice?: string;
 }
 
 /** Una alerta de guía (`labelAlert`), con su acción si la tiene. `role="status"`: llega con la lista. */
-export function LabelAlertBlock({ shipmentId, alert, trackingNumber, labelPending, recipient, testId }: AlertProps) {
+export function LabelAlertBlock({ shipmentId, alert, trackingNumber, labelPending, recipient, testId, releaseNotice }: AlertProps) {
   const t = useTranslations('admin.m4.labelAlert');
   const tLabel = useTranslations('admin.m4.label');
   const reasonText = useReasonText();
@@ -103,7 +108,7 @@ export function LabelAlertBlock({ shipmentId, alert, trackingNumber, labelPendin
       body = (
         <>
           <p>{t('unknown.body', { since, reason: reasonText(alert.reason) })}</p>
-          {!alert.canRelease && <p>{t('unknown.superAdminOnly')}</p>}
+          {!alert.canRelease && <p>{releaseNotice ?? t('unknown.superAdminOnly')}</p>}
         </>
       );
       // UX-SDX-16: el botón existe ⇔ `canRelease` (⛔ ni apagado sin él).

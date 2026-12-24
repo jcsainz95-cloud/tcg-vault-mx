@@ -4446,6 +4446,7 @@
         "piezas_rechazadas": "Rejected items"
       },
       "searchLabel": "Search request",
+      "listChanged": "The list changed while loading. Refresh the page.",
       "emptyTab": "No requests in this stage.",
       "emptySearch": "No request matches the search.",
       "seller": "Seller",
@@ -5081,7 +5082,10 @@
         "inProgress": "A label purchase is in progress for this request. Nothing was saved; wait for it to finish.",
         "preparing": "Preparing the label…",
         "alertFilter": "Only requests with a label alert",
-        "openLabel": "Open the label window"
+        "openLabel": "Open the label window",
+        "options": "Label options",
+        "noOptions": "No online label purchase for this request: enter it by hand.",
+        "releaseCheck": "Open “Label options” to see if you can release it."
       },
       "declineAccepted": {
         "action": "Decline",
