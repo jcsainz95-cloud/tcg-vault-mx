@@ -5,11 +5,11 @@ import { lockPriceWriteShared, withPriceWriteShared } from '../pricing/price-wri
 import { SettingsService } from '../settings/settings.service';
 import { patternClassifyEnabled } from '../pricing/pattern-dials';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NORMAL_PRODUCT_KINDS } from '../pricing/pricing.service';
 import { FinishReconciler, unionAvailableFinishes } from './finish-reconciler.service';
 import { AuditService } from '../audit/audit.service';
 import { AutoLinkPriceGate, type GateVerdict } from '../pricing/auto-link-price-gate.service';
 import { orderFinishes } from '../../common/card-order';
-import { variantKey } from '../../common/variant-key';
 import { FxService } from '../pricing/fx.service';
 import { usdToMxnCents } from '../../common/money';
 import {
@@ -240,12 +240,17 @@ export class CardProductResolverService {
     const cardInfo = new Map(localCards.map((c) => [c.id, { name: c.name, number: c.number }]));
 
     // ── Fase 1 (sin escribir): qué se liga, qué acabados se añaden y qué precios se quieren publicar ──
-    interface PriceJob { cardId: string; cardProductId: string | null; productId: number; finish: Finish; usd: number; kind: 'new' | 'linked' | 'finish_add' }
+    interface PriceJob { cardId: string; cardProductId: string | null; productId: number; finish: Finish; usd: number; kind: 'new' | 'linked' | 'finish_add'; productKind?: CardProductKind }
     const toLink: { dp: (typeof derived)[number]; cardId: string }[] = [];
     let joined = 0;
     let unjoined = 0;
     let batchCapped = 0;
-    for (const dp of derived) {
+    // §REFERENCIA-HERMANA §3 (RH-11, RH-19): en modo reparación cada carta admite UN enlace por corrida (`createLinkIfFree`): los
+    // productos normales van primero —ANTES del tope `maxLinks`— para que ni el orden del proveedor ni el tope le den el lugar de la
+    // normal a una hermana.
+    const isNormal = (k: CardProductKind): boolean => NORMAL_PRODUCT_KINDS.includes(k);
+    const ordered = opts.onlyUnlinked ? [...derived].sort((a, b) => Number(isNormal(b.kind)) - Number(isNormal(a.kind))) : derived;
+    for (const dp of ordered) {
       // Join por productId EXACTO (ancla tcgplayerId del set_base). Sin ancla → número normalizado
       // ÚNICO (típico: Deck Exclusives). El número solo ENRUTA a qué carta colgar; NO funde acabados.
       const link = plan.links.get(dp.productId);
@@ -262,6 +267,8 @@ export class CardProductResolverService {
       toLink.push({ dp, cardId: link.cardId });
     }
 
+    const runNormalCardIds = new Set(toLink.filter((l) => isNormal(l.dp.kind)).map((l) => l.cardId));
+
     const gating = opts.onlyUnlinked === true && this.gate != null;
     const jobs: PriceJob[] = [];
     let pricesPending = 0;
@@ -272,7 +279,7 @@ export class CardProductResolverService {
           pricesPending += 1; // estructura sin precio ⇒ «—»/PRICE_PENDING (money-safe, jamás 0)
           continue;
         }
-        jobs.push({ cardId, cardProductId: null, productId: dp.productId, finish: pf.finish, usd, kind: 'new' });
+        jobs.push({ cardId, cardProductId: null, productId: dp.productId, finish: pf.finish, usd, kind: 'new', productKind: dp.kind });
       }
     }
 
@@ -338,8 +345,13 @@ export class CardProductResolverService {
     }
 
     // ── Fase 2: el candado de precios (mismo que `price-ingest`) ANTES de escribir nada ──
-    const verdicts = gating ? await this.gate!.evaluate([...jobs, ...adds].map((j) => ({ cardId: j.cardId, finish: j.finish, candidateMxnCents: mxnOf(j.usd) }))) : new Map<string, GateVerdict>();
-    const verdictOf = (j: PriceJob): GateVerdict | undefined => verdicts.get(variantKey({ cardId: j.cardId, productType: 'raw', gradeKey: 'raw:NM', finish: j.finish }));
+    const verdicts = gating
+      ? await this.gate!.evaluate(
+          [...jobs, ...adds].map((j) => ({ cardId: j.cardId, finish: j.finish, candidateMxnCents: mxnOf(j.usd), cardProductId: j.cardProductId, productId: j.productId, kind: j.productKind })),
+          runNormalCardIds,
+        )
+      : new Map<string, GateVerdict>();
+    const verdictOf = (j: PriceJob): GateVerdict | undefined => AutoLinkPriceGate.verdictFor(verdicts, j);
     const sanity = AutoLinkPriceGate.sanity(verdicts.values());
     const unknown = unknownSubtypes.length;
     // §10.1/§13: grupo elegido por la regla B3 (sin segunda fuente que lo confirme) ⇒ la fila cuyo PRODUCTO|subtipo no tiene referencia TCGCSV previa no se
@@ -368,7 +380,7 @@ export class CardProductResolverService {
     const samples: { cardName: string; number: string; finish: Finish; newPriceCents: number; previousPriceCents: number | null }[] = [];
     const noteWritten = (j: PriceJob, v?: GateVerdict): void => {
       pricesWritten += 1;
-      writtenKeys.push({ cardId: j.cardId, finish: j.finish });
+      if (!v?.sibling) writtenKeys.push({ cardId: j.cardId, finish: j.finish }); // §REFERENCIA-HERMANA: una hermana no abre ni cierra casos
       if (samples.length < 5) {
         const ci = cardInfo.get(j.cardId);
         samples.push({ cardName: ci?.name ?? '', number: ci?.number ?? '', finish: j.finish, newPriceCents: mxnOf(j.usd), previousPriceCents: v?.hasBase ? v.baselineMxnCents : null });
