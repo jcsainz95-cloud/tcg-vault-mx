@@ -8,6 +8,7 @@ import { BusinessException } from '../src/common/business.exception';
 import { ConfigService } from '@nestjs/config';
 // ⚠️ v1.61.1 · B1 — el `where` se afirma EVALUÁNDOLO, no por la forma de sus claves planas.
 import { matchesWhere } from './helpers/prisma-where';
+import { aggregateOfApprovedLines } from './helpers/counting-lines-double';
 
 /**
  * v1.51.22 · **B-2 — `paySpei` DERIVABA EL IMPORTE DE UNA LECTURA FUERA DE LA TRANSACCIÓN.**
@@ -74,7 +75,7 @@ function harness(opts: {
         return { count: opts.writeWins === false ? 0 : 1 };
       }),
     },
-    sellRequestItem: { findMany: jest.fn(async () => []) },
+    sellRequestItem: { findMany: jest.fn(async () => []), aggregate: aggregateOfApprovedLines(() => inner.approvedTotalCents) },
     kycProfile: { findUnique: jest.fn(async () => null) },
   };
   prisma.$transaction = jest.fn(async (cb: (tx: unknown) => unknown) => cb(prisma));
@@ -105,6 +106,8 @@ const PAGABLE = (over: Row = {}): Row => ({
   offerGrossCents: null,
   approvedTotalCents: null,
   offerShippingFeeCents: null,
+  offerSentAt: null,
+  adjustmentSentAt: null,
   ...over,
 });
 

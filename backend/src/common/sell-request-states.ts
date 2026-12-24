@@ -1,4 +1,4 @@
-import { BuyDecision, SellItemStatus, SellRequestStatus } from '@prisma/client';
+import { BuyDecision, Prisma, SellItemStatus, SellRequestStatus } from '@prisma/client';
 
 /**
  * sell-request-states.ts (M-46, ARCHITECTURE §4.39c — **ZONA COMPARTIDA**) — **la ÚNICA fuente de los
@@ -268,6 +268,92 @@ export function pendingBuyDecisionItemIds(
 }
 
 /**
+ * **§AJUSTE-LEGADO regla 0 — LÍNEA QUE CUENTA:** la que suma al total aprobado y al pago. Con precio aprobado, no
+ * `rechazada` y no descartada en la oferta. `offerDecision` nulo (sin oferta) SÍ cuenta: va con `OR` explícito, porque
+ * un `not: 'skip'` en SQL borra también los nulos.
+ */
+export function countingLineWhere(): Prisma.SellRequestItemWhereInput {
+  return {
+    approvedPriceCents: { not: null },
+    itemStatus: { not: 'rechazada' },
+    OR: [{ offerDecision: null }, { offerDecision: { not: 'skip' } }],
+  };
+}
+
+/** La forma en memoria de `countingLineWhere()`. `!= null`, jamás `> 0`: el depósito de cero se paga. */
+export function isCountingLine(i: {
+  approvedPriceCents?: number | null;
+  offerDecision?: BuyDecision | null;
+  itemStatus: SellItemStatus;
+}): boolean {
+  return i.approvedPriceCents != null && i.itemStatus !== 'rechazada' && i.offerDecision !== 'skip';
+}
+
+/**
+ * **§AJUSTE-LEGADO regla 1 — AJUSTE SIN RESPONDER**, UNA sola definición: fuera del ciclo de oferta (`offerSentAt`
+ * nulo), con el ajuste enviado (`adjustmentSentAt`) y alguna línea aún `ajustada`. El sello solo no basta: aprobar o
+ * rechazar la línea no lo limpia. Con oferta mandan `ITEMS_NOT_DECIDED` y `REVISION_PENDING`.
+ * Aquí la forma `where`; `unansweredAdjustmentItemIds` es la forma en memoria y `noUnansweredAdjustmentWhere` la negada.
+ */
+export function unansweredAdjustmentWhere(): Prisma.SellRequestWhereInput {
+  return {
+    offerSentAt: null,
+    adjustmentSentAt: { not: null },
+    items: { some: { itemStatus: 'ajustada' } },
+  };
+}
+
+/** La negación de `unansweredAdjustmentWhere()`, escrita como `OR` de las negaciones (sin `NOT` sobre varias claves). */
+export function noUnansweredAdjustmentWhere(): Prisma.SellRequestWhereInput {
+  return {
+    OR: [{ offerSentAt: { not: null } }, { adjustmentSentAt: null }, { items: { none: { itemStatus: 'ajustada' } } }],
+  };
+}
+
+/** Regla 1 en memoria: los ids de las líneas `ajustada` sin respuesta (vacío = no hay ajuste pendiente). */
+export function unansweredAdjustmentItemIds(
+  sr: { offerSentAt?: Date | null; adjustmentSentAt?: Date | null },
+  items: readonly { id: string; itemStatus: SellItemStatus }[],
+): string[] {
+  if (sr.offerSentAt != null || sr.adjustmentSentAt == null) return [];
+  return items.filter((i) => i.itemStatus === 'ajustada').map((i) => i.id);
+}
+
+/** La traducción a `where` de `isPayableSellRequest` (los términos escalares). */
+export function payableScalarWhere(): Prisma.SellRequestWhereInput {
+  return {
+    status: { in: [...SELL_REQUEST_PAYABLE_STATES] },
+    receivedAt: { not: null },
+    verifiedAt: { not: null },
+    // ⚠️⚠️ v1.61 · **§M5-V (V-a) — «y aprobamos ALGO».** Es **la guarda**, no el aviso: sin ella una solicitud con
+    // TODAS sus líneas compradas rechazadas y ≥1 `skip` **paga `max(0, offerGrossCents − fee)` por CERO cartas**
+    // (`BACKEND_NOTES` §0.45.1). ⛔ **`{ not: null }`, JAMÁS `{ gt: 0 }`**: el depósito de cero de D40 se paga.
+    approvedTotalCents: { not: null },
+  };
+}
+
+/**
+ * **§AJUSTE-LEGADO regla 7 — «pagable sin pagar»**: lo que el abandono a 30 días NO puede cerrar (la deuda es
+ * nuestra). Es `isPayable` **sin** el término de líneas que cuentan: una fila con total guardado no se cierra sola.
+ */
+export function payableUnpaidWhere(): Prisma.SellRequestWhereInput {
+  return {
+    AND: [
+      payableScalarWhere(),
+      { paidAt: null, closedAt: null },
+      noUnansweredAdjustmentWhere(),
+      // V-b: fuera del ciclo no aplica; dentro, ninguna línea comprada sin veredicto.
+      {
+        OR: [
+          { offerSentAt: null },
+          { items: { none: { offerDecision: 'buy', itemStatus: { notIn: [...SELL_ITEM_VERDICT_STATES] } } } },
+        ],
+      },
+    ],
+  };
+}
+
+/**
  * ⚠️⚠️ v1.61 · **§M5-V.5 — EL `isPayable` QUE PUBLICA EL DTO: LOS DOS TÉRMINOS, UN SOLO CUERPO.**
  *
  * `isPayableSellRequest` (escalar) **∧** V-b. Es el **hermano** que anuncia §M5-V.5: la forma la
@@ -281,9 +367,8 @@ export function pendingBuyDecisionItemIds(
  * traer las líneas**, y el compilador se lo cobra.
  *
  * **§M5-POR-PAGAR regla 4** — además, lo que el panel no puede ofrecer pagar: ya pagada (`paidAt`), ya cerrada
- * (`closedAt`) o con un **ajuste sin responder** = `adjustmentSentAt` **y** alguna línea `ajustada`. El sello solo
- * no basta: aprobar o rechazar la línea no lo limpia, y escondería una pagable. Los tres campos son obligatorios por
- * el mismo motivo que `items`. No entran en `isPayableSellRequest`: la guarda de `pay-spei` no cambia.
+ * (`closedAt`) o con un **ajuste sin responder** (§AJUSTE-LEGADO regla 1, `unansweredAdjustmentItemIds`). Los tres
+ * campos son obligatorios por el mismo motivo que `items`.
  */
 export function isPayableSellRequestWithItems(
   sr: {
@@ -296,14 +381,20 @@ export function isPayableSellRequestWithItems(
     closedAt: Date | null;
     adjustmentSentAt: Date | null;
   },
-  items: readonly { id: string; offerDecision?: BuyDecision | null; itemStatus: SellItemStatus }[],
+  items: readonly {
+    id: string;
+    offerDecision?: BuyDecision | null;
+    itemStatus: SellItemStatus;
+    approvedPriceCents?: number | null;
+  }[],
 ): boolean {
-  const unansweredAdjustment = sr.adjustmentSentAt != null && items.some((i) => i.itemStatus === 'ajustada');
   return (
     isPayableSellRequest(sr) &&
     sr.paidAt == null &&
     sr.closedAt == null &&
-    !unansweredAdjustment &&
+    unansweredAdjustmentItemIds(sr, items).length === 0 &&
+    // §AJUSTE-LEGADO regla 0: sin ninguna línea que cuente no hay nada que pagar (`pay-spei` responde 422).
+    items.some(isCountingLine) &&
     pendingBuyDecisionItemIds(sr, items).length === 0
   );
 }
