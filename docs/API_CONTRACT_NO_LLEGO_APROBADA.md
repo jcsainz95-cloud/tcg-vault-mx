@@ -10,7 +10,7 @@
 7. (`frontend`) Avisos `kind:'final'` que recargan `admin-buylist` y `-rejected`; claves `admin.m5.flow.f2.pickup.*`, es y en:
    - aprobar/ajustar `409 PICKUP_ALREADY_DONE` (cierra el modal), `alreadyDone`: «Esta carta ya se le devolvió al vendedor; no se aprueba ni se ajusta. No se guardó nada.»
    - «Entregada» (los dos `PickupLine`) `409 CONFLICT` o `422 VALIDATION_ERROR`, `changed`: «No se marcó como entregada porque la carta cambió. No la devuelvas todavía: revisa su estado.»
-8. Fila vieja `aprobada` ya entregada: no se confirma su versión (`409`); se rechaza con su casilla (rechazo múltiple, causa «Otra», solo en `verificacion`) y sale de la cuenta. POR MEDIR (`backend`): después `pay-spei` sella.
+8. Línea no `rechazada` ni `skip` con `pickupDoneAt` (fila vieja), falla cerrada: `pay-spei` y `convert-to-inventory` ⇒ `409 PICKUP_ALREADY_DONE {itemIds}` sin escribir; la fila de admin trae `pickup.doneAt` (el vendedor, igual que hoy). La mesa quita cifra «Se deposita» y botón de pagar y dice «No transfieras: hay una carta que ya se devolvió al vendedor.»; en la fila, «Quitar de la cuenta» = `decision` `reject`, `other`, «Carta ya devuelta al vendedor» (en `recibida`, `verificacion` y `aprobada`). Rechazar esa línea (también por `reject-items`) no le manda correo.
 ## 2. Base de las pruebas
 Cartas 50000 y 30000, envío 18000, EN, español apagado; «No llegó» = `not_received`. Bien: mesa = sellado = 62000.
 ## 3. Criterios
@@ -22,6 +22,7 @@ Cartas 50000 y 30000, envío 18000, EN, español apagado; «No llegó» = `not_r
 - **NL-6** «No llegó» aún rechazada (mesa 12000) y otras causas no suman; los fallos de la regla 4 no escriben. Rojo: admitir toda `rechazada`.
 - **NL-7** (`frontend`) Entregada sin botones; rechazada sin entregar, con ellos. Rojo: quitar la condición.
 - **NL-8** (`frontend`) Cada respuesta de la regla 7 pinta su texto y recarga. Rojo: quitar el mapeo.
+- **NL-9** (`backend`, `frontend`) Fila sembrada de la regla 8: pagar y convertir `409`; mesa sin cifra ni pagar; «Quitar de la cuenta» ⇒ sin correo y `pay-spei` sella 12000. Rojo: quitar cada guarda, aviso u omisión de correo.
 - `qa`, POR MEDIR: «Aprobar al pactado» sobre rechazada sube «Se deposita» sin recargar.
 ## 4. Base de datos y reversa
 Sin migración ni corrección de datos. Reversa: revertir el código.
@@ -33,5 +34,5 @@ Sin migración ni corrección de datos. Reversa: revertir el código.
 - Los tres casos de «avisa»: sin camino correcto en la mesa (excepción a AUTO; te toca avisar). `backend` + `arquitecto`, 2027-01-31.
 - Baja aceptada con versión ya confirmada: aprobar paga lo ofertado; lo corrige §BAJA-ACEPTADA (`backend`, al publicarlo; medir NV-10).
 - Versión menor sin baja: la mesa dice por error «ya entró al inventario o se pagó». `frontend`, 2027-01-31.
-- Vieja ya entregada: la fila no lo señala; fuera de `verificacion` no tiene salida. `backend`, 2027-01-31.
+- Solicitudes ya pagadas con una carta devuelta: no se corrigen. `backend`, 2027-01-31.
 - Sin aviso al vendedor al aprobar una rechazada, ni deshacer «Entregada». `backend` + `arquitecto`, 2027-01-31.
