@@ -34,5 +34,5 @@ Sin migración ni corrección de datos. Reversa: revertir el código.
 - Los tres casos de «avisa»: sin camino correcto en la mesa (excepción a AUTO; te toca avisar). `backend` + `arquitecto`, 2027-01-31.
 - Baja aceptada con versión ya confirmada: aprobar paga lo ofertado; lo corrige §BAJA-ACEPTADA (`backend`, al publicarlo; medir NV-10).
 - Versión menor sin baja: la mesa dice por error «ya entró al inventario o se pagó». `frontend`, 2027-01-31.
-- Solicitudes ya pagadas con una carta devuelta: no se corrigen. `backend`, 2027-01-31.
+- Carta devuelta, `backend` 2027-01-31: ya pagadas no se corrigen; `POST /admin/inventory/items` aún la da de alta por API (§ALTA-LIGADA); ya en inventario no se quita ni se paga (avisa); si quitarla cierra la solicitud no hay correo (+`arquitecto`); `isPayable` sigue `true` a propósito (sale en «Por pagar» con el aviso), corregir su comentario.
 - Sin aviso al vendedor al aprobar una rechazada, ni deshacer «Entregada». `backend` + `arquitecto`, 2027-01-31.
