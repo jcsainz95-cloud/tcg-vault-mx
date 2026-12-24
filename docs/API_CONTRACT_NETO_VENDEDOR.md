@@ -48,3 +48,8 @@ BA-Q2 y L4-Q2 · `backend` y `frontend` (`buylist`) · antes 2027-01-08 · tras 
 - Reversa: revertir el código basta (campo aditivo, nada escrito).
 ## 5. Pregunta abierta (dueño)
 - Cuando el depósito cambia, ¿el vendedor sigue viendo debajo «Lo que te ofrecimos: MX$…»? **Por defecto: sí.**
+## 6. NV-S2: lote aparte, se publica ANTES (desde `production`); este no sale sin él
+- Entra al depósito la línea `buy` no `rechazada`; `rejectionCode` no decide: quitar `|| not_received` (`buylist-payout.ts:175`). `approve`/`adjust` desde `rechazada` lo dejan `null` y, con `received` igual a lo declarado, dan `200`. Filas viejas: bien al leer.
+- **Paso 0** (`backend`, en `production`, EN): «No llegó»→`approve` sin `received`: mesa 12000, pago 62000; con él: `409`. Si no, PARAR.
+- **NV-9** HTTP (50000+30000, «No llegó» la de 50000): →aprobar, y aprobar→`reject-items`→aprobar: mesa = sellado = 62000 a la primera, con y sin `received`; fila vieja igual; leer no escribe. Rojo: dejar `:175`.
+- **NV-10** Ya unido aquí, con baja aceptada (40000): mesa = `deposit` = sellado = 52000.
