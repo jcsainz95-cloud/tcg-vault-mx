@@ -66,6 +66,7 @@ const TEXT = {
     reappeared: 'Marcada «No llegó»: confirma qué llegó.',
     final: 'Esta carta está rechazada y lo que llegó vale menos: desde aquí no se puede pagar. No la apruebes como la declarada ni la transfieras; avisa.',
     approve: 'Aprobar al pactado',
+    arrived: 'Aprobar lo que llegó',
     send: 'Enviar propuesta al vendedor',
   },
   en: {
@@ -75,6 +76,7 @@ const TEXT = {
     reappeared: 'Marked “Not received”: confirm what arrived.',
     final: "This card is rejected and what arrived is worth less: it can't be paid from here. Don't approve it as declared or transfer for it; report it.",
     approve: 'Approve at agreed price',
+    arrived: 'Approve what arrived',
     send: 'Send proposal to the seller',
   },
 } as const;
@@ -85,7 +87,7 @@ describe('§MESA-VERSION criterio 8 · monto tecleado', () => {
     const revise = vi.spyOn(api, 'reviseBuylistItemPrice').mockResolvedValue({} as never);
     await open({}, locale);
     await pickLang('sri-cyc-1', 'es');
-    fireEvent.click((await row('sri-cyc-1')).getByRole('button', { name: TEXT[locale].approve }));
+    fireEvent.click((await row('sri-cyc-1')).getByRole('button', { name: TEXT[locale].arrived }));
     const banner = await screen.findByTestId('version-unavailable-sri-cyc-1');
     expect(banner.textContent).toContain(TEXT[locale].banner);
     expect(screen.queryByTestId('f2-revise-ceiling-sri-cyc-1')).toBeNull();
@@ -102,7 +104,7 @@ describe('§MESA-VERSION criterio 8 · monto tecleado', () => {
     vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(noPrice(false));
     await open({});
     await pickLang('sri-cyc-1', 'es');
-    fireEvent.click((await row('sri-cyc-1')).getByRole('button', { name: TEXT.es.approve }));
+    fireEvent.click((await row('sri-cyc-1')).getByRole('button', { name: TEXT.es.arrived }));
     const banner = await screen.findByTestId('version-unavailable-sri-cyc-1');
     expect(banner.textContent).toContain('No hay precio para la versión que llegó. Si no es la carta que declaró, usa «Carta distinta».');
     expect(screen.queryByTestId('version-lower-price-sri-cyc-1')).toBeNull();
@@ -130,7 +132,7 @@ describe('§MESA-VERSION criterio 8 · monto tecleado', () => {
     vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(noPrice(true));
     await open({});
     await pickLang('sri-cyc-1', 'es');
-    fireEvent.click((await row('sri-cyc-1')).getByRole('button', { name: TEXT.es.approve }));
+    fireEvent.click((await row('sri-cyc-1')).getByRole('button', { name: TEXT.es.arrived }));
     fireEvent.click(await screen.findByTestId('version-lower-price-sri-cyc-1'));
     await screen.findByTestId('f2-revise-ceiling-sri-cyc-1');
     await pickLang('sri-cyc-1', 'en');
@@ -152,7 +154,7 @@ describe('§MESA-VERSION · panel «Bajar precio» con la marca', () => {
     const revise = vi.spyOn(api, 'reviseBuylistItemPrice').mockResolvedValue({} as never);
     await open({}, locale);
     await pickLang('sri-cyc-1', 'es');
-    fireEvent.click((await row('sri-cyc-1')).getByRole('button', { name: TEXT[locale].approve }));
+    fireEvent.click((await row('sri-cyc-1')).getByRole('button', { name: TEXT[locale].arrived }));
     fireEvent.click(await screen.findByTestId('version-lower-price-sri-cyc-1'));
     const panel = await screen.findByTestId('f2-panel-reduce-sri-cyc-1');
     return { revise, panel };
@@ -181,7 +183,7 @@ describe('§MESA-VERSION · panel «Bajar precio» con la marca', () => {
     await pickLang('sri-cyc-1', 'es');
     fireEvent.click((await row('sri-cyc-1')).getByTestId('f2-reduce-sri-cyc-1'));
     fireEvent.change(await screen.findByTestId('f2-revise-reason-sri-cyc-1'), { target: { value: 'other' } });
-    fireEvent.click((await row('sri-cyc-1')).getByRole('button', { name: TEXT.es.approve }));
+    fireEvent.click((await row('sri-cyc-1')).getByRole('button', { name: TEXT.es.arrived }));
     await screen.findByTestId('f2-revise-fixed-reason-sri-cyc-1');
     amount();
     fireEvent.click(send());
@@ -249,7 +251,7 @@ describe('§MESA-VERSION criterio 16 · «No llegó» que sí llega', () => {
     const approve = (await row('sri-cyc-2')).getByRole('button', { name: TEXT[locale].approve });
     expect(approve).toBeDisabled();
     await pickLang('sri-cyc-2', 'es');
-    fireEvent.click((await row('sri-cyc-2')).getByRole('button', { name: TEXT[locale].approve }));
+    fireEvent.click((await row('sri-cyc-2')).getByRole('button', { name: TEXT[locale].arrived }));
     await waitFor(() => expect(decide).toHaveBeenCalled());
     expect(decide.mock.calls[0][1]).toMatchObject({ decision: 'approve', receivedLanguage: 'es' });
     expect(await screen.findByText(locale === 'es' ? /La baja se envió al vendedor/ : /The decrease was sent/)).toBeInTheDocument();
@@ -285,7 +287,7 @@ describe('§MESA-VERSION criterio 16 · «No llegó» que sí llega', () => {
     vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(new ApiClientError(409, { code: 'VERSION_ALREADY_SET', message: 'x' }));
     await open({ 'sri-cyc-2': REAPPEARED });
     await pickLang('sri-cyc-2', 'es');
-    fireEvent.click((await row('sri-cyc-2')).getByRole('button', { name: TEXT.es.approve }));
+    fireEvent.click((await row('sri-cyc-2')).getByRole('button', { name: TEXT.es.arrived }));
     expect(await screen.findByText(/La versión de esta carta ya se fijó/)).toBeInTheDocument();
   });
 
@@ -296,7 +298,7 @@ describe('§MESA-VERSION criterio 16 · «No llegó» que sí llega', () => {
     await open({ 'sri-cyc-2': { ...REAPPEARED, rejectionCode: 'other', receivedVersionSet: false } }, locale);
     expect(screen.queryByTestId('version-reappeared-sri-cyc-2')).toBeNull();
     await pickLang('sri-cyc-2', 'es');
-    fireEvent.click((await row('sri-cyc-2')).getByRole('button', { name: TEXT[locale].approve }));
+    fireEvent.click((await row('sri-cyc-2')).getByRole('button', { name: TEXT[locale].arrived }));
     expect(await screen.findByText(TEXT[locale].final)).toBeInTheDocument();
   });
 
@@ -326,7 +328,7 @@ describe('§MESA-VERSION regla 9 · «el precio escrito a mano ya no aplica»', 
     );
     await open({}, locale);
     await pickLang('sri-cyc-1', 'es');
-    fireEvent.click((await row('sri-cyc-1')).getByRole('button', { name: TEXT[locale].approve }));
+    fireEvent.click((await row('sri-cyc-1')).getByRole('button', { name: TEXT[locale].arrived }));
     fireEvent.click(await screen.findByTestId('version-lower-price-sri-cyc-1'));
     fireEvent.change(await screen.findByTestId('f2-revise-amount-sri-cyc-1'), { target: { value: '30' } });
     const reloads = vi.mocked(api.getAdminBuylist).mock.calls.length;
@@ -349,7 +351,7 @@ describe('§MESA-VERSION regla 9 · «el precio escrito a mano ya no aplica»', 
     );
     await open({}, locale);
     await pickLang('sri-cyc-1', 'es');
-    fireEvent.click((await row('sri-cyc-1')).getByRole('button', { name: TEXT[locale].approve }));
+    fireEvent.click((await row('sri-cyc-1')).getByRole('button', { name: TEXT[locale].arrived }));
     fireEvent.click(await screen.findByTestId('version-lower-price-sri-cyc-1'));
     fireEvent.change(await screen.findByTestId('f2-revise-amount-sri-cyc-1'), { target: { value: '30' } });
     fireEvent.click(screen.getByTestId('f2-revise-send-sri-cyc-1'));
@@ -455,7 +457,7 @@ describe('§MESA-VERSION regla 10 · baja desde «Por pagar»', () => {
   }
   async function byApprove(locale: 'es' | 'en') {
     await pickLang('sri-cyc-2', 'es');
-    fireEvent.click((await row('sri-cyc-2')).getByRole('button', { name: TEXT[locale].approve }));
+    fireEvent.click((await row('sri-cyc-2')).getByRole('button', { name: TEXT[locale].arrived }));
   }
   async function byPanel(locale: 'es' | 'en') {
     await pickLang('sri-cyc-2', 'es');

@@ -93,6 +93,20 @@ export function declaredPick(item: Pick<AdminSellItemDTO, 'language' | 'stamp' |
   };
 }
 
+/**
+ * §MESA-ALZA «Señales»: lo elegido es DISTINTO de lo declarado (elección completa). Gobierna el aviso de la fila y el rótulo
+ * del botón de aprobar, que entonces no promete «al pactado».
+ */
+export function pickDiffers(
+  item: Pick<AdminSellItemDTO, 'language' | 'stamp' | 'pattern' | 'versions' | 'versionOptions'>,
+  pick: PartialPick | null | undefined,
+): boolean {
+  const done = completePick(item, pick);
+  if (done == null) return false;
+  const declared = declaredPick(item);
+  return done.language !== declared.language || (done.productId ?? null) !== (declared.productId ?? null);
+}
+
 export function ReceivedVersionSelector({
   item,
   pick,
@@ -120,7 +134,7 @@ export function ReceivedVersionSelector({
   ];
   const cur: PartialPick = pick ?? {};
   const done = completePick(item, pick);
-  const differs = done != null && (done.language !== declared.language || (done.productId ?? null) !== (declared.productId ?? null));
+  const differs = pickDiffers(item, pick);
   const sideOf = (lang: CardLanguage, productId: number | null | undefined): LineVersion => {
     const o = stamps.find((c) => c.productId === productId);
     return { language: lang, stamp: o && !o.pattern ? o : null, pattern: o?.pattern ?? null };

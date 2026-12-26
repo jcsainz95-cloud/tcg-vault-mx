@@ -1,6 +1,6 @@
 'use client';
 
-import { ReceivedVersionSelector, completePick, isReappearedLine, receivedPayload, type PartialPick, type ReceivedPick } from './ReceivedVersion';
+import { ReceivedVersionSelector, completePick, isReappearedLine, pickDiffers, receivedPayload, type PartialPick, type ReceivedPick } from './ReceivedVersion';
 import { versionErrorCode, versionErrorText } from './version-errors';
 import { LanguageChip } from '@/components/domain/VersionChip';
 import { useEffect, useRef, useState } from 'react';
@@ -1894,6 +1894,7 @@ export function M5View() {
                               approving={decisionPending && decisionMutation.variables?.decision === 'approve'}
                               // BES-1: hay que confirmar lo recibido (un toque, aunque coincida con lo declarado) antes de aprobar.
                               approveDisabled={needsPick && !sentPick}
+                              differs={needsPick && pickDiffers(it, receivedPicks[it.id])}
                               onApprove={() =>
                                 decisionMutation.mutate({
                                   requestId: req.id,

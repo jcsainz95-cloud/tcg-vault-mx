@@ -80,6 +80,7 @@ export function ReviewItemActions({
   approving,
   approveDisabled = false,
   hideNet = false,
+  differs = false,
 }: {
   item: AdminSellItemDTO;
   panel: ReviewPanelState | null;
@@ -90,6 +91,8 @@ export function ReviewItemActions({
   approveDisabled?: boolean;
   /** §NO-LLEGO-APROBADA regla 8: solicitud con una carta ya devuelta ⇒ ninguna cifra de depósito. */
   hideNet?: boolean;
+  /** §MESA-ALZA: lo elegido no es lo declarado ⇒ el botón dice «lo que llegó», no «al pactado». */
+  differs?: boolean;
 }) {
   const t = useTranslations('admin.m5.flow.f2');
   const locale = useLocale() as AppLocale;
@@ -123,7 +126,7 @@ export function ReviewItemActions({
         </span>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="primary" loading={approving} disabled={approveDisabled} onClick={onApprove} data-testid={`f2-approve-${item.id}`}>
-            {t('actions.approveCancels')}
+            {differs ? t('actions.approveArrivedCancels') : t('actions.approveCancels')}
           </Button>
           <Button
             size="sm"
@@ -155,7 +158,7 @@ export function ReviewItemActions({
   return (
     <>
       <Button size="sm" variant="primary" loading={approving} disabled={approveDisabled} onClick={onApprove} data-testid={`f2-approve-${item.id}`}>
-        {t('actions.approve')}
+        {differs ? t('actions.approveArrived') : t('actions.approve')}
       </Button>
       {canRevise && (
         <Button

@@ -4650,6 +4650,8 @@
             "reject": "Don't accept",
             "notReceived": "Not received",
             "approveCancels": "Approve at agreed price (withdraws the reduction)",
+            "approveArrived": "Approve what arrived",
+            "approveArrivedCancels": "Approve what arrived (withdraws the reduction)",
             "rejectCancels": "Don't accept (withdraws the reduction)"
           },
           "waiting": {
@@ -4667,7 +4669,7 @@
             "en": "English",
             "es": "Spanish",
             "declared": "declared",
-            "mismatch": "Differs from declared ({declared}): approving re-prices it and, if it is worth less, the seller decides within 7 days.",
+            "mismatch": "Differs from declared ({declared}): approving re-prices it. If it is worth less, the seller decides within 7 days; if it is worth more, you'll see how much before paying it.",
             "confirmHint": "Confirm the language that arrived before approving.",
             "lowered": "The decrease was sent to the seller, who decides within 7 days. The card stays unapproved.",
             "itemFinalRejected": "This card is rejected and what arrived is worth less: it can't be paid from here. Don't approve it as declared or transfer for it; report it.",

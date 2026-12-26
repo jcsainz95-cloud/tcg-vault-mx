@@ -4650,6 +4650,8 @@
             "reject": "No aceptar",
             "notReceived": "No llegó",
             "approveCancels": "Aprobar al pactado (retira la baja)",
+            "approveArrived": "Aprobar lo que llegó",
+            "approveArrivedCancels": "Aprobar lo que llegó (retira la baja)",
             "rejectCancels": "No aceptar (retira la baja)"
           },
           "waiting": {
@@ -4667,7 +4669,7 @@
             "en": "Inglés",
             "es": "Español",
             "declared": "declarado",
-            "mismatch": "Distinto de lo declarado ({declared}): al aprobar se vuelve a valorar y, si vale menos, el vendedor decide en 7 días.",
+            "mismatch": "Distinto de lo declarado ({declared}): al aprobar se vuelve a valorar. Si vale menos, el vendedor decide en 7 días; si vale más, verás cuánto antes de pagarlo.",
             "confirmHint": "Confirma el idioma que llegó antes de aprobar.",
             "lowered": "La baja se envió al vendedor: decide en 7 días. La carta queda sin aprobar.",
             "itemFinalRejected": "Esta carta está rechazada y lo que llegó vale menos: desde aquí no se puede pagar. No la apruebes como la declarada ni la transfieras; avisa.",
