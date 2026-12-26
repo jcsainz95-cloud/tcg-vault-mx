@@ -554,6 +554,33 @@ describe('E2E — §NETO-VENDEDOR', () => {
       await threeFigures(s, 80_000, [OFFERED, OTHER]);
     });
 
+    it.each([
+      ['la de 50000', 0, 30_000, [0, OTHER]],
+      ['la de 30000', 1, 50_000, [OFFERED, 0]],
+    ])('NV-11: fila vieja `aprobada` y ya devuelta (%s, sembrada): no suma en `deposit`', async (_n, returned, gross, lines) => {
+      const s = await sale([OFFERED, OTHER]);
+      await approve(s.ids[0]);
+      await approve(s.ids[1]);
+      await h.prisma.sellRequestItem.update({ where: { id: s.ids[returned] }, data: { pickupDoneAt: new Date() } });
+      const expected = [dep('current', gross, gross - FEE), lines];
+
+      const before = JSON.stringify(await rowOf(s.srId));
+      const v = await seen(s);
+      expect([v.deposit, v.lines]).toEqual(expected);
+      expect(JSON.stringify(await rowOf(s.srId))).toBe(before);
+
+      const blocked = await pay(s.srId, v.deposit!.netCents);
+      expect([blocked.status, (blocked.body as { error?: { code?: string } }).error?.code]).toEqual([409, 'PICKUP_ALREADY_DONE']);
+      expect(JSON.stringify(await rowOf(s.srId))).toBe(before);
+
+      // «Quitar de la cuenta», por la puerta: `deposit` no se mueve y `pay-spei` sella esa misma cifra.
+      await reject(s.ids[returned]);
+      const after = await seen(s);
+      expect([after.deposit, after.lines]).toEqual(expected);
+      await ok(pay(s.srId, after.deposit!.netCents));
+      expect((await rowOf(s.srId)).payoutNetCents).toBe(gross - FEE);
+    });
+
     it('NV-10 pagada: `paid` 52000 (bruto 70000, envío 18000); si las líneas dejan de cuadrar, el neto no se mueve', async () => {
       const s = await acceptedThenNotReceived();
       await ok(pay(s.srId, 52_000));

@@ -86,6 +86,33 @@ describe('§NETO-VENDEDOR — sellerDepositOf', () => {
     expect([...out.depositCentsByItemId]).toEqual([['a', 50_000], ['b', 0]]);
   });
 
+  it.each(['aprobada', 'convertida_inventario', 'ajustada'] as const)('NV-11: la línea %s que cuenta y ya está devuelta suma 0 y no se escribe nada', (itemStatus) => {
+    const lines = [
+      line({ itemStatus, approvedPriceCents: 50_000, pickupDoneAt: NOW }),
+      line({ id: 'b', itemStatus: 'aprobada', offeredPriceCents: 30_000, approvedPriceCents: 30_000 }),
+    ];
+    const before = JSON.stringify(lines);
+    const out = sellerDepositOf(row({ lines }), NOW);
+    expect(out.deposit).toEqual({ state: 'current', grossCents: 30_000, shippingFeeCents: 18_000, netCents: 12_000, pendingRevision: false });
+    expect([...out.depositCentsByItemId]).toEqual([['a', 0], ['b', 30_000]]);
+    expect(JSON.stringify(lines)).toBe(before);
+  });
+
+  it('NV-11: una `rechazada` y devuelta (lo normal) da lo mismo con la marca que sin ella', () => {
+    const of = (pickupDoneAt: Date | null) => {
+      const out = sellerDepositOf(
+        row({ lines: [line({ itemStatus: 'rechazada', pickupDoneAt }), line({ id: 'b', itemStatus: 'aprobada', approvedPriceCents: 50_000 })] }),
+        NOW,
+      );
+      return [out.deposit, [...out.depositCentsByItemId]];
+    };
+    expect(of(NOW)).toEqual(of(null));
+    expect(of(NOW)).toEqual([
+      { state: 'current', grossCents: 50_000, shippingFeeCents: 18_000, netCents: 32_000, pendingRevision: false },
+      [['a', 0], ['b', 50_000]],
+    ]);
+  });
+
   it('pagada: no exige oferta, y `skip` o rechazada con precio guardado no suman', () => {
     const out = sellerDepositOf(
       row({

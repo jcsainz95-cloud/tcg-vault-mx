@@ -9,7 +9,7 @@
 import type { BuyDecision, SellItemRevisionState, SellItemStatus, SellRequestStatus } from '@prisma/client';
 import { brutoConsumado } from '../../common/buylist-aml';
 import { isCountingLine, isTerminalSellRequestStatus } from '../../common/sell-request-states';
-import { revisionCutoff } from './buylist-flujo-dto';
+import { isReturnedStillCounted, revisionCutoff } from './buylist-flujo-dto';
 
 export interface PayoutMoneyRow {
   approvedTotalCents: number | null;
@@ -219,6 +219,7 @@ export interface SellerDepositLine extends ProjectionLine {
   itemStatus: SellItemStatus;
   revisionState?: SellItemRevisionState | null;
   revisionProposedAt?: Date | null;
+  pickupDoneAt?: Date | null;
 }
 
 export interface SellerDeposit {
@@ -234,7 +235,8 @@ const SELLER_DEPOSIT_STATUSES = ['aceptada', 'en_transito', 'recibida', 'verific
 
 /**
  * §NETO-VENDEDOR §1 — el depósito que se le va a hacer (o se le hizo) al vendedor. PURA: ni lee ni escribe.
- * Sin pagar: `projectPayoutNetCents` (la de la mesa) sobre las líneas como quedarán al pagar (baja vencida fuera). `r`
+ * Sin pagar: `projectPayoutNetCents` (la de la mesa) sobre las líneas como quedarán al pagar (fuera la baja vencida y la
+ * carta que ya se devolvió al vendedor). `r`
  * llega YA publicada (`publishedSellRequest`, §BAJA-ACEPTADA regla 8): la fila mal no se corrige aquí.
  * Pagada: lo SELLADO; bruto, envío y líneas solo si cuadran con él.
  */
@@ -279,8 +281,10 @@ export function sellerDepositOf(
   }
 
   if (r.offerState !== 'sent' || !SELLER_DEPOSIT_STATUSES.includes(r.status)) return none;
-  // La vencida cuenta como la sella el barrido.
-  const lines = r.lines.map((l) => (expiredItemIds.has(l.id) ? { ...l, itemStatus: 'rechazada' as const } : l));
+  // La vencida cuenta como la sella el barrido. NV-11: la que ya se le devolvió (fila vieja) tampoco se le deposita.
+  const lines = r.lines.map((l) =>
+    expiredItemIds.has(l.id) || isReturnedStillCounted(l) ? { ...l, itemStatus: 'rechazada' as const } : l,
+  );
   const p = projectPayoutNetCents({ lines, offerShippingFeeCents: r.offerShippingFeeCents, legacy: r });
   return {
     deposit: {
