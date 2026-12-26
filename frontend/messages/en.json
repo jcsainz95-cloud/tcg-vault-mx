@@ -6335,11 +6335,12 @@
           "attention": "NEEDS ATTENTION",
           "attentionCounts": "OUTBID {outbid} · NO PRICE {noPrice}",
           "attentionHint": "These are on and paying no premium. Each one needs a decision.",
+          "attentionHintPaused": "These are on and paying no premium. Paused ones resume by themselves; outbid and no-price ones need a decision.",
           "activa": "ACTIVE · {count}",
           "completada": "COMPLETED · {count}",
           "apagada": "OFF · {count}",
           "despublicada": "UNPUBLISHED · {count}",
-          "en_pausa": "PAUSED · {count}"
+          "en_pausa": "PAUSED {count}"
         },
         "list": {
           "truncated": "This list is incomplete: there are more bounties than one query returns, so the counts are minimums, not totals. Filter by status or search for a card to see them all."
@@ -6405,7 +6406,8 @@
           "deletedToast": "Bounty deleted · {card}. Nothing had been bought under it, so it was removed.",
           "unpublishedToast": "Bounty unpublished · {card}. It already had purchases under it, so the record is kept and it leaves the board.",
           "payoutCappedByAnchor": "Pays {amount} · capped by the verified price",
-          "payoutCappedByAnchorAria": "Pays {amount} · capped by the verified price"
+          "payoutCappedByAnchorAria": "Pays {amount} · capped by the verified price",
+          "payoutPaused": "Bounty not paying · no verified price"
         },
         "progress": {
           "value": "{acquired} of {target}",

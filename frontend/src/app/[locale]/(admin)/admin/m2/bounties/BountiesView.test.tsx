@@ -1713,7 +1713,7 @@ describe('§CONSOLAS-ANCLA · estado `en_pausa`', () => {
     const row = (await screen.findByText('Charizard ex')).closest('tr')!;
     expect(screen.getByRole('button', { name: 'EN PAUSA 1' })).toBeInTheDocument();
     expect(within(row).getByText('EN PAUSA')).toHaveAttribute('aria-label', (T.state as Record<string, string>).en_pausaAria);
-    expect(screen.getByRole('rowheader', { name: /ATENCIÓN.*EN PAUSA · 1/ })).toBeInTheDocument();
+    expect(screen.getByRole('rowheader', { name: /ATENCIÓN.*EN PAUSA 1/ })).toBeInTheDocument();
     expect(container.innerHTML).not.toContain('precio explícito');
   });
 
@@ -1722,7 +1722,7 @@ describe('§CONSOLAS-ANCLA · estado `en_pausa`', () => {
     renderWithProviders(<BountiesView />, 'en');
     await screen.findByText('Charizard ex');
     expect(screen.getByRole('button', { name: 'PAUSED 1' })).toBeInTheDocument();
-    expect(screen.getByRole('rowheader', { name: /PAUSED · 1/ })).toBeInTheDocument();
+    expect(screen.getByRole('rowheader', { name: /PAUSED 1/ })).toBeInTheDocument();
   });
 
   it('con pausados no se afirma que todos los encendidos pagan', async () => {
@@ -1741,6 +1741,74 @@ describe('§CONSOLAS-ANCLA · estado `en_pausa`', () => {
     expect(line).toHaveAttribute('aria-label', 'Se pagan MX$600.00 · topado por el precio comprobado');
     expect(screen.queryByText(/topado por mercado/)).toBeNull();
   });
+
+  const PAUSED_COPY = {
+    es: {
+      pay: 'El bounty no paga · sin precio comprobado',
+      hint: 'Están encendidos y no pagan premium. Los que están en pausa vuelven solos; rebasados y sin precio piden una decisión.',
+      oldHint: 'Están encendidos y no pagan premium. Cada uno pide una decisión.',
+      header: /ATENCIÓN · REBASADOS 0 · SIN PRECIO 1 · EN PAUSA 3/,
+    },
+    en: {
+      pay: 'Bounty not paying · no verified price',
+      hint: 'These are on and paying no premium. Paused ones resume by themselves; outbid and no-price ones need a decision.',
+      oldHint: 'These are on and paying no premium. Each one needs a decision.',
+      header: /ATTENTION · OUTBID 0 · NO PRICE 1 · PAUSED 3/,
+    },
+  } as const;
+
+  for (const locale of ['es', 'en'] as const) {
+    const copy = PAUSED_COPY[locale];
+
+    it(`criterio 17 (${locale}): toda fila en pausa, con o sin precio a mano, enseña precio y que el bounty no paga; las demás no`, async () => {
+      const manual = makeRow({
+        id: 'c4',
+        name: 'Lugia V',
+        state: 'en_pausa',
+        priceCents: 80_000,
+        curveQuoteCents: null,
+        buy: { effectiveCents: 55_000, source: 'override' },
+      });
+      const active = makeRow({ id: 'c2', name: 'Umbreon', state: 'activa', priceCents: 99_000 });
+      serve(response({ data: [pausedRow(), manual, active], counts: { ...counts, en_pausa: 2 } }));
+      renderWithProviders(<BountiesView />, locale);
+      for (const [name, price] of [['Charizard ex', '500,000.00'], ['Lugia V', '800.00']] as const) {
+        const row = (await screen.findByText(name)).closest('tr')!;
+        expect(within(row).getByText(new RegExp(price.replace('.', '\\.')))).toBeInTheDocument();
+        const line = within(row).getByText(copy.pay);
+        expect(line).toHaveClass('block', 'font-mono', 'uppercase', 'text-accent');
+      }
+      const other = screen.getByText('Umbreon').closest('tr')!;
+      expect(within(other).queryByText(copy.pay)).toBeNull();
+    });
+
+    it(`criterio 18 (${locale}): con pausados, la frase del grupo dice que vuelven solos`, async () => {
+      serve(response({ data: [pausedRow()], counts: { ...counts, invalida: 1, en_pausa: 3 } }));
+      renderWithProviders(<BountiesView />, locale);
+      await screen.findByText('Charizard ex');
+      expect(screen.getByText(copy.hint)).toBeInTheDocument();
+      expect(screen.queryByText(copy.oldHint)).toBeNull();
+    });
+
+    it.each([
+      ['sin la clave', {}],
+      ['en cero', { en_pausa: 0 }],
+    ])(`criterio 18 (${locale}): \`counts.en_pausa\` %s ⇒ la frase de siempre`, async (_caso, extra) => {
+      const row = makeRow({ id: 'c5', name: 'Gengar', state: 'rebasada', priceCents: 50_000 });
+      serve(response({ data: [row], counts: { ...counts, rebasada: 1, ...extra } }));
+      renderWithProviders(<BountiesView />, locale);
+      await screen.findByText('Gengar');
+      expect(screen.getByText(copy.oldHint)).toBeInTheDocument();
+      expect(screen.queryByText(copy.hint)).toBeNull();
+    });
+
+    it(`criterio 19 (${locale}): la cabecera cuenta los pausados como los otros dos`, async () => {
+      serve(response({ data: [pausedRow()], counts: { ...counts, invalida: 1, en_pausa: 3 } }));
+      renderWithProviders(<BountiesView />, locale);
+      await screen.findByText('Charizard ex');
+      expect(screen.getByRole('rowheader', { name: copy.header })).toBeInTheDocument();
+    });
+  }
 
   it('sin la clave `en_pausa`, ni chip ni mención', async () => {
     serve(response({ data: [makeRow({ id: 'c2', name: 'Umbreon', state: 'activa', priceCents: 99_000 })], counts }));

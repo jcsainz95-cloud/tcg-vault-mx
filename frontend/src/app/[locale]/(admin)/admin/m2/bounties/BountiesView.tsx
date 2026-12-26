@@ -768,7 +768,7 @@ function BlockHeader({
         </span>
         {attention && (
           <span className="ml-3 text-xs font-normal normal-case tracking-normal text-muted">
-            {t('group.attentionHint')}
+            {t(counts?.en_pausa ? 'group.attentionHintPaused' : 'group.attentionHint')}
           </span>
         )}
       </th>
@@ -895,7 +895,8 @@ function BountyTableRow({
           decirlo con palabras: un guion no se lee (§28.10). ⚠️ §28.9: en móvil el hueco se pinta
           IGUAL, con su rótulo y su `—`; ⛔ jamás se omite la línea entera —esconderla convertiría
           «le falta el precio» en «no aplica». */}
-      <td role="cell" className={CELL_STACKED}>
+      {/* En pausa, bajo `md` la celda envuelve: la frase va en su propio renglón, debajo del precio. */}
+      <td role="cell" className={cn(CELL_STACKED, paused && 'max-md:flex-wrap max-md:gap-y-0')}>
         <CellLabel>{t('col.pay')}</CellLabel>
         {priceCents != null ? (
           <span>{money(priceCents)}</span>
@@ -928,6 +929,13 @@ function BountyTableRow({
             aria-label={t('row.payoutRetainedAria')}
           >
             {t('row.payoutRetained')}
+          </span>
+        )}
+        {/* §CONSOLAS-ANCLA «Tras construir»: en pausa la cifra configurada se queda y aquí se dice, a
+            la vista, que el bounty no paga. «El bounty», porque con precio a mano la carta sí se compra. */}
+        {paused && (
+          <span className="mt-0.5 block font-mono text-[11px] uppercase tracking-[0.06em] text-accent max-md:w-full">
+            {t('row.payoutPaused')}
           </span>
         )}
       </td>

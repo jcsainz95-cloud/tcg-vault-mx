@@ -181,6 +181,24 @@ test.describe('§CONSOLAS-ANCLA · Bounties', () => {
         await expect(state).toBeVisible();
         await expect(state).toHaveAttribute('aria-label', t(locale, 'admin.m2.bounties.state.en_pausaAria'));
         await expect(page.getByRole('button', { name: new RegExp(`^${t(locale, 'admin.m2.bounties.counts.en_pausa', { count: '\\d+' })}$`) })).toBeVisible();
+        // «Tras construir», criterios 17 a 19: cabecera sin punto medio, frase del grupo y «el bounty no paga» por fila.
+        const header = page.getByRole('rowheader', { name: new RegExp(t(locale, 'admin.m2.bounties.group.attention')) });
+        await expect(header).toContainText(new RegExp(`· ${t(locale, 'admin.m2.bounties.group.en_pausa', { count: '\\d+' })}`));
+        await expect(header).toContainText(t(locale, 'admin.m2.bounties.group.attentionHintPaused'));
+        const rows = page.getByRole('row');
+        const pausedRows = rows.filter({ has: page.getByText(t(locale, 'admin.m2.bounties.state.en_pausa'), { exact: true }) });
+        const notPaying = page.getByText(t(locale, 'admin.m2.bounties.row.payoutPaused'), { exact: true });
+        await expect(notPaying).toHaveCount(await pausedRows.count());
+        for (const row of await pausedRows.all()) {
+          await expect(row.getByText(t(locale, 'admin.m2.bounties.row.payoutPaused'), { exact: true })).toBeVisible();
+          const price = row.getByText(/MX\$[\d,]+\.\d{2}/).first();
+          await expect(price).toBeVisible();
+          // «Debajo», no al lado: la línea empieza donde el precio ya terminó, también en la tarjeta de 390.
+          const priceBox = (await price.boundingBox())!;
+          const lineBox = (await row.getByText(t(locale, 'admin.m2.bounties.row.payoutPaused'), { exact: true }).boundingBox())!;
+          expect(lineBox.y).toBeGreaterThanOrEqual(priceBox.y + priceBox.height - 1);
+        }
+        await header.evaluate((el) => el.scrollIntoView({ block: 'center' }));
         await snap(page, 'bounties-en-pausa', locale, width);
       });
     }
