@@ -372,3 +372,23 @@ describe('§MESA-ALZA criterio 19 · la baja que la persona vio', () => {
     expect(approveOf('sri-cyc-1').textContent).toBe(LABEL.es.arrived);
   });
 });
+
+describe('§MESA-ALZA regla 4 · 403 del tope al AJUSTAR (sin oferta)', () => {
+  it('cierra el diálogo, explica en la fila y no apaga «Aprobar» (el tope fue del monto tecleado)', async () => {
+    vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(
+      new ApiClientError(403, {
+        code: 'OVER_OPERATOR_CAP',
+        message: 'x',
+        details: { itemId: 'sri-cyc-1', grossCents: 162000, capCents: 150000, agreedCents: 90000, approveCents: 150000 },
+      }),
+    );
+    await open({ 'sri-cyc-1': { offerDecision: null, offeredPriceCents: null } });
+    await pickLang('sri-cyc-1', 'en');
+    fireEvent.click((await row('sri-cyc-1')).getByRole('button', { name: esMessages.admin.m5.adjust }));
+    fireEvent.click(await screen.findByRole('button', { name: esMessages.admin.m5.adjustConfirm }));
+    await waitFor(() => expect(notice()).not.toBeNull());
+    expect(money(within(notice()!).getByRole('alert').textContent)).toContain('tu límite es $1,500.00');
+    expect(screen.queryByRole('button', { name: esMessages.admin.m5.adjustConfirm })).toBeNull();
+    expect(approveOf('sri-cyc-1')).not.toBeDisabled();
+  });
+});
