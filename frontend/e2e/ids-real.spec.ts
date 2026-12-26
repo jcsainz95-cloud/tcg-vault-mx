@@ -134,12 +134,12 @@ test.describe('@real §IDS contra el stack sembrado', () => {
       new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2 }).format(c / 100).replace('$', 'MX$');
 
     await loginAs(page, 'admin');
-    await page.goto('/es/admin/m1');
-    await page.getByRole('button', { name: 'Alta por lote' }).click();
-    const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Buscar carta').fill(CARD_NAME);
-    await dialog.getByRole('button', { name: 'Buscar', exact: true }).click();
-    await dialog.getByRole('option', { name: new RegExp(CARD_NAME) }).first().click();
+    // §ALTA-LOTE: la captura vive en la página «Alta por lote»; los controles de §IDS, en «Versiones de liga» de la línea.
+    await page.goto('/es/admin/m1/alta');
+    await page.getByRole('searchbox', { name: 'Buscar carta' }).fill(CARD_NAME);
+    await page.getByRole('button', { name: new RegExp(`${CARD_NAME}.*En tienda`) }).first().click();
+    const dialog = page.getByRole('complementary', { name: 'Tu lote' });
+    await dialog.getByRole('button', { name: 'Versiones de liga' }).click();
     const breakdown = dialog.getByTestId('ids-breakdown');
     await expect(breakdown).toHaveText(`Base: Sin liga en inglés · ${fmt(en.baseReferenceMxnCents!)} (mercado de TCGplayer)`);
     await dialog.getByRole('radiogroup', { name: 'Idioma' }).getByRole('radio', { name: 'Español' }).click();

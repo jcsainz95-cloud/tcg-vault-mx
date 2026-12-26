@@ -694,9 +694,12 @@ describe('E2E — §MESA-VERSION: la mesa paga la versión que llegó', () => {
   }
 
   it('S6: la reaparecida que queda `ajustada` sale como una baja cualquiera: portal, correo, total, «Se deposita» y vista previa', async () => {
+    // Cada propuesta tiene su propio plazo de 7 días: los dos actos pueden caer en minutos distintos.
+    const DEADLINE = /Tienes 7 días: hasta el \p{L}+, \d{1,2} de \p{L}+ de \d{4}, \d{1,2}:\d{2}\s[ap]\.\s?m\./u;
     const see = async (s: Lost) => {
       const filler = (await rowsOf(s.id)).find((x) => x.id !== s.itemId)!;
       const mail = mails[mails.length - 1];
+      expect(String(mail.text)).toMatch(DEADLINE);
       const mine = await h.api<{ items: Record<string, unknown>[] } & Record<string, unknown>>('GET', `/buylist/requests/${s.id}`, { token: customer });
       const line = mine.body.items.find((i) => i.id === s.itemId)!;
       const pre = await h.api<{ payout: unknown }>('GET', `/admin/buylist/items/${s.itemId}/revise-price/preview?revisedPriceCents=3000`, { token: operator });
@@ -706,7 +709,7 @@ describe('E2E — §MESA-VERSION: la mesa paga la versión que llegó', () => {
       return {
         line: [line.itemStatus, line.approvedPriceCents, line.offeredPriceCents, line.rejectionCode ?? null, line.pickup ?? null, revision?.state, revision?.revisedPriceCents, revision?.reasonCode],
         total: [mine.body.approvedTotalCents, mine.body.payout, table.body.payout, pre.body.payout],
-        mail: String(mail.text).split(names).join('X').split(s.id).join('F').replace(/ · #\d+\)/g, ' · #N)'),
+        mail: String(mail.text).split(names).join('X').split(s.id).join('F').replace(/ · #\d+\)/g, ' · #N)').replace(DEADLINE, 'Tienes 7 días: hasta el PLAZO'),
         filler: filler.itemStatus,
       };
     };
@@ -812,5 +815,306 @@ describe('E2E — §MESA-VERSION: la mesa paga la versión que llegó', () => {
     }
     expect(await photo(legacy.id)).toBe(before);
     expect(mails).toHaveLength(0);
+  });
+
+  // ═════════════════════════════ regla 9 · criterio 17 ═════════════════════════════
+  /** El envío de la pantalla CON la marca: `manualPrice` y el motivo de relleno. */
+  const byHand = (itemId: string, cents: number, recv: Recv = NORMAL, manualPrice: unknown = true) =>
+    h.api<Err>('POST', `/admin/buylist/items/${itemId}/revise-price`, { token: operator, json: { revisedPriceCents: cents, reasonCode: 'condition_mismatch', ...recv, manualPrice } });
+  /** La versión llegada (sin precio hasta ahora) recibe su ancla y ya cotiza `L`. `productId` `null` = la normal. */
+  async function priceAppears(itemId: string, recv: Recv) {
+    const { cardId } = await lineOf(itemId);
+    const pid = recv.receivedProductId;
+    const cp = await h.prisma.cardProduct.findFirstOrThrow({ where: { cardId, ...(pid == null ? { kind: 'set_base' } : { tcgplayerProductId: pid }) } });
+    const written = await h.prisma.priceEvidence.updateMany({
+      where: { cardProductId: cp.id },
+      data: { lowUsdCents: ANCHOR_USD, midUsdCents: ANCHOR_USD, highUsdCents: ANCHOR_USD, buyAnchorUsdCents: ANCHOR_USD, sellOwnAnchorUsdCents: ANCHOR_USD },
+    });
+    expect(written.count).toBe(1);
+    evidence.resetCache();
+  }
+  /**
+   * MV-Q7/MV-S8: cotizada en `off` (congelado SIN ancla): con `on` la liga que llega no tiene precio (marca), y si el modo cambia o aparece precio vuelve a
+   * valer su congelado. Sin la regla 9, lo tecleado se guardaba como `condition_mismatch`.
+   */
+  async function unanchored(reappeared: boolean) {
+    const s = await normalDeclared('off');
+    await mode('on');
+    const low = await h.prisma.cardProduct.findFirstOrThrow({ where: { cardId: s.cardId, tcgplayerProductId: s.low.receivedProductId as number } });
+    await cut(low.id, null);
+    if (reappeared) await notReceived(s.itemId);
+    mails.length = 0;
+    return { id: s.id, itemId: s.itemId, recv: s.low };
+  }
+  const marked = async (s: { itemId: string; recv: Recv }) => expect((await approve(s.itemId, s.recv)).body.error?.details?.manualPriceAllowed).toBe(true);
+  /** 409 de la regla 9, línea y solicitud intactas, 0 correos. */
+  async function refused(s: { id: string; itemId: string }, act: () => Promise<{ status: number; body: Err }>) {
+    const before = await photo(s.id);
+    const r = await act();
+    expect([codeOf(r), r.body.error?.details]).toEqual([[409, 'CONFLICT'], { reason: 'MANUAL_PRICE_NOT_APPLICABLE', itemId: s.itemId }]);
+    expect(await photo(s.id)).toBe(before);
+    expect(mails).toHaveLength(0);
+  }
+
+  const LINES = [
+    ['cotizada sin ancla, sin resolver', async () => unanchored(false)],
+    ['cotizada sin ancla, reaparecida', async () => unanchored(true)],
+    ['sin precio al cotizar, sin resolver', async () => ({ ...(await leagueDeclared()), recv: NORMAL })],
+    ['sin precio al cotizar, reaparecida', async () => ({ ...(await lostNoPrice()), recv: NORMAL })],
+  ] as const;
+  const CHANGES = [
+    ['(a) el modo pasa a `off`', async (_s: { itemId: string; recv: Recv }) => mode('off')],
+    ['(a) el modo pasa a `shadow`', async (_s: { itemId: string; recv: Recv }) => mode('shadow')],
+    ['(b) aparece precio para la versión', async (s: { itemId: string; recv: Recv }) => priceAppears(s.itemId, s.recv)],
+  ] as const;
+  for (const [which, make] of LINES) {
+    // Con el congelado en `null` (sin precio al cotizar) un precio posterior no llega a la línea: el envío sigue siendo a mano.
+    for (const [what, change] of CHANGES.filter(([w]) => !(which.startsWith('sin precio') && w.startsWith('(b)')))) {
+      it(`17 · ${which}: con la marca, ${what} ⇒ 409, 0 escrituras, 0 correos`, async () => {
+        const s = await make();
+        await marked(s);
+        await change(s);
+        await refused(s, () => byHand(s.itemId, 3000, s.recv));
+      });
+    }
+  }
+
+  it('17: el 409 va ANTES que `OVER_VERSION_CAP`: apareció un precio menor que lo tecleado', async () => {
+    for (const reappeared of [false, true]) {
+      const s = await unanchored(reappeared);
+      await marked(s);
+      await priceAppears(s.itemId, s.recv);
+      await refused(s, () => byHand(s.itemId, L() + 100, s.recv));
+    }
+  });
+
+  it('17: el 409 va ANTES que el `REVISION_ALREADY_RESOLVED` de 8e: lo que llegó ya no vale menos, o no se envía versión', async () => {
+    const s = await lost();
+    await refused(s, () => byHand(s.itemId, 3000, s.high));
+    await refused(s, () => byHand(s.itemId, 3000, {}));
+  });
+
+  it('17: el 409 va ANTES que `VERSION_ALREADY_SET`: otra versión ya escrita', async () => {
+    const s = await leagueDeclared();
+    expect((await byHand(s.itemId, 3000)).status).toBe(200);
+    mails.length = 0;
+    await refused(s, () => byHand(s.itemId, 2000, { receivedProductId: s.w.league.productId }));
+  });
+
+  it('17: el 409 va ANTES que el retorno idempotente: baja viva por el mismo monto, sin versión guardada a mano', async () => {
+    const s = await lost();
+    expect((await approve(s.itemId, s.low)).status).toBe(200);
+    mails.length = 0;
+    await refused(s, () => byHand(s.itemId, L(), s.low));
+  });
+
+  it('17: tras un envío a mano con éxito, repetirlo ⇒ 200 sin escribir, aunque cambie el modo o aparezca precio; y re-proponer menor sigue', async () => {
+    const s = await unanchored(false);
+    await marked(s);
+    expect((await byHand(s.itemId, 3000, s.recv)).status).toBe(200);
+    expect(mails).toHaveLength(1);
+    const before = await photo(s.id);
+    const again = async () => expect((await byHand(s.itemId, 3000, s.recv)).status).toBe(200);
+    await again();
+    await priceAppears(s.itemId, s.recv);
+    await again();
+    await mode('off');
+    await again();
+    expect(await photo(s.id)).toBe(before);
+    expect((await byHand(s.itemId, 2000, s.recv)).status).toBe(200);
+    expect(await state(s.itemId)).toMatchObject({ st: 'ajustada', cents: 2000, why: 'version_mismatch' });
+  });
+
+  it('17: la reaparecida con la versión ya guardada a mano se vuelve a proponer con la marca', async () => {
+    const s = await lostNoPrice();
+    expect((await byHand(s.itemId, 3000)).status).toBe(200);
+    await notReceived(s.itemId);
+    await mode('off');
+    expect((await byHand(s.itemId, 3000)).status).toBe(200);
+    expect(await state(s.itemId)).toEqual(pendingAt(3000));
+  });
+
+  it('17: `manualPrice` que no es booleano ⇒ 400 y 0 escrituras; con `false` o sin él, como hoy', async () => {
+    const s = await unanchored(false);
+    const before = await photo(s.id);
+    for (const bad of ['true', 'false', 1, 0, null, {}]) {
+      expect([bad, (await byHand(s.itemId, 3000, s.recv, bad)).status]).toEqual([bad, 400]);
+    }
+    expect(await photo(s.id)).toBe(before);
+    await mode('off');
+    expect((await byHand(s.itemId, 3000, s.recv, false)).status).toBe(200);
+    expect((await lineOf(s.itemId)).revisionReasonCode).toBe('condition_mismatch');
+  });
+
+  // ═════════════════════════════ MV-S11 · dos envíos a mano cruzados ═════════════════════════════
+  /** `second` lee la línea, y ANTES de que siga, `first` se envía entero (orden forzado, no al azar). */
+  async function crossed<A, B>(first: () => Promise<A>, second: () => Promise<B>): Promise<[A, B]> {
+    const target = svc as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+    const real = target.loadRevisableItem.bind(svc);
+    let a: A | undefined;
+    const gate = jest.spyOn(target, 'loadRevisableItem').mockImplementationOnce(async (...args: unknown[]) => {
+      const read = await real(...args);
+      a = await first();
+      return read;
+    });
+    try {
+      const b = await second();
+      return [a as A, b];
+    } finally {
+      gate.mockRestore();
+    }
+  }
+  const HAND_SENDS = [
+    ['con la marca, mismo monto', (itemId: string) => byHand(itemId, 3000), 3000],
+    ['con la marca, monto menor', (itemId: string) => byHand(itemId, 2000), 2000],
+    ['sin el campo `manualPrice`', (itemId: string) => revise(itemId, 3000, NORMAL, { reasonCode: 'condition_mismatch', note: 'doblada' }, admin), 3000],
+  ] as const;
+  for (const [what, second, cents] of HAND_SENDS) {
+    it(`MV-S11: dos «Bajar precio» a mano cruzados (${what}) ⇒ \`version_mismatch\` y ningún correo dice «condición distinta»`, async () => {
+      await h.prisma.user.update({ where: { email: E2E_USERS.customer2.email }, data: { locale: 'es' } });
+      const s = await leagueDeclared();
+      const [a, b] = await crossed(() => byHand(s.itemId, 3000), () => second(s.itemId));
+      expect([a.status, b.status]).toEqual([200, 200]);
+      expect(await state(s.itemId)).toMatchObject({ st: 'ajustada', cents, why: 'version_mismatch' });
+      expect(mails.length).toBeGreaterThanOrEqual(1);
+      for (const m of mails) {
+        expect(String(m.text)).toContain('llegó como');
+        expect(String(m.text)).not.toMatch(/condición distinta/i);
+      }
+    });
+  }
+
+  // ═════════════════════════════ MV-T2 · el plazo que se le escribe al vendedor ═════════════════════════════
+  it('MV-T2: el correo y el portal dan 7 días desde el envío, con la fecha escrita', async () => {
+    await h.prisma.user.update({ where: { email: E2E_USERS.customer2.email }, data: { locale: 'es' } });
+    const s = await leagueDeclared();
+    const t0 = Date.now();
+    expect((await revise(s.itemId, 3000, NORMAL)).status).toBe(200);
+    const t1 = Date.now();
+    const sentAt = (await lineOf(s.itemId)).revisionProposedAt!;
+    expect(sentAt.getTime()).toBeGreaterThanOrEqual(t0);
+    expect(sentAt.getTime()).toBeLessThanOrEqual(t1);
+    // El 7 va literal y la fecha sale de lo guardado: ni la constante del servidor ni el minuto en que corre la prueba.
+    const deadline = new Date(sentAt.getTime() + 7 * 86_400_000);
+    const written = new Intl.DateTimeFormat('es-MX', { dateStyle: 'full', timeStyle: 'short', timeZone: 'America/Mexico_City' }).format(deadline);
+    expect(mails).toHaveLength(1);
+    expect(mails[0].text).toContain(`Tienes 7 días: hasta el ${written}`);
+    const mine = await h.api<{ items: { id: string; revision: { expiresAt: string } | null }[] }>('GET', `/buylist/requests/${s.id}`, { token: customer });
+    expect(mine.body.items.find((i) => i.id === s.itemId)!.revision?.expiresAt).toBe(deadline.toISOString());
+  });
+
+  // ═════════════════════════════ MV-S12 · «Aprobar» cruzado con «Bajar precio» ═════════════════════════════
+  /**
+   * Línea EN normal que no exige versión (dial del español apagado), solicitud verificada con la otra carta ya aprobada (solo falta ésta para poder pagar) y
+   * una baja VIVA por condición, sin versión escrita. `sin` = una versión llegada sin precio.
+   */
+  async function liveCut(cents: number | null) {
+    const s = await normalDeclared();
+    await setDial('buylist_spanish_enabled', false);
+    await verify(s.id);
+    const filler = (await rowsOf(s.id)).find((x) => x.id !== s.itemId)!;
+    expect((await approve(filler.id)).status).toBe(200);
+    if (cents != null) expect((await revise(s.itemId, cents, {}, { reasonCode: 'condition_mismatch' })).status).toBe(200);
+    const sin: Recv = { receivedProductId: (await stamped(s.cardId, 'sin')).tcgplayerProductId };
+    mails.length = 0;
+    return { ...s, sin };
+  }
+  const spanishBack = () => setDial('buylist_spanish_enabled', true);
+  /** `approve` (sin `received*`) lee la línea y, ANTES de que escriba, `other` se envía entero. `before` = la foto que dejó `other`. */
+  async function approveCrossed(s: { id: string; itemId: string }, other: () => Promise<unknown>) {
+    const target = svc as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+    const real = target.versionRequired.bind(svc);
+    let before = '';
+    const gate = jest.spyOn(target, 'versionRequired').mockImplementationOnce(async (...args: unknown[]) => {
+      await other();
+      before = await photo(s.id);
+      return real(...args);
+    });
+    try {
+      const r = await approve(s.itemId);
+      return { r, before };
+    } finally {
+      gate.mockRestore();
+    }
+  }
+  const sent = async (act: Promise<{ status: number; body: Err }>) => expect(codeOf(await act)).toEqual([200, null]);
+  type Cut = Awaited<ReturnType<typeof liveCut>>;
+  const OTHERS: [string, number, (s: Cut) => Promise<unknown>][] = [
+    ['monto a mano (versión sin precio)', 35_000, (s) => sent(byHand(s.itemId, 3000, s.sin))],
+    ['versión con precio', 4000, (s) => sent(revise(s.itemId, 3000, s.low, { reasonCode: 'condition_mismatch' }))],
+    // Cada campo del candado, por separado:
+    ['solo cambia el monto', 35_000, (s) => sent(revise(s.itemId, 30_000, {}, { reasonCode: 'condition_mismatch' }))],
+    [
+      'solo cambia el motivo (el monto va y vuelve)',
+      35_000,
+      async (s) => {
+        await sent(revise(s.itemId, 30_000, {}, { reasonCode: 'condition_mismatch' }));
+        await sent(revise(s.itemId, 35_000, {}, { reasonCode: 'wrong_card' }));
+      },
+    ],
+    ['solo se guarda lo que llegó (mismo monto)', 3000, (s) => sent(revise(s.itemId, 3000, s.low, { reasonCode: 'condition_mismatch' }))],
+  ];
+  for (const [what, first, other] of OTHERS) {
+    it(`MV-S12: «Aprobar» sin versión × «Bajar precio» (${what}) ⇒ 409 \`CONCURRENT_UPDATE\`, 0 escrituras, 0 correos y no se paga`, async () => {
+      try {
+        const s = await liveCut(first);
+        const { r, before } = await approveCrossed(s, () => other(s));
+        const after = await photo(s.id);
+        const pay = await paySpei(s.id, await netOf(s.id));
+        expect([codeOf(r), r.body.error?.details?.reason, codeOf(pay)]).toEqual([[409, 'CONFLICT'], 'CONCURRENT_UPDATE', [409, 'REVISION_PENDING']]);
+        expect(after).toBe(before);
+      } finally {
+        await spanishBack();
+      }
+    });
+  }
+
+  it('MV-S12: sin cruce, con y sin el cuerpo de la pantalla, aprobar retira la baja por condición y paga lo pactado, como antes', async () => {
+    try {
+      for (const recv of [{}, { receivedLanguage: 'en', receivedProductId: null }] as Recv[]) {
+        const s = await liveCut(35_000);
+        const r = await approve(s.itemId, recv);
+        expect([codeOf(r), r.body.itemStatus]).toEqual([[200, null], 'aprobada']);
+        expect(await state(s.itemId)).toMatchObject({ st: 'aprobada', rev: 'cancelled', approved: (await lineOf(s.itemId)).offeredPriceCents });
+        expect((await lineOf(s.itemId)).receivedVersionSet).toBe('receivedProductId' in recv);
+        expect(mails).toHaveLength(1);
+      }
+    } finally {
+      await spanishBack();
+    }
+  });
+
+  // ═════════════════════════════ MV-Q12 · envío sin versión cruzado con uno a mano ═════════════════════════════
+  for (const cents of [4000, 2000]) {
+    it(`MV-Q12: un envío sin versión (${cents}) que leyó antes de que otro guardara 3000 a mano ⇒ 409, no escribe ni manda correo`, async () => {
+      try {
+        const s = await liveCut(null);
+        const target = svc as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+        const real = target.loadRevisableItem.bind(svc);
+        let before = '';
+        const gate = jest.spyOn(target, 'loadRevisableItem').mockImplementationOnce(async (...args: unknown[]) => {
+          const read = await real(...args);
+          await sent(byHand(s.itemId, 3000, s.sin));
+          before = await photo(s.id);
+          return read;
+        });
+        const r = await revise(s.itemId, cents, {}, { reasonCode: 'condition_mismatch' });
+        gate.mockRestore();
+        expect([codeOf(r), r.body.error?.details?.reason]).toEqual([[409, 'CONFLICT'], 'CONCURRENT_UPDATE']);
+        expect(await photo(s.id)).toBe(before);
+        expect(await state(s.itemId)).toMatchObject({ st: 'ajustada', cents: 3000, why: 'version_mismatch' });
+        expect(mails).toHaveLength(1);
+      } finally {
+        await spanishBack();
+      }
+    });
+  }
+
+  // ═════════════════════════════ MV-Q13 · re-proponer sin versión sobre una guardada a mano ═════════════════════════════
+  it('MV-Q13: con la versión guardada a mano, un envío sin `received*` sigue siendo `version_mismatch`', async () => {
+    const s = await leagueDeclared();
+    expect((await byHand(s.itemId, 3000)).status).toBe(200);
+    expect((await revise(s.itemId, 2000, {}, { reasonCode: 'condition_mismatch' })).status).toBe(200);
+    expect(await state(s.itemId)).toMatchObject({ st: 'ajustada', cents: 2000, why: 'version_mismatch' });
   });
 });

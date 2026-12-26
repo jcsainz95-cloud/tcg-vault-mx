@@ -1,5 +1,5 @@
 import { ListingPriceService } from './listing-price.service';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { Card, Finish, ProductType, VariantPriceOverride } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
@@ -7,6 +7,8 @@ import { MAX_CENTS, quoteAcquisitionFromCurve } from '../../common/money';
 import { isBountyEffective } from '../../common/pricing-curve';
 import { AuditService } from '../audit/audit.service';
 import { PricingService } from './pricing.service';
+import { loadConsoleBuyRefs } from './buy-reference';
+import { PriceEvidenceService } from './price-evidence.service';
 import { VariantPricingDTO, composeVariantPricing, resolveMarketReference } from './variant-pricing';
 
 /**
@@ -105,6 +107,8 @@ export class VariantControlsService {
     // 💰 v1.113⟨portada⟩ (M-94, §DYN.5.3 `manual_price`): el override de VENTA de la variante mueve el precio del día de sus
     // piezas. ⛔ Sin `@Optional()` (obligatorio en la app); `?` solo por los unitarios que construyen a mano.
     private readonly listingPrices?: ListingPriceService,
+    // §CONSOLAS-ANCLA regla 1. @Optional solo por los unitarios que construyen a mano; en la app siempre se inyecta.
+    @Optional() private readonly evidence?: PriceEvidenceService,
   ) {}
 
   /**
@@ -520,7 +524,11 @@ export class VariantControlsService {
     const ref = await this.pricing.getReference(card.id, productType, 'raw:NM', finish);
     // v1.62.2: MISMO estrechamiento money-safe que emite `market` (`resolveMarketReference`), para que
     // el gate del alta y la respuesta resuelta no puedan mirar dos mercados distintos.
-    const referenceMxnCents = resolveMarketReference(ref).referenceMxnCents;
+    // §CONSOLAS-ANCLA: la regla se juzga contra la referencia de COMPRA; sin precio comprobado no hay mercado ⇒ se acepta, en pausa.
+    const buyRef = await (await loadConsoleBuyRefs({ evidence: this.evidence, pricing: this.pricing }, [card.id]))(
+      { cardId: card.id, finish, productType }, ref,
+    );
+    const referenceMxnCents = buyRef ? buyRef.referenceMxnCents : resolveMarketReference(ref).referenceMxnCents;
     // Una sola llamada devuelve `curveQuoteCents` Y `marketMxnCents` (§4.36.6): los dos que el gate y
     // su `details` necesitan, del mismo cuerpo que corre en runtime.
     const acq = quoteAcquisitionFromCurve(referenceMxnCents, curve);
@@ -553,6 +561,10 @@ export class VariantControlsService {
     // `market`, que devuelven el binder y la consola para esta variante.
     // v1.80.8.5 (`M2-PF`): la política de VENTA del loader (solo `sell`; `buy` usa la constante de compra).
     const salePremiumFloorPolicy = await this.pricing.loadSalePremiumFloorPolicy();
-    return composeVariantPricing(ref, curve, row, card.rarityCanonical ?? card.rarity, salePremiumFloorPolicy);
+    const buyRefOf = await loadConsoleBuyRefs({ evidence: this.evidence, pricing: this.pricing }, [card.id]);
+    return composeVariantPricing(
+      ref, curve, row, card.rarityCanonical ?? card.rarity, salePremiumFloorPolicy,
+      await buyRefOf({ cardId: card.id, finish, productType }, ref),
+    );
   }
 }

@@ -343,6 +343,7 @@ export function VariantDrawer(props: VariantDrawerProps) {
                 target={quickAddTarget}
                 buyEffectiveCents={pricing?.buy.effectiveCents ?? null}
                 buySource={pricing?.buy.source ?? null}
+                buyNoVerifiedPrice={pricing?.buy.noVerifiedPrice === true}
                 marketRefCents={marketRefCents ?? null}
                 onCreated={(folios) => {
                   setHighlighted(folios);

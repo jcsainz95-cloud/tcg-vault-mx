@@ -1,4 +1,4 @@
-import { Prisma, PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient, ProductType } from '@prisma/client';
 
 /**
  * photo-stock.ts — §FOTO-STOCK (docs/API_CONTRACT_FOTO_STOCK.md): existencias de la tienda por carta y versión, y el tope por carta.
@@ -33,11 +33,11 @@ export async function readPhotoCap(db: Db): Promise<number> {
 }
 
 /** UNA consulta agrupada para todas las cartas pedidas (sin N+1). Solo `ownerType=platform` y `STOCK_COUNT_STATUSES`. */
-export async function countStockGroups(db: Db, cardIds: string[]): Promise<StockGroup[]> {
+export async function countStockGroups(db: Db, cardIds: string[], productTypes?: readonly ProductType[]): Promise<StockGroup[]> {
   if (cardIds.length === 0) return [];
   const rows = await db.inventoryItem.groupBy({
     by: ['cardId', 'cardProductId', 'language', 'finish'],
-    where: { ownerType: 'platform', status: { in: [...STOCK_COUNT_STATUSES] }, cardId: { in: cardIds } },
+    where: { ownerType: 'platform', status: { in: [...STOCK_COUNT_STATUSES] }, cardId: { in: cardIds }, ...(productTypes ? { productType: { in: [...productTypes] } } : {}) },
     _count: { _all: true },
   });
   return rows.map((r) => ({ cardId: r.cardId, cardProductId: r.cardProductId ?? null, language: r.language as 'en' | 'es', finish: r.finish as string, count: r._count._all }));

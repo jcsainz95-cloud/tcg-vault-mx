@@ -202,6 +202,7 @@ export function RevisePricePanel({
   reappeared = false,
   hideNet = false,
   onVersionNotConfirmed,
+  onManualNotApplicable,
   onClose,
   onDone,
 }: {
@@ -222,6 +223,8 @@ export function RevisePricePanel({
   reappeared?: boolean;
   /** 409 `VERSION_NOT_CONFIRMED`: el padre vacía la elección para reabrir el selector. */
   onVersionNotConfirmed?: () => void;
+  /** §MESA-VERSION regla 9 · `409 MANUAL_PRICE_NOT_APPLICABLE`: el padre quita la marca y recarga; el panel sigue abierto. */
+  onManualNotApplicable?: () => void;
   onClose: () => void;
   onDone: (message: string) => void;
 }) {
@@ -236,6 +239,8 @@ export function RevisePricePanel({
   const [markedNote, setMarkedNote] = useState('');
   const [note, setNote] = ceilingNote ? [markedNote, setMarkedNote] : [otherNote, setOtherNote];
   const [error, setError] = useState<string | null>(null);
+  // §MESA-VERSION regla 11: tras el `409` de la regla 9 este panel ya no envía y su frase no se borra; solo se cierra.
+  const [manualGone, setManualGone] = useState(false);
   const cents = parsePesosToCents(amount);
   const debounced = useDebounced(cents, 300);
   const offered = item.offeredPriceCents ?? null;
@@ -260,10 +265,17 @@ export function RevisePricePanel({
         reasonCode: ceilingNote ? 'condition_mismatch' : reasonCode,
         ...(note.trim() ? { note: note.trim() } : {}),
         ...receivedPayload(received),
+        // Regla 9: solo con la marca se declara que el monto va a mano; sin ella el cuerpo no lleva el campo.
+        ...(ceilingNote ? { manualPrice: true } : {}),
       }),
     onSuccess: () => onDone(t('sent', { card: item.card.name })),
     onError: (e) => {
       if (versionErrorCode(e) === 'VERSION_NOT_CONFIRMED') onVersionNotConfirmed?.();
+      if (e instanceof ApiClientError && e.status === 409 && e.code === 'CONFLICT' && e.details?.reason === 'MANUAL_PRICE_NOT_APPLICABLE') {
+        onManualNotApplicable?.();
+        setManualGone(true);
+        return;
+      }
       // §MESA-VERSION 8e: en la reaparecida, `REVISION_ALREADY_RESOLVED` con la línea aún rechazada = lo llegado no vale menos.
       if (reappeared && e instanceof ApiClientError && e.code === 'REVISION_ALREADY_RESOLVED' && e.details?.itemStatus === 'rechazada') {
         setError(t('errors.notCheaper'));
@@ -281,6 +293,16 @@ export function RevisePricePanel({
     { value: 'wrong_card', label: t('reasons.wrong_card') },
     { value: 'other', label: t('reasons.other') },
   ];
+
+  const noteField = (ceilingNote || reasonCode === 'other') && (
+    <Textarea
+      label={ceilingNote ? t('noteOptional') : t('noteLabel')}
+      value={note}
+      maxLength={NOTE_MAX}
+      onChange={(e) => setNote(e.target.value)}
+      error={note !== '' && !noteOk ? t('noteInvalid') : undefined}
+    />
+  );
 
   return (
     <div className="flex flex-col gap-3 border-l-4 border-accent bg-accent/5 p-4" data-testid={`f2-panel-reduce-${item.id}`}>
@@ -327,13 +349,15 @@ export function RevisePricePanel({
             <p className="text-sm text-muted">{previewErr ?? t('netNone')}</p>
           )}
         </div>
+        {/* §MESA-VERSION (MV-Q8): con la marca la nota se escribe antes de enviar; sin ella, donde siempre (abajo). */}
+        {ceilingNote && <div className="md:col-span-3">{noteField}</div>}
         <div className="flex flex-wrap gap-2 md:col-span-3 md:justify-end">
           <Button variant="ghost" onClick={onClose}>
             {t('cancel')}
           </Button>
           <Button
             variant="accent"
-            disabled={!lower || !noteOk || ((receivedRequired ?? item.receivedVersionSet !== true) && received == null)}
+            disabled={manualGone || !lower || !noteOk || ((receivedRequired ?? item.receivedVersionSet !== true) && received == null)}
             loading={send.isPending}
             onClick={() => send.mutate()}
             data-testid={`f2-revise-send-${item.id}`}
@@ -342,24 +366,16 @@ export function RevisePricePanel({
           </Button>
         </div>
       </div>
-      {(ceilingNote || reasonCode === 'other') && (
-        <Textarea
-          label={ceilingNote ? t('noteOptional') : t('noteLabel')}
-          value={note}
-          maxLength={NOTE_MAX}
-          onChange={(e) => setNote(e.target.value)}
-          error={note !== '' && !noteOk ? t('noteInvalid') : undefined}
-        />
-      )}
+      {!ceilingNote && noteField}
       {ceilingNote && (
         <p className="text-sm font-medium text-text" data-testid={`f2-revise-ceiling-${item.id}`}>
           {t('ceiling')}
         </p>
       )}
       <p className="text-xs text-muted">{t('hint', { id: req.id })}</p>
-      {error && (
+      {(manualGone || error) && (
         <Banner variant="danger" role="alert">
-          {error}
+          {manualGone ? t('errors.manualNotApplicable') : error}
         </Banner>
       )}
     </div>

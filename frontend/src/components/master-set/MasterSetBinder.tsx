@@ -947,6 +947,9 @@ function BinderTile({
   const tStamp = useTranslations('version.chip');
   const tFinish = useTranslations('finish');
   const tStatus = useTranslations('status.bounty');
+  // §CONSOLAS-ANCLA: textos de `admin.bounty` por el traductor raíz — solo se piden con `pricing` (M1); la vitrina no
+  // carga `admin` y sus mensajes no engordan.
+  const tRootMsg = useTranslations();
   const locale = useLocale() as AppLocale;
   const finishLabel = tFinish(variant.finish);
   const isGap = !variant.covered;
@@ -973,7 +976,9 @@ function BinderTile({
   // comparten el rojo de atención y se distinguen por la palabra, igual que PENDIENTE vs RECHAZADA.
   // La ausencia del glifo de mira es el refuerzo, no el canal: un bounty rebasado ya no es una caza
   // activa. `effective === false` ⇔ la tarifa vigente paga más que la oferta.
-  const bountyOutbid = bountyOn && pricing?.bounty?.effective === false;
+  // §CONSOLAS-ANCLA: «En pausa» manda sobre «rebasado» (sin precio comprobado no hay tarifa que lo rebase).
+  const bountyPaused = bountyOn && pricing?.bounty?.paused === true;
+  const bountyOutbid = bountyOn && !bountyPaused && pricing?.bounty?.effective === false;
   const Wrapper = readOnly ? 'div' : 'button';
   const stampText = cell.stampType ? tStamp(cell.stampType) : null;
   return (
@@ -1037,10 +1042,10 @@ function BinderTile({
         {bountyOn && (
           <span
             className="flex items-center gap-1 font-mono text-[10px] uppercase leading-tight tracking-[0.06em] text-accent"
-            aria-label={bountyOutbid ? t('bountyOutbidAria') : undefined}
+            aria-label={bountyPaused ? tRootMsg('admin.bounty.en_pausaAria') : bountyOutbid ? t('bountyOutbidAria') : undefined}
           >
-            {!bountyOutbid && <HuntMarkMicro size={14} />}
-            {bountyOutbid ? tStatus('outbid') : tStatus('active')}
+            {!bountyOutbid && !bountyPaused && <HuntMarkMicro size={14} />}
+            {bountyPaused ? tRootMsg('admin.bounty.paused') : bountyOutbid ? tStatus('outbid') : tStatus('active')}
           </span>
         )}
       </span>

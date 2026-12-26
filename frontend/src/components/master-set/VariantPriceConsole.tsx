@@ -247,8 +247,10 @@ export function VariantPriceConsole(props: VariantPriceConsoleProps) {
   );
   const bounty = pricing.bounty ?? null;
   // v2.0 (§N.6): `effective=false` ⇔ el bounty quedó por debajo (o IGUAL) de la tarifa vigente.
+  // §CONSOLAS-ANCLA: sin precio comprobado el bounty está EN PAUSA; nunca «rebasado» ni «precio explícito».
+  const bountyPaused = bounty?.paused === true;
   const bountyOutbid =
-    bounty?.enabled === true && bounty.effective === false && bounty.curveQuoteCents != null;
+    !bountyPaused && bounty?.enabled === true && bounty.effective === false && bounty.curveQuoteCents != null;
   const [bountyOn, setBountyOn] = useState(bounty?.enabled ?? false);
   const [bountyPrice, setBountyPrice] = useState(
     bounty?.priceCents != null ? String(bounty.priceCents / 100) : '',
@@ -557,7 +559,9 @@ export function VariantPriceConsole(props: VariantPriceConsoleProps) {
             {tb('toggle')}
             <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted">
               {bountyOn
-                ? tb('stateOn')
+                ? bountyPaused
+                  ? tb('paused')
+                  : tb('stateOn')
                 : bounty && bounty.acquiredQty > 0
                   ? tb('offWithHistory', { count: bounty.acquiredQty })
                   : tb('stateOff')}
@@ -566,6 +570,20 @@ export function VariantPriceConsole(props: VariantPriceConsoleProps) {
           {bounty?.completedAt && (
             <p className="font-mono text-[11px] uppercase tracking-[0.06em] text-success">
               {tb('completed', { date: formatDate(bounty.completedAt, locale) })}
+            </p>
+          )}
+          {bountyPaused && (
+            <Banner variant="warning" role="status" title={tb('paused')}>
+              <p>{tb('en_pausaAria')}</p>
+            </Banner>
+          )}
+          {bounty?.cappedByAnchor && bounty.payoutCents != null && (
+            <p
+              className="font-mono text-[11px] uppercase tracking-[0.06em] text-accent"
+              aria-label={tb('cappedByAnchorAria', { amount: money(bounty.payoutCents) })}
+              data-testid="capped-by-anchor"
+            >
+              {tb('cappedByAnchor', { amount: money(bounty.payoutCents) })}
             </p>
           )}
           {/* §21.9c-3: un bounty REBASADO por la tarifa vigente dejó de ser una oferta — no aplica al
@@ -606,7 +624,7 @@ export function VariantPriceConsole(props: VariantPriceConsoleProps) {
                 onChange={(e) => setBountyPrice(e.target.value)}
                 error={bountyPriceMissing ? tRoot('error.BOUNTY_PRICE_REQUIRED') : undefined}
                 hint={
-                  premium == null
+                  premium == null || pricing.buy.noVerifiedPrice
                     ? undefined
                     : premium.noSuggested
                       ? tb('noSuggested')

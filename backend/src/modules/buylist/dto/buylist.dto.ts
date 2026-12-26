@@ -399,6 +399,8 @@ export class ReviseItemPriceDto {
   @IsOptional() @IsInt() @Min(1) @Max(2147483647) receivedProductId?: number | null;
   @IsIn(['condition_mismatch', 'wrong_card', 'other']) reasonCode!: 'condition_mismatch' | 'wrong_card' | 'other';
   @IsOptional() @IsString() @MaxLength(500) note?: string;
+  /** §MESA-VERSION regla 9: la pantalla lo envía solo con la marca. `true` ⇒ salida a mano o 409; si viene y no es booleano (`null` incluido) ⇒ 400. */
+  @ValidateIf((_o, v) => v !== undefined) @IsBoolean() manualPrice?: boolean;
 }
 
 /**

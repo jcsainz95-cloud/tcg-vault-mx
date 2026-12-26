@@ -313,6 +313,21 @@ export function M5View() {
   function refresh() {
     void qc.invalidateQueries({ queryKey: ['admin-buylist'] });
   }
+  /**
+   * §MESA-VERSION regla 10: una baja hecha con «Por pagar» abierta saca la solicitud de la pestaña y su ficha ya no está
+   * para decirlo. Aviso de página, y la pestaña se FIJA (la automática saltaría sola a «Verificando»).
+   * `true` = ya se anunció. Se lee la pestaña del momento de la respuesta (ref), no la del clic.
+   */
+  function announceLoweredFromPayable(requestId: string): boolean {
+    if (activeTabRef.current !== 'por_pagar') return false;
+    setTab('por_pagar');
+    setFeedback(null);
+    setPageNotice(t('payableLowered', { id: requestId }));
+    setGoVerifying(true);
+    setLoweredTick((n) => n + 1);
+    refresh();
+    return true;
+  }
   function ok(requestId: string, message: string) {
     setFeedback({ requestId, kind: 'success', message });
     refresh();
@@ -350,6 +365,13 @@ export function M5View() {
   // verificación» de hoy como respaldo y un aviso en la fila.
   const [verifyFailedFor, setVerifyFailedFor] = useState<string | null>(null);
   const [goVerifying, setGoVerifying] = useState(false);
+  const activeTabRef = useRef<M5TabAll | null>(null);
+  // Regla 10: quien actuó está abajo, en la ficha que desaparece; el foco lleva al aviso (se ve y sigue el teclado).
+  const loweredNoticeRef = useRef<HTMLDivElement>(null);
+  const [loweredTick, setLoweredTick] = useState(0);
+  useEffect(() => {
+    if (loweredTick > 0) loweredNoticeRef.current?.focus();
+  }, [loweredTick]);
   // §BUYLIST-PERSONA §1.6: «INE cotejada» por solicitud en persona; sin ella el servidor responde 422 `PERSONA_ID_CHECK_REQUIRED`.
   const [idCheckedFor, setIdCheckedFor] = useState<Record<string, boolean>>({});
   const personaError = usePersonaError();
@@ -521,6 +543,7 @@ export function M5View() {
       setVersionIssue((v) => (v?.itemId === vars.itemId ? null : v));
       // §4.1 (baja): la decisión devuelve la fila `ajustada` y NO aprueba: decide el vendedor en 7 días. Alza o igual ⇒ aprobada.
       const lowered = vars.decision === 'approve' && d?.itemStatus === 'ajustada';
+      if (lowered && announceLoweredFromPayable(vars.requestId)) return;
       ok(
         vars.requestId,
         lowered
@@ -745,6 +768,7 @@ export function M5View() {
   // Etapa activa: la elegida por el operador o, por defecto, la primera con solicitudes.
   const firstNonEmpty = M5_OP_TAB_ORDER.find((key) => counts[key] > 0) ?? M5_OP_TAB_ORDER[0];
   const activeTab: M5TabAll = tab ?? firstNonEmpty;
+  activeTabRef.current = activeTab;
   const visible = filtered.filter((r) => m5TabOf(r) === activeTab);
   // §M5-POR-PAGAR regla 5: una en revisión SIN el dato no está en «Por pagar» y ahí se avisa (el buscador no lo calla).
   const payUnconfirmed = all.some(
@@ -861,7 +885,12 @@ export function M5View() {
         </p>
       )}
       {pageNotice && (
-        <div data-testid="m5-page-notice">
+        <div
+          ref={loweredNoticeRef}
+          tabIndex={-1}
+          className="focus-visible:shadow-focus focus-visible:outline-none"
+          data-testid="m5-page-notice"
+        >
           <Banner variant="success" role="status">
             {pageNotice}
             {goVerifying && (
@@ -1489,7 +1518,13 @@ export function M5View() {
                   </Button>
                 )}
                 {/* §BUYLIST-PERSONA: el dueño marca/quita «Entrega en persona» (ofertada, pending_authorization o aceptada; el servidor manda con su 409/403). */}
-                <InPersonControl req={req} onDone={(text) => setPageNotice(text)} />
+                <InPersonControl
+                  req={req}
+                  onDone={(text) => {
+                    setGoVerifying(false);
+                    setPageNotice(text);
+                  }}
+                />
                 {/* En persona y aceptada: la recepción pide «INE cotejada» (no hay `en_transito`: sin guía ni «ya lo mandé»). */}
                 {req.status === 'aceptada' && req.deliveryMode === 'in_person' && (
                   <InPersonReceive
@@ -1945,12 +1980,16 @@ export function M5View() {
                             return rest;
                           })
                         }
+                        onManualNotApplicable={() => {
+                          setVersionIssue((v) => (v?.itemId === it.id ? null : v));
+                          refresh();
+                        }}
                         onClose={() => setReviewPanel(null)}
                         onDone={(msg) => {
                           setReviewPanel(null);
                           setVersionIssue((v) => (v?.itemId === it.id ? null : v));
                           refresh();
-                          ok(req.id, msg);
+                          if (!announceLoweredFromPayable(req.id)) ok(req.id, msg);
                         }}
                       />
                     )}

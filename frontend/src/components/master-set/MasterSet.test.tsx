@@ -1432,7 +1432,7 @@ describe('SU-UX-10 · MasterSetPanel: el alta del carrito y la «encontrada» re
 });
 
 describe('Ubicación opcional · CellDrawer: la opción vacía dice «Sin ubicación» (no «Todos»)', () => {
-  // Gate QA sobre 2c516314 (misma clase que AddItemModal): la opción '' se rotulaba `common.all` («Todos») y
+  // Gate QA sobre 2c516314 (misma clase que la ubicación del alta): la opción '' se rotulaba `common.all` («Todos») y
   // enviaba la pieza SIN `locationId`. Lo que se ve debe ser lo que se envía.
   it('sin elegir: se ve «Sin ubicación» y la línea viaja sin `locationId`', async () => {
     const spy = vi.spyOn(api, 'batchCreateItems').mockResolvedValue({

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { buildCardSearchWhere } from '../../common/card-search';
 import { Card, CardSet, Finish, Prisma, VariantPriceOverride } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -6,6 +6,8 @@ import { variantKey } from '../../common/variant-key';
 import { PricingService } from './pricing.service';
 import { VariantPricingDTO, composeVariantPricing } from './variant-pricing';
 import { BOUNTY_SCOPE_WHERE, BountyState, deriveBountyState } from './bounty-state';
+import { loadConsoleBuyRefs } from './buy-reference';
+import { PriceEvidenceService } from './price-evidence.service';
 import { BountyProgress, bountyProgress } from './bounty-progress';
 
 /**
@@ -55,8 +57,8 @@ export type AdminBountySort = (typeof ADMIN_BOUNTY_SORT_VALUES)[number];
  */
 export const ADMIN_BOUNTY_SERVER_CAP = 1000;
 
-/** `AdminBountyCountsDTO` — las SEIS claves del enum `state` (v2.2: +`despublicada`), enteros ≥ 0 (§M2-B.1). */
-export type AdminBountyCountsDTO = Record<BountyState, number>;
+/** `AdminBountyCountsDTO` — las SEIS claves del enum `state` (v2.2: +`despublicada`), enteros ≥ 0 (§M2-B.1). §CONSOLAS-ANCLA: `en_pausa` solo si > 0. */
+export type AdminBountyCountsDTO = Record<Exclude<BountyState, 'en_pausa'>, number> & { en_pausa?: number };
 
 /** `AdminBountyRowDTO` (§M2-B.1). `pricing` es el `VariantPricingDTO` COMPLETO y sin recortar. */
 export interface AdminBountyRowDTO {
@@ -118,6 +120,8 @@ interface ClassifiedRow {
 const ATTENTION_RANK: Record<BountyState, number> = {
   rebasada: 0,
   invalida: 0,
+  // §CONSOLAS-ANCLA regla 3: encendido que hoy no paga ⇒ grupo de atención.
+  en_pausa: 0,
   activa: 1,
   completada: 2,
   apagada: 3,
@@ -130,6 +134,8 @@ export class AdminBountiesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly pricing: PricingService,
+    // §CONSOLAS-ANCLA regla 1. @Optional solo por los unitarios que construyen a mano; en la app siempre se inyecta.
+    @Optional() private readonly evidence?: PriceEvidenceService,
   ) {}
 
   /**
@@ -241,7 +247,9 @@ export class AdminBountiesService {
         finish: r.finish,
       })),
     );
-    return rows.map((row) => {
+    // §CONSOLAS-ANCLA regla 4: UNA lectura de evidencia para todo lo seleccionado.
+    const buyRefOf = await loadConsoleBuyRefs({ evidence: this.evidence, pricing: this.pricing }, rows.map((r) => r.cardId));
+    return Promise.all(rows.map(async (row) => {
       // P-30 H2: misma fuente de clave que el PRODUCTOR del map (`getReferencesBatch`).
       const ref = refs.get(
         variantKey({
@@ -259,6 +267,7 @@ export class AdminBountiesService {
         row,
         row.card.rarityCanonical ?? row.card.rarity,
         salePremiumFloorPolicy,
+        await buyRefOf(row, ref),
       );
       // El composer incluye SIEMPRE el bloque `bounty` cuando hay fila M-30, y aquí SIEMPRE la hay
       // (el predicado de alcance selecciona filas M-30). Si algún día dejara de cumplirlo, esto
@@ -267,7 +276,7 @@ export class AdminBountiesService {
       // v2.2 (Q2, §M2-B.0): `despublicada` discrimina PRIMERO por el sello `bountyUnpublishedAt`, que
       // no viaja en el DTO (misma proyección que el binder). Se pasa aparte a la derivación.
       return { row, pricing, state: deriveBountyState(bounty, row.bountyUnpublishedAt) };
-    });
+    }));
   }
 
   /**
@@ -292,7 +301,7 @@ export class AdminBountiesService {
       // `data` la excluya por defecto — así el dueño VE cuántas se eliminaron con historia.
       despublicada: 0,
     };
-    for (const c of classified) counts[c.state] += 1;
+    for (const c of classified) counts[c.state] = (counts[c.state] ?? 0) + 1;
     return counts;
   }
 
