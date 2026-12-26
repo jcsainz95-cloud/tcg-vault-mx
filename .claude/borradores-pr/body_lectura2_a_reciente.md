@@ -52,6 +52,8 @@ Con «Revert» en esta publicación en GitHub: el orden nuevo desaparece y el re
 - **Una pieza que se le repuso a un cliente de bóveda conserva su fecha** si después pasa a ser de la tienda: puede no salir arriba.
 - **No hay filtro por fecha** («solo lo de esta semana»): se pide lo más nuevo primero y el asistente lee hasta donde necesite. No trae fotos ni ligas a la ficha.
 - **Marketing y los costos:** el acceso es uno solo. Quien lo use ve también costos, ventas y finanzas; ocultarle una parte sería un cambio aparte.
+- **La hora exacta del alta se puede leer en el marcador de página.** La consulta solo enseña el día, pero quien tenga el acceso puede leer, en el marcador que usa para pedir la página siguiente, la hora exacta del alta de un artículo. Enseña a qué hora se capturó, no quién. Seguridad lo anotó como menor y el diseño lo acepta: quien tiene ese acceso ya ve el día, los costos y las finanzas. Si algún día se diera este orden a un acceso más limitado, antes se oculta.
+- **Observación menor de seguridad, con fecha 31 de marzo:** falta una prueba automática propia de que la llave del otro tipo (alcance «marketing») no entra con este orden; hoy no entra (medido, 163 de 163 intentos rechazados). No confundir: la gente de marketing usará la misma llave que tu asistente, como pediste.
 - **No medido:** tu inventario real, ni si un asistente que ya estaba conectado necesita reconectarse para ver el orden nuevo.
 
 ## Orden
@@ -61,10 +63,10 @@ Va justo después del inventario del conector. Las cinco consultas siguientes de
 ## Revisiones
 
 - **Calidad (qa), 26 de diciembre:** dicho por ella: aprobado, sin hallazgos nuevos; nada condiciona publicar. Los ocho criterios del diseño en verde contra un servidor real de pruebas. Un lote de 120 piezas dadas de alta de una vez quedó con 120 instantes distintos; forzando el mismo instante, cada fila salió una sola vez al pedir páginas de 1, 2, 7 y 100. Los cuatro órdenes de antes y la consulta sin orden responden igual que antes del cambio (85 de 85 comparaciones, por las dos vías del conector) y un cursor emitido antes del cambio sigue sirviendo (10 de 10). 40 de 40 entradas inválidas rechazadas, ninguna con error del servidor. Con 5,000 piezas la primera página tardó entre 1.3 y 1.4 segundos, igual que el orden de siempre. No midió: producción, el conector real de tu asistente, que una pieza reembolsada vuelva a la venta, ni la pieza repuesta a un cliente.
-- **Seguridad y calidad de código (seguridad-lead):** AL ABRIR.
+- **Seguridad y calidad de código (seguridad-lead), 26 de diciembre:** dicho por él: seguridad aprobada (0 hallazgos críticos, altos o medios) y calidad de código aprobada con dos observaciones menores; nada condiciona publicar. Sin llave, con una llave del otro tipo que ya existía (la de alcance «marketing», que no abre este conector), con sesión de cliente, de operador o de administrador, y con llave revocada o caducada: 163 de 163 intentos rechazados, 0 datos. Órdenes inventados y cursores ajenos o alterados: rechazados sin leer el inventario, ninguno con error del servidor. 60 consultas no escribieron nada más que lo de siempre (el renglón de acceso y el último uso de la llave). 40 consultas a la vez con 5,000 y con 20,000 piezas: nunca dos calculando a la vez, y los pedidos de clientes siguieron respondiendo (el más lento, 378 milisegundos). La primera página con 20,000 piezas tardó 4.2 segundos (el orden de siempre, 4.5). No midió: producción ni un asistente ya conectado.
 - **Construcción:** leí el cambio completo. Son 7 líneas de servidor en dos archivos; las pruebas que ya existían solo cambiaron en lo que el diseño permitía (pasar de 4 a 5 órdenes y el número de versión del conector). Dicho por quien lo construyó: 56 de 56 pruebas chicas, 1,251 de 1,251 pruebas largas del conector y 8 de 8 fallos sembrados a propósito detectados.
 - **Unión con lo publicado:** AL ABRIR.
-- **Revisiones automáticas:** AL ABRIR.
+- **Revisiones automáticas de la construcción:** en verde, 51 de 51 (medido el 26 de diciembre). Las de esta publicación: AL ABRIR.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
