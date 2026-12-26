@@ -129,9 +129,9 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-26 · §CONSOLAS-ANCLA reglas 1 a 6 y foto construidas (`f713ecc3`, `5f2f022f`, `29968c45`, `726a5b5c`) · rama `claude/consolas-ancla`, sin push, sin migración · pendiente qa + seguridad-lead
-- Criterios 1-5, 7-13 y 15: `consolas-ancla.e2e-spec.ts` 17/17 (cada uno visto rojo con su mutación); S1, S4, S5 (200 cartas p95 114 ms, local) y S6 medidos. Al construir: 106 suites de integración, fallan 2 pruebas (abajo); unitarias 4032/4032, `tsc` y lint 0.
-- Fallan y no son del lote: `ids-stamped-ingest` «22880» (igual en la base `ab8375b7`); `price-evidence-l3` A40 intermitente (contador `runs`, 1 roja; 3 verdes).
+## Backend (backend) — 2026-12-26 · §CONSOLAS-ANCLA reglas 1 a 6, foto y criterio 20 (`f713ecc3`, `5f2f022f`, `29968c45`, `726a5b5c`, `fe2a1a34`) · rama `claude/consolas-ancla`, sin push, sin migración · pendiente qa + seguridad-lead
+- Criterios 1-5, 7-13, 15 y 20 (patrón por código en foto: antes 700, ahora 5754): `consolas-ancla` 18/18, `photo` 42/42, otras 6 suites 88/88 (base nueva); unitarias 12106/12106, `tsc` y lint 0. S5 200 cartas p95 114 ms (local, etapa anterior).
+- Fallan y no son del lote: `ids-stamped-ingest` «22880»; `price-evidence-l3` A40 intermitente (etapa anterior, no re-medidas). El orden `consolas-ancla` → `photo` en la misma base daba roja en `photo.e2e-spec.ts:708` (también en `271eab82`): `consolas-ancla` ya borra sus filas de auditoría.
 - Por ratificar (arquitecto): sin mercado y sin fila de evidencia, el a mano se sugiere solo si no hay bounty encendido; `cappedByAnchor` también sin mercado; el binder con promos lee la evidencia 2 veces (constante); en foto, «mercado» de versiones español/liga/patrón ya viene con el ancla de VENTA.
 - Fuera: aportación y reposición en bóveda (70 % del mercado sin comprobar). §MESA-VERSION: ratificado (`05035dc7`); fuera PC-S1, PC-Q1; abiertos NV-S1, NV-Q1, `deposit:null`, NL-S2..S6, ORDEN-CARTAS-SOLICITUD (2027-01-31).
 - Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2. L4-P1 y L4-S7 (consolas sin ancla) cerrados por este lote.
