@@ -10710,6 +10710,21 @@ export class BuylistService implements OnModuleInit {
     return now;
   }
 
+  private static manualPriceNotApplicable(itemId: string): BusinessException {
+    return BusinessException.conflict('CONFLICT', 'A hand-entered price no longer applies to this card; nothing was changed', { itemId, reason: 'MANUAL_PRICE_NOT_APPLICABLE' });
+  }
+
+  /**
+   * §MESA-VERSION regla 9 — se envió con la marca y en este acto NO es salida a mano: solo sigue si la versión enviada es la ya guardada a mano
+   * (re-proponer o repetir). Si no, se guardaría como otra cosa de lo que la mesa vio ⇒ 409 sin escribir.
+   */
+  private static assertSavedByHand(item: VersionItemRow, input: ReceivedVersionInput & { manualPrice?: boolean }): void {
+    if (input.manualPrice !== true) return;
+    const recv = BuylistService.receivedVersionOf(item, input);
+    if ((item.receivedBreakdown as unknown as BuyBreakdown | null)?.manual && BuylistService.isWrittenAs(item, recv.language, recv.productId)) return;
+    throw BuylistService.manualPriceNotApplicable(item.id);
+  }
+
   /** §MESA-VERSION regla 5 — la decisión de versión con el monto tecleado: desglose `received`, sin mercado ni castigo. */
   private static manualVersionPlan(item: VersionItemRow, input: ReceivedVersionInput, cents: number): VersionPlan {
     const recv = BuylistService.receivedVersionOf(item, input);
@@ -11220,7 +11235,7 @@ export class BuylistService implements OnModuleInit {
    */
   async reviseItemPrice(
     itemId: string,
-    dto: { revisedPriceCents: number; reasonCode: 'condition_mismatch' | 'wrong_card' | 'other'; note?: string } & ReceivedVersionInput,
+    dto: { revisedPriceCents: number; reasonCode: 'condition_mismatch' | 'wrong_card' | 'other'; note?: string; manualPrice?: boolean } & ReceivedVersionInput,
     actor: { id: string; role: Role },
   ) {
     const note = (dto.note ?? '').trim();
@@ -11232,6 +11247,10 @@ export class BuylistService implements OnModuleInit {
       );
     }
     const { item, req, revised, reappeared } = await this.loadRevisableItem(itemId, dto.revisedPriceCents);
+    // §MESA-VERSION regla 9: con la marca y sin versión enviada no hay ni salida a mano ni versión guardada que comparar.
+    if (dto.manualPrice === true && dto.receivedLanguage === undefined && dto.receivedProductId === undefined) {
+      throw BuylistService.manualPriceNotApplicable(itemId);
+    }
     if (reappeared) {
       await this.reviseReappeared(itemId, item, req, revised, note, dto);
       return this.adminGet(item.sellRequestId, actor);
@@ -11249,10 +11268,13 @@ export class BuylistService implements OnModuleInit {
       try {
         plan = await this.planReceivedVersion(full, { offerSentAt: req.offerSentAt }, dto);
       } catch (e) {
-        if (!BuylistService.isNoPrice(e) || !(await this.manualPriceOpen(full, req))) throw e;
+        if (!BuylistService.isNoPrice(e)) throw e;
+        if (!(await this.manualPriceOpen(full, req))) throw dto.manualPrice === true ? BuylistService.manualPriceNotApplicable(itemId) : e;
         plan = BuylistService.manualVersionPlan(full, dto, revised);
         manual = true;
       }
+      // Regla 9: antes que el retorno idempotente, el tope y la versión ya escrita.
+      if (!manual) BuylistService.assertSavedByHand(full, dto);
     }
     if (!manual && hasLivePendingRevision(item) && item.revisedPriceCents === revised) {
       // §4.8 I-R2-2: el retorno idempotente va DESPUÉS de resolver la versión. Mismo monto + `received*` y versión aún sin poner ⇒ se escribe la versión (CAS,
@@ -11351,7 +11373,7 @@ export class BuylistService implements OnModuleInit {
     req: Awaited<ReturnType<BuylistService['loadRevisableItem']>>['req'],
     revised: number,
     note: string,
-    dto: { reasonCode: 'condition_mismatch' | 'wrong_card' | 'other' } & ReceivedVersionInput,
+    dto: { reasonCode: 'condition_mismatch' | 'wrong_card' | 'other'; manualPrice?: boolean } & ReceivedVersionInput,
   ): Promise<void> {
     const sent = dto.receivedLanguage !== undefined || dto.receivedProductId !== undefined;
     if (!sent && !item.receivedVersionSet) throw BuylistService.lineAlreadyResolved(itemId, item.itemStatus);
@@ -11364,11 +11386,14 @@ export class BuylistService implements OnModuleInit {
     try {
       ({ plan, same } = await this.planReappeared(full, { offerSentAt: req.offerSentAt }, input));
     } catch (e) {
-      if (!BuylistService.isNoPrice(e) || !(await this.manualPriceOpen(full, req))) throw e;
+      if (!BuylistService.isNoPrice(e)) throw e;
+      if (!(await this.manualPriceOpen(full, req))) throw dto.manualPrice === true ? BuylistService.manualPriceNotApplicable(itemId) : e;
       plan = BuylistService.manualVersionPlan(full, input, revised);
       same = false;
       manual = true;
     }
+    // Regla 9: antes que `VERSION_ALREADY_SET`, el tope y el 409 de 8e. Con la marca la versión siempre viene enviada.
+    if (!manual) BuylistService.assertSavedByHand(full, dto);
     if (manual) {
       BuylistService.assertReplacesForLess(full, same, revised);
     } else {
