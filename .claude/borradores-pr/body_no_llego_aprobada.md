@@ -1,5 +1,3 @@
-<!-- BORRADOR del orquestador, puesto al día el 24-12 a las 21:40 UTC con la pasada corta de las dos compuertas sobre la UNIÓN con la rebaja aceptada: cabeza medida `8ad2c7f9` (fusión `ee0fb37b`), calidad `4a087917` y seguridad `5604d3c3` (las dos APRUEBAN CON OBSERVACIONES; NL-Q2, NL-S1 y NL-S5 CERRADOS); revisiones automáticas de rama 51 de 51 en verde sobre `8ad2c7f9`. NO abrir la PR hasta que: (1) esté PUBLICADA la de la rebaja aceptada (PR 219) y se haya unido `production` en esta rama (código: lo resuelve `backend` si choca; STATUS: una versión; después correr `_status_ids.py`); (2) haya revisiones automáticas en verde sobre una cabeza SIN [skip ci]; (3) estén cerradas las marcas [AL ABRIR] y quitado este comentario. Orden: después de la rebaja aceptada; ANTES que la del depósito al vendedor. Título propuesto: «Una carta aprobada después de «No llegó» ya suma en lo que se deposita (y lo ya devuelto no se aprueba)». -->
-
 ## De dónde sale esto
 
 No es un pedido tuyo. Lo encontró seguridad el 24 de diciembre, al revisar otra publicación que viene en camino (la que le enseña al vendedor cuánto se le va a depositar). El problema ya estaba en tu tienda; no lo metió ningún cambio reciente.
@@ -17,7 +15,7 @@ Al revisarlo salió un segundo hueco: se podía aprobar, y por lo tanto pagar, u
 
 ## Lo que te toca a ti
 
-- **Antes de publicar:** nada. [AL ABRIR: confirmar que la publicación de la rebaja aceptada ya está arriba]
+- **Antes de publicar:** nada.
 - **Después de publicar:** nada obligatorio. Si tienes una solicitud sin pagar en la que marcaste «No llegó» y luego aprobaste la carta, ábrela: «Se deposita» ya enseña la cifra completa y esa es la que se paga.
 - **De ahí en adelante:**
   1. Marcaste «No llegó» y la carta sí venía: pulsa «Aprobar al pactado». Vuelve a sumar en «Se deposita» en ese momento, sin recargar la página. Si el vendedor ya había aceptado una rebaja en esa carta, vuelve a sumar lo aceptado, no lo ofrecido. Si el botón sale apagado, elige primero el idioma de la carta.
@@ -54,7 +52,7 @@ Al revisarlo salió un segundo hueco: se podía aprobar, y por lo tanto pagar, u
 
 ## Base de datos
 
-Esta publicación no trae cambios propios: ni estructura ni corrección de datos. El cambio de base de datos de la rebaja aceptada entra con su propia publicación (la 219), que va antes que esta. [AL ABRIR: confirmar que la 219 ya está publicada; si no, NO abrir]
+Esta publicación no trae cambios propios: ni estructura ni corrección de datos. El cambio de base de datos de la rebaja aceptada entró con su propia publicación (la 219), que ya publicaste el 25 de diciembre.
 
 ## Cómo se revierte
 
@@ -77,8 +75,17 @@ Con el botón «Revert» de esta publicación en GitHub. No hay datos que deshac
   - El aviso «No transfieras…» sale al pie de la solicitud, en gris y lejos de la fila de la carta.
   - Las cartas de una solicitud pueden cambiar de orden en la mesa al aprobar una (5 de 10 en la prueba; ya pasaba antes de esta publicación). Fíjate en el nombre de la carta, no en su posición.
 
+## Orden
+
+Va después de la rebaja aceptada (la 219), que ya está publicada. Después de esta va la del depósito al vendedor, que le enseña al vendedor la cifra correcta en su página.
+
 ## Revisiones
 
 - Calidad: aprobada con observaciones sobre la versión ya unida con la rebaja aceptada (todas están en «Límites»); nada en el código impide publicar. Dicho por calidad: tu caso 3 de 3; con rebaja aceptada 5 de 5; carta ya devuelta 2 de 2 (sale «No transfieras…», sin «Se deposita» ni pago; con «Quitar de la cuenta» se paga bien).
 - Seguridad: aprobada con observaciones; nada impide publicar. Dicho por seguridad: la unión conserva lo de cada lado; con rebaja aceptada 84 de 84 pagan lo aceptado; pagar mientras se cambia una carta, 0 de 64 en cada combinación; después de «Entregada», 0 de 112 intentos cambian la carta.
-- Revisiones automáticas: [AL ABRIR] **No publiques hasta que te avise que están en verde.**
+- Después de esas dos revisiones solo se unió lo que ya publicaste (la 219, el buscador del celular y su arreglo). Medido: el código de solicitudes de venta quedó idéntico al que revisaron.
+- Revisiones automáticas: en curso sobre la versión actual. **No publiques hasta que te avise que están en verde.**
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01S6V7FxVDCBhLduwdp4Jv4R
