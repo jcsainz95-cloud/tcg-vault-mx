@@ -1,16 +1,27 @@
 'use client';
 
 import { useLocale, useTranslations } from 'next-intl';
-import type { SellOfferPublicDTO } from '@/types/contract';
 import type { AppLocale } from '@/i18n/routing';
 import { formatMoneyCents } from '@/lib/format';
 
 export interface OfferAmountsProps {
-  offer: SellOfferPublicDTO;
+  /**
+   * Las tres cifras, **de UNA sola fuente** (NV-8): la oferta o `deposit`, nunca mezcladas. Bruto o envío `null`
+   * ⇒ solo el neto (pagada con totales incoherentes).
+   */
+  amounts: { grossCents: number | null; shippingFeeCents: number | null; netCents: number };
   /** Cuántas cartas COMPRAMOS: solo rotula el bruto («Valor de tus 2 cartas»). */
   boughtCount: number;
   /** `in_person` ⇒ sin línea de envío ni texto de guía; el neto sigue siendo el del servidor. */
   deliveryMode?: string | null;
+  /** §NETO-VENDEDOR §2 · rótulo del neto; por defecto «Se te depositan». */
+  netLabel?: string;
+  /** `false` en `estimated`, `paid` y cerrada: la prosa D43 solo acompaña a la cifra que se va a depositar. */
+  prose?: boolean;
+  /** Aviso bajo el estimado. */
+  note?: string;
+  /** El neto de la oferta, cuando difiere del depósito («Lo que te ofrecimos»). */
+  offeredNetCents?: number;
 }
 
 /**
@@ -36,23 +47,35 @@ export interface OfferAmountsProps {
  *   llegan congelados del servidor (R4). Si alguna vez no cuadran a la vista, el bug está en el
  *   servidor y hay que verlo, no taparlo con una resta local que siempre «cuadra».
  */
-export function OfferAmounts({ offer, boughtCount, deliveryMode }: OfferAmountsProps) {
+export function OfferAmounts({
+  amounts,
+  boughtCount,
+  deliveryMode,
+  netLabel,
+  prose = true,
+  note,
+  offeredNetCents,
+}: OfferAmountsProps) {
   const t = useTranslations('buylist.offer');
+  // Fuera de `buylist`: ese namespace viaja a la portada (trinquete de bytes, DYN-F10).
+  const td = useTranslations('sellerFlujo.deposit');
   const locale = useLocale() as AppLocale;
-  const shipping = formatMoneyCents(offer.shippingFeeCents, locale);
-  const net = formatMoneyCents(offer.netCents, locale);
+  const { grossCents, shippingFeeCents, netCents } = amounts;
+  const shipping = shippingFeeCents == null ? null : formatMoneyCents(shippingFeeCents, locale);
+  const net = formatMoneyCents(netCents, locale);
   const inPerson = deliveryMode === 'in_person';
+  const full = grossCents != null && shipping != null;
 
   return (
     <div data-testid="offer-amounts">
       <dl className="text-sm">
-        <div className="flex items-baseline justify-between gap-4 py-2">
-          <dt className="text-text">{t('grossLabel', { count: boughtCount })}</dt>
-          <dd className="tabular font-mono text-text">
-            {formatMoneyCents(offer.grossCents, locale)}
-          </dd>
-        </div>
-        {!inPerson && (
+        {full && (
+          <div className="flex items-baseline justify-between gap-4 py-2">
+            <dt className="text-text">{t('grossLabel', { count: boughtCount })}</dt>
+            <dd className="tabular font-mono text-text">{formatMoneyCents(grossCents, locale)}</dd>
+          </div>
+        )}
+        {full && !inPerson && (
           <div className="flex items-baseline justify-between gap-4 py-2">
             <dt className="text-text">{t('shippingLabel')}</dt>
             {/* El signo menos es TEXTO y se lee: es uno de los dos canales de la resta. */}
@@ -61,7 +84,7 @@ export function OfferAmounts({ offer, boughtCount, deliveryMode }: OfferAmountsP
         )}
         <div className="mt-1 flex items-baseline justify-between gap-4 border-t border-text pt-4">
           <dt className="text-[15px] font-medium uppercase tracking-[0.06em] text-text">
-            {t('netLabel')}
+            {netLabel ?? t('netLabel')}
           </dt>
           <dd
             data-testid="offer-net"
@@ -71,9 +94,19 @@ export function OfferAmounts({ offer, boughtCount, deliveryMode }: OfferAmountsP
           </dd>
         </div>
       </dl>
-      {!inPerson && (
+      {prose && !inPerson && shipping != null && (
         <p className="mt-4 text-sm leading-[1.7] text-text">
           {t('ruleParagraph', { shippingAmount: shipping, netAmount: net })}
+        </p>
+      )}
+      {note && <p className="mt-4 text-sm leading-[1.7] text-text">{note}</p>}
+      {offeredNetCents != null && (
+        <p
+          data-testid="deposit-offered"
+          className="mt-4 flex items-baseline justify-between gap-4 text-sm text-muted"
+        >
+          <span>{td('offeredLabel')}</span>
+          <span className="tabular font-mono">{formatMoneyCents(offeredNetCents, locale)}</span>
         </p>
       )}
     </div>

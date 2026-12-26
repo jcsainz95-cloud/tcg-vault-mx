@@ -192,6 +192,7 @@ import {
   isAboveAcceptedPrice,
   payoutDTOOf,
   projectPayoutNetCents,
+  sellerDepositOf,
   statusClockOf,
 } from './buylist-payout';
 import type { ProjectionLine } from './buylist-payout';
@@ -3350,6 +3351,8 @@ export class BuylistService implements OnModuleInit {
     const conditionLabel = offerTermsCopy(req.user?.locale ?? null).perLineConditionLabel;
     const redactMoney = isMoneyRedactedClosure(req);
     await this.primeStamps([req]);
+    // §NETO-VENDEDOR: solo lectura y solo en este DTO (ni `offer`, ni la lista, ni admin).
+    const seller = sellerDepositOf({ ...req, lines: req.items }, new Date());
     return {
       ...toCustomerSellRequestDTO(req),
       // 💰 rev BSD-1.1 C-1: el MISMO valor que la lista (`labelPdfAvailableOf`).
@@ -3395,7 +3398,15 @@ export class BuylistService implements OnModuleInit {
       // razón que `expiredReason`: pertenece a la ficha de UNA solicitud, y la lista solo necesita
       // identificarla y decir si sigue viva (§6, tabla de alcance de v1.51.8).
       rejectedReason: deriveRejectedReason(req, req.items),
-      items: req.items.map((i) => this.itemDTO(i, { conditionLabel, redactQuotedPrice: redactMoney, locale: req.user?.locale ?? null })),
+      items: req.items.map((i) => {
+        const line = this.itemDTO(i, { conditionLabel, redactQuotedPrice: redactMoney, locale: req.user?.locale ?? null });
+        return {
+          ...line,
+          revision: seller.expiredItemIds.has(i.id) && line.revision ? { ...line.revision, state: 'expired' as const } : line.revision,
+          depositCents: seller.depositCentsByItemId.get(i.id) ?? null,
+        };
+      }),
+      deposit: seller.deposit,
       // v1.51 (§6) — LA OFERTA COMO LA VE EL VENDEDOR. `null` salvo con `offerState='sent'`: una
       // oferta que espera autorización **no existe para él** (D13/D24), y una cancelada se limpió.
       // ⚠️ NUNCA lleva `offerState` ni ninguna cifra interna de la mesa.
