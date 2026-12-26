@@ -1,14 +1,14 @@
 ## Qué entra
 
 - **De dónde sale:** no es un pedido tuyo. Seguridad lo puso como condición el 23 de diciembre al revisar el tercer arreglo de «Precios con evidencia» (#215): la tienda anunciaba por comprar una carta más de lo que después cotizaba.
-- **El cuarto arreglo de «Precios con evidencia»: la compra anuncia lo que paga.** Solo aplica con el modo en «Activa». Hoy la tienes apagada, así que al publicar no vas a notar ningún cambio.
-- **Antes** (medido en pruebas, no en tu tienda): con el modo activo, la vitrina «Top Bounties» y los botones de versión de la cotización («De liga», «De torneo», «Poké Ball», «Master Ball») anunciaban más de lo que pagaba la cotización de esa misma carta (30 de 30; hasta MX$182.62 de diferencia).
-- **Ahora:**
-  - **Un solo número.** Lo que se anuncia, lo que se cotiza, lo que queda guardado en la solicitud y lo que se paga es lo mismo: en la vitrina, en los botones de versión, en la solicitud, en la mesa y al recibir.
+- **El cuarto arreglo de «Precios con evidencia»: la compra anuncia lo que paga.** Solo aplica con el modo en «Activa». El 23 de diciembre me dijiste que la apagaste (yo no puedo verlo en tu tienda). Con el modo apagado o en «Vigilando» no vas a notar cambio: calidad comparó una tienda de pruebas con y sin este arreglo y las respuestas fueron iguales (365 de 365 apagado, 73 de 73 en «Vigilando»).
+- **Antes** (medido en pruebas el 24 de diciembre, no en tu tienda): con el modo activo, la vitrina «Top Bounties» y los botones de versión de la cotización («De liga», «De torneo», «Poké Ball», «Master Ball») anunciaban más de lo que pagaba la cotización de esa misma carta (30 de 30; hasta MX$182.62 de diferencia).
+- **Ahora, con «Activa»:**
+  - **Un solo número.** Lo que se anuncia, lo que se cotiza, lo que queda guardado en la solicitud y lo que se paga es lo mismo: en la vitrina, en los botones de versión, en la solicitud, en la mesa y al recibir. Lo ya guardado en una solicitud se respeta aunque hoy la carta cotice menos.
   - **Las versiones de patrón** (Poké Ball, Master Ball) usan su propio precio de mercado y ya no el de la reverse normal.
-  - **Si al recibir llega una versión distinta de la declarada**, en una solicitud creada antes de este arreglo o con el modo apagado, se paga lo menor entre lo guardado y lo que esa versión cotiza hoy (en pruebas: MX$113.71 guardado contra MX$27.11 de hoy; se pagan MX$27.11).
+  - **Si al recibir llega una versión distinta de la declarada**, en una solicitud creada antes de este arreglo o con el modo apagado, la tienda le propone al vendedor la baja a lo menor entre lo guardado y lo que esa versión cotiza hoy (en pruebas: de MX$370.80 a MX$61.12). Si la acepta, se le paga eso; si no, se le devuelve la carta. La mesa, la página del vendedor y el pago dicen la misma cifra (10 de 10).
   - **Si la tienda no puede comprobar un precio, o el precio de mercado de una carta no tiene respaldo:** no hay oferta automática y su bounty queda en pausa (la carta sale de la vitrina). Vuelve solo cuando hay señal. Tu precio de compra a mano se sigue ofreciendo.
-- No cambia pantallas ni textos.
+- No cambia pantallas ni textos: es solo del servidor.
 - También entran notas del proyecto (registro de decisiones, tablero de estado y documentos de diseño). No cambian nada en la tienda.
 
 ## Base de datos
@@ -17,7 +17,7 @@ Sin migración. Las solicitudes creadas con el modo activo guardan una marca int
 
 ## Dinero
 
-Toca lo que la tienda ofrece y paga por comprar cartas, solo con «Activa». No cambia pagos ya hechos ni solicitudes ya pagadas. Seguridad intentó cobrar de más: en 30 de 30 recepciones hechas a la vez no hubo pago de más, y en 30 de 30 intentos de aprobar por encima de lo guardado la tienda lo rechazó sin escribir nada (en «Apagada», «Vigilando» y «Activa»).
+Toca lo que la tienda ofrece y paga por comprar cartas, solo con «Activa». No cambia pagos ya hechos ni solicitudes ya pagadas. En cualquier modo hay un único cambio: al bajar el precio de una versión ya recibida, el máximo que acepta la mesa es lo que quedó guardado para esa versión (antes se volvía a calcular). Solo se nota si desde entonces moviste tu curva o tus porcentajes de compra, y nunca paga más que antes. Seguridad intentó cobrar de más por 9 caminos de la mesa y del vendedor: nunca se pagó más que el tope guardado (MX$61.12 en una carta declarada en MX$370.80), y en 20 rondas de 5 operaciones hechas a la vez no hubo errores ni pagos de más.
 
 ## Cómo se revierte
 
@@ -25,18 +25,21 @@ Con el botón «Revert» de esta PR. Vuelve lo de «Antes»; el código anterior
 
 ## Qué revisar en la tienda después de publicar
 
-Nada distinto a la vista. **No la pases a «Activa» todavía:** falta el sexto arreglo (ver «Límites conocidos»).
+Nada distinto a la vista. **No la pases a «Activa» todavía:** faltan las correcciones marcadas «Antes de poner «Activa»» en «Límites conocidos».
 
 ## Límites conocidos
 
-- **Para pasar a «Activa» falta el sexto arreglo, que va en publicación aparte.** Seguridad lo encontró al revisar este: la información de mercado de una versión promo puede mover el precio de VENTA de la carta normal (en pruebas: de MX$1,060.00 a MX$37.00 o a MX$10,351.00). Ya existía antes de este arreglo y solo ocurre con «Activa».
-- **Antes de poner «Activa»:** si al recibir llega una versión mejor que la declarada y la tienda no le había puesto precio, se paga lo ofrecido por la declarada aunque hoy la recibida valga mucho menos (caso armado en pruebas: MX$46,350.00 contra MX$5.56). Nunca más de lo ya ofrecido, y el operador puede bajarlo a mano.
-- **Antes de poner «Activa», en publicación aparte (31 de enero):** al cliente la tienda le ofrece lo correcto, pero tu panel todavía puede mostrar como activo un bounty en pausa y prellenar tu compra a mano con un precio de mercado sin comprobar (el campo se puede corregir antes de guardar). Visto en el código, sin ejecutar.
-- Carta cuyo bounty quedó en pausa: el vendedor la ve como «Precio pendiente» («Las cotizamos a mano y te las incluimos en la oferta»), no como un error, y la mesa sí puede ofertarla poniendo precio y motivo (calidad: 5 de 5).
+- **Antes de poner «Activa», el sexto arreglo, que va en publicación aparte.** Seguridad lo encontró al revisar este: la información de mercado de una versión promo puede mover el precio de VENTA de la carta normal (en pruebas: de MX$1,060.00 a MX$37.00 o a MX$10,351.00). Ya existía antes de este arreglo y solo ocurre con «Activa».
+- **Antes de poner «Activa», en publicación aparte (encontrado el 26 de diciembre):** lo mismo del lado de la COMPRA. Una carta normal sin precio de mercado toma como referencia de compra la de su versión promo (en pruebas ofreció MX$7,416.00 por una carta que con su propio precio de mercado se cotizaba en MX$370.80). Calidad lo repitió con y sin este arreglo (10 de 10 en cada uno): ya existe hoy, no lo trae este arreglo, y solo ocurre con «Activa».
+- **Antes de poner «Activa»** (medido el 24 de diciembre): si al recibir llega una versión mejor que la declarada y la tienda no le había puesto precio, se paga lo ofrecido por la declarada aunque hoy la recibida valga mucho menos (caso armado en pruebas: MX$46,350.00 contra MX$5.56). Nunca más de lo ya ofrecido, y el operador puede bajarlo a mano.
 - **Antes de poner «Activa», en publicación aparte (la de las consolas):** si el vendedor declaró una versión y llega otra que no tiene precio comprobado, la mesa hoy no puede pagarla como la que llegó: «Aprobar» y «Bajar precio» la rechazan. Solo puede devolverla (y el correo dice que venía otra carta, que no es exacto) o aprobarla como la declarada, que deja anotada una versión que no llegó. Ya existía; este arreglo lo hace más frecuente con «Activa». La corrección: la mesa podrá ponerle precio a mano, nunca más de lo ofrecido y con el «sí» del vendedor.
-- Anotado con fecha 31 de enero, sin bloquear: con «Activa», la vitrina «Top Bounties» tarda más en cargar (en la prueba, 104 milésimas de segundo contra 41); dos ajustes de un mismo renglón hechos a la vez por el personal pueden pisarse (ya existía); una limpieza de código de pruebas.
+- **Antes de poner «Activa», en esa misma publicación (encontrado el 26 de diciembre):** una carta que marcaste «No llegó» y después llega en una versión que hoy vale menos. La mesa no puede registrarla como la que llegó (la tienda contesta que esa carta ya quedó cerrada). Solo puede aprobarla como la declarada, que paga lo declarado (en pruebas MX$370.80 en vez de MX$61.12), o dejarla sin pagar (10 de 10).
+- **Antes de poner «Activa», en publicación aparte (31 de enero; encontrado el 26 de diciembre):** con «Activa», si el vendedor incluye una carta con el bounty en pausa, la tienda le pide subir su INE para crear la solicitud (10 de 10 por el servidor; apagado no se la pide). El aviso que le saldría dice que la solicitud «supera nuestro límite», que no es el motivo (leído en los textos; no visto en pantalla).
+- **Antes de poner «Activa», en publicación aparte (31 de enero):** al cliente la tienda le ofrece lo correcto, pero tu panel todavía puede mostrar como activo un bounty en pausa y prellenar tu compra a mano con un precio de mercado sin comprobar (el campo se puede corregir antes de guardar). Visto en el código, sin ejecutar.
+- Carta cuyo bounty quedó en pausa: el vendedor la ve como «Precio pendiente» («Las cotizamos a mano y te las incluimos en la oferta»), no como un error, y la mesa sí puede ofertarla poniendo precio y motivo (calidad, 24 de diciembre: 5 de 5).
+- Anotado con fecha 31 de enero, sin bloquear (medido el 24 de diciembre): con «Activa», la vitrina «Top Bounties» tarda más en cargar (en la prueba, 104 milésimas de segundo contra 41); dos ajustes de un mismo renglón hechos a la vez por el personal pueden pisarse (ya existía); una limpieza de código de pruebas.
 - Visto en el código, sin ejecutar, y en cualquier modo: el candado de «Precios por revisar» solo detiene la cotización; la solicitud, la vitrina y los botones de versión no lo consultan. Va en publicación aparte, con fecha 15 de enero.
-- No medido: tu tienda; cuántas cartas quedarían con el bounty en pausa.
+- No medido: tu tienda (tampoco en qué modo está hoy); cuántas cartas quedarían con el bounty en pausa; cuántas cartas reales tienen una versión promo con respaldo y la normal sin precio.
 
 ## Preguntas para ti (no frenan; rige lo que está entre paréntesis)
 
@@ -45,13 +48,13 @@ Nada distinto a la vista. **No la pases a «Activa» todavía:** falta el sexto 
 
 ## Orden
 
-AL ABRIR: confirmar el orden y los números. Hoy: #214, #215, los dos arreglos de dinero de la mesa (ajustes y baja aceptada, independientes de este), este cuarto arreglo, el quinto (aviso en el panel) y el sexto (precio de venta). Trae dentro la #215 (tercer arreglo): si se publica antes, aquí solo queda lo propio.
+AL ABRIR: confirmar el orden y los números. Va después de la #223 (lo que se le deposita al vendedor), ya publicada. Siguen, una por publicación: el quinto arreglo (aviso en el panel cuando la evidencia falla) y el sexto (precio de venta).
 
 ## Revisiones
 
-- **Servidor (backend):** construido en dos vueltas (código final `af8bdd19`; después solo documentos). Antes del arreglo, la prueba ofrecía un bounty sin respaldo de MX$500,000.00 en las cuatro pantallas de compra y lo recibía. 25 de 25 pruebas propias; 2,474 de 2,474 pruebas de compra, bounties y evidencia; 2,623 de 2,623 pruebas unitarias de compra, precios y dinero; 7 de 7 fallas sembradas a propósito, detectadas. Cambió una comprobación de una prueba anterior (A23), porque la regla nueva dice lo contrario: con evidencia legible y sin respaldo ya no hay precio.
-- **Seguridad (seguridad-lead):** segunda pasada: seguridad APROBADO CON OBSERVACIONES (ninguna bloquea publicar) y calidad del código APROBADO. Con «Activa», el bounty sin respaldo de MX$500,000.00 no se ofrece en ninguna pantalla de compra (30 de 30 por cada tipo de evidencia dudosa) y esa carta no se puede ofertar sin monto (30 de 30); en «Apagada» y «Vigilando» todo sigue como hoy (30 de 30); el precio a mano se respeta (30 de 30); declarar una carta y enviar otra no cobra el bounty (20 de 20); 654 de 654 pruebas de compra y evidencia en los dos órdenes; 6 de 6 fallas sembradas, detectadas.
-- **Calidad (qa):** segunda pasada, contra una tienda completa propia: APROBADO CON OBSERVACIONES; nada bloquea publicar y deja una condición para «Activa» (la versión distinta sin precio, en «Límites conocidos»). Sin respaldo y con «Activa», la carta sale sin precio en cotizar, lote y versiones y no aparece en la vitrina (10 de 10); con respaldo el bounty vuelve solo y topado (10 de 10); aprobar por encima de lo guardado se rechaza sin escribir (8 de 8) y por debajo pasa (8 de 8); 216 de 216 pruebas en los dos órdenes; 358 de 358 pruebas de la pantalla de la mesa.
+- **Servidor (backend):** construido en dos vueltas (código final `af8bdd19`; después solo documentos y la unión con lo publicado, sin choques de código). Antes del arreglo, la prueba ofrecía un bounty sin respaldo de MX$500,000.00 en las cuatro pantallas de compra y lo recibía. Cambió una comprobación de una prueba anterior (A23), porque la regla nueva dice lo contrario: con evidencia legible y sin respaldo ya no hay precio.
+- **Seguridad (seguridad-lead):** tres pasadas. La última, el 26 de diciembre, ya unido con todo lo publicado hasta la #223: seguridad APROBADO CON OBSERVACIONES y calidad del código APROBADO; nada condiciona publicar con el modo apagado o en «Vigilando». Ningún cálculo nuevo de compra se sale de la referencia única; por 9 caminos nunca se pagó más que el tope guardado; 20 rondas de 5 operaciones a la vez, sin errores ni pagos de más; 6 de 6 fallas sembradas a propósito, detectadas; permisos 10 de 10. Dejó el hallazgo de la versión promo en la compra («Límites conocidos»). En la segunda pasada (24 de diciembre): con «Activa», el bounty sin respaldo de MX$500,000.00 no se ofrece en ninguna pantalla de compra (30 de 30 por cada tipo de evidencia dudosa) y el precio a mano se respeta (30 de 30).
+- **Calidad (qa):** tres pasadas. La última, el 26 de diciembre, contra una tienda de pruebas propia con y sin este arreglo: APROBADO CON OBSERVACIONES; nada del código condiciona publicar con el modo apagado o en «Vigilando». 150 de 150 pruebas de este arreglo en los dos órdenes; 346 de 346 de lo que se publicó mientras tanto; 12,101 de 12,101 pruebas unitarias; apagado, 365 de 365 respuestas iguales y ninguna lectura de evidencia; «Vigilando», 73 de 73. Dejó dos condiciones nuevas para «Activa» («No llegó» con versión menor y la INE con el bounty en pausa, en «Límites conocidos»). No compiló la tienda ni usó navegador: este arreglo no toca pantallas.
 - **Revisiones automáticas:** AL ABRIR (las de la cabeza de la PR).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
