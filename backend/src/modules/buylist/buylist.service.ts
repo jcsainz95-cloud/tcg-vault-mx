@@ -866,6 +866,8 @@ export interface ReceivedVersionInput {
 }
 
 type VersionItemRow = Prisma.SellRequestItemGetPayload<{ include: { card: true } }>;
+/** MV-S12 — lo que la decisión por carta leyó de la línea y vuelve a exigir al escribir (además de `itemStatus` y `pickupDoneAt`). */
+type DecisionSnapshot = Pick<VersionItemRow, 'revisionState' | 'revisedPriceCents' | 'revisionReasonCode' | 'receivedVersionSet'>;
 
 /** §BUYLIST-ES F3 §4.1: lo que la recepción decidió para UNA línea (aún sin escribir). */
 interface VersionPlan {
@@ -8920,6 +8922,7 @@ export class BuylistService implements OnModuleInit {
     // tipo común obligaría a proveer `sellRequestItem` a los tres acumulados AML que no lo usan.
     db: SellRequestReader & Pick<Prisma.TransactionClient, 'sellRequestItem'>,
     item: { id: string; sellRequestId: string; offeredPriceCents: number | null; itemStatus: SellItemStatus },
+    seen: DecisionSnapshot,
     decision: 'approve' | 'adjust',
     approvedPriceCents?: number,
   ): Promise<never> {
@@ -8956,11 +8959,15 @@ export class BuylistService implements OnModuleInit {
       // «cerrada» (`NO_LIVE_ADJUSTMENT`) mentiría. Mismo código y forma que la carrera de §M5-S (I5).
       const freshItem = await db.sellRequestItem.findUnique({
         where: { id: item.id },
-        select: { itemStatus: true, pickupDoneAt: true },
+        select: { itemStatus: true, pickupDoneAt: true, revisionState: true, revisedPriceCents: true, revisionReasonCode: true, receivedVersionSet: true },
       });
       // §NO-LLEGO-APROBADA regla 3: perdió la carrera contra «Entregada» ⇒ el mismo 409 que el pre-check.
       if (freshItem?.pickupDoneAt != null) throw BuylistService.pickupDoneDecisionConflict(item.id);
-      if (freshItem && freshItem.itemStatus !== item.itemStatus) {
+      // MV-S12: también «cambió» si sigue en el mismo estado pero con otra baja u otra versión guardada («Bajar precio» entretanto).
+      const moved =
+        freshItem != null &&
+        (freshItem.itemStatus !== item.itemStatus || (Object.keys(seen) as (keyof DecisionSnapshot)[]).some((k) => freshItem[k] !== seen[k]));
+      if (freshItem && moved) {
         throw BusinessException.conflict(
           'CONFLICT',
           'This card was modified by another operation; nothing was changed. Please retry.',
@@ -9097,6 +9104,14 @@ export class BuylistService implements OnModuleInit {
       },
     });
     if (!item) throw BusinessException.notFound();
+
+    // MV-S12: lo de la línea con lo que se DECIDE, tal como se leyó (más abajo `item` se completa con lo que se escribe aquí). Va en el CAS.
+    const seen: DecisionSnapshot = {
+      revisionState: item.revisionState,
+      revisedPriceCents: item.revisedPriceCents,
+      revisionReasonCode: item.revisionReasonCode,
+      receivedVersionSet: item.receivedVersionSet,
+    };
 
     // ⚠️ v1.51.5 · BL-14 — PRE-CHECK de terminal. Va ANTES de todo lo demás (incluida la
     // idempotencia del `reject`): sobre una solicitud `pagada`/`rechazada`/`abandonada`/`expirada`
@@ -9438,13 +9453,16 @@ export class BuylistService implements OnModuleInit {
           itemStatus: item.itemStatus,
           // §NO-LLEGO-APROBADA regla 3: si `pickup-done` confirmó entre la lectura y aquí, no se escribe nada.
           pickupDoneAt: null,
-          ...(cancelsRevision ? { revisionState: 'pending' as const } : {}),
+          // MV-S12: la baja y lo guardado como llegado con los que se decidió siguen igual. Un «Bajar precio» entre la lectura y aquí ⇒ no se
+          // escribe (§MESA-VERSION criterios 4 y 14). `receivedVersionSet`: si la escribió ESTE acto (arriba, en esta tx), ya está puesta.
+          ...seen,
+          receivedVersionSet: vw.w?.applied ? true : seen.receivedVersionSet,
           sellRequest: { ...this.notTerminalWhere(), ...offerCycleWhere, ...receivedWhere },
         },
         data: data as Prisma.SellRequestItemUpdateManyMutationInput,
       });
       if (guard.count !== 1) {
-        await this.throwItemDecisionConflict(tx, item, decision, approvedPriceCents);
+        await this.throwItemDecisionConflict(tx, item, seen, decision, approvedPriceCents);
       }
       if (decision === 'adjust') {
         // Dispara el plazo de 7 días en la solicitud — también guardado, y DESPUÉS de la decisión.
@@ -9453,7 +9471,7 @@ export class BuylistService implements OnModuleInit {
           data: { adjustmentSentAt: new Date() },
         });
         if (g2.count !== 1) {
-          await this.throwItemDecisionConflict(tx, item, decision, approvedPriceCents);
+          await this.throwItemDecisionConflict(tx, item, seen, decision, approvedPriceCents);
         }
       }
       // PROJECTION-EXEMPT: fila cruda DENTRO de la tx; el caller la proyecta con
@@ -11267,7 +11285,8 @@ export class BuylistService implements OnModuleInit {
       BuylistService.assertWithinReceivedVersion(revised, BuylistService.receivedPayCentsOf(item), itemId);
     }
     // §MESA-VERSION regla 5: la salida del monto tecleado se guarda como `version_mismatch` sea cual sea el motivo enviado (también al re-proponer).
-    const reasonCode = manual || (item.receivedBreakdown as unknown as BuyBreakdown | null)?.manual ? 'version_mismatch' : dto.reasonCode;
+    // MV-S11: se mira la línea releída (`full`, con versión enviada), no la primera lectura: otro envío a mano pudo guardar entretanto.
+    const reasonCode = manual || ((full ?? item).receivedBreakdown as unknown as BuyBreakdown | null)?.manual ? 'version_mismatch' : dto.reasonCode;
     const now = new Date();
     // M5: la versión recibida y la baja en UNA transacción (si la baja no casa, el throw deshace también la versión).
     await this.prisma.$transaction(async (tx) => {
@@ -11285,6 +11304,9 @@ export class BuylistService implements OnModuleInit {
           offeredPriceCents: { gt: revised },
           itemStatus: { in: BuylistService.REVISABLE_ITEM_STATUSES },
           OR: [{ revisionState: null }, { revisionState: 'pending', itemStatus: 'ajustada' }],
+          // MV-Q12: el tope y el motivo salieron de lo leído; si entretanto OTRO guardó lo llegado, este acto no escribe (`409 CONCURRENT_UPDATE`).
+          // Si lo escribió éste (arriba, en la tx) ya está puesta.
+          receivedVersionSet: pendingVersion != null || (full ?? item).receivedVersionSet,
           sellRequest: { status: { in: ['recibida', 'verificacion'] }, closedAt: null, offerSentAt: { not: null } },
         },
         data: {
