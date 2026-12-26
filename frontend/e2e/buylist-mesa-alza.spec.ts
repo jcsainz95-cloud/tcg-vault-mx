@@ -34,6 +34,38 @@ const shot = async (locator: Locator, name: string) => {
   await style.evaluate((el) => (el as Element).remove());
 };
 
+/**
+ * Cuántos de 9 puntos del elemento se pueden tocar (dentro de la pantalla y sin nada encima). `toBeVisible` no sirve: lo que
+ * queda debajo de la barra fija sigue siendo «visible» para Playwright.
+ */
+const expectUncovered = (locator: Locator) =>
+  expect
+    .poll(() =>
+      locator.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        let hits = 0;
+        for (const fx of [0.05, 0.5, 0.95])
+          for (const fy of [0.08, 0.5, 0.92]) {
+            const hit = document.elementFromPoint(box.left + box.width * fx, box.top + box.height * fy);
+            if (hit && el.contains(hit)) hits += 1;
+          }
+        return hits;
+      }),
+    )
+    .toBe(9);
+
+/** El peor caso: el botón que se va a tocar queda pegado al borde de arriba de la barra fija. */
+async function pinToBar(button: Locator, bar: Locator) {
+  // Se reintenta entero: el mercado y la foto llegan tarde y mueven la fila.
+  await expect(async () => {
+    const [b, edge] = [await button.boundingBox(), await bar.boundingBox()];
+    await button.page().evaluate((d) => window.scrollBy(0, d), b!.y + b!.height - edge!.y + 2);
+    const after = [await button.boundingBox(), await bar.boundingBox()];
+    expect(Math.abs(after[1]!.y - (after[0]!.y + after[0]!.height) - 2)).toBeLessThanOrEqual(2);
+  }).toPass();
+  await expectUncovered(button);
+}
+
 /** El texto de una clave, con sus `{huecos}` como comodín: las cifras las comprueba cada prueba. */
 const phrase = (locale: 'es' | 'en', key: string) =>
   new RegExp(
@@ -65,9 +97,22 @@ for (const width of [390, 1280]) {
       await shot(row, `01-boton-lo-que-llego-${locale}-${width}`);
       const bar = request.getByTestId('payout-bar-sr-3005');
       const net = await bar.getByTestId('payout-net').textContent();
+      const notice = row.getByTestId('price-rise-sri-cyc-1');
+
+      // MA-Q2: con la carta pegada a la barra, que al primer toque crece, botón y aviso quedan enteros y tocables.
+      for (const height of width === 390 ? [844] : [720, 900]) {
+        await page.setViewportSize({ width, height });
+        await pinToBar(approve, bar);
+        await approve.click();
+        await expect(bar.getByTestId('increase-payout')).toBeVisible();
+        await expectUncovered(approve);
+        await expectUncovered(notice.getByRole('alert'));
+        await english.click();
+        await spanish(row, 'sri-cyc-1');
+      }
+      await page.setViewportSize({ width, height: 900 });
 
       await approve.click();
-      const notice = row.getByTestId('price-rise-sri-cyc-1');
       await expect(notice.getByRole('alert')).toHaveText(phrase(locale, 'admin.m5.flow.f2.increase.notice'));
       await expect(notice).toContainText('1,600.00');
       await expect(approve).toHaveText(phrase(locale, 'admin.m5.flow.f2.increase.confirm'));
@@ -105,9 +150,12 @@ for (const width of [390, 1280]) {
       const row = request.getByTestId('m5-item-sri-cyc-1');
       const approve = row.getByTestId('f2-approve-sri-cyc-1');
       await spanish(row, 'sri-cyc-1');
+      await pinToBar(approve, request.getByTestId('payout-bar-sr-3005'));
       await approve.click();
       const notice = row.getByTestId('price-rise-sri-cyc-1');
       await expect(notice.getByRole('alert')).toHaveText(phrase(locale, 'admin.m5.flow.f2.increase.overCap'));
+      await expectUncovered(notice.getByRole('alert'));
+      await expect(notice).toBeFocused();
       await expect(notice).toContainText('1,500.00');
       await expect(notice.getByRole('button')).toHaveCount(0);
       await expect(approve).toBeDisabled();
@@ -134,9 +182,13 @@ for (const width of [390, 1280]) {
       const approve = row.getByTestId('f2-approve-sri-cyc-2');
       await spanish(row, 'sri-cyc-2');
       await expect(approve).toHaveText(t(locale, 'admin.m5.flow.f2.actions.approveArrived'));
+      // La última carta antes de la barra.
+      await pinToBar(approve, request.getByTestId('payout-bar-sr-3005'));
       await approve.click();
       const notice = row.getByTestId('price-rise-sri-cyc-2');
       await expect(notice).toContainText('300.00');
+      await expectUncovered(approve);
+      await expectUncovered(notice.getByRole('alert'));
       await expect(approve).toHaveText(phrase(locale, 'admin.m5.flow.f2.increase.confirm'));
       await expect(request.getByTestId('increase-payout')).toBeVisible();
       await expectFits(notice, width);
@@ -156,10 +208,13 @@ for (const width of [390, 1280]) {
       await row.getByTestId('received-version-sri-cyc-1').locator('button[data-lang="en"]').click();
       await expect(approve).toHaveText(t(locale, 'admin.m5.flow.f2.actions.approveCancels'));
       await page.evaluate(() => window.localStorage.setItem('tcg.mock.mesaAlzaOtraPestana', '1'));
+      await pinToBar(approve, request.getByTestId('payout-bar-sr-3005'));
       await approve.click();
       const changed = row.getByTestId('card-changed-sri-cyc-1');
       await expect(changed.getByRole('alert')).toHaveText(t(locale, 'admin.m5.flow.f2.revise.errors.cardChanged'));
       await expect(waiting).toContainText('550.00');
+      await expect(changed).toBeFocused();
+      await expectUncovered(changed.getByRole('alert'));
       await expectFits(changed, width);
       await shot(row, `06-carta-cambio-${locale}-${width}`);
       await approve.click();
