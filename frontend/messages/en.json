@@ -4725,6 +4725,7 @@
               "pending": "A reduction is already waiting for the seller's answer.",
               "resolved": "This card is already resolved; reload the request.",
               "cardChanged": "This card changed while you were looking at it and nothing was saved. It has been refreshed: check it before deciding again.",
+              "cardChangedGone": "Nothing was saved: the card changed while you were looking at it and its request is no longer on this tab. Check where it went before deciding again.",
               "manualNotApplicable": "Nothing was sent: a hand-entered price no longer applies to this card. Cancel and approve the card again.",
               "notCheaper": "No reduction was proposed. Reload the request. If the card is still marked “Not received”, what arrived is not worth less than the offer: approve it. If it has changed, check its current state before deciding.",
               "notLower": "The new price must be above zero and below the agreed one ({offered}).",

@@ -426,7 +426,15 @@ export function M5View() {
   const rise = priceRise && priceRise.seenAt === query.dataUpdatedAt ? priceRise : null;
   const focusRiseFor = useRef<string | null>(null);
   // §MESA-ALZA «409 CONCURRENT_UPDATE»: la línea cuya decisión no se guardó porque cambió; la frase sobrevive a la recarga.
-  const [cardChanged, setCardChanged] = useState<string | null>(null);
+  // `gone`: tras recargar, su fila ya no está a la vista ⇒ se dice arriba de la lista (nunca en los dos sitios).
+  // `watch`: falta mirar la fila en la lista nueva. Se mira UNA vez (una salida posterior no es por este 409), y no se
+  // mira si quien atiende cambió antes de vista (que ya no se vea es cosa suya).
+  const [cardChanged, setCardChanged] = useState<{ itemId: string; seenAt: number; gone: boolean; watch: boolean } | null>(null);
+  const cardGoneRef = useRef<HTMLDivElement>(null);
+  /** Pestaña, buscador o filtros tocados a mano: la advertencia de arriba se quita y no vuelve. */
+  function leaveView() {
+    setCardChanged((c) => (!c || c.gone ? null : { ...c, watch: false }));
+  }
 
   // §BUYLIST-FLUJO F2: el panel abierto en la fila (Bajar precio / No aceptar / No llegó); uno a la vez.
   const [reviewPanel, setReviewPanel] = useState<ReviewPanelState | null>(null);
@@ -602,7 +610,9 @@ export function M5View() {
         if (vars.decision === 'adjust') closeAdjust();
         setVersionIssue((v) => (v?.itemId === vars.itemId ? null : v));
         setFeedback(null);
-        setCardChanged(vars.itemId);
+        setCardChanged({ itemId: vars.itemId, seenAt: query.dataUpdatedAt, gone: false, watch: true });
+        // La pestaña se fija: la automática saltaría sola a otra al vaciarse ésta.
+        setTab(activeTabRef.current);
         refresh();
         return;
       }
@@ -843,6 +853,17 @@ export function M5View() {
   // Se deja de anunciar la que ya no está en «Por pagar» (se pagó o cambió).
   // §NO-LLEGO-APROBADA regla 8: con una carta ya devuelta que aún suma tampoco se anuncia como lista.
   const readyNow = readyIds.filter((id) => all.some((r) => r.id === id && m5TabOf(r) === 'por_pagar' && !r.items.some(isReturnedRow)));
+  // §MESA-ALZA: solo se decide con la lista NUEVA (`dataUpdatedAt` distinto del que había al fallar).
+  const changedRowInView = cardChanged !== null && visible.some((r) => r.items.some((it) => it.id === cardChanged.itemId));
+  const cardRowDue = cardChanged !== null && cardChanged.watch && query.dataUpdatedAt !== cardChanged.seenAt;
+  useEffect(() => {
+    if (cardRowDue) setCardChanged((c) => (c ? { ...c, watch: false, gone: !changedRowInView } : c));
+  }, [cardRowDue, changedRowInView]);
+  // El botón que se tocó desapareció con la fila: el foco va al aviso.
+  const cardGone = cardChanged?.gone === true;
+  useEffect(() => {
+    if (cardGone) cardGoneRef.current?.focus();
+  }, [cardGone]);
   // Cambiar de pestaña cierra la ficha abierta: volver a pintar «Con el vendedor» no pide ningún detalle.
   useEffect(() => setGuideOptionsFor(null), [activeTab]);
 
@@ -918,6 +939,7 @@ export function M5View() {
 
   /** Salta desde una fila rechazada a su solicitud (folio al buscador, etapa automática). */
   function jumpToRequest(sellRequestId: string) {
+    leaveView();
     setSearch(sellRequestId);
     setTab(null);
   }
@@ -929,7 +951,15 @@ export function M5View() {
       {userFilter && (
         <p className="flex items-center gap-1 text-sm text-text" data-testid="m5-user-filter">
           {t('userFilter')}
-          <Button size="sm" variant="ghost" aria-label={t('userFilterRemove')} onClick={() => setUserFilter(null)}>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={t('userFilterRemove')}
+            onClick={() => {
+              leaveView();
+              setUserFilter(null);
+            }}
+          >
             ✕
           </Button>
         </p>
@@ -950,6 +980,7 @@ export function M5View() {
                   type="button"
                   className="underline underline-offset-4 hover:text-accent"
                   onClick={() => {
+                    leaveView();
                     setTab('verificando');
                     setGoVerifying(false);
                   }}
@@ -970,6 +1001,7 @@ export function M5View() {
               type="button"
               className="underline underline-offset-4 hover:text-accent"
               onClick={() => {
+                leaveView();
                 setTab('por_pagar');
                 setReadyIds([]);
               }}
@@ -987,6 +1019,7 @@ export function M5View() {
           className="h-5 w-5 accent-text"
           checked={inboundAlertOnly}
           onChange={(e) => {
+            leaveView();
             setInboundAlertOnly(e.target.checked);
             setTab(null);
           }}
@@ -997,7 +1030,10 @@ export function M5View() {
         <Input
           label={t('searchLabel')}
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {
+            leaveView();
+            setSearch(e.target.value);
+          }}
           placeholder={tm('searchGlobal')}
         />
       </div>
@@ -1017,7 +1053,10 @@ export function M5View() {
             role="tab"
             type="button"
             aria-selected={activeTab === key}
-            onClick={() => setTab(key)}
+            onClick={() => {
+              leaveView();
+              setTab(key);
+            }}
             className={cn(
               '-mb-px flex items-center gap-2 px-3 py-2 text-sm font-medium focus-visible:shadow-focus focus-visible:outline-none',
               activeTab === key ? 'border-b-2 border-primary text-text' : 'text-muted hover:text-text',
@@ -1031,7 +1070,10 @@ export function M5View() {
           role="tab"
           type="button"
           aria-selected={activeTab === 'cerradas'}
-          onClick={() => setTab('cerradas')}
+          onClick={() => {
+            leaveView();
+            setTab('cerradas');
+          }}
           className={cn(
             '-mb-px flex items-center gap-2 px-3 py-2 text-sm font-medium focus-visible:shadow-focus focus-visible:outline-none',
             activeTab === 'cerradas' ? 'border-b-2 border-primary text-text' : 'text-muted hover:text-text',
@@ -1046,7 +1088,10 @@ export function M5View() {
           role="tab"
           type="button"
           aria-selected={activeTab === 'piezas_rechazadas'}
-          onClick={() => setTab('piezas_rechazadas')}
+          onClick={() => {
+            leaveView();
+            setTab('piezas_rechazadas');
+          }}
           className={cn(
             '-mb-px flex items-center gap-2 px-3 py-2 text-sm font-medium focus-visible:shadow-focus focus-visible:outline-none',
             activeTab === 'piezas_rechazadas' ? 'border-b-2 border-primary text-text' : 'text-muted hover:text-text',
@@ -1058,6 +1103,19 @@ export function M5View() {
           )}
         </button>
       </div>
+
+      {cardGone && (
+        <div
+          ref={cardGoneRef}
+          tabIndex={-1}
+          className="focus-visible:shadow-focus focus-visible:outline-none"
+          data-testid="m5-card-changed-gone"
+        >
+          <Banner variant="warning" role="alert">
+            {tf2('revise.errors.cardChangedGone')}
+          </Banner>
+        </div>
+      )}
 
       {activeTab === 'piezas_rechazadas' ? (
         <QueryState
@@ -1992,7 +2050,7 @@ export function M5View() {
                         )}
                       </div>
                     </div>
-                    {cardChanged === it.id && (
+                    {cardChanged?.itemId === it.id && !cardChanged.gone && (
                       <div data-testid={`card-changed-${it.id}`}>
                         <Banner variant="warning" role="alert" className="mt-2">
                           {tf2('revise.errors.cardChanged')}
