@@ -1,0 +1,87 @@
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { t } from './utils/i18n';
+import { loginAs, mockOnly } from './utils/auth';
+
+/**
+ * §MESA-VERSION criterios 8 y 16 a 390 y 1280 px, es y en. Solo mock: el interruptor `tcg.mock.mesaVersion`
+ * (`src/lib/api/buylist-mesa-version-mock.ts`) prepara `sr-3005` y responde como el servidor real.
+ */
+const SHOTS = process.env.MESA_SHOTS;
+
+async function openDesk(page: Page, locale: 'es' | 'en') {
+  await page.addInitScript(() => window.localStorage.setItem('tcg.mock.mesaVersion', '1'));
+  await loginAs(page, 'admin');
+  await page.goto(`/${locale}/admin/m5`);
+  await page.getByRole('tab', { name: new RegExp(`^${t(locale, 'admin.m5.tabs.verificando')}`) }).click();
+  return page.getByTestId('m5-request-sr-3005');
+}
+
+/** Ancho propio y no posición: a 390 px la mesa ya se desplaza en horizontal por «Colas del ciclo» (ver `m5-por-pagar`). */
+async function expectFits(locator: Locator, width: number) {
+  const box = await locator.evaluate((el) => ({ own: el.getBoundingClientRect().width, extra: el.scrollWidth - el.clientWidth }));
+  expect(box.own).toBeLessThanOrEqual(width);
+  expect(box.extra).toBeLessThanOrEqual(0);
+}
+
+/** Para la captura, la barra fija de pago no debe tapar lo que se enseña (no cambia lo que se prueba: solo corre con `MESA_SHOTS`). */
+const shot = async (locator: Locator, name: string) => {
+  if (!SHOTS) return;
+  const style = await locator.page().addStyleTag({ content: '[class*="sticky"],[class*="fixed"]{position:static !important}' });
+  await locator.screenshot({ path: `${SHOTS}/${name}.png`, animations: 'disabled' });
+  await style.evaluate((el) => (el as Element).remove());
+};
+
+for (const width of [390, 1280]) {
+  for (const locale of ['es', 'en'] as const) {
+    test(`MESA-8 · ${width}px ${locale}: del «sin precio» a la propuesta enviada`, async ({ page }) => {
+      mockOnly('versión sin precio del servidor falso (`sr-3005`)');
+      await page.setViewportSize({ width, height: 900 });
+      const request = await openDesk(page, locale);
+      const row = request.getByTestId('m5-item-sri-cyc-1');
+      await row.getByTestId('received-version-sri-cyc-1').locator('button[data-lang="es"]').click();
+      await row.getByTestId('f2-approve-sri-cyc-1').click();
+      const banner = row.getByTestId('version-unavailable-sri-cyc-1');
+      await expect(banner).toContainText(t(locale, 'admin.m5.flow.f2.version.errors.unavailableManual'));
+      await expectFits(banner, width);
+      await shot(row, `aviso-${locale}-${width}`);
+      await banner.getByRole('button', { name: t(locale, 'admin.m5.flow.f2.actions.reduce'), exact: true }).click();
+      const panel = row.getByTestId('f2-panel-reduce-sri-cyc-1');
+      await expect(panel.getByTestId('f2-revise-ceiling-sri-cyc-1')).toHaveText(t(locale, 'admin.m5.flow.f2.revise.ceiling'));
+      await panel.getByTestId('f2-revise-amount-sri-cyc-1').fill('30');
+      await expect(panel.getByTestId('f2-revise-net-value-sri-cyc-1')).toBeVisible();
+      await expect(panel.getByTestId('f2-revise-send-sri-cyc-1')).toBeEnabled();
+      await expectFits(panel, width);
+      await shot(panel, `panel-tope-${locale}-${width}`);
+      await panel.getByTestId('f2-revise-send-sri-cyc-1').click();
+      await expect(row.getByTestId('f2-waiting-sri-cyc-1')).toBeVisible();
+      await expect(banner).toHaveCount(0);
+    });
+
+    test(`MESA-16 · ${width}px ${locale}: «No llegó» que llega, de elegir a la baja; y la rechazada por otra causa`, async ({ page }) => {
+      mockOnly('línea «No llegó» del servidor falso (`sr-3005`)');
+      await page.setViewportSize({ width, height: 900 });
+      const request = await openDesk(page, locale);
+      const row = request.getByTestId('m5-item-sri-cyc-2');
+      await expect(row.getByTestId('version-reappeared-sri-cyc-2')).toHaveText(t(locale, 'admin.m5.flow.f2.version.reappeared'));
+      const selector = row.getByTestId('received-version-sri-cyc-2');
+      await expect(selector.locator('button[aria-pressed="true"]')).toHaveCount(0);
+      const approve = row.getByTestId('f2-approve-sri-cyc-2');
+      await expect(approve).toBeDisabled();
+      await expectFits(selector, width);
+      await shot(row, `no-llego-selector-${locale}-${width}`);
+      await selector.locator('button[data-lang="es"]').click();
+      await approve.click();
+      await expect(row.getByTestId('f2-waiting-sri-cyc-2')).toBeVisible();
+      await expect(request.getByText(t(locale, 'admin.m5.flow.f2.version.lowered'))).toBeVisible();
+
+      const other = request.getByTestId('m5-item-sri-cyc-3');
+      await other.getByTestId('received-version-sri-cyc-3').locator('button[data-lang="es"]').click();
+      await other.getByTestId('f2-approve-sri-cyc-3').click();
+      const notice = request.getByText(t(locale, 'admin.m5.flow.f2.version.itemFinalRejected'));
+      await expect(notice).toBeVisible();
+      const box = notice.locator('xpath=ancestor-or-self::*[@role="status"][1]');
+      await expectFits(box, width);
+      await shot(box, `item-final-${locale}-${width}`);
+    });
+  }
+}
