@@ -27,6 +27,7 @@ import { CardSkeleton } from '@/components/ui/Skeleton';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { QueryState } from '@/components/ui/QueryState';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { useProvideHeaderSearch } from '@/lib/header-search';
 import { cn } from '@/lib/cn';
 import { track } from '@/lib/measurement/track';
 import { sendSearchMiss } from '@/lib/search-miss';
@@ -129,6 +130,8 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
   // search-assist solo con la búsqueda ASENTADA: 800 ms sin cambiar, o Enter/blur. Nunca por prefijos intermedios.
   const assistTerm = useDebouncedValue(searchTerm, 800);
   const [forcedTerm, setForcedTerm] = useState<string>('');
+  // §BUSCADOR-MOVIL: el campo de la cabecera (< lg) usa ESTE término; la URL sigue siendo la única fuente.
+  useProvideHeaderSearch(searchTerm, setSearchTerm, setForcedTerm, !sealedIntent);
   // C2: la última query que escribió ESTA vista. Su eco en `useSearchParams` no es una navegación del usuario: no se
   // re-aplica sobre el estado (pisaría, p. ej., un término de búsqueda tecleado).
   const ownUrlWrite = useRef<string | null>(null);

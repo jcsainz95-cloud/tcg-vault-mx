@@ -5,7 +5,7 @@ import { test, expect, type Page } from '@playwright/test';
  * (medido por el orquestador con Playwright en producción); el carrito vivía dentro del menú. Candado de GEOMETRÍA
  * del acceso al carrito en < lg (`StorefrontHeader`, `data-testid="header-cart-mobile"`):
  *  - visible sin abrir el menú, dentro del <header>, objetivo táctil ≥ 44×44 px;
- *  - la cabecera NO crece: alto ≤ 77 px (la cifra de la aritmética de MKT-CONV.8 / L-8, «cabecera 77»), para no
+ *  - el carrito no hace crecer la fila del logo: alto de la cabecera ≤ 137 px (77 + los 60 del buscador, §BUSCADOR-MOVIL), para no
  *    comerse el margen ≥ 20 px a 360 (criterio 943);
  *  - nombre accesible con la cantidad y destino /checkout;
  *  - en lg (1280) se oculta: allí está el botón de texto «Carrito N».
@@ -23,7 +23,7 @@ for (const width of WIDTHS) {
   test.describe(`Carrito en cabecera · ${width} px`, () => {
     test.use({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
 
-    test(`icono visible ≥ 44 px, cabecera ≤ 77 px y nombre con la cantidad @real`, async ({ page }) => {
+    test(`icono visible ≥ 44 px, cabecera ≤ 137 px y nombre con la cantidad @real`, async ({ page }) => {
       await page.goto('/es/catalog');
       await expect(page.getByRole('button', { name: 'Menú' })).toHaveAttribute('aria-expanded', 'false');
       const icon = cartIcon(page);
@@ -46,7 +46,7 @@ for (const width of WIDTHS) {
       expect(g.inside, JSON.stringify(g)).toBe(true);
       expect(g.w, JSON.stringify(g)).toBeGreaterThanOrEqual(44);
       expect(g.h, JSON.stringify(g)).toBeGreaterThanOrEqual(44);
-      expect(g.headerH, JSON.stringify(g)).toBeLessThanOrEqual(77.5);
+      expect(g.headerH, JSON.stringify(g)).toBeLessThanOrEqual(137.5);
       expect(g.scrollWidth, JSON.stringify(g)).toBe(width);
 
       // Con piezas en el carrito, el nombre accesible lleva la cantidad; el toque lleva a /checkout.

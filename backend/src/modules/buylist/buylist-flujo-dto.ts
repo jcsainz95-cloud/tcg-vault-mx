@@ -26,6 +26,14 @@ export interface FlujoItemFields {
   pickupDoneAt?: Date | null;
 }
 
+/**
+ * §NO-LLEGO-APROBADA regla 8: línea que todavía CUENTA (ni `rechazada` ni `skip`) y que ya se le devolvió al vendedor (fila vieja).
+ * UNA definición para el pago, el alta a inventario, la fila de admin y la omisión del correo de rechazo.
+ */
+export function isReturnedStillCounted(i: { itemStatus: string; offerDecision?: string | null; pickupDoneAt?: Date | null }): boolean {
+  return i.itemStatus !== 'rechazada' && i.offerDecision !== 'skip' && i.pickupDoneAt != null;
+}
+
 /** Vencimiento de una baja: `revisionProposedAt` + 7 d. Se DERIVA, no se guarda. */
 export function revisionExpiresAt(proposedAt: Date): Date {
   return new Date(proposedAt.getTime() + BUYLIST_REVISION_RESPONSE_DAYS * DAY_MS);
@@ -120,4 +128,10 @@ export function pickupDTOOf(i: FlujoItemFields): PickupDTO | null {
     doneAt: i.pickupDoneAt ?? null,
     ...rejectDeadlines(i.rejectedAt),
   };
+}
+
+/** La fila de ADMIN: `pickupDTOOf` y, además, la línea de la regla 8 (para que la mesa vea `doneAt`). La del vendedor no cambia. */
+export function adminPickupDTOOf(i: FlujoItemFields & { offerDecision?: string | null }): PickupDTO | null {
+  if (!isReturnedStillCounted(i)) return pickupDTOOf(i);
+  return { method: i.pickupMethod ?? null, chosenAt: i.pickupChosenAt ?? null, doneAt: i.pickupDoneAt ?? null, ...rejectDeadlines(i.rejectedAt) };
 }

@@ -145,20 +145,27 @@ export async function addProduct(prisma: PrismaService, fx: Fixture, name: strin
   return { cardId: card.id, cardProductId: cp.id, productId: nextProduct, number };
 }
 
+/**
+ * ⛔ Ningún `.catch` mudo (QA-EF4): si algo no se puede borrar, la suite se pone roja. Primero lo que referencia a la carta con `RESTRICT`
+ * (solicitudes de venta incluidas; la solicitud se va solo si todas sus líneas eran de estas cartas).
+ */
 export async function cleanup(prisma: PrismaService, fx: Fixture[]): Promise<void> {
   const cardIds = fx.flatMap((f) => f.cardIds);
   const setIds = fx.map((f) => f.setId);
+  const requests = await prisma.sellRequest.findMany({ where: { items: { some: { cardId: { in: cardIds } } } }, select: { id: true } });
+  await prisma.sellRequestItem.deleteMany({ where: { cardId: { in: cardIds } } });
+  await prisma.sellRequest.deleteMany({ where: { id: { in: requests.map((r) => r.id) }, items: { none: {} } } });
   // Piezas propias de los tests (reprecio): sin borrarlas la carta y el set NO se pueden borrar y contaminan a otras suites (p. ej. `precios-auto-pa1`).
-  await prisma.listingPrice.deleteMany({ where: { inventoryItem: { cardId: { in: cardIds } } } }).catch(() => undefined);
-  await prisma.inventoryItem.deleteMany({ where: { cardId: { in: cardIds } } }).catch(() => undefined);
-  await prisma.priceEvidence.deleteMany({ where: { cardProduct: { cardId: { in: cardIds } } } }).catch(() => undefined);
-  await prisma.priceReviewCase.deleteMany({ where: { cardId: { in: cardIds } } }).catch(() => undefined);
-  await prisma.priceReference.deleteMany({ where: { cardId: { in: cardIds } } }).catch(() => undefined);
-  await prisma.pendingPriceEntry.deleteMany({ where: { cardId: { in: cardIds } } }).catch(() => undefined);
-  await prisma.variantPriceOverride.deleteMany({ where: { cardId: { in: cardIds } } }).catch(() => undefined);
-  await prisma.cardProduct.deleteMany({ where: { cardId: { in: cardIds } } }).catch(() => undefined);
-  await prisma.card.deleteMany({ where: { id: { in: cardIds } } }).catch(() => undefined);
-  await prisma.cardSet.deleteMany({ where: { id: { in: setIds } } }).catch(() => undefined);
+  await prisma.listingPrice.deleteMany({ where: { inventoryItem: { cardId: { in: cardIds } } } });
+  await prisma.inventoryItem.deleteMany({ where: { cardId: { in: cardIds } } });
+  await prisma.priceEvidence.deleteMany({ where: { cardProduct: { cardId: { in: cardIds } } } });
+  await prisma.priceReviewCase.deleteMany({ where: { cardId: { in: cardIds } } });
+  await prisma.priceReference.deleteMany({ where: { cardId: { in: cardIds } } });
+  await prisma.pendingPriceEntry.deleteMany({ where: { cardId: { in: cardIds } } });
+  await prisma.variantPriceOverride.deleteMany({ where: { cardId: { in: cardIds } } });
+  await prisma.cardProduct.deleteMany({ where: { cardId: { in: cardIds } } });
+  await prisma.card.deleteMany({ where: { id: { in: cardIds } } });
+  await prisma.cardSet.deleteMany({ where: { id: { in: setIds } } });
 }
 
 /** Huella de las tablas de precio/venta/cotización de esas cartas (columnas estables; sin ids ni marcas de tiempo). A10. */

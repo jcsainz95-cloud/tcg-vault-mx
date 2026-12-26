@@ -37,6 +37,9 @@
     "search": "Buscar",
     "clearFilters": "Limpiar filtros",
     "cardSearch": {
+      "headerPlaceholder": "Busca tu carta: Pikachu, PRE 078",
+      "headerLabel": "Buscar carta",
+      "headerClear": "Borrar búsqueda",
       "placeholder": "Nombre, número o código impreso (PRE 078)",
       "lead": "No encontramos esa carta.",
       "tip": "Prueba con el nombre, el número (078) o el código impreso (PRE 078)."
@@ -1190,6 +1193,14 @@
     "cancelado": "Cancelado"
   },
   "sellerFlujo": {
+    "deposit": {
+      "netEstimatedLabel": "Se te depositarían (estimado)",
+      "estimateNote": "Puede cambiar cuando revisemos tus cartas.",
+      "estimatePendingNote": "Cuenta con el nuevo precio propuesto, que aún no aceptas.",
+      "paidLabel": "Te depositamos",
+      "offeredLabel": "Lo que te ofrecimos",
+      "notInDeposit": "No entra en el depósito"
+    },
     "persona": {
       "title": "Entrega en persona",
       "body": "Acordamos contigo entregar tus cartas en persona. No hay guía que imprimir ni dirección a la que enviar.",
@@ -4446,6 +4457,12 @@
         "piezas_rechazadas": "Piezas rechazadas"
       },
       "searchLabel": "Buscar solicitud",
+      "listChanged": "La lista cambió mientras se cargaba. Actualiza la página.",
+      "payUnconfirmed": "No se pudo confirmar qué está listo para pagar. Actualiza la página.",
+      "readyToPay": {
+        "notice": "La solicitud {id} ya está lista para pagar.",
+        "go": "Ir a «Por pagar»"
+      },
       "emptyTab": "No hay solicitudes en esta etapa.",
       "emptySearch": "Ninguna solicitud coincide con la búsqueda.",
       "seller": "Vendedor",
@@ -4652,7 +4669,12 @@
             },
             "done": "Entregada el {date}",
             "markDone": "Entregada",
-            "doneFeedback": "{card}: marcada como entregada."
+            "doneFeedback": "{card}: marcada como entregada.",
+            "alreadyDone": "Esta carta ya se le devolvió al vendedor; no se aprueba ni se ajusta. No se guardó nada.",
+            "changed": "No se marcó como entregada porque la carta cambió. No la devuelvas todavía: revisa su estado.",
+            "noTransfer": "No transfieras: hay una carta que ya se devolvió al vendedor.",
+            "remove": "Quitar de la cuenta",
+            "removed": "{card}: quitada de la cuenta."
           },
           "convertAll": {
             "cta": "Convertir todas ({count})",
@@ -5081,7 +5103,10 @@
         "inProgress": "Hay una compra de guía en curso para esta solicitud. No se guardó nada; espera a que termine.",
         "preparing": "Preparando la guía…",
         "alertFilter": "Solo solicitudes con alerta en su guía",
-        "openLabel": "Abrir la ventana de la guía"
+        "openLabel": "Abrir la ventana de la guía",
+        "options": "Opciones de guía",
+        "noOptions": "Sin compra de guía en línea para esta solicitud: captúrala a mano.",
+        "releaseCheck": "Abre «Opciones de guía» para ver si puedes liberarla."
       },
       "declineAccepted": {
         "action": "Declinar",

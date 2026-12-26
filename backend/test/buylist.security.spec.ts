@@ -11,6 +11,7 @@ import { UsersService } from '../src/modules/users/users.service';
 import { usersStubM61 } from './helpers/m61-mock-defaults';
 import { PiiCryptoService } from '../src/common/crypto/pii-crypto.service';
 import { DEFAULT_PRICING_CURVE } from '../src/common/pricing-curve';
+import { aggregateOfApprovedLines } from './helpers/counting-lines-double';
 // §FOTO-STOCK §7: el tope por carta se prueba contra Postgres real (`buylist-card-cap.e2e-spec.ts`); aquí el Prisma es un doble sin esas tablas.
 jest.mock('../src/modules/buylist/buylist-card-cap', () => ({
   cardCapRoom: jest.fn(async (_db: unknown, ids: string[]) => new Map(ids.map((i) => [i, 1000]))),
@@ -322,6 +323,8 @@ describe('BuylistService.paySpei — SEC-M5 idempotencia + guardia de estado', (
       offerShippingFeeCents: null,
       paidAt: null,
       closedAt: null,
+      offerSentAt: null,
+      adjustmentSentAt: null,
     };
     const prisma: any = {
       // v2.1.6 (AML-1, §4.36.6a): `paySpei` re-verifica el tope MENSUAL contra el dinero que SALE.
@@ -337,7 +340,7 @@ describe('BuylistService.paySpei — SEC-M5 idempotencia + guardia de estado', (
       },
       // v1.28 (P-22): el pago corre en $transaction (conteo de bounty en la misma tx); sin ítems
       // bounty el conteo es no-op.
-      sellRequestItem: { findMany: jest.fn().mockResolvedValue([]) },
+      sellRequestItem: { findMany: jest.fn().mockResolvedValue([]), aggregate: aggregateOfApprovedLines(() => 50_000) },
       $transaction: jest.fn(async (cb: any) => cb(prisma)),
     };
     const svc = new BuylistService(prisma as PrismaService, {} as PricingService, { getNumber: jest.fn(async () => 100_000_000), getRaw: jest.fn(async () => false) } as unknown as SettingsService, (usersStubM61() as unknown as UsersService), pii);

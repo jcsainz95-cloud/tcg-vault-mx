@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ReactNode } from 'react';
 import { screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '@/test/render';
-import { M5View, M5_STATUS_TAB } from './M5View';
+import { M5View, M5_STATUS_TAB, m5TabOf } from './M5View';
 import es from '../../../../../../messages/es.json';
 import * as api from '@/lib/api';
 import { ApiClientError } from '@/lib/api-client';
@@ -62,7 +62,7 @@ function rowIn(status: SellRequestStatus) {
 }
 
 async function openTabFor(status: SellRequestStatus) {
-  const tab = TAB_LABELS[M5_STATUS_TAB[status]];
+  const tab = TAB_LABELS[m5TabOf(rowIn(status))];
   fireEvent.click(await screen.findByRole('tab', { name: new RegExp(`^${tab}`) }));
   // La fila está pintada cuando su id es visible: a partir de aquí el render es estable.
   await screen.findByText(`sr-${status}`);

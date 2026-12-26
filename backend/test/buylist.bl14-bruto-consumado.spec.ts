@@ -6,6 +6,7 @@ import { SettingsService } from '../src/modules/settings/settings.service';
 import { UsersService } from '../src/modules/users/users.service';
 import { PiiCryptoService } from '../src/common/crypto/pii-crypto.service';
 import { brutoConsumado, monthCommittedGrossCents } from '../src/common/buylist-aml';
+import { aggregateOfApprovedLines } from './helpers/counting-lines-double';
 
 /**
  * v1.51.5 — **DOS AGUJEROS DE DINERO QUE VAN JUNTOS**, porque el segundo corrompe el campo del que
@@ -313,7 +314,7 @@ function fakePayDb(opts: {
         return { count: 1 };
       }),
     },
-    sellRequestItem: { findMany: jest.fn(async () => []) },
+    sellRequestItem: { findMany: jest.fn(async () => []), aggregate: aggregateOfApprovedLines(() => request.approvedTotalCents) },
     // v1.82 · PNL-4: el recálculo del total toma `SellRequest FOR UPDATE` (`$queryRaw`) antes de agregar.
     $queryRaw: jest.fn(async () => [{ id: "locked" }]),
     $transaction: jest.fn(async (cb: any, _opts?: any) => cb(prisma)),

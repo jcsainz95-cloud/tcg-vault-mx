@@ -6,6 +6,7 @@ import { UsersService } from '../src/modules/users/users.service';
 import { PiiCryptoService } from '../src/common/crypto/pii-crypto.service';
 import { BusinessException } from '../src/common/business.exception';
 import { ConfigService } from '@nestjs/config';
+import { aggregateOfApprovedLines } from './helpers/counting-lines-double';
 
 /**
  * AML-1 (v2.1.6, ARCHITECTURE §4.36.6a) — **el tope mensual liga el dinero que SALE**, no solo la
@@ -48,7 +49,7 @@ function harness(opts: {
       }),
       updateMany: jest.fn(async () => ({ count: 1 })),
     },
-    sellRequestItem: { findMany: jest.fn(async () => []) },
+    sellRequestItem: { findMany: jest.fn(async () => []), aggregate: aggregateOfApprovedLines(() => opts.request.approvedTotalCents) },
     kycProfile: {
       findUnique: jest.fn(async () =>
         opts.capOverride === undefined ? null : { capPerMonthCentsOverride: opts.capOverride },

@@ -13,6 +13,7 @@ import {
   SELL_REQUEST_PAYABLE_STATES,
   SELL_REQUEST_TERMINAL_STATES,
 } from '../src/common/sell-request-states';
+import { approvedLines } from './helpers/counting-lines-double';
 
 /**
  * v1.51.8 — **BL-17 (`isPayable`) y BL-18 (`live?`)**: mismo endpoint, mismo DTO, misma doctrina.
@@ -41,7 +42,7 @@ function row(over: Record<string, unknown> = {}) {
     quotedTotalCents: 50_000,
     approvedTotalCents: 40_000,
     createdAt: new Date('2026-08-01T00:00:00Z'),
-    items: [],
+    items: approvedLines('approvedTotalCents' in over ? (over.approvedTotalCents as number | null) : 40_000),
     ...over,
   };
 }

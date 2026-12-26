@@ -1972,12 +1972,18 @@ export class InventoryService {
       const { dto } = await this.deriveFromSealedProduct(line);
       const d = dto as BatchInventoryItemInput;
       if (!d.cardId) return null;
+      // §CONSOLAS-ANCLA criterio 20: la pantalla manda el patrón solo por su código; el mercado es el de SU producto (el mismo que su ancla),
+      // jamás el de la reverse normal. Un código o acabado inválido no se sustituye: la línea falla después con su propio código.
+      let cardProductId = d.cardProductId ?? null;
+      if (cardProductId == null && d.productType === 'raw' && d.pattern != null && d.finish === PATTERN_FINISH) {
+        cardProductId = (await this.patternVersionsOf(d.cardId)).find((p) => p.code === d.pattern)?.productId ?? null;
+      }
       return await this.marketCentsOfIdentity({
         cardId: d.cardId,
         productType: d.productType,
         finish: d.productType === 'raw' ? (d.finish ?? 'normal') : 'normal',
         language: d.language ?? 'en',
-        cardProductId: d.cardProductId ?? null,
+        cardProductId,
         rawCondition: d.productType === 'raw' ? (d.rawCondition ?? 'NM') : null,
         gradingCompany: d.gradingCompany ?? null,
         gradeValue: d.gradeValue ?? null,

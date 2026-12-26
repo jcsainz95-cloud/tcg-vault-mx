@@ -143,7 +143,7 @@ describe('Lista única de cartas (M5)', () => {
       { ...item('it-a', 'Alakazam', 'buy', 8_500), itemStatus: 'ajustada' as const, approvedPriceCents: 6_000, revision: { state: 'accepted' } },
     ] as unknown as SellItemDTO[];
     vi.spyOn(api, 'getBuylistDecisionTable').mockResolvedValue({ sellRequestId: 'sr-ul', lines: [] } as never);
-    await render(st, items, st === 'aprobada' ? TAB.por_pagar : TAB.verificando);
+    await render(st, items, TAB.verificando);
     expect(screen.getByTestId('agreed-it-a')).toHaveTextContent('MX$60.00'); // vista de revisión
     const row = screen.getByTestId('m5-item-it-a');
     expect(within(row).getAllByText(/Ofertado: MX\$85\.00/)).toHaveLength(1);

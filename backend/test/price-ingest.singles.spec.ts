@@ -224,6 +224,7 @@ describe('PriceIngestService — barrido de singles tcgcsv_singles (§4.35)', ()
 describe('PricingService.persistMarketReference — singles keyed por cardProductId (§4.35)', () => {
   function pricingSvc(existing: unknown) {
     const prisma: any = {
+      priceEvidence: { findUnique: jest.fn(async () => null) }, // §PRECIO-EVIDENCIA PE-8: sin veredicto (§EVIDENCIA-FALLA PE-18: una lectura que falla ya no se traga sin releer el modo)
       $executeRaw: jest.fn(async () => 0), // §PRICE-PATTERN 6.6: candado compartido de precios (`pg_advisory_xact_lock_shared`)
       priceReference: {
         findFirst: jest.fn(async () => existing),

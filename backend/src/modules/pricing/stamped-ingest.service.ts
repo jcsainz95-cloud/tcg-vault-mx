@@ -10,7 +10,6 @@ import { releaseTcgcsvRow, resolveTcgcsvGroupForSet, shouldRetainTcgcsvPrice } f
 import { priorRefKey, priorTcgcsvRefKeys } from './providers/tcgcsv-prior-refs';
 import { AutoLinkPriceGate } from './auto-link-price-gate.service';
 import { usdToMxnCents } from '../../common/money';
-import { variantKey } from '../../common/variant-key';
 import type { TcgcsvGroupRef } from './pricing.types';
 
 /** El log de un grupo (§IDS.3): `{grupo, colgados, ambiguos, sinPareja, sinTipo, conPrecio}` + `sinNumero` y `ocupados`. */
@@ -172,8 +171,9 @@ export class StampedIngestService {
       res.held += cands.length; // sin candado no hay refresco (falla cerrada)
       return res;
     }
-    const verdicts = await this.gate.evaluate(cands.map((c) => ({ cardId: c.entry.cardId, finish: c.finish, candidateMxnCents: c.mxn })));
-    const vOf = (c: (typeof cands)[number]) => verdicts.get(variantKey({ cardId: c.entry.cardId, productType: 'raw', gradeKey: 'raw:NM', finish: c.finish }));
+    const verdicts = await this.gate.evaluate(cands.map((c) => ({ cardId: c.entry.cardId, finish: c.finish, candidateMxnCents: c.mxn, cardProductId: c.entry.cardProductId })));
+    // §REFERENCIA-HERMANA: cada producto lee SU veredicto (dos hermanas de la misma carta y acabado no se cruzan).
+    const vOf = (c: (typeof cands)[number]) => AutoLinkPriceGate.verdictFor(verdicts, { cardId: c.entry.cardId, finish: c.finish, cardProductId: c.entry.cardProductId });
     const tripped = new Set<string>();
     for (const setId of new Set(cands.map((c) => c.entry.setId))) {
       const vs = cands.filter((c) => c.entry.setId === setId).map(vOf).filter((v): v is NonNullable<typeof v> => v != null);
@@ -195,7 +195,7 @@ export class StampedIngestService {
       if (!row) continue;
       await this.pricing.persistMarketReference(c.entry.cardId, c.finish, row, fx, c.entry.cardProductId);
       res.written.push({ entry: c.entry, finish: c.finish });
-      writtenKeys.push({ cardId: c.entry.cardId, finish: c.finish });
+      if (!v?.sibling) writtenKeys.push({ cardId: c.entry.cardId, finish: c.finish }); // una hermana no abre ni cierra casos
     }
     await this.gate.recordHeld(heldVerdicts);
     await this.gate.recordWritten(writtenKeys);

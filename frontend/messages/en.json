@@ -37,6 +37,9 @@
     "search": "Search",
     "clearFilters": "Clear filters",
     "cardSearch": {
+      "headerPlaceholder": "Find your card: Pikachu, PRE 078",
+      "headerLabel": "Search cards",
+      "headerClear": "Clear search",
       "placeholder": "Name, number or printed code (PRE 078)",
       "lead": "We couldn't find that card.",
       "tip": "Try the name, the number (078) or the printed code (PRE 078)."
@@ -1190,6 +1193,14 @@
     "cancelado": "Cancelled"
   },
   "sellerFlujo": {
+    "deposit": {
+      "netEstimatedLabel": "You would receive (estimate)",
+      "estimateNote": "It may change once we check your cards.",
+      "estimatePendingNote": "Includes the proposed new price, which you have not accepted yet.",
+      "paidLabel": "We deposited to you",
+      "offeredLabel": "What we offered you",
+      "notInDeposit": "Not part of the deposit"
+    },
     "persona": {
       "title": "In-person handover",
       "body": "We agreed with you to hand over your cards in person. There is no label to print and no address to ship to.",
@@ -4446,6 +4457,12 @@
         "piezas_rechazadas": "Rejected items"
       },
       "searchLabel": "Search request",
+      "listChanged": "The list changed while loading. Refresh the page.",
+      "payUnconfirmed": "Couldn’t confirm what is ready to pay. Refresh the page.",
+      "readyToPay": {
+        "notice": "Request {id} is ready to pay.",
+        "go": "Go to “To pay”"
+      },
       "emptyTab": "No requests in this stage.",
       "emptySearch": "No request matches the search.",
       "seller": "Seller",
@@ -4652,7 +4669,12 @@
             },
             "done": "Delivered on {date}",
             "markDone": "Delivered",
-            "doneFeedback": "{card}: marked as delivered."
+            "doneFeedback": "{card}: marked as delivered.",
+            "alreadyDone": "This card was already returned to the seller; it cannot be approved or adjusted. Nothing was saved.",
+            "changed": "It was not marked as delivered because the card changed. Do not hand it back yet: check its status.",
+            "noTransfer": "Do not transfer: one card was already returned to the seller.",
+            "remove": "Remove from total",
+            "removed": "{card}: removed from the total."
           },
           "convertAll": {
             "cta": "Convert all ({count})",
@@ -5081,7 +5103,10 @@
         "inProgress": "A label purchase is in progress for this request. Nothing was saved; wait for it to finish.",
         "preparing": "Preparing the label…",
         "alertFilter": "Only requests with a label alert",
-        "openLabel": "Open the label window"
+        "openLabel": "Open the label window",
+        "options": "Label options",
+        "noOptions": "No online label purchase for this request: enter it by hand.",
+        "releaseCheck": "Open “Label options” to see if you can release it."
       },
       "declineAccepted": {
         "action": "Decline",

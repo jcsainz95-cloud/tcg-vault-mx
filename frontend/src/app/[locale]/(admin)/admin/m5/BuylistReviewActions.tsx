@@ -79,6 +79,7 @@ export function ReviewItemActions({
   onApprove,
   approving,
   approveDisabled = false,
+  hideNet = false,
 }: {
   item: AdminSellItemDTO;
   panel: ReviewPanelState | null;
@@ -87,6 +88,8 @@ export function ReviewItemActions({
   approving: boolean;
   /** BES-1: sin confirmar el idioma/versión recibidos no se aprueba. */
   approveDisabled?: boolean;
+  /** §NO-LLEGO-APROBADA regla 8: solicitud con una carta ya devuelta ⇒ ninguna cifra de depósito. */
+  hideNet?: boolean;
 }) {
   const t = useTranslations('admin.m5.flow.f2');
   const locale = useLocale() as AppLocale;
@@ -109,7 +112,7 @@ export function ReviewItemActions({
             })}
           </span>
         )}
-        {rev.netIfAcceptedCents != null && (
+        {!hideNet && rev.netIfAcceptedCents != null && (
           <span className="tabular text-xs text-muted" data-testid={`f2-net-if-${item.id}`}>
             {t('waiting.netIf', { net: formatMoneyCents(rev.netIfAcceptedCents, locale) })}
           </span>
@@ -194,10 +197,12 @@ export function RevisePricePanel({
   item,
   getError,
   received = null,
+  hideNet = false,
   onVersionNotConfirmed,
   onClose,
   onDone,
 }: {
+  hideNet?: boolean;
   req: AdminBuylistDTO;
   item: AdminSellItemDTO;
   getError: (e: unknown) => string;
@@ -211,6 +216,7 @@ export function RevisePricePanel({
   const t = useTranslations('admin.m5.flow.f2.revise');
   const tVerr = useTranslations('admin.m5.flow.f2.version.errors');
   const locale = useLocale() as AppLocale;
+  const tPickup = useTranslations('admin.m5.flow.f2.pickup');
   const [amount, setAmount] = useState('');
   const [reasonCode, setReasonCode] = useState<BuylistReviseReasonCode>('condition_mismatch');
   const [note, setNote] = useState('');
@@ -277,8 +283,10 @@ export function RevisePricePanel({
           data-testid={`f2-revise-reason-${item.id}`}
         />
         <div aria-live="polite" data-testid={`f2-revise-net-${item.id}`}>
-          <p className="eyebrow">{shown?.isFinal === false ? t('netLabelEstimated') : t('netLabel')}</p>
-          {shown ? (
+          {!hideNet && <p className="eyebrow">{shown?.isFinal === false ? t('netLabelEstimated') : t('netLabel')}</p>}
+          {hideNet ? (
+            <p className="text-sm text-accent">{tPickup('noTransfer')}</p>
+          ) : shown ? (
             <>
               <p className="tabular font-serif text-3xl leading-tight" data-testid={`f2-revise-net-value-${item.id}`}>
                 {formatMoneyCents(shown.netCents, locale)}

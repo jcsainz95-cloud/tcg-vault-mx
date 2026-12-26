@@ -65,6 +65,11 @@ export interface SpeiPayModalProps {
   getError: (e: unknown) => string;
 }
 
+/** §NO-LLEGO-APROBADA regla 8, «fila vieja»: ya devuelta al vendedor y aún sumada (ni `rechazada` ni `skip`). */
+export function isReturnedRow(it: Pick<AdminSellItemDTO, 'itemStatus' | 'offerDecision' | 'pickup'>): boolean {
+  return it.itemStatus !== 'rechazada' && it.offerDecision !== 'skip' && !!it.pickup?.doneAt;
+}
+
 export function SpeiPayModal({ req, onClose, onPaid, onStale, getError }: SpeiPayModalProps) {
   const t = useTranslations('admin.m5.flow.spei');
   const tc = useTranslations('common');
@@ -122,9 +127,17 @@ export function SpeiPayModal({ req, onClose, onPaid, onStale, getError }: SpeiPa
         onStale();
         return;
       }
+      // §NO-LLEGO-APROBADA regla 8: la recarga trae la fila devuelta y el diálogo cae al aviso.
+      if (e instanceof ApiClientError && e.status === 409 && e.code === 'PICKUP_ALREADY_DONE') {
+        setPayError(tf2('pickup.noTransfer'));
+        onStale();
+        return;
+      }
       setPayError(getError(e));
     },
   });
+  // Regla 8: con una carta ya devuelta no hay cifra, CLABE ni botón de confirmar (se transfiere ANTES de confirmar).
+  const blocked = !!req && req.items.some(isReturnedRow);
 
   // M-3: `expectedNetCents` viaja SIEMPRE como entero, nunca null.
   const canConfirm = !!req && shownNet != null && Number.isInteger(shownNet) && reference.trim() !== '' && !!clabe && !pay.isPending;
@@ -139,6 +152,7 @@ export function SpeiPayModal({ req, onClose, onPaid, onStale, getError }: SpeiPa
           <Button variant="secondary" onClick={onClose}>
             {tc('cancel')}
           </Button>
+          {!blocked && (
           <Button
             variant="accent"
             disabled={!canConfirm}
@@ -147,10 +161,16 @@ export function SpeiPayModal({ req, onClose, onPaid, onStale, getError }: SpeiPa
           >
             {shownNet != null ? t('confirm', { amount: formatMoneyCents(shownNet, locale) }) : t('confirm', { amount: '—' })}
           </Button>
+          )}
         </>
       }
     >
-      {req && (
+      {req && blocked && (
+        <Banner variant="danger" role="alert">
+          {tf2('pickup.noTransfer')}
+        </Banner>
+      )}
+      {req && !blocked && (
         <div className="flex flex-col gap-4" data-testid="spei-modal">
           <p className="text-sm text-muted">
             {t('subtitle', { id: req.id, seller: req.seller?.name ?? req.userId })}
