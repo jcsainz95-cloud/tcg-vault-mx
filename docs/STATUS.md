@@ -138,11 +138,11 @@
 - Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
 - NO MEDIDO: pantalla, CI (aquí Node 22, CI 24), tienda, Stripe real, resto de la integración, `on` con evidencia real de corte.
 
-## Frontend (frontend) — 2026-12-26 · §PATRON-COMPRA criterios 18 y 19 (`1dd481e7` + interruptor de mock y `e2e/buylist-patron.spec.ts`) · rama `claude/patron-compra`, sin push · pendiente qa + seguridad-lead
-- PASO 0 (S8b, servidor anterior): mesa con 2 botones, «Normal» (declarado) y «Poké Ball», solo «Normal» completaba y viajaba `receivedProductId:null`; portal sin aviso. Ahora: portal y selector de la mesa usan `pattern.productId`/`receivedPattern` y el desempate 9c.
-- Medido: vitest (`admin/m5`, portal, `buylist-version`, i18n) 1218/1218; rojo 18 7/11 (solo `stamp`) y 9/11 (código anterior), 19 5/5 (sin `productId`), 9c selector 3/3; tsc y lint 0; `next build` 1/1; Playwright 8/8 `mockOnly` (es/en, 390/1280; falta el censo, devops).
-- Visto: el portal no nombra el patrón declarado fuera del aviso de diferencia (sin insignia en la línea). NO MEDIDO: servidor real, lector de pantalla, Safari/Firefox.
-- Sigue abierto de §NO-LLEGO-APROBADA (`claude/no-llego-aprobada`): avisos de «Entregada» en «Piezas rechazadas» y panel «No aceptar» (por lectura); SPEI-PANTALLA, BD-Q2; §BURBUJAS pasada 2 sin gate.
+## Frontend (frontend) — 2026-12-26 · §MESA-VERSION criterios 8 y 16 (`c77aad9b` + `e2e/buylist-mesa-version.spec.ts`) · rama `claude/mesa-version`, sin push · pendiente qa + seguridad-lead
+- PASO 0: S1 y S7 ciertos por código (no contra servidor real); S2 cierto para el monto tecleado. Otra vía (`received` en español sin mercado) pintaba «−MX$0.00»: ya no se pinta.
+- Medido: vitest (`m5`, portal, `buylist-version`, desglose, paridad) verde; rojos 16 7/15, 8 sin marca 1/15 y sin elección 3/15; tsc y lint 0; `next build` sin simulación; Playwright 20/20 (8 nuevas `mockOnly`; falta el censo, devops).
+- POR RATIFICAR: texto `revise.errors.notCheaper` (reaparecida, `REVISION_ALREADY_RESOLVED`); el panel «Bajar precio» pone sus botones en renglón propio (a 1280 desbordaba 20 px ya antes). NO MEDIDO: servidor real, lector de pantalla, Safari/Firefox.
+- Sigue abierto: alza en versión más cara sin aviso (fuera de lote, PC-S1/PC-Q1); §NO-LLEGO-APROBADA avisos de «Entregada» en «Piezas rechazadas» y panel «No aceptar» (por lectura); SPEI-PANTALLA, BD-Q2; §BURBUJAS pasada 2 sin gate.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
