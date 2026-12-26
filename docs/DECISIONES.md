@@ -1365,3 +1365,11 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Alcance:** `/card-show` (cabecera propia) queda sin buscador en este lote; el campo sale solo en la tienda y en `< lg`, y el de dentro de FILTROS se queda.
 - **BM-Q1, escrito antes de cargar:** en la misma página gana lo que escribió el cliente sobre el `?q=` de la URL (es su intención más reciente).
 - **Enter antes de cargar:** el envío nativo lleva solo `q`; filtros, pestaña y orden de la URL se pierden. Se acepta como límite conocido, sin deuda: la búsqueda funciona y conservarlos exige más código en la barra de todas las páginas.
+
+## §CORREOS-RESUMEN · Los avisos internos del dueño van juntos en el resumen de las 08:00 (2026-12-26; dueño «Sí, pídeselo»; contrato `API_CONTRACT_CORREOS_RESUMEN.md`, CR-1..8; `pricing` ⇒ gates qa + seguridad-lead; sin migración; solo `backend`)
+- **Entran:** liberados, sin asentarse, «Precios corregidos» y vendedores de «Avísame». «Corregidos» entra porque él aprobó «un correo al día, más el semanal» y un renglón para cambios de precio; se conserva el mayor cambio porque no se conoce pantalla que los liste.
+- **Siguen sueltos:** «Mañana cambian N precios» (una vez, con plazo), patrocinadores (él aprobó vendedores) y lo de gasto y SPEI.
+- **Fuente en `AuditLog`, escrita con el cierre:** sin migración. Descartado leer `PriceReviewCase`: guarda el precio que se detuvo, no el que se publicó al caducar.
+- **Reintento por job propio cada hora:** el resumen ahora es el único aviso de esas cosas y hoy un `failed` solo sale a mano (contra AUTO). Descartado cambiar el cron principal: una variable en producción podría anularlo. Descartada la llave de idempotencia: el cuerpo cambia entre intentos y el proveedor la rechazaría.
+- **Bloque ilegible ⇒ `failed`:** mejor tarde que un resumen que pierde la lista sin decirlo.
+- **Vendedor:** se quita al dueño del «Para» en código; no se le pide tocar variables y `@jakomi.mx` no cambia.
