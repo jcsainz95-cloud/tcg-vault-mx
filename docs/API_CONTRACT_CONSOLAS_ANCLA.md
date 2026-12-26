@@ -46,7 +46,7 @@ Mismo lector y llave que la fila «Versiones»: el navegador solo pinta `buySugg
 Línea sin ancla, **con mercado crudo** y sin precio: no abre ni cierra entrada `no_market` (`createRequest`, `BS:2856`; enmienda 4b), que no la desbloqueaba. Sale sola al volver la señal; antes, monto a mano en la mesa (o en la carta, solo la normal).
 
 ## Textos (es / en)
-- `bounties`: chip `counts` (`es.json:6311`) «EN PAUSA {count}» / «PAUSED {count}»; `group` (`:6331`) «EN PAUSA · {count}»; `state` (`:6355`) «EN PAUSA» / «PAUSED».
+- `bounties`: chip `counts` (`es.json:6311`) «EN PAUSA {count}» / «PAUSED {count}»; `group` (`:6331`) «EN PAUSA {count}» / «PAUSED {count}» (ver «Tras construir»); `state` (`:6355`) «EN PAUSA» / «PAUSED».
 - `en_pausaAria` (ficha y Bounties): «En pausa: este bounty tiene precio, pero hoy la carta no tiene precio comprobado. No paga ni aparece en Top Bounties. Vuelve solo; mientras, puedes fijar la compra a mano.» / «Paused: this bounty has a price, but today the card has no verified price. It pays nothing and isn't in Top Bounties. It resumes by itself; meanwhile you can set a manual buy price.»
 - «Comprar» y «Alta por lote» (`admin.lot.noVerifiedPrice`): «Sin precio comprobado hoy: escribe lo que pagaste.» / «No verified price today: enter what you paid.» En «Comprar», con el campo vacío sustituye a `buy.helper.none` y a `buyNoSuggestionVersion` (`es.json:9715`); con precio a mano va además de su ayuda.
 - Foto, operador: «Sin precio comprobado: súbela con «Alta por lote» y escribe lo que pagaste.» / «No verified price: add it with “Batch intake” and enter what you paid.» («Alta por lote», `es.json:9561`; el operador la tiene, AL-1.)
@@ -100,3 +100,21 @@ Ningún `expect` cambia; solo el tipo de `counts()` en `bounty-view-model.test.t
 - «Aportación» (P-19), también en «Alta por lote», anota el % del mercado **sin comprobar** (el operador ni lo ve): no es pago; puede inflar costo y piso. `arquitecto`, 2027-01-31.
 - Reposición en bóveda (`vault-remedy.service.ts:235,382` · `A/vaults/[userId]/PaidUnassignedBlock.tsx:150`): sigue al 70 % del mercado (pregunta de arriba).
 - Venta: §EVIDENCIA-L6.
+
+## Tras construir (2026-12-26; solo pantalla: nada del servidor, no cambia cuánto se paga)
+**Cambian** (claves de `admin.m2.bounties`):
+- **«PAGAMOS» en pausa:** el precio configurado se queda y debajo, a la vista, `row.payoutPaused`: «El bounty no paga · sin precio comprobado» / «Bounty not paying · no verified price», con el aspecto de «topado». Dice «el bounty» porque con precio a mano la carta sí se compra. La ficha ya lo dice en su aviso: igual.
+- **Frase del grupo:** con `counts.en_pausa`, `group.attentionHintPaused` en vez de `group.attentionHint`: «Están encendidos y no pagan premium. Los que están en pausa vuelven solos; rebasados y sin precio piden una decisión.» / «These are on and paying no premium. Paused ones resume by themselves; outbid and no-price ones need a decision.» Sin la clave, la de siempre.
+- **Cabecera:** `group.en_pausa` pierde el punto medio: «EN PAUSA {count}» / «PAUSED {count}», contado como los otros dos.
+
+17. es/en, 390/1280: toda fila `en_pausa` (con o sin precio a mano) enseña precio y `row.payoutPaused`; las demás no. Rojo: la cifra sola.
+18. Con pausados, `attentionHintPaused`; sin `counts.en_pausa`, `attentionHint`. Rojo: «Cada uno pide una decisión» sobre un pausado.
+19. Cabecera «ATENCIÓN · REBASADOS 0 · SIN PRECIO 1 · EN PAUSA 3». Rojo: «EN PAUSA · 3».
+
+Cambian de `BountiesView.test.tsx` (pruebas de este lote): `:1716` y `:1725`, a «EN PAUSA 1» / «PAUSED 1».
+
+**Ratificado tal como quedó:**
+- Con pausados y 0 rebasados y sin precio, no se enuncia «SIN REBASADOS» ni frase sustituta.
+- «Comprar»: la nota es solo del súper-admin; el operador ve el campo vacío y su ayuda de siempre.
+- Binder: «En pausa» / «Paused» (`admin.bounty.paused`).
+- «Alta por lote»: el sugerido que sale del precio a mano conserva «sugerido», junto a la nota.
