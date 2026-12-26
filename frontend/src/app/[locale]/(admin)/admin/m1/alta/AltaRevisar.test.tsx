@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { QueryClient } from '@tanstack/react-query';
 import { renderWithProviders } from '@/test/render';
 import { RoleProvider } from '@/lib/role';
 import * as api from '@/lib/api';
@@ -240,5 +241,38 @@ describe('§ALTA-LOTE «Revisar»', () => {
     await user.click(screen.getByRole('button', { name: 'Reintentar' }));
     await ready();
     await waitFor(() => expect(submit()).toBeEnabled());
+  });
+
+  it('ubicación opcional: «Sin ubicación» visible ⇒ ninguna línea lleva `locationId`', async () => {
+    const srv = arrange([line(CARD_A), line(CARD_C)]);
+    const user = userEvent.setup();
+    mount();
+    await ready();
+    const select = screen.getByRole('combobox', { name: 'Ubicación' }) as HTMLSelectElement;
+    await within(select).findByRole('option', { name: 'Ubicación 1' });
+    expect(select.options[select.selectedIndex].textContent).toBe('Sin ubicación');
+    await user.click(submit());
+    await screen.findByRole('heading', { name: '2 piezas en tu inventario' });
+    for (const item of srv.post.mock.calls[0][0].items) expect(item.locationId).toBeUndefined();
+  });
+
+  it('el alta por lote refresca el inventario y «Listas para publicar»', async () => {
+    arrange([line(CARD_A)]);
+    const spy = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    const user = userEvent.setup();
+    mount();
+    await ready();
+    await user.click(submit());
+    await screen.findByRole('heading', { name: '1 pieza en tu inventario' });
+    for (const key of ['admin-inventory', 'pending-publish', 'variant-pieces']) expect(spy).toHaveBeenCalledWith({ queryKey: [key] });
+  });
+
+  it('«Las conseguiste por» ofrece solo Compra y Aportación (⛔ buylist: es la conversión de M5); de fábrica, Compra', async () => {
+    arrange([line(CARD_A)]);
+    mount();
+    await ready();
+    const select = screen.getByRole('combobox', { name: 'Las conseguiste por' });
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Compra', 'Aportación']);
+    expect(select).toHaveValue('compra');
   });
 });

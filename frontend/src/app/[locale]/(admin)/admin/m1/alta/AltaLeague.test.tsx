@@ -1,5 +1,7 @@
 /**
- * IDS-F1 (API_CONTRACT §IDS.9, criterios 513 y 530; IDS-UX.6 candados 2–4) — captura con Idioma y Versión.
+ * IDS-F1 (API_CONTRACT §IDS.9, criterios 513 y 530; IDS-UX.6 candados 2–4) — captura con Idioma y Versión. Antes vivía en
+ * `AddItemModal.ids.test.tsx`; la ventana se fue (§ALTA-LOTE, AL-3) y los mismos controles viven en «Versiones de liga»
+ * de cada línea (`LeaguePanel`).
  *  (2) inglés + sin liga = 0 toques: la pieza viaja SIN `language` ni `cardProductId` (cuerpo de hoy);
  *  (3) sin productos de liga ni candidatas, la fila «Versión» no existe;
  *  (4) una versión sin precio está apagada con su motivo y no se puede crear;
@@ -12,16 +14,9 @@ import { renderWithProviders } from '@/test/render';
 import * as api from '@/lib/api';
 import type { CardDTO, CardVersionsResponse, Paginated, VersionComboDTO } from '@/types/contract';
 import { ApiClientError } from '@/lib/api-client';
-import { AddItemModal } from './AddItemModal';
-
-vi.mock('@/lib/role', () => ({
-  useRole: () => ({ role: 'super_admin', setRole: () => {}, isSuperAdmin: true, canSwitchRole: false }),
-}));
-vi.mock('@/i18n/navigation', () => ({
-  usePathname: () => '/admin/m1',
-  useRouter: () => ({ push: vi.fn() }),
-  Link: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
+import { useState } from 'react';
+import { LeaguePanel } from './LeaguePanel';
+import { lotCardOf, newLine, templateOf, lineView, type LotLine } from './lot';
 
 beforeEach(() => vi.restoreAllMocks());
 
@@ -77,36 +72,41 @@ const STAMPED: CardVersionsResponse = {
   candidates: [{ tcgplayerProductId: 777001, name: 'Pikachu (Prize Pack Series Seven)', stamp: { ...PP, productId: 777001 }, finishes: ['normal'] }],
 };
 
-async function open(c: CardDTO, versions: CardVersionsResponse, locale: 'es' | 'en' = 'es') {
-  vi.spyOn(api, 'getLocations').mockResolvedValue([]);
-  vi.spyOn(api, 'searchBuylistCards').mockResolvedValue(page([c]));
-  vi.spyOn(api, 'getCardVersions').mockResolvedValue(versions);
-  vi.spyOn(api, 'getSettings').mockResolvedValue({ spanishMarketPct: 75 } as never);
-  const create = vi.spyOn(api, 'createInventoryItem').mockResolvedValue({ id: 'n1', folio: 'INV-1', status: 'listed', acquisitionCostCents: 0 });
-  renderWithProviders(<AddItemModal onClose={() => {}} onToast={() => {}} />, locale);
-  const dialog = await screen.findByRole('dialog');
-  fireEvent.change(within(dialog).getByLabelText(locale === 'es' ? 'Buscar carta' : 'Search card'), { target: { value: 'x' } });
-  fireEvent.click(within(dialog).getByRole('button', { name: locale === 'es' ? 'Buscar' : 'Search' }));
-  fireEvent.click(await within(dialog).findByRole('option', { name: new RegExp(c.name) }));
-  await within(dialog).findByTestId('ids-price');
-  return { dialog, create };
+/** Una línea con su panel abierto; `body()` = lo que viajaría en el alta con lo elegido. */
+let current: LotLine;
+function Harness({ c, versions }: { c: CardDTO; versions?: CardVersionsResponse }) {
+  const [line, setLine] = useState<LotLine>(() => ({ ...newLine(lotCardOf(c)), versionState: 'set', version: { finish: c.availableFinishes[0] } }));
+  current = line;
+  void versions;
+  return <LeaguePanel line={line} preview={undefined} onPick={(patch) => setLine((l) => ({ ...l, ...patch }))} onVersionsChanged={() => {}} />;
+}
+function body() {
+  const v = lineView(current, undefined, 'compra', false);
+  return templateOf({ ...v, cost: 100 }, { acq: 'compra', pct: 70, locationId: '' });
 }
 
-describe('IDS-F1 · captura (AddItemModal)', () => {
+async function open(c: CardDTO, versions: CardVersionsResponse, locale: 'es' | 'en' = 'es') {
+  vi.spyOn(api, 'getCardVersions').mockResolvedValue(versions);
+  vi.spyOn(api, 'getSettings').mockResolvedValue({ spanishMarketPct: 75 } as never);
+  const view = renderWithProviders(<Harness c={c} />, locale);
+  const dialog = view.container as HTMLElement;
+  await within(dialog).findByTestId('ids-price');
+  return { dialog };
+}
+
+describe('IDS-F1 · captura («Versiones de liga» de una línea del lote)', () => {
   it('(2)(3) carta sin liga: Idioma con «Inglés» de fábrica, SIN fila «Versión»; 0 toques ⇒ cuerpo de hoy', async () => {
-    const { dialog, create } = await open(card('c-plain', ['holofoil']), PLAIN);
+    const { dialog } = await open(card('c-plain', ['holofoil']), PLAIN);
     const lang = within(dialog).getByRole('radiogroup', { name: 'Idioma' });
     expect(within(lang).getByRole('radio', { name: 'Inglés' })).toHaveAttribute('aria-checked', 'true');
     expect(within(dialog).queryByRole('radiogroup', { name: 'Versión' })).toBeNull();
     // Precio automático, sin campo de precio tecleable
     expect(within(dialog).getByTestId('ids-price')).toHaveTextContent('Precio de venta (auto)');
     expect(within(dialog).queryByLabelText(/precio/i)).toBeNull();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Crear item' }));
-    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
-    const body = create.mock.calls[0][0];
-    expect(body).not.toHaveProperty('language');
-    expect(body).not.toHaveProperty('cardProductId');
-    expect(body).not.toHaveProperty('listPriceCents');
+    const sent = body();
+    expect(sent).not.toHaveProperty('language');
+    expect(sent).not.toHaveProperty('cardProductId');
+    expect(sent).not.toHaveProperty('listPriceCents');
   });
 
   it('versión: «Sin liga» (⛔ «Normal»), Prize Pack con precio y «Staff» apagada con su motivo', async () => {
@@ -135,19 +135,17 @@ describe('IDS-F1 · captura (AddItemModal)', () => {
   });
 
   it('español de liga: +2 toques, precio del servidor con desglose en una línea; viaja `language` y `cardProductId`, sin precio', async () => {
-    const { dialog, create } = await open(card('c-st', ['holofoil']), STAMPED);
+    const { dialog } = await open(card('c-st', ['holofoil']), STAMPED);
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Español' }));
     fireEvent.click(within(dialog).getByRole('radio', { name: 'De liga · Prize Pack' }));
     expect(within(dialog).getByTestId('ids-price')).toHaveTextContent('MX$360.00');
     expect(within(dialog).getByTestId('ids-breakdown').textContent).toBe('Base: De liga · Prize Pack en inglés · MX$480.00 × 75 % (español)');
     // Una línea desde `sm` (a 1280 no envuelve); bajo 640 px envuelve para no ensanchar el cajón del binder (UX-ALTA-LIGA, 390 px).
     expect(within(dialog).getByTestId('ids-breakdown').className).toContain('break-words');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Crear item' }));
-    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
-    const body = create.mock.calls[0][0];
-    expect(body.language).toBe('es');
-    expect(body.cardProductId).toBe(648703);
-    expect(body).not.toHaveProperty('listPriceCents');
+    const sent = body();
+    expect(sent.language).toBe('es');
+    expect(sent.cardProductId).toBe(648703);
+    expect(sent).not.toHaveProperty('listPriceCents');
   });
 
   it('desglose: la base y el % salen del COMBO (no de Ajustes) y el navegador no los multiplica', async () => {
@@ -238,17 +236,11 @@ describe('IDS-F1 · captura (AddItemModal)', () => {
 
   it('GET …/versions falla ⇒ aviso con «Reintentar» (no cae en silencio a los controles de siempre)', async () => {
     const c = card('c-err', ['holofoil']);
-    vi.spyOn(api, 'getLocations').mockResolvedValue([]);
-    vi.spyOn(api, 'searchBuylistCards').mockResolvedValue(page([c]));
     const versions = vi
       .spyOn(api, 'getCardVersions')
       .mockRejectedValueOnce(new ApiClientError(503, { code: 'INTERNAL_ERROR', message: 'x' }))
       .mockResolvedValue(PLAIN);
-    renderWithProviders(<AddItemModal onClose={() => {}} onToast={() => {}} />, 'es');
-    const dialog = await screen.findByRole('dialog');
-    fireEvent.change(within(dialog).getByLabelText('Buscar carta'), { target: { value: 'x' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Buscar' }));
-    fireEvent.click(await within(dialog).findByRole('option', { name: new RegExp(c.name) }));
+    const dialog = renderWithProviders(<Harness c={c} />, 'es').container as HTMLElement;
     const alert = within(await within(dialog).findByTestId('ids-versions-error')).getByRole('alert');
     expect(alert).toHaveTextContent('No pudimos cargar las versiones de esta carta');
     expect(alert).toHaveTextContent('Si la carta es en español o de liga, reintenta antes de darla de alta.');

@@ -80,9 +80,9 @@ export function ArmarStep(props: ArmarStepProps) {
   const empty = views.length === 0;
 
   return (
-    <div className="flex flex-col gap-6 [@container_(min-width:860px)]:flex-row [@container_(min-width:860px)]:items-start">
+    <div className="flex flex-col gap-6 lot-wide:flex-row lot-wide:items-start">
       <section aria-label={t('search')} className="flex min-w-0 flex-1 flex-col gap-3">
-        <div className="flex flex-col gap-3 [@container_(min-width:860px)]:flex-row">
+        <div className="flex flex-col gap-3 lot-wide:flex-row">
           <input
             type="search"
             aria-label={t('search')}
@@ -96,7 +96,7 @@ export function ArmarStep(props: ArmarStepProps) {
             aria-label={t('set')}
             value={setId}
             onChange={(e) => onSet(e.target.value)}
-            className="min-h-11 border-b border-border-strong bg-transparent text-sm text-text focus-visible:shadow-focus focus-visible:outline-none [@container_(min-width:860px)]:w-56"
+            className="min-h-11 border-b border-border-strong bg-transparent text-sm text-text focus-visible:shadow-focus focus-visible:outline-none lot-wide:w-56"
           >
             <option value="">{tm('allSets')}</option>
             {(sets.data ?? []).map((s) => (
@@ -120,7 +120,7 @@ export function ArmarStep(props: ArmarStepProps) {
         )}
 
         {!hasSearch ? null : results.isLoading ? (
-          <ul aria-label={tc('loading')} aria-busy="true" className="grid grid-cols-[repeat(auto-fill,minmax(98px,1fr))] gap-3 [@container_(min-width:860px)]:grid-cols-[repeat(auto-fill,minmax(128px,1fr))]">
+          <ul aria-label={tc('loading')} aria-busy="true" className="grid grid-cols-[repeat(auto-fill,minmax(98px,1fr))] gap-3 lot-wide:grid-cols-[repeat(auto-fill,minmax(128px,1fr))]">
             {Array.from({ length: 6 }, (_, i) => (
               <li key={i} className="aspect-[63/88] animate-pulse bg-surface-2 motion-reduce:animate-none" />
             ))}
@@ -135,7 +135,7 @@ export function ArmarStep(props: ArmarStepProps) {
           </p>
         ) : (
           <>
-            <ul aria-label={tm('searchResults')} className="grid grid-cols-[repeat(auto-fill,minmax(98px,1fr))] gap-3 [@container_(min-width:860px)]:grid-cols-[repeat(auto-fill,minmax(128px,1fr))]">
+            <ul aria-label={tm('searchResults')} className="grid grid-cols-[repeat(auto-fill,minmax(98px,1fr))] gap-3 lot-wide:grid-cols-[repeat(auto-fill,minmax(128px,1fr))]">
               {cards.map((card) => {
                 const n = copies.get(card.id) ?? 0;
                 const inStore = stock.cards[card.id]?.inStore;
@@ -176,7 +176,7 @@ export function ArmarStep(props: ArmarStepProps) {
         )}
       </section>
 
-      <aside aria-label={t('yourLot')} className="hidden w-[400px] shrink-0 flex-col gap-3 bg-surface-2 p-4 [@container_(min-width:860px)]:flex">
+      <aside aria-label={t('yourLot')} className="hidden w-[400px] shrink-0 flex-col gap-3 bg-surface-2 p-4 lot-wide:flex">
         <div className="flex items-baseline justify-between gap-2">
           <h2 className="font-serif text-lg text-text">{t('yourLot')}</h2>
           <span className="font-mono text-xs text-muted">{t('pieces', { count: sum.pieces })}</span>
@@ -225,7 +225,7 @@ export function ArmarStep(props: ArmarStepProps) {
         </Button>
       </aside>
 
-      <div className="sticky bottom-0 z-10 flex items-center justify-between gap-3 border-t border-border-strong bg-bg py-3 [@container_(min-width:860px)]:hidden" data-testid="lot-bar">
+      <div className="sticky bottom-0 z-10 flex items-center justify-between gap-3 border-t border-border-strong bg-bg py-3 lot-wide:hidden" data-testid="lot-bar">
         <span className="text-sm text-text">
           {t('pieces', { count: sum.pieces })}
           {!contribution && (

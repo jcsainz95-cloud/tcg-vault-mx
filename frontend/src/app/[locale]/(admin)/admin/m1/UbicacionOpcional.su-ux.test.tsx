@@ -3,10 +3,10 @@ import { screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '@/test/render';
 import * as api from '@/lib/api';
 import { mockInventory } from '@/lib/mock/fixtures';
-import type { AdminInventoryItemDetailDTO, BatchCreateInventoryResponse, CardDTO, Paginated, VaultLocationDTO } from '@/types/contract';
+import type { AdminInventoryItemDetailDTO, VaultLocationDTO } from '@/types/contract';
 import es from '../../../../../../messages/es.json';
 import en from '../../../../../../messages/en.json';
-import { AddItemModal } from './AddItemModal';
+import { AddGradedModal } from './AddGradedModal';
 import { VariantDrawer } from './VariantDrawer';
 
 /**
@@ -42,82 +42,39 @@ beforeEach(() => {
 const LOC_A = { id: 'loc-a', label: 'E2E-F01-S01', zone: 'platform_stock', isActive: true } as VaultLocationDTO;
 const LOC_B = { id: 'loc-b', label: 'E2E-F01-S02', zone: 'platform_stock', isActive: true } as VaultLocationDTO;
 
-function fakeCard(i: number): CardDTO {
-  return {
-    id: `c-fake-${i}`,
-    externalId: `c-fake-${i}`,
-    name: `Fake Card ${i}`,
-    number: String(i),
-    rarity: 'Common',
-    supertype: 'Pokémon',
-    subtypes: ['Basic'],
-    setId: 'base1',
-    setName: 'Base Set',
-    setPtcgoCode: null,
-    imageSmallUrl: `https://img.example/${i}.png`,
-    imageLargeUrl: `https://img.example/${i}_hires.png`,
-    availableFinishes: ['normal'],
-  };
-}
-const page = (cards: CardDTO[]): Paginated<CardDTO> => ({ data: cards, page: 1, pageSize: 50, total: cards.length });
-
-/** Abre el alta con dos cajones y espera a que el selector de ubicación tenga sus opciones. */
-async function openAlta(cards: CardDTO[]) {
-  vi.spyOn(api, 'getLocations').mockResolvedValue([LOC_A, LOC_B]);
-  vi.spyOn(api, 'searchBuylistCards').mockResolvedValue(page(cards));
-  renderWithProviders(<AddItemModal onClose={() => {}} onToast={() => {}} />, 'es');
-  const dialog = await screen.findByRole('dialog', { name: 'Alta de carta en bóveda' });
-  const select = within(dialog).getByRole('combobox', { name: es.admin.m1.location }) as HTMLSelectElement;
-  await within(select).findByRole('option', { name: LOC_A.label });
-  fireEvent.change(within(dialog).getByLabelText('Buscar carta'), { target: { value: 'Fake' } });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Buscar' }));
-  return { dialog, select };
-}
-
 /** Lo que el `<select>` MUESTRA: la opción seleccionada (el navegador pinta la primera si ninguna casa). */
 const shown = (select: HTMLSelectElement) => select.options[select.selectedIndex]?.textContent;
 
-describe('Ubicación opcional · AddItemModal: el selector muestra lo que se envía', () => {
-  it('sin elegir: se ve «Sin ubicación» y la pieza viaja SIN `locationId`', async () => {
+// §ALTA-LOTE: la ventana `AddItemModal` se retiró. El lote se mide en `alta/AltaRevisar.test.tsx` («ubicación opcional»);
+// aquí queda la otra alta que ahora ofrece cajón: «Agregar gradeada».
+describe('Ubicación opcional · AddGradedModal: el selector muestra lo que se envía', () => {
+  async function openGraded() {
+    vi.spyOn(api, 'getLocations').mockResolvedValue([LOC_A, LOC_B]);
     const spy = vi.spyOn(api, 'createInventoryItem').mockResolvedValue({ id: 'n1', folio: 'INV-1', status: 'in_stock', acquisitionCostCents: 0 });
-    const { dialog, select } = await openAlta([fakeCard(1)]);
+    renderWithProviders(<AddGradedModal open card={{ id: 'c-fake-1', name: 'Fake Card 1' }} onClose={() => {}} />, 'es');
+    const dialog = await screen.findByRole('dialog', { name: 'Agregar gradeada' });
+    const select = within(dialog).getByRole('combobox', { name: es.admin.m1.location }) as HTMLSelectElement;
+    await within(select).findByRole('option', { name: LOC_A.label });
+    fireEvent.change(within(dialog).getByLabelText('Número de certificado'), { target: { value: '12345678' } });
+    fireEvent.change(within(dialog).getByLabelText('Costo TOTAL de la factura, IVA incluido (MXN)'), { target: { value: '1500' } });
+    return { dialog, select, spy };
+  }
+
+  it('sin elegir: se ve «Sin ubicación» y la pieza viaja SIN `locationId`', async () => {
+    const { dialog, select, spy } = await openGraded();
     expect(shown(select)).toBe(es.admin.m1.locationNone);
-    expect(shown(select)).not.toBe(LOC_A.label);
-    fireEvent.click(await within(dialog).findByRole('option', { name: /Fake Card 1/ }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Crear item' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dar de alta al inventario' }));
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
     expect(spy.mock.calls[0][0].locationId).toBeUndefined();
   });
 
   it('eligiendo un cajón: se ve ese cajón y se envía su id', async () => {
-    const spy = vi.spyOn(api, 'createInventoryItem').mockResolvedValue({ id: 'n1', folio: 'INV-1', status: 'listed', acquisitionCostCents: 0 });
-    const { dialog, select } = await openAlta([fakeCard(1)]);
+    const { dialog, select, spy } = await openGraded();
     fireEvent.change(select, { target: { value: LOC_B.id } });
     expect(shown(select)).toBe(LOC_B.label);
-    fireEvent.click(await within(dialog).findByRole('option', { name: /Fake Card 1/ }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Crear item' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dar de alta al inventario' }));
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
     expect(spy.mock.calls[0][0].locationId).toBe(LOC_B.id);
-  });
-
-  it('lote sin elegir: «Sin ubicación» visible y ninguna línea lleva `locationId`', async () => {
-    const spy = vi.spyOn(api, 'batchCreateItems').mockResolvedValue({
-      batchKey: 'b',
-      idempotentReplay: false,
-      summary: { requested: 2, createdItems: 2, failedLines: 0 },
-      results: [
-        { index: 0, ok: true, folios: ['INV-1'], inventoryItemIds: ['a'] },
-        { index: 1, ok: true, folios: ['INV-2'], inventoryItemIds: ['b'] },
-      ],
-    } as BatchCreateInventoryResponse);
-    const { dialog, select } = await openAlta([fakeCard(1), fakeCard(2)]);
-    expect(shown(select)).toBe(es.admin.m1.locationNone);
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Seleccionar varias/ }));
-    fireEvent.click(await within(dialog).findByRole('option', { name: /Fake Card 1/ }));
-    fireEvent.click(within(dialog).getByRole('option', { name: /Fake Card 2/ }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Dar de alta 2 cartas' }));
-    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
-    for (const item of spy.mock.calls[0][0].items) expect(item.locationId).toBeUndefined();
   });
 
   it('paridad: `admin.m1.locationNone` existe en es y en', () => {

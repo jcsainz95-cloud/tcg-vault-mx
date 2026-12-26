@@ -8,8 +8,8 @@ import type { CardDTO, CardLanguage, CardVersionsResponse, Finish, PatternDTO, V
 import { captureModel, type CaptureModel } from './ids-capture';
 
 /**
- * §IDS.4 / IDS-UX.2 — estado y consulta de «Idioma» y «Versión» de una pieza raw por dar de alta, compartido por la
- * captura por lote (`AddItemModal`) y por el alta rápida del cajón (`QuickAddSection`, opción A del dueño, HECHOS
+ * §IDS.4 / IDS-UX.2 — estado y consulta de «Idioma» y «Versión» de una pieza raw por dar de alta, del
+ * alta rápida del cajón (`QuickAddSection`, opción A del dueño, HECHOS
  * 2026-11-05). Una sola fuente para: la consulta `GET …/cards/:cardId/versions`, el modelo puro (`captureModel`), los
  * campos que viajan en el alta (`language` solo si ≠ 'en'; `cardProductId` solo con liga, IDS-F11) y la vuelta a
  * «Inglés / Sin liga» tras cada alta.

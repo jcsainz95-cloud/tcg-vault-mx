@@ -3,9 +3,13 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
 import { RoleProvider } from '@/lib/role';
+import * as api from '@/lib/api';
 import { AltaView } from './AltaView';
 import { LOT_KEY_PREFIX, resetLotStoresForTests } from './lot-store';
-import { CARD_A, fakeServer } from './testkit';
+import { CARD_A, card, fakeServer } from './testkit';
+
+const nav = vi.hoisted(() => ({ search: '' }));
+vi.mock('next/navigation', async (original) => ({ ...(await original<object>()), useSearchParams: () => new URLSearchParams(nav.search) }));
 
 const mount = () =>
   renderWithProviders(
@@ -24,6 +28,7 @@ async function search(user: ReturnType<typeof userEvent.setup>, text = 'Carta') 
 beforeEach(() => {
   window.localStorage.clear();
   resetLotStoresForTests();
+  nav.search = '';
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -167,5 +172,50 @@ describe('§ALTA-LOTE «Armar»', () => {
     await user.click(await tile('Carta A'));
     expect(screen.getByText(/No pudimos guardar el lote/)).toBeInTheDocument();
     expect(within(panel()).getByRole('listitem', { name: 'Carta A' })).toBeInTheDocument();
+  });
+
+  it('«Cargar más»: pide page=2 con pageSize 50 y acumula', async () => {
+    fakeServer();
+    const cards = Array.from({ length: 55 }, (_, i) => card(`k${i}`, `Carta ${i}`));
+    const spy = vi.spyOn(api, 'searchBuylistCards').mockImplementation(async (f = {}) => {
+      const page = f.page ?? 1;
+      return { data: cards.slice((page - 1) * 50, page * 50), page, pageSize: 50, total: 55 };
+    });
+    const user = userEvent.setup();
+    mount();
+    await screen.findByRole('searchbox', { name: 'Buscar carta' });
+    await search(user);
+    expect(await screen.findByText('50 de 55 cartas')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cargar más' }));
+    expect(await screen.findByText('55 de 55 cartas')).toBeInTheDocument();
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ q: 'Carta', page: 2, pageSize: 50 }));
+  });
+
+  it('gradeadas fuera del lote: el paso 1 enlaza «Agregar gradeada»; en aportación la modal manda el % y NO el costo', async () => {
+    fakeServer();
+    const create = vi.spyOn(api, 'createInventoryItem').mockResolvedValue({ id: 'n', folio: 'INV-9', status: 'in_stock', acquisitionCostCents: 0 });
+    const user = userEvent.setup();
+    mount();
+    await user.click(await screen.findByRole('button', { name: 'Agregar gradeada' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Agregar gradeada' });
+    await user.type(within(dialog).getByLabelText('Buscar carta'), 'Carta A{Enter}');
+    await user.click(await within(dialog).findByRole('option', { name: /Carta A/ }));
+    await user.type(within(dialog).getByLabelText('Número de certificado'), '123');
+    const acq = within(dialog).getByRole('combobox', { name: 'Tipo de adquisición' });
+    expect(within(acq).getAllByRole('option').map((o) => o.textContent)).toEqual(['Compra', 'Aportación en especie']);
+    await user.selectOptions(acq, 'aportacion_en_especie');
+    await waitFor(() => expect(within(dialog).getByRole('textbox', { name: '% aportación en especie' })).toHaveValue('65'));
+    await user.click(within(dialog).getByRole('button', { name: 'Dar de alta al inventario' }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0][0]).toMatchObject({ productType: 'graded', acquisitionType: 'aportacion_en_especie', acquisitionPct: 65 });
+    expect(create.mock.calls[0][0].acquisitionCostCents).toBeUndefined();
+  });
+
+  it('`?q=` llena el buscador', async () => {
+    fakeServer();
+    nav.search = 'q=Carta%20A';
+    mount();
+    expect(await screen.findByRole('searchbox', { name: 'Buscar carta' })).toHaveValue('Carta A');
+    expect(await tile('Carta A')).toBeInTheDocument();
   });
 });

@@ -43,7 +43,7 @@ export function ListoStep({
 
   return (
     <div className="flex flex-col gap-5">
-      <h2 className="font-serif text-3xl text-text [@container_(min-width:860px)]:text-4xl">{t('doneTitle', { count: pieces })}</h2>
+      <h2 className="font-serif text-3xl text-text lot-wide:text-4xl">{t('doneTitle', { count: pieces })}</h2>
       <ul aria-label={t('doneList')} className="flex flex-col">
         {done.map((d) => {
           const range = folioRange(d.folios);

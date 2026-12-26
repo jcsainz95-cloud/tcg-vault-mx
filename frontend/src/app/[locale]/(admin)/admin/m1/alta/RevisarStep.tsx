@@ -15,8 +15,8 @@ import { useVersionLabels } from './use-labels';
 import { totals, versionChoices, hasPatterns, type Acquisition, type LineView, type LotNotice, type UploadJob } from './lot';
 
 const GRID =
-  '[@container_(min-width:860px)]:grid [@container_(min-width:860px)]:grid-cols-[3rem_minmax(7rem,1fr)_minmax(12rem,1.4fr)_8rem_8rem_6rem_4rem_2.75rem] [@container_(min-width:860px)]:items-start [@container_(min-width:860px)]:gap-2';
-const LABEL = 'font-mono text-[11px] uppercase tracking-[0.06em] text-muted [@container_(min-width:860px)]:hidden';
+  'lot-wide:grid lot-wide:grid-cols-[3rem_minmax(7rem,1fr)_minmax(12rem,1.4fr)_8rem_8rem_6rem_4rem_2.75rem] lot-wide:items-start lot-wide:gap-2';
+const LABEL = 'font-mono text-[11px] uppercase tracking-[0.06em] text-muted lot-wide:hidden';
 const SELECT = 'min-h-11 border-b border-border-strong bg-transparent text-sm text-text focus-visible:shadow-focus focus-visible:outline-none disabled:opacity-50';
 const LINK = 'min-h-11 text-text underline underline-offset-4 hover:text-accent focus-visible:shadow-focus focus-visible:outline-none disabled:opacity-40';
 
@@ -175,7 +175,7 @@ export function RevisarStep(props: RevisarStepProps) {
         <ul className="flex flex-col">{ready.map(row)}</ul>
       </section>
 
-      <div className="sticky bottom-0 z-10 flex flex-col gap-2 border-t-4 border-double border-border-strong bg-bg py-3 [@container_(min-width:860px)]:flex-row [@container_(min-width:860px)]:items-center [@container_(min-width:860px)]:justify-between" data-testid="lot-foot">
+      <div className="sticky bottom-0 z-10 flex flex-col gap-2 border-t-4 border-double border-border-strong bg-bg py-3 lot-wide:flex-row lot-wide:items-center lot-wide:justify-between" data-testid="lot-foot">
         <p className="text-sm text-text" role="status">
           {uploading && props.job
             ? `${t('uploading', { done: props.job.done, total: props.job.total })}${props.retrying ? ` · ${t('retrying')}` : ''}`
@@ -185,7 +185,7 @@ export function RevisarStep(props: RevisarStepProps) {
                 ? t('footBlocked')
                 : t('footReady')}
         </p>
-        <div className="grid grid-cols-2 gap-2 [@container_(min-width:860px)]:flex">
+        <div className="grid grid-cols-2 gap-2 lot-wide:flex">
           <Button variant="secondary" className="min-h-11" disabled={uploading} onClick={props.onAddMore}>
             {t('addMore')}
           </Button>
@@ -202,7 +202,7 @@ function Figure({ label, children }: { label: string; children: React.ReactNode 
   return (
     <div className="flex flex-col-reverse justify-end">
       <dt className="text-xs text-muted">{label}</dt>
-      <dd className="font-mono text-2xl tabular-nums text-text [@container_(min-width:860px)]:text-3xl">{children}</dd>
+      <dd className="font-mono text-2xl tabular-nums text-text lot-wide:text-3xl">{children}</dd>
     </div>
   );
 }
@@ -283,7 +283,7 @@ function ReviewRow({
         </div>
         <RemoveButton view={view} actions={actions} disabled={busy} />
       </div>
-      <div className="flex flex-col gap-1 [@container_(min-width:860px)]:pl-14">
+      <div className="flex flex-col gap-1 lot-wide:pl-14">
         {notice && <p className="text-sm font-bold text-accent">{notice}</p>}
         {view.issue === 'duplicate' && (
           <div className="flex flex-wrap gap-x-4 text-sm">

@@ -79,21 +79,19 @@ test.describe('admin · M1 inventario', () => {
     await expect(page.getByLabel(t('es', 'admin.inventory.folioSearch.label'))).toBeVisible();
   });
 
-  test('alta por LOTE es SIN foto propia (imagen de catálogo) y captura certNumber de gradeada', async ({
-    page,
-  }) => {
+  test('«Alta por lote» abre su página (tres pasos, sin ventana) y las gradeadas piden certificado aparte', async ({ page }) => {
     await loginAs(page, 'admin');
     await page.goto('/es/admin/m1');
     await expect(page.getByRole('heading', { name: t('es', 'admin.m1.title') })).toBeVisible();
 
-    // P-17: el alta masiva (P-5) vive en la toolbar como «Alta por lote».
-    await page.getByRole('button', { name: t('es', 'admin.inventory.batchAddCta') }).first().click();
-    // v1.2: sin uploader de foto de producto; aviso de imagen de catálogo remota.
-    await expect(page.getByText(t('es', 'admin.m1.noPhotoNotice'))).toBeVisible();
+    await page.getByRole('link', { name: t('es', 'admin.inventory.batchAddCta') }).click();
+    await expect(page).toHaveURL(/\/es\/admin\/m1\/alta$/);
+    await expect(page.getByRole('heading', { name: t('es', 'admin.lot.title') })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
 
-    // Al elegir gradeada aparece el campo de número de certificado (requerido).
-    await page.getByLabel(t('es', 'admin.m1.productType'), { exact: true }).selectOption('graded');
-    await expect(page.getByText(t('es', 'admin.m1.certNumberRequired')).first()).toBeVisible();
+    // Las gradeadas no van en el lote: el paso 1 enlaza «Agregar gradeada», que pide el número de certificado.
+    await page.getByRole('button', { name: t('es', 'admin.lot.addGraded') }).click();
+    await expect(page.getByRole('dialog').getByLabel(t('es', 'admin.inventory.addGraded.cert'))).toBeVisible();
   });
 });
 

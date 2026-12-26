@@ -174,11 +174,13 @@ function Lot({ store }: { store: LotStore }) {
     if (busy) void runUpload(store, uploadDeps);
   }, [store, busy]);
 
+  const invalidateInventory = useCallback(() => {
+    for (const key of ['admin-inventory', 'variant-pieces', 'pending-publish']) void queryClient.invalidateQueries({ queryKey: [key] });
+  }, [queryClient]);
   const createdCount = state.done.reduce((n, d) => n + d.folios.length, 0);
   useEffect(() => {
-    if (createdCount === 0) return;
-    for (const key of ['admin-inventory', 'variant-pieces', 'pending-publish']) void queryClient.invalidateQueries({ queryKey: [key] });
-  }, [createdCount, queryClient]);
+    if (createdCount > 0) invalidateInventory();
+  }, [createdCount, invalidateInventory]);
 
   // §ALTA-LIGA-2 §3 (AL-4): la versión manual se fusionó ⇒ se re-piden las versiones y se re-selecciona la equivalente.
   const [remapped, setRemapped] = useState<ReadonlySet<string>>(new Set());
@@ -352,7 +354,18 @@ function Lot({ store }: { store: LotStore }) {
       )}
 
       <Toaster toasts={toasts} onDismiss={dismissToast} />
-      {graded && <AddGradedModal open card={null} onClose={() => setGraded(false)} onToast={pushToast} />}
+      {graded && (
+        <AddGradedModal
+          open
+          card={null}
+          onClose={() => setGraded(false)}
+          onToast={pushToast}
+          onCreated={() => {
+            setGraded(false);
+            invalidateInventory();
+          }}
+        />
+      )}
     </div>
   );
 }
