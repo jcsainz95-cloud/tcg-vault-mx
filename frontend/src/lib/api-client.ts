@@ -9,6 +9,11 @@ export class ApiClientError extends Error {
   details?: Record<string, unknown>;
   /** Cabecera `Retry-After` (segundos o fecha HTTP) tal cual llegó, si vino (429/503). */
   retryAfter?: string;
+  /**
+   * §ALTA-LOTE (AL-26): `false` = la respuesta NO traía el sobre `{error:{code}}` de la aplicación (la puso un proxy o la
+   * red). Un 500 sin sobre no es una contestación: se reenvía con la MISMA llave.
+   */
+  enveloped?: boolean;
 
   constructor(status: number, error: ApiError) {
     super(error.message);
@@ -427,7 +432,9 @@ function toApiError(status: number, payload: unknown): ApiClientError {
   if (status === 422 && err.code === 'PHONE_REQUIRED') patchStoredUser({ phoneRequired: true });
   // §NOMBRE-APELLIDO: misma red de seguridad para `422 NAME_REQUIRED` (activa la puerta «Completa tus datos»).
   if (status === 422 && err.code === 'NAME_REQUIRED') patchStoredUser({ nameRequired: true });
-  return new ApiClientError(status, err);
+  const out = new ApiClientError(status, err);
+  out.enveloped = Boolean((payload as { error?: { code?: unknown } } | null)?.error?.code);
+  return out;
 }
 
 /**
