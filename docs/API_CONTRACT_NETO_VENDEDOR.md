@@ -53,3 +53,4 @@ BA-Q2 y L4-Q2 · `backend` y `frontend` (`buylist`) · antes 2027-01-08 · tras 
 - **Paso 0** (`backend`, en `production`, EN): «No llegó»→`approve` sin `received`: mesa 12000, pago 62000; con él: `409`. Si no, PARAR.
 - **NV-9** HTTP (50000+30000, «No llegó» la de 50000): →aprobar, y aprobar→`reject-items`→aprobar: mesa = sellado = 62000 a la primera, con y sin `received`; fila vieja igual; leer no escribe. Rojo: dejar `:175`.
 - **NV-10** Ya unido aquí, con baja aceptada (40000): mesa = `deposit` = sellado = 52000.
+- **NV-11** Sin pagar, línea `isReturnedStillCounted`: fuera de `deposit` y `depositCents:0`, sin escribir. 50000+30000 `aprobada`, bruto/neto: devuelta la de 50000, 30000/12000; la de 30000, 50000/32000 (2/2; = sellado tras «Quitar de la cuenta»). Rojo: contarla (62000).
