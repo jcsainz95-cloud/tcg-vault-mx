@@ -1448,6 +1448,12 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **MV-Q14 y la mitad de «Bajar precio» de MV-S9 entran** (misma pantalla y acto): `approve` dice qué baja vio (`expectedRevisionProposedAt`, opcional). **Descartado:** solo recargar (no cubre la pantalla atrasada sin cruce); comparar el monto (no ve un cambio de motivo); exigir el campo (rompe pruebas y pantalla publicada sin evitar pagos de más: nunca pasa de lo pactado).
 - **INE y tope por solicitud sobre el total: fuera, lote siguiente.** Con diales de fábrica el operador ya no los cruza con un alza; el tope por solicitud no tiene salida en pantalla y necesita decisión del dueño. **Descartado:** meter solo el bloqueo (dejaría cartas recibidas sin poder pagarse).
 
+## §MESA-ALZA-TOTAL · INE y tope por solicitud sobre el total tras un alza (2026-12-26; `API_CONTRACT_MESA_ALZA_TOTAL.md`; sin migración)
+- **Mismo total que MA** (nunca resta), solo en alzas. INE para todo rol; tope por solicitud: operador no, súper-admin confirma cifra de carta y total. **Descartado:** total neto de rechazos (depende del orden); confirmar solo la carta (aprobaría sobre el tope sin haber visto el aviso).
+- **Tope por línea en el alza confirmable = mensual** (lo demás lo cubre el total). Descartado dejar el de solicitud: contradice «tú sí».
+- **Espera sin estado ni plazo:** marca en `AuditLog` e `ineRequired`; el barrido no abandona lo marcado sin veredicto. Descartado: columna/estado (migración) y caducidad automática (se quedaría con cartas ajenas por un freno nuestro).
+- **`pay-spei` fuera:** pregunta al dueño.
+
 ## §ALTA-LOTE · «Alta por lote» en página completa (2026-12-26; módulo `inventory`; contrato `API_CONTRACT_ALTA_LOTE.md`)
 - **Manda la maqueta; dinero y permisos ganan:** operador sin sugerido ni precio de venta; compra sin precio entra sin publicar (HECHOS:255); cero solo como regalo; mal escrito es «falta», no cero.
 - **Una publicación, sin migración:** marca de publicación y huella van en `InventoryBatch.resultJson`.
