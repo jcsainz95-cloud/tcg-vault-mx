@@ -29,7 +29,7 @@ Lote propio sobre §MESA-VERSION. `BS` = `backend/src/modules/buylist/buylist.se
 
 ## Señales para la pantalla (no calcula dinero)
 - **Antes del primer toque:** con lo elegido distinto de lo declarado (la condición `differs`, `ADM ReceivedVersion.tsx:123`), el botón deja de decir «al pactado» y el aviso dice que verá la cifra.
-- **`409`:** en la fila, el aviso con `approveCents` y `agreedCents`, y el botón cambia a «Aprobar y pagar {amount}», que reenvía la MISMA elección con `expectedApprovedCents`. Bajo la barra «Bruto − Envío = Se deposita», que conserva sus cifras, una línea aparte con `payout`. Sin barra (`recibida`), el neto va en el aviso, con la misma frase.
+- **`409`:** en la fila, el aviso con `approveCents` y `agreedCents`, y el botón pasa a «Aprobar y pagar {amount}», **apagado** hasta marcar la casilla `increase.readCheck` del aviso; marcada, reenvía la MISMA elección con `expectedApprovedCents`. El foco va al aviso. Todo `409` la trae sin marcar. Solo pantalla: el servidor no sabe si alguien leyó. Bajo la barra «Bruto − Envío = Se deposita», que conserva sus cifras, una línea aparte con `payout`. Sin barra (`recibida`), el neto va en el aviso, con la misma frase.
 - Cambiar la elección, recargar o recibir otra respuesta borra aviso, cifra y línea. Un segundo `409` las sustituye: nunca reenvía solo.
 - **`403`:** aviso en la fila con sus cifras; sin botón de confirmar y, tras un «Aprobar», el de esa fila apagado hasta cambiar la elección o recargar. No usar el texto de «en persona» del mismo código (`es.json:5270`).
 - Versión ya escrita más cara (por API, o tras «Bajar precio» sobre una versión más cara): el botón sigue «al pactado» y basta el mismo flujo desde el `409`, que no guarda nada. Límite: si además retira la baja, su correo dice que se paga el precio ofrecido, y se paga más.
@@ -49,6 +49,7 @@ Lote propio sobre §MESA-VERSION. `BS` = `backend/src/modules/buylist/buylist.se
 | Sustituye `version.mismatch` (`es.json:4670`) | «Distinto de lo declarado ({declared}): al aprobar se vuelve a valorar. Si vale menos, el vendedor decide en 7 días; si vale más, verás cuánto antes de pagarlo.» | «Differs from declared ({declared}): approving re-prices it. If it is worth less, the seller decides within 7 days; if it is worth more, you'll see how much before paying it.» |
 | Aviso `409` | «Llegó una versión que vale más: por esta carta se pagarán {amount} (pactado {agreed}).» | «The version that arrived is worth more: this card will be paid at {amount} (agreed {agreed}).» |
 | Botón `409` | «Aprobar y pagar {amount}» | «Approve and pay {amount}» |
+| Casilla: nueva `admin.m5.flow.f2.increase.readCheck` | «Leí la cifra: quiero pagar {amount}.» | «I read the amount: I want to pay {amount}.» |
 | Línea bajo la barra | «Si apruebas el alza: {gross} − {fee} = se depositarían {net}» | «If you approve the increase: {gross} − {fee} = {net} would be deposited» |
 | Aviso `403` | «Esta carta se pagaría en {amount} (pactado {agreed}). Para tu tope la solicitud cuenta {gross} y tu límite es {cap}. No se guardó nada: pídele al dueño que la apruebe.» | «This card would be paid at {amount} (agreed {agreed}). Against your limit the request counts {gross} and your limit is {cap}. Nothing was saved: ask the owner to approve it.» |
 
@@ -68,7 +69,7 @@ Ofertar y autorizar ya tienen tope o son del súper-admin. `revise-price`, tambi
 - S6 **NO MEDIBLE desde aquí** (nadie lee la base de la tienda real): si hay cuentas de operador y si hay líneas sin pagar con `approvedPriceCents > offeredPriceCents`. En la publicación se le dice al dueño: «No pudimos verlo en tu tienda. Si no tienes cuentas de operador, la parte del tope no te cambia nada hoy; la confirmación de la cifra sí la verás tú. Lo que ya estaba aprobado y sin pagar no se vuelve a revisar: mira el depósito antes de pagar.»
 - S7 (`backend`; **solo informa, no para**) Sobre el código actual, diales de fábrica, súper-admin, solicitud de 250000: un alza la lleva a 320000: (a) vendedor sin INE (umbral 300000); (b) con INE, solo cruza el tope por solicitud (300000). Decir qué responden `approve` y `pay-spei` (leído, no ejecutado: `200` y se paga). Ya con el lote, repetir con operador, override del vendedor 100000 (bajo el tope del operador), solicitud de 90000 que sube a 120000.
 
-## Aceptación (`backend` 1 a 11 y 15 a 18; `frontend` 12 a 14 y 19; tope 2000 salvo que diga)
+## Aceptación (`backend` 1 a 11 y 15 a 18; `frontend` 12 a 14, 19 y 20; tope 2000 salvo que diga)
 1. Operador, línea 1667, llega 450000 ⇒ `403` con sus `details`; 0 escrituras y 0 correos; `pay-spei` sigue frenado. Rojo: quitar el tope en `approve`.
 2. Súper-admin, igual caso: sin `expectedApprovedCents` ⇒ `409` sin escrituras; con otro número ⇒ `409`; con 450000 ⇒ `200` `aprobada`. Rojo: no exigir la confirmación.
 3. Tope 150000, pactado 2080, llega 30000: operador ⇒ `409` y luego `200`. Rojo: aprobar sin `expectedApprovedCents`.
@@ -88,14 +89,15 @@ Ofertar y autorizar ya tienen tope o son del súper-admin. `revise-price`, tambi
 17. Baja viva. `approve` con `expectedRevisionProposedAt` `null`, o de antes de que otro cambiara solo monto o solo motivo (sin cruce) ⇒ `409`, baja viva. Con la fecha vigente ⇒ `200`; repetirlo ⇒ `200`. Baja ya aceptada y fecha vieja ⇒ `409`. Rojo: ignorar el campo; tratar `null` como ausente.
 18. «Bajar precio» a mano enviando `condition_mismatch` ⇒ la bitácora dice `version_mismatch` y el monto de la línea. Rojo: `after` desde el `dto`.
 19. **Navegador** es/en: dos pestañas; en una se cambia solo el monto de la baja; «Aprobar» en la otra ⇒ se lee `errors.cardChanged`, la fila muestra el monto nuevo y la baja sigue viva; un segundo toque, ya sobre lo nuevo, aprueba. Rojo: no recargar; no enviar el campo.
+20. **Navegador** es/en 390/1280, barra pegada y no: desde el primer toque, doble clic (120 y 300 ms), doble Enter (120 ms y 2 s) o Enter sostenido ⇒ un envío, nada guardado; marcar y aprobar (también solo con teclado) ⇒ `200`; otro `409` desmarca. Rojo: botón encendido y con el foco; conservar la marca.
 
 ## Pruebas previas, compuerta, reversa, AUTO
-Lo único que puede cambiar: añadir `expectedApprovedCents` a una aprobación que ya era un alza; las claves nuevas de bitácora (también `revise_price`); en la pantalla, `expectedRevisionProposedAt` en cuerpos esperados y los textos de la tabla. Las aprobaciones que no superan `P` no leen nada nuevo. Otra roja ⇒ PARAR.
-`qa`: 1 a 19. `seguridad-lead`: subir el pago de cualquier forma (orden de actos, carreras, `receive`, `adjust`, «No llegó», `off`).
+Lo único que puede cambiar: añadir `expectedApprovedCents` a una aprobación que ya era un alza; las claves nuevas de bitácora (también `revise_price`); en la pantalla, `expectedRevisionProposedAt` en cuerpos esperados y los textos de la tabla. Las aprobaciones que no superan `P` no leen nada nuevo. Otra roja ⇒ PARAR. Por el 20, además y nada más: marcar la casilla antes de cada toque que confirma; el foco esperado pasa del botón al aviso (un `expect` de unidad y dos de navegador); el teclado de ALZA-12 pasa por la casilla.
+`qa`: 1 a 20. `seguridad-lead`: subir el pago de cualquier forma (orden de actos, carreras, `receive`, `adjust`, «No llegó», `off`).
 Reversa: revertir la PR, sin datos que deshacer. Pantalla vieja con servidor nuevo falla cerrada (`409`). AUTO: sin job, sin dial, sin tabla; la excepción es la regla 7.
 
 ## Fuera
-Líneas ya aprobadas antes del lote (no se re-revisan; el súper-admin ve el depósito antes de pagar); aviso automático al dueño; «en persona» (quita el envío y ya tiene su tope); estados o columnas nuevas.
+Líneas ya aprobadas antes del lote (no se re-revisan; el súper-admin ve el depósito antes de pagar); aviso automático al dueño; «en persona» (quita el envío y ya tiene su tope); estados o columnas nuevas. El segundo clic que, tras desplazarse, cae en «Bajar precio ▾» u otro panel lo abre y no guarda; si cae en otra fila, NO MEDIDO.
 
 **INE y tope por solicitud sobre el TOTAL tras un alza: hueco abierto, lote siguiente §MESA-ALZA-TOTAL.** Se comprueban al cotizar (`BS:2936,2978`) y al ofertar (`BS:5517,5544`), no al aprobar (tope solo por línea, `BS:9417`) ni al pagar (solo el mensual, `BS:12076`).
 - **Por qué no aquí:** (1) con los diales de fábrica (operador 150000; solicitud e INE 300000) este lote ya impide que un OPERADOR los cruce con un alza: el bruto de la regla 2 nunca resta. Queda el súper-admin, que ve la cifra (no la falta de INE), y un dial u override por debajo del tope del operador (S7). Los diales de la tienda real: NO MEDIBLE. (2) El tope por solicitud no tiene salida en pantalla: el override del vendedor solo se escribe por API (`admin.controller.ts:339`; la ficha solo manda el mensual, `M6View.tsx:169`); quedaría subir el dial de TODOS o tener la carta sin poder pagarla. Eso lo decide el dueño (pregunta 4). (3) La INE pide texto nuevo y aviso automático al vendedor (regla AUTO): es otra cosa que publicar.
