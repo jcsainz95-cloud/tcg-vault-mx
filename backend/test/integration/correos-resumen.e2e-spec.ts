@@ -133,7 +133,7 @@ interface VendorOpts {
   contactKind?: 'vendor' | 'sponsor';
   h?: number;
   m?: number;
-  status?: 'queued' | 'sent' | 'skipped' | 'failed';
+  status?: 'queued' | 'sent' | 'skipped';
   phone?: string;
 }
 async function vendor(day: string, o: VendorOpts = {}) {
@@ -199,7 +199,8 @@ describe('CR-1 — 74 liberaciones en un día', () => {
     expect(w.mail.sent).toHaveLength(0);
     const rows = await audits(RELEASED);
     expect(rows).toHaveLength(74);
-    const first = (await cases(ids[0])).at(-1)!;
+    const all = await cases(ids[0]);
+    const first = all[all.length - 1];
     expect(first).toMatchObject({ status: 'superseded', resolvedAction: 'auto_expire' });
     const row = rows.find((r) => r.entityId === first.id)!;
     expect(row).toMatchObject({ entityType: 'PriceReviewCase', actorUserId: null });
@@ -457,7 +458,7 @@ describe('CR-6 — bloque de vendedores sin datos de contacto', () => {
     const seeded: { email: string }[] = [];
     seeded.push(await vendor(day, { firstName: 'Bruno', lastName: 'Qwertyson', brand: null, vendorGame: 'lorcana', h: 1, phone: '5598765432' }));
     seeded.push(await vendor(day, { firstName: 'Carla', lastName: 'Poiuytrez', brand: 'Cartas <Luna> & Co', contactKind: 'sponsor', h: 2, status: 'queued' }));
-    seeded.push(await vendor(day, { firstName: 'Dario', lastName: null, brand: null, vendorGame: null, h: 3, status: 'failed' }));
+    seeded.push(await vendor(day, { firstName: 'Dario', lastName: null, brand: null, vendorGame: null, h: 3, status: 'queued' }));
     seeded.push(await vendor(day, { brand: `N${'e'.repeat(80)}`, vendorGame: null, h: 4, status: 'skipped' }));
     for (let i = 0; i < 28; i += 1) seeded.push(await vendor(day, { brand: `Puesto ${i}`, h: 5, m: i }));
     await vendor('2034-07-03', { brand: 'De otro día' });

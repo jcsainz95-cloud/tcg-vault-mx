@@ -23,9 +23,11 @@ import {
   proseRow,
   ruleRow,
   sectionLabelRow,
+  smallLinkRow,
   smallPrintRow,
   spacerRow,
 } from '../buylist/mail-shell';
+import { closingTitle, DigestSections, missingTitle } from './spend-digest-sections';
 import { SPEND_ALERT_CODE_OF, dayMx } from './spend-alerts.service';
 import {
   MailLocale,
@@ -288,6 +290,8 @@ export function spendDigestMail(
   titleOfCode: (code: string, l: MailLocale) => string,
   sales?: SpendDigestSalesLine | null,
   ops?: SpendDigestOpsLine | null,
+  // §CORREOS-RESUMEN: los avisos internos, ya armados en los dos idiomas (`spend-digest-sections.ts`).
+  sections?: Record<MailLocale, DigestSections>,
 ): Omit<MailMessage, 'to'> {
   const l = normalizeMailLocale(r.locale);
   const en = l === 'en';
@@ -296,6 +300,13 @@ export function spendDigestMail(
   const title = en ? `What cost us money on ${d}` : `Lo que nos costó dinero el ${d}`;
   const sec: string[] = [];
   const txt: string[] = [];
+  const extra = sections?.[l];
+  // §CORREOS-RESUMEN §5: «Falta una parte» va PRIMERO; después su cierre.
+  for (const [label, lines] of [[missingTitle(l), extra?.missing ?? []], [closingTitle(l), extra?.closing ?? []]] as const) {
+    if (lines.length === 0) continue;
+    sec.push(sectionLabelRow(label), ...lines.map((t) => proseRow(t)), spacerRow(16));
+    txt.push(label, ...lines, '');
+  }
   // 💰 §AN 624 (API_CONTRACT §15.8): la línea de ventas del día, de `SalesAnalyticsService.dayFigures` (la MISMA fila de la
   // tabla de «Ventas»). Ticket `null` (0 pedidos) ⇒ «—», ⛔ nunca MX$0.
   if (sales) {
@@ -309,6 +320,24 @@ export function spendDigestMail(
       sec.push(...lines.map((t) => monoRow(t)), spacerRow(16));
       txt.push(...lines, '');
     }
+  }
+  // §CORREOS-RESUMEN §5: A, B y C, entre las operativas y lo de gasto. ⛔ B nunca a un buzón `@jakomi.mx` (tercero).
+  const jakomi = /@(?:[a-z0-9-]+\.)*jakomi\.mx\s*$/i.test((r as { email?: string | null }).email ?? '');
+  for (const block of extra?.blocks ?? []) {
+    if (block.id === 'B' && jakomi) continue;
+    sec.push(sectionLabelRow(block.title));
+    txt.push(block.title);
+    for (const row of block.rows) {
+      if (row.kind === 'link') {
+        sec.push(smallLinkRow(row.url, row.label));
+        txt.push(`${row.label}: ${row.url}`);
+      } else {
+        sec.push(row.kind === 'mono' ? monoRow(row.text) : proseRow(row.text));
+        txt.push(row.text);
+      }
+    }
+    sec.push(spacerRow(16));
+    txt.push('');
   }
   if (immediates.length > 0) {
     const label = en ? 'Immediate' : 'Lo inmediato';
