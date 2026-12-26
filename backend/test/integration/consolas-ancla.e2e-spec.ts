@@ -7,10 +7,12 @@ import { seedE2E } from '../../prisma/seed-e2e';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
 import { PricingService } from '../../src/modules/pricing/pricing.service';
+import { PhotoService } from '../../src/modules/photo/photo.service';
 import { PriceEvidenceService } from '../../src/modules/pricing/price-evidence.service';
 import { resetEvidenceSignal } from '../../src/modules/pricing/price-evidence-signal';
 import { usdToMxnCents } from '../../src/common/money';
 import { DEFAULT_PRICING_CURVE, resolveBuyFromCurve } from '../../src/common/pricing-curve';
+import { randomUUID } from 'crypto';
 import { FakePpt, FakeTcgcsv, Fixture, cleanup, newFixture, withFakes } from './helpers/price-evidence-kit';
 
 jest.setTimeout(240_000);
@@ -200,6 +202,22 @@ describe('E2E — §CONSOLAS-ANCLA: el panel dice lo que la tienda paga', () => 
     await h.prisma.priceReference.create({ data: { cardId: w.cardId, cardProductId: cp.id, productType: 'raw', gradeKey: 'raw:NM', finish: 'holofoil', source: 'tcgcsv_singles', priceMxnCents: mxn(MARKET_USD), capturedDate: today(), refKind: 'market' } });
     await cut(cp.id, 'holofoil', anchor);
     return { w, productId: cp.tcgplayerProductId };
+  }
+
+  // ─── alta por foto ───
+  const PHOTO = (w: World, extra: Record<string, unknown> = {}) => ({
+    source: 'photo', productType: 'raw', acquisitionType: 'compra', cardId: w.cardId, finish: 'holofoil', language: 'en', rawCondition: 'NM', ...extra,
+  });
+  const confirmPhoto = (token: string, items: unknown[]) =>
+    h.api<{ results: { ok: boolean }[]; error?: { code: string; details?: Record<string, unknown> } }>('POST', '/admin/inventory/items/batch', { token, json: { batchKey: randomUUID(), items } });
+  const piecesOf = (w: World) => h.prisma.inventoryItem.findMany({ where: { cardId: w.cardId }, select: { acquisitionCostCents: true } });
+  const costsOf = async (w: World) => (await piecesOf(w)).map((p) => p.acquisitionCostCents);
+  const pct70 = (cents: number) => Math.round(cents * 0.7);
+  /** `prefill` por el cuerpo real de la respuesta del reconocimiento (sin visión): súper-admin, modo alta. */
+  async function prefillOf(w: World) {
+    const svc = h.app.get(PhotoService) as unknown as { respond(role: string, mode: string, shotId: string, s: unknown): Promise<{ candidates: { prefill?: unknown; versions?: { language: string; buySuggestedCents?: number | null; marketCents?: number | null }[] }[] }> };
+    const r = await svc.respond('super_admin', 'alta', randomUUID(), { status: 'recognized', kind: 'single', source: 'vision', read: {}, candidates: [{ kind: 'single', cardId: w.cardId, finish: 'holofoil', language: 'en' }] });
+    return r.candidates[0];
   }
 
   /** Cuenta las lecturas de `PriceEvidence` que hace `fn`. */
@@ -420,6 +438,75 @@ describe('E2E — §CONSOLAS-ANCLA: el panel dice lo que la tienda paga', () => 
       for (const p of [s.binder, s.bounty.pricing, s.controls]) expectPaused(p);
     } finally {
       noFx.mockRestore();
+    }
+  });
+
+  // ───────────────────────────── 5 ─────────────────────────────
+  it('5: foto, operador: sin ancla ⇒ 422 `no_verified_price` y 0 piezas (envío entero); con A < mercado, costo = 70 % de A', async () => {
+    const bare = await world({ anchor: null });
+    const ok = await world({ anchor: ANCHOR_USD });
+    const r = await confirmPhoto(operator, [PHOTO(ok), PHOTO(bare)]);
+    expect([r.status, r.body.error?.code, r.body.error?.details]).toEqual([422, 'PHOTO_MARKET_UNAVAILABLE', { index: 1, reason: 'no_verified_price' }]);
+    expect([await piecesOf(ok), await piecesOf(bare)]).toEqual([[], []]);
+    expect((await confirmPhoto(operator, [PHOTO(ok, { acquisitionCostCents: 1 })])).status).toBe(200);
+    expect(await costsOf(ok)).toEqual([pct70(mxn(ANCHOR_USD))]);
+    const noMarket = await world({ anchor: null, market: null });
+    const nm = await confirmPhoto(operator, [PHOTO(noMarket)]);
+    expect([nm.status, nm.body.error?.details]).toEqual([422, { index: 0 }]); // sin mercado, como hoy
+    const noRow = await world();
+    expect((await confirmPhoto(operator, [PHOTO(noRow)])).status).toBe(200);
+    expect(await costsOf(noRow)).toEqual([pct70(mxn(MARKET_USD))]);
+  });
+
+  it('5b: `prefill` y `versions[]` del reconocimiento — sin ancla la compra va `null` (el mercado sigue); con ancla, 70 % del menor', async () => {
+    const bare = await world({ anchor: null });
+    const b = await prefillOf(bare);
+    expect(b.prefill).toEqual({ marketCents: mxn(MARKET_USD), buySuggestedCents: null });
+    expect(b.versions!.find((v) => v.language === 'en')!.buySuggestedCents).toBeNull();
+    const ok = await world({ anchor: ANCHOR_USD });
+    const a = await prefillOf(ok);
+    expect(a.prefill).toEqual({ marketCents: mxn(MARKET_USD), buySuggestedCents: pct70(mxn(ANCHOR_USD)) });
+    await mode('off');
+    expect((await prefillOf(bare)).prefill).toEqual({ marketCents: mxn(MARKET_USD), buySuggestedCents: pct70(mxn(MARKET_USD)) });
+  });
+
+  // ───────────────────────────── 12 ─────────────────────────────
+  it('12: foto, súper-admin, A < costo ≤ mercado sin confirmar ⇒ 400 `COST_ABOVE_MARKET` (`above_verified_price`), 0 piezas; confirmado guarda; sin ancla, contra el mercado', async () => {
+    const w = await world({ anchor: ANCHOR_USD });
+    const cost = mxn(ANCHOR_USD) + 100;
+    const r = await confirmPhoto(admin, [PHOTO(w, { acquisitionCostCents: cost })]);
+    expect([r.status, r.body.error?.code, r.body.error?.details]).toEqual([400, 'COST_ABOVE_MARKET', { index: 0, marketCents: mxn(ANCHOR_USD), reason: 'above_verified_price' }]);
+    expect(await piecesOf(w)).toEqual([]);
+    expect((await confirmPhoto(admin, [PHOTO(w, { acquisitionCostCents: cost, confirmAboveMarket: true })])).status).toBe(200);
+    expect(await costsOf(w)).toEqual([cost]);
+    const bare = await world({ anchor: null });
+    expect((await confirmPhoto(admin, [PHOTO(bare, { acquisitionCostCents: mxn(MARKET_USD) })])).status).toBe(200);
+    const above = await confirmPhoto(admin, [PHOTO(bare, { acquisitionCostCents: mxn(MARKET_USD) + 1 })]);
+    expect([above.status, above.body.error?.details]).toEqual([400, { index: 0, marketCents: mxn(MARKET_USD) }]);
+    const none = await confirmPhoto(admin, [PHOTO(bare)]); // sin teclear costo no hay de dónde sacarlo
+    expect([none.status, none.body.error?.details]).toEqual([422, { index: 0, reason: 'no_verified_price' }]);
+  });
+
+  // ───────────────────────────── 15 ─────────────────────────────
+  it('15: foto en español, mercado inglés 100000, ancla 50000, español 75 % ⇒ costo 26250 (tope = ancla × %); patrón, con SU ancla', async () => {
+    const fx20 = jest.spyOn(pricing, 'fxSnapshotSafe').mockResolvedValue({ rate: 20, bufferPct: 0 });
+    const prevPct = await h.prisma.configSetting.findUnique({ where: { key: 'spanish_market_pct' } });
+    await setDial('spanish_market_pct', 75);
+    try {
+      const w = await world({ anchor: 2_500, market: null }); // 2500 USD¢ × 20 = 50000
+      await h.prisma.priceReference.create({ data: { cardId: w.cardId, productType: 'raw', gradeKey: 'raw:NM', finish: 'holofoil', source: 'tcgcsv_singles', priceMxnCents: 100_000, capturedDate: today(), refKind: 'market' } });
+      // El ancla de VENTA en el mercado: así el mercado de la línea ES es 100000 × 75 % y solo el ancla de COMPRA × % puede topar.
+      await h.prisma.priceEvidence.updateMany({ where: { cardProductId: w.cpId }, data: { sellOwnAnchorUsdCents: 5_000, midUsdCents: 5_000 } });
+      evidence.resetCache();
+      expect((await confirmPhoto(operator, [PHOTO(w, { language: 'es' })])).status).toBe(200);
+      expect(await costsOf(w)).toEqual([26_250]);
+      const pat = await patternWorld(2_500);
+      expect((await confirmPhoto(operator, [PHOTO(pat.w, { finish: 'reverse_holo', cardProductId: pat.productId })])).status).toBe(200);
+      expect(await costsOf(pat.w)).toEqual([35_000]);
+    } finally {
+      fx20.mockRestore();
+      if (prevPct) await setDial('spanish_market_pct', prevPct.valueJson);
+      else await h.prisma.configSetting.delete({ where: { key: 'spanish_market_pct' } });
     }
   });
 

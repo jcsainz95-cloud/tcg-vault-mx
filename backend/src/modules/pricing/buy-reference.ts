@@ -93,10 +93,13 @@ export interface ConsoleBuyRef {
   paused: boolean;
 }
 
-export type ConsoleBuyRefOf = (
+export type ConsoleBuyRefOf = ((
   variant: { cardId: string; finish: Finish; productType: string; cardProductId?: string | null },
   market: { status: string; referenceMxnCents?: number | null } | null | undefined,
-) => Promise<ConsoleBuyRef | undefined>;
+) => Promise<ConsoleBuyRef | undefined>) & {
+  /** Esta lectura rige (`on`). Fuera de `on`, cada llamada devuelve `undefined`. */
+  active: boolean;
+};
 
 /**
  * §CONSOLAS-ANCLA regla 4 — UNA lectura en lote por petición para un panel. `undefined` = fuera de `on`: el panel compone como antes
@@ -104,10 +107,11 @@ export type ConsoleBuyRefOf = (
  */
 export async function loadConsoleBuyRefs(deps: BuyReferenceDeps, cardIds: readonly string[]): Promise<ConsoleBuyRefOf> {
   const evidence = await loadBuyEvidence(deps, cardIds);
-  return async (v, market) => {
+  const refOf = async (v: Parameters<ConsoleBuyRefOf>[0], market: Parameters<ConsoleBuyRefOf>[1]): Promise<ConsoleBuyRef | undefined> => {
     if (!evidence.anchored) return undefined;
     const raw = market?.status === 'priced' && market.referenceMxnCents != null ? market.referenceMxnCents : null;
     const r = await evidenceBuyRef(deps, evidence, { id: v.cardId }, v.finish, v.cardProductId ?? null, v.productType, raw);
     return { referenceMxnCents: r.referenceMxnCents, paused: r.bountyPaused };
   };
+  return Object.assign(refOf, { active: evidence.anchored });
 }

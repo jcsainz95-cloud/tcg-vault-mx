@@ -1,4 +1,5 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import type { ConsoleBuyRefOf } from '../pricing/buy-reference';
 import { Prisma, Role } from '@prisma/client';
 import sharp from 'sharp';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -345,20 +346,22 @@ export class PhotoService {
     // §FOTO-STOCK FS-4: UNA consulta agrupada de existencias para TODAS las cartas de la respuesta; si falla ⇒ `stock:null` (FS-10).
     const stockCardIds = [...new Set(s.candidates.filter((c) => c.kind === 'single' && c.cardId).map((c) => c.cardId as string))];
     const stockInfo = await this.loadStock(stockCardIds);
+    // §CONSOLAS-ANCLA: una lectura de evidencia para todos los `prefill` de la respuesta.
+    const buyRefOf = wantMoney ? await this.inventory.photoBuyRefs([...new Set(s.candidates.flatMap((c) => (c.cardId ? [c.cardId] : [])))]) : undefined;
     const candidates: Candidate[] = [];
     for (const c of s.candidates) {
       const { prefill: _drop, versions: _dropV, patternOptions: _dropP, reverseNormal: _dropR, stock: _dropS, ...base } = c;
       // §BALL (CB-3): `patternOptions`/`reverseNormal` no son dinero ⇒ van en `alta` y `quote` a todo rol; nunca se cachean (se derivan del catálogo al responder).
       const isSingle = base.kind === 'single' && !!base.cardId;
       const clean: Candidate = isSingle ? { ...base, ...(await this.patternInfoOf(base.cardId as string)) } : base;
-      const versions = wantVersions && isSingle ? await this.versionsOf(clean, wantMoney, stockInfo?.groups ?? null) : undefined;
+      const versions = wantVersions && isSingle ? await this.versionsOf(clean, wantMoney, stockInfo?.groups ?? null, buyRefOf) : undefined;
       if (!wantVersions && !isSingle) {
         candidates.push(clean);
         continue;
       }
       candidates.push({
         ...clean,
-        ...(wantVersions && wantMoney ? { prefill: await this.prefillOf(clean) } : {}),
+        ...(wantVersions && wantMoney ? { prefill: await this.prefillOf(clean, buyRefOf) } : {}),
         ...(versions ? { versions } : {}),
         ...(isSingle ? { stock: this.stockOf(stockInfo, clean.cardId as string, versions ?? []) } : {}),
       });
@@ -412,7 +415,7 @@ export class PhotoService {
   }
 
   /** FT-22: versiones (idioma × liga × acabado) del catálogo con mercado y 70 % (misma función que `prefill`). Nunca se cachea. */
-  private async versionsOf(c: Candidate, withMoney: boolean, stock: StockGroup[] | null): Promise<CandidateVersion[]> {
+  private async versionsOf(c: Candidate, withMoney: boolean, stock: StockGroup[] | null, buyRefOf?: ConsoleBuyRefOf): Promise<CandidateVersion[]> {
     const cnt = (cardProductId: number | null, language: string, finish: string): { stockCount?: number } =>
       stock ? { stockCount: stock.filter((g) => g.cardId === c.cardId && g.cardProductId === cardProductId && g.language === language && g.finish === finish).reduce((a, g) => a + g.count, 0) } : {};
     const card = await this.prisma.card.findUnique({
@@ -432,21 +435,21 @@ export class PhotoService {
     for (const k of combos) {
       for (const language of ['en', 'es'] as const) {
         for (const finish of k.finishes) {
-          const p = withMoney ? await this.prefillOf({ ...c, language, finish, stampType: k.stampType, cardProductId: k.cardProductId }) : {};
+          const p = withMoney ? await this.prefillOf({ ...c, language, finish, stampType: k.stampType, cardProductId: k.cardProductId }, buyRefOf) : {};
           out.push({ language, stampType: k.stampType, finish, ...(k.cardProductId != null ? { cardProductId: k.cardProductId } : {}), ...p, ...cnt(k.cardProductId ?? null, language, finish) });
         }
       }
     }
     for (const pv of patterns) {
       for (const language of ['en', 'es'] as const) {
-        const p = withMoney ? await this.prefillOf({ ...c, language, finish: pv.finish, stampType: null, cardProductId: pv.productId }) : {};
+        const p = withMoney ? await this.prefillOf({ ...c, language, finish: pv.finish, stampType: null, cardProductId: pv.productId }, buyRefOf) : {};
         out.push({ language, stampType: null, pattern: { code: pv.code, label: pv.label }, finish: pv.finish, cardProductId: pv.productId, ...p, ...cnt(pv.productId, language, pv.finish) });
       }
     }
     return out;
   }
 
-  private async prefillOf(c: Candidate): Promise<{ marketCents: number | null; buySuggestedCents: number | null }> {
+  private async prefillOf(c: Candidate, buyRefOf?: ConsoleBuyRefOf): Promise<{ marketCents: number | null; buySuggestedCents: number | null }> {
     const line: BatchInventoryItemInput = {
       productType: c.kind === 'slab' ? 'graded' : c.kind === 'sealed' ? 'sealed' : 'raw',
       acquisitionType: 'compra',
@@ -456,8 +459,9 @@ export class PhotoService {
       ...(c.cardProductId != null ? { cardProductId: c.cardProductId } : {}),
       ...(c.kind === 'slab' && c.gradingCompany && c.gradeValue ? { gradingCompany: c.gradingCompany, gradeValue: c.gradeValue } : {}),
     } as BatchInventoryItemInput;
-    const marketCents = await this.inventory.photoMarketCentsOfLine(line);
-    return { marketCents, buySuggestedCents: marketCents == null ? null : photoCostFromMarket(marketCents) };
+    // §CONSOLAS-ANCLA: sin precio comprobado el mercado sigue visible y la compra va `null`.
+    const { marketCents, basisCents } = await this.inventory.photoBuyBasisOfLine(line, buyRefOf);
+    return { marketCents, buySuggestedCents: basisCents == null ? null : photoCostFromMarket(basisCents) };
   }
 
   // ------------------------------------------------------------------------------------------------ costo

@@ -5,7 +5,7 @@ import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
 import { hypotheticalRawSaleItem, isPricePending, SaleDecisionService, SaleItem } from '../pricing/sale-decision.service';
 import { PatrimonyValuationService } from '../pricing/patrimony-valuation.service';
 import { PATTERN_FINISH } from '../../common/variant-product';
-import { isDefaultVersion, PieceVersion, pieceVersionOf, StampRef, versionDtoOf } from '../../common/card-version';
+import { isDefaultVersion, PieceVersion, pieceVersionOf, refFinishOf, scaleByPct, StampRef, versionDtoOf } from '../../common/card-version';
 import { CostFloorPrepared, ListingPriceService } from '../pricing/listing-price.service';
 import { COST_FLOOR_OFF, isCostFloorHeld, skuKeyOfItem } from '../pricing/cost-floor';
 import {
@@ -42,6 +42,8 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { parseEnumFilter } from '../../common/enum-filter';
 import { createHash } from 'crypto';
+import { ConsoleBuyRefOf, loadConsoleBuyRefs } from '../pricing/buy-reference';
+import { PriceEvidenceService } from '../pricing/price-evidence.service';
 import { photoCostFromMarket } from '../photo/photo.types';
 import { recordSealedBarcode } from '../photo/sealed-barcode';
 import { BusinessException } from '../../common/business.exception';
@@ -870,6 +872,8 @@ export class InventoryService {
     // («Precio mercado MXN»). ⛔ Sin `@Optional()`: en DI es obligatoria; el `?` es solo por posición y por los unitarios que
     // construyen a mano, y sin ella el export revienta (no hay «camino de siempre»).
     private readonly patrimony?: PatrimonyValuationService,
+    // §CONSOLAS-ANCLA regla 1. @Optional solo por los unitarios que construyen a mano; en la app siempre se inyecta.
+    @Optional() private readonly evidence?: PriceEvidenceService,
   ) {}
 
   /**
@@ -2194,8 +2198,66 @@ export class InventoryService {
     }
   }
 
+  /** §CONSOLAS-ANCLA regla 4: UNA lectura de evidencia por petición (confirmar o reconocer). `undefined` fuera de `on`. */
+  async photoBuyRefs(cardIds: readonly string[]): Promise<ConsoleBuyRefOf | undefined> {
+    if (!this.evidence || cardIds.length === 0) return undefined;
+    const refOf = await loadConsoleBuyRefs({ evidence: this.evidence, pricing: this.pricing }, cardIds);
+    return refOf.active ? refOf : undefined;
+  }
+
+  /**
+   * §CONSOLAS-ANCLA regla 5 — la base del 70 % del alta por foto: el MENOR entre el mercado de la línea y el ancla de compra de su llave. El
+   * mercado en español ya viene con el % aplicado ⇒ el tope es ancla × %. Sin precio comprobado ⇒ `noVerified` (sin base). Sin mercado, como hoy.
+   */
+  async photoBuyBasisOfLine(
+    line: BatchInventoryItemInput,
+    buyRefOf: ConsoleBuyRefOf | undefined,
+  ): Promise<{ marketCents: number | null; basisCents: number | null; noVerified: boolean }> {
+    const marketCents = await this.photoMarketCentsOfLine(line);
+    const asIs = { marketCents, basisCents: marketCents, noVerified: false };
+    if (marketCents == null || !buyRefOf) return asIs;
+    const d = (await this.deriveFromSealedProduct(line)).dto as BatchInventoryItemInput;
+    if (d.productType !== 'raw' || !d.cardId) return asIs;
+    const finish: Finish = d.finish ?? 'normal';
+    let version: PieceVersion = { language: d.language ?? 'en', stamp: null };
+    try {
+      version = await this.resolveVersionForAlta(d, d.cardId);
+    } catch (e) {
+      if (!(e instanceof BusinessException)) throw e; // identidad inválida: la línea falla después con su propio código
+    }
+    const stamp = version.stamp && !(await this.inheritsNormalPrice(d.cardId, finish, version)) ? version.stamp : null;
+    const ref = await buyRefOf(
+      stamp
+        ? { cardId: d.cardId, productType: 'raw', finish: refFinishOf(stamp, finish), cardProductId: stamp.internalId }
+        : { cardId: d.cardId, productType: 'raw', finish },
+      null, // solo el ancla: el menor se toma aquí, después del % de español
+    );
+    if (!ref) return asIs;
+    const unverified = { marketCents, basisCents: null, noVerified: true };
+    if (ref.paused) return unverified;
+    if (ref.referenceMxnCents == null) return asIs;
+    let cap = ref.referenceMxnCents;
+    if (version.language === 'es') {
+      const pct = await this.pricing.loadSpanishMarketPct();
+      if (pct == null) return unverified;
+      cap = scaleByPct(cap, pct);
+    }
+    return { marketCents, basisCents: Math.min(marketCents, cap), noVerified: false };
+  }
+
+  /** §CONSOLAS-ANCLA regla 5: la liga que hereda (`inheritsBase` sin mercado propio) usa la llave de la normal. */
+  private async inheritsNormalPrice(cardId: string, finish: Finish, version: PieceVersion): Promise<boolean> {
+    if (version.stamp?.inheritsBase !== true || !this.decider) return false;
+    const card = await this.prisma.card.findUnique({ where: { id: cardId } });
+    if (!card) return false;
+    const hypo = hypotheticalRawSaleItem({ id: 'foto-version', folio: 'FOTO', card, finish, language: version.language, cardProductId: version.stamp.productId });
+    return this.decider.versionReferences(hypo, version, await this.decider.loadBatch([hypo])).inherited;
+  }
+
   private async planPhotoLines(items: BatchInventoryItemInput[], role?: Role): Promise<{ lines: BatchInventoryItemInput[] }> {
     const lines: BatchInventoryItemInput[] = [];
+    // §CONSOLAS-ANCLA: una lectura de evidencia para todas las líneas de foto.
+    const buyRefOf = await this.photoBuyRefs([...new Set(items.filter((l) => l.source === 'photo' && l.cardId).map((l) => l.cardId as string))]);
     for (let index = 0; index < items.length; index++) {
       const line = items[index];
       if (line.source !== 'photo') {
@@ -2203,18 +2265,27 @@ export class InventoryService {
         continue;
       }
       const out: BatchInventoryItemInput = { ...line, acquisitionType: 'compra', listPriceCents: undefined, acquisitionPct: undefined };
-      const market = await this.photoMarketCentsOfLine(out);
+      const { marketCents: market, basisCents, noVerified } = await this.photoBuyBasisOfLine(out, buyRefOf);
       if (role === 'super_admin' && line.acquisitionCostCents != null) {
-        if (market != null && line.acquisitionCostCents > market && line.confirmAboveMarket !== true) {
-          throw BusinessException.badRequest('COST_ABOVE_MARKET', 'cost is above the market price', { index, marketCents: market });
+        // §CONSOLAS-ANCLA: confirmación (no bloqueo) contra el menor; sin precio comprobado, contra el mercado como hoy.
+        const top = basisCents ?? market;
+        if (top != null && line.acquisitionCostCents > top && line.confirmAboveMarket !== true) {
+          throw BusinessException.badRequest('COST_ABOVE_MARKET', 'cost is above the market price', {
+            index,
+            marketCents: top,
+            ...(market != null && top < market ? { reason: 'above_verified_price' } : {}),
+          });
         }
         out.acquisitionCostCents = line.acquisitionCostCents;
       } else {
         // Operador (o súper-admin sin costo): 70 % automático; un costo mandado por el operador se IGNORA (el controlador lo audita).
-        if (market == null) {
-          throw BusinessException.validation('PHOTO_MARKET_UNAVAILABLE', 'no market price for this identity: the cost cannot be pre-filled', { index });
+        if (basisCents == null) {
+          throw BusinessException.validation('PHOTO_MARKET_UNAVAILABLE', 'no market price for this identity: the cost cannot be pre-filled', {
+            index,
+            ...(noVerified ? { reason: 'no_verified_price' } : {}),
+          });
         }
-        out.acquisitionCostCents = photoCostFromMarket(market);
+        out.acquisitionCostCents = photoCostFromMarket(basisCents);
       }
       delete out.confirmAboveMarket;
       lines.push(out);
