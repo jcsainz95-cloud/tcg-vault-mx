@@ -694,9 +694,12 @@ describe('E2E — §MESA-VERSION: la mesa paga la versión que llegó', () => {
   }
 
   it('S6: la reaparecida que queda `ajustada` sale como una baja cualquiera: portal, correo, total, «Se deposita» y vista previa', async () => {
+    // Cada propuesta tiene su propio plazo de 7 días: los dos actos pueden caer en minutos distintos.
+    const DEADLINE = /Tienes 7 días: hasta el \p{L}+, \d{1,2} de \p{L}+ de \d{4}, \d{1,2}:\d{2}\s[ap]\.\s?m\./u;
     const see = async (s: Lost) => {
       const filler = (await rowsOf(s.id)).find((x) => x.id !== s.itemId)!;
       const mail = mails[mails.length - 1];
+      expect(String(mail.text)).toMatch(DEADLINE);
       const mine = await h.api<{ items: Record<string, unknown>[] } & Record<string, unknown>>('GET', `/buylist/requests/${s.id}`, { token: customer });
       const line = mine.body.items.find((i) => i.id === s.itemId)!;
       const pre = await h.api<{ payout: unknown }>('GET', `/admin/buylist/items/${s.itemId}/revise-price/preview?revisedPriceCents=3000`, { token: operator });
@@ -706,7 +709,7 @@ describe('E2E — §MESA-VERSION: la mesa paga la versión que llegó', () => {
       return {
         line: [line.itemStatus, line.approvedPriceCents, line.offeredPriceCents, line.rejectionCode ?? null, line.pickup ?? null, revision?.state, revision?.revisedPriceCents, revision?.reasonCode],
         total: [mine.body.approvedTotalCents, mine.body.payout, table.body.payout, pre.body.payout],
-        mail: String(mail.text).split(names).join('X').split(s.id).join('F').replace(/ · #\d+\)/g, ' · #N)'),
+        mail: String(mail.text).split(names).join('X').split(s.id).join('F').replace(/ · #\d+\)/g, ' · #N)').replace(DEADLINE, 'Tienes 7 días: hasta el PLAZO'),
         filler: filler.itemStatus,
       };
     };
