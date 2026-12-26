@@ -242,11 +242,12 @@ describe('InventoryService.batchCreate — alta por lote', () => {
       batchKey: 'dup',
       items: [{ cardId: 'c1', productType: 'raw', acquisitionType: 'compra', acquisitionCostCents: 10000, qty: 2 }],
     };
-    const first = await svc.batchCreate(req, 'admin');
+    // AL-30: la repetición decide el costo por las piezas GUARDADAS y este doble no las lee; con `super_admin` no se filtra.
+    const first = await svc.batchCreate(req, 'admin', 'super_admin');
     expect(first.idempotentReplay).toBe(false);
     expect(prisma.__createdItems).toHaveLength(2);
 
-    const replay = await svc.batchCreate(req, 'admin');
+    const replay = await svc.batchCreate(req, 'admin', 'super_admin');
     expect(replay.idempotentReplay).toBe(true);
     expect(replay.summary).toEqual(first.summary);
     expect(replay.results).toEqual(first.results);

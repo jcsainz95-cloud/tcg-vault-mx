@@ -5,7 +5,8 @@
 import { createHash } from 'crypto';
 import { PublishReevaluationOutcome } from './inventory-publish.port';
 
-export type UnpublishedReason = 'price_pending' | 'cost_floor' | 'not_publishable' | 'busy_retry' | 'pending';
+/** `removed` (AL-32): ya no está a la venta porque se retiró o se dio de baja; nada automático la repone. */
+export type UnpublishedReason = 'price_pending' | 'cost_floor' | 'removed' | 'not_publishable' | 'busy_retry' | 'pending';
 
 /** Resultado de publicación POR PIEZA, tal como se persiste (`resultJson.publication`). */
 export type StoredPublication = Record<string, PublishReevaluationOutcome>;
@@ -22,7 +23,7 @@ export const BATCH_RETRY_MIN_AGE_MS = 2 * 60_000;
 export const BATCH_RETRY_MAX_AGE_MS = 24 * 3600_000;
 
 /** Orden en que se elige EL motivo de una línea cuando sus piezas difieren. */
-const REASON_ORDER: readonly UnpublishedReason[] = ['price_pending', 'cost_floor', 'not_publishable', 'busy_retry', 'pending'];
+const REASON_ORDER: readonly UnpublishedReason[] = ['price_pending', 'cost_floor', 'removed', 'not_publishable', 'busy_retry', 'pending'];
 
 export function linePublication(ids: readonly string[], states: ReadonlyMap<string, PiecePublicationState>) {
   const reasons = ids.map((id) => states.get(id)?.reason).map((r) => (r === undefined ? 'pending' : r));

@@ -1,5 +1,5 @@
 /**
- * alta-lote-subida.e2e-spec.ts — §ALTA-LOTE (docs/API_CONTRACT_ALTA_LOTE.md, AL-16/21/22/23/24/25; criterios 5 a 9):
+ * alta-lote-subida.e2e-spec.ts — §ALTA-LOTE (docs/API_CONTRACT_ALTA_LOTE.md, AL-16/21/22/23/24/25/30/31/32; criterios 5 a 9, 19 y 21):
  * `POST /admin/inventory/items/batch`, `GET …/batch/:batchKey` y el job `batch-publish-retry`. Postgres y HTTP reales.
  */
 import { randomUUID } from 'crypto';
@@ -10,6 +10,7 @@ import { seedE2E } from '../../prisma/seed-e2e';
 import { InventoryService } from '../../src/modules/inventory/inventory.service';
 import { SchedulerService } from '../../src/jobs/scheduler.service';
 import { BusinessException } from '../../src/common/business.exception';
+import { linePublication, PiecePublicationState, UnpublishedReason } from '../../src/modules/inventory/batch-publication';
 
 const RUN = `als-${Date.now().toString(36)}`;
 type Ok = {
@@ -60,7 +61,10 @@ describe('§ALTA-LOTE — la subida dice la verdad y se reintenta sola', () => {
     keys.push(k);
     return k;
   };
-  const post = (batchKey: string, items: unknown[], token = admin) => h.api<Batch>('POST', '/admin/inventory/items/batch', { token, json: { batchKey, items } });
+  const post = (batchKey: string, items: unknown[], token = admin, extra: Record<string, unknown> = {}) =>
+    h.api<Batch>('POST', '/admin/inventory/items/batch', { token, json: { batchKey, items, ...extra } });
+  /** AL-30: lo que manda la página nueva en cada tanda. */
+  const REJECT = { onBodyMismatch: 'reject' };
   const get = (batchKey: string, token = admin) => h.api<Batch>('GET', `/admin/inventory/items/batch/${batchKey}`, { token });
   const statusOf = async (id: string) => (await h.prisma.inventoryItem.findUniqueOrThrow({ where: { id } })).status;
   const pieces = (ids: string[]) => h.prisma.inventoryItem.count({ where: { cardId: { in: ids } } });
@@ -101,24 +105,24 @@ describe('§ALTA-LOTE — la subida dice la verdad y se reintenta sola', () => {
     }
   });
 
-  it('criterio 5 (AL-21/22): mismo `batchKey` y cuerpo ⇒ 0 piezas nuevas y el mismo `published`; cuerpo distinto ⇒ 409', async () => {
+  it('criterio 5 (AL-21/22): mismo `batchKey` y cuerpo ⇒ 0 piezas nuevas y el mismo `published`; cuerpo distinto con `onBodyMismatch:"reject"` ⇒ 409', async () => {
     const [a, b] = [await card(), await card()];
     const key = newKey();
     const items = [buy(a, { qty: 2 }), buy(b)];
-    const first = await post(key, items);
+    const first = await post(key, items, admin, REJECT);
     expect(first.status).toBe(200);
     expect(first.body.results.map((r) => [r.published, r.publishedCount, r.unpublishedReason])).toEqual([
       [true, 2, null],
       [true, 1, null],
     ]);
     expect((await stored(key)).bodyHash).toMatch(/^[0-9a-f]{64}$/);
-    const again = await post(key, items);
+    const again = await post(key, items, admin, REJECT);
     expect(again.status).toBe(200);
     expect(again.body.idempotentReplay).toBe(true);
     expect(again.body.results).toEqual(first.body.results);
     expect(await pieces([a, b])).toBe(3);
     for (const other of [[buy(a, { qty: 3 }), buy(b)], [buy(a, { qty: 2, acquisitionCostCents: 1_001 }), buy(b)], [buy(b), buy(a, { qty: 2 })]]) {
-      const r = await post(key, other);
+      const r = await post(key, other, admin, REJECT);
       expect([r.status, (r.body as any).error?.code]).toEqual([409, 'IDEMPOTENCY_CONFLICT']);
     }
     expect(await pieces([a, b])).toBe(3);
@@ -126,14 +130,123 @@ describe('§ALTA-LOTE — la subida dice la verdad y se reintenta sola', () => {
     const id = first.body.results[1].inventoryItemIds[0];
     await retire(id);
     const after = await post(key, items);
-    expect(after.body.results[1]).toMatchObject({ published: false, publishedCount: 0, unpublishedReason: 'not_publishable' });
+    expect(after.body.results[1]).toMatchObject({ published: false, publishedCount: 0, unpublishedReason: 'removed' });
     expect(await statusOf(id)).toBe('in_stock');
     // Lote viejo sin huella: repite como siempre aunque el cuerpo cambie.
     const { bodyHash: _h, ...legacy } = await stored(key);
     await h.prisma.inventoryBatch.update({ where: { id: key }, data: { resultJson: legacy as never } });
-    const old = await post(key, [buy(a)]);
+    const old = await post(key, [buy(a)], admin, REJECT);
     expect([old.status, old.body.idempotentReplay]).toEqual([200, true]);
     expect(await pieces([a, b])).toBe(3);
+  });
+
+  it('criterio 19 (AL-30): mismo `batchKey`, cuerpo distinto SIN `onBodyMismatch` ⇒ 200 repetición y 0 piezas nuevas', async () => {
+    const [a, b] = [await card(), await card()];
+    const key = newKey();
+    const items = [buy(a, { qty: 2 }), buy(b)];
+    const first = await post(key, items);
+    expect(first.status).toBe(200);
+    for (const other of [[buy(a, { qty: 3 }), buy(b)], [buy(a, { qty: 2, acquisitionCostCents: 1_001 }), buy(b)], [buy(b), buy(a, { qty: 2 })]]) {
+      const r = await post(key, other);
+      expect([r.status, r.body.idempotentReplay]).toEqual([200, true]);
+      expect(r.body.results).toEqual(first.body.results);
+    }
+    expect(await pieces([a, b])).toBe(3);
+    // El campo NO entra en la huella: llave estrenada sin él se repite con él (y al revés) sin 409.
+    const same = await post(key, items, admin, REJECT);
+    expect([same.status, same.body.idempotentReplay]).toEqual([200, true]);
+  });
+
+  it('criterio 19 (AL-16/30): el operador que repite con `compra` una llave de aportación NO recibe el costo', async () => {
+    const [a, b] = [await card(), await card()];
+    const key = newKey();
+    expect((await post(key, [give(a), buy(b, { acquisitionCostCents: 1_234 })], operator)).status).toBe(200);
+    const again = await post(key, [buy(a), give(b)], operator);
+    expect([again.status, again.body.idempotentReplay]).toEqual([200, true]);
+    expect(again.body.results[0]).not.toHaveProperty('acquisitionCostCents');
+    // Y al revés: la línea que se GUARDÓ como compra conserva el costo que él tecleó, diga lo que diga el cuerpo nuevo.
+    expect(again.body.results[1].acquisitionCostCents).toBe(1_234);
+    expect(await pieces([a, b])).toBe(2);
+  });
+
+  it('AL-30: en la repetición, si las piezas no se pueden leer, el costo se omite (diga lo que diga el cuerpo)', async () => {
+    const a = await card();
+    const key = newKey();
+    expect((await post(key, [give(a)], operator)).status).toBe(200);
+    jest.spyOn(svc as any, 'pieceStates').mockRejectedValue(new Error('sin lectura'));
+    const again = await post(key, [buy(a)], operator);
+    const got = await get(key, operator);
+    for (const res of [again, got]) {
+      expect(res.status).toBe(200);
+      expect(res.body.results[0]).not.toHaveProperty('acquisitionCostCents');
+    }
+  });
+
+  it('AL-30: `onBodyMismatch` con otro valor ⇒ 400, 0 piezas y la llave libre', async () => {
+    const a = await card();
+    const key = newKey();
+    for (const value of ['replace', 'REJECT', '', null, true]) {
+      const r = await post(key, [buy(a)], admin, { onBodyMismatch: value });
+      expect([value, r.status, (r.body as any).error?.code]).toEqual([value, 400, 'VALIDATION_ERROR']);
+    }
+    expect(await pieces([a])).toBe(0);
+    expect(await h.prisma.inventoryBatch.findUnique({ where: { id: key } })).toBeNull();
+  });
+
+  it('criterio 21 (AL-32): retirada a mano ⇒ `removed`, antes que el precio y que lo que anote el job', async () => {
+    const [a, b] = [await card(), await card(null)];
+    const key = newKey();
+    // La publicación muere tras el commit: hay marca y ningún resultado.
+    jest.spyOn(svc as any, 'publishCreated').mockResolvedValueOnce([]);
+    const first = await post(key, [buy(a), buy(b)]);
+    jest.restoreAllMocks();
+    const [idA, idB] = first.body.results.map((x) => x.inventoryItemIds[0]);
+    // Ambas salieron a la venta y alguien las retiró; la de B, además, hoy no tiene precio.
+    await h.prisma.inventoryItem.updateMany({ where: { id: { in: [idA, idB] } }, data: { status: 'in_stock', firstListedAt: new Date() } });
+    const removed = { published: false, publishedCount: 0, unpublishedReason: 'removed' };
+    const before = await get(key);
+    expect(before.body.results).toEqual([expect.objectContaining(removed), expect.objectContaining(removed)]);
+    await age(key, 3 * 60_000);
+    await job();
+    expect((await stored(key)).publication).toMatchObject({ [idA]: 'not_publishable', [idB]: 'not_publishable' });
+    const after = await get(key);
+    expect(after.body.results).toEqual([expect.objectContaining(removed), expect.objectContaining(removed)]);
+    expect([await statusOf(idA), await statusOf(idB)]).toEqual(['in_stock', 'in_stock']);
+  });
+
+  it('criterio 21 (AL-32): `lost`, `damaged` y `withdrawn` ⇒ `removed`; vendida sigue «a la venta»; nunca publicable sigue `not_publishable`', async () => {
+    const a = await card();
+    const key = newKey();
+    const first = await post(key, [buy(a), buy(a), buy(a), buy(a), buy(a, { qty: 2 })]);
+    const ids = first.body.results.map((x) => x.inventoryItemIds[0]);
+    for (const [i, status] of (['lost', 'damaged', 'withdrawn', 'reserved'] as const).entries()) {
+      await h.prisma.inventoryItem.update({ where: { id: ids[i] }, data: { status } });
+    }
+    const got = await get(key);
+    expect(got.body.results.map((x) => [x.published, x.unpublishedReason])).toEqual([
+      [false, 'removed'],
+      [false, 'removed'],
+      [false, 'removed'],
+      [true, null],
+      [true, null],
+    ]);
+    // Declarada no publicable y que NUNCA salió a la venta.
+    const b = await card();
+    const key2 = newKey();
+    jest.spyOn(svc as any, 'publishCreated').mockImplementationOnce(async (...args: any[]) =>
+      (args[0] as string[]).map((inventoryItemId) => ({ inventoryItemId, outcome: 'not_publishable', missing: [] })),
+    );
+    const never = await post(key2, [buy(b)]);
+    expect(never.body.results[0]).toMatchObject({ published: false, unpublishedReason: 'not_publishable' });
+  });
+
+  it('AL-32: el motivo de la línea va `price_pending` > `cost_floor` > `removed` > `not_publishable` > `busy_retry` > `pending`', () => {
+    const order: UnpublishedReason[] = ['price_pending', 'cost_floor', 'removed', 'not_publishable', 'busy_retry', 'pending'];
+    order.slice(0, -1).forEach((winner, i) => {
+      const pair = [order[i + 1], winner];
+      const states = new Map<string, PiecePublicationState>(pair.map((reason, k) => [String(k), { reason, contribution: false }]));
+      expect([pair, linePublication(['0', '1'], states).unpublishedReason]).toEqual([pair, winner]);
+    });
   });
 
   it('criterio 6 (AL-22): una compra sin precio ⇒ esa línea `price_pending`, las demás `published:true`', async () => {
@@ -261,6 +374,12 @@ describe('§ALTA-LOTE — la subida dice la verdad y se reintenta sola', () => {
     expect(got.body).toMatchObject({ idempotentReplay: true, alreadyApplied: true });
     expect(got.body.results[0]).not.toHaveProperty('acquisitionCostCents');
     expect(got.body.results[0]).not.toHaveProperty('published');
+    // AL-31 (criterio 21): ni la repetición del POST ni el GET traen NINGUNA de las tres claves.
+    const again = await post(key, [line], operator);
+    for (const res of [again, got]) {
+      expect(res.status).toBe(200);
+      for (const k of ['published', 'publishedCount', 'unpublishedReason']) expect(res.body.results[0]).not.toHaveProperty(k);
+    }
     expect((await get(key, admin)).body.results[0].acquisitionCostCents).toBe(7_000);
   });
 

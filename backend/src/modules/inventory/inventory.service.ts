@@ -565,6 +565,8 @@ type PublishPriceDerivation =
 const PUBLISHABLE_ORIGIN_STATUSES: ReadonlyArray<InventoryStatus> = ['in_stock', 'listed'];
 /** Estados a los que solo se llega desde la venta: una pieza publicada que hoy está aquí SÍ salió a la venta. */
 const SOLD_ON_STATUSES: ReadonlyArray<InventoryStatus> = ['reserved', 'picking', 'in_custody', 'shipped', 'delivered'];
+/** §ALTA-LOTE AL-32: bajas; el alta por lote las dice `removed`. */
+const REMOVED_STATUSES: ReadonlyArray<InventoryStatus> = ['lost', 'damaged', 'withdrawn'];
 
 /**
  * ⭐ v1.80.8.7 (API_CONTRACT §M1 `M1-SFP` punto 1, ARCHITECTURE §4.36.5 (c-quater), criterio 255; cierra
@@ -1783,6 +1785,8 @@ export class InventoryService {
     // sin re-crear. Las filas no committeadas de una corrida concurrente en vuelo NO son visibles
     // aquí (READ COMMITTED), así que este check nunca ve un claim a medias.
     // §FOTO FT-37: una confirmación `source:'photo'` lleva la huella de su cuerpo; mismo `batchKey` con cuerpo distinto ⇒ 409 IDEMPOTENCY_CONFLICT.
+    // §ALTA-LOTE AL-30: sin foto ese 409 solo sale si el cuerpo lo pide (`onBodyMismatch:'reject'`).
+    const rejectMismatch = req.onBodyMismatch === 'reject';
     const photoBody = req.items.some((i) => i.source === 'photo');
     const photoHash = photoBody ? this.photoBodyHash(req.items, actorRole) : null;
     // §ALTA-LOTE AL-21: todo lote guarda la huella de su cuerpo (la de foto conserva la suya, que ignora lo que el operador no decide).
@@ -1797,8 +1801,8 @@ export class InventoryService {
       }
     }
     if (existing) {
-      this.assertReplayMatches(existing.resultJson, photoHash, bodyHash);
-      return this.replayBatch(req.batchKey, existing, photoBody, actorRole, req.items);
+      this.assertReplayMatches(existing.resultJson, photoHash, bodyHash, rejectMismatch);
+      return this.replayBatch(req.batchKey, existing, photoBody, actorRole);
     }
     // 💰 §FOTO FT-7/FT-22/FT-23: el costo de una línea de foto lo pone EL SERVIDOR (70 % del mercado de ESA identidad); el operador nunca decide dinero.
     // Se resuelve ANTES del claim: una línea sin mercado o con costo > mercado rechaza el lote entero sin crear ni reclamar nada.
@@ -1943,8 +1947,8 @@ export class InventoryService {
           where: { id: req.batchKey },
         });
         if (claimed) {
-          this.assertReplayMatches(claimed.resultJson, photoHash, bodyHash);
-          return this.replayBatch(req.batchKey, claimed, photoBody, actorRole, req.items);
+          this.assertReplayMatches(claimed.resultJson, photoHash, bodyHash, rejectMismatch);
+          return this.replayBatch(req.batchKey, claimed, photoBody, actorRole);
         }
         // Carrera extrema (la ganadora aún no commitea su claim visible): pide reintento.
         throw BusinessException.conflict('CONFLICT', 'batch is being processed; retry');
@@ -1953,13 +1957,15 @@ export class InventoryService {
     }
   }
 
-  /** Reconstruye la respuesta idempotente desde el InventoryBatch persistido. AL-22: el estado de publicación se LEE hoy; ⛔ no publica. */
+  /**
+   * Reconstruye la respuesta idempotente desde el InventoryBatch persistido. AL-22: el estado de publicación se LEE hoy; ⛔ no publica.
+   * 💰 AL-30: ⛔ sin las líneas del cuerpo recibido (puede ser OTRO): a quién se le omite el costo lo dicen las piezas guardadas.
+   */
   private async replayBatch(
     batchKey: string,
     existing: { resultJson: unknown },
     photo: boolean,
     actorRole?: Role,
-    lines?: BatchInventoryItemInput[],
   ): Promise<BatchCreateInventoryResponse> {
     const stored = existing.resultJson as StoredBatchResult;
     return {
@@ -1968,7 +1974,7 @@ export class InventoryService {
       ...(photo ? { alreadyApplied: true as const } : {}),
       summary: stored.summary,
       // §FOTO FT-23: la repetición de un alta por foto NO trae `published` (su pantalla no la afirma); no cambia con §ALTA-LOTE.
-      results: await this.presentBatchResults(stored.results, stored.publication ?? {}, actorRole, photo, lines, !photo),
+      results: await this.presentBatchResults(stored.results, stored.publication ?? {}, actorRole, photo, undefined, !photo),
     };
   }
 
@@ -1990,7 +1996,7 @@ export class InventoryService {
     publication: StoredPublication,
     actorRole: Role | undefined,
     photo: boolean,
-    /** Las líneas pedidas (POST); en el GET no hay cuerpo y manda lo que dicen las piezas. */
+    /** Las líneas que SE CREARON (solo el envío fresco); en la repetición y el GET manda lo que dicen las piezas. */
     lines?: BatchInventoryItemInput[],
     withPublication = true,
   ): Promise<BatchLineResult[]> {
@@ -2039,13 +2045,15 @@ export class InventoryService {
             else throw e;
           }
         }
+      } else if (REMOVED_STATUSES.includes(item.status) || (item.status === 'in_stock' && item.firstListedAt != null)) {
+        // AL-32: retirada o dada de baja. Se decide ANTES que el resultado guardado y que el precio (el job anota `not_publishable`).
+        reason = 'removed';
       } else if (item.status === 'in_stock') {
         const last = publication[item.id];
         if (last === 'not_publishable') reason = 'not_publishable';
         else if (this.pendingPublishStateOf(item, ctx!).missing.includes('price')) reason = 'price_pending';
         else if (last === 'busy_retry') reason = 'busy_retry';
-        // Ya estuvo a la venta y alguien la retiró: nada automático la vuelve a publicar.
-        else reason = item.firstListedAt == null ? 'pending' : 'not_publishable';
+        else reason = 'pending';
       } else if (item.firstListedAt != null && SOLD_ON_STATUSES.includes(item.status)) {
         reason = null;
       }
@@ -2149,11 +2157,14 @@ export class InventoryService {
     return createHash('sha256').update(JSON.stringify(norm)).digest('hex');
   }
 
-  /** AL-21 / §FOTO FT-37: misma llave con otro cuerpo ⇒ 409. Un lote viejo sin huella se repite como siempre. */
-  private assertReplayMatches(stored: unknown, photoHash: string | null, bodyHash: string | null): void {
+  /**
+   * Misma llave con otro cuerpo ⇒ 409: con foto siempre (§FOTO FT-37); sin foto solo si lo pide el cuerpo (AL-30), si no ⇒ repetición.
+   * Un lote viejo sin huella se repite como siempre.
+   */
+  private assertReplayMatches(stored: unknown, photoHash: string | null, bodyHash: string | null, rejectMismatch: boolean): void {
     const s = stored as Pick<StoredBatchResult, 'photoBodyHash' | 'bodyHash'> | null;
     const conflict =
-      photoHash != null || s?.photoBodyHash != null ? photoHash !== (s?.photoBodyHash ?? null) : s?.bodyHash != null && s.bodyHash !== bodyHash;
+      photoHash != null || s?.photoBodyHash != null ? photoHash !== (s?.photoBodyHash ?? null) : rejectMismatch && s?.bodyHash != null && s.bodyHash !== bodyHash;
     if (conflict) throw BusinessException.conflict('IDEMPOTENCY_CONFLICT', 'batchKey already used with a different body');
   }
 

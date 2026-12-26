@@ -261,6 +261,8 @@ export class BatchCreateInventoryRequest {
   @ValidateNested({ each: true })
   @Type(() => BatchInventoryItemInput)
   items!: BatchInventoryItemInput[];
+  // §ALTA-LOTE AL-30: la página nueva PIDE el 409 cuando la llave llega con otro cuerpo (sin foto). `null` u otro valor ⇒ 400.
+  @ValidateIf((_o, v) => v !== undefined) @IsIn(['reject']) onBodyMismatch?: 'reject';
 }
 
 /** §ALTA-LOTE (AL-17): la consulta para revisar el lote. Solo lectura. */
