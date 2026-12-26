@@ -252,6 +252,18 @@ describe('§ALTA-LOTE — la subida dice la verdad y se reintenta sola', () => {
     expect((await get(otherKind, admin)).status).toBe(404);
   });
 
+  it('AL-24 con un lote POR FOTO: el operador no recibe el costo (70 % del mercado) por el GET, ni `published` (FT-23)', async () => {
+    const a = await card();
+    const key = newKey();
+    const line = { cardId: a, productType: 'raw', rawCondition: 'NM', finish: 'normal', source: 'photo' };
+    expect((await post(key, [line], operator)).status).toBe(200);
+    const got = await get(key, operator);
+    expect(got.body).toMatchObject({ idempotentReplay: true, alreadyApplied: true });
+    expect(got.body.results[0]).not.toHaveProperty('acquisitionCostCents');
+    expect(got.body.results[0]).not.toHaveProperty('published');
+    expect((await get(key, admin)).body.results[0].acquisitionCostCents).toBe(7_000);
+  });
+
   it('doble envío simultáneo con la misma llave ⇒ N piezas', async () => {
     const [a, b] = [await card(), await card()];
     const key = newKey();
