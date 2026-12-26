@@ -3087,3 +3087,4 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 11:16 UTC del 26: Escritos los encargos de las compuertas de la mesa (`_enc_qa_mesa.md`, `_enc_sg_mesa.md`) y el borrador `body_mesa_version.md`.
 - 11:24 UTC del 26: §MESA-VERSION: pruebas extra del servidor subidas (`75614a1f` + tablero `a47d58e7`); falta `frontend` a919205f20ba75212.
 - 11:36 UTC del 26: Pantalla de §MESA-VERSION construida y verificada; censo E2E hecho (`d1d3c90f`); rama subida entera a las 11:35 UTC y su CI corriendo. `arquitecto` a9060661c9befb6c1 ratifica un texto y el motivo del panel (contrato sin commitear en la copia). CI del servidor (`9d6a91f7`) 51 de 51.
+- 11:41 UTC del 26: §MESA-VERSION: el arquitecto pidió un ajuste de pantalla (panel sin motivo con monto tecleado; texto del 409), contrato `2d3d2f58` subido; `frontend` afccc14750d37f2fe lo construye desde las 11:40 UTC. Después: compuertas.
