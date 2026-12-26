@@ -6,7 +6,10 @@
  * Centavos enteros MXN; `net = max(0, bruto - envio)`; envio = `offerShippingFeeCents ?? 0` (filas pre-M-46: 0, D25);
  * bruto = `brutoConsumado` (approved ?? offerGross ?? quoted ?? 0).
  */
+import type { BuyDecision, SellItemRevisionState, SellItemStatus, SellRequestStatus } from '@prisma/client';
 import { brutoConsumado } from '../../common/buylist-aml';
+import { isCountingLine, isTerminalSellRequestStatus } from '../../common/sell-request-states';
+import { isReturnedStillCounted, revisionCutoff } from './buylist-flujo-dto';
 
 export interface PayoutMoneyRow {
   approvedTotalCents: number | null;
@@ -149,7 +152,7 @@ export interface ProjectedPayout extends PayoutAmounts {
 /**
  * §BUYLIST-FLUJO §3.1 — **UNA sola funcion** del neto proyectado: vista previa de `revise-price`, `revision.netIfAcceptedCents`
  * (derivado al leer, no guardado) y `payout` en revision/aprobada. ⛔ ninguna otra suma de lineas.
- * Por linea `buy`: rechazada / `skip` / `not_received` ⇒ fuera; aceptada (`aprobada`/`convertida`/`pagada`) ⇒ `approvedPriceCents`;
+ * Por linea `buy`: rechazada / `skip` ⇒ fuera (la causa de rechazo NO decide, §NO-LLEGO-APROBADA); aceptada (`aprobada`/`convertida`/`pagada`) ⇒ `approvedPriceCents`;
  * baja viva (`pending ∧ ajustada`) ⇒ `revisedPriceCents`; sin decidir ⇒ `offeredPriceCents` (pactado). `net = max(0, bruto − envio)`.
  * `override` (solo vista previa): esa linea al precio tecleado. `isFinal` ⇔ ninguna linea (las OTRAS, en vista previa) sin decidir
  * ni con baja viva. Solicitud sin ninguna linea `buy` (pre-ciclo): cae a `computePayoutNetCents(legacy)` y `isFinal=true`.
@@ -169,7 +172,7 @@ export function projectPayoutNetCents(
       gross += override.priceCents;
       continue;
     }
-    if (l.itemStatus === 'rechazada' || l.rejectionCode === 'not_received') continue;
+    if (l.itemStatus === 'rechazada') continue;
     if (VERDICT_ITEM_STATUSES.includes(l.itemStatus)) {
       gross += l.approvedPriceCents ?? l.offeredPriceCents ?? 0;
     } else if (hasLivePendingRevision(l)) {
@@ -183,4 +186,116 @@ export function projectPayoutNetCents(
   if (override && !buys.some((l) => l.id === override.itemId)) gross += override.priceCents;
   const shippingFeeCents = r.offerShippingFeeCents ?? 0;
   return { grossCents: gross, shippingFeeCents, netCents: Math.max(0, gross - shippingFeeCents), isFinal };
+}
+
+/**
+ * §BAJA-ACEPTADA regla 4 — «FILA MAL» (una definición para 4, 5 y 6, y para §NETO-VENDEDOR): baja aceptada que guarda
+ * MÁS que lo aceptado. Lo que guarda menos no se toca: nunca se sube un precio sin una persona.
+ */
+export function isAboveAcceptedPrice(i: {
+  revisionState?: string | null;
+  approvedPriceCents?: number | null;
+  revisedPriceCents?: number | null;
+}): boolean {
+  return (
+    i.revisionState === 'accepted' &&
+    i.approvedPriceCents != null &&
+    i.revisedPriceCents != null &&
+    i.approvedPriceCents > i.revisedPriceCents
+  );
+}
+
+/** §NETO-VENDEDOR §1 — `deposit` del DTO del vendedor. El front no suma ni resta: llega calculado. */
+export interface SellerDepositDTO {
+  state: 'estimated' | 'current' | 'paid';
+  grossCents: number | null;
+  shippingFeeCents: number | null;
+  netCents: number;
+  pendingRevision: boolean;
+}
+
+export interface SellerDepositLine extends ProjectionLine {
+  offerDecision?: BuyDecision | null;
+  itemStatus: SellItemStatus;
+  revisionState?: SellItemRevisionState | null;
+  revisionProposedAt?: Date | null;
+  pickupDoneAt?: Date | null;
+}
+
+export interface SellerDeposit {
+  deposit: SellerDepositDTO | null;
+  /** Lo que cada línea suma al depósito (`0` = no se paga). Sin entrada o `null` = no se dice. */
+  depositCentsByItemId: Map<string, number | null>;
+  /** Bajas vencidas que el barrido (diario) aún no sella: el vendedor las lee `expired`. */
+  expiredItemIds: Set<string>;
+}
+
+/** Estados con trato vivo y sin pagar en los que hay depósito que anunciar. */
+const SELLER_DEPOSIT_STATUSES = ['aceptada', 'en_transito', 'recibida', 'verificacion', 'aprobada'];
+
+/**
+ * §NETO-VENDEDOR §1 — el depósito que se le va a hacer (o se le hizo) al vendedor. PURA: ni lee ni escribe.
+ * Sin pagar: `projectPayoutNetCents` (la de la mesa) sobre las líneas como quedarán al pagar (fuera la baja vencida y la
+ * carta que ya se devolvió al vendedor). `r`
+ * llega YA publicada (`publishedSellRequest`, §BAJA-ACEPTADA regla 8): la fila mal no se corrige aquí.
+ * Pagada: lo SELLADO; bruto, envío y líneas solo si cuadran con él.
+ */
+export function sellerDepositOf(
+  r: PayoutMoneyRow & {
+    status: SellRequestStatus;
+    offerState?: string | null;
+    closedAt?: Date | null;
+    payoutNetCents?: number | null;
+    lines: readonly SellerDepositLine[];
+  },
+  now: Date,
+): SellerDeposit {
+  const cutoff = revisionCutoff(now).getTime();
+  const live = !isTerminalSellRequestStatus(r.status) && r.closedAt == null;
+  const expiredItemIds = new Set(
+    r.lines
+      .filter((l) => live && hasLivePendingRevision(l) && l.revisionProposedAt != null && l.revisionProposedAt.getTime() <= cutoff)
+      .map((l) => l.id),
+  );
+  const none: SellerDeposit = { deposit: null, depositCentsByItemId: new Map(), expiredItemIds };
+
+  if (r.status === 'pagada') {
+    if (r.payoutNetCents == null) return none;
+    const lineCents = r.lines.map((l) => [l.id, isCountingLine(l) ? (l.approvedPriceCents as number) : 0] as const);
+    const sealed = computePayoutNetCents(r);
+    const coherent =
+      r.approvedTotalCents != null &&
+      sealed.netCents === r.payoutNetCents &&
+      lineCents.reduce((sum, [, cents]) => sum + cents, 0) === r.approvedTotalCents;
+    return {
+      deposit: {
+        state: 'paid',
+        grossCents: coherent ? sealed.grossCents : null,
+        shippingFeeCents: coherent ? sealed.shippingFeeCents : null,
+        netCents: r.payoutNetCents,
+        pendingRevision: false,
+      },
+      depositCentsByItemId: new Map(coherent ? lineCents : []),
+      expiredItemIds,
+    };
+  }
+
+  if (r.offerState !== 'sent' || !SELLER_DEPOSIT_STATUSES.includes(r.status)) return none;
+  // La vencida cuenta como la sella el barrido. NV-11: la que ya se le devolvió (fila vieja) tampoco se le deposita.
+  const lines = r.lines.map((l) =>
+    expiredItemIds.has(l.id) || isReturnedStillCounted(l) ? { ...l, itemStatus: 'rechazada' as const } : l,
+  );
+  const p = projectPayoutNetCents({ lines, offerShippingFeeCents: r.offerShippingFeeCents, legacy: r });
+  return {
+    deposit: {
+      state: p.isFinal ? 'current' : 'estimated',
+      grossCents: p.grossCents,
+      shippingFeeCents: p.shippingFeeCents,
+      netCents: p.netCents,
+      pendingRevision: lines.some(hasLivePendingRevision),
+    },
+    // Lo que suma una línea es la MISMA proyección de esa línea sola y sin envío.
+    depositCentsByItemId: new Map(lines.map((l) => [l.id, projectPayoutNetCents({ lines: [l] }).grossCents])),
+    expiredItemIds,
+  };
 }

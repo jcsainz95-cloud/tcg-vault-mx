@@ -7,7 +7,7 @@ import { SettingsService } from '../settings/settings.service';
 import { SettingKey } from '../settings/settings.constants';
 import { PptSyncStateService } from './ppt-sync-state.service';
 import { EvidenceInfo, PriceEvidenceService } from './price-evidence.service';
-import { isPptLinkAnchor, MONEY_REF_WHERE, PPT_MAX_TCG_ID, PricingService } from './pricing.service';
+import { isPptLinkAnchor, MONEY_REF_WHERE, NORMAL_CARD_REF_WHERE, PPT_MAX_TCG_ID, PricingService } from './pricing.service';
 import { withPriceWriteShared } from './price-write-lock';
 
 /** Filas de mercado por transacción de la ingesta de un set (candado compartido de precios, §PRICE-PATTERN 6.6). */
@@ -2277,21 +2277,7 @@ export class PriceIngestService {
         if (rawFinishKeys) return rawFinishKeys;
         const since = new Date(`${today}T00:00:00.000Z`);
         since.setUTCDate(since.getUTCDate() - cfg.freshnessDays);
-        // PPT-22-EXEMPT: gate de estimados PSA (raw vigente por acabado): ventana capturedDate>=since ya acota la frescura y PPT-1 dejó de escribir filas sin enlace; no cotiza dinero.
-        const raws = await this.prisma.priceReference.findMany({
-          where: {
-            cardId: { in: [...allowed] },
-            productType: 'raw',
-            gradeKey: 'raw:NM',
-            capturedDate: { gte: since },
-            priceMxnCents: { gt: 0 },
-            ...MONEY_REF_WHERE,
-            // §PRICE-PATTERN: una versión alterna («Master Ball Pattern») no cuenta como precio vigente de la carta base.
-            NOT: { cardProduct: { kind: 'variant' } },
-          },
-          select: { cardId: true, finish: true },
-        });
-        rawFinishKeys = new Set(raws.map((r) => `${r.cardId}|${r.finish}`));
+        rawFinishKeys = await this.rawFinishKeysFor([...allowed], since);
         return rawFinishKeys;
       };
 
@@ -2661,6 +2647,26 @@ export class PriceIngestService {
    * en un dashboard que solo muestre errores.
    */
   // ───────────────────────── v1.113⟨portada⟩ (§DYN.4) — persistencia del turno PSA por set ─────────────────────────
+
+  /**
+   * PSA-ACABADO: las llaves `cardId|finish` con raw VIGENTE (capturado desde `since`, > 0, de mercado).
+   * §REFERENCIA-HERMANA L6: solo la NORMAL cuenta; una versión hermana (sello, promo, deck, patrón) no sostiene el estimado de la carta.
+   */
+  private async rawFinishKeysFor(cardIds: string[], since: Date): Promise<Set<string>> {
+    // PPT-22-EXEMPT: gate de estimados PSA (raw vigente por acabado): ventana capturedDate>=since ya acota la frescura y PPT-1 dejó de escribir filas sin enlace; no cotiza dinero.
+    const raws = await this.prisma.priceReference.findMany({
+      where: {
+        cardId: { in: cardIds },
+        productType: 'raw',
+        gradeKey: 'raw:NM',
+        capturedDate: { gte: since },
+        priceMxnCents: { gt: 0 },
+        AND: [MONEY_REF_WHERE, NORMAL_CARD_REF_WHERE],
+      },
+      select: { cardId: true, finish: true },
+    });
+    return new Set(raws.map((r) => `${r.cardId}|${r.finish}`));
+  }
 
   /**
    * §DYN.4.2–4.3 — el estado del turno de los sets en alcance: última consulta `ok` por set (fecha CDMX + coste medido),

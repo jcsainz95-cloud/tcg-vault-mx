@@ -149,6 +149,7 @@ const VENCIDA_R2 = base({
 });
 const VENCIDA_R5 = base({
   status: 'verificacion',
+  offerSentAt: null,
   adjustmentSentAt: new Date('2026-08-01T00:00:00Z'),
 });
 const VENCIDA_R6 = base({

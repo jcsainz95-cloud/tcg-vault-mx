@@ -65,6 +65,9 @@ async function render(r: AdminBuylistDTO, options: LabelOptionsDTO = SDX) {
   renderWithProviders(<M5View />, 'es');
   fireEvent.click(await screen.findByRole('tab', { name: new RegExp(`^${TAB_LABELS.con_vendedor}`) }));
   await screen.findByText(ID);
+  // §M5-VIVAS regla 8: el detalle ya no se pide solo; donde la ficha lo ofrece, «Opciones de guía» (un clic).
+  const openOptions = screen.queryByTestId(`m5-guide-options-${ID}`);
+  if (openOptions) fireEvent.click(openOptions);
   return { list, detail };
 }
 const card = () => screen.getByTestId(`m5-request-${ID}`);
@@ -256,11 +259,11 @@ describe('UX-BSD-8 (BSD-F6, M5) · la marca «se cierra sola» la decide el serv
 });
 
 describe('BSD-1.3 punto 4 · filtro «solo con alerta en su guía de entrada»', () => {
-  it('marcarlo pide `?inboundLabelAlert=true`; sin marcar, la petición de siempre', async () => {
+  it('marcarlo pide `?inboundLabelAlert=true`; sin marcar, todas las vivas (§M5-VIVAS)', async () => {
     const { list } = await render(row());
-    expect(list).toHaveBeenLastCalledWith();
+    expect(list).toHaveBeenLastCalledWith({ live: true, page: 1, pageSize: 100 });
     fireEvent.click(screen.getByRole('checkbox', { name: 'Solo solicitudes con alerta en su guía' }));
-    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ inboundLabelAlert: true }));
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ inboundLabelAlert: true, live: true, page: 1, pageSize: 100 }));
   });
 });
 

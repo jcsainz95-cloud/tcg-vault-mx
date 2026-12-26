@@ -47,7 +47,7 @@ export function PriceEvidenceFailureNotice({ withLink = false, className }: { wi
           href="/admin/m10#precios-evidencia"
           className="inline-flex min-h-[44px] items-center pl-4 text-sm font-medium text-text underline underline-offset-2 focus-visible:shadow-focus focus-visible:outline-none"
         >
-          {t('link')}
+          {t(failure.now ? 'link' : 'linkView')}
         </Link>
       )}
     </div>

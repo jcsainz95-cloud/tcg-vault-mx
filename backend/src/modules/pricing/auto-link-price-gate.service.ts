@@ -1,10 +1,22 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
-import { Finish, PriceAxis, ProductType } from '@prisma/client';
-import { PricingService } from './pricing.service';
+import { CardProductKind, Finish, PriceAxis, ProductType } from '@prisma/client';
+import { MONEY_REF_WHERE, NORMAL_PRODUCT_KINDS, PricingService } from './pricing.service';
+import { PrismaService } from '../../prisma/prisma.service';
 import { PriceReviewService } from './price-review.service';
 import { SettingsService } from '../settings/settings.service';
 import { SettingKey } from '../settings/settings.constants';
-import { DEFAULT_PRICE_JUMP_FACTOR, decideLock, validatePriceJumpFactor, type LockDecision, type RobustResult } from '../../common/robust-market';
+import {
+  DEFAULT_PRICE_JUMP_FACTOR,
+  PRICE_HOLD_MAX_DAYS,
+  decideLock,
+  isBigJump,
+  jumpFactorMilli,
+  utcDayDiff,
+  validatePriceJumpFactor,
+  type LockDecision,
+  type RobustResult,
+} from '../../common/robust-market';
+import { AuditService } from '../audit/audit.service';
 import { variantKey } from '../../common/variant-key';
 
 /** Constantes del freno por set (contrato §9.6 ii; sin dial nuevo). */
@@ -18,6 +30,21 @@ export interface GateCandidate {
   finish: Finish;
   /** MXN (FX horneado) de la cotización `tcgcsv_singles` que se quiere publicar. */
   candidateMxnCents: number;
+  /** §REFERENCIA-HERMANA §3 — id INTERNO del `CardProduct` de la cotización, si ya está guardado. */
+  cardProductId?: string | null;
+  /** `tcgplayerProductId` del producto de la fuente; con `kind`, juzga un producto AÚN SIN GUARDAR. */
+  productId?: number;
+  /** `kind` según la FUENTE; solo manda si no hay `cardProductId` (guardado ⇒ manda el guardado). */
+  kind?: CardProductKind;
+}
+
+/** La llave de veredicto de una hermana: por producto. `null` ⇒ cotización sin producto (la de la normal). */
+const sisterKey = (c: { productId?: number; cardProductId?: string | null }): string | null => (c.productId != null ? `p${c.productId}` : (c.cardProductId ?? null));
+
+/** La última fila de mercado de un producto hermano: MXN viva y día de su última confirmación. */
+interface PriorRef {
+  mxnCents: number;
+  asOf: Date;
 }
 
 export interface GateVerdict {
@@ -31,6 +58,10 @@ export interface GateVerdict {
   baselineMxnCents: number | null;
   decision: LockDecision;
   result: RobustResult;
+  /** §REFERENCIA-HERMANA §3 — `true` ⇔ es de una versión hermana: se juzgó contra SU producto y no abre ni cierra casos. */
+  sibling?: true;
+  /** Su `CardProduct`, si ya estaba guardado (sin él no hay fila previa: nunca se retiene). */
+  siblingCardProductId?: string;
 }
 
 const KEY = (c: { cardId: string; finish: Finish }) => ({ cardId: c.cardId, productType: 'raw' as ProductType, gradeKey: 'raw:NM', finish: c.finish });
@@ -48,7 +79,21 @@ export class AutoLinkPriceGate {
     private readonly pricing: PricingService,
     @Optional() private readonly review?: PriceReviewService,
     @Optional() private readonly settings?: SettingsService,
+    // §REFERENCIA-HERMANA: SIN `@Optional` a propósito (Nest falla al arrancar si faltan); el `?` es solo para los dobles posicionales de las
+    // pruebas, que no distinguen productos: sin `prisma` toda cotización se juzga como la de la normal.
+    private readonly prisma?: PrismaService,
+    private readonly audit?: AuditService,
   ) {}
+
+  /** El veredicto de UNA cotización: el de su producto si es hermana; si no, el de la (carta, acabado) normal. */
+  static verdictFor(
+    verdicts: ReadonlyMap<string, GateVerdict>,
+    c: { cardId: string; finish: Finish; cardProductId?: string | null; productId?: number },
+  ): GateVerdict | undefined {
+    const vk = variantKey(KEY(c));
+    const sk = sisterKey(c);
+    return (sk ? verdicts.get(`${vk}|${sk}`) : undefined) ?? verdicts.get(vk);
+  }
 
   /** Dial `price_jump_factor` (fallback seguro al seed ×5), igual que `price-ingest`. */
   async jumpFactor(): Promise<number> {
@@ -61,14 +106,24 @@ export class AutoLinkPriceGate {
     return DEFAULT_PRICE_JUMP_FACTOR;
   }
 
-  async evaluate(cands: readonly GateCandidate[]): Promise<Map<string, GateVerdict>> {
+  /** `runNormalCardIds`: cartas cuyo producto normal se liga EN ESTA corrida (aún sin guardar). */
+  async evaluate(cands: readonly GateCandidate[], runNormalCardIds: ReadonlySet<string> = new Set()): Promise<Map<string, GateVerdict>> {
     const out = new Map<string, GateVerdict>();
     if (cands.length === 0) return out;
     const today = new Date().toISOString().slice(0, 10);
     const jump = await this.jumpFactor();
-    // Una sola cotización candidata por variante (la última gana; mismo (carta, acabado) de dos productos no se espera).
+    // §REFERENCIA-HERMANA §3: las hermanas (por producto, en carta con normal) se apartan ANTES de juzgar a la normal.
+    const sisters = await this.sisterPriorRefs(cands, runNormalCardIds);
+    const isSister = (c: GateCandidate): boolean => sisterKey(c) != null && sisters.has(sisterKey(c)!);
+    for (const c of cands) {
+      if (!isSister(c)) continue;
+      const sk = sisterKey(c)!;
+      out.set(`${variantKey(KEY(c))}|${sk}`, this.judgeSister(c, sisters.get(sk)!.get(c.finish), jump));
+    }
+    // Una sola cotización candidata por variante normal (la última gana; mismo (carta, acabado) de dos productos no se espera).
     const uniq = new Map<string, GateCandidate>();
-    for (const c of cands) uniq.set(variantKey(KEY(c)), c);
+    for (const c of cands) if (!isSister(c)) uniq.set(variantKey(KEY(c)), c);
+    if (uniq.size === 0) return out;
     const detail = await this.pricing.arbiterPreviewWithCandidates(
       [...uniq.values()].map((c) => ({ key: KEY(c), candidate: { source: 'tcgcsv_singles', priceMxnCents: c.candidateMxnCents, capturedDate: today } })),
     );
@@ -83,6 +138,77 @@ export class AutoLinkPriceGate {
     return out;
   }
 
+  /**
+   * §REFERENCIA-HERMANA §3 — las cotizaciones de HERMANA en carta con producto normal (guardado o de esta corrida), por llave de
+   * producto. El `kind` es el GUARDADO si el producto existe; si aún no, el de la fuente. Con cada una, la MXN viva de la última fila
+   * de mercado de SU producto y acabado y el día de su última confirmación (`evidenceDate ?? capturedDate`); un acabado ausente
+   * (siempre así en un producto sin guardar) ⇒ sin fila previa. Lo que no está en el mapa se juzga como la normal.
+   */
+  private async sisterPriorRefs(cands: readonly GateCandidate[], runNormalCardIds: ReadonlySet<string>): Promise<Map<string, Map<Finish, PriorRef>>> {
+    const out = new Map<string, Map<Finish, PriorRef>>();
+    const withProduct = cands.filter((c) => sisterKey(c) != null);
+    if (!this.prisma || withProduct.length === 0) return out;
+    const normal = await this.prisma.cardProduct.findMany({
+      where: { cardId: { in: [...new Set(withProduct.map((c) => c.cardId))] }, kind: { in: NORMAL_PRODUCT_KINDS } },
+      select: { cardId: true },
+    });
+    const hasNormal = new Set([...runNormalCardIds, ...normal.map((n) => n.cardId)]);
+    const storedIds = [...new Set(withProduct.flatMap((c) => (c.cardProductId && hasNormal.has(c.cardId) ? [c.cardProductId] : [])))];
+    const stored = storedIds.length
+      ? await this.prisma.cardProduct.findMany({ where: { id: { in: storedIds }, kind: { notIn: NORMAL_PRODUCT_KINDS } }, select: { id: true } })
+      : [];
+    const storedSisters = new Set(stored.map((p) => p.id));
+    const byProductId = new Map<string, Map<Finish, PriorRef>>();
+    for (const c of withProduct) {
+      if (!hasNormal.has(c.cardId)) continue;
+      if (c.cardProductId) {
+        if (!storedSisters.has(c.cardProductId)) continue;
+        const prior = byProductId.get(c.cardProductId) ?? new Map<Finish, PriorRef>();
+        byProductId.set(c.cardProductId, prior);
+        out.set(sisterKey(c)!, prior);
+      } else if (c.kind != null && !NORMAL_PRODUCT_KINDS.includes(c.kind)) {
+        out.set(sisterKey(c)!, new Map());
+      }
+    }
+    if (byProductId.size === 0) return out;
+    // PPT-22-EXEMPT: filas POR PRODUCTO (`cardProductId` fijo); PPT escribe sin producto, no devuelve filas aquí.
+    const rows = await this.prisma.priceReference.findMany({
+      where: { cardProductId: { in: [...byProductId.keys()] }, productType: 'raw', gradeKey: 'raw:NM', isManualOverride: false, ...MONEY_REF_WHERE },
+      select: { finish: true, priceMxnCents: true, priceUsdCents: true, isManualOverride: true, source: true, capturedDate: true, evidenceDate: true, cardProductId: true },
+    });
+    const fx = await this.pricing.fxSnapshotSafe();
+    for (const r of rows) {
+      const byFinish = byProductId.get(r.cardProductId!)!;
+      const asOf = r.evidenceDate ?? r.capturedDate;
+      const cur = byFinish.get(r.finish);
+      if (cur == null || asOf > cur.asOf) byFinish.set(r.finish, { mxnCents: this.pricing.liveMxnCents(r, fx), asOf });
+    }
+    return out;
+  }
+
+  /**
+   * §REFERENCIA-HERMANA §3 — el freno propio de una hermana: contra la última fila de SU producto y acabado. Salto ≥ factor ⇒ no se
+   * escribe. Se suelta solo: fila sin refrescar más de `PRICE_HOLD_MAX_DAYS` días ⇒ se escribe. Sin fila previa ⇒ se escribe.
+   */
+  private judgeSister(c: GateCandidate, prev: PriorRef | undefined, jump: number): GateVerdict {
+    const baseline = prev != null && prev.mxnCents > 0 ? prev.mxnCents : null;
+    const held = baseline != null && isBigJump(c.candidateMxnCents, baseline, jump) && utcDayDiff(prev!.asOf, new Date()) <= PRICE_HOLD_MAX_DAYS;
+    const milli = jumpFactorMilli(c.candidateMxnCents, baseline);
+    return {
+      cardId: c.cardId,
+      finish: c.finish,
+      candidateMxnCents: c.candidateMxnCents,
+      hasBase: baseline != null,
+      held,
+      baselineMxnCents: baseline,
+      sibling: true,
+      ...(c.cardProductId ? { siblingCardProductId: c.cardProductId } : {}),
+      // Forma de `LockDecision`/`RobustResult` por uniformidad del veredicto; NUNCA llegan a un caso (`recordHeld` las desvía).
+      decision: { outcome: held ? 'review' : 'publish', publishMxnCents: held ? null : c.candidateMxnCents, conservedMxnCents: held ? baseline : null, jumpFactorMilli: milli, openCase: false },
+      result: { robustMarketMxnCents: c.candidateMxnCents, sourceCount: 1, familyCount: 1, consensus: false, medianSource: 'tcgcsv_singles', freshestCapturedDate: new Date().toISOString().slice(0, 10), quotes: [] },
+    };
+  }
+
   /** Freno por set: ≥ 20 % (con N ≥ 5) de las variantes CON referencia previa retenidas ⇒ el set entero no se publica. */
   static sanity(verdicts: Iterable<GateVerdict>): { checked: number; held: number; tripped: boolean } {
     let checked = 0;
@@ -95,10 +221,26 @@ export class AutoLinkPriceGate {
     return { checked, held, tripped: checked >= SANITY_MIN_CHECKED && held * 5 >= checked /* = 20 % exacto, sin float */ };
   }
 
-  /** Abre el caso (`sell`) de las variantes retenidas: conserva el último sano, jamás publica el candidato. Best-effort. */
+  /**
+   * Abre el caso (`sell`) de las variantes retenidas: conserva el último sano, jamás publica el candidato. Best-effort.
+   * §REFERENCIA-HERMANA §3: una hermana retenida NO abre caso; deja UN asiento `pricing.sibling_hold` por retención.
+   */
   async recordHeld(verdicts: readonly GateVerdict[]): Promise<void> {
-    if (!this.review) return;
     for (const v of verdicts) {
+      if (v.sibling) {
+        try {
+          await this.audit?.log({
+            action: 'pricing.sibling_hold',
+            entityType: 'CardProduct',
+            entityId: v.siblingCardProductId,
+            after: { cardId: v.cardId, finish: v.finish, previousMxnCents: v.baselineMxnCents, candidateMxnCents: v.candidateMxnCents },
+          });
+        } catch (e) {
+          this.logger.warn(`auto-link: no se pudo anotar la retención de una versión hermana (${(e as Error).message}).`);
+        }
+        continue;
+      }
+      if (!this.review) return;
       try {
         await this.review.recordArbiterDecision({ cardId: v.cardId, productType: 'raw', gradeKey: 'raw:NM', finish: v.finish, cardProductId: null, sealedProductId: null }, PriceAxis.sell, v.result, v.decision);
       } catch (e) {
