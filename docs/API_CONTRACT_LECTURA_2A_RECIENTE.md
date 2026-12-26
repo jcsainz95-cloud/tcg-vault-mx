@@ -6,7 +6,7 @@ Añade un orden a `inventario` (REST y MCP). Sobre `API_CONTRACT_LECTURA_2.md` s
 - `orden` = `dias` (def.) | `disponibles` | `costo` | `nombre` | **`recientes`** (token nuevo, al final de `INVENTARIO_ORDENES`, `lectura-inventario.ts:18`; §0-Q clase ORDEN).
 - Significado: primero la fila cuya pieza más nueva tiene el `createdAt` (alta) **más reciente, al instante (ms), no al día**. Desempate: clave del grupo ascendente, como los otros órdenes.
 - Al instante porque `altaMasReciente` es un día (`:236`) y con muchas altas el mismo día el desempate por huella las dejaría en orden arbitrario.
-- **La salida no cambia** (ni campos ni claves): `dias.altaMasReciente` sigue siendo el día; la hora solo ordena.
+- **La salida no cambia** (ni campos ni claves): `dias.altaMasReciente` sigue siendo el día; la hora solo ordena (y viaja en el cursor, §2).
 - Se calcula sobre las piezas de la fila, **disponibles y apartadas** (`bucketOf`, `:224`); la lista ya viene de vieja a nueva (`:232`), así que es la última.
 - Si la pieza más nueva sale del universo (vendida y pagada), la fila baja al lugar de la siguiente; si era la única, desaparece. Con solo apartadas sí aparece, con `disponibles: 0`.
 - Reponer un artículo viejo lo sube arriba (`dias.max` sigue alto). Es alta en el sistema, no publicación.
@@ -15,6 +15,7 @@ Añade un orden a `inventario` (REST y MCP). Sobre `API_CONTRACT_LECTURA_2.md` s
 
 ## 2. Paginación
 Mismo cursor firmado `{o, f, s, k}`: `s` = epoch ms (entero) del `createdAt` más nuevo, comparado de mayor a menor. Cursor de otro orden (en cualquier sentido), de otros filtros o alterado ⇒ `400 VALIDATION_ERROR`. Los cursores de los 4 órdenes actuales siguen valiendo. Entre páginas rige lo de §4: un alta o venta puede repetir u omitir una fila.
+- **Aceptado (L2R-S1):** el cursor va firmado pero no cifrado, así que quien lo decodifique lee el alta al ms de la última fila de cada página (con `limit=1`, casi de cada fila). Muestra horario y ritmo de captura, no quién; esa llave ya ve el día, costos y finanzas. Si una llave con menos acceso usa este orden, se cifra antes.
 
 ## 3. Texto que lee el asistente (`lectura-mcp.ts:93`, textual; la `description` de la herramienta no se toca)
 > dias (más viejo primero, por omisión), disponibles (menos primero), costo (mayor primero), nombre o recientes (lo más nuevo primero: úsalo para ver qué se acaba de subir, incluye reposiciones de artículos que ya había; ordena por la última alta en el sistema, ver `dias.altaMasReciente`; antes de anunciar un artículo confirma que `disponiblesPublicadas` sea mayor que 0).
@@ -43,7 +44,7 @@ Mismo cursor firmado `{o, f, s, k}`: `s` = epoch ms (entero) del `createdAt` má
 ## 6. Reversa, AUTO y Fuera
 - **Reversa:** revertir el commit y publicar; no hay datos que deshacer. Un cursor de `recientes` da `400` y se empieza de nuevo.
 - **AUTO:** (a) bajo demanda, sin job; (b) `GET` idempotente, ante `429` se espera `Retry-After`; (c) no hay datos dudosos nuevos; (d) sets y cartas nuevos salen solos. Si un cliente MCP ya conectado no ofrece `recientes`, reconectar (NO COMPROBADO que haga falta).
-- **Fuera:** filtros nuevos (fecha «desde», solo publicadas o disponibles), fecha de publicación, hora de alta en la salida, ocultar costos a marketing, fotos, ligas, llave o acceso nuevos.
+- **Fuera:** filtros nuevos (fecha «desde», solo publicadas o disponibles), fecha de publicación, hora de alta como campo de la salida (dentro del cursor sí viaja: §2), ocultar costos a marketing, fotos, ligas, llave o acceso nuevos.
 
 ## 7. Pregunta al dueño (no frena el lote)
 1. Marketing entrará con el mismo conector y la misma llave, que también enseña costos, ventas y finanzas. ¿Está bien? **Por defecto: sí, como pediste (sin otro acceso).** Separar lo que ve sería otro lote.

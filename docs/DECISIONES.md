@@ -1360,3 +1360,4 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Anexo propio** y versión `1.1.1`: los lotes B a F ya construidos tocan el anexo del lote A y los mismos fuentes.
 - **La llave no cambia:** quien la use ve también costos, ventas y finanzas; queda preguntado al dueño (defecto: sí).
 - **Ratificado como límite, sin cambio de código ni de texto:** la pieza «encontrada» sube como alta nueva y la repuesta a cliente, si pasa a la tienda, conserva su fecha de creación. Descartado distinguirlas: exige otra lectura o una fecha nueva, fuera de un lote chico (`HECHOS.md:537`).
+- **L2R-S1 aceptado:** el cursor de `recientes` deja leer el alta al ms (firmado, sin cifrar). Descartado cifrarlo: la única llave que lo usa ya ve el día, costos y finanzas, y obligaría a otra pasada de `backend` y seguridad. Se revisa si una llave con menos acceso llega a usar el orden.
