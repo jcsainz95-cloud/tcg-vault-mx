@@ -260,7 +260,7 @@ export function SealedShopView({ initialData, initialAgeMs, initialFilters }: Se
         })}
       </nav>
 
-      <div ref={resultsRef} className="gutter flex items-center gap-3 border-b border-border py-4">
+      <div ref={resultsRef} className="gutter scroll-mt-[var(--app-header-h,0px)] flex items-center gap-3 border-b border-border py-4">
         {/* Sin dato (backend caído/cargando) no se afirma «Sin productos»: el conteo espera a la lectura (§SSR-SELLADO SSR-7). */}
         <p className="tabular font-mono text-[11px] text-muted">{query.data ? t('resultsCount', { count: total }) : '\u00a0'}</p>
       </div>
