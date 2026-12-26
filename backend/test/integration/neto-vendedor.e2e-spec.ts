@@ -581,6 +581,18 @@ describe('E2E — §NETO-VENDEDOR', () => {
       expect((await rowOf(s.srId)).payoutNetCents).toBe(gross - FEE);
     });
 
+    it('NV-11 pagada: la marca sembrada DESPUÉS de pagar no toca lo sellado (80000 / 18000 / 62000; la línea, 50000)', async () => {
+      const s = await sale([OFFERED, OTHER]);
+      await approve(s.ids[0]);
+      await approve(s.ids[1]);
+      await ok(pay(s.srId, 62_000));
+      await h.prisma.sellRequestItem.update({ where: { id: s.ids[0] }, data: { pickupDoneAt: new Date() } });
+      const before = JSON.stringify(await rowOf(s.srId));
+      const v = await seen(s);
+      expect([v.deposit, v.lines]).toEqual([dep('paid', 80_000, 62_000), [OFFERED, OTHER]]);
+      expect(JSON.stringify(await rowOf(s.srId))).toBe(before);
+    });
+
     it('NV-10 pagada: `paid` 52000 (bruto 70000, envío 18000); si las líneas dejan de cuadrar, el neto no se mueve', async () => {
       const s = await acceptedThenNotReceived();
       await ok(pay(s.srId, 52_000));

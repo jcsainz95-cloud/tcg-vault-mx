@@ -113,6 +113,23 @@ describe('§NETO-VENDEDOR — sellerDepositOf', () => {
     ]);
   });
 
+  it('NV-11: en `pagada` la exclusión NO aplica: la línea devuelta sigue en lo sellado', () => {
+    const out = sellerDepositOf(
+      row({
+        status: 'pagada',
+        approvedTotalCents: 80_000,
+        payoutNetCents: 62_000,
+        lines: [
+          line({ itemStatus: 'aprobada', approvedPriceCents: 50_000, pickupDoneAt: NOW }),
+          line({ id: 'b', itemStatus: 'aprobada', offeredPriceCents: 30_000, approvedPriceCents: 30_000 }),
+        ],
+      }),
+      NOW,
+    );
+    expect(out.deposit).toEqual({ state: 'paid', grossCents: 80_000, shippingFeeCents: 18_000, netCents: 62_000, pendingRevision: false });
+    expect([...out.depositCentsByItemId]).toEqual([['a', 50_000], ['b', 30_000]]);
+  });
+
   it('pagada: no exige oferta, y `skip` o rechazada con precio guardado no suman', () => {
     const out = sellerDepositOf(
       row({

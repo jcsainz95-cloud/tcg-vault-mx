@@ -477,7 +477,7 @@ describe('E2E — §NO-LLEGO-APROBADA (dinero)', () => {
       expect(await row(ids[0])).toMatchObject({ itemStatus: 'aprobada', inventoryItemId: null });
     });
 
-    it('la mesa (detalle y lista) trae `pickup.doneAt`; la respuesta del vendedor es la misma que sin la marca', async () => {
+    it('la mesa (detalle y lista) trae `pickup.doneAt`; la respuesta del vendedor solo cambia en el depósito (NV-11)', async () => {
       const { srId, ids } = await returned();
       const doneAt = (await row(ids[0])).pickupDoneAt!.toISOString();
       const inDetail = (await detail(srId)).items.find((i: any) => i.id === ids[0]);
@@ -492,10 +492,23 @@ describe('E2E — §NO-LLEGO-APROBADA (dinero)', () => {
       expect(withMark.items.find((i: any) => i.id === ids[0]).pickup).toBeNull();
       await h.prisma.sellRequestItem.update({ where: { id: ids[0] }, data: { pickupDoneAt: null } });
       // El servidor no fija el orden de `items[]` ni de `offer.lines[]` (sin `orderBy`) y el `UPDATE` de arriba puede cambiarlo: se ordenan por
-      // `id` en los dos lados; todo lo demás se compara entero.
+      // `id` en los dos lados; todo lo demás se compara entero, salvo las tres cifras de NV-11 (§NETO-VENDEDOR), que se afirman aparte.
       const byId = (rows: any[]) => [...rows].sort((a, b) => String(a.id).localeCompare(String(b.id)));
       const sorted = (r: any) => ({ ...r, items: byId(r.items), offer: { ...r.offer, lines: byId(r.offer.lines) } });
-      expect(sorted(await mine())).toEqual(sorted(withMark));
+      const without = await mine();
+      const nv11 = (r: any) => [r.deposit.grossCents, r.deposit.netCents, r.items.find((i: any) => i.id === ids[0]).depositCents];
+      expect(nv11(withMark)).toEqual([30000, 12000, 0]);
+      expect(nv11(without)).toEqual([80000, 62000, 50000]);
+      const rest = (r: any) => {
+        const { grossCents: _g, netCents: _n, ...deposit } = r.deposit;
+        const items = r.items.map((i: any) => {
+          if (i.id !== ids[0]) return i;
+          const { depositCents: _d, ...item } = i;
+          return item;
+        });
+        return sorted({ ...r, deposit, items });
+      };
+      expect(rest(without)).toEqual(rest(withMark));
     });
 
     it.each([
