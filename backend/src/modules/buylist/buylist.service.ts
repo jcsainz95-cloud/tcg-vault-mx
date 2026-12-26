@@ -867,12 +867,14 @@ export interface ReceivedVersionInput {
 
 type VersionItemRow = Prisma.SellRequestItemGetPayload<{ include: { card: true } }>;
 /** MV-S12 — lo que la decisión por carta leyó de la línea y vuelve a exigir al escribir (además de `itemStatus` y `pickupDoneAt`). */
-type DecisionSnapshot = Pick<VersionItemRow, 'revisionState' | 'revisedPriceCents' | 'revisionReasonCode' | 'receivedVersionSet'>;
+type DecisionSnapshot = Pick<VersionItemRow, 'revisionState' | 'revisedPriceCents' | 'revisionReasonCode' | 'revisionProposedAt' | 'receivedVersionSet'>;
 
 /** §MESA-ALZA: quién decide una línea y lo que su pantalla dice haber visto. */
 export interface DecisionContext {
   actor: { role: Role };
   expectedApprovedCents?: number | null;
+  /** `undefined` = la pantalla no lo manda (como antes); `null` = no mostraba ninguna baja. */
+  expectedRevisionProposedAt?: string | null;
   /** Lo rellena el servicio en todo `approve`/`adjust` con éxito: lo GUARDADO, para la bitácora. */
   after?: DecisionAudit;
 }
@@ -9081,14 +9083,14 @@ export class BuylistService implements OnModuleInit {
       // «cerrada» (`NO_LIVE_ADJUSTMENT`) mentiría. Mismo código y forma que la carrera de §M5-S (I5).
       const freshItem = await db.sellRequestItem.findUnique({
         where: { id: item.id },
-        select: { itemStatus: true, pickupDoneAt: true, revisionState: true, revisedPriceCents: true, revisionReasonCode: true, receivedVersionSet: true },
+        select: { itemStatus: true, pickupDoneAt: true, revisionState: true, revisedPriceCents: true, revisionReasonCode: true, revisionProposedAt: true, receivedVersionSet: true },
       });
       // §NO-LLEGO-APROBADA regla 3: perdió la carrera contra «Entregada» ⇒ el mismo 409 que el pre-check.
       if (freshItem?.pickupDoneAt != null) throw BuylistService.pickupDoneDecisionConflict(item.id);
       // MV-S12: también «cambió» si sigue en el mismo estado pero con otra baja u otra versión guardada («Bajar precio» entretanto).
       const moved =
         freshItem != null &&
-        (freshItem.itemStatus !== item.itemStatus || (Object.keys(seen) as (keyof DecisionSnapshot)[]).some((k) => freshItem[k] !== seen[k]));
+        (freshItem.itemStatus !== item.itemStatus || (Object.keys(seen) as (keyof DecisionSnapshot)[]).some((k) => BuylistService.instantOf(freshItem[k]) !== BuylistService.instantOf(seen[k])));
       if (freshItem && moved) {
         throw BusinessException.conflict(
           'CONFLICT',
@@ -9234,6 +9236,7 @@ export class BuylistService implements OnModuleInit {
       revisionState: item.revisionState,
       revisedPriceCents: item.revisedPriceCents,
       revisionReasonCode: item.revisionReasonCode,
+      revisionProposedAt: item.revisionProposedAt,
       receivedVersionSet: item.receivedVersionSet,
     };
 
@@ -9290,6 +9293,20 @@ export class BuylistService implements OnModuleInit {
     // `aprobada` es esto**. `approve` y `adjust` (§AJUSTE-LEGADO regla 2); `reject` (que tiene su propio
     // `updateMany` más abajo) es la dirección segura.
     const receivedWhere: Prisma.SellRequestWhereInput = decision !== 'reject' ? { receivedAt: { not: null } } : {};
+
+    // §MESA-ALZA regla 11 (MV-Q14): la baja que la persona VIO. Antes de cualquier escritura: `null` con baja viva, o una fecha que no es la de la
+    // baja de la línea (viva o ya retirada: repetir es idempotente) ⇒ no se aprueba.
+    if (decision === 'approve' && ctx && ctx.expectedRevisionProposedAt !== undefined) {
+      const at = ctx.expectedRevisionProposedAt;
+      const live = hasLivePendingRevision(item);
+      const matches =
+        at === null
+          ? !live
+          : (live || item.revisionState === 'cancelled') && item.revisionProposedAt?.getTime() === new Date(at).getTime();
+      if (!matches) {
+        throw BusinessException.conflict('CONFLICT', 'This card was modified by another operation; nothing was changed. Please retry.', { itemId, itemStatus: item.itemStatus, reason: 'CONCURRENT_UPDATE' });
+      }
+    }
 
     // ------- §BUYLIST-ES F3 §4.1: la versión recibida se decide ANTES del veredicto (CAS, una vez). Una baja `version_mismatch` es la decisión: la línea
     // queda a la espera del «sí» del vendedor y NO se aprueba ni ajusta en la misma llamada. -------
@@ -9671,6 +9688,11 @@ export class BuylistService implements OnModuleInit {
       requestGrossCents: gate?.grossCents ?? null,
       operatorCapCents: gate?.capCents ?? null,
     };
+  }
+
+  /** Las fechas se comparan por instante, no por objeto. */
+  private static instantOf(v: unknown): unknown {
+    return v instanceof Date ? v.getTime() : v;
   }
 
   /** C5 al vendedor: se retiro la baja y se paga el precio original. Best-effort POST-commit; es/en. */

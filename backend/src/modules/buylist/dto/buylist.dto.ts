@@ -14,8 +14,7 @@ import {
   MaxLength,
   Min,
   ValidateIf,
-  ValidateNested,
-} from 'class-validator';
+  ValidateNested, IsISO8601 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { CardLanguage, Finish, ProductType, RawCondition } from '@prisma/client';
 import { CARD_LANGUAGE_VALUES, FINISH_VALUES, PRODUCT_TYPE_VALUES } from '../../../common/enum-values';
@@ -328,6 +327,8 @@ export class ItemDecisionDto {
   @IsOptional() @IsInt() @Min(1) @Max(2147483647) receivedProductId?: number | null;
   /** §MESA-ALZA regla 6: la cifra que la persona vio y confirma. Obligatoria cuando `approve` guardaría más que lo pactado (la exige el servicio). */
   @IsOptional() @IsInt() @Min(0) @Max(2147483647) expectedApprovedCents?: number;
+  /** §MESA-ALZA regla 11: el `revision.proposedAt` de la baja viva que la pantalla mostraba; `null` = no mostraba ninguna; ausente = como antes. */
+  @IsOptional() @IsISO8601({ strict: true }) expectedRevisionProposedAt?: string | null;
 }
 
 /** §BUYLIST-ES F3 §4.1: lo recibido de UNA línea en `POST /admin/buylist/:id/receive`. */

@@ -355,4 +355,81 @@ describe('E2E — §MESA-ALZA', () => {
     expect(codeOf(await revise(m.items[0], { revisedPriceCents: 900, reasonCode: 'condition_mismatch', receivedLanguage: 'es', manualPrice: true }))).toEqual([200, null]);
     expect(await lastAudit(m.items[0], 'buylist.item.revise_price')).toEqual({ revisedPriceCents: 900, reasonCode: 'version_mismatch', receivedLanguage: 'es' });
   });
+
+  // ═════════════════════════════ la baja que la persona vio (criterio 17) ═════════════════════════════
+  const en = { receivedLanguage: 'en' };
+  const propose = async (itemId: string, cents: number, reasonCode = 'other') => {
+    await k.ok('POST', `/admin/buylist/items/${itemId}/revise-price`, k.tokens.operator, { revisedPriceCents: cents, reasonCode, note: 'llego marcada', ...en });
+    return (await k.line(itemId)).revisionProposedAt!.toISOString();
+  };
+  const liveBaja = async () => {
+    const m = await k.received([{ p: 1667 }, { p: 333 }]);
+    const at = await propose(m.items[0], 1000);
+    return { ...m, item: m.items[0], at };
+  };
+  const stale = async (itemId: string, id: string, at: string | null) => {
+    const before = await k.photo(id);
+    const r = await k.approve('operator', itemId, { ...en, expectedRevisionProposedAt: at });
+    expect([...codeOf(r), r.body.error?.details?.reason]).toEqual([409, 'CONFLICT', 'CONCURRENT_UPDATE']);
+    expect(await k.photo(id)).toBe(before);
+    expect((await k.line(itemId)).revisionState).not.toBe('cancelled');
+  };
+
+  it('17: `null` con baja viva ⇒ 409; la fecha vigente ⇒ 200 y repetirlo ⇒ 200; sin el campo, como antes', async () => {
+    const s = await liveBaja();
+    await stale(s.item, s.id, null);
+    for (const round of [1, 2]) {
+      expect([round, ...codeOf(await k.approve('operator', s.item, { ...en, expectedRevisionProposedAt: s.at }))]).toEqual([round, 200, null]);
+    }
+    const l = await k.line(s.item);
+    expect([l.itemStatus, l.revisionState, l.approvedPriceCents]).toEqual(['aprobada', 'cancelled', 1667]);
+    const old = await liveBaja();
+    expect(codeOf(await k.approve('operator', old.item, en))).toEqual([200, null]);
+    // Sin baja a la vista y sin baja en la línea: se aprueba.
+    const clean = await k.received([{ p: 1667 }, { p: 333 }]);
+    expect(codeOf(await k.approve('operator', clean.items[0], { ...en, expectedRevisionProposedAt: null }))).toEqual([200, null]);
+  });
+
+  it.each([
+    ['solo el monto', 900, 'other'],
+    ['solo el motivo', 1000, 'condition_mismatch'],
+  ])('17: otro cambia %s de la baja (sin cruce) ⇒ la fecha vieja es 409 y la baja sigue viva', async (_n, cents, reason) => {
+    const s = await liveBaja();
+    // Mismo monto y otro motivo: el retorno idempotente no reescribe, así que se re-propone pasando por otro monto.
+    if (cents === 1000) await propose(s.item, 999);
+    await propose(s.item, cents, reason);
+    await stale(s.item, s.id, s.at);
+  });
+
+  it('17: baja ya aceptada y fecha vieja ⇒ 409', async () => {
+    const s = await liveBaja();
+    await propose(s.item, 900);
+    await k.ok('POST', `/buylist/requests/${s.id}/items/${s.item}/revision-response`, k.tokens.customer, { decision: 'accept', expectedRevisedPriceCents: 900 });
+    const before = await k.photo(s.id);
+    const r = await k.approve('operator', s.item, { ...en, expectedRevisionProposedAt: s.at });
+    expect([...codeOf(r), r.body.error?.details?.reason]).toEqual([409, 'CONFLICT', 'CONCURRENT_UPDATE']);
+    expect(await k.photo(s.id)).toBe(before);
+  });
+
+  it('17: cruce — entre la lectura y la escritura la baja se vuelve a proponer con el mismo monto y motivo ⇒ 409 y sigue viva', async () => {
+    const s = await liveBaja();
+    let after = '';
+    const r = await between(
+      () => k.approve('operator', s.item, { ...en, expectedRevisionProposedAt: s.at }),
+      async () => {
+        await propose(s.item, 900);
+        await propose(s.item, 1000);
+        after = JSON.stringify(await k.line(s.item));
+      },
+    );
+    expect([...codeOf(r), r.body.error?.details?.reason]).toEqual([409, 'CONFLICT', 'CONCURRENT_UPDATE']);
+    expect(JSON.stringify(await k.line(s.item))).toBe(after);
+  });
+
+  it('17: una fecha que no es fecha ⇒ 400 y nada escrito', async () => {
+    const s = await liveBaja();
+    const before = await k.photo(s.id);
+    expect(codeOf(await k.approve('operator', s.item, { ...en, expectedRevisionProposedAt: 'ayer' }))).toEqual([400, 'VALIDATION_ERROR']);
+    expect(await k.photo(s.id)).toBe(before);
+  });
 });
