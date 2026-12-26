@@ -1,0 +1,87 @@
+# §MESA-ALZA · Ningún alza se aprueba sin ver la cifra ni por encima del tope de quien atiende (2026-12-26; `buylist`; SIN migración)
+Lote propio sobre §MESA-VERSION. `BS` = `backend/src/modules/buylist/buylist.service.ts`; `ADM` = `…/m5/` de la pantalla (`frontend/src/app/[locale]/(admin)/admin/m5/`). Líneas de `283eed78`. No cambia cuánto se cotiza, ofrece ni vale cada versión.
+
+## El problema (en `/admin/m5`; los tres ya existían)
+1. **PC-S1** (`seguridad-lead`, medido 1/1): tope 2000, línea de 1667; `vault_operator` marca una versión más cara y queda `aprobada` en 450000. El tope solo se compara al ofertar, al previsualizar y al marcar «en persona» (`BS:4537,5564,7273,7679`), nunca al aprobar (`BS:9392-9420`).
+2. **PC-Q1** (`qa`, medido en navegador): pactado 2080, se marca «Normal», el botón dice «Aprobar al pactado», la barra enseña 2080 y queda en 30000.
+3. **«No llegó» que llega más cara** (no medido): `planReappeared` la deja seguir a `approve` (`BS:9218-9235`) y paga la versión sin aviso.
+
+## Regla
+`P` = pactado de la línea: `offeredPriceCents` con oferta enviada; sin oferta, `quotedPriceCents` (o 0). `A` = monto que esta decisión guardaría. **Alza** = `A > P` y `A` > lo ya aprobado en esa línea (`approvedPriceCents` o 0).
+1. **Un solo tope, el mismo de ofertar:** bruto de la SOLICITUD `> BUYLIST_OPERATOR_OFFER_CAP_CENTS` (borde inclusivo, solo `vault_operator`). Se reusa `assertPersonaCap` (`BS:7676`).
+2. **Bruto que se compara** = bruto ofertado (`offerGrossCents`; sin oferta, `quotedTotalCents`) `+ (A − P)` de esta línea `+` la suma de lo que cada OTRA línea ya tiene por encima de su `P`. «Tiene» = `approvedPriceCents`; si es `null`, la versión recibida escrita, solo si la línea no está `rechazada` ni con baja pendiente o aceptada. **Nunca resta** (rechazar o bajar otra carta no abre espacio): el orden de los actos no lo rodea.
+3. **Solo se mira en un alza.** Aprobar al pactado, bajar, rechazar o repetir un monto ya aprobado no se bloquean, aunque la oferta supere el tope (ya la autorizó el súper-admin). Con la oferta sobre el tope, todo alza del operador se bloquea.
+4. **Dónde:** `PATCH /admin/buylist/items/:itemId/decision` (`approve` y `adjust`, con o sin oferta, con o sin `received*`, también versión ya escrita y línea «No llegó») y `POST /admin/buylist/:id/receive` con `items` (`A` = lo que vale lo recibido; todas sus líneas suman juntas), porque su correo promete el monto (`BS:8154-8192`).
+5. **Con candado:** con `A > P`, las líneas se leen y se comparan DENTRO de la transacción que bloquea la solicitud (`BS:9460,9553-9562`; en `receive`, después de su `updateMany`, `BS:8161`). Si falla, se deshace todo: ni versión, ni monto, ni total, ni correo, ni bitácora. El dial se lee antes.
+6. **Confirmación, para TODO rol:** un alza por `approve` cuyo monto no viene tecleado en el cuerpo (`approvedPriceCents` ausente) exige `expectedApprovedCents === A` (entero, opcional en el DTO; `whitelist` lo borra si no se declara). Ausente o distinto ⇒ `409`. Lo tecleado (sin oferta) ya se vio.
+7. **Cómo lo termina el súper-admin:** abre la solicitud, elige la versión en la fila (no quedó escrita) y aprueba confirmando. No hay estado nuevo: la línea sigue sin veredicto y `pay-spei` ya la frena (`ITEMS_NOT_DECIDED`). **Excepción a la regla AUTO:** no sale aviso automático; quien atiende se lo dice. Costo: esa solicitud no se paga hasta que el dueño actúe.
+8. **«No llegó» más cara:** sin regla propia, la cubren 1 a 6. La que vale menos sigue la regla 8 de §MESA-VERSION.
+9. **Modos:** igual en `off`, `shadow` y `on`.
+
+## Respuestas y errores (orden: los de hoy, incluido `APPROVED_PRICE_CAP_EXCEEDED`; luego `403`; luego `409`)
+- `403 OVER_OPERATOR_CAP` `details:{ itemId, grossCents, capCents, agreedCents, approveCents }` (`grossCents` = regla 2; en `receive`, `itemId`/`approveCents` de la primera línea en alza).
+- `409 PRICE_INCREASE_NOT_CONFIRMED` (nuevo) `details:{ itemId, agreedCents, approveCents, payout }`. `payout:{grossCents,shippingFeeCents,netCents}` = `projectPayoutNetCents(líneas, {itemId, priceCents: A})` (`buylist-payout.ts:160`), leído en la misma transacción; `null` sin oferta.
+- El operador ve por aquí lo que vale la versión de ESA línea y el neto proyectado; lo ofertado y su tope ya los recibe.
+
+## Señales para la pantalla (no calcula dinero)
+- **Antes del primer toque:** con lo elegido distinto de lo declarado (la condición `differs`, `ADM ReceivedVersion.tsx:123`), el botón deja de decir «al pactado» y el aviso dice que verá la cifra.
+- **`409`:** en la fila, el aviso con `approveCents` y `agreedCents`, y el botón cambia a «Aprobar y pagar {amount}», que reenvía la MISMA elección con `expectedApprovedCents`. Bajo la barra «Bruto − Envío = Se deposita», que conserva sus cifras, una línea aparte con `payout`. Sin barra (`recibida`), el neto va en el aviso.
+- Cambiar la elección, recargar o recibir otra respuesta borra aviso, cifra y línea. Un segundo `409` las sustituye: nunca reenvía solo.
+- **`403`:** aviso en la fila con sus cifras; sin botón de confirmar. No usar el texto de «en persona» del mismo código (`es.json:5184`).
+- Versión ya escrita más cara (solo llega por API): mismo flujo desde el `409`.
+
+## Textos (`frontend/messages/{es,en}.json`)
+| Dónde | es | en |
+|---|---|---|
+| Botón con versión distinta (`actions.approve`, `es.json:4564`) | «Aprobar lo que llegó» | «Approve what arrived» |
+| Igual, con baja viva (`es.json:4568`) | «Aprobar lo que llegó (retira la baja)» | «Approve what arrived (withdraws the reduction)» |
+| Sustituye `version.mismatch` (`es.json:4586`) | «Distinto de lo declarado ({declared}): al aprobar se vuelve a valorar. Si vale menos, el vendedor decide en 7 días; si vale más, verás cuánto antes de pagarlo.» | «Differs from declared ({declared}): approving re-prices it. If it is worth less, the seller decides within 7 days; if it is worth more, you'll see how much before paying it.» |
+| Aviso `409` | «Llegó una versión que vale más: por esta carta se pagarán {amount} (pactado {agreed}).» | «The version that arrived is worth more: this card will be paid at {amount} (agreed {agreed}).» |
+| Botón `409` | «Aprobar y pagar {amount}» | «Approve and pay {amount}» |
+| Línea bajo la barra | «Si apruebas el alza: {gross} − {fee} = se depositarían {net}» | «If you approve the increase: {gross} − {fee} = {net} would be deposited» |
+| Aviso `403` | «Esta carta se pagaría en {amount} (pactado {agreed}). Para tu tope la solicitud cuenta {gross} y tu límite es {cap}. No se guardó nada: pídele al dueño que la apruebe.» | «This card would be paid at {amount} (agreed {agreed}). Against your limit the request counts {gross} and your limit is {cap}. Nothing was saved: ask the owner to approve it.» |
+
+## Bitácora (`admin-buylist.controller.ts:684-695`)
+Toda `buylist.item.approve|adjust` con éxito guarda en `after`: `sellRequestId`, `itemStatus`, `declaredKey`, `receivedKey` (`null` sin versión escrita), `offeredPriceCents`, `quotedPriceCents`, `approvedPriceCents` (lo GUARDADO, no lo enviado), `revisedPriceCents`, `increaseCents` (`max(0, approved − P)`), y en alza `requestGrossCents` y `operatorCapCents` (si no, `null`). Los pone el servidor; sin nombre, correo ni CLABE. Un `403`/`409` no escribe.
+
+## Otros caminos (leídos)
+Ofertar y autorizar ya tienen tope o son del súper-admin. `revise-price`, también el monto tecleado, exige menos que lo ofertado (`BS:11174`). El «sí» del vendedor paga esa baja. `restoreAcceptedPrices` solo baja. Alta a inventario no cambia lo que se paga. `pay-spei` es del súper-admin y suma lo aprobado. No vi otra escritura de `approvedPriceCents`.
+**Con «Precios con evidencia» en «Activa»:** versión sin oferta congelada no sube (`BS:10783-10795`); fuera del mapa, `422` (`BS:10801-10810`); sin ancla y con señal, se topa en la cotización de hoy o `422` (`BS:10828-10880`). Sin ancla y SIN señal rige lo congelado (§EVIDENCIA-L4): ese alza existe y pasa por 1 a 6. El respaldo pre-F3 (`BS:10808-10820`) puede superar lo ofertado: también pasa.
+
+## Supuestos (medir ANTES; si alguno falla, PARAR)
+- S1 (`backend`) PC-S1 y el hallazgo 3 se reproducen en la base (`200` `aprobada` al valor de la versión).
+- S2 (`backend`) Con el candado de `BS:9553` (serializable + `FOR UPDATE`) la segunda aprobación simultánea lee la primera.
+- S3 (`backend`) Lista de pruebas que aprueban un alza o afirman el `after` de la bitácora.
+- S4 (`backend`) La frase de «Activa» de arriba, caso por caso (solo la leí).
+- S5 (`frontend`) La mesa lee `error.details`; el operador recibe `payout` en `verificacion`.
+- S6 **NO MEDIDO por nadie** (`devops`, solo lectura): si hay cuentas de operador en la tienda real y si hay líneas sin pagar con `approvedPriceCents > offeredPriceCents`.
+- **Queda abierto, fuera:** el alza no vuelve a mirar el umbral de INE ni el tope AML por solicitud sobre el TOTAL (solo por línea, `BS:9417`; mensual al pagar, `BS:12075`). `seguridad-lead` mide si un alza cruza alguno sin control.
+
+## Aceptación (`backend` 1 a 11; `frontend` 12 a 14; tope 2000 salvo que diga)
+1. Operador, línea 1667, llega 450000 ⇒ `403` con sus `details`; 0 escrituras y 0 correos; `pay-spei` sigue frenado. Rojo: quitar el tope en `approve`.
+2. Súper-admin, igual caso: sin `expectedApprovedCents` ⇒ `409` sin escrituras; con otro número ⇒ `409`; con 450000 ⇒ `200` `aprobada`. Rojo: no exigir la confirmación.
+3. Tope 150000, pactado 2080, llega 30000: operador ⇒ `409` y luego `200`. Rojo: aprobar sin `expectedApprovedCents`.
+4. Bruto igual al tope pasa; un centavo más ⇒ `403`. Rojo: `>=`.
+5. Oferta sobre el tope ya autorizada: el operador aprueba todo al pactado ⇒ `200`; un alza ⇒ `403`. Rojo: mirar el tope en toda aprobación.
+6. Tope 200000, A 70000 y B 80000: rechazada B, subir A a 150000 ⇒ `403` (bruto 230000). Alzas de una en una que juntas pasan ⇒ la que cruza, `403`. Rojo: calcular solo con las líneas que hoy cuentan.
+7. Dos alzas simultáneas que caben solas y no juntas, 20 rondas ⇒ siempre una `200` y una `403`. Rojo: leer las líneas fuera del candado.
+8. «No llegó» que llega más cara: igual que 1 y 2; la que llega más barata, sin cambio. Rojo: saltar la reaparecida.
+9. `receive` con `items` de un operador sobre el tope ⇒ `403`, sin transición ni correo; en dos llamadas que caben solas, la segunda ⇒ `403`. Rojo: no topar `receive`; ignorar lo escrito.
+10. Sin oferta: operador `approve`/`adjust` con monto tecleado sobre `P` y bruto sobre el tope ⇒ `403`; súper-admin pasa sin `expectedApprovedCents`. Repetir un monto ya aprobado por el súper-admin ⇒ `200` también al operador. Rojo: topar solo con oferta; topar la repetición.
+11. Bitácora con las claves de arriba, al pactado y en alza. Rojo: dejar `after:{approvedPriceCents: dto…}`.
+12. **Navegador** es/en 390/1280, súper-admin: elegir la versión más cara cambia el botón; primer toque ⇒ aviso, botón con cifra y línea bajo la barra; cambiar la elección los borra; confirmar ⇒ la barra da ese neto. Rojo: ignorar el `409`.
+13. **Navegador**, operador sobre tope: aviso `403` con cifras, sin botón para insistir; el súper-admin lo termina solo con la pantalla. Rojo: mostrar el texto genérico o el de «en persona».
+14. **Navegador**: «No llegó» que llega más cara, igual que 12. Rojo: botón «al pactado».
+
+## Pruebas previas, compuerta, reversa, AUTO
+Lo único que puede cambiar: añadir `expectedApprovedCents` a una aprobación que ya era un alza y las claves nuevas de bitácora. Las que no superan `P` no leen nada nuevo. Otra roja ⇒ PARAR.
+`qa`: 1 a 14. `seguridad-lead`: subir el pago de cualquier forma (orden de actos, carreras, `receive`, `adjust`, «No llegó», `off`).
+Reversa: revertir la PR, sin datos que deshacer. Pantalla vieja con servidor nuevo falla cerrada (`409`). AUTO: sin job, sin dial, sin tabla; la excepción es la regla 7.
+
+## Fuera
+Líneas ya aprobadas antes del lote (no se re-revisan; el súper-admin ve el depósito antes de pagar); aviso automático al dueño; INE y AML sobre el total; «en persona» (quita el envío y ya tiene su tope); estados o columnas nuevas.
+
+## Preguntas al dueño (rige el defecto)
+1. ¿Un alza que pasa el tope de quien atiende debe pasar por ti? **Sí** (ya preguntada).
+2. Si ya autorizaste una oferta sobre el tope, ¿cualquier alza posterior también pasa por ti, aunque sea chica? **Sí**.
+3. ¿Quieres un correo automático cuando una solicitud quede esperándote por esto? **No por ahora** (lote aparte).

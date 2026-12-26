@@ -1439,3 +1439,9 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **8h:** se ratifican los códigos del servidor (`409 VERSION_ALREADY_SET` con otra versión escrita; `422 OVER_VERSION_CAP` antes que `ITEM_FINAL`); ninguno escribe ni paga. **Descartado:** reordenar guardas ya publicadas para uniformar un error.
 - **Criterios 14 y 15:** se reescribe su «Rojo»; 14(b) pide una prueba de orden forzado.
 - **Pantalla:** con la marca no se pide un motivo que se descarta (texto fijo y nota opcional); el aviso del `409` en la reaparecida no afirma la causa. **Descartado:** dejar el desplegable (sugiere que el vendedor leerá «otra condición»); distinguir los dos `409` con un campo nuevo en el servidor (recargar ya lo resuelve).
+
+## §MESA-ALZA · Tope y cifra a la vista antes de aprobar un alza (2026-12-26; `API_CONTRACT_MESA_ALZA.md`; sin migración)
+- **Qué se compara:** el bruto de la solicitud (ofertado más todo lo subido), solo cuando la decisión sube; nunca resta. Es la regla de emisión y de «en persona». **Descartado:** topar por línea (se rodea repartiendo); sumar solo lo que hoy cuenta (rechazar, subir y volver a aprobar lo rodea); mirar el tope en toda aprobación (bloquearía ofertas ya autorizadas).
+- **Sobre el tope:** `403 OVER_OPERATOR_CAP` sin escrituras; el súper-admin repite la aprobación. Sin aviso automático: excepción declarada a la regla AUTO. **Descartado:** estado «pendiente de autorizar» (columna y migración para un caso que el dueño resuelve con el mismo botón).
+- **Ver antes:** el servidor devuelve la cifra (`409`) y exige repetirla (`expectedApprovedCents`), para todo rol; mismo patrón que `PAYOUT_CHANGED`. **Descartado:** que la pantalla la saque de `versions[].offerCents` (no es lo que se paga: faltan mercado y topes); vista previa aparte (un endpoint más y aun así haría falta confirmar); solo cambiar rótulos.
+- **`receive` con `items`** también se topa: escribe la versión y promete el monto por correo.
