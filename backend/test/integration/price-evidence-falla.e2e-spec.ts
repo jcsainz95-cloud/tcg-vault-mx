@@ -821,7 +821,9 @@ describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', ()
       fx.cardIds.push(...ids);
       const products: { id: string; cardId: string; tcgplayerProductId: number; kind: 'set_base' | 'other'; name: string; finishes: ['holofoil'] }[] = [];
       const evs: Record<string, unknown>[] = [];
-      const bulk = 64_000_000 + Math.floor(Math.random() * 900_000);
+      // Sin sorteo (dos corridas chocaban a veces): se sigue por encima de lo que YA haya en el bloque de A29 (otra corrida o restos de una anterior).
+      const top = await h.prisma.cardProduct.aggregate({ where: { tcgplayerProductId: { gte: 64_000_000, lt: 66_000_000 } }, _max: { tcgplayerProductId: true } });
+      const bulk = (top._max.tcgplayerProductId ?? 64_000_000) + 1;
       ids.forEach((cardId, i) => {
         const [, rows] = CASES[i % CASES.length];
         const order = reversed ? rows.map((_x, j) => rows.length - 1 - j) : rows.map((_x, j) => j);
