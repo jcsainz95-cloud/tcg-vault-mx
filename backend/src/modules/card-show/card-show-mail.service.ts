@@ -271,16 +271,25 @@ export class CardShowMailService {
   }
 
   /**
-   * §CS-RECUPERA CSR-9: aviso INTERNO por cada alta/subida de tipo vendedor/patrocinador en «Avísame» (con PII). Mismos destinatarios que
-   * `sendInternalNotice` y, además, cualquier buzón `@jakomi.mx` se descarta SIEMPRE (To y CC), aunque una variable de entorno lo pusiera.
+   * §CS-RECUPERA CSR-9: aviso INTERNO por cada alta/subida de tipo vendedor/patrocinador en «Avísame» (con PII). Patrocinador: mismos
+   * destinatarios que `sendInternalNotice`; cualquier buzón `@jakomi.mx` se descarta SIEMPRE (To y CC), aunque una variable lo pusiera.
+   * §CORREOS-RESUMEN §4: el de VENDEDOR va solo a `INTERNAL_NOTICE_CC`, sin copia (no lee la variable ni el de omisión): el dueño lo
+   * recibe dentro del resumen de las 08:00.
    */
   async sendSignupInternal(params: SignupInternalParams): Promise<boolean> {
     const r = renderSignupInternal(params);
     const notJakomi = (a: string): boolean => !/@(?:[a-z0-9-]+\.)*jakomi\.mx\s*>?\s*$/i.test(a);
-    const toList = this.internalTo().split(',').map((a) => a.trim()).filter((a) => a !== '' && notJakomi(a));
-    const to = toList.length ? toList.join(', ') : DEFAULT_INTERNAL_TO;
+    let to: string;
+    let cc: string[] | undefined;
+    if (params.kind === 'vendor') {
+      to = INTERNAL_NOTICE_CC.filter(notJakomi).join(', ');
+    } else {
+      const toList = this.internalTo().split(',').map((a) => a.trim()).filter((a) => a !== '' && notJakomi(a));
+      to = toList.length ? toList.join(', ') : DEFAULT_INTERNAL_TO;
+      cc = INTERNAL_NOTICE_CC.filter(notJakomi);
+    }
     try {
-      await this.mail.send({ to, subject: r.subject, html: r.html, text: r.text, from: this.from(), headers: { 'Reply-To': this.replyTo() }, cc: INTERNAL_NOTICE_CC.filter(notJakomi) });
+      await this.mail.send({ to, subject: r.subject, html: r.html, text: r.text, from: this.from(), headers: { 'Reply-To': this.replyTo() }, ...(cc ? { cc } : {}) });
       return true;
     } catch (e) {
       this.logger.error(`Card Show: aviso interno de «Avísame» falló (${e instanceof Error ? e.message : String(e)}).`);
