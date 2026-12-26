@@ -139,8 +139,8 @@
 - Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2, NV-S1, NV-Q1, `deposit:null`, NL-S2..S6, ORDEN-CARTAS-SOLICITUD (2027-01-31); §CONSOLAS-ANCLA: su «por ratificar» y `ids-stamped-ingest` «22880» (no re-medidos).
 - NO MEDIDO: pantalla contra este servidor, CI (aquí Node 22 local), tienda, Stripe real, resto de la integración.
 
-## Frontend (frontend) — 2026-12-26 · §MESA-ALZA pantalla construida (`bf51e863`..`4aea1452` + prueba del ajuste; criterios 12, 13, 14, 19) · rama `claude/mesa-alza`, sin push · pendiente devops (censo) + qa + seguridad-lead
-- Medido (tienda simulada): vitest `admin/m5`+i18n 1172/1172; tsc y lint 0; claves es/en 10414/10414; `next build` sin simulación (0 rastros de `tcg.mock.mesaAlza`); Playwright `buylist-mesa-alza` 16/16; filas sin alza idénticas antes/después 4/4. Censo E2E rc=1: `mockOnly` 213→218 (`ALZA-12/13/14/19`, lo actualiza devops). Las 4 primeras superficies no esperan servidor: falta medirlas contra el real.
+## Frontend (frontend) — 2026-12-26 · §MESA-ALZA pantalla (`bf51e863`..`4aea1452`) + aviso «la carta cambió y su fila ya no está» (`fa3fc3a3`) · rama `claude/mesa-alza`, sin push · pendiente qa + seguridad-lead
+- Medido (tienda simulada) sobre `fa3fc3a3`: vitest `admin/m5`+i18n 53 archivos, 1197/1197 (9 mutaciones del aviso en rojo 9/9); tsc 0; lint 0 errores; claves es/en 10415/10415; censo E2E y secretos rc=0; Playwright `buylist-mesa-alza`+`buylist-mesa-version` 36/36. El aviso de arriba NO tiene prueba de navegador (solo vitest) y nada se midió contra el servidor real.
 - POR RATIFICAR: neto sin barra usa la frase de la línea bajo la barra; `errors.cardChanged` vive en `flow.f2.revise.errors`; con el `403` de aprobar el botón queda apagado hasta cambiar la elección o recargar; versión YA escrita distinta conserva «al pactado» hasta el `409`. Recibir no manda `items` (nada que pintar ahí).
 - Abiertos de antes: §CONSOLAS-ANCLA (censo; móvil «topado»), `revise.errors.notCheaper`/botones de «Bajar precio», §NO-LLEGO avisos de «Entregada», SPEI-PANTALLA, BD-Q2, §BURBUJAS pasada 2 sin gate.
 
