@@ -84,7 +84,7 @@ Va después de la rebaja aceptada (la 219), que ya está publicada. Después de 
 - Calidad: aprobada con observaciones sobre la versión ya unida con la rebaja aceptada (todas están en «Límites»); nada en el código impide publicar. Dicho por calidad: tu caso 3 de 3; con rebaja aceptada 5 de 5; carta ya devuelta 2 de 2 (sale «No transfieras…», sin «Se deposita» ni pago; con «Quitar de la cuenta» se paga bien).
 - Seguridad: aprobada con observaciones; nada impide publicar. Dicho por seguridad: la unión conserva lo de cada lado; con rebaja aceptada 84 de 84 pagan lo aceptado; pagar mientras se cambia una carta, 0 de 64 en cada combinación; después de «Entregada», 0 de 112 intentos cambian la carta.
 - Después de esas dos revisiones solo se unió lo que ya publicaste (la 219, el buscador del celular y su arreglo). Medido: el código de solicitudes de venta quedó idéntico al que revisaron.
-- Revisiones automáticas: en curso sobre la versión actual. **No publiques hasta que te avise que están en verde.**
+- Revisiones automáticas: 103 de 103 en verde sobre la versión actual (25 de diciembre, 8:42 p. m. de México), sin conflictos.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
