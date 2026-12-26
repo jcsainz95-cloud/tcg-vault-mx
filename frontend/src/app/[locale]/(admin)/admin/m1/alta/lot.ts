@@ -109,7 +109,7 @@ export interface DoneEntry {
   unpublishedReason: UnpublishedReason | null;
 }
 
-export type LotNotice = 'location' | 'auth' | 'conflict' | 'stale' | null;
+export type LotNotice = 'location' | 'auth' | 'conflict' | null;
 
 export interface LotState {
   v: 1;
@@ -124,11 +124,13 @@ export interface LotState {
   job: UploadJob | null;
   inflight: Inflight | null;
   done: DoneEntry[];
+  /** La subida anterior quedó a medias ⇒ «Listo» junta lo ya creado con lo que se suba ahora. */
+  carry: boolean;
   notice: LotNotice;
 }
 
 export function emptyLot(): LotState {
-  return { v: 1, lines: [], acq: 'compra', pct: null, locationId: '', step: 'armar', query: '', setId: '', job: null, inflight: null, done: [], notice: null };
+  return { v: 1, lines: [], acq: 'compra', pct: null, locationId: '', step: 'armar', query: '', setId: '', job: null, inflight: null, done: [], carry: false, notice: null };
 }
 
 export const isBusy = (s: LotState) => s.job !== null || s.inflight !== null;

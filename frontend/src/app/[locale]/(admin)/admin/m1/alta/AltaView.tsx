@@ -2,17 +2,23 @@
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { ChevronLeft } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
 import { useRole } from '@/lib/role';
 import { useSession } from '@/lib/session';
+import { getAltaBatch, postAltaBatch } from '@/lib/api/inventory-alta';
 import { cn } from '@/lib/cn';
 import { Banner } from '@/components/ui/Banner';
 import { Toaster, useToasts } from '@/components/ui/Toast';
 import type { CardDTO } from '@/types/contract';
 import { AddGradedModal } from '../AddGradedModal';
 import { ArmarStep } from './ArmarStep';
+import { RevisarStep } from './RevisarStep';
+import { ListoStep } from './ListoStep';
+import { browserLock, runUpload, type UploadDeps } from './upload';
+import { STALE_PRODUCT_CODES } from '../ids-capture';
 import type { LineActions } from './LineControls';
 import { lotStore, type LotStore } from './lot-store';
 import { usePreview } from './use-preview';
@@ -22,17 +28,33 @@ import {
   isBusy,
   lineView,
   lotCardOf,
+  emptyLot,
   MAX_COPIES,
+  parsePct,
   pricingOf,
   resolveAuto,
+  selOf,
   tapCard,
+  templateOf,
+  totals,
+  versionText,
   withVersion,
   type LotLine,
   type LotState,
   type Step,
+  type UploadJob,
 } from './lot';
 
 const STEPS: Step[] = ['armar', 'revisar', 'listo'];
+
+/** Las pruebas cambian el reloj y las esperas; la app usa las del navegador. */
+export const uploadDeps: UploadDeps = {
+  send: (body) => postAltaBatch(body),
+  lookup: (key) => getAltaBatch(key),
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  now: () => Date.now(),
+  lock: browserLock,
+};
 
 /** §ALTA-LOTE — «Alta por lote» en página completa (operador y súper-admin). */
 export function AltaView() {
@@ -138,6 +160,97 @@ function Lot({ store }: { store: LotStore }) {
     [store],
   );
 
+  // AL-17: al entrar a «Revisar» se vuelve a pedir TODO el lote.
+  const refreshPreview = preview.refresh;
+  useEffect(() => {
+    if (state.step === 'revisar') refreshPreview();
+  }, [state.step, refreshPreview]);
+
+  /* ── subida ── */
+  const queryClient = useQueryClient();
+  // AL-21 / AL-26: una tanda que quedó en vuelo (recarga, pestaña cerrada) se resuelve sola al volver.
+  // También si la que subía era OTRA pestaña y se cerró: aquí se espera el candado y se toma el relevo.
+  useEffect(() => {
+    if (busy) void runUpload(store, uploadDeps);
+  }, [store, busy]);
+
+  const createdCount = state.done.reduce((n, d) => n + d.folios.length, 0);
+  useEffect(() => {
+    if (createdCount === 0) return;
+    for (const key of ['admin-inventory', 'variant-pieces', 'pending-publish']) void queryClient.invalidateQueries({ queryKey: [key] });
+  }, [createdCount, queryClient]);
+
+  // §ALTA-LIGA-2 §3 (AL-4): la versión manual se fusionó ⇒ se re-piden las versiones y se re-selecciona la equivalente.
+  const [remapped, setRemapped] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    const stale = state.lines.filter((l) => l.failure && STALE_PRODUCT_CODES.includes(l.failure.code) && !remapped.has(l.id));
+    if (stale.length === 0) return;
+    setRemapped((prev) => new Set([...prev, ...stale.map((l) => l.id)]));
+    preview.refresh(stale.map((l) => l.card.id));
+  }, [state.lines, remapped, preview]);
+  useEffect(() => {
+    const gone = (l: LotLine) => {
+      const versions = preview.cards[l.card.id]?.versions;
+      const id = l.version?.cardProductId;
+      return remapped.has(l.id) && id != null && versions != null && !versions.some((v) => v.stamp?.productId === id);
+    };
+    if (!state.lines.some(gone)) return;
+    store.update((s) => ({
+      ...s,
+      lines: s.lines.map((l) => {
+        if (!gone(l)) return l;
+        const same = preview.cards[l.card.id].versions!.filter((v) => v.language === l.language && v.finish === l.version!.finish);
+        const next = same.find((v) => v.stamp) ?? same.find((v) => !v.stamp && !v.pattern);
+        return next ? { ...l, version: selOf(next) } : { ...l, version: null, versionState: 'pick' };
+      }),
+    }));
+  }, [preview.cards, state.lines, remapped, store]);
+
+  const pctText = state.pct ?? (preview.pctDefault == null ? '' : String(preview.pctDefault));
+  const pct = parsePct(pctText);
+  const contribution = state.acq === 'aportacion_en_especie';
+  const sendable = views.filter((v) => v.sendable);
+  const pctValid = !contribution || pct != null;
+  const canSubmit = !busy && !preview.error && pctValid && sendable.length > 0 && !views.some((v) => v.blocks);
+
+  function submit() {
+    if (!canSubmit) return;
+    const job: UploadJob = {
+      lineIds: sendable.map((v) => v.line.id),
+      templates: Object.fromEntries(sendable.map((v) => [v.line.id, templateOf(v, { acq: state.acq, pct: pct ?? 0, locationId: state.locationId })])),
+      labels: Object.fromEntries(sendable.map((v) => [v.line.id, versionText(v.card, v.line)])),
+      total: 0,
+      done: 0,
+      isolate: [],
+      touchedAt: 0,
+    };
+    void runUpload(store, uploadDeps, job);
+  }
+
+  const clearLot = useCallback(() => {
+    store.update((s) => (isBusy(s) ? s : { ...emptyLot(), acq: s.acq, pct: s.pct, locationId: s.locationId, query: s.query, setId: s.setId }));
+    setLimitHit(false);
+  }, [store]);
+
+  const newLot = useCallback(() => {
+    // Lo que no subió (aportación sin precio) sigue en el lote.
+    store.update((s) => (isBusy(s) ? s : { ...s, done: [], carry: false, notice: null, step: 'armar' }));
+    window.scrollTo?.({ top: 0 });
+  }, [store]);
+
+  const fix = useCallback(
+    (lineId: string) => {
+      setStep('revisar');
+      // Vuelve a «Revisar» EN esa línea (AL-10).
+      setTimeout(() => {
+        const el = document.getElementById(`lot-line-${lineId}`);
+        el?.scrollIntoView?.({ block: 'center' });
+        el?.focus();
+      }, 0);
+    },
+    [setStep],
+  );
+
   const onQuery = useCallback((query: string) => store.update((s) => (s.query === query ? s : { ...s, query })), [store]);
 
   return (
@@ -198,6 +311,43 @@ function Lot({ store }: { store: LotStore }) {
           onReview={() => setStep('revisar')}
           onAddGraded={() => setGraded(true)}
           onVersionsChanged={(id) => preview.refresh([id])}
+        />
+      )}
+
+      {state.step === 'revisar' && (
+        <RevisarStep
+          views={views}
+          superAdmin={isSuperAdmin}
+          acq={state.acq}
+          onAcq={(acq) => store.update((s) => (isBusy(s) ? s : { ...s, acq }))}
+          pct={pctText}
+          pctValid={pctValid}
+          onPct={(v) => store.update((s) => (isBusy(s) ? s : { ...s, pct: v }))}
+          locationId={state.locationId}
+          onLocation={(locationId) => store.update((s) => (isBusy(s) ? s : { ...s, locationId, notice: null }))}
+          job={state.job}
+          uploading={busy}
+          retrying={state.inflight?.unansweredAt != null}
+          notice={state.notice}
+          canSubmit={canSubmit}
+          submitPieces={busy ? (state.job?.total ?? 0) : totals(sendable).pieces}
+          actions={actions}
+          onAddMore={() => setStep('armar')}
+          onSubmit={submit}
+          onClear={clearLot}
+          onVersionsChanged={(id) => preview.refresh([id])}
+        />
+      )}
+
+      {state.step === 'listo' && (
+        <ListoStep
+          done={state.done}
+          failed={state.lines.filter((l) => l.failure)}
+          superAdmin={isSuperAdmin}
+          pending={state.lines.length}
+          onFix={fix}
+          onClear={clearLot}
+          onNew={newLot}
         />
       )}
 
