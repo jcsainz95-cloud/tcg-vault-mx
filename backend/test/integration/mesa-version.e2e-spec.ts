@@ -694,9 +694,12 @@ describe('E2E — §MESA-VERSION: la mesa paga la versión que llegó', () => {
   }
 
   it('S6: la reaparecida que queda `ajustada` sale como una baja cualquiera: portal, correo, total, «Se deposita» y vista previa', async () => {
+    // Cada propuesta tiene su propio plazo de 7 días: los dos actos pueden caer en minutos distintos.
+    const DEADLINE = /Tienes 7 días: hasta el \p{L}+, \d{1,2} de \p{L}+ de \d{4}, \d{1,2}:\d{2}\s[ap]\.\s?m\./u;
     const see = async (s: Lost) => {
       const filler = (await rowsOf(s.id)).find((x) => x.id !== s.itemId)!;
       const mail = mails[mails.length - 1];
+      expect(String(mail.text)).toMatch(DEADLINE);
       const mine = await h.api<{ items: Record<string, unknown>[] } & Record<string, unknown>>('GET', `/buylist/requests/${s.id}`, { token: customer });
       const line = mine.body.items.find((i) => i.id === s.itemId)!;
       const pre = await h.api<{ payout: unknown }>('GET', `/admin/buylist/items/${s.itemId}/revise-price/preview?revisedPriceCents=3000`, { token: operator });
@@ -706,7 +709,7 @@ describe('E2E — §MESA-VERSION: la mesa paga la versión que llegó', () => {
       return {
         line: [line.itemStatus, line.approvedPriceCents, line.offeredPriceCents, line.rejectionCode ?? null, line.pickup ?? null, revision?.state, revision?.revisedPriceCents, revision?.reasonCode],
         total: [mine.body.approvedTotalCents, mine.body.payout, table.body.payout, pre.body.payout],
-        mail: String(mail.text).split(names).join('X').split(s.id).join('F').replace(/ · #\d+\)/g, ' · #N)'),
+        mail: String(mail.text).split(names).join('X').split(s.id).join('F').replace(/ · #\d+\)/g, ' · #N)').replace(DEADLINE, 'Tienes 7 días: hasta el PLAZO'),
         filler: filler.itemStatus,
       };
     };
@@ -812,5 +815,134 @@ describe('E2E — §MESA-VERSION: la mesa paga la versión que llegó', () => {
     }
     expect(await photo(legacy.id)).toBe(before);
     expect(mails).toHaveLength(0);
+  });
+
+  // ═════════════════════════════ regla 9 · criterio 17 ═════════════════════════════
+  /** El envío de la pantalla CON la marca: `manualPrice` y el motivo de relleno. */
+  const byHand = (itemId: string, cents: number, recv: Recv = NORMAL, manualPrice: unknown = true) =>
+    h.api<Err>('POST', `/admin/buylist/items/${itemId}/revise-price`, { token: operator, json: { revisedPriceCents: cents, reasonCode: 'condition_mismatch', ...recv, manualPrice } });
+  /** La versión llegada (sin precio hasta ahora) recibe su ancla y ya cotiza `L`. `productId` `null` = la normal. */
+  async function priceAppears(itemId: string, recv: Recv) {
+    const { cardId } = await lineOf(itemId);
+    const pid = recv.receivedProductId;
+    const cp = await h.prisma.cardProduct.findFirstOrThrow({ where: { cardId, ...(pid == null ? { kind: 'set_base' } : { tcgplayerProductId: pid }) } });
+    const written = await h.prisma.priceEvidence.updateMany({
+      where: { cardProductId: cp.id },
+      data: { lowUsdCents: ANCHOR_USD, midUsdCents: ANCHOR_USD, highUsdCents: ANCHOR_USD, buyAnchorUsdCents: ANCHOR_USD, sellOwnAnchorUsdCents: ANCHOR_USD },
+    });
+    expect(written.count).toBe(1);
+    evidence.resetCache();
+  }
+  /**
+   * MV-Q7/MV-S8: cotizada en `off` (congelado SIN ancla): con `on` la liga que llega no tiene precio (marca), y si el modo cambia o aparece precio vuelve a
+   * valer su congelado. Sin la regla 9, lo tecleado se guardaba como `condition_mismatch`.
+   */
+  async function unanchored(reappeared: boolean) {
+    const s = await normalDeclared('off');
+    await mode('on');
+    const low = await h.prisma.cardProduct.findFirstOrThrow({ where: { cardId: s.cardId, tcgplayerProductId: s.low.receivedProductId as number } });
+    await cut(low.id, null);
+    if (reappeared) await notReceived(s.itemId);
+    mails.length = 0;
+    return { id: s.id, itemId: s.itemId, recv: s.low };
+  }
+  const marked = async (s: { itemId: string; recv: Recv }) => expect((await approve(s.itemId, s.recv)).body.error?.details?.manualPriceAllowed).toBe(true);
+  /** 409 de la regla 9, línea y solicitud intactas, 0 correos. */
+  async function refused(s: { id: string; itemId: string }, act: () => Promise<{ status: number; body: Err }>) {
+    const before = await photo(s.id);
+    const r = await act();
+    expect([codeOf(r), r.body.error?.details]).toEqual([[409, 'CONFLICT'], { reason: 'MANUAL_PRICE_NOT_APPLICABLE', itemId: s.itemId }]);
+    expect(await photo(s.id)).toBe(before);
+    expect(mails).toHaveLength(0);
+  }
+
+  const LINES = [
+    ['cotizada sin ancla, sin resolver', async () => unanchored(false)],
+    ['cotizada sin ancla, reaparecida', async () => unanchored(true)],
+    ['sin precio al cotizar, sin resolver', async () => ({ ...(await leagueDeclared()), recv: NORMAL })],
+    ['sin precio al cotizar, reaparecida', async () => ({ ...(await lostNoPrice()), recv: NORMAL })],
+  ] as const;
+  const CHANGES = [
+    ['(a) el modo pasa a `off`', async (_s: { itemId: string; recv: Recv }) => mode('off')],
+    ['(a) el modo pasa a `shadow`', async (_s: { itemId: string; recv: Recv }) => mode('shadow')],
+    ['(b) aparece precio para la versión', async (s: { itemId: string; recv: Recv }) => priceAppears(s.itemId, s.recv)],
+  ] as const;
+  for (const [which, make] of LINES) {
+    // Con el congelado en `null` (sin precio al cotizar) un precio posterior no llega a la línea: el envío sigue siendo a mano.
+    for (const [what, change] of CHANGES.filter(([w]) => !(which.startsWith('sin precio') && w.startsWith('(b)')))) {
+      it(`17 · ${which}: con la marca, ${what} ⇒ 409, 0 escrituras, 0 correos`, async () => {
+        const s = await make();
+        await marked(s);
+        await change(s);
+        await refused(s, () => byHand(s.itemId, 3000, s.recv));
+      });
+    }
+  }
+
+  it('17: el 409 va ANTES que `OVER_VERSION_CAP`: apareció un precio menor que lo tecleado', async () => {
+    for (const reappeared of [false, true]) {
+      const s = await unanchored(reappeared);
+      await marked(s);
+      await priceAppears(s.itemId, s.recv);
+      await refused(s, () => byHand(s.itemId, L() + 100, s.recv));
+    }
+  });
+
+  it('17: el 409 va ANTES que el `REVISION_ALREADY_RESOLVED` de 8e: lo que llegó ya no vale menos, o no se envía versión', async () => {
+    const s = await lost();
+    await refused(s, () => byHand(s.itemId, 3000, s.high));
+    await refused(s, () => byHand(s.itemId, 3000, {}));
+  });
+
+  it('17: el 409 va ANTES que `VERSION_ALREADY_SET`: otra versión ya escrita', async () => {
+    const s = await leagueDeclared();
+    expect((await byHand(s.itemId, 3000)).status).toBe(200);
+    mails.length = 0;
+    await refused(s, () => byHand(s.itemId, 2000, { receivedProductId: s.w.league.productId }));
+  });
+
+  it('17: el 409 va ANTES que el retorno idempotente: baja viva por el mismo monto, sin versión guardada a mano', async () => {
+    const s = await lost();
+    expect((await approve(s.itemId, s.low)).status).toBe(200);
+    mails.length = 0;
+    await refused(s, () => byHand(s.itemId, L(), s.low));
+  });
+
+  it('17: tras un envío a mano con éxito, repetirlo ⇒ 200 sin escribir, aunque cambie el modo o aparezca precio; y re-proponer menor sigue', async () => {
+    const s = await unanchored(false);
+    await marked(s);
+    expect((await byHand(s.itemId, 3000, s.recv)).status).toBe(200);
+    expect(mails).toHaveLength(1);
+    const before = await photo(s.id);
+    const again = async () => expect((await byHand(s.itemId, 3000, s.recv)).status).toBe(200);
+    await again();
+    await priceAppears(s.itemId, s.recv);
+    await again();
+    await mode('off');
+    await again();
+    expect(await photo(s.id)).toBe(before);
+    expect((await byHand(s.itemId, 2000, s.recv)).status).toBe(200);
+    expect(await state(s.itemId)).toMatchObject({ st: 'ajustada', cents: 2000, why: 'version_mismatch' });
+  });
+
+  it('17: la reaparecida con la versión ya guardada a mano se vuelve a proponer con la marca', async () => {
+    const s = await lostNoPrice();
+    expect((await byHand(s.itemId, 3000)).status).toBe(200);
+    await notReceived(s.itemId);
+    await mode('off');
+    expect((await byHand(s.itemId, 3000)).status).toBe(200);
+    expect(await state(s.itemId)).toEqual(pendingAt(3000));
+  });
+
+  it('17: `manualPrice` que no es booleano ⇒ 400 y 0 escrituras; con `false` o sin él, como hoy', async () => {
+    const s = await unanchored(false);
+    const before = await photo(s.id);
+    for (const bad of ['true', 'false', 1, 0, null, {}]) {
+      expect([bad, (await byHand(s.itemId, 3000, s.recv, bad)).status]).toEqual([bad, 400]);
+    }
+    expect(await photo(s.id)).toBe(before);
+    await mode('off');
+    expect((await byHand(s.itemId, 3000, s.recv, false)).status).toBe(200);
+    expect((await lineOf(s.itemId)).revisionReasonCode).toBe('condition_mismatch');
   });
 });

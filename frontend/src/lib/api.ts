@@ -9332,6 +9332,7 @@ export type { RevisePriceInput } from './api/buylist-flujo';
 export async function reviseBuylistItemPrice(itemId: string, input: flujoReal.RevisePriceInput) {
   if (!(MOCKS_BUILD && config.useMocks)) return flujoReal.reviseBuylistItemPrice(itemId, input);
   const { req, item } = mockFindBuylistItem(itemId);
+  mockMesaVersion.mockMesaVersionAssertManual(item, input.manualPrice);
   if (mockMesaVersion.mockMesaVersionReviseReappeared(item, input.revisedPriceCents, input.receivedLanguage)) {
     return delay(fx.mockAdminBuylistDTO(req));
   }

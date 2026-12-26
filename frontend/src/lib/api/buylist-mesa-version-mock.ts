@@ -14,11 +14,18 @@ const DAY_MS = 86_400_000;
 const on = () => typeof window !== 'undefined' && window.localStorage.getItem('tcg.mock.mesaVersion') === '1';
 const seeded = new WeakSet<SellItemDTO>();
 
-export function mockMesaVersionSeed(rows: { id: string; items: SellItemDTO[] }[]): void {
+export function mockMesaVersionSeed(rows: { id: string; items: SellItemDTO[]; approvedTotalCents?: number | null }[]): void {
   if (!on()) return;
-  for (const it of rows.find((r) => r.id === 'sr-3005')?.items ?? []) {
+  const req = rows.find((r) => r.id === 'sr-3005');
+  // Regla 10: con `tcg.mock.mesaVersionPayable='1'` arranca en «Por pagar» (lo demás decidido; queda la «No llegó»).
+  const payable = window.localStorage.getItem('tcg.mock.mesaVersionPayable') === '1';
+  for (const it of req?.items ?? []) {
     if (seeded.has(it)) continue;
     seeded.add(it);
+    if (payable && it.id === 'sri-cyc-1') {
+      Object.assign(it, { itemStatus: 'aprobada', approvedPriceCents: it.offeredPriceCents ?? undefined } satisfies Partial<SellItemDTO>);
+      req!.approvedTotalCents = it.approvedPriceCents;
+    }
     if (it.id === 'sri-cyc-2') {
       Object.assign(it, {
         itemStatus: 'rechazada',
@@ -107,6 +114,19 @@ export function mockMesaVersionDecide(item: SellItemDTO, input: BuylistItemDecis
   return null;
 }
 
+/**
+ * §MESA-VERSION regla 9: con `localStorage['tcg.mock.mesaVersionPriceBack']='1'` (puesto después de obtener la marca) el
+ * precio «ya apareció» y el envío con `manualPrice:true` no se guarda.
+ */
+export function mockMesaVersionAssertManual(item: SellItemDTO, manualPrice: boolean | undefined): void {
+  if (!on() || !manualPrice || window.localStorage.getItem('tcg.mock.mesaVersionPriceBack') !== '1') return;
+  throw new ApiClientError(409, {
+    code: 'CONFLICT',
+    message: 'A hand-entered price no longer applies to this card',
+    details: { reason: 'MANUAL_PRICE_NOT_APPLICABLE', itemId: item.id },
+  });
+}
+
 /** «Bajar precio» de la reaparecida. `false` = no es este caso (sigue el mock de siempre). */
 export function mockMesaVersionReviseReappeared(item: SellItemDTO, cents: number, receivedLanguage: string | undefined): boolean {
   if (!on() || !isReappeared(item)) return false;
@@ -120,7 +140,8 @@ export function mockMesaVersionReviseReappeared(item: SellItemDTO, cents: number
 
 /** Tras el «Bajar precio» de siempre: la línea sin precio guarda lo recibido como el servidor (desglose sin mercado, `manual`). */
 export function mockMesaVersionAfterRevise(item: SellItemDTO, cents: number, receivedLanguage: 'en' | 'es' | undefined): void {
-  if (!on() || item.id !== 'sri-cyc-1' || receivedLanguage !== 'es') return;
+  // Como el servidor: al re-proponer (versión ya guardada a mano, sin `received*` en el cuerpo) sigue siendo `version_mismatch`.
+  if (!on() || item.id !== 'sri-cyc-1' || (receivedLanguage !== 'es' && !item.receivedBreakdown?.manual)) return;
   Object.assign(item, { receivedVersionSet: true, receivedLanguage: 'es', receivedBreakdown: breakdown(cents, true) });
   if (item.revision) item.revision = { ...item.revision, reasonCode: 'version_mismatch' };
 }
