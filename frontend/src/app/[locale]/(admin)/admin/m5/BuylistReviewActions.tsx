@@ -197,6 +197,9 @@ export function RevisePricePanel({
   item,
   getError,
   received = null,
+  receivedRequired,
+  ceilingNote = false,
+  reappeared = false,
   hideNet = false,
   onVersionNotConfirmed,
   onClose,
@@ -208,6 +211,12 @@ export function RevisePricePanel({
   getError: (e: unknown) => string;
   /** §4.7: versión que el staff eligió en el selector de la fila (sin default). `null` y sin `receivedVersionSet` ⇒ no se envía. */
   received?: ReceivedPick | null;
+  /** §MESA-VERSION: sin elección no se envía. Por defecto, mientras la versión no esté escrita. */
+  receivedRequired?: boolean;
+  /** §MESA-VERSION «Señales (a)»: monto tecleado para una versión sin precio ⇒ frase del tope. */
+  ceilingNote?: boolean;
+  /** §MESA-VERSION regla 8: línea «No llegó» que sí llegó. */
+  reappeared?: boolean;
   /** 409 `VERSION_NOT_CONFIRMED`: el padre vacía la elección para reabrir el selector. */
   onVersionNotConfirmed?: () => void;
   onClose: () => void;
@@ -248,6 +257,11 @@ export function RevisePricePanel({
     onSuccess: () => onDone(t('sent', { card: item.card.name })),
     onError: (e) => {
       if (versionErrorCode(e) === 'VERSION_NOT_CONFIRMED') onVersionNotConfirmed?.();
+      // §MESA-VERSION 8e: en la reaparecida, `REVISION_ALREADY_RESOLVED` con la línea aún rechazada = lo llegado no vale menos.
+      if (reappeared && e instanceof ApiClientError && e.code === 'REVISION_ALREADY_RESOLVED' && e.details?.itemStatus === 'rechazada') {
+        setError(t('errors.notCheaper'));
+        return;
+      }
       setError(versionErrorText(e, tVerr, locale) ?? mapReviseError(e, t, offered, locale) ?? getError(e));
     },
   });
@@ -262,7 +276,7 @@ export function RevisePricePanel({
 
   return (
     <div className="flex flex-col gap-3 border-l-4 border-accent bg-accent/5 p-4" data-testid={`f2-panel-reduce-${item.id}`}>
-      <div className="grid gap-4 md:grid-cols-[200px_260px_1fr_auto] md:items-start">
+      <div className="grid gap-4 md:grid-cols-[200px_260px_minmax(0,1fr)] md:items-start">
         <Input
           label={t('newPrice')}
           inputMode="decimal"
@@ -299,13 +313,13 @@ export function RevisePricePanel({
             <p className="text-sm text-muted">{previewErr ?? t('netNone')}</p>
           )}
         </div>
-        <div className="flex gap-2 md:justify-end md:pt-6">
+        <div className="flex flex-wrap gap-2 md:col-span-3 md:justify-end">
           <Button variant="ghost" onClick={onClose}>
             {t('cancel')}
           </Button>
           <Button
             variant="accent"
-            disabled={!lower || !noteOk || (item.receivedVersionSet !== true && received == null)}
+            disabled={!lower || !noteOk || ((receivedRequired ?? item.receivedVersionSet !== true) && received == null)}
             loading={send.isPending}
             onClick={() => send.mutate()}
             data-testid={`f2-revise-send-${item.id}`}
@@ -322,6 +336,11 @@ export function RevisePricePanel({
           onChange={(e) => setNote(e.target.value)}
           error={note !== '' && !noteOk ? t('noteInvalid') : undefined}
         />
+      )}
+      {ceilingNote && (
+        <p className="text-sm font-medium text-text" data-testid={`f2-revise-ceiling-${item.id}`}>
+          {t('ceiling')}
+        </p>
       )}
       <p className="text-xs text-muted">{t('hint', { id: req.id })}</p>
       {error && (

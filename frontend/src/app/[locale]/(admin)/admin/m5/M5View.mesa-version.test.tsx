@@ -1,0 +1,213 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { ReactNode } from 'react';
+import { screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { renderWithProviders } from '@/test/render';
+import { M5View } from './M5View';
+import { isReappearedLine } from './ReceivedVersion';
+import * as api from '@/lib/api';
+import { ApiClientError } from '@/lib/api-client';
+import type { AdminSellItemDTO } from '@/types/contract';
+
+/**
+ * §MESA-VERSION criterios 8 (monto tecleado) y 16 («No llegó» que sí llega). El spy HACE DE SERVIDOR: la pantalla solo puede
+ * usar las señales escritas en el contrato. Las líneas salen de `sr-3005` con un parche por prueba.
+ */
+vi.mock('@/lib/role', () => ({
+  useRole: () => ({ role: 'super_admin', setRole: () => {}, isSuperAdmin: true, canSwitchRole: false }),
+}));
+vi.mock('@/i18n/navigation', () => ({
+  Link: ({ href, children, ...rest }: { href: unknown; children: ReactNode }) => (
+    <a href={typeof href === 'string' ? href : '#'} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+});
+
+const REAPPEARED: Partial<AdminSellItemDTO> = {
+  itemStatus: 'rechazada',
+  rejectionCode: 'not_received',
+  offerDecision: 'buy',
+  offeredPriceCents: 12000,
+  receivedVersionSet: true,
+  receivedLanguage: 'en',
+  pickup: null,
+  revision: null,
+};
+
+async function open(patches: Record<string, Partial<AdminSellItemDTO>>, locale: 'es' | 'en' = 'es') {
+  const real = api.getAdminBuylist;
+  vi.spyOn(api, 'getAdminBuylist').mockImplementation(async (params) => {
+    const page = await real(params);
+    return { ...page, data: page.data.map((r) => ({ ...r, items: r.items.map((it) => ({ ...it, ...patches[it.id] })) })) };
+  });
+  renderWithProviders(<M5View />, locale);
+  fireEvent.click(await screen.findByRole('tab', { name: locale === 'es' ? /^Verificando/ : /^Verifying/ }));
+}
+
+const row = async (id: string) => within(await screen.findByTestId(`m5-item-${id}`));
+const pickLang = async (id: string, lang: 'en' | 'es') =>
+  fireEvent.click((await screen.findByTestId(`received-version-${id}`)).querySelector(`button[data-lang="${lang}"]`)!);
+const noPrice = (marked: boolean) =>
+  new ApiClientError(422, {
+    code: 'VERSION_PRICE_UNAVAILABLE',
+    message: 'x',
+    details: { reason: 'no_price', itemId: 'sri-cyc-1', receivedKey: 'es', ...(marked ? { manualPriceAllowed: true } : {}) },
+  });
+
+const TEXT = {
+  es: {
+    banner:
+      'No hay precio para la versión que llegó. Si es la misma carta en otra versión, usa «Bajar precio»: escribe lo que pagas por ella y el vendedor decide. Si es otra carta, usa «Carta distinta».',
+    ceiling: 'Lo que envíes queda como tope de esta carta: después solo se puede bajar.',
+    reappeared: 'Marcada «No llegó»: confirma qué llegó.',
+    final: 'Esta carta está rechazada y lo que llegó vale menos: desde aquí no se puede pagar. No la apruebes como la declarada ni la transfieras; avisa.',
+    approve: 'Aprobar al pactado',
+    send: 'Enviar propuesta al vendedor',
+  },
+  en: {
+    banner:
+      "No price for the version that arrived. If it's the same card in another version, use “Lower price”: enter what you'll pay and the seller decides. If it's a different card, use “Different card”.",
+    ceiling: "What you send becomes this card's ceiling: it can only go lower afterwards.",
+    reappeared: 'Marked “Not received”: confirm what arrived.',
+    final: "This card is rejected and what arrived is worth less: it can't be paid from here. Don't approve it as declared or transfer for it; report it.",
+    approve: 'Approve at agreed price',
+    send: 'Send proposal to the seller',
+  },
+} as const;
+
+describe('§MESA-VERSION criterio 8 · monto tecleado', () => {
+  it.each(['es', 'en'] as const)('%s: 422 con marca ⇒ aviso con «Bajar precio», frase del tope y envío con la misma elección', async (locale) => {
+    vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(noPrice(true));
+    const revise = vi.spyOn(api, 'reviseBuylistItemPrice').mockResolvedValue({} as never);
+    await open({}, locale);
+    await pickLang('sri-cyc-1', 'es');
+    fireEvent.click((await row('sri-cyc-1')).getByRole('button', { name: TEXT[locale].approve }));
+    const banner = await screen.findByTestId('version-unavailable-sri-cyc-1');
+    expect(banner.textContent).toContain(TEXT[locale].banner);
+    expect(screen.queryByTestId('f2-revise-ceiling-sri-cyc-1')).toBeNull();
+    fireEvent.click(within(banner).getByTestId('version-lower-price-sri-cyc-1'));
+    expect((await screen.findByTestId('f2-revise-ceiling-sri-cyc-1')).textContent).toBe(TEXT[locale].ceiling);
+    fireEvent.change(screen.getByTestId('f2-revise-amount-sri-cyc-1'), { target: { value: '30' } });
+    fireEvent.click(screen.getByRole('button', { name: TEXT[locale].send }));
+    await waitFor(() => expect(revise).toHaveBeenCalled());
+    expect(revise.mock.calls[0]).toEqual(['sri-cyc-1', { revisedPriceCents: 3000, reasonCode: 'condition_mismatch', receivedLanguage: 'es' }]);
+    await waitFor(() => expect(screen.queryByTestId('version-unavailable-sri-cyc-1')).toBeNull());
+  });
+
+  it('sin la marca: el texto de hoy, sin «Bajar precio» en el aviso y sin frase del tope', async () => {
+    vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(noPrice(false));
+    await open({});
+    await pickLang('sri-cyc-1', 'es');
+    fireEvent.click((await row('sri-cyc-1')).getByRole('button', { name: TEXT.es.approve }));
+    const banner = await screen.findByTestId('version-unavailable-sri-cyc-1');
+    expect(banner.textContent).toContain('No hay precio para la versión que llegó. Si no es la carta que declaró, usa «Carta distinta».');
+    expect(screen.queryByTestId('version-lower-price-sri-cyc-1')).toBeNull();
+    fireEvent.click((await row('sri-cyc-1')).getByTestId('f2-reduce-sri-cyc-1'));
+    await screen.findByTestId('f2-panel-reduce-sri-cyc-1');
+    expect(screen.queryByTestId('f2-revise-ceiling-sri-cyc-1')).toBeNull();
+  });
+
+  it('con una baja viva la fila no trae «Bajar precio»: el botón del aviso abre el panel', async () => {
+    vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(noPrice(true));
+    await open({
+      'sri-cyc-1': {
+        itemStatus: 'ajustada',
+        revision: { state: 'pending', proposedCents: 40000, previousCents: 90000, proposedAt: null, expiresAt: null },
+      },
+    });
+    expect(screen.queryByTestId('f2-reduce-sri-cyc-1')).toBeNull();
+    await pickLang('sri-cyc-1', 'es');
+    fireEvent.click((await row('sri-cyc-1')).getByTestId('f2-approve-sri-cyc-1'));
+    fireEvent.click(await screen.findByTestId('version-lower-price-sri-cyc-1'));
+    expect(await screen.findByTestId('f2-revise-ceiling-sri-cyc-1')).toBeInTheDocument();
+  });
+
+  it('cambiar la elección borra la marca (aviso y frase del tope)', async () => {
+    vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(noPrice(true));
+    await open({});
+    await pickLang('sri-cyc-1', 'es');
+    fireEvent.click((await row('sri-cyc-1')).getByRole('button', { name: TEXT.es.approve }));
+    fireEvent.click(await screen.findByTestId('version-lower-price-sri-cyc-1'));
+    await screen.findByTestId('f2-revise-ceiling-sri-cyc-1');
+    await pickLang('sri-cyc-1', 'en');
+    expect(screen.queryByTestId('version-unavailable-sri-cyc-1')).toBeNull();
+    expect(screen.queryByTestId('f2-revise-ceiling-sri-cyc-1')).toBeNull();
+  });
+});
+
+describe('§MESA-VERSION criterio 16 · «No llegó» que sí llega', () => {
+  it.each(['es', 'en'] as const)('%s: selector aunque haya versión escrita, sin default; no aprueba sin elegir y envía lo elegido', async (locale) => {
+    const decide = vi.spyOn(api, 'decideBuylistItem').mockResolvedValue({ itemStatus: 'ajustada' } as never);
+    await open({ 'sri-cyc-2': REAPPEARED }, locale);
+    expect((await screen.findByTestId('version-reappeared-sri-cyc-2')).textContent).toBe(TEXT[locale].reappeared);
+    const selector = screen.getByTestId('received-version-sri-cyc-2');
+    for (const b of Array.from(selector.querySelectorAll('button'))) expect(b).toHaveAttribute('aria-pressed', 'false');
+    const approve = (await row('sri-cyc-2')).getByRole('button', { name: TEXT[locale].approve });
+    expect(approve).toBeDisabled();
+    await pickLang('sri-cyc-2', 'es');
+    fireEvent.click((await row('sri-cyc-2')).getByRole('button', { name: TEXT[locale].approve }));
+    await waitFor(() => expect(decide).toHaveBeenCalled());
+    expect(decide.mock.calls[0][1]).toMatchObject({ decision: 'approve', receivedLanguage: 'es' });
+    expect(await screen.findByText(locale === 'es' ? /La baja se envió al vendedor/ : /The decrease was sent/)).toBeInTheDocument();
+  });
+
+  it('panel «Bajar precio»: no deja enviar sin la elección y la envía', async () => {
+    const revise = vi.spyOn(api, 'reviseBuylistItemPrice').mockResolvedValue({} as never);
+    await open({ 'sri-cyc-2': REAPPEARED });
+    fireEvent.click((await row('sri-cyc-2')).getByTestId('f2-reduce-sri-cyc-2'));
+    fireEvent.change(await screen.findByTestId('f2-revise-amount-sri-cyc-2'), { target: { value: '50' } });
+    expect(screen.getByTestId('f2-revise-send-sri-cyc-2')).toBeDisabled();
+    await pickLang('sri-cyc-2', 'es');
+    fireEvent.click(screen.getByTestId('f2-revise-send-sri-cyc-2'));
+    await waitFor(() => expect(revise).toHaveBeenCalled());
+    expect(revise.mock.calls[0][1]).toMatchObject({ revisedPriceCents: 5000, receivedLanguage: 'es' });
+  });
+
+  it.each([
+    [new ApiClientError(409, { code: 'REVISION_ALREADY_RESOLVED', message: 'x', details: { itemStatus: 'rechazada' } }), /lo que llegó no vale menos que lo ofrecido/],
+    [new ApiClientError(422, { code: 'OVER_VERSION_CAP', message: 'x', details: { capCents: 4000 } }), /no puede pasar de la oferta de la versión recibida \(MX\$40\.00\)/],
+    [new ApiClientError(422, { code: 'REVISION_NOT_LOWER', message: 'x' }), /menor al pactado \(MX\$120\.00\)/],
+  ])('panel: cada respuesta tiene su texto claro (%#)', async (error, text) => {
+    vi.spyOn(api, 'reviseBuylistItemPrice').mockRejectedValue(error);
+    await open({ 'sri-cyc-2': REAPPEARED });
+    await pickLang('sri-cyc-2', 'es');
+    fireEvent.click((await row('sri-cyc-2')).getByTestId('f2-reduce-sri-cyc-2'));
+    fireEvent.change(await screen.findByTestId('f2-revise-amount-sri-cyc-2'), { target: { value: '50' } });
+    fireEvent.click(screen.getByTestId('f2-revise-send-sri-cyc-2'));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it('409 VERSION_ALREADY_SET al aprobar: texto de versión ya fijada', async () => {
+    vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(new ApiClientError(409, { code: 'VERSION_ALREADY_SET', message: 'x' }));
+    await open({ 'sri-cyc-2': REAPPEARED });
+    await pickLang('sri-cyc-2', 'es');
+    fireEvent.click((await row('sri-cyc-2')).getByRole('button', { name: TEXT.es.approve }));
+    expect(await screen.findByText(/La versión de esta carta ya se fijó/)).toBeInTheDocument();
+  });
+
+  it.each(['es', 'en'] as const)('%s: 409 ITEM_FINAL con itemStatus «rechazada» no dice que ya entró al inventario', async (locale) => {
+    vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(
+      new ApiClientError(409, { code: 'CONFLICT', message: 'x', details: { reason: 'ITEM_FINAL', itemStatus: 'rechazada' } }),
+    );
+    await open({ 'sri-cyc-2': { ...REAPPEARED, rejectionCode: 'other', receivedVersionSet: false } }, locale);
+    expect(screen.queryByTestId('version-reappeared-sri-cyc-2')).toBeNull();
+    await pickLang('sri-cyc-2', 'es');
+    fireEvent.click((await row('sri-cyc-2')).getByRole('button', { name: TEXT[locale].approve }));
+    expect(await screen.findByText(TEXT[locale].final)).toBeInTheDocument();
+  });
+
+  it('la señal es exactamente la del contrato', () => {
+    const base = { itemStatus: 'rechazada', rejectionCode: 'not_received', offerDecision: 'buy', revision: null, pickup: null } as const;
+    expect(isReappearedLine('verificacion', base)).toBe(true);
+    expect(isReappearedLine('recibida', { ...base, revision: { state: 'cancelled' } as never })).toBe(true);
+    expect(isReappearedLine('aprobada', base)).toBe(false);
+    expect(isReappearedLine('verificacion', { ...base, rejectionCode: 'other' })).toBe(false);
+    expect(isReappearedLine('verificacion', { ...base, offerDecision: null })).toBe(false);
+    expect(isReappearedLine('verificacion', { ...base, revision: { state: 'accepted' } as never })).toBe(false);
+    expect(isReappearedLine('verificacion', { ...base, pickup: {} as never })).toBe(false);
+  });
+});

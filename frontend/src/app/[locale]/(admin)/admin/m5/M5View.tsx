@@ -1,6 +1,6 @@
 'use client';
 
-import { ReceivedVersionSelector, completePick, receivedPayload, type PartialPick, type ReceivedPick } from './ReceivedVersion';
+import { ReceivedVersionSelector, completePick, isReappearedLine, receivedPayload, type PartialPick, type ReceivedPick } from './ReceivedVersion';
 import { versionErrorCode, versionErrorText } from './version-errors';
 import { LanguageChip } from '@/components/domain/VersionChip';
 import { useEffect, useRef, useState } from 'react';
@@ -393,7 +393,8 @@ export function M5View() {
   const [adjustError, setAdjustError] = useState<string | null>(null);
   // §BUYLIST-ES F3 (§4.1): idioma recibido por línea (solo lo que el operador tocó; el resto = declarado) y el aviso de «sin precio».
   const [receivedPicks, setReceivedPicks] = useState<Record<string, PartialPick>>({});
-  const [versionIssue, setVersionIssue] = useState<{ itemId: string; text: string } | null>(null);
+  // §MESA-VERSION: `manual` = el servidor dijo que se puede teclear el monto (`manualPriceAllowed`). Cambiar la elección lo borra.
+  const [versionIssue, setVersionIssue] = useState<{ itemId: string; text: string; manual: boolean } | null>(null);
   const adjustCents = pesosToCents(adjustPrice);
 
   // §BUYLIST-FLUJO F2: el panel abierto en la fila (Bajar precio / No aceptar / No llegó); uno a la vez.
@@ -517,6 +518,7 @@ export function M5View() {
       }),
     onSuccess: (d, vars) => {
       if (vars.decision === 'adjust') closeAdjust();
+      setVersionIssue((v) => (v?.itemId === vars.itemId ? null : v));
       // §4.1 (baja): la decisión devuelve la fila `ajustada` y NO aprueba: decide el vendedor en 7 días. Alza o igual ⇒ aprobada.
       const lowered = vars.decision === 'approve' && d?.itemStatus === 'ajustada';
       ok(
@@ -547,9 +549,12 @@ export function M5View() {
           requestId: vars.requestId,
           kind: 'final',
           message:
-            typeof itemStatus === 'string' && ITEM_TERMINAL.has(itemStatus)
-              ? te('CONFLICT_ITEM_FINAL_WITH_DETAILS', { itemStatus })
-              : te('CONFLICT_ITEM_FINAL'),
+            // §MESA-VERSION 8h: rechazada por otra causa y lo llegado vale menos. No es inventario ni está pagada.
+            itemStatus === 'rechazada'
+              ? tf2('version.itemFinalRejected')
+              : typeof itemStatus === 'string' && ITEM_TERMINAL.has(itemStatus)
+                ? te('CONFLICT_ITEM_FINAL_WITH_DETAILS', { itemStatus })
+                : te('CONFLICT_ITEM_FINAL'),
         });
         return;
       }
@@ -566,7 +571,9 @@ export function M5View() {
         });
       }
       if (versionErrorCode(e) === 'VERSION_PRICE_UNAVAILABLE') {
-        setVersionIssue({ itemId: vars.itemId, text: vText ?? '' });
+        // §MESA-VERSION «Señales (a)»: solo aprobar da la marca, y solo `=== true`; sin ella, todo como antes.
+        const manual = vars.decision === 'approve' && err?.details?.manualPriceAllowed === true;
+        setVersionIssue({ itemId: vars.itemId, text: manual ? tVerr('unavailableManual') : (vText ?? ''), manual });
         return;
       }
       if (vars.decision === 'adjust') setAdjustError(vText ?? getError(e));
@@ -1652,6 +1659,10 @@ export function M5View() {
                   const notBought = isNotBought(it);
                   const canAdjust = it.offerDecision !== 'buy' && it.offerDecision !== 'skip';
                   const bulkable = isBulkRejectable(req.status, it) && !notOfferedIds.has(it.id);
+                  // §MESA-VERSION regla 8: la «No llegó» que sí llega se trata como no vista (se elige otra vez lo que llegó).
+                  const reappeared = isReappearedLine(req.status, it);
+                  const needsPick = reappeared || it.receivedVersionSet !== true;
+                  const sentPick = needsPick ? completePick(it, receivedPicks[it.id]) : null;
                   const checked = (bulkSelected[req.id] ?? []).includes(it.id);
                   // Detalle del rechazo (motivo + plazos del servidor) y «recoger»: se pinta en fila normal y en la compacta.
                   const rejectedDetail = (
@@ -1824,7 +1835,12 @@ export function M5View() {
                           <>
                             {/* §BUYLIST-FLUJO F2 (diseño A): Aprobar al pactado · Bajar precio · No aceptar · No llegó, en la fila. */}
                             {/* §BUYLIST-ES F3 (§4.1): «Idioma recibido» por línea, SIN default (§4.7); también con baja viva (B1). */}
-                            {it.itemStatus !== 'aprobada' && it.receivedVersionSet !== true && (
+                            {reappeared && (
+                              <p className="basis-full text-xs font-medium text-text" data-testid={`version-reappeared-${it.id}`}>
+                                {tf2('version.reappeared')}
+                              </p>
+                            )}
+                            {it.itemStatus !== 'aprobada' && needsPick && (
                               <ReceivedVersionSelector
                                 item={it}
                                 pick={receivedPicks[it.id] ?? null}
@@ -1842,13 +1858,13 @@ export function M5View() {
                               onPanel={setReviewPanel}
                               approving={decisionPending && decisionMutation.variables?.decision === 'approve'}
                               // BES-1: hay que confirmar lo recibido (un toque, aunque coincida con lo declarado) antes de aprobar.
-                              approveDisabled={it.receivedVersionSet !== true && !completePick(it, receivedPicks[it.id])}
+                              approveDisabled={needsPick && !sentPick}
                               onApprove={() =>
                                 decisionMutation.mutate({
                                   requestId: req.id,
                                   itemId: it.id,
                                   decision: 'approve',
-                                  received: it.receivedVersionSet === true ? undefined : (completePick(it, receivedPicks[it.id]) ?? undefined),
+                                  received: sentPick ?? undefined,
                                 })
                               }
                             />
@@ -1887,6 +1903,16 @@ export function M5View() {
                       <Banner variant="warning" role="alert" className="mt-2">
                         <span className="flex flex-wrap items-center gap-3">
                           <span>{versionIssue.text}</span>
+                          {versionIssue.manual && (
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              onClick={() => setReviewPanel({ itemId: it.id, kind: 'reduce' })}
+                              data-testid={`version-lower-price-${it.id}`}
+                            >
+                              {tf2('actions.reduce')}
+                            </Button>
+                          )}
                           <Button
                             size="sm"
                             variant="secondary"
@@ -1908,7 +1934,10 @@ export function M5View() {
                         req={req}
                         item={it}
                         getError={getError}
-                        received={it.receivedVersionSet === true ? null : completePick(it, receivedPicks[it.id])}
+                        received={sentPick}
+                        receivedRequired={needsPick}
+                        ceilingNote={versionIssue?.itemId === it.id && versionIssue.manual}
+                        reappeared={reappeared}
                         onVersionNotConfirmed={() =>
                           setReceivedPicks((p) => {
                             const { [it.id]: _gone, ...rest } = p;
@@ -1919,6 +1948,7 @@ export function M5View() {
                         onClose={() => setReviewPanel(null)}
                         onDone={(msg) => {
                           setReviewPanel(null);
+                          setVersionIssue((v) => (v?.itemId === it.id ? null : v));
                           refresh();
                           ok(req.id, msg);
                         }}

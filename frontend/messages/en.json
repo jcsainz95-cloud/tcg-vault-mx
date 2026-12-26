@@ -4586,9 +4586,12 @@
             "mismatch": "Differs from declared ({declared}): approving re-prices it and, if it is worth less, the seller decides within 7 days.",
             "confirmHint": "Confirm the language that arrived before approving.",
             "lowered": "The decrease was sent to the seller, who decides within 7 days. The card stays unapproved.",
+            "itemFinalRejected": "This card is rejected and what arrived is worth less: it can't be paid from here. Don't approve it as declared or transfer for it; report it.",
+            "reappeared": "Marked “Not received”: confirm what arrived.",
             "differentCard": "Different card",
             "errors": {
               "unavailable": "There is no price for the version that arrived. If it is not the card they declared, use “Different card”.",
+              "unavailableManual": "No price for the version that arrived. If it's the same card in another version, use “Lower price”: enter what you'll pay and the seller decides. If it's a different card, use “Different card”.",
               "overVersionCap": "The amount cannot exceed the offer for the received version{cap}. Nothing was saved.",
               "notConfirmed": "The server requires confirming the received language/version before approving. Pick it on the row and approve again.",
               "wrongCard": "That version is not among this card's versions. If it is not the card they declared, use “Different card”.",
@@ -4618,6 +4621,7 @@
             "netLoading": "Calculating…",
             "netNone": "Enter a price below the agreed one to see the net.",
             "hint": "The seller gets an email and has 7 days to accept or decline.",
+            "ceiling": "What you send becomes this card's ceiling: it can only go lower afterwards.",
             "send": "Send proposal to the seller",
             "cancel": "Cancel",
             "sent": "Proposal for {card} sent to the seller. We are waiting for their answer.",
@@ -4625,6 +4629,7 @@
               "invalid": "The proposal is not valid: check the amount and the reason.",
               "pending": "A reduction is already waiting for the seller's answer.",
               "resolved": "This card is already resolved; reload the request.",
+              "notCheaper": "There is no reduction to propose: what arrived is not worth less than the offer. Reload the request; if so, use “Approve at agreed price”.",
               "notLower": "The new price must be above zero and below the agreed one ({offered}).",
               "notOffered": "This card is not part of the offer; its price cannot be lowered.",
               "notReceived": "The request is not marked as received yet; receive it before lowering a price."

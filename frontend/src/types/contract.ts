@@ -3790,6 +3790,23 @@ export interface BuylistBreakdownDTO {
   cap: { reason: 'en_offer' | 'floor'; cents?: number } | null;
   source?: 'curve' | 'override' | 'bounty' | 'pending' | 'received';
   finalOfferCents: number | null;
+  /** §MESA-VERSION regla 5 · solo DTO admin: el monto se tecleó en la mesa (la versión recibida no tenía precio). */
+  manual?: true;
+}
+
+/** §MESA-VERSION «Señales (a)» · `details` del `422 VERSION_PRICE_UNAVAILABLE`; la marca solo viene si se puede teclear el monto. */
+export interface VersionPriceUnavailableDetails {
+  reason?: 'no_price' | 'wrong_card';
+  itemId?: string;
+  receivedKey?: string;
+  manualPriceAllowed?: true;
+}
+
+/** §MESA-VERSION 8h · `details` del `409 CONFLICT` `ITEM_FINAL`; `itemStatus:'rechazada'` = rechazada por otra causa y lo llegado vale menos. */
+export interface ItemFinalDetails {
+  reason?: 'ITEM_FINAL';
+  itemId?: string;
+  itemStatus?: SellItemStatus;
 }
 
 /** §BUYLIST-ES F4 (§3.4) · versión de liga de una carta: `{type,label,productId}` (la etiqueta sale de `card-version.ts`). */

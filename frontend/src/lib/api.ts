@@ -22,6 +22,7 @@ import * as mirrorMock from './mock/mirror';
 import { mockEvidenceModeSaved, mockEvidenceSettings } from './api/price-evidence';
 import { fetchVaultPhysicalInventory } from './api/vault-physical';
 import { mockPatternAdminRows, mockPatternSellerDetail } from './api/buylist-pattern-mock';
+import * as mockMesaVersion from './api/buylist-mesa-version-mock';
 import { MOCK_LEAGUE, mockApplyLeague } from './mock/buylist-league';
 import { mockUnlinkedPrice, mockLinkRepair, mockLinkExceptions, mockLinkConfirm, mockSetAutoLink, mockFinishReview, mockFinishDecision, mockSetCards, mockCardConfirm, mockAutoLinkRuns } from './mock/link-repair';
 import { registerLinkRepairMock } from './api/catalog-link-repair';
@@ -5841,6 +5842,7 @@ export async function getAdminBuylist(
     });
   }
   // MOCK: espeja los filtros server-side v1.25 en memoria.
+  mockMesaVersion.mockMesaVersionSeed(fx.mockAdminBuylist);
   let data = mockPatternAdminRows(
     fx.mockAdminBuylist.map((r) => fx.mockAdminBuylistDTO({ ...r, seller: r.seller ?? mockSellerFor(r.userId) })),
   );
@@ -6467,6 +6469,8 @@ export async function decideBuylistItem(
         : { method: null, chosenAt: null, doneAt: null, ...deadlines };
     return delay({ ...item });
   }
+  const mesa = mockMesaVersion.mockMesaVersionDecide(item, input);
+  if (mesa) return delay(mesa);
   const hadPendingBaja = item.revision?.state === 'pending';
   // §BUYLIST-ES F3 (§4.1; servidor FALSO, ADITIVO): `receivedLanguage` ≠ declarado ⇒ la versión se fija UNA vez y paga según §4.
   // EN→ES (vale menos): propuesta de baja a la oferta española del mock; ES→EN (vale más): se paga lo ofertado en inglés (≤ referencia);
@@ -9325,10 +9329,21 @@ export async function downloadDiscountReportCsv(
 export type { RevisePriceInput } from './api/buylist-flujo';
 export async function reviseBuylistItemPrice(itemId: string, input: flujoReal.RevisePriceInput) {
   if (!(MOCKS_BUILD && config.useMocks)) return flujoReal.reviseBuylistItemPrice(itemId, input);
-  return flujoMock.mockReviseBuylistItemPrice(itemId, input);
+  const { req, item } = mockFindBuylistItem(itemId);
+  if (mockMesaVersion.mockMesaVersionReviseReappeared(item, input.revisedPriceCents, input.receivedLanguage)) {
+    return delay(fx.mockAdminBuylistDTO(req));
+  }
+  const dto = await flujoMock.mockReviseBuylistItemPrice(itemId, input);
+  mockMesaVersion.mockMesaVersionAfterRevise(item, input.revisedPriceCents, input.receivedLanguage);
+  return dto;
 }
 export async function previewBuylistRevision(itemId: string, revisedPriceCents: number) {
   if (!(MOCKS_BUILD && config.useMocks)) return flujoReal.previewBuylistRevision(itemId, revisedPriceCents);
+  const { req, item } = mockFindBuylistItem(itemId);
+  if (mockMesaVersion.mockMesaVersionPreviews(item)) {
+    const offeredPriceCents = item.offeredPriceCents as number;
+    return delay({ itemId, offeredPriceCents, revisedPriceCents, payout: fx.mockProjectedNetCents(req, itemId, revisedPriceCents) });
+  }
   return flujoMock.mockPreviewBuylistRevision(itemId, revisedPriceCents);
 }
 export async function markBuylistPickupDone(itemId: string) {
