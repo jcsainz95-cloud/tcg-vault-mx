@@ -6,7 +6,7 @@
  * la línea mientras nadie lo toque.
  */
 import { acquisitionCostFor } from '@/lib/api/inventory-cost';
-import type { AltaBatchResponse, PreviewCard, PreviewVersion, UnpublishedReason } from '@/lib/api/inventory-alta';
+import type { AltaBatchRequest, AltaBatchResponse, PreviewCard, PreviewVersion, UnpublishedReason } from '@/lib/api/inventory-alta';
 import type {
   BatchCreateInventoryRequest,
   BatchInventoryItemInput,
@@ -92,7 +92,7 @@ export interface UploadJob {
 
 export interface Inflight {
   batchKey: string;
-  body: BatchCreateInventoryRequest;
+  body: AltaBatchRequest;
   lineIds: string[];
   attempts: number;
   lastSentAt: number;

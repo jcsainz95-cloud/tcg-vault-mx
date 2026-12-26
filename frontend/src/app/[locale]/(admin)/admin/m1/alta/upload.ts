@@ -9,8 +9,7 @@
  *  - crear y enviar tandas va con candado entre pestañas y relee antes.
  */
 import { ApiClientError } from '@/lib/api-client';
-import type { AltaBatchResponse } from '@/lib/api/inventory-alta';
-import type { BatchCreateInventoryRequest } from '@/types/contract';
+import type { AltaBatchRequest, AltaBatchResponse } from '@/lib/api/inventory-alta';
 import { applyResponse, nextChunk, uid, type Inflight, type LotState, type UploadJob } from './lot';
 import type { LotStore } from './lot-store';
 
@@ -19,7 +18,7 @@ export const RETRY_STEADY_MS = 60_000;
 export const NEW_KEY_WAIT_MS = 15 * 60_000;
 
 export interface UploadDeps {
-  send: (body: BatchCreateInventoryRequest) => Promise<AltaBatchResponse>;
+  send: (body: AltaBatchRequest) => Promise<AltaBatchResponse>;
   lookup: (batchKey: string) => Promise<AltaBatchResponse>;
   sleep: (ms: number) => Promise<void>;
   now: () => number;
@@ -245,7 +244,7 @@ export function runUpload(store: LotStore, deps: UploadDeps, job?: UploadJob): P
       const batchKey = uid();
       store.update((s) => ({
         ...s,
-        inflight: { batchKey, body: { batchKey, items: chunk.items }, lineIds: chunk.lineIds, attempts: 0, lastSentAt: deps.now(), unansweredAt: null },
+        inflight: { batchKey, body: { batchKey, onBodyMismatch: 'reject', items: chunk.items }, lineIds: chunk.lineIds, attempts: 0, lastSentAt: deps.now(), unansweredAt: null },
       }));
       if ((await settle(store, deps, false)) === 'stop') return;
     }

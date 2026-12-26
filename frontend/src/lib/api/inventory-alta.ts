@@ -61,7 +61,11 @@ export interface PreviewResponse {
 
 export type PreviewDetail = 'full' | 'stock';
 
-export type UnpublishedReason = 'price_pending' | 'cost_floor' | 'not_publishable' | 'busy_retry' | 'pending';
+/** AL-30: la página pide el `409 IDEMPOTENCY_CONFLICT` si la llave ya se usó con otro cuerpo (binder y alta rápida no). */
+export type AltaBatchRequest = BatchCreateInventoryRequest & { onBodyMismatch?: 'reject' };
+
+/** AL-32: `removed` = retirada o dada de baja; nada automático la repone. */
+export type UnpublishedReason = 'price_pending' | 'cost_floor' | 'removed' | 'not_publishable' | 'busy_retry' | 'pending';
 
 export type AltaLineResult =
   | {
@@ -97,7 +101,7 @@ export function previewBatch(cardIds: string[], detail: PreviewDetail): Promise<
   });
 }
 
-export function postAltaBatch(body: BatchCreateInventoryRequest): Promise<AltaBatchResponse> {
+export function postAltaBatch(body: AltaBatchRequest): Promise<AltaBatchResponse> {
   if (mocked()) return mock.mockPostBatch(body);
   return apiRequest<AltaBatchResponse>('/admin/inventory/items/batch', {
     method: 'POST',

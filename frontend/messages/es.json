@@ -1847,6 +1847,7 @@
       "reason": {
         "price_pending": "aún no tiene precio de mercado",
         "cost_floor": "el precio quedaría frenado por el costo",
+        "removed": "se retiró o se dio de baja",
         "not_publishable": "esta pieza no se puede publicar",
         "busy_retry": "se publicará sola en unos minutos",
         "pending": "quedó pendiente de publicarse"
