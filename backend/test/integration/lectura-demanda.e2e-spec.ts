@@ -3,7 +3,7 @@
  * guards, pipes, filtro ni Prisma. El mundo (cartas, mercado, piezas, clientes) es el del arnés de §WSH; las tablas de demanda son
  * de esta suite mientras corre (`maxWorkers: 1`). `zzcentinela…` = texto de cliente inventado: no puede salir por ningún lado.
  */
-import { randomBytes, randomUUID } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'crypto';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { Logger } from '@nestjs/common';
@@ -545,6 +545,47 @@ describe('E2E — §LECTURA-2 lote C: demanda', () => {
       open();
       for (const x of [demand, stock, detail]) x.turnWaitMs = 10_000;
       spies.forEach((sp) => sp.mockRestore());
+    }
+  });
+
+  it('§5 sin tope de 300 Pokémon: 301 nombres buscados y sin stock ⇒ 301 filas `pokemon` en el panel, en REST y en MCP', async () => {
+    // Un nombre por carta, todo letras y de largo fijo: ninguno es subcadena de otro. Personas distintas ⇒ orden sin empates.
+    // Las letras van revueltas a propósito: con un prefijo común largo el índice de trigramas se encarece y el lote roza los 500 ms del matcher.
+    const letters = (i: number) => [...createHash('sha256').update(`${RUN}-${i}`).digest().subarray(0, 8)].map((b) => String.fromCharCode(97 + (b % 26))).join('');
+    const az = (n: number) => String.fromCharCode(97 + Math.floor(n / 26), 97 + (n % 26));
+    const names = Array.from({ length: 301 }, (_, i) => `Q${letters(i)}${az(i)}`);
+    const cards = names.map((name, i) => ({
+      id: randomUUID(), externalId: `l2c-${RUN}-lote-${i}`, setId: w.setId, name, number: String(i), rarity: 'Common', rarityCanonical: 'Common', availableFinishes: ['normal' as const],
+    }));
+    await w.h.prisma.card.createMany({ data: cards });
+    // Como tras el autovacuum: sin esto la lista pendiente del índice GIN (inserciones recientes de la suite) hace vencer los 500 ms del matcher a ratos.
+    await w.h.prisma.$executeRaw`SELECT gin_clean_pending_list('"Card_name_fold_trgm_idx"'::regclass)`;
+    await w.h.prisma.demandTermMatch.createMany({ data: names.map((n) => ({ termNormalized: n.toLowerCase(), status: 'pokemon' as const, matchedName: n, matchedAt: new Date() })) });
+    await w.h.prisma.searchNoResultDaily.createMany({ data: names.map((n, i) => ({ termNormalized: n.toLowerCase(), day: dayAgo(1), people: i + 1 })) });
+    try {
+      // Panel: el total y el CSV (todas las filas).
+      const p = await panel('?limit=200');
+      expect(p.totalRows).toBe(301);
+      const csv = await w.h.api('GET', '/admin/reports/demand-gaps/export.csv', { token: w.adminToken });
+      expect(csv.status).toBe(200);
+      const csvNames = csv.text.trim().split('\n').slice(1).filter((l) => l.startsWith('pokemon,')).map((l) => l.split('"')[3]);
+      expect([...csvNames].sort()).toEqual([...names].sort());
+      // Conector: las dos direcciones (200 + 200) cubren las 301; cada una cuadra con el panel en orden y cifras (§5).
+      const seen = new Set<string>();
+      for (const direccion of DIRECCIONES) {
+        const panelRows = (await panel(`?sort=score&dir=${direccion}&limit=200`)).rows;
+        const rest = await ok(`direccion=${direccion}&limit=200`);
+        const viaMcp = JSON.parse((await mcp({ direccion, limit: 200 })).body.result.content[0].text);
+        expect(strip(viaMcp)).toEqual(strip(rest));
+        expect([rest.totalFilas, rest.terminosSinCarta]).toEqual([301, 0]);
+        expect(rest.filas.map((f) => [f.tipo, f.nombre, f.personas, f.puntaje, f.cartasEnCatalogo])).toEqual(
+          panelRows.map((r) => ['pokemon', r.cardName, r.searchPeople, r.score, r.catalogCount]),
+        );
+        for (const f of rest.filas) seen.add(f.nombre as string);
+      }
+      expect([...seen].sort()).toEqual([...names].sort());
+    } finally {
+      await w.h.prisma.card.deleteMany({ where: { id: { in: cards.map((c) => c.id) } } });
     }
   });
 
