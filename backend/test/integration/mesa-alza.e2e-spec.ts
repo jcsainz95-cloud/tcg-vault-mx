@@ -43,7 +43,7 @@ describe('E2E — §MESA-ALZA', () => {
     const over = await k.received([{ p: 1667, v: 2168 }, { p: 333 }]);
     expect(refusedWith(await k.approve('operator', over.items[0], ES))).toEqual([403, 'OVER_OPERATOR_CAP', { itemId: over.items[0], grossCents: 2501, capCents: 2500, agreedCents: 1667, approveCents: 2168 }]);
     const edge = await k.received([{ p: 1667, v: 2167 }, { p: 333 }]);
-    const r = await k.approve('operator', edge.items[0], ES);
+    const r = await k.approve('operator', edge.items[0], { ...ES, expectedApprovedCents: 2167 });
     expect([codeOf(r), (await k.line(edge.items[0])).approvedPriceCents]).toEqual([[200, null], 2167]);
   });
 
@@ -71,7 +71,7 @@ describe('E2E — §MESA-ALZA', () => {
   it('6: alzas de una en una que juntas pasan — la que cruza, 403', async () => {
     const m = await k.received([{ p: 70_000, v: 110_000 }, { p: 80_000, v: 100_000 }]);
     await k.cap(200_000);
-    expect(codeOf(await k.approve('operator', m.items[0], ES))).toEqual([200, null]);
+    expect(codeOf(await k.approve('operator', m.items[0], { ...ES, expectedApprovedCents: 110_000 }))).toEqual([200, null]);
     const r = await k.approve('operator', m.items[1], ES);
     expect([...codeOf(r), r.body.error?.details?.grossCents]).toEqual([403, 'OVER_OPERATOR_CAP', 210_000]);
     expect((await k.line(m.items[1])).approvedPriceCents).toBeNull();
@@ -95,7 +95,7 @@ describe('E2E — §MESA-ALZA', () => {
         await both;
       });
       try {
-        const pair = await Promise.all(m.items.map((id) => k.approve('operator', id, ES)));
+        const pair = await Promise.all(m.items.map((id, i) => k.approve('operator', id, { ...ES, expectedApprovedCents: [110_000, 120_000][i] })));
         results.push(pair.map((r) => r.status).sort().join('+'));
       } finally {
         gate.mockRestore();
@@ -142,5 +142,110 @@ describe('E2E — §MESA-ALZA', () => {
     expect(codeOf(await k.approve('admin', m.items[0], { approvedPriceCents: 3000, receivedLanguage: 'en' }))).toEqual([200, null]);
     const again = await k.approve('operator', m.items[0], { approvedPriceCents: 3000, receivedLanguage: 'en' });
     expect([codeOf(again), (await k.line(m.items[0])).approvedPriceCents]).toEqual([[200, null], 3000]);
+  });
+
+  // ═════════════════════════════ la confirmación de la cifra (regla 6) ═════════════════════════════
+  it.each(['off', 'shadow', 'on'])('2 (`%s`): súper-admin sin la cifra o con otra ⇒ 409 con el neto y 0 escrituras; con la cifra ⇒ 200 `aprobada`', async (mode) => {
+    await k.cap(2000);
+    const m = await k.received([{ p: 1667, v: 450_000 }, { p: 333 }]);
+    await k.h.prisma.sellRequest.update({ where: { id: m.id }, data: { offerShippingFeeCents: 100 } });
+    await k.dial('price_evidence_mode', mode);
+    const before = await k.photo(m.id);
+    const details = { itemId: m.items[0], agreedCents: 1667, approveCents: 450_000, payout: { grossCents: 450_333, shippingFeeCents: 100, netCents: 450_233 } };
+    // Ausente, otro número y `null`. (Con oferta, mandar `approvedPriceCents` es `422 OFFER_PRICE_IMMUTABLE`: no hay forma de eximirse.)
+    for (const extra of [{}, { expectedApprovedCents: 449_999 }, { expectedApprovedCents: null }]) {
+      expect(refusedWith(await k.approve('admin', m.items[0], { ...ES, ...extra }))).toEqual([409, 'PRICE_INCREASE_NOT_CONFIRMED', details]);
+    }
+    expect(await k.photo(m.id)).toBe(before);
+    const r = await k.approve('admin', m.items[0], { ...ES, expectedApprovedCents: 450_000 });
+    expect([codeOf(r), r.body.itemStatus, (await k.line(m.items[0])).approvedPriceCents]).toEqual([[200, null], 'aprobada', 450_000]);
+  });
+
+  it('3: tope 150000, pactado 2080, llega 30000 — el operador recibe el 409 y luego 200; repetirlo ya no pide la cifra', async () => {
+    await k.cap(150_000);
+    const m = await k.received([{ p: 2080, v: 30_000 }, { p: 500 }]);
+    const r = await k.approve('operator', m.items[0], ES);
+    expect([...codeOf(r), r.body.error?.details?.approveCents]).toEqual([409, 'PRICE_INCREASE_NOT_CONFIRMED', 30_000]);
+    expect((await k.line(m.items[0])).approvedPriceCents).toBeNull();
+    expect(codeOf(await k.approve('operator', m.items[0], { ...ES, expectedApprovedCents: 30_000 }))).toEqual([200, null]);
+    expect(codeOf(await k.approve('operator', m.items[0], ES))).toEqual([200, null]);
+    expect((await k.line(m.items[0])).approvedPriceCents).toBe(30_000);
+  });
+
+  it('8: «No llegó» que llega más cara ⇒ súper-admin 409 sin escribir y 200 con la cifra', async () => {
+    const m = await k.received([{ p: 1667, v: 450_000 }, { p: 333 }]);
+    expect(codeOf(await reject(m.items[0]))).toEqual([200, null]);
+    const before = await k.photo(m.id);
+    for (const extra of [{}, { expectedApprovedCents: 1667 }]) {
+      expect(codeOf(await k.approve('admin', m.items[0], { ...ES, ...extra }))).toEqual([409, 'PRICE_INCREASE_NOT_CONFIRMED']);
+    }
+    expect(await k.photo(m.id)).toBe(before);
+    expect(codeOf(await k.approve('admin', m.items[0], { ...ES, expectedApprovedCents: 450_000 }))).toEqual([200, null]);
+    expect((await k.line(m.items[0])).approvedPriceCents).toBe(450_000);
+  });
+
+  // ═════════════════════════════ con la carrera (regla 10) ═════════════════════════════
+  /** Ejecuta `act`; cuando ya leyó la línea y todavía no abre su transacción, ejecuta `meanwhile`. */
+  async function between<T>(act: () => Promise<T>, meanwhile: () => Promise<unknown>): Promise<T> {
+    const svc = k.svc as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
+    const real = svc.assertApprovedPriceWithinCap.bind(k.svc);
+    let fired = false;
+    const gate = jest.spyOn(svc, 'assertApprovedPriceWithinCap').mockImplementation(async (...a: unknown[]) => {
+      await real(...a);
+      if (!fired) {
+        fired = true;
+        await meanwhile();
+      }
+    });
+    try {
+      return await act();
+    } finally {
+      gate.mockRestore();
+    }
+  }
+
+  it.each([
+    ['con la cifra', 'admin', { expectedApprovedCents: 450_000 }, undefined],
+    ['sin la cifra', 'admin', {}, undefined],
+    ['de operador sobre tope', 'operator', { expectedApprovedCents: 450_000 }, 2000],
+  ] as const)('15: un alza lee, «Bajar precio» cambia la línea, el `approve` escribe (%s) ⇒ 409 `CONCURRENT_UPDATE`, línea intacta', async (_n, who, body, cap) => {
+    const m = await k.shipped([{ p: 1667, v: 450_000 }, { p: 333 }]);
+    await k.ok('POST', `/admin/buylist/${m.id}/receive`, k.tokens.admin, { items: [{ itemId: m.items[0], receivedLanguage: 'es' }] });
+    if (cap != null) await k.cap(cap);
+    let after = '';
+    let mails = 0;
+    const r = await between(
+      () => k.approve(who, m.items[0], body),
+      async () => {
+        await k.ok('POST', `/admin/buylist/items/${m.items[0]}/revise-price`, k.tokens.admin, { revisedPriceCents: 1000, reasonCode: 'other', note: 'llego marcada' });
+        after = JSON.stringify(await k.line(m.items[0]));
+        mails = k.mails.length;
+      },
+    );
+    expect(codeOf(r)).toEqual([409, 'CONFLICT']);
+    expect(r.body.error?.details?.reason).toBe('CONCURRENT_UPDATE');
+    expect([JSON.stringify(await k.line(m.items[0])), k.mails.length]).toEqual([after, mails]);
+  });
+
+  it('16(a): toda 200 en alza guarda exactamente la cifra confirmada', async () => {
+    const m = await k.received([{ p: 1667, v: 2000 }, { p: 70_000, v: 70_001 }, { p: 2080, v: 30_000 }]);
+    for (const [i, cents] of [2000, 70_001, 30_000].entries()) {
+      expect(codeOf(await k.approve('admin', m.items[i], { ...ES, expectedApprovedCents: cents }))).toEqual([200, null]);
+      expect((await k.line(m.items[i])).approvedPriceCents).toBe(cents);
+    }
+    expect((await k.request(m.id)).approvedTotalCents).toBe(102_001);
+  });
+
+  it('16(b): sin oferta — el operador repite 4000, el súper-admin la deja antes en 3000 ⇒ 403 (ya es un alza)', async () => {
+    const m = await k.unoffered([{ p: 2000 }, { p: 500 }]);
+    const en = { receivedLanguage: 'en' };
+    expect(codeOf(await k.approve('admin', m.items[0], { ...en, approvedPriceCents: 4000 }))).toEqual([200, null]);
+    await k.cap(2500);
+    const r = await between(
+      () => k.approve('operator', m.items[0], { ...en, approvedPriceCents: 4000 }),
+      async () => expect(codeOf(await k.approve('admin', m.items[0], { ...en, approvedPriceCents: 3000 }))).toEqual([200, null]),
+    );
+    expect([...codeOf(r), r.body.error?.details?.approveCents]).toEqual([403, 'OVER_OPERATOR_CAP', 4000]);
+    expect((await k.line(m.items[0])).approvedPriceCents).toBe(3000);
   });
 });

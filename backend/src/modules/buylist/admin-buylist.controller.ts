@@ -680,7 +680,7 @@ export class AdminBuylistController {
       dto.reason,
       dto.decision === 'reject' ? dto.reasonCode : undefined,
       dto.decision === 'reject' ? undefined : { receivedLanguage: dto.receivedLanguage, receivedProductId: dto.receivedProductId },
-      { actor: user },
+      { actor: user, expectedApprovedCents: dto.expectedApprovedCents },
     );
     await this.audit.log({
       actorUserId: user.id,

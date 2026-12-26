@@ -355,6 +355,8 @@ export const ErrorCode = {
   ES_OVER_CAP: 'ES_OVER_CAP',
   VERSION_ALREADY_SET: 'VERSION_ALREADY_SET',
   VERSION_MISMATCH_PENDING: 'VERSION_MISMATCH_PENDING',
+  // §MESA-ALZA: 409 — `approve` guardaría más que lo pactado y falta (o no coincide) `expectedApprovedCents`. `details: { itemId, agreedCents, approveCents, payout }`.
+  PRICE_INCREASE_NOT_CONFIRMED: 'PRICE_INCREASE_NOT_CONFIRMED',
   // §4.7: 409 al aprobar/ajustar sin versión recibida confirmada (dial del español encendido, o línea ES/liga).
   VERSION_NOT_CONFIRMED: 'VERSION_NOT_CONFIRMED',
   VERSION_REQUIRES_REVIEW: 'VERSION_REQUIRES_REVIEW',

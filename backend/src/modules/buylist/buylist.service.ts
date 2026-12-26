@@ -872,6 +872,7 @@ type DecisionSnapshot = Pick<VersionItemRow, 'revisionState' | 'revisedPriceCent
 /** §MESA-ALZA: quién decide una línea y lo que su pantalla dice haber visto. */
 export interface DecisionContext {
   actor: { role: Role };
+  expectedApprovedCents?: number | null;
 }
 
 /** §MESA-ALZA: lo que se relee con el candado cuando una decisión quiere guardar más que lo pactado. */
@@ -7689,6 +7690,7 @@ export class BuylistService implements OnModuleInit {
     inOfferCycle: boolean,
     raise: { actor: { role: Role }; capCents: number },
     o: { itemId: string; agreedCents: number; amountCents: number; previousCents: number | null },
+    confirm: { expectedCents: number | null | undefined } | null,
   ): Promise<{ grossCents: number; capCents: number } | null> {
     if (o.amountCents <= (o.previousCents ?? 0)) return null;
     const grossCents = BuylistService.raisedGrossCents(photo, inOfferCycle, new Map([[o.itemId, o.amountCents]]));
@@ -7696,6 +7698,23 @@ export class BuylistService implements OnModuleInit {
       capCents: raise.capCents,
       details: { itemId: o.itemId, agreedCents: o.agreedCents, approveCents: o.amountCents },
     });
+    // El tope va ANTES: a quien no puede aprobarlo no se le pide confirmar.
+    if (confirm && confirm.expectedCents !== o.amountCents) {
+      let payout: { grossCents: number; shippingFeeCents: number; netCents: number } | null = null;
+      if (inOfferCycle) {
+        const p = projectPayoutNetCents(
+          { lines: photo.lines, offerShippingFeeCents: photo.request.offerShippingFeeCents },
+          { itemId: o.itemId, priceCents: o.amountCents },
+        );
+        payout = { grossCents: p.grossCents, shippingFeeCents: p.shippingFeeCents, netCents: p.netCents };
+      }
+      throw BusinessException.conflict('PRICE_INCREASE_NOT_CONFIRMED', 'This card would be paid above the agreed price: confirm the exact amount', {
+        itemId: o.itemId,
+        agreedCents: o.agreedCents,
+        approveCents: o.amountCents,
+        payout,
+      });
+    }
     return { grossCents, capCents: raise.capCents };
   }
 
@@ -9553,7 +9572,12 @@ export class BuylistService implements OnModuleInit {
         ) {
           throw BusinessException.conflict('CONFLICT', 'This card was modified by another operation; nothing was changed. Please retry.', { itemId, reason: 'CONCURRENT_UPDATE' });
         }
-        await this.assertRaise(before, inOfferCycle, raise, { itemId, agreedCents, amountCents, previousCents: line.approvedPriceCents });
+        // Regla 6: la confirmación es para TODO rol y solo por `approve`. Única excepción: lo que se guarda ES lo tecleado.
+        const confirm =
+          decision === 'approve' && !(!inOfferCycle && item.revisionState !== 'accepted' && approvedPriceCents != null)
+            ? { expectedCents: ctx?.expectedApprovedCents }
+            : null;
+        await this.assertRaise(before, inOfferCycle, raise, { itemId, agreedCents, amountCents, previousCents: line.approvedPriceCents }, confirm);
       }
       // PROJECTION-EXEMPT: fila cruda DENTRO de la tx; el caller la proyecta con
       // `toAdminSellItemRow` antes de devolverla (abajo). `updateMany` no devuelve filas, así que la

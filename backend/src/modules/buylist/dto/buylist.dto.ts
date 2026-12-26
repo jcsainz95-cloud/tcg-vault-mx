@@ -326,6 +326,8 @@ export class ItemDecisionDto {
   // BES-9: `null` NO es «igual a lo declarado» (§4.7 exige un valor): se valida SI viene (ValidateIf sobre `undefined`), así `null` ⇒ 400.
   @ValidateIf((_o, v) => v !== undefined) @IsIn(CARD_LANGUAGE_VALUES) receivedLanguage?: CardLanguage;
   @IsOptional() @IsInt() @Min(1) @Max(2147483647) receivedProductId?: number | null;
+  /** §MESA-ALZA regla 6: la cifra que la persona vio y confirma. Obligatoria cuando `approve` guardaría más que lo pactado (la exige el servicio). */
+  @IsOptional() @IsInt() @Min(0) @Max(2147483647) expectedApprovedCents?: number;
 }
 
 /** §BUYLIST-ES F3 §4.1: lo recibido de UNA línea en `POST /admin/buylist/:id/receive`. */

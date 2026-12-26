@@ -225,7 +225,7 @@ describe('E2E — §BUYLIST-ES cierres del gate F3+F4 (B1, M5, I1, BES-4b, BES-7
         await h.prisma.kycProfile.update({ where: { userId: customerUserId }, data: { capPerRequestCentsOverride: null } });
       }
       // sin el freno, la misma llamada aprueba y escribe versión + aprobación juntas
-      const ok = await decide(id, { decision: 'approve', receivedLanguage: 'en' });
+      const ok = await decide(id, { decision: 'approve', receivedLanguage: 'en', expectedApprovedCents: 50_000 });
       expect(ok.status).toBe(200);
       const row = await rowOf(id);
       expect([row.itemStatus, row.receivedVersionSet, row.receivedLanguage]).toEqual(['aprobada', true, 'en']);
