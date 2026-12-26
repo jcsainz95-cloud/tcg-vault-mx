@@ -664,10 +664,10 @@ export function offerProjectionGaps(
  * Caché de proceso LLENADA por `primeStamps` (una lectura de los ids que faltan o caducaron, TTL 5 min) en los puntos de entrada async; `null` = producto
  * que no es de liga (promo/deck_exclusive) o inexistente. Datos de catálogo, no de dinero: el dinero sale del congelado de la fila.
  */
-const STAMP_CACHE = new Map<number, { stamp: { type: StampType; label: string | null; productId: number } | null; pattern?: { code: string; label: string } | null; at: number }>();
+const STAMP_CACHE = new Map<number, { stamp: { type: StampType; label: string | null; productId: number } | null; pattern?: { productId: number; code: string; label: string } | null; at: number }>();
 const STAMP_CACHE_TTL_MS = 5 * 60_000;
 /** §BALL: el patrón de reverse de un `cardProductId` (misma caché que `stampOf`); `null` si no es un patrón. */
-function patternOf(pid: number | null | undefined): { code: string; label: string } | null {
+function patternOf(pid: number | null | undefined): { productId: number; code: string; label: string } | null {
   return pid == null ? null : (STAMP_CACHE.get(pid)?.pattern ?? null);
 }
 function stampOf(pid: number | null | undefined): { type: StampType; label: string | null; productId: number } | null {
@@ -733,6 +733,7 @@ function toAdminSellItemRow(i: {
     pattern: patternOf(i.cardProductId), // §BALL
     receivedLanguage: i.receivedLanguage ?? null,
     receivedStamp: i.receivedVersionSet ? stampOf(i.receivedCardProductId) : null,
+    receivedPattern: i.receivedVersionSet ? patternOf(i.receivedCardProductId) : null, // §PATRON-COMPRA 9d
     receivedVersionSet: i.receivedVersionSet ?? false,
     breakdown: (i.offerBreakdown as unknown as BuyBreakdown | null | undefined) ?? null,
     receivedBreakdown: (i.receivedBreakdown as unknown as BuyBreakdown | null | undefined) ?? null,
@@ -2132,26 +2133,37 @@ export class BuylistService implements OnModuleInit {
   }
 
   /** Las versiones de `versionOffers` congelado como lista legible (`key`, idioma, liga, oferta); sin `versionOffers` ⇒ `[]`. Solo admin. */
-  static versionOptionsOf(raw: Prisma.JsonValue | null | undefined): { key: string; language: CardLanguage; stamp: { type: StampType; label: string | null; productId: number } | null; offerCents: number | null }[] {
+  static versionOptionsOf(
+    raw: Prisma.JsonValue | null | undefined,
+  ): { key: string; language: CardLanguage; stamp: { type: StampType; label: string | null; productId: number } | null; pattern: { productId: number; code: string; label: string } | null; offerCents: number | null }[] {
     if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) return [];
     return Object.entries(raw as Record<string, unknown>)
       .map(([key, v]) => {
         const [lang, pid] = key.split('.');
         if (lang !== 'en' && lang !== 'es') return null;
         const productId = pid != null ? Number(pid) : null;
-        return { key, language: lang as CardLanguage, stamp: stampOf(productId), offerCents: typeof v === 'number' ? v : null };
+        return { key, language: lang as CardLanguage, stamp: stampOf(productId), pattern: patternOf(productId), offerCents: typeof v === 'number' ? v : null };
       })
       .filter((x): x is NonNullable<typeof x> => x != null);
   }
 
-  /** Llena `STAMP_CACHE` con los productos de liga de las filas (una lectura de los ids que faltan o caducaron). */
+  /** La fila de back-office con su liga/patrón ya leídos del catálogo (`stampOf`/`patternOf` son síncronos sobre la caché). */
+  private async adminItemRow(row: Parameters<typeof toAdminSellItemRow>[0]): Promise<ReturnType<typeof toAdminSellItemRow>> {
+    await this.primeStamps([{ items: [row] }]);
+    return toAdminSellItemRow(row);
+  }
+
+  /** Llena `STAMP_CACHE` con los productos de liga y de patrón de las filas, incluidos los de sus versiones congeladas (una lectura de los ids que faltan o caducaron). */
   private async primeStamps(rows: readonly { items?: readonly object[] }[]): Promise<void> {
     const now = Date.now();
     const need = new Set<number>();
     for (const r of rows) {
       for (const row of r.items ?? []) {
-        const it = row as { cardProductId?: number | null; receivedCardProductId?: number | null };
-        for (const pid of [it.cardProductId, it.receivedCardProductId]) {
+        const it = row as { cardProductId?: number | null; receivedCardProductId?: number | null; versionOffers?: unknown };
+        // §PATRON-COMPRA 9d: `versions[]`/`versionOptions[]` nombran también las versiones que no son ni la declarada ni la recibida (llaves `idioma.productId`).
+        const offers = it.versionOffers != null && typeof it.versionOffers === 'object' ? Object.keys(it.versionOffers) : [];
+        const frozen = offers.map((k) => Number(k.split('.')[1])).filter((n) => Number.isInteger(n));
+        for (const pid of [it.cardProductId, it.receivedCardProductId, ...frozen]) {
           if (pid == null) continue;
           const hit = STAMP_CACHE.get(pid);
           if (hit == null || now - hit.at > STAMP_CACHE_TTL_MS) need.add(pid);
@@ -2169,7 +2181,7 @@ export class BuylistService implements OnModuleInit {
     }
     for (const pid of need) {
       const st = found.get(pid);
-      STAMP_CACHE.set(pid, { stamp: st && !st.pattern ? { type: st.type, label: st.label, productId: pid } : null, pattern: st?.pattern ? { code: st.pattern.code, label: st.pattern.label } : null, at: now });
+      STAMP_CACHE.set(pid, { stamp: st && !st.pattern ? { type: st.type, label: st.label, productId: pid } : null, pattern: st?.pattern ? { productId: pid, code: st.pattern.code, label: st.pattern.label } : null, at: now });
     }
   }
 
@@ -3315,6 +3327,7 @@ export class BuylistService implements OnModuleInit {
       pattern: patternOf(i.cardProductId), // §BALL
       receivedLanguage: i.receivedLanguage ?? null,
       receivedStamp: i.receivedVersionSet ? stampOf(i.receivedCardProductId) : null,
+      receivedPattern: i.receivedVersionSet ? patternOf(i.receivedCardProductId) : null, // §PATRON-COMPRA 9d
       receivedVersionSet: i.receivedVersionSet ?? false,
       // §BUYLIST-ES §9.2 (BES-4): el DTO del CLIENTE no lleva `curveOfferCents` ni `cap.cents`; con piso, `curveBp:null` y la UI pinta «Oferta mínima». Admin intacto.
       breakdown: BuylistService.breakdownFor(i.offerBreakdown, opts?.audience ?? 'client'),
@@ -4458,6 +4471,7 @@ export class BuylistService implements OnModuleInit {
         // §BUYLIST-ES F3/F4 §4.1: lo recibido (selector de recepción), su desglose congelado y las versiones congeladas al cotizar (idioma × normal/liga).
         receivedVersionSet: itemRows.get(it.id)?.receivedVersionSet ?? false,
         receivedStamp: itemRows.get(it.id)?.receivedVersionSet ? stampOf(itemRows.get(it.id)?.receivedCardProductId) : null,
+        receivedPattern: itemRows.get(it.id)?.receivedVersionSet ? patternOf(itemRows.get(it.id)?.receivedCardProductId) : null, // §PATRON-COMPRA 9d
         receivedBreakdown: BuylistService.breakdownFor(itemRows.get(it.id)?.receivedBreakdown, 'admin'),
         versionOptions: BuylistService.versionOptionsOf(itemRows.get(it.id)?.versionOffers),
         versions: BuylistService.versionOptionsOf(itemRows.get(it.id)?.versionOffers).map((v) => ({ ...v, reason: null })),
@@ -9214,7 +9228,7 @@ export class BuylistService implements OnModuleInit {
         const updated = await this.prisma.sellRequestItem.findUnique({ where: { id: itemId } });
         if (!updated) throw BusinessException.notFound();
         // §BAJA-ACEPTADA regla 8: aquí no se escribe precio; una fila mal se publica a lo aceptado.
-        return toAdminSellItemRow(publishedSellRequest({ ...item.sellRequest, items: [updated] }).items[0]);
+        return this.adminItemRow(publishedSellRequest({ ...item.sellRequest, items: [updated] }).items[0]);
       } else if (BuylistService.versionWouldRevise(plan)) {
         // §AJUSTE-LEGADO regla 9: la baja escribe la línea, así que va en la transacción de la decisión.
         const done = await this.runWithSellRequestLocked(item.sellRequestId, 'itemDecision', async (tx) => {
@@ -9226,7 +9240,7 @@ export class BuylistService implements OnModuleInit {
         if (done.revised) {
           const updated = await this.prisma.sellRequestItem.findUnique({ where: { id: itemId } });
           if (!updated) throw BusinessException.notFound();
-          return toAdminSellItemRow(updated);
+          return this.adminItemRow(updated);
         }
       } else {
         pendingVersion = plan;
@@ -9254,7 +9268,7 @@ export class BuylistService implements OnModuleInit {
       if (item.itemStatus === 'rechazada') {
         // S49-R4: lista blanca en vez del rest-destructuring (que sólo excluía las dos relaciones
         // del `include` y dejaba pasar cualquier columna futura de `SellRequestItem`).
-        return toAdminSellItemRow(item);
+        return this.adminItemRow(item);
       }
       // `reason`: con `other` (y en la llamada legacy sin causa) es obligatorio 3–500 tras trim; con las otras causas es una nota
       // opcional (si viene, 3–500) y, sin ella, se guarda la etiqueta fija de la causa.
@@ -9305,7 +9319,7 @@ export class BuylistService implements OnModuleInit {
         // §BUYLIST-FLUJO F2b: con causa, primero se resuelve si la solicitud se cerro (el correo lo dice) y luego sale C1/C2.
         const requestClosed = await this.maybeAutoRejectRequest(item.sellRequestId);
         if (!alreadyReturned) await this.sendFlujoRejectionMail(item, rejectionCode, rawReason, rejectedAt, requestClosed);
-        return toAdminSellItemRow(updated);
+        return this.adminItemRow(updated);
       }
       // Correo al vendedor: best-effort POST-commit — su fallo se loggea y NO revierte la decisión.
       await this.sendItemRejectedMail(item, trimmedReason, rejectedAt);
@@ -9313,7 +9327,7 @@ export class BuylistService implements OnModuleInit {
       // reject, TRAS el recompute. Si NO queda ningún ítem no-rechazado, cierra la solicitud a
       // `rechazada`+`closedAt`. NO toca montos (BL-1 ya lo hizo) NI envía correos.
       await this.maybeAutoRejectRequest(item.sellRequestId);
-      return toAdminSellItemRow(updated); // S49-R4
+      return this.adminItemRow(updated); // S49-R4
     }
     // RB-3: cap AML efectivo = override por-KYC del usuario si existe, si no el dial global.
     // Misma fuente que honra `createRequest` (evita rechazar una aprobación legítima de un
@@ -9456,7 +9470,7 @@ export class BuylistService implements OnModuleInit {
     if (pendingVersion && vw.w) await this.mailReceivedVersion(pendingVersion, vw.w, item.sellRequest.user);
     // C5 («Retiramos la propuesta»): UNA por acto, best-effort POST-commit (su fallo no revierte la aprobacion).
     if (cancelsRevision) await this.sendRevisionCancelledMail(item, item.sellRequest.user);
-    return toAdminSellItemRow(updated); // S49-R4
+    return this.adminItemRow(updated); // S49-R4
   }
 
   /** C5 al vendedor: se retiro la baja y se paga el precio original. Best-effort POST-commit; es/en. */
@@ -9872,10 +9886,13 @@ export class BuylistService implements OnModuleInit {
         const updatedById = new Map(updated.map((u) => [u.id, u]));
         // §NO-LLEGO-APROBADA regla 8: las que el vendedor ya tiene no entran en el correo (leído ANTES del rechazo).
         const mailIds = itemIds.filter((i) => !isReturnedStillCounted(byId.get(i)!));
-        return { items: itemIds.map((i) => toAdminSellItemRow(updatedById.get(i)!)), requestClosed, mailIds };
+        return { rows: itemIds.map((i) => updatedById.get(i)!), requestClosed, mailIds };
       },
     );
-    const { mailIds, ...result } = outcome;
+    const { mailIds, rows, requestClosed } = outcome;
+    // Proyección DESPUÉS de la transacción: leer el catálogo (liga/patrón) dentro pediría una segunda conexión.
+    await this.primeStamps([{ items: rows }]);
+    const result = { items: rows.map(toAdminSellItemRow), requestClosed };
     // §3.2: UN solo correo por acto con la causa elegida: C1 («tus cartas te esperan») o C2 si la causa es «No llegó».
     if (mailIds.length > 0) await this.sendRejectItemsFlujoMail(id, mailIds, reasonCode, noteText, rejectedAt, result.requestClosed);
     return { ...result, itemIds, reason, reasonCode };
@@ -11452,7 +11469,7 @@ export class BuylistService implements OnModuleInit {
         reason: 'CONCURRENT_UPDATE',
       });
     }
-    return { ...toAdminSellItemRow(fresh), pickup: pickupDTOOf(fresh) };
+    return { ...(await this.adminItemRow(fresh)), pickup: pickupDTOOf(fresh) };
   }
 
   /**

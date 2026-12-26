@@ -140,6 +140,7 @@ describe('E2E — §PATRON-COMPRA la versión con patrón se nombra y se puede e
   });
   /** Cada caso cierra sus solicitudes: no gastan el tope de abiertas ni dejan bajas vivas a los barridos de otras suites. */
   afterEach(async () => {
+    if (expect.getState().currentTestName?.includes('9d —')) return;
     await h.prisma.sellRequest.updateMany({ where: { id: { in: srIds }, closedAt: null }, data: { closedAt: new Date() } });
   });
   afterAll(async () => {
@@ -233,5 +234,59 @@ describe('E2E — §PATRON-COMPRA la versión con patrón se nombra y se puede e
 
     it('sin empate no se añade nada: liga → normal sigue siendo «De liga»', () =>
       expectNames({ base: 500, prods: [{ stampType: 'league', stampLabel: 'Serie Uno', market: 30_000 }], declared: 0, received: null, lower: true, d: 'Inglés · De liga', r: 'Inglés' }));
+  });
+
+  describe('9d — DTO aditivo: `pattern.productId`, `receivedPattern` y el patrón en `versions[]`/`versionOptions[]`', () => {
+    let srId = '';
+    let itemId = '';
+    let ids: number[] = [];
+    let patched: any;
+    const POKE = () => ({ productId: ids[0], code: 'poke_ball', label: 'Poke Ball Pattern' });
+    const MASTER = () => ({ productId: ids[1], code: 'master_ball', label: 'Master Ball Pattern' });
+    const adminLine = async () => (await h.api<any>('GET', `/admin/buylist/${srId}`, { token: admin })).body.items[0];
+    const sellerLine = async () => (await h.api<any>('GET', `/buylist/requests/${srId}`, { token: customer })).body.items[0];
+    let before: { admin: any; seller: any };
+
+    beforeAll(async () => {
+      const c = await newCard(BASE, balls(6_000, 30_000));
+      ids = c.ids;
+      ({ srId, id: itemId } = await toVerify(c.cardId, ids[0]));
+      before = { admin: await adminLine(), seller: await sellerLine() };
+      const r = await approve(itemId, ids[1]);
+      expect(r.status).toBe(200);
+      patched = r.body;
+    });
+    const byKey = (rows: any[]) => Object.fromEntries(rows.map((v) => [v.key, v.pattern]));
+    const expected = () => ({ en: null, es: null, [`en.${ids[0]}`]: POKE(), [`es.${ids[0]}`]: POKE(), [`en.${ids[1]}`]: MASTER(), [`es.${ids[1]}`]: MASTER() });
+
+    it('`pattern` lleva `productId` (vendedor)', () => expect([before.seller.pattern, before.seller.stamp]).toEqual([POKE(), null]));
+    it('`pattern` lleva `productId` (admin)', () => expect([before.admin.pattern, before.admin.stamp]).toEqual([POKE(), null]));
+    it('`receivedPattern` (vendedor): `null` antes de recibir y lo recibido después', async () => {
+      expect(before.seller.receivedPattern).toBeNull();
+      const after = await sellerLine();
+      expect([after.receivedPattern, after.receivedStamp, after.pattern]).toEqual([MASTER(), null, POKE()]);
+    });
+    it('`receivedPattern` (admin): `null` antes de recibir y lo recibido después', async () => {
+      expect(before.admin.receivedPattern).toBeNull();
+      expect((await adminLine()).receivedPattern).toEqual(MASTER());
+    });
+    it('`receivedPattern` en la respuesta de la decisión (admin)', () => expect([patched.pattern, patched.receivedPattern]).toEqual([POKE(), MASTER()]));
+    it('`versions[].pattern` (admin), también el patrón que no se declaró ni se recibió todavía', () => {
+      expect(byKey(before.admin.versions)).toEqual(expected());
+      expect(before.admin.versions.every((v: any) => v.stamp === null)).toBe(true);
+    });
+    it('`versionOptions[].pattern` (admin)', () => expect(byKey(before.admin.versionOptions)).toEqual(expected()));
+    it('la mesa (`decision-table`, admin) lleva lo mismo: `pattern`, `receivedPattern`, `versions[]` y `versionOptions[]`', async () => {
+      const t = await h.api<any>('GET', `/admin/buylist/${srId}/decision-table`, { token: admin });
+      expect(t.status).toBe(200);
+      const line = t.body.lines.find((l: any) => l.sellRequestItemIds?.includes(itemId) || l.items?.some((i: any) => i.id === itemId)) ?? t.body.lines[0];
+      expect([line.pattern, line.receivedPattern]).toEqual([POKE(), MASTER()]);
+      expect(byKey(line.versions)).toEqual(expected());
+      expect(byKey(line.versionOptions)).toEqual(expected());
+    });
+    it('el vendedor sigue sin `versions`/`versionOptions`', () => {
+      expect(before.seller).not.toHaveProperty('versions');
+      expect(before.seller).not.toHaveProperty('versionOptions');
+    });
   });
 });
