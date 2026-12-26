@@ -166,6 +166,14 @@ describe('§MESA-VERSION · panel «Bajar precio» con la marca', () => {
     expect(within(panel).getByRole('textbox', { name: PANEL[locale].note })).toBeInTheDocument();
   });
 
+  it.each(['es', 'en'] as const)('%s: la nota va ANTES de «Cancelar» y «Enviar propuesta» (orden de lectura y de teclado)', async (locale) => {
+    const { panel } = await openMarked(locale);
+    const note = within(panel).getByRole('textbox', { name: PANEL[locale].note });
+    const buttons = within(panel).getAllByRole('button').slice(-2);
+    expect(buttons[1]).toBe(send());
+    for (const b of buttons) expect(note.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('envía condition_mismatch aunque antes se hubiera elegido «Otra razón» en el mismo panel', async () => {
     vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(noPrice(true));
     const revise = vi.spyOn(api, 'reviseBuylistItemPrice').mockResolvedValue({} as never);

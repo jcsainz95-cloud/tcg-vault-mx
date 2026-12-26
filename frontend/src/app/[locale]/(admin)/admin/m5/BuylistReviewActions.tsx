@@ -292,6 +292,16 @@ export function RevisePricePanel({
     { value: 'other', label: t('reasons.other') },
   ];
 
+  const noteField = (ceilingNote || reasonCode === 'other') && (
+    <Textarea
+      label={ceilingNote ? t('noteOptional') : t('noteLabel')}
+      value={note}
+      maxLength={NOTE_MAX}
+      onChange={(e) => setNote(e.target.value)}
+      error={note !== '' && !noteOk ? t('noteInvalid') : undefined}
+    />
+  );
+
   return (
     <div className="flex flex-col gap-3 border-l-4 border-accent bg-accent/5 p-4" data-testid={`f2-panel-reduce-${item.id}`}>
       <div className="grid gap-4 md:grid-cols-[200px_260px_minmax(0,1fr)] md:items-start">
@@ -337,6 +347,8 @@ export function RevisePricePanel({
             <p className="text-sm text-muted">{previewErr ?? t('netNone')}</p>
           )}
         </div>
+        {/* §MESA-VERSION (MV-Q8): con la marca la nota se escribe antes de enviar; sin ella, donde siempre (abajo). */}
+        {ceilingNote && <div className="md:col-span-3">{noteField}</div>}
         <div className="flex flex-wrap gap-2 md:col-span-3 md:justify-end">
           <Button variant="ghost" onClick={onClose}>
             {t('cancel')}
@@ -352,15 +364,7 @@ export function RevisePricePanel({
           </Button>
         </div>
       </div>
-      {(ceilingNote || reasonCode === 'other') && (
-        <Textarea
-          label={ceilingNote ? t('noteOptional') : t('noteLabel')}
-          value={note}
-          maxLength={NOTE_MAX}
-          onChange={(e) => setNote(e.target.value)}
-          error={note !== '' && !noteOk ? t('noteInvalid') : undefined}
-        />
-      )}
+      {!ceilingNote && noteField}
       {ceilingNote && (
         <p className="text-sm font-medium text-text" data-testid={`f2-revise-ceiling-${item.id}`}>
           {t('ceiling')}
