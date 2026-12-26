@@ -76,6 +76,8 @@ export interface QuickAddProps {
   /** `pricing.buy.effectiveCents` del binder (sugerido/override/bounty vigente) — null sin sugerido. */
   buyEffectiveCents: number | null;
   buySource: PriceBasis | null;
+  /** §CONSOLAS-ANCLA: `pricing.buy.noVerifiedPrice` del binder (inglés sin liga). */
+  buyNoVerifiedPrice?: boolean;
   /**
    * Referencia de mercado para la APORTACIÓN (raw: variante P-15 en inglés sin liga; sellado: sealedMarketRef). Con otra
    * versión elegida (español o liga) manda la del combo de `GET …/versions` (I-1), no esta.
@@ -98,6 +100,7 @@ export function QuickAddSection({
   target,
   buyEffectiveCents,
   buySource,
+  buyNoVerifiedPrice = false,
   marketRefCents,
   onCreated,
   onToast,
@@ -107,6 +110,7 @@ export function QuickAddSection({
   const tRoot = useTranslations();
   const tIds = useTranslations('admin.m1.ids');
   const tv = useTranslations('version');
+  const tLot = useTranslations('admin.lot');
   const queryClient = useQueryClient();
   const locale = useLocale() as AppLocale;
   const { isSuperAdmin } = useRole();
@@ -308,7 +312,10 @@ export function QuickAddSection({
     return message;
   }
 
-  const buyHelper = (() => {
+  // §CONSOLAS-ANCLA: sin precio comprobado. Con el campo sin prellenar, la frase SUSTITUYE a la ayuda; con precio a
+  // mano va además. Como en «Alta por lote», la nota es del súper-admin.
+  const noVerified = isSuperAdmin && (isDefaultVersion ? buyNoVerifiedPrice : activeCombo?.buyNoVerifiedPrice === true);
+  const usualHelper = (() => {
     // IDS-F12: otra versión ⇒ sugerido del servidor para esa versión («por regla») o, sin él, «escribe lo que pagaste».
     if (!isDefaultVersion) return suggestedCents != null ? t('buy.helper.rule') : t('buyNoSuggestionVersion');
     if (buyEffectiveCents == null) return t('buy.helper.none');
@@ -316,6 +323,11 @@ export function QuickAddSection({
     if (buySource === 'override') return t('buy.helper.manual');
     return t('buy.helper.rule');
   })();
+  const buyHelper = !noVerified
+    ? usualHelper
+    : suggestedCents == null
+      ? tLot('noVerifiedPrice')
+      : `${usualHelper} ${tLot('noVerifiedPrice')}`;
 
   const succeeded = submit.data && submit.data.summary.failedLines === 0;
 

@@ -37,6 +37,7 @@ import { runDecksMetaRefreshJob } from './api/decks-meta-jobs';
 import * as mockAcc from './mock/accessories';
 import * as mockDsc from './mock/discounts';
 import * as mockVersions from './mock/versions';
+import { mockVersionsEvidence } from './mock/evidence-knobs';
 import {
   DIRECT_SHIP_DEFAULT_DIALS,
   directShipFeeOf,
@@ -4859,7 +4860,8 @@ export async function getCardVersions(card: Pick<CardDTO, 'id' | 'availableFinis
   }
   // MOCK: pendiente de servidor (§IDS.4). Precio base = el de la pieza publicada de la carta, si la hay.
   const base = fx.mockListings.find((l) => l.card.id === card.id && l.productType === 'raw')?.displayPriceCents ?? null;
-  return delay(mockVersions.mockCardVersions(card.id, card.availableFinishes, base));
+  const res = mockVersions.mockCardVersions(card.id, card.availableFinishes, base);
+  return delay(mockVersionsEvidence(card.id, res, (finish) => fx.mockVariantPricing(card.id, finish).buy.overrideCents));
 }
 
 /**
