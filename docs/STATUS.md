@@ -140,7 +140,7 @@
 
 ## Frontend (frontend) — 2026-12-26 · §MESA-VERSION criterios 8 y 16 (`c77aad9b`; panel con marca y texto del 409 `22a90d6d`) · rama `claude/mesa-version`, sin push · pendiente qa + seguridad-lead
 - PASO 0: S1 y S7 ciertos por código (no contra servidor real); S2 cierto para el monto tecleado. Otra vía (`received` en español sin mercado) pintaba «−MX$0.00»: ya no se pinta.
-- Medido: vitest (`m5`, portal, `buylist-version`, desglose) 820/820 y paridad 51/51; rojos panel: desplegable 3/20, motivo elegido 1/20, nota sin mínimo 1/20, sin marca 4/20; tsc y lint 0; `next build` sin simulación; Playwright spec 8/8 y `admin` 18/18; censo rc=0.
+- Medido: vitest (`m5`, portal, `buylist-version`, desglose) 821/821 y paridad 51/51; rojos panel: desplegable 3/20, motivo elegido 1/20, nota sin mínimo 1/20, sin marca 4/20; tsc y lint 0; `next build` sin simulación; Playwright spec 8/8 y `admin` 18/18; censo rc=0.
 - NO MEDIDO: servidor real, lector de pantalla, Safari/Firefox. Fuera de lote: que aparezca precio para esa versión entre el aviso con la marca y el envío del panel (la pantalla no tiene señal).
 - Sigue abierto: alza en versión más cara sin aviso (fuera de lote, PC-S1/PC-Q1); §NO-LLEGO-APROBADA avisos de «Entregada» en «Piezas rechazadas» y panel «No aceptar» (por lectura); SPEI-PANTALLA, BD-Q2; §BURBUJAS pasada 2 sin gate.
 
