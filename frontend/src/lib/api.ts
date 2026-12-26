@@ -23,6 +23,7 @@ import { mockEvidenceModeSaved, mockEvidenceSettings } from './api/price-evidenc
 import { fetchVaultPhysicalInventory } from './api/vault-physical';
 import { mockPatternAdminRows, mockPatternSellerDetail } from './api/buylist-pattern-mock';
 import * as mockMesaVersion from './api/buylist-mesa-version-mock';
+import * as mockMesaAlza from './api/buylist-mesa-alza-mock';
 import { MOCK_LEAGUE, mockApplyLeague } from './mock/buylist-league';
 import { mockUnlinkedPrice, mockLinkRepair, mockLinkExceptions, mockLinkConfirm, mockSetAutoLink, mockFinishReview, mockFinishDecision, mockSetCards, mockCardConfirm, mockAutoLinkRuns } from './mock/link-repair';
 import { registerLinkRepairMock } from './api/catalog-link-repair';
@@ -5845,6 +5846,7 @@ export async function getAdminBuylist(
   }
   // MOCK: espeja los filtros server-side v1.25 en memoria.
   mockMesaVersion.mockMesaVersionSeed(fx.mockAdminBuylist);
+  mockMesaAlza.mockMesaAlzaSeed(fx.mockAdminBuylist);
   let data = mockPatternAdminRows(
     fx.mockAdminBuylist.map((r) => fx.mockAdminBuylistDTO({ ...r, seller: r.seller ?? mockSellerFor(r.userId) })),
   );
@@ -6471,6 +6473,8 @@ export async function decideBuylistItem(
         : { method: null, chosenAt: null, doneAt: null, ...deadlines };
     return delay({ ...item });
   }
+  const alza = mockMesaAlza.mockMesaAlzaDecide(req, item, input, fx.mockProjectedNetCents);
+  if (alza) return delay(alza);
   const mesa = mockMesaVersion.mockMesaVersionDecide(item, input);
   if (mesa) return delay(mesa);
   const hadPendingBaja = item.revision?.state === 'pending';
