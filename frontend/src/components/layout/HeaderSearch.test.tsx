@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { useState } from 'react';
+import { act, useState } from 'react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { NextIntlClientProvider } from 'next-intl';
+import es from '../../../messages/es.json';
 import { screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '@/test/render';
 import { StorefrontHeader } from './StorefrontHeader';
@@ -131,5 +136,86 @@ describe('Buscador de la cabecera · < lg', () => {
     fireEvent.change(field(), { target: { value: 'Mew' } });
     fireEvent.submit(screen.getByRole('search'));
     expect(push).toHaveBeenCalledWith('/catalog?q=Mew');
+  });
+});
+
+/**
+ * BM-Q1: el HTML del servidor llega antes que el JavaScript; lo que el cliente ya escribió no se borra al hidratar.
+ */
+describe('Buscador de la cabecera · escrito antes de cargar', () => {
+  async function hydrateTyped(typed: string, inShop: boolean, extra?: React.ReactNode) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const tree = (
+      <QueryClientProvider client={client}>
+        <NextIntlClientProvider locale="es" messages={es}>
+          <StorefrontHeader />
+          {inShop && <CatalogView />}
+          {extra}
+        </NextIntlClientProvider>
+      </QueryClientProvider>
+    );
+    const container = document.body.appendChild(document.createElement('div'));
+    container.innerHTML = renderToString(tree);
+    const input = container.querySelector<HTMLInputElement>('[data-testid="header-search"] input')!;
+    expect(input.value).toBe('');
+    input.focus();
+    input.value = typed;
+    const root = await act(async () => hydrateRoot(container, tree));
+    return {
+      input,
+      cleanup: () => {
+        act(() => root.unmount());
+        container.remove();
+      },
+    };
+  }
+
+  it('fuera de Comprar: se conserva, sale la ✕ y Enter navega con ese texto', async () => {
+    const { input, cleanup } = await hydrateTyped('Pik', false);
+    expect(field()).toBe(input);
+    expect(input).toHaveValue('Pik');
+    expect(input).toHaveFocus();
+    expect(header().getByRole('button', { name: 'Borrar búsqueda' })).toBeInTheDocument();
+    fireEvent.submit(screen.getByRole('search'));
+    expect(push).toHaveBeenCalledWith('/catalog?q=Pik');
+    cleanup();
+  });
+
+  it('en Comprar con ?q=: gana lo escrito, llega a la URL y conserva filtros y orden', async () => {
+    nav.pathname = '/catalog';
+    const start = 'q=Char&productType=raw&sort=price_asc';
+    nav.params = new URLSearchParams(start);
+    window.history.replaceState(null, '', `/es/catalog?${start}`);
+    const { input, cleanup } = await hydrateTyped('Pik', true);
+    await waitFor(() => expect(url().get('q')).toBe('Pik'));
+    expect(input).toHaveValue('Pik');
+    expect(url().get('productType')).toBe('raw');
+    expect(url().get('sort')).toBe('price_asc');
+    for (const el of screen.getAllByRole('searchbox', { name: /Nombre, número/ })) expect(el).toHaveValue('Pik');
+    expect(push).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it('BQ1-S1: lo escrito en otra página, sin enviar, no se aplica al llegar a Comprar con ?q=', async () => {
+    function LaterShop() {
+      const [inShop, setInShop] = useState(false);
+      return inShop ? (
+        <CatalogView />
+      ) : (
+        <button type="button" onClick={() => setInShop(true)}>
+          ir a Comprar
+        </button>
+      );
+    }
+    const { input, cleanup } = await hydrateTyped('Mew', false, <LaterShop />);
+    expect(input).toHaveValue('Mew');
+    nav.pathname = '/catalog';
+    nav.params = new URLSearchParams('q=Char');
+    window.history.replaceState(null, '', '/es/catalog?q=Char');
+    fireEvent.click(screen.getByRole('button', { name: 'ir a Comprar' }));
+    await waitFor(() => expect(input).toHaveValue('Char'));
+    for (const el of screen.getAllByRole('searchbox', { name: /Nombre, número/ })) expect(el).toHaveValue('Char');
+    expect(url().get('q')).toBe('Char');
+    cleanup();
   });
 });

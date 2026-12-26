@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Search, X } from 'lucide-react';
 import { useRouter } from '@/i18n/navigation';
@@ -20,13 +20,36 @@ export function HeaderSearch() {
   const inputRef = useRef<HTMLInputElement>(null);
   // Copia local: el input responde en el mismo render de la pulsación (sin saltos del cursor).
   const [draft, setDraft] = useState('');
-  const boundTerm = binding?.term;
+  // BM-Q1: lo escrito antes de que Comprar publique su término (o de que cargue el JavaScript), y en qué página.
+  const early = useRef<{ text: string; path: string } | null>(null);
+  // El HTML llega antes que React: se adopta lo que el campo ya tenga antes de que un re-render lo pise con ''.
+  useLayoutEffect(() => {
+    const text = inputRef.current!.value;
+    if (!text) return;
+    early.current = { text, path: window.location.pathname };
+    setDraft(text);
+  }, []);
+  const lastBound = useRef<string | undefined>(undefined);
   useEffect(() => {
-    setDraft(boundTerm ?? '');
-  }, [boundTerm]);
+    const pending = early.current;
+    if (binding && pending) {
+      early.current = null;
+      // Gana lo que escribió el cliente sobre el `?q=` de la URL; si ya cambió de página, no.
+      if (pending.path === window.location.pathname && pending.text !== binding.term) {
+        lastBound.current = binding.term;
+        binding.setTerm(pending.text);
+        return;
+      }
+    }
+    // Solo cuando cambia el término de la vista: sin vista (undefined → undefined) no se borra lo escrito.
+    if (binding?.term === lastBound.current) return;
+    lastBound.current = binding?.term;
+    setDraft(binding?.term ?? '');
+  }, [binding]);
 
   function change(value: string) {
     setDraft(value);
+    if (!binding) early.current = { text: value, path: window.location.pathname };
     binding?.setTerm(value);
   }
 
