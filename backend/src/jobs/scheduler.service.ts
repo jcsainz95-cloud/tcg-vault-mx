@@ -56,6 +56,7 @@ import { MarketingAccessLogService } from '../modules/marketing/marketing-access
 import { FeaturedService } from '../modules/catalog/featured.service';
 import { PaymentsService } from '../modules/payments/payments.service';
 import { ListingPriceService } from '../modules/pricing/listing-price.service';
+import { InventoryService } from '../modules/inventory/inventory.service';
 
 const QUEUE_NAME = 'tcg-daily';
 /**
@@ -219,6 +220,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     @Optional() private readonly shipmentPrep?: ShipmentPrepService,
     // §PROMO-NOMBRE: corrige productos `promo` por su propio nombre; corre dentro de `pattern-reclassify`. Al final y `@Optional()`.
     @Optional() private readonly promoNameCorrection?: PromoNameCorrectionService,
+    // §ALTA-LOTE AL-23: reintento de publicación de los lotes que no terminaron. Al final y `@Optional()`.
+    @Optional() private readonly inventory?: InventoryService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -392,6 +395,10 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     } else {
       this.logger.error('Scheduler: los jobs de avisos al dueño NO están inyectados; spend-watch y spend-digest no quedan programados.');
     }
+
+    // §ALTA-LOTE AL-23: cada 5 min.
+    if (this.inventory) await this.queue.add('batch-publish-retry', {}, this.repeatEvery('batch-publish-retry', '*/5 * * * *'));
+    else this.logger.error('Scheduler: InventoryService NO está inyectado; batch-publish-retry no queda programado.');
 
     // rev v1.87⟨wishlist⟩ (§WSH.5, §WSH.7 (a), D-WSH-1): los dos avisos al cliente, cada 5 min por defecto (crons por env,
     // sufijo `-cron`). Single-flight entre instancias: el candado consultivo de cada servicio (D-WSH-7). El aviso de sellados
@@ -758,6 +765,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
         return this.cardShowContactsSync?.run() ?? null;
       case 'card-show-announce-notice':
         return this.cardShowNotices?.run() ?? null;
+      case 'batch-publish-retry':
+        return this.inventory?.retryBatchPublications() ?? null;
       case 'listing-price-formula':
         return this.listingPrices?.formulaTick() ?? null;
       default:

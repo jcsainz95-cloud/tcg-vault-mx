@@ -1097,6 +1097,8 @@ export const ErrorCode = {
   IDEMPOTENCY_CONFLICT: 'IDEMPOTENCY_CONFLICT',
   COST_ABOVE_MARKET: 'COST_ABOVE_MARKET',
   PHOTO_MARKET_UNAVAILABLE: 'PHOTO_MARKET_UNAVAILABLE',
+  // §ALTA-LOTE (API_CONTRACT_ALTA_LOTE AL-25): 422 `{index}` — la línea `index` del lote pide una ubicación que no existe.
+  LOCATION_NOT_FOUND: 'LOCATION_NOT_FOUND',
 } as const;
 
 export type ErrorCodeType = (typeof ErrorCode)[keyof typeof ErrorCode];

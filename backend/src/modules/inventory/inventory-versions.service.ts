@@ -17,6 +17,7 @@ import { SettingsService } from '../settings/settings.service';
 import { SettingKey } from '../settings/settings.constants';
 import { IvaDials } from '../../common/money';
 import { countStockGroups, STOCK_COUNT_STATUSES } from './photo-stock';
+import { PRODUCT_TYPE_VALUES } from '../../common/enum-values';
 import { ManualVersionMergeService } from '../pricing/manual-version-merge.service';
 import { ALTA_LIGA_NAMESPACE, cleanStampLabel, manualQuotaLockKey, manualVersionLockKey, normalizeStampLabel } from '../../common/stamp-label';
 import { ErrorCode } from '../../common/error-codes';
@@ -57,7 +58,7 @@ export interface VersionComboDTO {
 /** §ALTA-LOTE AL-29: «posible repetida» = comprada a un cliente en los últimos 14 días. */
 export const RECENT_PURCHASE_DAYS = 14;
 /** §ALTA-LOTE AL-18: «en tienda» no cuenta el sellado anclado a la carta. */
-const BATCH_STOCK_PRODUCT_TYPES: readonly ProductType[] = ['raw', 'graded'];
+const BATCH_STOCK_PRODUCT_TYPES: readonly ProductType[] = PRODUCT_TYPE_VALUES.filter((t) => t !== 'sealed');
 
 type HypoCard = Card & { set: CardSet };
 type Hypo = { item: SaleItem; finish: Finish; language: CardLanguage; stamp: StampRef | null };
@@ -141,9 +142,6 @@ export class InventoryVersionsService {
       where: { cardId, kind: 'stamped' },
       orderBy: { tcgplayerProductId: 'asc' },
     });
-    const stamps: StampRef[] = products
-      .filter((p) => p.stampType != null)
-      .map((p) => ({ productId: p.tcgplayerProductId, internalId: p.id, type: p.stampType!, label: p.stampLabel, finishes: p.finishes, inheritsBase: p.inheritsBase }));
     const hypos = this.hyposOf(card, products, (await this.pricing?.findPatternStampRefs([cardId]))?.get(cardId) ?? []);
     const dials = await this.settings.getIvaDials();
     const batch = hypos.length > 0 ? await this.decider.loadBatch(hypos.map((h) => h.item)) : null;
