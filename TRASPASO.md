@@ -3090,3 +3090,4 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 11:41 UTC del 26: §MESA-VERSION: el arquitecto pidió un ajuste de pantalla (panel sin motivo con monto tecleado; texto del 409), contrato `2d3d2f58` subido; `frontend` afccc14750d37f2fe lo construye desde las 11:40 UTC. Después: compuertas.
 - 11:47 UTC del 26: Lote 8 (§CONSOLAS-ANCLA): rama `claude/consolas-ancla` = unión `78b592d5` (mesa + alta por lote), subida; `arquitecto` aff8527ddb63d1751 pone el diseño al día.
 - 11:55 UTC del 26: Lote 8 (§CONSOLAS-ANCLA): diseño al día `ab8375b7` (entra «Alta por lote», regla 5 de español, regla 6 del precio a mano, criterios 13-16, pregunta nueva de reposición en bóveda = no). Falta construir.
+- 11:57 UTC del 26: Lote 8: `backend` aa5e8a1dcacb6f15a construye el servidor desde las 11:57 UTC (copia `consolas-ancla`).
