@@ -983,4 +983,23 @@ describe('E2E — §MESA-VERSION: la mesa paga la versión que llegó', () => {
       }
     });
   }
+
+  // ═════════════════════════════ MV-T2 · el plazo que se le escribe al vendedor ═════════════════════════════
+  it('MV-T2: el correo y el portal dan 7 días desde el envío, con la fecha escrita', async () => {
+    await h.prisma.user.update({ where: { email: E2E_USERS.customer2.email }, data: { locale: 'es' } });
+    const s = await leagueDeclared();
+    const t0 = Date.now();
+    expect((await revise(s.itemId, 3000, NORMAL)).status).toBe(200);
+    const t1 = Date.now();
+    const sentAt = (await lineOf(s.itemId)).revisionProposedAt!;
+    expect(sentAt.getTime()).toBeGreaterThanOrEqual(t0);
+    expect(sentAt.getTime()).toBeLessThanOrEqual(t1);
+    // El 7 va literal y la fecha sale de lo guardado: ni la constante del servidor ni el minuto en que corre la prueba.
+    const deadline = new Date(sentAt.getTime() + 7 * 86_400_000);
+    const written = new Intl.DateTimeFormat('es-MX', { dateStyle: 'full', timeStyle: 'short', timeZone: 'America/Mexico_City' }).format(deadline);
+    expect(mails).toHaveLength(1);
+    expect(mails[0].text).toContain(`Tienes 7 días: hasta el ${written}`);
+    const mine = await h.api<{ items: { id: string; revision: { expiresAt: string } | null }[] }>('GET', `/buylist/requests/${s.id}`, { token: customer });
+    expect(mine.body.items.find((i) => i.id === s.itemId)!.revision?.expiresAt).toBe(deadline.toISOString());
+  });
 });
