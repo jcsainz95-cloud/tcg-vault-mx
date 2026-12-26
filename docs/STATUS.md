@@ -138,10 +138,10 @@
 - Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
 - NO MEDIDO: pantalla, CI (aquí Node 22, CI 24), tienda, Stripe real, resto de la integración, `on` con evidencia real de corte.
 
-## Frontend (frontend) — 2026-12-26 · §MESA-VERSION segunda vuelta: reglas 9 y 10 y MV-Q8 en pantalla (`ad713cf7`, `0dd714ec`, `41b6c82c` + el commit de foco que le sigue) · rama `claude/mesa-version`, sin push · pendiente qa (17 y 18) + seguridad-lead
-- MV-Q6, MV-Q7 (parte de pantalla) y MV-Q8 construidos. Medido: vitest `admin/m5` 466/466, `buylist` (portal incluido) 486/486, paridad 51/51; tsc 0, lint 0; `next build` sin simulación (sin rastro del interruptor); Playwright mesa + por-pagar + transiciones 26/26; secretos rc=0.
-- ⚠️ Censo E2E rc=1: `mockOnly` 207 → 209 (pruebas MESA-17 y MESA-18 de `buylist-mesa-version.spec.ts`); lo actualiza **devops** antes de publicar.
-- NO MEDIDO: servidor real, lector de pantalla, Safari/Firefox. Para qa/seguridad: tras el `409` el panel queda con el desplegable y «Enviar» activo (un segundo toque envía como baja normal); la frase del tope sigue DEBAJO de los botones.
+## Frontend (frontend) — 2026-12-26 · §MESA-VERSION reglas 9, 10, 11 y MV-Q8 en pantalla (`ad713cf7`, `0dd714ec`, `41b6c82c`, `29ad9407`) · rama `claude/mesa-version`, sin push · pendiente qa (17 a 19) + seguridad-lead
+- Regla 11 medida: rojo 4/4 con el panel anterior; vitest `admin/m5` 472/472; tsc 0, lint 0; Playwright de la mesa 20/20 (`next dev`, mocks). Antes (reglas 9 y 10): `buylist` 486/486, paridad 51/51, `next build` sin rastro del interruptor.
+- Censo E2E rc=0 (`./scripts/check-e2e-skip-census.sh`); la regla 11 amplió MESA-17 sin `mockOnly` nuevo.
+- NO MEDIDO: servidor real, lector de pantalla, Safari/Firefox, compilado de la regla 11. La frase del tope y la del `409` siguen DEBAJO de los botones (sin decisión).
 - Sigue abierto: alza en versión más cara sin aviso (PC-S1/PC-Q1); avisos de «Entregada» en «Piezas rechazadas» y panel «No aceptar» (por lectura); SPEI-PANTALLA, BD-Q2; §BURBUJAS pasada 2 sin gate.
 
 ## Cierre de stream / release (devops)
