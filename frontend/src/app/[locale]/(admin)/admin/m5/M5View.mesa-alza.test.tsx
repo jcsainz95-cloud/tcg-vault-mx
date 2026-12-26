@@ -247,6 +247,7 @@ describe('§MESA-ALZA criterio 13 · 403 del tope del operador', () => {
     expect(within(notice()!).queryByRole('button')).toBeNull();
     expect(approveOf('sri-cyc-1')).toBeDisabled();
     expect(approveOf('sri-cyc-1').textContent).toBe(LABEL[locale].arrived);
+    await waitFor(() => expect(notice()).toHaveFocus());
     expect(screen.queryByTestId('increase-payout')).toBeNull();
     expect(document.body.textContent).not.toContain('pide al dueño que la marque');
     expect(document.body.textContent).not.toContain('Pídele al dueño que la marque');
@@ -434,6 +435,19 @@ describe('§MESA-ALZA criterio 19 · la baja que la persona vio', () => {
     expect(screen.getByRole('tab', { name: /^Verificando/ })).toHaveAttribute('aria-selected', 'true');
   });
 
+  it.each([
+    ['automática: buscar otro folio vuelve a saltar solo a su etapa', false, /^Por pagar/],
+    ['elegida a mano: buscar no la mueve', true, /^Verificando/],
+  ] as const)('tras «cambió», con la pestaña %s', async (_name, clickTab, expected) => {
+    const { release } = await openAndLoseRequest('es', clickTab);
+    await screen.findByTestId('card-changed-sri-cyc-1');
+    release();
+    await waitFor(() => expect(top()).not.toBeNull());
+    fireEvent.change(screen.getByRole('textbox', { name: esMessages.admin.m5.searchLabel }), { target: { value: 'sr-3003' } });
+    expect(top()).toBeNull();
+    expect(screen.getByRole('tab', { name: expected })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('la fila se mira una vez: si la solicitud sale más tarde, ya no se culpa a este 409', async () => {
     let lost = false;
     let answered = 0; // lecturas CONTESTADAS (no solo pedidas)
@@ -471,6 +485,7 @@ describe('§MESA-ALZA criterio 19 · la baja que la persona vio', () => {
     await screen.findByTestId('card-changed-sri-cyc-1');
     await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(reads));
     await waitFor(() => expect(approveOf('sri-cyc-1')).not.toBeDisabled());
+    await waitFor(() => expect(screen.getByTestId('card-changed-sri-cyc-1')).toHaveFocus());
     expect(top()).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: /^Por pagar/ }));
     expect(top()).toBeNull();

@@ -248,6 +248,17 @@ export function isBulkRejectable(reqStatus: SellRequestStatus, it: SellItemDTO):
   );
 }
 
+/**
+ * La barra «Bruto − Envío = Se deposita» es fija abajo y, con la línea del alza, crece: desplaza lo justo para que el aviso
+ * (y el botón que va encima) quede entero por encima de ella. Sin barra, solo lo mete en pantalla.
+ */
+function revealAboveBar(notice: HTMLElement | null, requestId: string) {
+  if (!notice) return;
+  const bar = document.querySelector<HTMLElement>(`[data-testid="payout-bar-${requestId}"]`);
+  notice.style.scrollMarginBottom = `${(bar?.offsetHeight ?? 0) + 8}px`;
+  notice.scrollIntoView?.({ block: 'nearest' });
+}
+
 export function M5View() {
   const t = useTranslations('admin.m5');
   const tModules = useTranslations('admin.modules'); // §37.2: h1 = rótulo del menú
@@ -433,8 +444,12 @@ export function M5View() {
   const cardGoneRef = useRef<HTMLDivElement>(null);
   /** Pestaña, buscador o filtros tocados a mano: la advertencia de arriba se quita y no vuelve. */
   function leaveView() {
+    tabPinned.current = false;
     setCardChanged((c) => (!c || c.gone ? null : { ...c, watch: false }));
   }
+  /** La pestaña la fijó el 409 «cambió» (no un clic): buscar otro folio la suelta. */
+  const tabPinned = useRef(false);
+  const focusCardFor = useRef<{ itemId: string; requestId: string } | null>(null);
 
   // §BUYLIST-FLUJO F2: el panel abierto en la fila (Bajar precio / No aceptar / No llegó); uno a la vez.
   const [reviewPanel, setReviewPanel] = useState<ReviewPanelState | null>(null);
@@ -561,7 +576,10 @@ export function M5View() {
         // F4: `receivedProductId` solo si la carta tiene liga que elegir (`undefined` = no aplica; `null` = normal).
         ...receivedPayload(vars.received),
       }),
-    onMutate: () => setCardChanged(null),
+    onMutate: () => {
+      focusCardFor.current = null;
+      setCardChanged(null);
+    },
     onSuccess: (d, vars) => {
       setPriceRise(null);
       if (vars.decision === 'adjust') closeAdjust();
@@ -596,7 +614,7 @@ export function M5View() {
         if (vars.decision === 'adjust') closeAdjust();
         setVersionIssue((v) => (v?.itemId === vars.itemId ? null : v));
         setFeedback(null);
-        focusRiseFor.current = next.kind === 'confirm' ? next.itemId : null;
+        focusRiseFor.current = next.itemId;
         setPriceRise(next);
         return;
       }
@@ -612,7 +630,9 @@ export function M5View() {
         setFeedback(null);
         setCardChanged({ itemId: vars.itemId, seenAt: query.dataUpdatedAt, gone: false, watch: true });
         // La pestaña se fija: la automática saltaría sola a otra al vaciarse ésta.
+        if (tab === null) tabPinned.current = true;
         setTab(activeTabRef.current);
+        focusCardFor.current = { itemId: vars.itemId, requestId: vars.requestId };
         refresh();
         return;
       }
@@ -657,12 +677,16 @@ export function M5View() {
     },
   });
 
-  // §MESA-ALZA: el foco va al botón que cambió («Aprobar y pagar …») cuando deja de estar ocupado.
+  // §MESA-ALZA: el foco va al botón que cambió («Aprobar y pagar …») cuando deja de estar ocupado; con el tope, que apaga
+  // el botón, va al aviso. Y el aviso queda por encima de la barra, que acaba de crecer (`revealAboveBar`).
   useEffect(() => {
     const id = focusRiseFor.current;
     if (!id || decisionMutation.isPending || rise?.itemId !== id) return;
     focusRiseFor.current = null;
-    document.querySelector<HTMLButtonElement>(`[data-testid="f2-approve-${id}"]`)?.focus();
+    const notice = document.querySelector<HTMLElement>(`[data-testid="price-rise-${id}"]`);
+    const target = rise.kind === 'confirm' ? document.querySelector<HTMLElement>(`[data-testid="f2-approve-${id}"]`) : notice;
+    target?.focus({ preventScroll: true });
+    revealAboveBar(notice, rise.requestId);
   }, [rise, decisionMutation.isPending]);
 
   // §NO-LLEGO-APROBADA regla 8: «Quitar de la cuenta» = rechazo `other` de la carta ya devuelta. El motivo es dato que viaja al
@@ -859,6 +883,19 @@ export function M5View() {
   useEffect(() => {
     if (cardRowDue) setCardChanged((c) => (c ? { ...c, watch: false, gone: !changedRowInView } : c));
   }, [cardRowDue, changedRowInView]);
+  // La carta cambió y su fila sigue a la vista: con la lista ya nueva, el foco va a su aviso (si no se movió a otro sitio).
+  const cardNoticeDue = cardChanged !== null && !cardChanged.watch && !cardChanged.gone;
+  useEffect(() => {
+    const due = focusCardFor.current;
+    if (!due || !cardNoticeDue) return;
+    focusCardFor.current = null;
+    // En el navegador el botón tocado puede seguir con el foco: eso no cuenta como haberse movido.
+    const active = document.activeElement;
+    if (active && active !== document.body && !active.matches(`[data-testid="f2-approve-${due.itemId}"]`)) return;
+    const notice = document.querySelector<HTMLElement>(`[data-testid="card-changed-${due.itemId}"]`);
+    notice?.focus({ preventScroll: true });
+    revealAboveBar(notice, due.requestId);
+  }, [cardNoticeDue]);
   // El botón que se tocó desapareció con la fila: el foco va al aviso.
   const cardGone = cardChanged?.gone === true;
   useEffect(() => {
@@ -1031,7 +1068,9 @@ export function M5View() {
           label={t('searchLabel')}
           value={search}
           onChange={(e) => {
+            const wasPinned = tabPinned.current;
             leaveView();
+            if (wasPinned) setTab(null);
             setSearch(e.target.value);
           }}
           placeholder={tm('searchGlobal')}
@@ -2051,7 +2090,11 @@ export function M5View() {
                       </div>
                     </div>
                     {cardChanged?.itemId === it.id && !cardChanged.gone && (
-                      <div data-testid={`card-changed-${it.id}`}>
+                      <div
+                        data-testid={`card-changed-${it.id}`}
+                        tabIndex={-1}
+                        className="focus-visible:shadow-focus focus-visible:outline-none"
+                      >
                         <Banner variant="warning" role="alert" className="mt-2">
                           {tf2('revise.errors.cardChanged')}
                         </Banner>
