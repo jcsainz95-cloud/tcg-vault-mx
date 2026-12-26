@@ -24,7 +24,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { BuylistShippingNote } from '@/components/domain/BuylistShippingNote';
 import { FinishLabel } from '../../../_shared/FinishLabel';
 import { SUPPORT_CONTACT_FALLBACK } from '../../../checkout/support-contact';
-import { OfferAmounts } from './OfferAmounts';
+import { changedDeposit, LineDeposit, SellerAmounts } from './SellerDeposit';
 import { readOffer } from './offer-readiness';
 import { SellerLabelBlock } from './SellerLabelBlock';
 import { SellerFlujoLines } from './SellerFlujoLines';
@@ -321,7 +321,10 @@ function Detail({
 
           <h2 className="eyebrow mt-8">{t('buyGroup', { count: readiness.buy.length })}</h2>
           <ul className="mt-2">
-            {readiness.buy.map(({ line, condition, offeredPriceCents }) => (
+            {readiness.buy.map(({ line, condition, offeredPriceCents }) => {
+              // §NETO-VENDEDOR: `offer.lines` no trae `depositCents`; viaja en `items[]`.
+              const changed = changedDeposit(data.items.find((i) => i.id === line.id));
+              return (
               <li key={line.id} className="border-b border-border py-3.5 last:border-b-0">
                 <span className="block text-[15px] font-medium text-text" lang="en">
                   {line.card.name}
@@ -332,12 +335,17 @@ function Detail({
                     nunca muted — no es letra chica — y es el string del servidor, verbatim. */}
                 <span className="mt-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <span className="text-sm text-text">{condition}</span>
-                  <span className="tabular font-mono text-[15px] text-text">
-                    {formatMoneyCents(offeredPriceCents, locale)}
-                  </span>
+                  {changed ? (
+                    <LineDeposit id={line.id} {...changed} />
+                  ) : (
+                    <span className="tabular font-mono text-[15px] text-text">
+                      {formatMoneyCents(offeredPriceCents, locale)}
+                    </span>
+                  )}
                 </span>
               </li>
-            ))}
+              );
+            })}
           </ul>
 
           {readiness.skip.length > 0 && (
@@ -374,7 +382,7 @@ function Detail({
           </div>
 
           <div className="mt-8 max-w-[420px]">
-            <OfferAmounts offer={offer} boughtCount={buyCount} deliveryMode={data.deliveryMode} />
+            <SellerAmounts data={data} offeredBoughtCount={buyCount} />
           </div>
 
           {/* Plazo con fecha y hora explícitas, YA RESUELTO por el servidor (criterio 154). Sin
@@ -429,6 +437,15 @@ function Detail({
         </section>
       )}
 
+      {/* §NETO-VENDEDOR: pagada aun sin oferta que enseñar ⇒ lo sellado. */}
+      {data.deposit?.state === 'paid' && !hideMoney && !(showOffer && readiness?.renderable) && (
+        <div className="gutter mt-8">
+          <div className="max-w-[420px]">
+            <SellerAmounts data={{ ...data, offer: null }} offeredBoughtCount={0} />
+          </div>
+        </div>
+      )}
+
       {!showOffer && (
         <section className="gutter mt-8">
           {/* §23.5d — ANTES de que exista oferta: ni guía, ni NUESTRA dirección, ni instrucciones
@@ -471,7 +488,10 @@ function Detail({
       <section className="gutter mt-10">
         <h2 className="eyebrow">{t('cardsTitle')}</h2>
         <ul className="mt-2">
-          {data.items.map((line) => (
+          {data.items.map((line) => {
+            // §NETO-VENDEDOR (L4-Q2): si lo que se deposita ya no es lo ofrecido, ni precio cotizado ni desglose.
+            const changed = hideMoney ? null : changedDeposit(line);
+            return (
             <li
               key={line.id}
               className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border py-3 last:border-b-0"
@@ -490,13 +510,14 @@ function Detail({
                   </span>
                 )}
               </span>
-              {!hideMoney && line.quotedPriceCents != null && (
+              {changed && <LineDeposit id={line.id} {...changed} />}
+              {!changed && !hideMoney && line.quotedPriceCents != null && (
                 <span className="tabular font-mono text-sm text-muted">
                   {formatMoneyCents(line.quotedPriceCents, locale)}
                 </span>
               )}
               {/* §BUYLIST-ES: desglose congelado (mercado → −idioma → % de la curva → te pagamos). */}
-              {!hideMoney && line.language === 'es' && (
+              {!changed && !hideMoney && line.language === 'es' && (
                 <div className="basis-full">
                   <BuylistBreakdown breakdown={line.breakdown} />
                 </div>
@@ -504,11 +525,12 @@ function Detail({
               {/* §BUYLIST-ES F3/F4 (§4.2): llegó en otro idioma/versión ⇒ «Llegó como …» + desglose de lo recibido. */}
               {!hideMoney && (
                 <div className="basis-full">
-                  <SellerVersionOutcome line={line} />
+                  <SellerVersionOutcome line={line} showBreakdown={!changed} />
                 </div>
               )}
             </li>
-          ))}
+            );
+          })}
         </ul>
       </section>
 
