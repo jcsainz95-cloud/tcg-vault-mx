@@ -945,4 +945,42 @@ describe('E2E — §MESA-VERSION: la mesa paga la versión que llegó', () => {
     expect((await byHand(s.itemId, 3000, s.recv, false)).status).toBe(200);
     expect((await lineOf(s.itemId)).revisionReasonCode).toBe('condition_mismatch');
   });
+
+  // ═════════════════════════════ MV-S11 · dos envíos a mano cruzados ═════════════════════════════
+  /** `second` lee la línea, y ANTES de que siga, `first` se envía entero (orden forzado, no al azar). */
+  async function crossed<A, B>(first: () => Promise<A>, second: () => Promise<B>): Promise<[A, B]> {
+    const target = svc as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+    const real = target.loadRevisableItem.bind(svc);
+    let a: A | undefined;
+    const gate = jest.spyOn(target, 'loadRevisableItem').mockImplementationOnce(async (...args: unknown[]) => {
+      const read = await real(...args);
+      a = await first();
+      return read;
+    });
+    try {
+      const b = await second();
+      return [a as A, b];
+    } finally {
+      gate.mockRestore();
+    }
+  }
+  const HAND_SENDS = [
+    ['con la marca, mismo monto', (itemId: string) => byHand(itemId, 3000), 3000],
+    ['con la marca, monto menor', (itemId: string) => byHand(itemId, 2000), 2000],
+    ['sin el campo `manualPrice`', (itemId: string) => revise(itemId, 3000, NORMAL, { reasonCode: 'condition_mismatch', note: 'doblada' }, admin), 3000],
+  ] as const;
+  for (const [what, second, cents] of HAND_SENDS) {
+    it(`MV-S11: dos «Bajar precio» a mano cruzados (${what}) ⇒ \`version_mismatch\` y ningún correo dice «condición distinta»`, async () => {
+      await h.prisma.user.update({ where: { email: E2E_USERS.customer2.email }, data: { locale: 'es' } });
+      const s = await leagueDeclared();
+      const [a, b] = await crossed(() => byHand(s.itemId, 3000), () => second(s.itemId));
+      expect([a.status, b.status]).toEqual([200, 200]);
+      expect(await state(s.itemId)).toMatchObject({ st: 'ajustada', cents, why: 'version_mismatch' });
+      expect(mails.length).toBeGreaterThanOrEqual(1);
+      for (const m of mails) {
+        expect(String(m.text)).toContain('llegó como');
+        expect(String(m.text)).not.toMatch(/condición distinta/i);
+      }
+    });
+  }
 });

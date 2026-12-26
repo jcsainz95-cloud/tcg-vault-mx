@@ -11307,7 +11307,8 @@ export class BuylistService implements OnModuleInit {
       BuylistService.assertWithinReceivedVersion(revised, BuylistService.receivedPayCentsOf(item), itemId);
     }
     // §MESA-VERSION regla 5: la salida del monto tecleado se guarda como `version_mismatch` sea cual sea el motivo enviado (también al re-proponer).
-    const reasonCode = manual || (item.receivedBreakdown as unknown as BuyBreakdown | null)?.manual ? 'version_mismatch' : dto.reasonCode;
+    // MV-S11: se mira la línea releída (`full`, con versión enviada), no la primera lectura: otro envío a mano pudo guardar entretanto.
+    const reasonCode = manual || ((full ?? item).receivedBreakdown as unknown as BuyBreakdown | null)?.manual ? 'version_mismatch' : dto.reasonCode;
     const now = new Date();
     // M5: la versión recibida y la baja en UNA transacción (si la baja no casa, el throw deshace también la versión).
     await this.prisma.$transaction(async (tx) => {
