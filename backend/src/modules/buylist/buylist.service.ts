@@ -47,6 +47,7 @@ import { maskClabe } from '../../common/crypto/pii-mask';
 // las reglas puras del peldaño 1 (`bountyPayoutCents`, `bountyGuardBasis`) no se importan fuera de
 // `money.ts` (censo cerrado en `test/money.bounty-cap.spec.ts`).
 import { mesaFields, mxn } from './decision-table-mesa';
+import { buyVersionNamesOf } from './buylist-version-names';
 import { AcquisitionQuoteResult, PriceBasis, quoteAcquisitionWithGuard, usdToMxnCents } from '../../common/money';
 // §BUYLIST-ES F1: castigo de idioma (entero half-up, la misma `scaleByPct` del español de venta) y la traza de la curva de compra (% mostrado).
 import { LANGUAGE_ORDER, scaleByPct, versionKeyOf } from '../../common/card-version';
@@ -10454,24 +10455,15 @@ export class BuylistService implements OnModuleInit {
     return raw as Record<string, number | null>;
   }
 
-  /** Nombre de una versión en el idioma del correo/pantalla (`sellerFlujo.version.name.*`): «Inglés», «Español», y «· De liga» si es de liga. */
-  private static versionNameOf(language: CardLanguage, stamped: boolean, locale: string | null | undefined): string {
-    const en = (locale ?? 'es').toLowerCase().startsWith('en');
-    const lang = language === 'es' ? (en ? 'Spanish' : 'Español') : en ? 'English' : 'Inglés';
-    return stamped ? `${lang} · ${en ? 'League' : 'De liga'}` : lang;
-  }
-
-  /** `{declared, received}` ya en texto para correos (la liga se reconoce por el catálogo). */
+  /** `{declared, received}` ya en texto para correos: liga y patrón se reconocen por el catálogo y se nombran según §PATRON-COMPRA regla 9. */
   private async versionNamesOf(
     item: { language?: CardLanguage | null; cardProductId?: number | null; receivedLanguage?: CardLanguage | null; receivedCardProductId?: number | null },
     locale: string | null | undefined,
   ): Promise<{ declared: string; received: string }> {
-    const stamps = await this.pricing.findStampedProducts([item.cardProductId, item.receivedCardProductId]);
+    const refs = await this.pricing.findStampedProducts([item.cardProductId, item.receivedCardProductId]);
     const declaredLang = item.language ?? 'en';
-    return {
-      declared: BuylistService.versionNameOf(declaredLang, item.cardProductId != null && stamps.has(item.cardProductId), locale),
-      received: BuylistService.versionNameOf(item.receivedLanguage ?? declaredLang, item.receivedCardProductId != null && stamps.has(item.receivedCardProductId), locale),
-    };
+    const side = (language: CardLanguage, pid: number | null | undefined) => ({ language, productId: pid ?? null, ref: pid != null ? (refs.get(pid) ?? null) : null });
+    return buyVersionNamesOf(side(declaredLang, item.cardProductId), side(item.receivedLanguage ?? declaredLang, item.receivedCardProductId), locale);
   }
 
   /** `versionKey` declarada de una línea: `lang.pid` solo si ese producto es una versión congelada (liga); si no (set_base o promo/deck_exclusive), `lang`. */
