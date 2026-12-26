@@ -30,7 +30,7 @@ describe('E2E — §PATRON-COMPRA la versión con patrón se nombra y se puede e
   let addressId = '';
   let setId = '';
   let spy: jest.SpyInstance;
-  let prevLocale = 'es';
+  let prevLocale: 'es' | 'en' = 'es';
   const mails: MailMessage[] = [];
   const run = randomUUID().slice(0, 8);
   const prev: Record<string, unknown> = {};
