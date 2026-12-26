@@ -1,4 +1,4 @@
-<!-- BORRADOR del orquestador. Rama `claude/foto-patron-costo` (desde lo publicado `3f9b8f89`). Código `e2c77042`; tablero `b759c504`. Seguridad ya aprobó con observaciones (`46787bad`). FALTA: veredicto de calidad (en navegador), CI de la cabeza final, unir `production` antes de abrir. Lo marcado «AL ABRIR» no está medido todavía. -->
+<!-- BORRADOR del orquestador. Rama `claude/foto-patron-costo` (desde lo publicado `3f9b8f89`). Código `e2c77042`; tablero `b759c504`. Seguridad y calidad ya aprobaron con observaciones (`46787bad`, `f4bd053e`). FALTA: unir `production` cuando se publique la 223 (hoy la rama parte de lo publicado y no hay nada que unir) y las revisiones automáticas de esa cabeza. Lo marcado «AL ABRIR» no está medido todavía. -->
 
 ## De dónde sale esto
 
@@ -25,13 +25,13 @@ Nadie cobra ni paga con ese número. Lo que queda mal es el costo anotado de la 
 ## Qué entra
 
 - Un cambio de 7 líneas en el servidor. Cuando la pantalla manda el patrón de la carta, el servidor usa el precio de ese patrón para el costo que anota y para el aviso «El costo supera el precio de mercado.».
-- Un caso que cambia: una carta con patrón que no tiene precio de mercado. Antes se creaba la pieza con el costo de la reverse normal. Ahora (medido por seguridad en el servidor): con cuenta de operador no se crea; con tu cuenta, si tecleas el costo sí se guarda, sin publicarse, y si no lo tecleas no se crea. AL ABRIR: qué se ve en pantalla en ese caso (lo mide calidad).
+- Un caso que cambia: una carta con patrón que no tiene precio de mercado. Antes se creaba la pieza con el costo de la reverse normal. Ahora (medido por seguridad en el servidor): con cuenta de operador no se crea; con tu cuenta, si tecleas el costo sí se guarda, sin publicarse, y si no lo tecleas no se crea. En pantalla (lo midió calidad): al operador le sale «Sin precio de mercado: avisa al dueño.» al pulsar «Confirmar»; a ti te sale «Sin mercado para esta versión: teclea el costo.» y «Confirmar» no se activa hasta que lo tecleas.
 - 7 pruebas nuevas. Sin el arreglo, 5 de ellas fallan sobre lo publicado (dicho por quien lo construyó).
 - La pantalla no cambia.
 
 ## Qué no cambia
 
-- La reverse normal, las cartas sin patrón, de liga, en español, gradeadas y el sellado. Seguridad comparó 60 altas sin patrón contra lo publicado: 60 de 60 iguales. AL ABRIR: lo que compare calidad.
+- La reverse normal, las cartas sin patrón, de liga, en español, gradeadas y el sellado. Seguridad comparó 60 altas sin patrón contra lo publicado: 60 de 60 iguales. Calidad comparó 78 respuestas contra lo publicado (carta normal, de liga, en español, gradeada, sellado, alta manual por lote, «Comprar» y el modo «Cotizar»): 78 de 78 iguales.
 - Lo que pagas a los vendedores, los precios de venta y «Precios con evidencia».
 
 ## Base de datos
@@ -48,14 +48,15 @@ Con «Revert» en esta publicación en GitHub; vuelve el comportamiento de antes
 
 ## Qué revisar en la tienda después de publicar
 
-AL ABRIR (con los nombres de pantalla que mida calidad): la próxima vez que des de alta por foto una carta con patrón, confirma sin tocar el costo y mira que el costo anotado sea el que enseñó la pantalla.
+1. La próxima vez que des de alta por foto una carta con patrón, confirma sin tocar el costo. No debe salir «El costo supera el precio de mercado.».
+2. Para ver el costo que quedó anotado: «Inventario (editar)» → «Exportar a Excel», busca el folio que te dio la pantalla («Creada: INV-…») y mira la columna «Costo MXN». Debe ser el costo que enseñó la pantalla. Hoy ninguna pantalla enseña el costo por pieza; solo ese Excel (lo midió calidad).
 
 ## Límites conocidos
 
-- **No corrige las piezas que ya entraron.** Las cartas con patrón dadas de alta por foto entre el 11 de diciembre y esta publicación pueden tener anotado el costo de la reverse normal. Desde aquí no puedo ver cuáles ni cuántas son.
+- **No corrige las piezas que ya entraron.** Las cartas con patrón dadas de alta por foto entre el 11 de diciembre y esta publicación pueden tener anotado el costo de la reverse normal. Desde aquí no puedo ver cuáles ni cuántas son. Tú sí puedes ver el costo anotado de cada pieza en «Inventario (editar)» → «Exportar a Excel», columna «Costo MXN».
 - **Hoy no hay pantalla para corregir el costo de una pieza que ya lo tiene** («Piezas sin costo», en «Inventario (editar)», solo lista las que no tienen costo). Preparo un cambio chico aparte con la lista de esas piezas y la forma de corregirlas; ahí te pregunto si las corriges una por una o todas juntas.
 - **Observaciones menores de seguridad** (con fecha 31 de enero), ninguna alcanzable desde la pantalla: un caso por fuera de la pantalla en el que, si una carta tiene dos productos con el mismo patrón, el costo se calcula con el más caro; y dos pruebas que faltan.
-- AL ABRIR: lo que anote calidad.
+- **Con cuenta de operador, una carta con patrón que no tiene precio de mercado ya no se puede dar de alta por foto.** Le sale «Sin precio de mercado: avisa al dueño.», y se entera hasta pulsar «Confirmar» (observación menor de calidad, con fecha 31 de enero). Con tu cuenta sí se puede, tecleando el costo.
 
 ## Orden
 
@@ -63,7 +64,7 @@ Va justo después de la 223 y antes de las demás. No depende de ninguna otra pu
 
 ## Revisiones
 
-- **Calidad (qa):** AL ABRIR.
+- **Calidad (qa):** dicho por ella: aprobado con observaciones; «nada condiciona publicar». 58 recorridos en navegador contra el servidor real, sin simulación, en español e inglés, celular y escritorio. Con tu cuenta y sin tocar el costo: antes se anotaban MX$7.00 (3 de 3), ahora MX$57.54 (5 de 5). Tecleando MX$57.54: antes salía «El costo supera el precio de mercado.» (3 de 3), ahora entra (5 de 5). Con cuenta de operador: de MX$7.00 a MX$57.54 (5 de 5). No midió: fotos y precios reales, la cámara de un teléfono ni lector de pantalla.
 - **Seguridad y calidad de código (seguridad-lead):** dicho por ella: aprobado con observaciones; «nada condiciona publicar». 30 de 30 altas por foto de cartas con patrón anotan el costo correcto (con cuenta de operador y con la tuya); 60 de 60 altas sin patrón, iguales que antes; sin el arreglo, 5 de las 7 pruebas nuevas fallan. No midió: la pantalla ni producción.
 - **Revisiones automáticas:** AL ABRIR.
 
