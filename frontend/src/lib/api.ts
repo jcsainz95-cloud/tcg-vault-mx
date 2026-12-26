@@ -37,7 +37,7 @@ import { runDecksMetaRefreshJob } from './api/decks-meta-jobs';
 import * as mockAcc from './mock/accessories';
 import * as mockDsc from './mock/discounts';
 import * as mockVersions from './mock/versions';
-import { mockVersionsEvidence } from './mock/evidence-knobs';
+import { mockVersionsEvidence } from './api/evidence-mock';
 import {
   DIRECT_SHIP_DEFAULT_DIALS,
   directShipFeeOf,

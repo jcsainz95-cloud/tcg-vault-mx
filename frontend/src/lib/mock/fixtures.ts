@@ -8,7 +8,7 @@
  * portafolio. La vitrina de "Compra" (GET /catalog/cards) SOLO lista inventario
  * publicado con precio: los ítems "precio pendiente" no viven aquí.
  */
-import { mockAnchorCents, mockNoAnchor } from './evidence-knobs';
+import { mockAnchorCents, mockNoAnchor } from '../api/evidence-mock';
 import { mockUserPhones } from '../mock-user-phones';
 import { mockUserNames, mockUserNameParts } from '../mock-user-names';
 import { brandEmail } from '../brand';

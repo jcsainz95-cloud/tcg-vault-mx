@@ -7,7 +7,7 @@
 import type { BatchCreateInventoryResponse } from '@/types/contract';
 import { ApiClientError } from '@/lib/api-client';
 import { findVersion } from '@/lib/photo/versions';
-import { mockAnchorCents, mockNoAnchor } from '@/lib/mock/evidence-knobs';
+import { mockAnchorCents, mockNoAnchor } from './evidence-mock';
 import type {
   ConfirmPhotoInput,
   PhotoCandidate,

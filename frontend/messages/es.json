@@ -9826,7 +9826,9 @@
       "outbidCurrent": "tarifa vigente {amount}",
       "outbidBody": "Mientras esté por debajo, se paga la tarifa vigente y la carta no aparece en «Top Bounties». Súbelo por encima de {amount} o apágalo.",
       "cappedByAnchor": "Se pagan {amount} · topado por el precio comprobado",
-      "cappedByAnchorAria": "Se pagan {amount} · topado por el precio comprobado"
+      "cappedByAnchorAria": "Se pagan {amount} · topado por el precio comprobado",
+      "paused": "En pausa",
+      "en_pausaAria": "En pausa: este bounty tiene precio, pero hoy la carta no tiene precio comprobado. No paga ni aparece en Top Bounties. Vuelve solo; mientras, puedes fijar la compra a mano."
     },
     "sealedAdd": {
       "title": "Agregar producto sellado",
@@ -11659,9 +11661,7 @@
     },
     "bounty": {
       "active": "Bounty",
-      "outbid": "Bounty rebasado",
-      "paused": "En pausa",
-      "en_pausaAria": "En pausa: este bounty tiene precio, pero hoy la carta no tiene precio comprobado. No paga ni aparece en Top Bounties. Vuelve solo; mientras, puedes fijar la compra a mano."
+      "outbid": "Bounty rebasado"
     },
     "replacementCase": {
       "open": "Abierto",

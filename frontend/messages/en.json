@@ -9826,7 +9826,9 @@
       "outbidCurrent": "current rate {amount}",
       "outbidBody": "While it stays below, the current rate is paid and the card does not show in \"Top Bounties\". Raise it above {amount} or turn it off.",
       "cappedByAnchor": "Pays {amount} · capped by the verified price",
-      "cappedByAnchorAria": "Pays {amount} · capped by the verified price"
+      "cappedByAnchorAria": "Pays {amount} · capped by the verified price",
+      "paused": "Paused",
+      "en_pausaAria": "Paused: this bounty has a price, but today the card has no verified price. It pays nothing and isn't in Top Bounties. It resumes by itself; meanwhile you can set a manual buy price."
     },
     "sealedAdd": {
       "title": "Add sealed product",
@@ -11659,9 +11661,7 @@
     },
     "bounty": {
       "active": "Bounty",
-      "outbid": "Bounty outbid",
-      "paused": "Paused",
-      "en_pausaAria": "Paused: this bounty has a price, but today the card has no verified price. It pays nothing and isn't in Top Bounties. It resumes by itself; meanwhile you can set a manual buy price."
+      "outbid": "Bounty outbid"
     },
     "replacementCase": {
       "open": "Open",

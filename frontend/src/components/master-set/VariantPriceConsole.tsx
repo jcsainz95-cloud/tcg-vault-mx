@@ -225,7 +225,6 @@ export function VariantPriceConsole(props: VariantPriceConsoleProps) {
   const marketGradeKey: string = props.productType === 'graded' ? props.gradeKey : gradeKey ?? 'raw:NM';
   const t = useTranslations('admin.pricing.console');
   const tb = useTranslations('admin.bounty');
-  const ts = useTranslations('status.bounty');
   const tRoot = useTranslations();
   const locale = useLocale() as AppLocale;
   const { isSuperAdmin } = useRole();
@@ -561,7 +560,7 @@ export function VariantPriceConsole(props: VariantPriceConsoleProps) {
             <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted">
               {bountyOn
                 ? bountyPaused
-                  ? ts('paused')
+                  ? tb('paused')
                   : tb('stateOn')
                 : bounty && bounty.acquiredQty > 0
                   ? tb('offWithHistory', { count: bounty.acquiredQty })
@@ -574,8 +573,8 @@ export function VariantPriceConsole(props: VariantPriceConsoleProps) {
             </p>
           )}
           {bountyPaused && (
-            <Banner variant="warning" role="status" title={ts('paused')}>
-              <p>{ts('en_pausaAria')}</p>
+            <Banner variant="warning" role="status" title={tb('paused')}>
+              <p>{tb('en_pausaAria')}</p>
             </Banner>
           )}
           {bounty?.cappedByAnchor && bounty.payoutCents != null && (

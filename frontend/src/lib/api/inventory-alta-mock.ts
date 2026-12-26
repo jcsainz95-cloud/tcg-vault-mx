@@ -69,6 +69,7 @@ export function mockPostBatch(body: BatchCreateInventoryRequest): Promise<AltaBa
     }),
   };
   batches.set(body.batchKey, res);
+  (globalThis as { __thMockLastAltaBatch?: BatchCreateInventoryRequest }).__thMockLastAltaBatch = body;
   return Promise.resolve(res);
 }
 
