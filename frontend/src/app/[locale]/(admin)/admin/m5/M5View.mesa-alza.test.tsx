@@ -6,6 +6,8 @@ import { M5View } from './M5View';
 import * as api from '@/lib/api';
 import { ApiClientError } from '@/lib/api-client';
 import type { AdminSellItemDTO } from '@/types/contract';
+import esMessages from '../../../../../../messages/es.json';
+import enMessages from '../../../../../../messages/en.json';
 
 /**
  * §MESA-ALZA (docs/API_CONTRACT_MESA_ALZA.md): la mesa enseña la cifra antes de pagar de más. El spy HACE DE SERVIDOR: la
@@ -279,5 +281,22 @@ describe('§MESA-ALZA criterio 14 · «No llegó» que llega más cara', () => {
     fireEvent.click(approveOf('sri-cyc-2'));
     await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
     expect(decide.mock.calls[1][1]).toMatchObject({ decision: 'approve', receivedLanguage: 'es', expectedApprovedCents: 150000 });
+  });
+});
+
+describe('§MESA-ALZA · insignia y frases que nombraban el botón', () => {
+  const APPROVED = { itemStatus: 'aprobada' as const, offeredPriceCents: 90000 };
+  it.each([
+    ['es', 'Aprobada por lo que llegó', 'Aprobada al pactado'],
+    ['en', 'Approved for what arrived', 'Approved at agreed price'],
+  ] as const)('%s: aprobada por más que lo ofrecido ⇒ «por lo que llegó»; por lo ofrecido ⇒ «al pactado»', async (locale, arrived, agreed) => {
+    await open({ 'sri-cyc-1': { ...APPROVED, approvedPriceCents: 150000 }, 'sri-cyc-2': { ...APPROVED, offeredPriceCents: 12000, approvedPriceCents: 12000 } }, locale);
+    expect((await screen.findByTestId('f2-approved-sri-cyc-1')).textContent).toContain(arrived);
+    expect(screen.getByTestId('f2-approved-sri-cyc-2').textContent).toContain(agreed);
+  });
+
+  it.each(['es', 'en'] as const)('%s: ninguna de las dos frases sustituidas nombra el botón', (locale) => {
+    const errors = (locale === 'es' ? esMessages : enMessages).admin.m5.flow.f2.revise.errors;
+    expect(errors.manualNotApplicable + errors.notCheaper).not.toMatch(/al pactado|at agreed price/i);
   });
 });

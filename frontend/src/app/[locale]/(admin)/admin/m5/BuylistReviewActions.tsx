@@ -146,14 +146,16 @@ export function ReviewItemActions({
     );
   }
 
-  // Diseño A: una línea ya aprobada no repite las acciones; dice cómo se aprobó (al pactado o con la baja aceptada).
+  // Diseño A: una línea ya aprobada no repite las acciones; dice cómo se aprobó (al pactado, con la baja aceptada o, §MESA-ALZA,
+  // por lo que llegó cuando vale más que lo ofrecido).
   if (item.itemStatus === 'aprobada') {
+    const forArrived = item.approvedPriceCents != null && item.offeredPriceCents != null && item.approvedPriceCents > item.offeredPriceCents;
     return (
       <span
         className="inline-flex items-center gap-1 border border-success px-3 py-1 text-xs font-medium text-success"
         data-testid={`f2-approved-${item.id}`}
       >
-        <span aria-hidden>✓</span> {rev?.state === 'accepted' ? t('status.approvedRevised') : t('status.approvedAgreed')}
+        <span aria-hidden>✓</span> {forArrived ? t('status.approvedArrived') : rev?.state === 'accepted' ? t('status.approvedRevised') : t('status.approvedAgreed')}
       </span>
     );
   }

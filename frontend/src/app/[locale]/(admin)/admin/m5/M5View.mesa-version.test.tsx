@@ -317,8 +317,8 @@ describe('§MESA-VERSION criterio 16 · «No llegó» que sí llega', () => {
 /** §MESA-VERSION regla 9 (criterio 17, parte de pantalla): lo enviado con la marca se declara a mano; si ya no aplica, se dice. */
 describe('§MESA-VERSION regla 9 · «el precio escrito a mano ya no aplica»', () => {
   const NOT_APPLICABLE = {
-    es: 'No se envió nada: el precio escrito a mano ya no aplica a esta carta. Cancela y usa «Aprobar al pactado» otra vez.',
-    en: 'Nothing was sent: a hand-entered price no longer applies to this card. Cancel and use “Approve at agreed price” again.',
+    es: 'No se envió nada: el precio escrito a mano ya no aplica a esta carta. Cancela y aprueba la carta otra vez.',
+    en: 'Nothing was sent: a hand-entered price no longer applies to this card. Cancel and approve the card again.',
   } as const;
 
   it.each(['es', 'en'] as const)('%s: 409 ⇒ quita la marca, recarga, el panel queda abierto con la frase y nada se reenvía', async (locale) => {
