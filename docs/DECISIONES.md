@@ -1431,3 +1431,10 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 ## §PATRON-COMPRA · Ratificados el desempate 9c y el catálogo completo en `versions[]` (2026-12-26)
 - **9c:** como lo construyó `backend`; la pantalla usa el mismo texto en el empate (anexo, 9c). Sin empate, la pantalla sigue pintando el rótulo de la liga y el correo «De liga». **Descartado:** igualar también ese caso (cambia textos publicados que no confunden y quita detalle en pantalla).
 - **9d:** nombrar toda versión congelada se ratifica. Sin ello el selector de la mesa dependía de la caché y podía no ofrecer la liga que llegó, y la carta se aprobaba como otra. **Descartado:** nombrar solo declarada y recibida.
+
+## §MESA-VERSION · Ratificación de lo construido por `backend` (2026-12-26; `9d6a91f7`; sin cambio de código)
+- **`pay-spei`:** releer la baja viva dentro de su transacción queda como regla 8i (mismo `409 REVISION_PENDING`). **Descartado:** confiar en el chequeo de fuera y en `expectedNetCents` (es opcional y el neto puede no moverse).
+- **`manual:true`** en el desglose: solo admin.
+- **Baja viva + mismo monto + versión sin precio:** propuesta nueva con correo y 7 días. El vendedor decide sobre una causa distinta y el plazo nuevo le favorece. **Descartado:** tratarla como repetida (decidiría sin saber que llegó otra versión) o cambiar la causa sin avisar.
+- **8h:** se ratifican los códigos del servidor (`409 VERSION_ALREADY_SET` con otra versión escrita; `422 OVER_VERSION_CAP` antes que `ITEM_FINAL`); ninguno escribe ni paga. **Descartado:** reordenar guardas ya publicadas para uniformar un error.
+- **Criterios 14 y 15:** se reescribe su «Rojo»; 14(b) pide una prueba de orden forzado.
