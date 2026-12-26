@@ -49,7 +49,7 @@ En la tienda, nada. Como en toda publicación, la tienda se reinicia sola un par
 
 - **Las publicaciones que ya están en fila** heredan este cambio cuando se les une lo publicado, que es lo que hago al abrir cada una.
 - **Por qué cuatro pruebas tardan varios minutos cada una** sigue pendiente (es del servidor, no de este cambio). Si la parte más larga vuelve a pasar de unos 25 minutos, se sube a cuatro partes.
-- **Las pruebas cambian de compañeras de parte.** Si alguna dependía del orden en que corren, saldría en rojo en la corrida real de esta rama: AL ABRIR.
+- **Las pruebas cambian de compañeras de parte.** Si alguna dependiera del orden en que corren, saldría en rojo. En la corrida real de esta rama no pasó: las tres partes salieron en verde.
 
 ## Orden
 
@@ -59,7 +59,7 @@ Te propongo publicarla justo después de la 225 y antes del quinto arreglo de «
 
 - Es un cambio solo de las revisiones automáticas: no toca los módulos de dinero ni de inventario, así que no lleva veredicto de calidad ni de seguridad. Leí el cambio completo: son 18 líneas añadidas y 18 quitadas en dos archivos.
 - **Cálculo, dicho por quien lo construyó** (sobre los registros de las cuatro corridas de la 225): la parte más larga baja de 1,888 segundos a unos 1,250, de un límite de 2,100; aun con una máquina 37 % más lenta (lo peor que se ha visto) quedaría en unos 1,710.
-- **Corrida real con tres partes:** AL ABRIR.
+- **Corrida real con tres partes** (medida por mí en GitHub el 26 de diciembre, sobre lo publicado ese día): las tres partes en verde, 108 pruebas largas cada una, 324 en total, las mismas 324 que tiene lo publicado, y ninguna fallida. La parte más larga tardó 1,219 segundos de un límite de 2,100 (antes, 1,888). De principio a fin, las tres partes tardaron 13, 18 y 22 minutos; antes la más larga llegó a 33.
 - **Revisiones automáticas:** AL ABRIR.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
