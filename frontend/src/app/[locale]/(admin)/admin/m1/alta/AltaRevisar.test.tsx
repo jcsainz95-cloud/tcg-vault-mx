@@ -195,6 +195,19 @@ describe('§ALTA-LOTE «Revisar»', () => {
     expect(await screen.findByText(/No subió:/)).toBeInTheDocument();
   });
 
+  it('criterio 22 · `removed` tiene texto propio: se retiró o se dio de baja', async () => {
+    const srv = arrange([line(CARD_A)]);
+    srv.post.mockImplementation(async (body) => ({
+      batchKey: body.batchKey,
+      results: [{ index: 0, ok: true, folios: ['INV-000001'], inventoryItemIds: ['x'], published: false, publishedCount: 0, unpublishedReason: 'removed' }],
+    }));
+    const user = userEvent.setup();
+    mount();
+    await ready();
+    await user.click(submit());
+    expect(await screen.findByText('En inventario, sin publicar: se retiró o se dio de baja')).toBeInTheDocument();
+  });
+
   it('subiendo: progreso, controles apagados y sin doble toque; la respuesta llega por «sin respuesta» con la misma llave', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));

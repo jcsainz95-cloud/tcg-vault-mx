@@ -163,6 +163,8 @@ describe('criterio 18 y AL-26 · sin respuesta = MISMA llave y mismo cuerpo', ()
     );
     expect(srv.sent).toHaveLength(2);
     expect(srv.sent[1]).toEqual(srv.sent[0]);
+    // Criterio 20 (AL-30): cada tanda, también el reenvío, pide el rechazo si el cuerpo no coincide.
+    expect(srv.sent.map((b) => (b as { onBodyMismatch?: string }).onBodyMismatch)).toEqual(['reject', 'reject']);
     expect(srv.pieces()).toBe(5);
     expect(sleeps).toEqual([2000]);
   });
