@@ -510,6 +510,51 @@ describe('E2E — §CONSOLAS-ANCLA: el panel dice lo que la tienda paga', () => 
     }
   });
 
+  // ───────────────────────────── 20 ─────────────────────────────
+  it('20: foto con patrón — mercado y ancla del MISMO patrón, por código o por `cardProductId`; sin mercado, como «sin mercado»', async () => {
+    const fx20 = jest.spyOn(pricing, 'fxSnapshotSafe').mockResolvedValue({ rate: 20, bufferPct: 0 });
+    // Reverse normal 1000, patrón 8220 (MXN centavos); ancla del patrón en USD¢ × 20.
+    const mk = async (anchor: number, patternMarket: number | null = 8_220) => {
+      const w = await world({ finish: 'reverse_holo', market: null });
+      const ref = { cardId: w.cardId, productType: 'raw' as const, gradeKey: 'raw:NM', source: 'tcgcsv_singles' as const, capturedDate: today(), refKind: 'market' as const };
+      await h.prisma.priceReference.create({ data: { ...ref, finish: 'reverse_holo', priceMxnCents: 1_000 } });
+      const cp = await h.prisma.cardProduct.create({ data: { cardId: w.cardId, tcgplayerProductId: (pid += 1), kind: 'variant', pattern: 'poke_ball', patternLabel: 'Poke Ball Pattern', name: 'Poke Ball', finishes: ['holofoil'] } });
+      if (patternMarket != null) await h.prisma.priceReference.create({ data: { ...ref, cardProductId: cp.id, finish: 'holofoil', priceMxnCents: patternMarket } });
+      await cut(cp.id, 'holofoil', anchor);
+      return { w, byCode: PHOTO(w, { finish: 'reverse_holo', pattern: 'poke_ball' }), byId: PHOTO(w, { finish: 'reverse_holo', cardProductId: cp.tcgplayerProductId }) };
+    };
+    const costOf = async (anchor: number, how: 'byCode' | 'byId') => {
+      const p = await mk(anchor);
+      expect((await confirmPhoto(operator, [p[how]])).status).toBe(200);
+      return costsOf(p.w);
+    };
+    try {
+      for (const [m, anchor, cents] of [['off', 300, 5_754], ['on', 500, 5_754], ['on', 300, 4_200]] as const) {
+        await mode(m);
+        expect({ m, anchor, code: await costOf(anchor, 'byCode'), id: await costOf(anchor, 'byId') }).toEqual({ m, anchor, code: [cents], id: [cents] });
+      }
+      await mode('on');
+      const bare = await mk(500, null);
+      for (const line of [bare.byCode, bare.byId]) {
+        const r = await confirmPhoto(operator, [line]);
+        expect([r.status, r.body.error?.code, r.body.error?.details]).toEqual([422, 'PHOTO_MARKET_UNAVAILABLE', { index: 0 }]);
+      }
+      expect(await piecesOf(bare.w)).toEqual([]);
+      // `COST_ABOVE_MARKET` del súper-admin: contra el mercado del patrón, no contra el de la reverse normal.
+      const top = await mk(500);
+      const above = await confirmPhoto(admin, [{ ...top.byCode, acquisitionCostCents: 8_221 }]);
+      expect([above.status, above.body.error?.details]).toEqual([400, { index: 0, marketCents: 8_220 }]);
+      expect((await confirmPhoto(admin, [{ ...top.byCode, acquisitionCostCents: 8_220 }])).status).toBe(200);
+      expect(await costsOf(top.w)).toEqual([8_220]);
+      // La reverse normal de la misma carta (`pattern: null`) sigue con SU mercado.
+      const normal = await mk(500);
+      expect((await confirmPhoto(operator, [PHOTO(normal.w, { finish: 'reverse_holo', pattern: null })])).status).toBe(200);
+      expect(await costsOf(normal.w)).toEqual([700]);
+    } finally {
+      fx20.mockRestore();
+    }
+  });
+
   // ───────────────────────────── 7 ─────────────────────────────
   it('7: mesa de decisión, bounty en pausa con meta ⇒ `bountyActive:false`, `bountyPaused`, regla `variant_cap`; con ancla, como hoy', async () => {
     const paused = await world({ anchor: null });
