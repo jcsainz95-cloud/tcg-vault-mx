@@ -7387,6 +7387,7 @@ function mockDecisionLine(item: SellItemDTO, index: number): BuylistDecisionLine
           rule: 'variant_cap',
           thresholdQty: MOCK_VARIANT_POSITION_CAP,
           bountyActive: false,
+          ...(mockVariantPricing(item.card.id, item.finish).bounty?.paused ? { bountyPaused: true } : {}),
         },
   };
 }
