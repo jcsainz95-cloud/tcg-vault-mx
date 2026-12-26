@@ -194,6 +194,7 @@ describe('itemDecision(reject) — efectos persistidos (BL-1 + rejectedAt)', () 
           sellRequestId: 'sr-1',
           approvedPriceCents: { not: null },
           itemStatus: { not: 'rechazada' },
+          OR: [{ offerDecision: null }, { offerDecision: { not: 'skip' } }],
         },
       }),
     );

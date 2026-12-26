@@ -8,13 +8,134 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 que traer esta rama).
 
 ## 1 · Abierto ahora
+- **`M5-VIVAS`, 19:14 UTC: CONSTRUIDO por `frontend` (`14db568b` + `7d1d16d9` sobre `1fddabf3`; copia `.claude/worktrees/agent-ab6781cd8764b7b0b`):
+  6 archivos de `frontend/` + STATUS; rojo previo 12/14, ahora `vivas` 16/16, vitest `admin/m5`+`buylist-flujo`+`i18n` 1052/1052, tsc 0, paridad
+  10282/10282; censo y tope de documentos rc=0 (medidos por mí). SUBIDO `claude/m5-vivas` = `7d1d16d9` a las 19:12 UTC (CI ≈19:45: MIRARLO).
+  COMPUERTA EN CURSO: `seguridad-lead` a3be26a8b69ac61de (19:13 UTC; fase SIN base ni servidor: si necesita pila real lo dirá). FALTA `qa`
+  (pesado: pila real con ≥ 130 solicitudes sembradas; MV-1, MV-2, MV-4) EN CUANTO SE LIBERE UN HUECO: es el primero de la fila. Dudas del
+  propio `frontend`: M5-V1 (un detalle por cada `aceptada`, antes ≤ 20: ¿aguanta el límite de peticiones?) y M5-V2 (el servidor ordena solo
+  por `createdAt`; un empate entre páginas acaba en el aviso). PR propia cuando se fusione la #209 (fusionar antes `origin/production`).**
+  **SPEI-PANTALLA, 19:14 UTC: el rojo era de la PRUEBA (a 390 px `.first()` caía en la tabla oculta de `DataTable`; el enlace sí se ve en
+  celular). `frontend` `5ae76eb4` (solo la spec + STATUS; reproducido 1/1 y después 5/5). SUBIDO `claude/spei-pantalla` = `5ae76eb4` a las
+  19:13 UTC (CI ≈19:45: MIRARLO). Observaciones de `frontend` para `qa`/`arquitecto` (PENDIENTES `SPEI-PANTALLA`): «1:12 p.m..» con doble
+  punto y avisos SP-13 + 409 apilados con el mismo enlace dos veces. Compuertas (zona `payments`) cuando haya hueco, tras M5-VIVAS.**
+- **URGENTE DE DINERO, `M5-VIVAS` (18:35 UTC; PENDIENTES): «Compras a clientes» solo carga las 20 solicitudes más recientes de todos los
+  estados y las pestañas operativas trabajan sobre esas 20 ⇒ una compra viva antigua (aprobada sin pagar) puede ser INVISIBLE. Verificado en
+  código, no en producción. DICHO al dueño y a su otro chat (con el camino que sí sirve: Usuarios → ficha del vendedor → sus solicitudes).
+  Contrato `1fddabf3` (`docs/API_CONTRACT_M5_VIVAS.md`, 31 líneas, 2,710 B; solo pantalla: `live=true&pageSize=100`, todas las páginas;
+  MV-1…MV-9). `frontend` ab6781cd8764b7b0b lanzado a las 18:37 UTC en copia aislada nacida de `1fddabf3`. AL VOLVER: `git status`/`git log`
+  en su copia → subir como `claude/m5-vivas` → CI → `qa` + `seguridad-lead` (zona `buylist`; cuando haya hueco pesado) → PR propia ANTES
+  que §BITACORA. El mismo commit ajustó §BITACORA: BI-2 depende de M5-VIVAS, el botón de descarga entra también en la ficha de «Buscar por
+  folio», tres avisos ratificados y 92 días con ambos extremos (avisados `frontend` a039210b7ce39a75f, reanudado, y `backend`).
+  §BITACORA: `frontend` `bc3fa3cf` + `71f23348` (botón también en la ficha de «Buscar por folio»; rojo previo 4/7; focalizado 104/104)
+  HECHO en fase 1 (copia `.claude/worktrees/agent-a039210b7ce39a75f`; rojo previo 24/26 en el primer commit;
+  BI-2 no cumple hasta `M5-VIVAS`; añadió tres avisos de validación y cuenta 92 días con ambos extremos: lo ratifica el `arquitecto`);
+  `backend` a722f15d8fd106dfd HECHO en fase 1: `0c8bc085` (copia `.claude/worktrees/agent-a722f15d8fd106dfd`; 13 archivos, sin esquema;
+  unitarias 35/35 con rojo previo 31/31 y 8/8 mutaciones rojas; `tsc` necesitó `--max-old-space-size=4096`). FALTA su FASE 2 (integración
+  contra Postgres propio: BI-1, 2, 4, 5, 8, 9, 10, 11, 12; aún sin ejecutar) cuando acaben las compuertas de LECTURA, con lo que ratifique el
+  `arquitecto` sobre sus tres dudas (fecha y precio de la columna `Pedidos`, «Dada de alta por», tope `NO_ENUM_POR_RUTA` 172→176; pedido a
+  las 18:40 UTC). **
+  **REPARTO A LAS 19:46 UTC (qué corre y dónde; sustituye al de las 19:25):**
+  **· `M5-VIVAS` (urgencia de dinero): las DOS compuertas aprobaron `7d1d16d9`: `seguridad-lead` a3be26a8b69ac61de (`b84cc54f`) y `qa`
+  a549550e036c18b3e (`562e75ec`, APROBADO CON OBSERVACIONES, pila real: MV-1…6, 8, 9 cumplen; 230 vivas en 3 páginas = SQL; 34/34
+  importes). MV-Q1 MEDIA = MV-S2 (130 `aceptada` = 130 `GET :id`; tras 2 acciones 89 fichas en 429; con 310, 10 al abrir). Bajos a deuda:
+  MV-Q2 = MV-S3 (alta + cierre entre páginas, 2/2 sin aviso: incumple la letra de MV-7; backend, 2027-01-31), MV-Q3 (129 fichas = 56k px
+  de alto), MV-Q4 (el aviso de lista cambiada no trae botón; el contrato solo pide el texto), MV-S5. MV-S1 no reproducido (0/30). CI de
+  `7d1d16d9` ROJO (48 verdes; `frontend` y su agregado): `src/types/sell-request-status.test.ts` marca la lista literal de estados de
+  `M5View.vivas.test.tsx:121-122` (defecto de la entrega: nadie corrió la suite completa; desde ahora se exige antes de entregar). Copia =
+  `b1aa697d` (fusioné notas: trae la regla 8 de `22f92f76`). `frontend` ab6781cd8764b7b0b CORRIGE desde las 19:45: (A) el censo, (B) regla
+  8 + MV-10 + MV-11 + dos pruebas de MV-S4, adaptar e2e, vitest COMPLETO. El dueño NO respondió al clic extra (preguntado 19:28): se
+  aplica la regla 8 como se le avisó; decirlo en la PR y que se puede cambiar en un lote siguiente. AL VOLVER: mis medidas, delta de `qa`
+  (pila real: MV-10 con 130 `aceptada`) y de `seguridad-lead`, subir, CI, y PR cuando la #209 se fusione. Borrar al final las
+  `node_modules` (backend y frontend) de esa copia.**
+  **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
+  19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
+  `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
+  `6422ed9f`). Uní el panel en la copia del lote: `306a6a76`, SUBIDO a `claude/bitacora-lote1` a las 19:44 UTC (el CI de `21e39a41` acabó
+  51/51 verde). COMPUERTAS EN CURSO desde las 19:45 sobre `306a6a76`, las dos en la copia del lote: `qa` a0d93fcd67d0e08f1 (1.ª pasada,
+  pila real, puertos 58000-58999, `/var/tmp/qa-bitacora-pg`; copia `frontend/node_modules`, las borro yo al final) y delta de
+  `seguridad-lead` a0b003945dfde3634 (59000-59999, `/var/tmp/seg-bitacora-pg`; le pedí medir si el turno se puede retener con un cliente
+  que no lee, y juzgar que cada `EXPORT_BUSY` cuenta en el 5/min). PR después de M5-VIVAS.**
+  **· §LECTURA-2 A: contrato enmendado `3ff2ff49`; `backend` aa6395949b03c7f1a FASE 1 hecha (`0ff1de18` + `86f6426c`; e2e L2-13 escrito
+  SIN ejecutar); `claude/lectura2-a` = `86f6426c` subida 19:28 UTC (su CI es la primera ejecución de L2-13). FALTA FASE 2 con Postgres
+  (57000-57999) cuando se libere un hueco pesado: ráfaga de 40 cursores a 5,000 y 20,000 piezas; luego delta de `seguridad-lead`
+  af23888c8dcbc8d79 y delta corto de `qa` a669cf4433cc4870d. El CI de `83aee691` acabó 49 verdes y 2 rojos AJENOS (`E2E-MED-LOAD`).**
+  **· SPEI-PANTALLA `5ae76eb4`: CI por mirar; compuertas (`payments`) cuando haya hueco. PR #209: abierta, limpia, 0 comentarios (19:43
+  UTC). Huecos pesados: los dos ocupados por las compuertas de §BITACORA.**
+  **§BITACORA, 19:21 UTC: `seguridad-lead` a0b003945dfde3634 sobre `21e39a41` = SEGURIDAD APROBADO CON CONDICIONES, CALIDAD APROBADO CON
+  OBSERVACIONES (commit `a9f1fc7c` en la copia, STATUS 135 líneas, SIN SUBIR para no cancelar el CI de `21e39a41`, que iba 47 verdes y 3 en
+  curso a las 19:19). BI-S1 MEDIO (backend): sin tope de descargas a la vez (20,000 piezas: memoria 192 → 514/925/1,402/2,118 MB con
+  1/5/10/20; consulta pública de 13 ms a 12 s) y el tope de 20,000 no acota el historial cargado (861 MB con 1). SE ARREGLA ANTES DE
+  PUBLICAR (HECHOS:305). Bajos: BI-S2 (500 con `%00` y año 9999), BI-S3 (`csvTextCell`, previo), BI-Q1 (sin candado del límite por
+  usuario), BI-Q2 (`ivaIsIncluded`). Pedida ENMIENDA al `arquitecto` a358bd5ea69cfe9c7 (19:20 UTC). AL VOLVER: medir (≤ 8,192 B),
+  commitear, fusionar notas en la copia del lote y reanudar `backend` a722f15d8fd106dfd; después `qa` (1.ª pasada) ∥ delta de
+  `seguridad-lead`. Privacidad y acceso: 0 datos de cliente en 38 filas, 48/48 rechazos, rastro obligatorio 30/30.**
+  **`M5-VIVAS`, 19:21 UTC: `qa` a549550e036c18b3e EN CURSO (pila real, puertos 58000-58999, `/var/tmp/qa-m5-pg`) junto a `seguridad-lead`
+  a3be26a8b69ac61de en la misma copia. Las `node_modules` de esa copia las borro YO al final (les dije que no las borren).**
+  **§BITACORA, 19:07 UTC: FASE 2 de `backend` HECHA (`9c5b4ed9` + `21e39a41` sobre `f3d2a664`): con Postgres y Redis propios, unit 12059/12059,
+  `inventory-log.e2e` 13/13, ablaciones 11/11 rojas, 20,000 piezas en 1.8–2.2 s (pico de memoria 499–667 MB), 20,001 ⇒ 422. SUBIDO
+  `claude/bitacora-lote1` = `21e39a41` a las 19:04 UTC (el CI de `f3d2a664` iba 44 verdes y 1 rojo esperado, `backend`, ya corregido; se
+  canceló con el push). CI de `21e39a41` ≈19:35 UTC: MIRARLO. COMPUERTA EN CURSO: `seguridad-lead` a0b003945dfde3634 (desde 19:06 UTC, en la
+  copia del lote, puertos 57000-57999, `/var/tmp/seg-bitacora-pg`); debe juzgar la desviación del censo `IVA-12(b)`. FALTA `qa` (cuando acabe
+  `qa` de LECTURA; la copia NO tiene `frontend/node_modules`: copiarlos con `cp -a`). Nadie construye encima de esa copia mientras miden.**
+  **SPEI-PANTALLA, 19:07 UTC: CI de `0cb248da` ROJO por 1 prueba (49 verdes; `frontend-e2e` y su agregado `e2e-ok`): `e2e/spei-cuenta.spec.ts:53`
+  falla 3/3 en `:68` (a 390 px no encuentra el enlace «Ver datos para transferir» en la lista de pedidos). DEVUELTO a `frontend`
+  a34133f5f450045e0 (19:06 UTC): decidir si es defecto de pantalla en celular o selector de la prueba. AL VOLVER: verificar, subir, CI, y
+  entonces compuertas (zona `payments`).**
+  **§BITACORA, AL DÍA (18:43 UTC): contrato cerrado (`bf8390bd` + línea de visibilidad; 8,123 B): fecha de PAGO y precio cobrado en la
+  columna `Pedidos`. `backend` `813f5f83` (unitarias 36/36). LOTE UNIDO por mí en la copia de `backend`
+  (`.claude/worktrees/agent-a722f15d8fd106dfd`): fusiones limpias `24cc7a67` (rama de notas) y `f3d2a664` (panel `71f23348`); censo y tope de
+  documentos verdes; 27 archivos frente a la rama de notas, 0 de `prisma/`. SUBIDO como `claude/bitacora-lote1` = `f3d2a664` a las 18:42 UTC:
+  su CI (≈19:15 UTC) es la PRIMERA ejecución de `inventory-log.e2e-spec.ts` contra Postgres. FALTA: mirar ese CI; fase 2 local de `backend`
+  a722f15d8fd106dfd (rojo previo de integración y suite completa) cuando haya hueco pesado; luego `qa` + `seguridad-lead` (zona
+  `inventory`); PR después de `M5-VIVAS` (BI-2 depende de él).**
 - **URGENTE, DOBLE VENTA DEL CHESPIN (dueño 2026-12-22 ≈17:57 UTC, HECHOS:614; PENDIENTES `INV-CHESPIN-2`):** el Chespin 058 (ME: Mega Evolution
   Promo, holo) se vendió el 13 y el 21 de diciembre; el dueño dice que solo tenía uno. La Nidorina 101 repite el patrón. Medido solo con ventas
   (conector de lectura) y la ficha pública (0 piezas hoy). El orquestador NO puede ver el historial de piezas (rol de operador o súper-admin).
   Se le pidió al dueño la captura de «Detalle de pieza → Historial de movimientos» de la pieza vendida el 21, y que revise si tiene físicamente
   las cartas antes de empacar. CUANDO LLEGUE EL DATO: `backend` diagnostica (alta duplicada o fallo que revive/duplica piezas) en lote propio;
   reembolso o reposición los decide el dueño. También preguntó por descargar la bitácora: hoy no existe (PENDIENTES `BITACORA-DESCARGA`; lote
-  chico si dice que sí).
+  chico si dice que sí). **DIJO QUE SÍ («Preparar descarga», ≈18:12 UTC, HECHOS:615): lote §BITACORA, contrato encargado al `arquitecto` (escribe
+  `docs/API_CONTRACT_BITACORA.md` en la copia principal, rama de notas); después `backend` + `frontend` en copias aisladas, luego compuertas.**
+  **NUEVO 18:17 UTC (HECHOS:616): el dueño leyó en la pieza vendida el 21 que «entró por buylist» y no ve la solicitud en «Cerradas». Medido en
+  código: ese origen solo lo escribe la conversión de una compra a cliente (`buylist.service.ts:10079`); «Cerradas» = pagada, rechazada,
+  abandonada o expirada; convertida sin pagar ⇒ «Por pagar». Finanzas: diciembre con MX$214.31 de guías de entrada y MX$0 retenidos ⇒ indicio de
+  compras de diciembre sin marcar como pagadas. Se le pidió mirar «Por pagar» y «Verificando», decir si esas cartas se dieron de alta también a
+  mano, y la captura de la pieza del 13. **
+- **CHESPIN, 18:21–18:31 UTC (HECHOS:617): el otro chat del dueño (`session_01S6V7FyekCda6RKDvghdmW8`) mandó folios: INV-002497 (buylist, 1 dic,
+  sin ubicación, pedido TCG-000046) e INV-002719 (folio posterior, cajón C01-F01-S01, pedido TCG-000033, retirada). Hipótesis principal: misma
+  [19:03 UTC: EL DUEÑO RESPONDIÓ «No las subo» ⇒ NO fue un alta a mano; quedan sin medir: subir cantidad en el binder (`adjustment`), foto,
+  lote, tienda aliada u otra línea de compra. No volver a preguntárselo. CORRECCIÓN 19:08 UTC: el panel de hoy NO enseña el historial de una
+  pieza de cliente (`M1View.tsx:165-183`: «Buscar por folio» le abre la ficha corta; `ItemDetailModal` solo sale de listas de la tienda) ⇒ la
+  captura de INV-002719 que pedí al otro chat NO existe; avisado ese chat. El dato saldrá con la descarga de §BITACORA lote 1 (incluye piezas
+  de clientes) o con `FOLIO-FICHA`. Por eso §BITACORA lote 1 va ANTES que §LECTURA-2 A en la cola (LECTURA además está en corrección).]
+  carta física registrada dos veces. Le RESPONDÍ a ese chat (≈18:30 UTC) qué captura hace falta (historial de INV-002719 desde la lista) y que
+  «Exportar inventario» no trae piezas de clientes. Su «si pásalo tabien» vino sin el mensaje al que respondía: PREGUNTADO al dueño aquí si
+  quiere que «Buscar por folio» muestre origen e historial (PENDIENTES `FOLIO-FICHA`). **RESPONDIÓ ≈18:56 UTC, literal: «Agregar historial»
+  (HECHOS, última fila) ⇒ LOTE PROPIO `FOLIO-FICHA`, después de §BITACORA lote 1: contrato encargado al `arquitecto` a358bd5ea69cfe9c7
+  (anexo nuevo `docs/API_CONTRACT_FOLIO_FICHA.md`). **CONTRATO LISTO Y COMMITEADO: `17cffb0a` (4,038 B; `API_CONTRACT.md` 25,591 B; tope de
+  documentos rc=0): `by-folio` añade `origin` e `history` (50 movimientos y total, pedidos sin precio, envíos); operador y súper-admin lo ven,
+  nombre del personal solo al súper-admin; FF-1…FF-9. FALTA CONSTRUIR (backend ∥ frontend) en copia nueva que fusione
+  `origin/claude/bitacora-lote1`, cuando haya hueco; luego `qa` + `seguridad-lead` (zona `inventory`). Dos preguntas al dueño que NO bloquean
+  (valen por defecto): el operador ve origen e historial sin nombres (sí); ahí no salen precios (están en la descarga).**
+  Antes: pedida al `arquitecto`
+  a358bd5ea69cfe9c7 (≈18:30 UTC) una enmienda del contrato §BITACORA: columnas de ubicación; AL VOLVER: medir, commitear y avisar a `backend`
+  a722f15d8fd106dfd y `frontend` a039210b7ce39a75f de lo que cambie.**
+- **§BITACORA lote 1 (dueño «Preparar descarga», HECHOS:615), EN CONSTRUCCIÓN: contrato `6013d6d1` en la rama de notas
+  (`docs/API_CONTRACT_BITACORA.md`, 95 líneas, 8,017 B; criterios BI-1…BI-11). El `arquitecto` lo PARTIÓ en dos: lote 1 = «Historial de piezas»
+  (CSV por carta, folio o fechas: cómo entró cada pieza, quién la dio de alta, de qué compra viene y en qué pestaña está, y en qué pedidos
+  salió; solo súper-admin; sin datos de clientes; sin cambio de esquema); lote 2 = bitácora de acciones (`AuditLog`), SIN DISEÑAR. Tres
+  preguntas al dueño que valen por defecto (primero piezas: sí; nombre del personal: sí, con rol; operador descarga: no). Lanzados a las
+  18:27 UTC en copias aisladas nacidas de `6013d6d1`, FASE 1 sin base: `backend` a722f15d8fd106dfd y `frontend` a039210b7ce39a75f. AL
+  VOLVER: `git status` y `git log` en cada copia → fase 2 de `backend` con base propia cuando acaben las compuertas de LECTURA → unir las dos
+  copias en `claude/bitacora-lote1` (commit propio; yo con `git -C`) → CI → `qa` + `seguridad-lead` (zona `inventory`) → PR cuando toque en la
+  cola (una por publicación).**
+  Medido además (18:07–18:08 UTC, API pública): las otras dos cartas del pedido del 13 (Raikou 50 y Maushold 146) tienen 0 piezas y NO se volvieron a
+  vender ⇒ ese pedido sí sacó sus piezas de la venta; de las 13 promos de Mega Evolution a la venta, 8 tienen 1 pieza ⇒ sin señal de un alta por
+  lote duplicada. Pista por descartar con el dueño: la lista «Pagadas sin asignar» del panel (§BOVEDA-REMEDIAR: líneas pagadas sin pieza; ahí
+  «Ya la tengo · agregar a bóveda» CREA una pieza, `vault-remedy.service.ts:389`). Aún NO se lanzó a `backend`: primero el dato del panel.
+- **RAMA DE NOTAS (desde las 18:08 UTC): la copia principal está en `claude/notas-…` (nacida de `6f8dddc3` con commit propio); ahí van HECHOS,
+  PENDIENTES y TRASPASO mientras la PR #209 espera. ⛔ Nada más a `claude/contacto-lote1`. Se fusiona en el lote siguiente antes de su PR.**
 - **RAMAS (dueño 2026-12-22 15:03 UTC, HECHOS:608): la PR 208 NO se toca (rama `claude/exciting-mayer-kcarzm`, cabeza `818c254f`, verde 103/103 a las
   10:51 UTC, espera su botón). Se trabaja en ramas APARTE y apiladas, una por lote: `claude/contacto-lote1` (desde `818c254f`) = §CONTACTO lote 1;
   la siguiente nace de la cabeza final de la anterior. Cada PR a `production` se abre cuando la anterior ya se fusionó (así enseña solo su lote).
@@ -33,6 +154,17 @@ que traer esta rama).
   `claude/contacto-lote1` (`ba5d0cd3`); PENDIENTE en la copia de SPEI (cuando termine su CI sobre `baba6ed0`) y en la de LECTURA (cuando
   `seguridad-lead` deje de medir ahí). `claude/exciting-mayer-kcarzm` queda fusionada: no se le empuja nada (no apuntar ramas a la cabeza de
   `production`). Las PR siguientes salen de sus ramas aparte, una por publicación.
+- **§LECTURA-2 lote A, 18:45 UTC: `seguridad-lead` `0cdf03f5` (local, sin subir) = SEGURIDAD APROBADO CON CONDICIONES por L2-S1 MEDIO (las
+  páginas con `cursor` no toman turno: 40 a la vez con 20,000 piezas agotan el pool y tumban peticiones ajenas). SE ARREGLA ANTES DE PUBLICAR
+  (HECHOS:305). ESPERAR a que `qa` a669cf4433cc4870d termine su primera pasada (nadie construye encima) → UNA pasada del `arquitecto`
+  aa7a3aad74e856c4a con todo lo que salga (contrato §6) → `backend` aa6395949b03c7f1a → delta de `seguridad-lead` + `qa`. CI de `83aee691`:
+  47 verdes, 1 roja AJENA (`measurement-e2e (on)`, intermitente conocido `E2E-MED-LOAD`, ahora también en inglés); sin re-run porque la rama
+  recibirá commits. Hueco pesado libre usado para la FASE 2 de `backend` §BITACORA (a722f15d8fd106dfd, puertos 59000-59999, desde 18:45 UTC).**
+- **§LECTURA-2 lote A, AL DÍA (18:23 UTC): ronda de corrección HECHA por `backend` (`cb567083`, `ac1dba85`, `83aee691`; sin migración) y rama
+  `claude/lectura2-a` SUBIDA en `83aee691` a las 18:22 UTC (censo y tope de documentos verdes; contiene `164e7428`). FALTA: mirar su CI (≈18:55
+  UTC) → `qa` a669cf4433cc4870d (primera pasada, puertos 56000-56999) + delta de `seguridad-lead` af23888c8dcbc8d79 (57000-57999), AMBOS EN CURSO desde las 18:24 UTC →
+  PR cuando el dueño publique la #209 (antes fusionar `origin/production`; `docs/STATUS.md` chocará: unión mecánica). Lo de abajo es el detalle
+  previo a la corrección.**
 - **§LECTURA-2 (conector de lectura; dueño 2026-12-22, HECHOS:608): LOTE A EN RONDA DE CORRECCIÓN; rama `claude/lectura2-a`** (copia aislada
   `.claude/worktrees/agent-aa6395949b03c7f1a`, rama local `worktree-agent-aa6395949b03c7f1a`; subida hasta `184119d7`; local SIN SUBIR: `4a47946f`
   contrato ratificado, `f3b76803` STATUS de seguridad, `7ed67c1f` fusión de §CONTACTO corregido `164e7428` (trae baseline del censo y arreglo de
@@ -73,9 +205,10 @@ que traer esta rama).
   costo de envío anotado a mano se CONSERVA y sigue contando en Finanzas; pregunta opcional al dueño, por defecto sí). La rama ya trae `production`
   (`ba5d0cd3`). **SEGUNDA PASADA HECHA sobre `164e7428`: `seguridad-lead` `7d578730` SEGURIDAD APROBADO (0 críticos, altos o medios) y
   CALIDAD APROBADO; `qa` `4d22ef2b` APROBADO CON OBSERVACIONES, sin condiciones (su condición de mirar producción antes del botón quedó LEVANTADA).
-  CI de `164e7428`: 51/51 en verde (17:51 UTC). Bajos nuevos al siguiente lote: CT-Q7…CT-Q11 (PENDIENTES).** SIGUIENTE PASO (en curso al escribir
-  esto, 18:10 UTC): subir la rama con estas notas → abrir la PR `claude/contacto-lote1 → production` (cuerpo en
-  `/tmp/claude-0/s/336600705582/scratchpad/pr/body_contacto.md`) → `subscribe_pr_activity` → vigilar hasta verde → avisar al dueño. CON LA PR
+  CI de `164e7428`: 51/51 en verde (17:51 UTC). Bajos nuevos al siguiente lote: CT-Q7…CT-Q11 (PENDIENTES).** **PR ABIERTA: jcsainz95-cloud/tcg-vault-mx#209 (2026-12-22 18:06:52 UTC, cabeza `6f8dddc3`, base `production`), con
+  `subscribe_pr_activity` hecho a las 18:07 UTC.** **EN VERDE: 103/103 sobre `6f8dddc3` a las 18:43 UTC, `mergeable_state: clean`, 0 comentarios; AVISADO el dueño (18:44 UTC). ESPERA SU
+  BOTÓN.** Chequeo propio programado para las 19:21 UTC (`trig_01BY9csqNiNYGTERUeGR3aBL`: PR 209 y CI de las tres ramas subidas). CUANDO LA
+  FUSIONE: desuscribirse, y la siguiente PR es `M5-VIVAS` (urgencia de dinero) si ya pasó compuertas; si no, §LECTURA-2 A. Cuerpo en `/tmp/claude-0/s/336600705582/scratchpad/pr/body_contacto.md`. CON LA PR
   ABIERTA NO SE COMMITEA NADA MÁS EN `claude/contacto-lote1`: las notas siguientes van en una rama de notas propia de la copia principal
   (`claude/notas-…`, nacida con commit propio), que se fusiona en el lote siguiente antes de su PR.
   Residuo aceptado por el
@@ -99,9 +232,13 @@ que traer esta rama).
   la prueba —token sin `email`— y la de `:352` era de CÓDIGO —la corrección se escribía y luego respondía 503—; su informe: `tsc` y eslint 0,
   unitarias 660/660 tras la fusión y 479/479 focalizadas tras el arreglo; INTEGRACIÓN SIN EJECUTAR: la mide el CI de la rama). La lectura a Stripe
   de SP-15 va DENTRO de la transacción del checkout: aceptado por el `arquitecto`, lo juzga `seguridad-lead` (precedente medido:
-  `stripe-in-tx-pool.e2e-spec.ts`). **EN CURSO desde las 17:54 UTC: `frontend` a34133f5f450045e0, texto nuevo del aviso del 409
-  (`messages/es.json:696-697`, `en.json:696-697`) y repaso de la unión (fase ligera).** AL VOLVER: subir la rama → mirar su CI (ahí se miden la
-  integración, Playwright y `next build`) → rojos al rol dueño → `qa` + `seguridad-lead` (zona `payments`) → PR después de §LECTURA-2 A. Los
+  `stripe-in-tx-pool.e2e-spec.ts`). **HECHO: `frontend` `73a7fdf9` (aviso nuevo del 409; vitest 1094/1094) y rama `claude/spei-pantalla` SUBIDA en `73a7fdf9` a las 17:59 UTC; su
+  CI a las 18:21 UTC: 49 verdes, 1 en curso, 0 rojas.** **Contrato 5.ª pasada `e53f2e63` (local, SIN subir; 51 líneas, 8,100 B): el aviso se quita al cambiar cualquier dato que viaja al pagar y
+  SP-16 (cada 409 lleva foco y vista al aviso). `frontend` `0cb248da` HECHO (prueba nueva `CheckoutSpeiAviso.test.tsx`: 11/17 rojas antes, 17/17 después;
+  vitest focalizado 77/77; en la compra con cuenta la llave no cambió porque ahí solo viajan carrito, método y código). CI de `73a7fdf9`:
+  51/51 EN VERDE (18:32 UTC; con eso `SPEI-INTEG-ROJA` queda cerrada). Rama SUBIDA en `0cb248da` a las 18:33 UTC.** FALTA: (1) mirar el CI
+  de `0cb248da` (≈19:05 UTC; ahí se miden Playwright a 390 px y `next build`); (2) cuando acaben las compuertas de LECTURA (máximo dos
+  pesadas): `qa` + `seguridad-lead` (zona `payments`; juzgar la lectura a Stripe dentro de la transacción) → PR después de §LECTURA-2 A. Los
   agentes aislados solo pueden usar git en SU copia (a `backend` a5f32144c056f6cb1 se le negó en la del lote; la suya quedó en `86994a9c`): las
   uniones entre copias las hace el orquestador con `git -C`. Fuera del lote: PENDIENTES `SPEI-REANUDAR-ACC`, `SPEI-REUSO-503` (recargar con los
   mismos datos cuando el dinero ya llegó sigue dando 503) y **`SPEI-TTL-24` (el apartado de 24 h que decidió el dueño NO está construido: sigue en
@@ -221,13 +358,13 @@ que traer esta rama).
   PRECIO-SIN-TOPE-EDAD.
 
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
-0. Orden vigente (dueño 2026-12-22 15:03 UTC, HECHOS:608; ramas aparte y apiladas, una publicación por lote): §BOVEDA-DIRECCION (PUBLICADO, #208) → §CONTACTO lote 1 (compuertas aprobadas; PR abriéndose 2026-12-22 18:10 UTC) → §LECTURA-2 lote A (`inventario` + tope de `mas_vendido`) → SPEI-PANTALLA (antes si el dueño va a encender SPEI) → SPEI-TTL-24 (lote chico, con migración; antes de encender SPEI) → §PISO-DECKS → §LECTURA-2 lotes B a F y resto de huecos de §CONTACTO, alternados; §PROMO-NOMBRE y §PARSE5 ya publicados (#207). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
+0. Orden vigente (dueño 2026-12-22 15:03 UTC, HECHOS:608; ramas aparte y apiladas, una publicación por lote): §BOVEDA-DIRECCION (PUBLICADO, #208) → §CONTACTO lote 1 (PR #209 EN VERDE 103/103 desde las 18:43 UTC; espera el botón del dueño) → `M5-VIVAS` (urgencia de dinero; en construcción) → §BITACORA lote 1 (descarga del historial; HECHOS:615; ADELANTADA el 2026-12-22 19:08 UTC porque es la única vía para ver el origen de INV-002719 y §LECTURA-2 A volvió a corrección; en compuertas) → §LECTURA-2 lote A (`inventario` + tope de `mas_vendido`; en corrección por L2-S1) → `FOLIO-FICHA` (dueño «Agregar historial», HECHOS:618; contrato `17cffb0a`; sobre §BITACORA lote 1) → SPEI-PANTALLA (antes si el dueño va a encender SPEI) → SPEI-TTL-24 (lote chico, con migración; antes de encender SPEI) → §PISO-DECKS → §LECTURA-2 lotes B a F y resto de huecos de §CONTACTO, alternados; §PROMO-NOMBRE y §PARSE5 ya publicados (#207). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
 comprobar el encendido; L2 con el sí del dueño. 4. §PRECIOS-AUTO PA-1a → PA-2. 5. «Precios por revisar» en dos
 pestañas (FRENO-10..14). 6. (hecho, publicado en #206: burbujas del binder.) 7. §DECKS-POKEMON.
 8. SPEI-L6-i, FRENO-S4-IMPUTA, LOTE5-MENORES. Marketplace (construcción): fuera de la cola hasta su «sí».
 
 ## 4 · Pendientes del dueño
-**Doble venta del Chespin: captura del historial de la pieza vendida el 21 y decir si tiene las cartas (Chespin 058, Nidorina 101, Alolan Exeggutor 094); si quiere la descarga de la bitácora.** Botón de la PR de §CONTACTO lote 1 cuando esté en verde. Piso general de precio (el de decks ya lo fijó en MX$23; sus tres preguntas valen por defecto, §1); las dos preguntas de §BOVEDA-DIRECCION (§1); si a quien recoge en persona se le pide también dirección (rige que sí, §1); confirmar en el binder la carta 192 de Obsidian Flames. Entrada del marketplace (A, B, C o A + B); las propuestas de precio libre de arriba y las preguntas de
+**Doble venta del Chespin: decir si tiene las cartas (Chespin 058, Nidorina 101, Alolan Exeggutor 094); el historial de INV-002719 NO se puede ver hoy en el panel (saldrá con la descarga); si sube también a mano al binder las cartas que llegan de una compra a cliente (preguntado dos veces, sin respuesta).** **Botón de la PR #209 (en verde 103/103 desde las 18:43 UTC).** Ya decididos hoy: descarga de la bitácora («Preparar descarga») y «Buscar por folio» con historial («Agregar historial»). Piso general de precio (el de decks ya lo fijó en MX$23; sus tres preguntas valen por defecto, §1); las dos preguntas de §BOVEDA-DIRECCION (§1); si a quien recoge en persona se le pide también dirección (rige que sí, §1); confirmar en el binder la carta 192 de Obsidian Flames. Entrada del marketplace (A, B, C o A + B); las propuestas de precio libre de arriba y las preguntas de
 `…_MARKETPLACE_INVENTARIO.md` §7 y `…_PANEL.md` §4 (bandeja); las tres del seguro (valen por defecto); confirmar que el interruptor de
 «Precios con evidencia» dice «Vigilando»; `listado`/`alto`; contador, abogado y lista de ≥ 15 proveedores;
 revisar «Saldos a favor SPEI» y probar Recoger en Lak en producción; agrandar el disco de Postgres en Railway.

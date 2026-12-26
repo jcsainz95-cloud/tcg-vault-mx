@@ -270,10 +270,19 @@ describe('§M5-R.3 — SOLO `approve`', () => {
   });
 
   it('`adjust` fuera del ciclo NO lo gana (cohorte legacy, no se retro-edita)', async () => {
-    const { svc, item } = fakeDb({ offerSentAt: null, receivedAt: null, offerDecision: null });
+    const { svc, item } = fakeDb({ offerSentAt: null, receivedAt: RECIBIDA, offerDecision: null });
     const res: any = await svc.itemDecision('sri-1', 'adjust', 25_000);
     expect(res).toMatchObject({ itemStatus: 'ajustada', approvedPriceCents: 25_000 });
     expect(item.itemStatus).toBe('ajustada');
+  });
+
+  it('§AJUSTE-LEGADO regla 2: `adjust` sin recepción ⇒ `422 REQUEST_NOT_RECEIVED`, sin escribir', async () => {
+    const { svc, writes } = fakeDb({ offerSentAt: null, receivedAt: null, offerDecision: null });
+    await expect(svc.itemDecision('sri-1', 'adjust', 25_000)).rejects.toMatchObject({
+      code: 'REQUEST_NOT_RECEIVED',
+      details: { sellRequestId: 'sr-1', status: 'ofertada' },
+    });
+    expect(writes).toEqual([]);
   });
 
   it('`adjust` DENTRO del ciclo sigue dando `409 ADJUST_NOT_ALLOWED_IN_OFFER_CYCLE` (gana al de R)', async () => {
