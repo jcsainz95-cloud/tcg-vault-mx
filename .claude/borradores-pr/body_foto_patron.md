@@ -65,7 +65,7 @@ La 223 ya está publicada (26 de diciembre). Esta es la única publicación abie
 - **Calidad (qa):** dicho por ella: aprobado con observaciones; «nada condiciona publicar». 58 recorridos en navegador contra el servidor real, sin simulación, en español e inglés, celular y escritorio. Con tu cuenta y sin tocar el costo: antes se anotaban MX$7.00 (3 de 3), ahora MX$57.54 (5 de 5). Tecleando MX$57.54: antes salía «El costo supera el precio de mercado.» (3 de 3), ahora entra (5 de 5). Con cuenta de operador: de MX$7.00 a MX$57.54 (5 de 5). No midió: fotos y precios reales, la cámara de un teléfono ni lector de pantalla.
 - **Seguridad y calidad de código (seguridad-lead):** dicho por ella: aprobado con observaciones; «nada condiciona publicar». 30 de 30 altas por foto de cartas con patrón anotan el costo correcto (con cuenta de operador y con la tuya); 60 de 60 altas sin patrón, iguales que antes; sin el arreglo, 5 de las 7 pruebas nuevas fallan. No midió: la pantalla ni producción.
 - **Unión con lo publicado:** esta rama trae unida la 223 que publicaste hoy. La 223 no tocó el módulo de inventario, y el código del arreglo y sus pruebas son idénticos a los que revisaron calidad y seguridad (medido comparando los archivos).
-- **Revisiones automáticas:** están corriendo sobre esta versión al abrir la publicación; se ven abajo en esta misma página. Te aviso cuando terminen.
+- **Revisiones automáticas:** 103 de 103 en verde sobre esta versión; la última terminó el 26 de diciembre a las 13:12, hora de México. Sin conflictos con lo publicado.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
