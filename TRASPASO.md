@@ -3098,3 +3098,4 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 12:25 UTC del 26: §MESA-ALZA diseñado y listo para construir (`0f18d4cb`, rama `claude/mesa-alza`); fila nueva MESA-ALZA-TOTAL (INE y tope por solicitud tras un alza; lote 10, sin diseñar).
 - 12:33 UTC del 26: Mesa: seguridad APROBÓ con observaciones (tablero `5e9f4ba1` subido); bajos en la fila nueva MESA-VERSION-BAJOS; falta `qa`. Lote 8: `frontend` a52bb8d32e52fcebc lanzado ≈12:33 UTC en la misma copia que `backend`.
 - 12:37 UTC del 26: CI de la unión `78b592d5`: roja por 1 prueba de la mesa que depende del minuto (fila CI-MESA-S6-MINUTO); arreglo de `backend` escrito (`_enc_be_mesa3.md`), se lanza al terminar `qa`.
+- 12:41 UTC del 26: CI de la mesa `283eed78`: 51/51 success (12:41 UTC). Encargos escritos y guardados: compuertas del lote 8 (`_enc_qa_consolas.md`, `_enc_sg_consolas.md`) y construcción del lote 9 (`_enc_be_mesa_alza.md`, `_enc_fe_mesa_alza.md`).
