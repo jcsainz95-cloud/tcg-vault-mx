@@ -1,0 +1,67 @@
+<!-- BORRADOR. No abrir la PR sin sustituir cada «AL ABRIR» por lo medido. Falta: pantalla (frontend), calidad, seguridad, números de las PR anteriores y revisiones automáticas. -->
+
+## De dónde sale esto
+
+No es un pedido tuyo. Al revisar el cuarto arreglo de «Precios con evidencia», calidad encontró dos huecos en la mesa de compra («Solicitudes de venta»). Este cambio los cierra. Es una de las condiciones que te puse antes de pasar «Precios con evidencia» a «Activa».
+
+## El problema
+
+1. **Versión sin precio (solo con «Precios con evidencia» en «Activa»).** Si llega una versión de la carta para la que no hay precio, «Aprobar al pactado» no deja seguir y la única salida era «Carta distinta», aunque fuera la misma carta en otra versión.
+2. **«No llegó» que sí llega (en cualquier modo, también apagada).** Una carta que compraste, marcaste «No llegó» y después sí llega, pero en una versión que vale menos: aprobarla como lo que llegó daba error, y aprobarla como lo declarado pagaba lo declarado. En las pruebas, con los tres modos: se pagaban MX$370.80 por una carta que, como llegó, valía MX$315.18 (en español) o MX$61.12 (de liga).
+
+## Lo que te toca a ti
+
+1. Publicar con tu botón.
+2. Si quieres cambiar la respuesta a la pregunta del final, dímelo; si no contestas, rige lo que está entre paréntesis.
+
+## Qué entra
+
+- **Versión sin precio:** la fila lo explica y trae el botón «Bajar precio». Quien atiende teclea lo que la tienda paga por esa versión. Siempre es menos que lo ofrecido; lo que se envía queda como tope de esa carta (después solo se puede bajar); el vendedor recibe la propuesta y decide en 7 días. Nada se paga sin su «sí». Esto solo aparece con «Precios con evidencia» en «Activa».
+- **«No llegó» que sí llega:** la fila vuelve a pedir que elijas qué llegó, y sin elegir no deja aprobar. Si lo que llegó vale menos, en vez de aprobar se le manda la baja al vendedor: si acepta, se paga lo que vale lo que llegó; si rechaza o no contesta en 7 días, la carta queda rechazada y lista para que la recoja. Esto aplica en todos los modos.
+- **Pago:** con una baja esperando la respuesta del vendedor no se puede pagar la solicitud. Eso ya era así; ahora se comprueba también en el último instante antes de pagar, porque con este cambio una carta ya decidida puede volver a quedar en espera.
+- **Correo nuevo cuando cambia el motivo:** si ya le habías propuesto bajar por el estado de la carta y además resulta que llegó otra versión sin precio, el vendedor recibe un correo nuevo y vuelve a tener 7 días, aunque la cifra sea la misma. Pasa una sola vez.
+- **Aparte:** se arregla una prueba automática que fallaba al azar (no era de la tienda; era de las revisiones automáticas).
+- AL ABRIR: confirmar cada punto con lo que mida calidad en navegador contra el servidor real.
+
+## Qué no cambia
+
+Lo que la tienda cotiza y ofrece. Una fila normal (que llegó y tiene precio) se aprueba igual que hoy. Con «Precios con evidencia» apagada o vigilando, lo de la versión sin precio no aparece. AL ABRIR (lo comparan calidad y seguridad contra lo anterior).
+
+## Base de datos
+
+Sin cambios de estructura (medido: la carpeta de la base de datos de esta rama es idéntica a la de lo publicado).
+
+## Dinero
+
+- Todo en centavos enteros. Este cambio solo resta: no abre ningún camino para pagar más que lo ofrecido, ni más que lo que vale lo que llegó sin el «sí» del vendedor. AL ABRIR (lo ataca seguridad).
+- El monto tecleado siempre es menor que lo ofrecido y queda anotado en la «Bitácora de auditoría» con la versión que llegó.
+
+## Cómo se revierte
+
+Revirtiendo esta publicación. Las bajas que ya se hayan enviado siguen su curso: el vendedor puede aceptarlas o rechazarlas y vencen solas a los 7 días.
+
+## Qué revisar en la tienda después de publicar
+
+AL ABRIR (pasos con los nombres de pantalla que mida calidad).
+
+## Límites conocidos
+
+- **El servidor no sabe qué carta hay sobre la mesa:** si quien atiende elige la versión declarada sin serlo, se paga lo declarado.
+- **Fuera de este cambio:** la carta «No llegó» que llega en una versión que vale MÁS se aprueba al precio de esa versión, sin avisar antes. Va en el cambio aparte del aviso de cuánto se va a pagar y del tope de quien atiende la mesa.
+- AL ABRIR: lo que anoten calidad y seguridad.
+
+## Pregunta para ti (no frena; rige lo que está entre paréntesis)
+
+Cuando llega una versión sin precio, ¿basta con que quien atiende la mesa ponga ese precio (nunca más de lo ofrecido y con el «sí» del vendedor), sin pedírtelo a ti? (Sí)
+
+## Orden
+
+Es el turno 7. Va después de «Alta por lote» (AL ABRIR: los números de las anteriores).
+
+## Revisiones
+
+- **Servidor (backend):** dicho por él: los 14 criterios que le tocan en verde (30 de 30 pruebas), cada uno con su prueba que falla si se quita el arreglo; tres carreras de 20 rondas en verde; 741 de 741 pruebas de integración de compra en los dos órdenes; 1692 de 1692 unitarias del módulo. Encontró y corrigió lo del pago en el último instante. AL ABRIR: las pruebas que pidió el arquitecto después.
+- **Pantalla (frontend):** AL ABRIR.
+- **Calidad (qa):** AL ABRIR.
+- **Seguridad (seguridad-lead):** AL ABRIR.
+- **Revisiones automáticas:** AL ABRIR (las de la cabeza de la PR).
