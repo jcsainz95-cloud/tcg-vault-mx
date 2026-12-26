@@ -277,6 +277,29 @@ describe('E2E — §MESA-ALZA', () => {
     expect((await k.line(m.items[1])).approvedPriceCents).toBeNull();
   });
 
+  it('9 × 7: `receive` de A contra `approve` de B a la vez ⇒ siempre una 200 y una 403, 20/20', async () => {
+    const m = await k.received([{ p: 70_000, v: 110_000 }, { p: 80_000, v: 120_000 }]);
+    await k.cap(200_000);
+    const rows = await k.rows(m.id);
+    const results: string[] = [];
+    for (let round = 0; round < 20; round++) {
+      const both = [
+        () => receive('operator', m.id, [m.items[0]]),
+        () => k.approve('operator', m.items[1], { ...ES, expectedApprovedCents: 120_000 }),
+      ];
+      // Se alterna cuál sale primero.
+      const pair = await Promise.all((round % 2 ? [...both].reverse() : both).map((act) => act()));
+      results.push(pair.map((r) => r.status).sort().join('+'));
+      for (const r of rows) {
+        await k.h.prisma.sellRequestItem.update({
+          where: { id: r.id },
+          data: { itemStatus: r.itemStatus, approvedPriceCents: null, receivedVersionSet: false, receivedLanguage: null, receivedBreakdown: Prisma.DbNull },
+        });
+      }
+    }
+    expect(results).toEqual(Array(20).fill('200+403'));
+  });
+
   it('9: recibir sin nada que suba no mira el tope, aunque la oferta ya lo pase', async () => {
     const m = await k.shipped([{ p: 100_000, v: 90_000 }, { p: 100_000 }]);
     await k.cap(2000);
