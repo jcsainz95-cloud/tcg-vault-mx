@@ -490,4 +490,83 @@ describe('E2E — §NETO-VENDEDOR', () => {
     const v = await seen(s);
     expect([v.deposit, v.lines]).toEqual([dep('estimated', 10_000, 0), [10_000, 0]]);
   });
+
+  describe('Unión con §NO-LLEGO-APROBADA — NV-9 / NV-10: mesa = `deposit` = sellado (50000 + 30000, envío 18000)', () => {
+    /** `not_received` por la puerta: la decisión de la línea o `reject-items`. */
+    const notReceived = (itemId: string) => reject(itemId, 'not_received');
+    const notReceivedItems = (s: Sale, itemId: string) =>
+      ok(post(`/admin/buylist/${s.srId}/reject-items`, op, { itemIds: [itemId], reasonCode: 'not_received' }));
+    const received: [string, Record<string, unknown>][] = [
+      ['sin `received`', {}],
+      ['con `received` igual a lo declarado', { receivedLanguage: 'en' }],
+    ];
+
+    /** Las TRES cifras sin pagar; leer no escribe, y `pay-spei` acepta la leída a la primera. */
+    async function threeFigures(s: Sale, gross: number, lines: number[]) {
+      const net = gross - FEE;
+      const before = JSON.stringify(await rowOf(s.srId));
+      const mesa = (await ok(h.api('GET', `/admin/buylist/${s.srId}`, { token: adm }))).body as { payout: { netCents: number } };
+      const v = await seen(s);
+      expect(JSON.stringify(await rowOf(s.srId))).toBe(before);
+      expect([mesa.payout.netCents, v.deposit, v.lines]).toEqual([net, dep('current', gross, net), lines]);
+      await ok(pay(s.srId, v.deposit!.netCents));
+      expect((await rowOf(s.srId)).payoutNetCents).toBe(net);
+    }
+
+    /** NV-10: 50000 con rebaja aceptada en 40000 → «No llegó» → aprobar. */
+    async function acceptedThenNotReceived(): Promise<Sale> {
+      const s = await sale([OFFERED, OTHER]);
+      await revise(s.ids[0]);
+      await accept(s, s.ids[0]);
+      await approve(s.ids[1]);
+      await notReceived(s.ids[0]);
+      await approve(s.ids[0]);
+      expect((await rowOf(s.srId)).items.find((i) => i.id === s.ids[0])!.approvedPriceCents).toBe(ACCEPTED);
+      return s;
+    }
+
+    it('NV-10: baja aceptada → «No llegó» → aprobar ⇒ 52000 en las tres; la línea suma 40000', async () => {
+      await threeFigures(await acceptedThenNotReceived(), 70_000, [ACCEPTED, OTHER]);
+    });
+
+    it.each(received)('NV-9: «No llegó» → aprobar (%s) ⇒ 62000 en las tres', async (_n, extra) => {
+      const s = await sale([OFFERED, OTHER]);
+      await approve(s.ids[1]);
+      await notReceived(s.ids[0]);
+      await decide(s.ids[0], { decision: 'approve', ...extra });
+      await threeFigures(s, 80_000, [OFFERED, OTHER]);
+    });
+
+    it.each(received)('NV-9: aprobar → `reject-items` → aprobar (%s) ⇒ 62000 en las tres', async (_n, extra) => {
+      const s = await sale([OFFERED, OTHER]);
+      await approve(s.ids[1]);
+      await approve(s.ids[0]);
+      await notReceivedItems(s, s.ids[0]);
+      await decide(s.ids[0], { decision: 'approve', ...extra });
+      await threeFigures(s, 80_000, [OFFERED, OTHER]);
+    });
+
+    it('NV-9: fila vieja (`aprobada` con `not_received` sin limpiar, sembrada) ⇒ 62000 en las tres y leer no escribe', async () => {
+      const s = await sale([OFFERED, OTHER]);
+      await approve(s.ids[0]);
+      await approve(s.ids[1]);
+      await h.prisma.sellRequestItem.update({ where: { id: s.ids[0] }, data: { rejectionCode: 'not_received' } });
+      await threeFigures(s, 80_000, [OFFERED, OTHER]);
+    });
+
+    it('NV-10 pagada: `paid` 52000 (bruto 70000, envío 18000); si las líneas dejan de cuadrar, el neto no se mueve', async () => {
+      const s = await acceptedThenNotReceived();
+      await ok(pay(s.srId, 52_000));
+      const v = await seen(s);
+      expect([v.deposit, v.lines]).toEqual([dep('paid', 70_000, 52_000), [ACCEPTED, OTHER]]);
+      // Sembrado: tras pagar, la línea vuelve a decir lo ofertado; recalcular daría 62000.
+      await h.prisma.sellRequestItem.update({ where: { id: s.ids[0] }, data: { approvedPriceCents: OFFERED } });
+      await h.prisma.sellRequest.update({ where: { id: s.srId }, data: { approvedTotalCents: 80_000 } });
+      const after = await seen(s);
+      expect([after.deposit, after.lines]).toEqual([
+        { state: 'paid', grossCents: null, shippingFeeCents: null, netCents: 52_000, pendingRevision: false },
+        [null, null],
+      ]);
+    });
+  });
 });
