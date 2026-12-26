@@ -11,6 +11,7 @@
   - Con una baja que rechazó o dejó vencer, o una carta que no se compra: la cifra deja de contar esa carta (en la prueba, de MX$620.00 a MX$120.00). Mientras falte decidir alguna carta se lee «SE TE DEPOSITARÍAN (ESTIMADO)» con «Puede cambiar cuando revisemos tus cartas.»; con todo decidido, «SE TE DEPOSITAN».
   - Ya pagada: «TE DEPOSITAMOS MX$220.00». Lo que se pagó antes de estos arreglos se sigue viendo como se pagó (en la prueba, «TE DEPOSITAMOS MX$320.00»): es lo que de verdad salió.
   - Cerrada sin pago (rechazada o vencida): ya no dice «Se te depositan»; quedan el valor de la carta, el envío y «LO QUE TE OFRECIMOS MX$320.00».
+  - Caso raro, solo en solicitudes viejas: una carta que quedó aprobada y que ya le devolviste al vendedor. Su página deja de contarla (AL ABRIR: textos y cifras de calidad; en la prueba, de MX$620.00 a MX$120.00). Tu panel ya te avisa «No transfieras: hay una carta que ya se devolvió al vendedor.» y no deja pagar hasta que pulses «Quitar de la cuenta»; al pulsarlo, tu panel y la página del vendedor dicen lo mismo.
   - La frase «…nueva oferta MX$400.00 (antes MX$500.00). Acéptala o recházala en 7 días.» ya solo sale mientras la baja espera respuesta. Antes seguía ahí después de responder.
 - No cambia: lo que se paga, «Solicitudes de venta», los correos ni la oferta original.
 
