@@ -869,6 +869,17 @@ type VersionItemRow = Prisma.SellRequestItemGetPayload<{ include: { card: true }
 /** MV-S12 — lo que la decisión por carta leyó de la línea y vuelve a exigir al escribir (además de `itemStatus` y `pickupDoneAt`). */
 type DecisionSnapshot = Pick<VersionItemRow, 'revisionState' | 'revisedPriceCents' | 'revisionReasonCode' | 'receivedVersionSet'>;
 
+/** §MESA-ALZA: quién decide una línea y lo que su pantalla dice haber visto. */
+export interface DecisionContext {
+  actor: { role: Role };
+}
+
+/** §MESA-ALZA: lo que se relee con el candado cuando una decisión quiere guardar más que lo pactado. */
+interface RaisePhoto {
+  request: { offerGrossCents: number | null; quotedTotalCents: number | null; offerShippingFeeCents: number | null };
+  lines: Prisma.SellRequestItemGetPayload<Record<string, never>>[];
+}
+
 /** §BUYLIST-ES F3 §4.1: lo que la recepción decidió para UNA línea (aún sin escribir). */
 interface VersionPlan {
   item: VersionItemRow;
@@ -7635,12 +7646,57 @@ export class BuylistService implements OnModuleInit {
   } as const;
 
   /** El tope del operador (§1.1): `vault_operator` solo con bruto ≤ su tope de ofertas (borde inclusivo); `super_admin` siempre. */
-  private async assertPersonaCap(actor: { role: Role }, grossCents: number): Promise<void> {
+  private async assertPersonaCap(actor: { role: Role }, grossCents: number, read?: { capCents: number; details: Record<string, unknown> }): Promise<void> {
     if (actor.role === Role.super_admin) return;
-    const capCents = await this.settings.getNumber(SettingKey.BUYLIST_OPERATOR_OFFER_CAP_CENTS);
+    // §MESA-ALZA: dentro de una transacción el dial llega ya leído.
+    const capCents = read?.capCents ?? (await this.settings.getNumber(SettingKey.BUYLIST_OPERATOR_OFFER_CAP_CENTS));
     if (grossCents > capCents) {
-      throw BusinessException.forbidden('OVER_OPERATOR_CAP', 'The gross exceeds the operator offer cap', { grossCents, capCents });
+      throw BusinessException.forbidden('OVER_OPERATOR_CAP', 'The gross exceeds the operator offer cap', { grossCents, capCents, ...read?.details });
     }
+  }
+
+  /** §MESA-ALZA: la solicitud y sus líneas, leídas con la transacción (y el candado) de quien decide. */
+  private async readRaisePhoto(tx: Prisma.TransactionClient, sellRequestId: string): Promise<RaisePhoto> {
+    const request = await tx.sellRequest.findUniqueOrThrow({
+      where: { id: sellRequestId },
+      select: { offerGrossCents: true, quotedTotalCents: true, offerShippingFeeCents: true },
+    });
+    const lines = await tx.sellRequestItem.findMany({ where: { sellRequestId } });
+    return { request, lines };
+  }
+
+  /**
+   * §MESA-ALZA regla 2 — bruto de la solicitud contra el tope: lo ofertado (sin oferta, lo cotizado) más lo que cada línea tiene POR ENCIMA de su
+   * pactado. `raised` = lo que este acto pondría en sus líneas. Nunca resta: rechazar o bajar otra carta no abre espacio.
+   */
+  private static raisedGrossCents(photo: RaisePhoto, inOfferCycle: boolean, raised: ReadonlyMap<string, number>): number {
+    let gross = photo.request.offerGrossCents ?? photo.request.quotedTotalCents ?? 0;
+    for (const l of photo.lines) {
+      // Una línea no comprada nunca se paga (`ITEM_NOT_OFFERED`): lo que llegó en ella no sube nada.
+      if (inOfferCycle && l.offerDecision === 'skip') continue;
+      const agreed = (inOfferCycle ? l.offeredPriceCents : l.quotedPriceCents) ?? 0;
+      // «Tiene» = lo aprobado; sin aprobar, la versión recibida escrita, salvo rechazada o con baja pendiente o aceptada.
+      const open = l.itemStatus !== 'rechazada' && l.revisionState !== 'pending' && l.revisionState !== 'accepted';
+      const has = raised.get(l.id) ?? l.approvedPriceCents ?? (open ? BuylistService.receivedPayCentsOf(l) ?? 0 : 0);
+      gross += Math.max(0, has - agreed);
+    }
+    return gross;
+  }
+
+  /** §MESA-ALZA reglas 1 a 5 — los frenos de UNA decisión que sube un pago. `null` = no es un alza (repetir un monto ya aprobado no se mira). */
+  private async assertRaise(
+    photo: RaisePhoto,
+    inOfferCycle: boolean,
+    raise: { actor: { role: Role }; capCents: number },
+    o: { itemId: string; agreedCents: number; amountCents: number; previousCents: number | null },
+  ): Promise<{ grossCents: number; capCents: number } | null> {
+    if (o.amountCents <= (o.previousCents ?? 0)) return null;
+    const grossCents = BuylistService.raisedGrossCents(photo, inOfferCycle, new Map([[o.itemId, o.amountCents]]));
+    await this.assertPersonaCap(raise.actor, grossCents, {
+      capCents: raise.capCents,
+      details: { itemId: o.itemId, agreedCents: o.agreedCents, approveCents: o.amountCents },
+    });
+    return { grossCents, capCents: raise.capCents };
   }
 
   private async personaResponse(id: string, actor: { role: Role }, now: Date) {
@@ -9073,6 +9129,8 @@ export class BuylistService implements OnModuleInit {
     rejectionCode?: 'not_received' | 'condition_mismatch' | 'wrong_card' | 'other',
     // §BUYLIST-ES F3 §4.1: idioma/versión RECIBIDOS de esta línea (solo approve/adjust; en `reject` no aplican). Vacío = lo declarado.
     received?: ReceivedVersionInput,
+    // §MESA-ALZA: quién atiende. Lo manda SIEMPRE el único llamador HTTP; ausente solo en llamadas internas/de prueba.
+    ctx?: DecisionContext,
   ) {
     const item = await this.prisma.sellRequestItem.findUnique({
       where: { id: itemId },
@@ -9431,8 +9489,18 @@ export class BuylistService implements OnModuleInit {
     // prosperara. *Una precondición y su efecto son una operación del motor, no dos pasos que una
     // carrera pueda separar.*
     const vw: { w: { applied: boolean; revised: boolean; now: Date } | null } = { w: null };
+    // §MESA-ALZA: `P` = pactado (lo ofertado; sin oferta, lo cotizado), `A` = lo que esta decisión guardaría. Sin `A > P` no se lee nada
+    // nuevo. El dial se lee ANTES de la transacción (dentro pediría una segunda conexión).
+    const agreedCents = (inOfferCycle ? item.offeredPriceCents : item.quotedPriceCents) ?? 0;
+    const amountCents = data.approvedPriceCents as number;
+    const raise =
+      ctx && amountCents > agreedCents
+        ? { actor: ctx.actor, capCents: await this.settings.getNumber(SettingKey.BUYLIST_OPERATOR_OFFER_CAP_CENTS) }
+        : null;
     // §AJUSTE-LEGADO regla 9: línea, plazo del ajuste y total aprobado en UNA transacción con la solicitud `FOR UPDATE`.
     const updated = await this.runWithSellRequestLocked(item.sellRequestId, 'itemDecision', async (tx) => {
+      // §MESA-ALZA regla 10 (i): con `A > P`, la solicitud y sus líneas se leen AQUÍ (con el candado), antes de escribir.
+      const before = raise ? await this.readRaisePhoto(tx, item.sellRequestId) : null;
       // M5: la versión recibida y la aprobación van en UNA transacción (un 409/422 de la versión o del CAS de abajo deshace las dos).
       // §NO-LLEGO-APROBADA regla 4: SOLO desde esta decisión se admite escribir la versión de una `rechazada`: si no abre baja ni vale menos,
       // o si la rebaja ya está aceptada (vale menos que lo ofertado pero el precio es el aceptado; el tope de arriba ya la acotó).
@@ -9473,6 +9541,19 @@ export class BuylistService implements OnModuleInit {
         if (g2.count !== 1) {
           await this.throwItemDecisionConflict(tx, item, seen, decision, approvedPriceCents);
         }
+      }
+      // §MESA-ALZA regla 10 (iii): solo si el CAS casó, con lo leído en (i). El `throw` deshace todo (versión, monto, total).
+      if (raise && before) {
+        const line = before.lines.find((l) => l.id === itemId);
+        // Lo confirmado es lo escrito: aquello de lo que salió `A` (la cotización y la versión ya escrita) no cambió.
+        if (
+          !line ||
+          line.quotedPriceCents !== item.quotedPriceCents ||
+          (!pendingVersion && BuylistService.receivedPayCentsOf(line) !== BuylistService.receivedPayCentsOf(item))
+        ) {
+          throw BusinessException.conflict('CONFLICT', 'This card was modified by another operation; nothing was changed. Please retry.', { itemId, reason: 'CONCURRENT_UPDATE' });
+        }
+        await this.assertRaise(before, inOfferCycle, raise, { itemId, agreedCents, amountCents, previousCents: line.approvedPriceCents });
       }
       // PROJECTION-EXEMPT: fila cruda DENTRO de la tx; el caller la proyecta con
       // `toAdminSellItemRow` antes de devolverla (abajo). `updateMany` no devuelve filas, así que la
