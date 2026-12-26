@@ -77,3 +77,10 @@ Reversa: revertir la PR; las bajas ya enviadas siguen su curso. AUTO: sin job nu
 18. Navegador es/en 390/1280, desde «Por pagar», por «Aprobar al pactado» y por «Bajar precio»: se ve el aviso con el folio, sigue en «Por pagar» y el botón lleva a la solicitud. Rojo: avisar solo en la ficha.
 
 Pruebas que cambian (de este lote, sin publicar): `M5View.mesa-version.test.tsx:97,181,199` suman `manualPrice:true` al cuerpo esperado; ninguna otra. `qa` y `seguridad-lead` miden 17 y 18.
+
+**Lo que dejó construirlas:**
+- **Ratificado (9):** `manualPrice:true` sin `received*` ⇒ el `409` de la regla 9, aun con versión guardada a mano y antes que `VERSION_NOT_CONFIRMED` (la pantalla siempre envía la versión con la marca).
+- **Ratificado, precisa 17(b) y (c):** «aparece precio ⇒ `409`» vale donde la referencia se lee viva. Si la cotización congeló «sin precio» para esa versión, uno posterior no le llega: sigue siendo salida a mano, `200` `version_mismatch`. Salir de `on` da `409` en ambos casos mientras la versión no esté guardada a mano.
+11. **Tras el `409` de la regla 9 ese panel ya no envía.** «Enviar propuesta al vendedor» queda deshabilitado mientras el panel siga montado; cambiar monto, motivo, nota o versión no lo reactiva ni borra la frase. «Cancelar» sigue activo y cierra; abierto otra vez, «Bajar precio» es el panel normal (desplegable, envía sin `manualPrice`). Sin texto nuevo; el servidor no cambia.
+
+19. Navegador es/en: tras ese `409`, «Enviar» deshabilitado, también después de cambiar monto, motivo y nota; la frase sigue y hubo 1 solo envío. «Cancelar» y reabrir ⇒ con monto válido y la versión elegida, envía. Rojo: dejarlo activo (el segundo toque manda una baja sin `manualPrice`); borrar el estado al teclear. Pruebas existentes: ninguna cambia; se añade esta. `qa` y `seguridad-lead` miden también 19.
