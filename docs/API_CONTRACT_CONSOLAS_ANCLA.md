@@ -101,7 +101,7 @@ Ningún `expect` cambia; solo el tipo de `counts()` en `bounty-view-model.test.t
 - Reposición en bóveda (`vault-remedy.service.ts:235,382` · `A/vaults/[userId]/PaidUnassignedBlock.tsx:150`): sigue al 70 % del mercado (pregunta de arriba).
 - Venta: §EVIDENCIA-L6.
 
-## Tras construir (2026-12-26; solo pantalla: nada del servidor, no cambia cuánto se paga)
+## Tras construir (2026-12-26; pantalla y, al final, servidor)
 **Cambian** (claves de `admin.m2.bounties`):
 - **«PAGAMOS» en pausa:** el precio configurado se queda y debajo, a la vista, `row.payoutPaused`: «El bounty no paga · sin precio comprobado» / «Bounty not paying · no verified price», con el aspecto de «topado». Dice «el bounty» porque con precio a mano la carta sí se compra. La ficha ya lo dice en su aviso: igual.
 - **Frase del grupo:** con `counts.en_pausa`, `group.attentionHintPaused` en vez de `group.attentionHint`: «Están encendidos y no pagan premium. Los que están en pausa vuelven solos; rebasados y sin precio piden una decisión.» / «These are on and paying no premium. Paused ones resume by themselves; outbid and no-price ones need a decision.» Sin la clave, la de siempre.
@@ -118,3 +118,17 @@ Cambian de `BountiesView.test.tsx` (pruebas de este lote): `:1716` y `:1725`, a 
 - «Comprar»: la nota es solo del súper-admin; el operador ve el campo vacío y su ayuda de siempre.
 - Binder: «En pausa» / «Paused» (`admin.bounty.paused`).
 - «Alta por lote»: el sugerido que sale del precio a mano conserva «sugerido», junto a la nota.
+
+### Servidor (tras construir, `d0166e2b`)
+**Cambia: patrón en el alta por foto** (la pantalla manda solo el código). El mercado de la línea es el **del patrón elegido**, el mismo que su ancla; por código o por `cardProductId` sale igual. Hoy se lee el de la reverse normal (`photoMarketCentsOfLine` no recibe el patrón): el costo que se anota es el de otra versión y no el que ve el súper-admin. Patrón sin mercado ⇒ como «sin mercado», sin tomar el de la normal. Rige en todo modo (excepción al criterio 9) y también para `COST_ABOVE_MARKET`; sin backfill.
+
+20. Foto, operador, patrón solo por código, mercado del patrón 8220 y de la reverse normal 1000, ancla del patrón ≥ 8220 (o `off`) ⇒ costo 5754; ancla 6000 en `on` ⇒ 4200; mismo resultado por `cardProductId`. Rojo: 700. Ningún `expect` existente cambia (BALL-23, `photo.e2e-spec.ts:944`, teclea 100).
+
+**Ratificado:**
+- Regla 6, precisada (`GET …/versions`, consulta del lote): sin referencia se sugiere el precio a mano solo en pausa, o sin mercado y sin bounty encendido. Con bounty encendido, sin mercado y sin fila de evidencia: sin sugerido, como antes (ahí el cotizador paga el bounty completo; conducta previa).
+- `bounty.cappedByAnchor`: también con el pago topado por el ancla y sin mercado.
+- Binder con «Promos de la colección»: dos lecturas de evidencia; el criterio 10 pide que no crezcan con las variantes.
+- Foto en español, liga o patrón: el «mercado» puede llegar ya topado por el ancla de venta (§EVIDENCIA); el 70 % **puede anotar menos** que la regla 5 leída a la letra, nunca más.
+- `?state=en_pausa` se acepta en todo modo y figura en `allowed` del `400`; fuera de `on` no devuelve filas.
+- `price_desc`: el bounty en pausa ordena por su precio configurado, como el rebasado.
+- `422 PHOTO_MARKET_UNAVAILABLE` con `reason:'no_verified_price'` también al súper-admin que no teclea costo (rechaza el envío; con costo, guarda).
