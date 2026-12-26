@@ -1193,6 +1193,14 @@
     "cancelado": "Cancelled"
   },
   "sellerFlujo": {
+    "deposit": {
+      "netEstimatedLabel": "You would receive (estimate)",
+      "estimateNote": "It may change once we check your cards.",
+      "estimatePendingNote": "Includes the proposed new price, which you have not accepted yet.",
+      "paidLabel": "We deposited to you",
+      "offeredLabel": "What we offered you",
+      "notInDeposit": "Not part of the deposit"
+    },
     "persona": {
       "title": "In-person handover",
       "body": "We agreed with you to hand over your cards in person. There is no label to print and no address to ship to.",
