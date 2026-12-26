@@ -49,6 +49,7 @@ export async function mockPreview(cardIds: string[], detail: PreviewDetail): Pro
           unavailableReason: c.unavailableReason,
           recentPurchaseDaysAgo: null,
           ...(money ? { previewPriceCents: c.previewPriceCents ?? null, buySuggestedCents: c.buySuggestedCents ?? null } : {}),
+          ...(money && c.buyNoVerifiedPrice ? { buyNoVerifiedPrice: true as const } : {}),
         })),
       };
     }),

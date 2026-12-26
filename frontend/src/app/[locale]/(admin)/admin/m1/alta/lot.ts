@@ -251,6 +251,8 @@ export interface Pricing {
   /** `undefined` = no es súper-admin (o el servidor no la mandó): no se pinta nada. */
   sell: number | null | undefined;
   suggested: number | null;
+  /** §CONSOLAS-ANCLA: hoy no hay precio comprobado (solo súper-admin). Llega con la consulta; ⛔ no se guarda. */
+  noVerified: boolean;
 }
 
 export function pricingOf(card: PreviewCard | undefined, line: LotLine, superAdmin: boolean): Pricing {
@@ -258,6 +260,7 @@ export function pricingOf(card: PreviewCard | undefined, line: LotLine, superAdm
   return {
     sell: superAdmin && c ? c.previewPriceCents : undefined,
     suggested: superAdmin ? (c?.buySuggestedCents ?? null) : null,
+    noVerified: superAdmin && c?.buyNoVerifiedPrice === true,
   };
 }
 

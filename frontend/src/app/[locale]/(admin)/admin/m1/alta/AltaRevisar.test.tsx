@@ -289,3 +289,54 @@ describe('§ALTA-LOTE «Revisar»', () => {
     expect(select).toHaveValue('compra');
   });
 });
+
+/** §CONSOLAS-ANCLA «Alta por lote»: la tabla por rol (criterio 14). El navegador solo pinta lo del servidor. */
+describe('§CONSOLAS-ANCLA «Alta por lote» sin precio comprobado', () => {
+  const NOTE = 'Sin precio comprobado hoy: escribe lo que pagaste.';
+  const noAnchor = (suggested: number | null) => (id: string) => {
+    const c = previewCardOf(id);
+    return { ...c, versions: c.versions!.map((v) => ({ ...v, buySuggestedCents: suggested, buyNoVerifiedPrice: true as const })) };
+  };
+  const field = () => screen.getByRole('textbox', { name: 'Costo por pieza' }) as HTMLInputElement;
+  const stored = () => window.localStorage.getItem(`${LOT_KEY_PREFIX}anon`)!;
+
+  it('súper-admin sin a mano: vacío, «falta», la nota y «Subir» apagado; teclear 400 ⇒ se crea con 40000', async () => {
+    const srv = arrange([line(CARD_A)], { preview: noAnchor(null) });
+    const user = userEvent.setup();
+    mount();
+    await ready();
+    expect(field().value).toBe('');
+    expect(screen.getByText('falta')).toBeInTheDocument();
+    expect(screen.getByText(NOTE)).toBeInTheDocument();
+    expect(submit()).toBeDisabled();
+    expect(stored()).not.toMatch(/NoVerified|buySuggested/);
+    await user.type(field(), '400');
+    await user.tab();
+    await waitFor(() => expect(submit()).toBeEnabled());
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
+    await user.click(submit());
+    await waitFor(() => expect(srv.post).toHaveBeenCalled());
+    expect(srv.post.mock.calls[0]![0].items[0]).toMatchObject({ acquisitionCostCents: 40000 });
+  });
+
+  it('súper-admin con a mano: prellenado, editable, con la nota; la marca no se guarda', async () => {
+    arrange([line(CARD_A)], { preview: noAnchor(55000) });
+    mount();
+    await ready();
+    expect(field().value).toBe('550');
+    expect(field()).toBeEnabled();
+    expect(screen.getByText(NOTE)).toBeInTheDocument();
+    expect(submit()).toBeEnabled();
+    expect(stored()).not.toMatch(/NoVerified|buySuggested|55000/);
+  });
+
+  it('operador: igual que hoy y SIN nota, aunque el servidor la mandara', async () => {
+    const preview = noAnchor(55000);
+    arrange([line(CARD_A)], { operator: true, preview });
+    const { container } = mount();
+    await ready();
+    expect(field().value).toBe('');
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
+    expect(container.innerHTML).not.toMatch(/550|234\.56/);
+  });
+});
