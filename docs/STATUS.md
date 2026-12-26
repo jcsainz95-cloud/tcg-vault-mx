@@ -124,15 +124,12 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-24 · §NO-LLEGO-APROBADA unida con §BAJA-ACEPTADA `8d17ee19` + regla 4 nueva (NL-10) · rama `claude/no-llego-aprobada`, sin push · pendiente qa + seguridad-lead
-- Construido: unión (`ee0fb37b`; el rechazo conserva la tx con la solicitud bloqueada y no avisa de una carta ya devuelta); con rebaja aceptada, aprobar una rechazada paga SIEMPRE lo aceptado, con o sin versión confirmada, sin correo de alza; bajo lo aceptado `422 OVER_VERSION_CAP`. Reglas 1-3, 6 y 8 sin cambio.
-- Medido (local, HTTP): lote + `baja-aceptada` 102/102 en ambos órdenes salvo 1 corrida 101/102 (qué prueba falló ahí: NO MEDIDO); otras 56 suites de integración de `buylist`, pagos, recogida y `photo-stock` 2192/2192; unitarias 12077/12077; tsc y eslint de lo tocado 0; mutaciones 8/8 rojas.
-- NL-9 «la mesa (detalle y lista)…» ya no depende del orden (antes `items[]` y `offer.lines[]` cambiaban de orden, sin cambio de campos): sola 30/30, suite 60/60 tres veces, mutante de importe rojo. El orden sin definir en el servidor queda para lote aparte (arquitecto, ORDEN-CARTAS-SOLICITUD).
-- ⚠️ ABIERTO (arquitecto): `POST /admin/inventory/items` con `sourceSellRequestItemId` crea pieza desde una línea ya devuelta (`201`). Línea `convertida_inventario`/`pagada` con la marca: no se quita (`409 ITEM_FINAL`) y su solicitud no se puede pagar. `isPayable` sigue `true` (por lectura). Quitar la única carta que cuenta cierra la solicitud sin correo.
-- ⚠️ El arreglo provisional (rechazar `other` y aprobar) NO sirve si la carta es la única que cuenta: la solicitud se cierra `rechazada`, aprobar `409 NO_LIVE_ADJUSTMENT`.
-- Por ratificar: versión menor con baja retirada da `422 OVER_VERSION_CAP` (como antes), no `409`; NL-6 «baja ACEPTADA y luego rechazada» pasa de `409` a `200` con 40000 (regla 4 nueva).
-- Previos de EVIDENCIA-L3 abiertos: L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
-- NO MEDIDO: producción, CI, navegador, Stripe real, el resto de suites de integración, MinIO, diales ES encendidos con estos casos.
+## Backend (backend) — 2026-12-26 · §ALTA-LOTE (servidor) `34ac0999` + `fc2f61bb` · rama `claude/alta-lote`, sin push · pendiente qa + seguridad-lead
+- Construido: `POST …/items/batch/preview`, huella del cuerpo en todo lote, `published/publishedCount/unpublishedReason` (con freno por costo), `422 LOCATION_NOT_FOUND`, job `batch-publish-retry`, `GET …/items/batch/:batchKey`. Sin migración.
+- Medido (local): 200 cartas p95 210 ms (341 con +3 ms), SQL 36→32 (1→50 cartas); 50 líneas/100 piezas con +3 ms 5/5 sin 503 (12.7-14.7 s); unitarias 12078/12078; 37 suites de integración 1712/1712 en dos órdenes; tsc y lint 0.
+- Por ratificar: la repetición de un alta POR FOTO sigue sin `published` (manda FOTO FT-23); pieza retirada a mano se dice `not_publishable`. En modo `on`, una pieza frenada queda `listed` y oculta (se reporta `cost_floor`).
+- ⚠️ ABIERTO de antes (arquitecto): `POST /admin/inventory/items` con `sourceSellRequestItemId` crea pieza de una línea ya devuelta; EVIDENCIA-L3 L3-S-2, L3-S-5, QA-L3-2.
+- NO MEDIDO: producción (incl. modo del freno), CI, navegador, latencia real; publicación al llegar precio en español/liga/patrón.
 
 ## Frontend (frontend) — 2026-12-24 · §NO-LLEGO-APROBADA reglas 5, 7 y 8 (NL-7, NL-8, NL-9) · rama `claude/no-llego-aprobada`, sin push · pendiente qa + seguridad-lead
 - Reglas 5 y 7: fila entregada sin selector ni decisión; `409 PICKUP_ALREADY_DONE` y `409/422` de «Entregada» con aviso y recarga. Regla 8 (fila vieja): sin barra `PayoutBar`, botón de pagar, `netIf` ni vista previa de bajar precio; aviso «No transfieras…»; el diálogo SPEI se bloquea (también tras `409` de `pay-spei`); «Entregada el …» y «Quitar de la cuenta» (`decision` `reject`, `reasonCode:other`) en `recibida`/`verificacion`/`aprobada`.
