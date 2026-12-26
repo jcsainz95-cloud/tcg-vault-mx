@@ -127,11 +127,11 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-26 · §NETO-VENDEDOR con NV-11 construido y medido · rama `claude/neto-vendedor`, sin push · pendiente qa + seguridad-lead
-- NV-11 (`sellerDepositOf`, sin pagar): la línea que cuenta y ya se devolvió no suma, `depositCents` 0. HTTP roja antes 2/2 (leía 62000), verde después; claves del DTO 173 = 173. Una sola carta devuelta: `current`, bruto 0, envío 18000, neto 0.
-- Aserción estrechada (decisión del arquitecto, `a9b9ff46`): `no-llego-aprobada.e2e-spec.ts:480` compara la respuesta entera salvo las tres cifras de NV-11, que afirma aparte. Es la única previa que cambia; a auditar.
-- Medido: 4 suites del lote 202/202 en 2 órdenes; `photo-stock` 23/23; unit `buylist` 1688/1688; `tsc`/eslint 0; `prisma` = `1d9df9e8`. Antes (unión): otras 46 suites 1946/1946.
-- Mutantes (`seller-deposit` + `neto-vendedor` + `no-llego`): sin exclusión, 6 rojas; excluir también en `pagada`, 2 rojas; excluir toda `pickupDoneAt`, 0 rojas (equivalente).
+## Backend (backend) — 2026-12-26 · §MESA-VERSION DETENIDO en etapa 0 (falla S3), sin código · rama `claude/mesa-version`, base `763e7d09` · vuelve al arquitecto
+- **S3 FALSO (arquitecto):** carta con dos patrones (Poke Ball → llega Master Ball) el correo dice «llegó como Inglés · De liga y declaraste Inglés · De liga»; patrón → normal difiere, pero llama «De liga» a un patrón. `buylist.service.ts:10458-10481` (`versionNameOf` no distingue patrón de liga). HTTP + Postgres real, 1/1.
+- S5 cierto en `off`/`shadow`/`on` (español y liga, 6/6): «No llegó» → aprobar lo llegado `409 ITEM_FINAL`; aprobar lo declarado paga 37080 (la llegada vale 31518 ES / 6112 liga); tras baja automática, `422 OVER_VERSION_CAP` / `409 VERSION_ALREADY_SET`.
+- S4 cierto (recordatorio, aceptar, pago y alta con versión escrita: 200; `planReceivedVersion` solo en `:8138`, `:9185`, `:11020`, `:11041`). S2 servidor cierto (correo sin «MX$0.00», DTO con `null`). S6 y criterios 1-15 NO MEDIDOS.
+- §NETO-VENDEDOR/NV-11 (ya publicado, detalle en git); quedan sus abiertos:
 - ABIERTO lote (backend, 2027-01-31): NV-S1 (candado de vencida); NV-Q1 (+arquitecto: la mesa cuenta la baja vencida sin barrer, `pay-spei` 409); fila viva con `closedAt`/`paidAt` debe dar `deposit:null`; la lista aún dice «propuesta esperando» en la vencida. Por ratificar: versión menor con baja retirada `422 OVER_VERSION_CAP`; NL-6 rechazada con baja aceptada `200` con 40000.
 - ABIERTO «No llegó» (2027-01-31): `POST /admin/inventory/items` crea pieza de una línea devuelta (NL-S3, arquitecto); NL-S2 (devuelta y convertida: ni se paga ni se quita); NL-S4, NL-S6; rechazar `other` y aprobar no sirve si es la única carta; ORDEN-CARTAS-SOLICITUD.
 - Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
