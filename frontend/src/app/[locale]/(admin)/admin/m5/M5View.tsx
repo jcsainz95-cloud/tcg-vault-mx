@@ -324,6 +324,7 @@ export function M5View() {
     setFeedback(null);
     setPageNotice(t('payableLowered', { id: requestId }));
     setGoVerifying(true);
+    setLoweredTick((n) => n + 1);
     refresh();
     return true;
   }
@@ -365,6 +366,12 @@ export function M5View() {
   const [verifyFailedFor, setVerifyFailedFor] = useState<string | null>(null);
   const [goVerifying, setGoVerifying] = useState(false);
   const activeTabRef = useRef<M5TabAll | null>(null);
+  // Regla 10: quien actuó está abajo, en la ficha que desaparece; el foco lleva al aviso (se ve y sigue el teclado).
+  const loweredNoticeRef = useRef<HTMLDivElement>(null);
+  const [loweredTick, setLoweredTick] = useState(0);
+  useEffect(() => {
+    if (loweredTick > 0) loweredNoticeRef.current?.focus();
+  }, [loweredTick]);
   // §BUYLIST-PERSONA §1.6: «INE cotejada» por solicitud en persona; sin ella el servidor responde 422 `PERSONA_ID_CHECK_REQUIRED`.
   const [idCheckedFor, setIdCheckedFor] = useState<Record<string, boolean>>({});
   const personaError = usePersonaError();
@@ -878,7 +885,12 @@ export function M5View() {
         </p>
       )}
       {pageNotice && (
-        <div data-testid="m5-page-notice">
+        <div
+          ref={loweredNoticeRef}
+          tabIndex={-1}
+          className="focus-visible:shadow-focus focus-visible:outline-none"
+          data-testid="m5-page-notice"
+        >
           <Banner variant="success" role="status">
             {pageNotice}
             {goVerifying && (

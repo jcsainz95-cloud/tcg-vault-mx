@@ -419,6 +419,7 @@ describe('§MESA-VERSION regla 10 · baja desde «Por pagar»', () => {
     const notice = screen.getByTestId('m5-page-notice');
     expect(within(notice).getByRole('status').textContent).toContain(NOTICE[locale]);
     expect(screen.getByRole('tab', { name: PAY[locale] })).toHaveAttribute('aria-selected', 'true');
+    expect(notice).toHaveFocus();
     fireEvent.click(within(notice).getByRole('button', { name: GO[locale] }));
     expect(screen.getByRole('tab', { name: VERIFY[locale] })).toHaveAttribute('aria-selected', 'true');
     expect(await screen.findByTestId('m5-request-sr-3005')).toBeInTheDocument();

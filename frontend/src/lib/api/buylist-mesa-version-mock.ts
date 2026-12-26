@@ -14,11 +14,18 @@ const DAY_MS = 86_400_000;
 const on = () => typeof window !== 'undefined' && window.localStorage.getItem('tcg.mock.mesaVersion') === '1';
 const seeded = new WeakSet<SellItemDTO>();
 
-export function mockMesaVersionSeed(rows: { id: string; items: SellItemDTO[] }[]): void {
+export function mockMesaVersionSeed(rows: { id: string; items: SellItemDTO[]; approvedTotalCents?: number | null }[]): void {
   if (!on()) return;
-  for (const it of rows.find((r) => r.id === 'sr-3005')?.items ?? []) {
+  const req = rows.find((r) => r.id === 'sr-3005');
+  // Regla 10: con `tcg.mock.mesaVersionPayable='1'` arranca en «Por pagar» (lo demás decidido; queda la «No llegó»).
+  const payable = window.localStorage.getItem('tcg.mock.mesaVersionPayable') === '1';
+  for (const it of req?.items ?? []) {
     if (seeded.has(it)) continue;
     seeded.add(it);
+    if (payable && it.id === 'sri-cyc-1') {
+      Object.assign(it, { itemStatus: 'aprobada', approvedPriceCents: it.offeredPriceCents ?? undefined } satisfies Partial<SellItemDTO>);
+      req!.approvedTotalCents = it.approvedPriceCents;
+    }
     if (it.id === 'sri-cyc-2') {
       Object.assign(it, {
         itemStatus: 'rechazada',
