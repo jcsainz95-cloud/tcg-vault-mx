@@ -139,10 +139,10 @@
 - Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2. L4-P1 y L4-S7 (consolas sin ancla) cerrados por este lote.
 - NO MEDIDO: pantalla contra este servidor, CI (aquí Node 24 local), tienda, Stripe real, resto de la integración, `on` con evidencia real de corte.
 
-## Frontend (frontend) — 2026-12-26 · §CONSOLAS-ANCLA pantallas construidas (`688a4c1a`..`b3dfcf33` + prueba de perillas + `2d7b1824`, criterios 17 a 19) · rama `claude/consolas-ancla`, sin push · pendiente devops (censo) + qa + seguridad-lead
-- Medido (tienda simulada): vitest por carpetas verde (master-set 223, m1 689, bounties 128, foto 45, m5 450, textos 650); tsc y lint 0; `next build` sin las claves del simulador (0 en `.next/static`); Playwright `consolas-ancla.spec.ts` 20/20 (`mockOnly`, falta el censo) y 74/74 de specs previas tocadas. Criterios 6 (4/4), 14 (8/8), 16 (4/4).
-- Criterios 17 a 19 (`2d7b1824`, medido): 8 pruebas rojas antes y verdes después; vitest `m2/bounties`+i18n+`src/test` 313/313 (`e2e-paid-provider-guard` 21/21 aparte, pide la raíz del repo); claves es/en 10402/10402; tsc y lint 0; Playwright Bounties es/en 390/1280 4/4 con `next dev` (mismos 4 casos, con más aserciones). POR RATIFICAR: en móvil la línea «topado» sigue al lado del precio (la de pausa va debajo). NO MEDIDO: servidor real, lector de pantalla, Safari/Firefox, `next build` de este cambio.
-- §MESA-VERSION criterios 8 y 16 (`c77aad9b`), aún abierto: texto `revise.errors.notCheaper` y botones de «Bajar precio» POR RATIFICAR; alza en versión más cara sin aviso (PC-S1/PC-Q1); §NO-LLEGO avisos de «Entregada»; SPEI-PANTALLA, BD-Q2; §BURBUJAS pasada 2 sin gate.
+## Frontend (frontend) — 2026-12-26 · §MESA-ALZA pantalla construida (`bf51e863`..`4aea1452` + prueba del ajuste; criterios 12, 13, 14, 19) · rama `claude/mesa-alza`, sin push · pendiente devops (censo) + qa + seguridad-lead
+- Medido (tienda simulada): vitest `admin/m5`+i18n 1172/1172; tsc y lint 0; claves es/en 10414/10414; `next build` sin simulación (0 rastros de `tcg.mock.mesaAlza`); Playwright `buylist-mesa-alza` 16/16; filas sin alza idénticas antes/después 4/4. Censo E2E rc=1: `mockOnly` 213→218 (`ALZA-12/13/14/19`, lo actualiza devops). Las 4 primeras superficies no esperan servidor: falta medirlas contra el real.
+- POR RATIFICAR: neto sin barra usa la frase de la línea bajo la barra; `errors.cardChanged` vive en `flow.f2.revise.errors`; con el `403` de aprobar el botón queda apagado hasta cambiar la elección o recargar; versión YA escrita distinta conserva «al pactado» hasta el `409`. Recibir no manda `items` (nada que pintar ahí).
+- Abiertos de antes: §CONSOLAS-ANCLA (censo; móvil «topado»), `revise.errors.notCheaper`/botones de «Bajar precio», §NO-LLEGO avisos de «Entregada», SPEI-PANTALLA, BD-Q2, §BURBUJAS pasada 2 sin gate.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
