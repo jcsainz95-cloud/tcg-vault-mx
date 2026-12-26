@@ -124,15 +124,14 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-24 · §NO-LLEGO-APROBADA unida con §BAJA-ACEPTADA `8d17ee19` + regla 4 nueva (NL-10) · rama `claude/no-llego-aprobada`, sin push · pendiente qa + seguridad-lead
-- Construido: unión (`ee0fb37b`; el rechazo conserva la tx con la solicitud bloqueada y no avisa de una carta ya devuelta); con rebaja aceptada, aprobar una rechazada paga SIEMPRE lo aceptado, con o sin versión confirmada, sin correo de alza; bajo lo aceptado `422 OVER_VERSION_CAP`. Reglas 1-3, 6 y 8 sin cambio.
-- Medido (local, HTTP): lote + `baja-aceptada` 102/102 en ambos órdenes salvo 1 corrida 101/102 (qué prueba falló ahí: NO MEDIDO); otras 56 suites de integración de `buylist`, pagos, recogida y `photo-stock` 2192/2192; unitarias 12077/12077; tsc y eslint de lo tocado 0; mutaciones 8/8 rojas.
-- NL-9 «la mesa (detalle y lista)…» ya no depende del orden (antes `items[]` y `offer.lines[]` cambiaban de orden, sin cambio de campos): sola 30/30, suite 60/60 tres veces, mutante de importe rojo. El orden sin definir en el servidor queda para lote aparte (arquitecto, ORDEN-CARTAS-SOLICITUD).
+## Backend (backend) — 2026-12-26 · §FOTO-PATRON-COSTO (`e2c77042`) sobre lo publicado `3f9b8f89` · rama `claude/foto-patron-costo`, sin push · pendiente qa + seguridad-lead
+- Construido: alta por foto con patrón mandado por código toma el mercado de ESE patrón (costo 70 % y tope `COST_ABOVE_MARKET`); antes usaba la reverse normal (700 en vez de 5754). Mismas líneas que `fe2a1a34`. Sin cambio de contrato ni de base; piezas ya dadas de alta no se corrigen.
+- Medido (local): `photo-pattern-cost` 5/7 rojas sin el arreglo, 7/7 en 3 de 3 corridas; `photo` + `photo-stock` 65/65; unitarias `inventory` 601/601; tsc y lint 0. NO MEDIDO: CI, producción, resto de integración, cuántas piezas publicadas llevan costo mal anotado.
+- Abiertos heredados de §NO-LLEGO-APROBADA (2026-12-24, no re-medidos en este lote):
 - ⚠️ ABIERTO (arquitecto): `POST /admin/inventory/items` con `sourceSellRequestItemId` crea pieza desde una línea ya devuelta (`201`). Línea `convertida_inventario`/`pagada` con la marca: no se quita (`409 ITEM_FINAL`) y su solicitud no se puede pagar. `isPayable` sigue `true` (por lectura). Quitar la única carta que cuenta cierra la solicitud sin correo.
 - ⚠️ El arreglo provisional (rechazar `other` y aprobar) NO sirve si la carta es la única que cuenta: la solicitud se cierra `rechazada`, aprobar `409 NO_LIVE_ADJUSTMENT`.
 - Por ratificar: versión menor con baja retirada da `422 OVER_VERSION_CAP` (como antes), no `409`; NL-6 «baja ACEPTADA y luego rechazada» pasa de `409` a `200` con 40000 (regla 4 nueva).
 - Previos de EVIDENCIA-L3 abiertos: L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
-- NO MEDIDO: producción, CI, navegador, Stripe real, el resto de suites de integración, MinIO, diales ES encendidos con estos casos.
 
 ## Frontend (frontend) — 2026-12-24 · §NO-LLEGO-APROBADA reglas 5, 7 y 8 (NL-7, NL-8, NL-9) · rama `claude/no-llego-aprobada`, sin push · pendiente qa + seguridad-lead
 - Reglas 5 y 7: fila entregada sin selector ni decisión; `409 PICKUP_ALREADY_DONE` y `409/422` de «Entregada» con aviso y recarga. Regla 8 (fila vieja): sin barra `PayoutBar`, botón de pagar, `netIf` ni vista previa de bajar precio; aviso «No transfieras…»; el diálogo SPEI se bloquea (también tras `409` de `pay-spei`); «Entregada el …» y «Quitar de la cuenta» (`decision` `reject`, `reasonCode:other`) en `recibida`/`verificacion`/`aprobada`.
