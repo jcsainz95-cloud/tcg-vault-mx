@@ -1427,3 +1427,7 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 
 ## §PATRON-COMPRA · La regla 9 pasa a lote propio, antes de §MESA-VERSION (2026-12-26; `API_CONTRACT_PATRON_COMPRA.md`)
 - Sustituye el «Entra aquí» de la entrada anterior: con DTO, portal y mesa ya no es un arreglo chico y son lotes chicos (`HECHOS.md:537`). Ninguno necesita código del otro; al publicarse ANTES no hay bajas nuevas con nombre ambiguo. El diseño no cambia.
+
+## §PATRON-COMPRA · Ratificados el desempate 9c y el catálogo completo en `versions[]` (2026-12-26)
+- **9c:** como lo construyó `backend`; la pantalla usa el mismo texto en el empate (anexo, 9c). Sin empate, la pantalla sigue pintando el rótulo de la liga y el correo «De liga». **Descartado:** igualar también ese caso (cambia textos publicados que no confunden y quita detalle en pantalla).
+- **9d:** nombrar toda versión congelada se ratifica. Sin ello el selector de la mesa dependía de la caché y podía no ofrecer la liga que llegó, y la carta se aprobaba como otra. **Descartado:** nombrar solo declarada y recibida.
