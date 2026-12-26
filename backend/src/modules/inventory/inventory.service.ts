@@ -7,7 +7,18 @@ import { PatrimonyValuationService } from '../pricing/patrimony-valuation.servic
 import { PATTERN_FINISH } from '../../common/variant-product';
 import { isDefaultVersion, PieceVersion, pieceVersionOf, StampRef, versionDtoOf } from '../../common/card-version';
 import { CostFloorPrepared, ListingPriceService } from '../pricing/listing-price.service';
-import { COST_FLOOR_OFF, skuKeyOfItem } from '../pricing/cost-floor';
+import { COST_FLOOR_OFF, isCostFloorHeld, skuKeyOfItem } from '../pricing/cost-floor';
+import {
+  BATCH_RETRY_MAX_AGE_MS,
+  BATCH_RETRY_MIN_AGE_MS,
+  bodyHashOf,
+  linePublication,
+  mergePublication,
+  PiecePublicationState,
+  StoredPublication,
+  UnpublishedReason,
+  unfinishedPieces,
+} from './batch-publication';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import {
   AcquisitionType,
@@ -161,8 +172,29 @@ interface SealedManualOverride {
 
 /** Resultado por línea del alta por lote (API_CONTRACT §DTOs — BatchInventoryLineResult). */
 type BatchLineResult =
-  | { index: number; ok: true; folios: string[]; inventoryItemIds: string[]; acquisitionCostCents?: number; published?: boolean }
+  | {
+      index: number;
+      ok: true;
+      folios: string[];
+      inventoryItemIds: string[];
+      acquisitionCostCents?: number;
+      // §ALTA-LOTE AL-22: estado de publicación de la línea (se calcula al responder; `resultJson` no lo guarda).
+      published?: boolean;
+      publishedCount?: number;
+      unpublishedReason?: UnpublishedReason | null;
+    }
   | { index: number; ok: false; error: { code: string; message: string } };
+
+/** §ALTA-LOTE: lo que un lote `create` guarda en `InventoryBatch.resultJson`. */
+interface StoredBatchResult {
+  summary: { requested: number; createdItems: number; failedLines: number };
+  results: BatchLineResult[];
+  photoBodyHash?: string;
+  bodyHash?: string;
+  /** AL-23: presente mientras alguna pieza no tenga resultado final de publicación. */
+  publishPending?: boolean;
+  publication?: StoredPublication;
+}
 
 export interface BatchCreateInventoryResponse {
   batchKey: string;
@@ -531,6 +563,10 @@ type PublishPriceDerivation =
  * conjunto de status de origen permitido; hoy solo describe el error `PRICE_PENDING` por-línea.
  */
 const PUBLISHABLE_ORIGIN_STATUSES: ReadonlyArray<InventoryStatus> = ['in_stock', 'listed'];
+/** Estados a los que solo se llega desde la venta: una pieza publicada que hoy está aquí SÍ salió a la venta. */
+const SOLD_ON_STATUSES: ReadonlyArray<InventoryStatus> = ['reserved', 'picking', 'in_custody', 'shipped', 'delivered'];
+/** §ALTA-LOTE AL-32: bajas; el alta por lote las dice `removed`. */
+const REMOVED_STATUSES: ReadonlyArray<InventoryStatus> = ['lost', 'damaged', 'withdrawn'];
 
 /**
  * ⭐ v1.80.8.7 (API_CONTRACT §M1 `M1-SFP` punto 1, ARCHITECTURE §4.36.5 (c-quater), criterio 255; cierra
@@ -917,7 +953,9 @@ export class InventoryService {
   ): Promise<PublishReevaluationResult[]> {
     if (ids.length === 0) return [];
     try {
-      return await this.reevaluateForPublication(ids);
+      // §ALTA-LOTE AL-23: el lote y su reintento solo publican lo que NUNCA se publicó (candado atómico en `claimListed`), así que
+      // dos corridas sobre la misma pieza no la publican dos veces y lo retirado a mano sigue retirado.
+      return trigger === 'alta_lote' ? await this.reevaluateForPublication(ids, { neverListedOnly: true }) : await this.reevaluateForPublication(ids);
     } catch (e) {
       this.logger.warn(
         `publish trigger (${trigger}): no se pudo reevaluar ${ids.length} pieza(s) recién creada(s) ` +
@@ -1747,8 +1785,12 @@ export class InventoryService {
     // sin re-crear. Las filas no committeadas de una corrida concurrente en vuelo NO son visibles
     // aquí (READ COMMITTED), así que este check nunca ve un claim a medias.
     // §FOTO FT-37: una confirmación `source:'photo'` lleva la huella de su cuerpo; mismo `batchKey` con cuerpo distinto ⇒ 409 IDEMPOTENCY_CONFLICT.
+    // §ALTA-LOTE AL-30: sin foto ese 409 solo sale si el cuerpo lo pide (`onBodyMismatch:'reject'`).
+    const rejectMismatch = req.onBodyMismatch === 'reject';
     const photoBody = req.items.some((i) => i.source === 'photo');
     const photoHash = photoBody ? this.photoBodyHash(req.items, actorRole) : null;
+    // §ALTA-LOTE AL-21: todo lote guarda la huella de su cuerpo (la de foto conserva la suya, que ignora lo que el operador no decide).
+    const bodyHash = photoBody ? null : bodyHashOf(req.items);
     const existing = await this.prisma.inventoryBatch.findUnique({ where: { id: req.batchKey } });
     if (!existing && photoBody) {
       // §FOTO FT-22b: certificado de una línea de foto graded = `^\d{6,12}$` o vacío (⇒ sin publicar). Inválido ⇒ 400 y NADA creado del lote.
@@ -1759,8 +1801,8 @@ export class InventoryService {
       }
     }
     if (existing) {
-      this.assertPhotoReplayMatches(existing.resultJson, photoHash);
-      return this.replayBatch(req.batchKey, existing, photoBody);
+      this.assertReplayMatches(existing.resultJson, photoHash, bodyHash, rejectMismatch);
+      return this.replayBatch(req.batchKey, existing, photoBody, actorRole);
     }
     // 💰 §FOTO FT-7/FT-22/FT-23: el costo de una línea de foto lo pone EL SERVIDOR (70 % del mercado de ESA identidad); el operador nunca decide dinero.
     // Se resuelve ANTES del claim: una línea sin mercado o con costo > mercado rechaza el lote entero sin crear ni reclamar nada.
@@ -1769,6 +1811,8 @@ export class InventoryService {
     // 💰 v1.83 (§M11-SP.4): el LOTE ENTERO se rechaza (nada creado, ni el claim del batchKey) si una sola línea
     // trae precio de sellado ligado, o precio/mercado a mano de sellado sin ser el dueño. ⛔ No es un error por línea.
     assertSealedPriceWriters(items.map(sealedPriceLineOf), { role: actorRole });
+    // §ALTA-LOTE AL-25: ubicación inexistente ⇒ 422 con la línea, ANTES de la transacción: 0 piezas y la llave libre.
+    await this.assertLocationsExist(items);
 
     // [SEC-N2 / BE-34] Atomicidad + idempotencia. TODO el lote (claim del InventoryBatch + N
     // InventoryItem + movimientos + resultado) corre en UNA transacción:
@@ -1868,15 +1912,20 @@ export class InventoryService {
           data: {
             createdItems: summary.createdItems,
             failedLines: summary.failedLines,
-            resultJson: { summary, results, ...(photoHash ? { photoBodyHash: photoHash } : {}) } as unknown as Prisma.InputJsonValue,
+            resultJson: {
+              summary,
+              results,
+              ...(photoHash ? { photoBodyHash: photoHash } : { bodyHash }),
+              // AL-23: la marca nace CON las piezas; si el proceso muere tras el commit, el job sabe que faltó publicar.
+              ...(createdItems > 0 ? { publishPending: true } : {}),
+            } as unknown as Prisma.InputJsonValue,
           },
         });
         return { summary, results };
       });
       // ⭐ SU.8 — tras el commit, UNA llamada con todos los ids de las líneas `ok:true` (el cuerpo trocea y carga los
-      // diales una vez). Solo aquí, en el procesamiento fresco: el fast-path de replay y la rama P2002 no llegan.
-      // `publishCreated` no lanza, así que nunca cae en el `catch` de abajo. `resultJson` ya quedó guardado sin
-      // `status` por pieza (SU.8.3): la respuesta del lote no cambia de forma.
+      // diales una vez). Solo aquí, en el procesamiento fresco: el fast-path de replay y la rama P2002 no publican.
+      // `publishCreated` no lanza, así que nunca cae en el `catch` de abajo.
       const createdIds: string[] = [];
       const createdFolios: string[] = [];
       for (const line of results) {
@@ -1886,20 +1935,9 @@ export class InventoryService {
         }
       }
       const pubRes = await this.publishCreated(createdIds, 'alta_lote', createdFolios);
-      // §FOTO FT-23: `published` solo en el procesamiento fresco `source:'photo'` (no se persiste en `resultJson`: el replay no lo trae).
-      // Una línea cuenta como publicada solo si TODAS sus piezas quedaron `published`.
-      const outResults: BatchLineResult[] = photoBody
-        ? results.map((line) =>
-            line.ok
-              ? {
-                  ...line,
-                  published:
-                    line.inventoryItemIds.length > 0 &&
-                    line.inventoryItemIds.every((id) => pubRes.some((p) => p.inventoryItemId === id && p.outcome === 'published')),
-                }
-              : line,
-          )
-        : results;
+      await this.recordBatchPublication(req.batchKey, pubRes);
+      const publication = mergePublication({}, pubRes);
+      const outResults = await this.presentBatchResults(results, publication, actorRole, photoBody, items);
       if (photoBody) await this.learnBarcodes(actorUserId, req.batchKey, items, results);
       return { batchKey: req.batchKey, idempotentReplay: false, summary, results: outResults };
     } catch (e) {
@@ -1909,8 +1947,8 @@ export class InventoryService {
           where: { id: req.batchKey },
         });
         if (claimed) {
-          this.assertPhotoReplayMatches(claimed.resultJson, photoHash);
-          return this.replayBatch(req.batchKey, claimed, photoBody);
+          this.assertReplayMatches(claimed.resultJson, photoHash, bodyHash, rejectMismatch);
+          return this.replayBatch(req.batchKey, claimed, photoBody, actorRole);
         }
         // Carrera extrema (la ganadora aún no commitea su claim visible): pide reintento.
         throw BusinessException.conflict('CONFLICT', 'batch is being processed; retry');
@@ -1919,23 +1957,187 @@ export class InventoryService {
     }
   }
 
-  /** Reconstruye la respuesta idempotente desde el InventoryBatch persistido. */
-  private replayBatch(
+  /**
+   * Reconstruye la respuesta idempotente desde el InventoryBatch persistido. AL-22: el estado de publicación se LEE hoy; ⛔ no publica.
+   * 💰 AL-30: ⛔ sin las líneas del cuerpo recibido (puede ser OTRO): a quién se le omite el costo lo dicen las piezas guardadas.
+   */
+  private async replayBatch(
     batchKey: string,
     existing: { resultJson: unknown },
-    photo = false,
-  ): BatchCreateInventoryResponse {
-    const stored = existing.resultJson as {
-      summary: BatchCreateInventoryResponse['summary'];
-      results: BatchLineResult[];
-    };
+    photo: boolean,
+    actorRole?: Role,
+  ): Promise<BatchCreateInventoryResponse> {
+    const stored = existing.resultJson as StoredBatchResult;
     return {
       batchKey,
       idempotentReplay: true,
       ...(photo ? { alreadyApplied: true as const } : {}),
       summary: stored.summary,
-      results: stored.results,
+      // §FOTO FT-23: la repetición de un alta por foto NO trae `published` (su pantalla no la afirma); no cambia con §ALTA-LOTE.
+      results: await this.presentBatchResults(stored.results, stored.publication ?? {}, actorRole, photo, undefined, !photo),
     };
+  }
+
+  /** §ALTA-LOTE AL-24: el cuerpo de la repetición de un lote `create`. Solo su autor o `super_admin`; cualquier otro ⇒ 404. */
+  async batchResult(batchKey: string, actorUserId: string, actorRole?: Role): Promise<BatchCreateInventoryResponse> {
+    const row = await this.prisma.inventoryBatch.findUnique({ where: { id: batchKey } });
+    if (!row || row.kind !== 'create' || (actorRole !== Role.super_admin && row.actorUserId !== actorUserId)) {
+      throw BusinessException.notFound('NOT_FOUND', 'Batch not found');
+    }
+    return this.replayBatch(batchKey, row, (row.resultJson as unknown as StoredBatchResult).photoBodyHash != null, actorRole);
+  }
+
+  /**
+   * §ALTA-LOTE: cada línea `ok` con `published`/`publishedCount`/`unpublishedReason` (AL-22) y sin el costo que el rol no puede ver
+   * (AL-16: aportación; §FOTO FT-A1: alta por foto). Solo LECTURAS; se llama después del commit, así que no puede fallar la respuesta.
+   */
+  private async presentBatchResults(
+    results: BatchLineResult[],
+    publication: StoredPublication,
+    actorRole: Role | undefined,
+    photo: boolean,
+    /** Las líneas que SE CREARON (solo el envío fresco); en la repetición y el GET manda lo que dicen las piezas. */
+    lines?: BatchInventoryItemInput[],
+    withPublication = true,
+  ): Promise<BatchLineResult[]> {
+    const ids = results.flatMap((r) => (r.ok ? r.inventoryItemIds : []));
+    let states = new Map<string, PiecePublicationState>();
+    try {
+      states = await this.pieceStates(ids, publication);
+    } catch (e) {
+      this.logger.warn(`alta por lote: no se pudo leer el estado de publicación de ${ids.length} pieza(s) (${e instanceof Error ? e.message : String(e)})`);
+    }
+    return results.map((r) => {
+      if (!r.ok) return r;
+      const line = { ...r, ...(withPublication ? linePublication(r.inventoryItemIds, states) : {}) };
+      // Aportación lo dicen la línea pedida y las piezas guardadas; sin ninguna de las dos, se oculta.
+      const asked = lines?.[r.index]?.acquisitionType;
+      const contribution =
+        asked === 'aportacion_en_especie' || r.inventoryItemIds.some((id) => states.get(id)?.contribution ?? asked === undefined);
+      if (actorRole !== Role.super_admin && (photo || contribution)) delete line.acquisitionCostCents;
+      return line;
+    });
+  }
+
+  /**
+   * El estado HOY de cada pieza. `listed` NO basta para decir «a la venta»: el freno por costo (§PISO-COSTO) deja la pieza `listed` y la
+   * tienda la oculta; la respuesta la da el MISMO decisor de venta que lee la tienda.
+   */
+  private async pieceStates(ids: string[], publication: StoredPublication): Promise<Map<string, PiecePublicationState>> {
+    const out = new Map<string, PiecePublicationState>();
+    if (ids.length === 0) return out;
+    const items = await this.prisma.inventoryItem.findMany({ where: { id: { in: ids } }, include: PUBLISHABLE_INCLUDE });
+    const dials = await this.loadPublishRunDials();
+    const listed = items.filter((i) => i.status === 'listed');
+    const batch = this.decider && listed.length > 0 ? await this.decider.loadBatch(listed) : null;
+    const idle = items.filter((i) => i.status === 'in_stock');
+    const ctx = idle.length > 0 ? await this.loadPublishPricingCtx(idle, dials) : null;
+    for (const item of items) {
+      let reason: UnpublishedReason | null = 'not_publishable';
+      if (item.status === 'listed') {
+        reason = null;
+        if (batch) {
+          try {
+            await this.decider!.decide(item, dials.ivaDials, batch);
+          } catch (e) {
+            if (isCostFloorHeld(e)) reason = 'cost_floor';
+            else if (isPricePending(e)) reason = 'price_pending';
+            else throw e;
+          }
+        }
+      } else if (REMOVED_STATUSES.includes(item.status) || (item.status === 'in_stock' && item.firstListedAt != null)) {
+        // AL-32: retirada o dada de baja. Se decide ANTES que el resultado guardado y que el precio (el job anota `not_publishable`).
+        reason = 'removed';
+      } else if (item.status === 'in_stock') {
+        const last = publication[item.id];
+        if (last === 'not_publishable') reason = 'not_publishable';
+        else if (this.pendingPublishStateOf(item, ctx!).missing.includes('price')) reason = 'price_pending';
+        else if (last === 'busy_retry') reason = 'busy_retry';
+        else reason = 'pending';
+      } else if (item.firstListedAt != null && SOLD_ON_STATUSES.includes(item.status)) {
+        reason = null;
+      }
+      out.set(item.id, { reason, contribution: item.acquisitionType === 'aportacion_en_especie' });
+    }
+    return out;
+  }
+
+  /**
+   * AL-23: anota el resultado POR PIEZA y quita `publishPending` cuando ninguna queda sin resultado final. La petición y el job
+   * escriben el mismo JSON: se escribe SOLO si sigue siendo el que se leyó (si no, se relee). Best-effort: si falla, la marca queda
+   * y el job lo rehace.
+   */
+  private async recordBatchPublication(batchKey: string, run: PublishReevaluationResult[]): Promise<void> {
+    if (run.length === 0) return;
+    try {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const row = await this.prisma.inventoryBatch.findUnique({ where: { id: batchKey }, select: { resultJson: true } });
+        if (!row) return;
+        const { publishPending: _pending, ...stored } = row.resultJson as unknown as StoredBatchResult;
+        const publication = mergePublication(stored.publication ?? {}, run);
+        const ids = stored.results.flatMap((r) => (r.ok ? r.inventoryItemIds : []));
+        const next = { ...stored, publication, ...(unfinishedPieces(ids, publication).length > 0 ? { publishPending: true } : {}) };
+        const written = await this.prisma.inventoryBatch.updateMany({
+          where: { id: batchKey, resultJson: { equals: row.resultJson as Prisma.InputJsonValue } },
+          data: { resultJson: next as unknown as Prisma.InputJsonValue },
+        });
+        if (written.count === 1) return;
+      }
+      this.logger.warn(`alta por lote ${batchKey}: la publicación no se pudo anotar (escrituras concurrentes); la rehace el job`);
+    } catch (e) {
+      this.logger.warn(`alta por lote ${batchKey}: no se pudo anotar la publicación (${e instanceof Error ? e.message : String(e)})`);
+    }
+  }
+
+  /**
+   * §ALTA-LOTE AL-23 — job `batch-publish-retry`. Lotes `create` con la marca, de 2 min a 24 h. A publicar van SOLO las piezas sin
+   * resultado final que sigan `in_stock` y nunca publicadas; ⛔ nunca el lote entero. Un lote que falla no detiene a los demás.
+   */
+  async retryBatchPublications(now = new Date()): Promise<{ lots: number; pieces: number; published: number }> {
+    const rows = await this.prisma.inventoryBatch.findMany({
+      where: {
+        kind: 'create',
+        createdAt: { gte: new Date(now.getTime() - BATCH_RETRY_MAX_AGE_MS), lte: new Date(now.getTime() - BATCH_RETRY_MIN_AGE_MS) },
+        resultJson: { path: ['publishPending'], equals: true },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    let pieces = 0;
+    let published = 0;
+    for (const row of rows) {
+      try {
+        const stored = row.resultJson as unknown as StoredBatchResult;
+        const ids = stored.results.flatMap((r) => (r.ok ? r.inventoryItemIds : []));
+        const open = unfinishedPieces(ids, stored.publication ?? {});
+        const items = await this.prisma.inventoryItem.findMany({
+          where: { id: { in: open } },
+          select: { id: true, folio: true, status: true, ownerType: true, firstListedAt: true },
+        });
+        const due = items.filter((i) => i.ownerType === 'platform' && i.status === 'in_stock' && i.firstListedAt == null);
+        const dueIds = new Set(due.map((i) => i.id));
+        const res = await this.publishCreated([...dueIds], 'alta_lote', due.map((i) => i.folio));
+        // Lo que ya no se puede tocar (vendido, retirado, borrado) queda con resultado final para que la marca no sea eterna.
+        const closed = open
+          .filter((id) => !dueIds.has(id))
+          .map((id) => ({ inventoryItemId: id, outcome: items.find((i) => i.id === id)?.status === 'listed' ? ('already_listed' as const) : ('not_publishable' as const), missing: [] }));
+        await this.recordBatchPublication(row.id, [...res, ...closed]);
+        pieces += dueIds.size;
+        published += res.filter((r) => r.outcome === 'published').length;
+      } catch (e) {
+        this.logger.warn(`batch-publish-retry: lote ${row.id} falló (${e instanceof Error ? e.message : String(e)})`);
+      }
+    }
+    if (rows.length > 0) this.logger.log(`batch-publish-retry: ${rows.length} lote(s), ${pieces} pieza(s) reintentadas, ${published} publicadas`);
+    return { lots: rows.length, pieces, published };
+  }
+
+  /** §ALTA-LOTE AL-25. */
+  private async assertLocationsExist(items: BatchInventoryItemInput[]): Promise<void> {
+    const wanted = [...new Set(items.flatMap((i) => (i.locationId != null ? [i.locationId] : [])))];
+    if (wanted.length === 0) return;
+    const found = new Set((await this.prisma.vaultLocation.findMany({ where: { id: { in: wanted } }, select: { id: true } })).map((l) => l.id));
+    const index = items.findIndex((i) => i.locationId != null && !found.has(i.locationId));
+    if (index >= 0) throw BusinessException.validation('LOCATION_NOT_FOUND', 'Location not found', { index });
   }
 
   // ===================================================================================================
@@ -1955,12 +2157,15 @@ export class InventoryService {
     return createHash('sha256').update(JSON.stringify(norm)).digest('hex');
   }
 
-  private assertPhotoReplayMatches(stored: unknown, hash: string | null): void {
-    const storedHash = (stored as { photoBodyHash?: string } | null)?.photoBodyHash ?? null;
-    if (hash == null && storedHash == null) return;
-    if (hash !== storedHash) {
-      throw BusinessException.conflict('IDEMPOTENCY_CONFLICT', 'batchKey already used with a different body');
-    }
+  /**
+   * Misma llave con otro cuerpo ⇒ 409: con foto siempre (§FOTO FT-37); sin foto solo si lo pide el cuerpo (AL-30), si no ⇒ repetición.
+   * Un lote viejo sin huella se repite como siempre.
+   */
+  private assertReplayMatches(stored: unknown, photoHash: string | null, bodyHash: string | null, rejectMismatch: boolean): void {
+    const s = stored as Pick<StoredBatchResult, 'photoBodyHash' | 'bodyHash'> | null;
+    const conflict =
+      photoHash != null || s?.photoBodyHash != null ? photoHash !== (s?.photoBodyHash ?? null) : rejectMismatch && s?.bodyHash != null && s.bodyHash !== bodyHash;
+    if (conflict) throw BusinessException.conflict('IDEMPOTENCY_CONFLICT', 'batchKey already used with a different body');
   }
 
   /**
@@ -2896,6 +3101,8 @@ export class InventoryService {
     },
     /** ⭐ M8 (B-1): la lectura previa del freno (`prepareCostFloorEval`) que el llamador hizo ANTES de abrir la tx de `audited`. */
     preparedCostFloor?: CostFloorPrepared | null,
+    /** §ALTA-LOTE AL-23: el alta por lote y su reintento solo publican una pieza `in_stock` que NUNCA estuvo a la venta. */
+    neverListedOnly = false,
   ): Promise<void> {
     // ⭐ v1.80.8.7 (`M1-SFP` punto 1) — SOLO el `PATCH` publicante pasa `audited`: el CAS va dentro de su tx y
     // condiciona ADEMÁS al `listPriceCents` leído (dos re-precios simultáneos ⇒ uno pierde con `409`, en vez
@@ -2914,7 +3121,9 @@ export class InventoryService {
           // la relectura de abajo da `409 CONFLICT`. Los lotes (sin `audited`) siguen con el conjunto.
           ...(audited
             ? { status: audited.read.status, listPriceCents: audited.read.listPriceCents }
-            : { status: { in: [...PUBLISHABLE_ORIGIN_STATUSES] } }),
+            : neverListedOnly
+              ? { status: 'in_stock' as const, firstListedAt: null }
+              : { status: { in: [...PUBLISHABLE_ORIGIN_STATUSES] } }),
         },
         data: {
           ...fields,
@@ -3820,6 +4029,7 @@ export class InventoryService {
    */
   async reevaluateForPublication(
     inventoryItemIds: string[],
+    opts: { neverListedOnly?: boolean } = {},
   ): Promise<PublishReevaluationResult[]> {
     const ids = [...new Set(inventoryItemIds)].filter((x) => typeof x === 'string' && x.length > 0);
     if (ids.length === 0) return [];
@@ -3837,7 +4047,7 @@ export class InventoryService {
       }
       const ctx = await this.loadPublishPricingCtx(items, { curve, premiumFloorPolicy, sealed, ivaDials });
       for (const item of items) {
-        out.push(await this.reevaluateOne(item, ctx));
+        out.push(await this.reevaluateOne(item, ctx, opts.neverListedOnly === true));
       }
     }
     return out;
@@ -4002,6 +4212,7 @@ export class InventoryService {
   private async reevaluateOne(
     item: PublishableItem,
     ctx: PublishPricingCtx,
+    neverListedOnly = false,
   ): Promise<PublishReevaluationResult> {
     const id = item.id;
     // Idempotencia observable: una pieza ya a la venta no se vuelve a publicar ni se re-resuelve.
@@ -4040,7 +4251,7 @@ export class InventoryService {
     // `in_stock` con precio resoluble y se REINTENTA (2 reintentos con espera breve); si sigue ocupado ⇒ `busy_retry` (la cola `pending-publish` es la red).
     for (let attempt = 0; ; attempt++) {
       try {
-        await this.claimListed(item);
+        await this.claimListed(item, undefined, {}, undefined, undefined, neverListedOnly);
         break;
       } catch (e) {
         const err = busyIfTimeout(e);

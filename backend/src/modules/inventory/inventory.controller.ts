@@ -28,6 +28,7 @@ import { parseEnumFilter } from '../../common/enum-filter';
 import { CARD_LANGUAGE_VALUES, SEALED_GROUP_KIND_VALUES } from '../../common/enum-values';
 import {
   BatchCreateInventoryRequest,
+  BatchPreviewRequest,
   BulkPublishRequest,
   BulkRemoveRequestDto,
   CreateItemDto,
@@ -414,6 +415,19 @@ export class InventoryController {
       before,
     });
     return before;
+  }
+
+  /** §ALTA-LOTE AL-24: el resultado de un lote ya subido (autor o `super_admin`; otro ⇒ 404). Solo lectura. */
+  @Get('inventory/items/batch/:batchKey')
+  batchResult(@Param('batchKey') batchKey: string, @CurrentUser() user: { id: string; role: Role }) {
+    return this.inventory.batchResult(batchKey, user.id, user.role);
+  }
+
+  /** §ALTA-LOTE (API_CONTRACT_ALTA_LOTE AL-17/18/19/29): consulta de SOLO LECTURA para revisar el lote. Dinero solo `super_admin`. */
+  @Post('inventory/items/batch/preview')
+  @HttpCode(200)
+  batchPreview(@Body() dto: BatchPreviewRequest, @CurrentUser() user: { id: string; role: Role }) {
+    return this.versionsOrThrow().previewMany(dto.cardIds, dto.detail, user.role);
   }
 
   @Post('inventory/items/batch')

@@ -1,11 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { QueryClient } from '@tanstack/react-query';
 import { renderWithProviders } from '@/test/render';
 import { M1View } from './M1View';
 import * as api from '@/lib/api';
 import { ApiClientError } from '@/lib/api-client';
-import type { CardDTO, Paginated } from '@/types/contract';
 
 // Rol controlable por test (P-24: las tarjetas de valor son solo super_admin).
 const roleState = vi.hoisted(() => ({ role: 'super_admin' }));
@@ -19,7 +17,10 @@ vi.mock('@/lib/role', () => ({
 }));
 
 // Link de next-intl no resuelve bajo vitest; se stubea a <a href> (patrón AdminDashboard.test).
+const nav = vi.hoisted(() => ({ search: '', replace: vi.fn() }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(nav.search) }));
 vi.mock('@/i18n/navigation', () => ({
+  useRouter: () => ({ replace: nav.replace, push: vi.fn() }),
   Link: ({ href, children, ...rest }: { href: unknown; children: React.ReactNode }) => (
     <a href={typeof href === 'string' ? href : '#'} {...rest}>
       {children}
@@ -30,38 +31,10 @@ vi.mock('@/i18n/navigation', () => ({
 beforeEach(() => {
   vi.restoreAllMocks();
   roleState.role = 'super_admin';
+  nav.search = '';
+  nav.replace.mockReset();
   window.history.replaceState(null, '', '/');
 });
-
-function fakeCard(i: number): CardDTO {
-  return {
-    id: `c-fake-${i}`,
-    externalId: `c-fake-${i}`,
-    name: `Fake Card ${i}`,
-    number: String(i),
-    rarity: 'Common',
-    supertype: 'Pokémon',
-    subtypes: ['Basic'],
-    setId: 'base1',
-    setName: 'Base Set', setPtcgoCode: null,
-    imageSmallUrl: `https://img.example/${i}.png`,
-    imageLargeUrl: `https://img.example/${i}_hires.png`,
-    availableFinishes: ['normal'],
-  };
-}
-
-function page(cards: CardDTO[], pageNum: number, total: number): Paginated<CardDTO> {
-  return { data: cards, page: pageNum, pageSize: 20, total };
-}
-
-/** Abre el modal «Alta por lote» (el alta masiva P-5, ahora en la toolbar) y busca. */
-async function openModalAndSearch(term: string) {
-  fireEvent.click(screen.getByRole('button', { name: /Alta por lote/ }));
-  const dialog = await screen.findByRole('dialog', { name: 'Alta de carta en bóveda' });
-  fireEvent.change(within(dialog).getByLabelText('Buscar carta'), { target: { value: term } });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Buscar' }));
-  return dialog;
-}
 
 describe('M1View · Layout P-17 (pestañas + buscador por folio + tarjetas de valor)', () => {
   it('abre en Master Set por default, con pestañas Sellado y Gradeadas — SIN pestaña Piezas', async () => {
@@ -138,214 +111,20 @@ describe('M1View · Buscador por folio persistente (§16.1.1)', () => {
   });
 });
 
-describe('M1View · «Alta por lote» (modal P-5 existente, sin cambios funcionales)', () => {
-  it('los resultados muestran miniatura, #número, rareza y acabados disponibles', async () => {
+describe('M1View · «Alta por lote» (§ALTA-LOTE: página completa; la ventana P-5 se retiró)', () => {
+  it('criterio 10 · el botón es un enlace a /admin/m1/alta y no abre ninguna ventana', () => {
     renderWithProviders(<M1View />, 'es');
-    const dialog = await openModalAndSearch('Charizard');
-
-    const option = await within(dialog).findByRole('option', { name: /Charizard/ });
-    expect(within(option).getByText('#4')).toBeInTheDocument();
-    expect(within(option).getByText('Rare Holo')).toBeInTheDocument();
-    expect(within(option).getByText('Holofoil')).toBeInTheDocument();
-    expect(within(option).getByText('Reverse Holo')).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: /Alta por lote/ });
+    expect(link).toHaveAttribute('href', '/admin/m1/alta');
+    fireEvent.click(link);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(nav.replace).not.toHaveBeenCalled();
   });
 
-  it('pagina con "Cargar más": pide page=2 y acumula resultados', async () => {
-    const spy = vi
-      .spyOn(api, 'searchBuylistCards')
-      .mockImplementation(async (filters) =>
-        (filters?.page ?? 1) === 1
-          ? page(Array.from({ length: 20 }, (_, i) => fakeCard(i + 1)), 1, 25)
-          : page(Array.from({ length: 5 }, (_, i) => fakeCard(i + 21)), 2, 25),
-      );
+  it('criterio 10 · `?addQ=` redirige a la página con esa búsqueda', async () => {
+    nav.search = 'addQ=PRE%20161';
     renderWithProviders(<M1View />, 'es');
-    const dialog = await openModalAndSearch('Fake');
-
-    expect(await within(dialog).findByText('20 de 25 cartas')).toBeInTheDocument();
-    // P-3: pageSize 50 para bajar la fricción de "Cargar más".
-    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ q: 'Fake', page: 1, pageSize: 50 }));
-
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cargar más' }));
-
-    await waitFor(() =>
-      expect(spy).toHaveBeenCalledWith(expect.objectContaining({ q: 'Fake', page: 2, pageSize: 50 })),
-    );
-    expect(await within(dialog).findByText('25 de 25 cartas')).toBeInTheDocument();
-    expect(within(dialog).queryByRole('button', { name: 'Cargar más' })).not.toBeInTheDocument();
-  });
-
-  it('P-4.3: al crear con éxito dispara un toast INEQUÍVOCO con el folio y refresca la lista', async () => {
-    vi.spyOn(api, 'createInventoryItem').mockResolvedValue({
-      id: 'inv-new-1',
-      folio: 'INV-000777',
-      status: 'in_stock',
-      acquisitionCostCents: 0,
-    });
-    const invalidateSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
-    renderWithProviders(<M1View />, 'es');
-    const dialog = await openModalAndSearch('Pikachu');
-    fireEvent.click((await within(dialog).findAllByRole('option', { name: /Pikachu/ }))[0]);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Crear item' }));
-
-    // El toast vive en un portal a <body>, visible por encima del modal.
-    // §SU-UX.6: con `status:"in_stock"` el aviso es la variante «aún no» (SU.8.3).
-    expect(
-      await screen.findByText(
-        'Pieza dada de alta · folio INV-000777. Aún no está a la venta: si le falta precio, la encuentras en «Listas para publicar».',
-      ),
-    ).toBeInTheDocument();
-    await waitFor(() =>
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin-inventory'] }),
-    );
-  });
-
-  it('P-4.1/4.2: un error del alta se ve ARRIBA con copy del OPERADOR (PRICE_PENDING)', async () => {
-    vi.spyOn(api, 'createInventoryItem').mockRejectedValue(
-      new ApiClientError(422, { code: 'PRICE_PENDING', message: 'price pending' }),
-    );
-    renderWithProviders(<M1View />, 'es');
-    const dialog = await openModalAndSearch('Pikachu');
-    fireEvent.click((await within(dialog).findAllByRole('option', { name: /Pikachu/ }))[0]);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Crear item' }));
-
-    const alert = await within(dialog).findByRole('alert');
-    expect(within(alert).getByText('No se pudo dar de alta')).toBeInTheDocument();
-    expect(
-      within(alert).getByText(
-        'Esta carta aún no tiene precio de referencia; se envió a la cola de precios pendientes.',
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it('P-5: alta MASIVA envía un lote y muestra el resultado por-ítem (folio + fallo)', async () => {
-    vi.spyOn(api, 'searchBuylistCards').mockResolvedValue(page([fakeCard(1), fakeCard(2)], 1, 2));
-    const batchSpy = vi.spyOn(api, 'batchCreateItems').mockResolvedValue({
-      batchKey: 'batch-test',
-      idempotentReplay: false,
-      summary: { requested: 2, createdItems: 1, failedLines: 1 },
-      results: [
-        { index: 0, ok: true, folios: ['INV-000501'], inventoryItemIds: ['inv-a'] },
-        { index: 1, ok: false, error: { code: 'PRICE_PENDING', message: 'price pending' } },
-      ],
-    });
-    renderWithProviders(<M1View />, 'es');
-    const dialog = await openModalAndSearch('Fake');
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Seleccionar varias/ }));
-
-    fireEvent.click(await within(dialog).findByRole('option', { name: /Fake Card 1/ }));
-    fireEvent.click(within(dialog).getByRole('option', { name: /Fake Card 2/ }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Dar de alta 2 cartas' }));
-
-    await waitFor(() => expect(batchSpy).toHaveBeenCalledTimes(1));
-    const payload = batchSpy.mock.calls[0][0];
-    expect(payload.items).toHaveLength(2);
-    expect(payload.batchKey).toBeTruthy();
-
-    expect(await within(dialog).findByText('INV-000501')).toBeInTheDocument();
-    expect(within(dialog).getByText(/precio de referencia/)).toBeInTheDocument();
-  });
-
-  it('P-5: tras un envío exitoso el lote se VACÍA (no se puede reenviar y duplicar las creadas)', async () => {
-    vi.spyOn(api, 'searchBuylistCards').mockResolvedValue(page([fakeCard(1)], 1, 1));
-    const batchSpy = vi.spyOn(api, 'batchCreateItems').mockResolvedValue({
-      batchKey: 'batch-test',
-      idempotentReplay: false,
-      summary: { requested: 1, createdItems: 1, failedLines: 0 },
-      results: [{ index: 0, ok: true, folios: ['INV-000600'], inventoryItemIds: ['inv-a'] }],
-    });
-    renderWithProviders(<M1View />, 'es');
-    const dialog = await openModalAndSearch('Fake');
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Seleccionar varias/ }));
-    fireEvent.click(await within(dialog).findByRole('option', { name: /Fake Card 1/ }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Dar de alta 1 cartas' }));
-
-    await waitFor(() => expect(batchSpy).toHaveBeenCalledTimes(1));
-    expect(await within(dialog).findByText('INV-000600')).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Dar de alta 0 cartas' })).toBeDisabled();
-  });
-
-  it('P-5: anti-doble-alta — tras un ÉXITO el batchKey se RENUEVA; un retry tras FALLO lo REUSA', async () => {
-    vi.spyOn(api, 'searchBuylistCards').mockResolvedValue(page([fakeCard(1), fakeCard(2)], 1, 2));
-    const batchSpy = vi.spyOn(api, 'batchCreateItems').mockImplementation(async (payload) => ({
-      batchKey: payload.batchKey,
-      idempotentReplay: false,
-      summary: { requested: payload.items.length, createdItems: payload.items.length, failedLines: 0 },
-      results: payload.items.map((_, i) => ({
-        index: i,
-        ok: true as const,
-        folios: [`INV-00070${i}`],
-        inventoryItemIds: [`inv-${i}`],
-      })),
-    }));
-    renderWithProviders(<M1View />, 'es');
-    const dialog = await openModalAndSearch('Fake');
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Seleccionar varias/ }));
-
-    // 1ª tanda.
-    fireEvent.click(await within(dialog).findByRole('option', { name: /Fake Card 1/ }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Dar de alta 1 cartas' }));
-    await waitFor(() => expect(batchSpy).toHaveBeenCalledTimes(1));
-    await within(dialog).findByText('INV-000700');
-
-    // 2ª tanda: nueva key (nunca un replay que duplique).
-    fireEvent.click(within(dialog).getByRole('option', { name: /Fake Card 2/ }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Dar de alta 1 cartas' }));
-    await waitFor(() => expect(batchSpy).toHaveBeenCalledTimes(2));
-
-    const firstKey = batchSpy.mock.calls[0][0].batchKey;
-    const secondKey = batchSpy.mock.calls[1][0].batchKey;
-    expect(firstKey).toBeTruthy();
-    expect(secondKey).toBeTruthy();
-    expect(secondKey).not.toBe(firstKey);
-  });
-
-  it('P-5: replay — un reintento del MISMO envío (tras fallo) REUSA la batchKey (idempotencia)', async () => {
-    vi.spyOn(api, 'searchBuylistCards').mockResolvedValue(page([fakeCard(1)], 1, 1));
-    const batchSpy = vi
-      .spyOn(api, 'batchCreateItems')
-      .mockRejectedValue(new ApiClientError(500, { code: 'INTERNAL', message: 'boom' }));
-    renderWithProviders(<M1View />, 'es');
-    const dialog = await openModalAndSearch('Fake');
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Seleccionar varias/ }));
-    fireEvent.click(await within(dialog).findByRole('option', { name: /Fake Card 1/ }));
-
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Dar de alta 1 cartas' }));
-    await waitFor(() => expect(batchSpy).toHaveBeenCalledTimes(1));
-
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Dar de alta 1 cartas' }));
-    await waitFor(() => expect(batchSpy).toHaveBeenCalledTimes(2));
-
-    expect(batchSpy.mock.calls[1][0].batchKey).toBe(batchSpy.mock.calls[0][0].batchKey);
-  });
-
-  it('FIX 1: en `graded` la multi-selección se DESHABILITA (cert único por pieza)', async () => {
-    renderWithProviders(<M1View />, 'es');
-    fireEvent.click(screen.getByRole('button', { name: /Alta por lote/ }));
-    const dialog = await screen.findByRole('dialog', { name: 'Alta de carta en bóveda' });
-
-    const multi = within(dialog).getByRole('checkbox', { name: /Seleccionar varias/ });
-    fireEvent.click(multi);
-    expect(multi).toBeChecked();
-
-    fireEvent.change(within(dialog).getByLabelText('Tipo de producto'), {
-      target: { value: 'graded' },
-    });
-    expect(multi).not.toBeChecked();
-    expect(multi).toBeDisabled();
-    expect(
-      within(dialog).queryByRole('button', { name: /Dar de alta \d+ cartas/ }),
-    ).not.toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Crear item' })).toBeInTheDocument();
-  });
-
-  it('el select de adquisición manual NO ofrece "buylist" (esa vía es la conversión de M5)', async () => {
-    renderWithProviders(<M1View />, 'es');
-    fireEvent.click(screen.getByRole('button', { name: /Alta por lote/ }));
-    const dialog = await screen.findByRole('dialog', { name: 'Alta de carta en bóveda' });
-    const acqSelect = within(dialog).getByLabelText('Tipo de adquisición');
-    expect(within(acqSelect).getByRole('option', { name: 'Aportación en especie' })).toBeInTheDocument();
-    expect(within(acqSelect).getByRole('option', { name: 'Compra' })).toBeInTheDocument();
-    expect(within(acqSelect).queryByRole('option', { name: /Buylist/ })).not.toBeInTheDocument();
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith({ pathname: '/admin/m1/alta', query: { q: 'PRE 161' } }));
   });
 });
 

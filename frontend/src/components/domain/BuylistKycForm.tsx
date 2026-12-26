@@ -177,7 +177,7 @@ export function BuylistKycForm({
    *
    * El arreglo no es escribir el mensaje otra vez más abajo (duplicar copy envejece mal): es
    * que **todo intento fallido traiga su motivo al viewport y le dé el foco**, que es el patrón
-   * que esta base de código ya usa en M1/M2 (`AddItemModal`, `QuickAdd`, `VariantPriceConsole`)
+   * que esta base de código ya usa en M1/M2 («Alta por lote», `QuickAdd`, `VariantPriceConsole`)
    * y que §15.4 llama *«esto sustituye a hacer scroll a ciegas»*.
    *
    * `attempt` es un CONTADOR, no un booleano: el usuario que falla **dos veces por lo mismo**

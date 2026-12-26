@@ -34,7 +34,9 @@
 # 2026-12-26 · fusión de §EVIDENCIA-L5 (679ae8df) con lo publicado (6090228d: §M5-POR-PAGAR, §BUSCADOR-MOVIL y PR 223): unión de los techos mockOnly de ambos lados (L5 +2 en 1 fichero; lo publicado +5 en 2), cifras recontadas por este script sobre el árbol fusionado, sin elegir a mano
 # 2026-12-26 · §PATRON-COMPRA: 8 pruebas mockOnly de mesa y portal con cartas de patrón (frontend/e2e/buylist-patron.spec.ts): PATRON-19 y PATRON-18 × 390/1280 px × es/en; +3 mockOnly (201→204), 49→50 ficheros = 1 import + 2 llamadas dentro del bucle; la línea con patrón sale del servidor falso (sr-3005, sr-3001)
 # 2026-12-26 · §MESA-VERSION: 8 pruebas mockOnly de la mesa de compra (buylist-mesa-version.spec.ts); la pantalla contra servidor real la mide qa
-mockOnly 207 51
+# 2026-12-26 · frontend/e2e/alta-lote.spec.ts (§ALTA-LOTE «Alta por lote», fichero nuevo): mockOnly 199→201 (48→49 ficheros) = import (L2) + UNA llamada en test.beforeEach (L12) que marca las 7 pruebas del fichero como solo-mock. Legítimo: la consulta y la subida las responde un servidor de mentira en la red (e2e/utils/alta-lote-server.ts, datos inventados) que corta respuestas tras confirmar, devuelve 502 y hace fallar tandas a propósito, y cuenta las piezas creadas; esos fallos no se pueden provocar a voluntad contra la pila real. El salto es de fichero completo, así que también quedan fuera del pase real los recorridos por pantalla (1280 y 390) y las dos pestañas. La idempotencia contra base de datos tiene casos en backend/test/integration/alta-lote-subida.e2e-spec.ts (no corridos por devops). Ninguna otra clave cambia; sin test.skip/fixme nuevos en frontend/e2e desde ca770fb5 (devops, medido sobre b25cd78d).
+# 2026-12-26 · unión de la línea de la mesa de compra (2d3d2f58) con «Alta por lote» (claude/alta-lote, 11b728c1): el techo mockOnly es la suma de ambos lados porque cada uno añadió pruebas en ficheros distintos sobre la base común 199/48 (mesa +8 en 3 ficheros, Alta por lote +2 en 1), 209/52 medido por este script en el árbol unido; las otras cuatro claves no cambian
+mockOnly 209 52
 needsSeed 33 9
 harnessLimit 5 3
 skipIfSeedMissing 15 7
