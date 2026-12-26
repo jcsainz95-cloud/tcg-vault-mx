@@ -1353,3 +1353,9 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Alcance:** `/card-show` (cabecera propia) queda sin buscador en este lote; el campo sale solo en la tienda y en `< lg`, y el de dentro de FILTROS se queda.
 - **BM-Q1, escrito antes de cargar:** en la misma página gana lo que escribió el cliente sobre el `?q=` de la URL (es su intención más reciente).
 - **Enter antes de cargar:** el envío nativo lleva solo `q`; filtros, pestaña y orden de la URL se pierden. Se acepta como límite conocido, sin deuda: la búsqueda funciona y conservarlos exige más código en la barra de todas las páginas.
+
+## §LECTURA-2A-RECIENTE · `inventario`: lo más nuevo primero (2026-12-26; dueño «Sí, pídeselo»; contrato `API_CONTRACT_LECTURA_2A_RECIENTE.md`, R-1..8; gates qa + seguridad-lead; sin migración ni pantalla)
+- **`orden=recientes`, por el instante del alta más nueva** (disponibles y apartadas). Descartado ordenar por `altaMasReciente`: es un día y las altas de una misma tanda saldrían en orden de huella. Descartado añadir la hora a la salida: el pedido es ordenar y cambiaría el candado de claves.
+- **Reposiciones suben** y lo recién dado de alta puede no estar publicado: se avisa en el texto del parámetro (`disponiblesPublicadas`), sin filtro nuevo (lote chico, `HECHOS.md:537`).
+- **Anexo propio** y versión `1.1.1`: los lotes B a F ya construidos tocan el anexo del lote A y los mismos fuentes.
+- **La llave no cambia:** quien la use ve también costos, ventas y finanzas; queda preguntado al dueño (defecto: sí).
