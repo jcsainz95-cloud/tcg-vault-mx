@@ -7,6 +7,7 @@
 import type { BatchCreateInventoryResponse } from '@/types/contract';
 import { ApiClientError } from '@/lib/api-client';
 import { findVersion } from '@/lib/photo/versions';
+import { mockAnchorCents, mockNoAnchor } from '@/lib/mock/evidence-knobs';
 import type {
   ConfirmPhotoInput,
   PhotoCandidate,
@@ -93,7 +94,10 @@ function withPrefill(c: PhotoCandidate, mode: RecognizeInput['mode']): PhotoCand
   const sa = isSuperAdmin();
   const alta = mode === 'alta';
   const market = c.kind === 'sealed' ? 120000 : c.kind === 'slab' ? 450000 : 100000;
-  const out: PhotoCandidate = alta && sa ? { ...c, prefill: { marketCents: market, buySuggestedCents: Math.round(market * 0.7) } } : { ...c };
+  // §CONSOLAS-ANCLA: sin precio comprobado el servidor manda `buy:null`; con él por debajo del mercado, 70 % del menor.
+  const noAnchor = mockNoAnchor(c.cardId);
+  const cap = c.cardId ? mockAnchorCents(c.cardId, market) : null;
+  const out: PhotoCandidate = alta && sa ? { ...c, prefill: { marketCents: market, buySuggestedCents: noAnchor ? null : Math.round((cap ?? market) * 0.7) } } : { ...c };
   if (c.kind === 'single') {
     // Cifras fijas de fixture (el servidor real las calcula): es vale distinto; es·liga 750/525; es·reverse sin mercado.
     // El operador recibe las mismas filas SIN cifras (FT-3); §FOTO-STOCK: `versions` viaja también en el cotizador, solo con conteos.
@@ -114,7 +118,8 @@ function withPrefill(c: PhotoCandidate, mode: RecognizeInput['mode']): PhotoCand
       ...r,
       stockCount: (stock?.byVersion ?? []).filter((b) => b.language === r.language && b.finish === r.finish && (b.cardProductId ?? undefined) === r.cardProductId).reduce((n, b) => n + b.count, 0),
     }));
-    out.versions = alta && sa ? counted : counted.map(({ marketCents: _m, buySuggestedCents: _b, ...rest }) => rest);
+    const money = noAnchor ? counted.map((r) => ({ ...r, buySuggestedCents: null })) : counted;
+    out.versions = alta && sa ? money : counted.map(({ marketCents: _m, buySuggestedCents: _b, ...rest }) => rest);
     out.stock = stock;
   }
   return out;
@@ -194,6 +199,13 @@ export async function mockConfirm(i: ConfirmPhotoInput): Promise<BatchCreateInve
   await wire(300);
   if (i.finish === 'reverse_holo' && i.candidate.patternOptions?.length && i.pattern === undefined) {
     return { batchKey: i.clientShotId, idempotentReplay: false, alreadyApplied: false, summary: { requested: 1, createdItems: 0, failedLines: 1 }, results: [{ index: 0, ok: false, error: { code: 'PATTERN_CHOICE_REQUIRED', message: 'Pattern choice required' } }] } as BatchCreateInventoryResponse;
+  }
+  if (mockNoAnchor(i.candidate.cardId) && (!isSuperAdmin() || i.costCents === undefined)) {
+    throw new ApiClientError(422, { code: 'PHOTO_MARKET_UNAVAILABLE', message: 'No verified price', details: { reason: 'no_verified_price' } });
+  }
+  const anchor = i.candidate.cardId ? mockAnchorCents(i.candidate.cardId, findVersion(i.candidate, i)?.marketCents ?? null) : null;
+  if (anchor != null && i.costCents !== undefined && i.costCents > anchor && !i.confirmAboveMarket) {
+    throw new ApiClientError(400, { code: 'COST_ABOVE_MARKET', message: 'Cost above verified price', details: { marketCents: anchor, reason: 'above_verified_price' } });
   }
   const again = applied.has(i.clientShotId);
   applied.add(i.clientShotId);

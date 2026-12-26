@@ -93,8 +93,13 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
         : null;
   const marketMissing = isSuperAdmin && cur !== null && cur.market === null;
   const costValue = e.costInput ?? (cur?.buy != null ? centsToPesosInput(cur.buy) : '');
-  const needsCost = isSuperAdmin && (marketMissing || (!prefill && !hasVersions && e.costInput === null)) && e.costInput === null;
   const err = shot.confirm.state === 'error' ? shot.confirm.reason : null;
+  // §CONSOLAS-ANCLA: hay mercado pero `buy:null` = sin precio comprobado (o el servidor lo dijo al confirmar). El
+  // súper-admin no confirma sin un costo escrito; borrar lo tecleado vuelve a apagar el botón.
+  const noVerified = isSuperAdmin && ((cur !== null && cur.market !== null && cur.buy === null) || err === 'noVerified');
+  const needsCost =
+    (isSuperAdmin && (marketMissing || (!prefill && !hasVersions && e.costInput === null)) && e.costInput === null) ||
+    (noVerified && costValue.trim() === '');
   // §BALL-9: carta con versiones de patrón + reverse ⇒ la elección es obligatoria (sin predeterminado).
   const patternOptions = patternOptionsOf(c);
   const needsPattern = patternChoiceRequired(c, e.finish);
@@ -191,6 +196,7 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
               {cur?.market != null && (
                 <p className="font-mono text-xs text-muted" data-testid="market">{t('market', { amount: formatMoneyCents(cur.market, locale) })}</p>
               )}
+              {noVerified && <p role="alert" data-testid="no-verified" className="text-sm text-accent">{t('noVerifiedOwner')}</p>}
               {marketMissing && <p role="alert" data-testid="no-market" className="text-sm text-accent">{hasVersions ? t('noMarketVersion') : t('noMarketOwner')}</p>}
               <Input
                 label={tf('cost')}
@@ -198,7 +204,7 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
                 prefix="MX$"
                 value={costValue}
                 onChange={(ev) => onEdits({ costInput: ev.target.value })}
-                hint={changed && !hasVersions && e.costInput === null ? t('costServerRecalc') : !marketMissing ? t('costHint') : undefined}
+                hint={changed && !hasVersions && e.costInput === null && !noVerified ? t('costServerRecalc') : !marketMissing && !noVerified ? t('costHint') : undefined}
               />
             </div>
           ) : (
@@ -208,9 +214,9 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
           {err === 'patternRequired' && !needsPattern && (
             <p role="alert" className="text-sm text-accent" data-testid="confirm-error">{tp('serverRequired')}</p>
           )}
-          {err && err !== 'cert' && err !== 'patternRequired' && (
+          {err && err !== 'cert' && err !== 'patternRequired' && !(err === 'noVerified' && isSuperAdmin) && (
             <p role="alert" className="text-sm text-accent" data-testid="confirm-error">
-              {err === 'offline' ? t('errOffline') : err === 'noMarket' ? (isSuperAdmin ? t('noMarketOwner') : t('noMarketOperator')) : err === 'aboveMarket' ? t('errAboveMarket') : err === 'patternNotFound' ? tp('notFound') : err === 'patternMismatch' ? tp('finishMismatch') : t('errGeneric')}
+              {err === 'offline' ? t('errOffline') : err === 'noMarket' ? (isSuperAdmin ? t('noMarketOwner') : t('noMarketOperator')) : err === 'aboveMarket' ? t('errAboveMarket') : err === 'aboveVerified' ? t('errAboveVerified') : err === 'noVerified' ? t('noVerifiedOperator') : err === 'patternNotFound' ? tp('notFound') : err === 'patternMismatch' ? tp('finishMismatch') : t('errGeneric')}
             </p>
           )}
 
@@ -225,7 +231,7 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
             >
               {!online ? t('noSignal') : saving ? t('saving') : t('confirm')}
             </button>
-            {err === 'aboveMarket' && isSuperAdmin && (
+            {(err === 'aboveMarket' || err === 'aboveVerified') && isSuperAdmin && (
               <button type="button" disabled={!online || saving} onClick={() => onConfirm({ aboveMarketOk: true })} className="min-h-[48px] border border-text px-4 text-xs uppercase tracking-wide">
                 {t('confirmAnyway')}
               </button>
