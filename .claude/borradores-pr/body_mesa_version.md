@@ -1,4 +1,4 @@
-<!-- BORRADOR. No abrir la PR sin sustituir cada «AL ABRIR» por lo medido. Falta: pantalla (frontend), calidad, seguridad, números de las PR anteriores y revisiones automáticas. -->
+<!-- BORRADOR. No abrir la PR sin sustituir cada «AL ABRIR» por lo medido. Falta: calidad, seguridad, números de las PR anteriores y revisiones automáticas. -->
 
 ## De dónde sale esto
 
@@ -16,7 +16,7 @@ No es un pedido tuyo. Al revisar el cuarto arreglo de «Precios con evidencia»,
 
 ## Qué entra
 
-- **Versión sin precio:** la fila lo explica y trae el botón «Bajar precio». Quien atiende teclea lo que la tienda paga por esa versión. Siempre es menos que lo ofrecido; lo que se envía queda como tope de esa carta (después solo se puede bajar); el vendedor recibe la propuesta y decide en 7 días. Nada se paga sin su «sí». Esto solo aparece con «Precios con evidencia» en «Activa».
+- **Versión sin precio:** la fila lo explica y trae el botón «Bajar precio». Quien atiende teclea lo que la tienda paga por esa versión. Siempre es menos que lo ofrecido; lo que se envía queda como tope de esa carta (después solo se puede bajar); el vendedor recibe la propuesta y decide en 7 días. Nada se paga sin su «sí». En ese caso el panel no pregunta «Por qué baja»: dice «Motivo: llegó otra versión. Así se le dirá al vendedor.» y deja una «Nota para el vendedor (opcional)». Esto solo aparece con «Precios con evidencia» en «Activa».
 - **«No llegó» que sí llega:** la fila vuelve a pedir que elijas qué llegó, y sin elegir no deja aprobar. Si lo que llegó vale menos, en vez de aprobar se le manda la baja al vendedor: si acepta, se paga lo que vale lo que llegó; si rechaza o no contesta en 7 días, la carta queda rechazada y lista para que la recoja. Esto aplica en todos los modos.
 - **Pago:** con una baja esperando la respuesta del vendedor no se puede pagar la solicitud. Eso ya era así; ahora se comprueba también en el último instante antes de pagar, porque con este cambio una carta ya decidida puede volver a quedar en espera.
 - **Correo nuevo cuando cambia el motivo:** si ya le habías propuesto bajar por el estado de la carta y además resulta que llegó otra versión sin precio, el vendedor recibe un correo nuevo y vuelve a tener 7 días, aunque la cifra sea la misma. Pasa una sola vez.
@@ -60,8 +60,8 @@ Es el turno 7. Va después de «Alta por lote» (AL ABRIR: los números de las a
 
 ## Revisiones
 
-- **Servidor (backend):** dicho por él: los 14 criterios que le tocan en verde (30 de 30 pruebas), cada uno con su prueba que falla si se quita el arreglo; tres carreras de 20 rondas en verde; 741 de 741 pruebas de integración de compra en los dos órdenes; 1692 de 1692 unitarias del módulo. Encontró y corrigió lo del pago en el último instante. AL ABRIR: las pruebas que pidió el arquitecto después.
-- **Pantalla (frontend):** AL ABRIR.
+- **Servidor (backend):** dicho por él: los 14 criterios que le tocan en verde (30 de 30 pruebas), cada uno con su prueba que falla si se quita el arreglo; tres carreras de 20 rondas en verde; 741 de 741 pruebas de integración de compra en los dos órdenes; 1692 de 1692 unitarias del módulo. Encontró y corrigió lo del pago en el último instante. Después añadió las tres pruebas que pidió el arquitecto (el pago en el último instante, el correo nuevo cuando cambia el motivo y el tope cuando la carta no tenía oferta): dicho por él, 33 de 33 en tres corridas seguidas, y cada una falla si se quita su arreglo.
+- **Pantalla (frontend):** dicho por quienes la construyeron: 821 de 821 pruebas de las carpetas tocadas y 26 de 26 en navegador con la tienda simulada (español e inglés, celular y escritorio); cada regla de pantalla tiene su prueba que falla si se quita. Medido por mí: no se tocó ninguna prueba anterior a este cambio ni se quitó ninguna comprobación, y vi las capturas del aviso, del panel y de la fila «No llegó». No lo midieron ellos: contra el servidor real (lo hace calidad), lector de pantalla, Safari y Firefox.
 - **Calidad (qa):** AL ABRIR.
 - **Seguridad (seguridad-lead):** AL ABRIR.
 - **Revisiones automáticas:** AL ABRIR (las de la cabeza de la PR).
