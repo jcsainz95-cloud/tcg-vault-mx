@@ -772,6 +772,9 @@ describe('E2E — Ciclo de adquisición del buylist (§6 · §M5)', () => {
             approvedTotalCents: 10000,
           },
         });
+        // §AJUSTE-LEGADO regla 0: el total sale de las líneas; la sembrada lleva su precio (suma = el total de arriba).
+        const primera = await h.prisma.sellRequestItem.findFirstOrThrow({ where: { sellRequestId: otraId }, orderBy: { id: 'asc' } });
+        await h.prisma.sellRequestItem.update({ where: { id: primera.id }, data: { itemStatus: 'aprobada', approvedPriceCents: 10000 } });
 
         const previo = await h.prisma.configSetting.findUnique({ where: { key: CAP_KEY } });
         try {

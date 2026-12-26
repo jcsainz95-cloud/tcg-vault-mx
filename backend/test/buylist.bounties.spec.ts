@@ -7,6 +7,7 @@ import { UsersService } from '../src/modules/users/users.service';
 import { PiiCryptoService } from '../src/common/crypto/pii-crypto.service';
 import { buildGradeKey, tryBuildGradeKey } from '../src/modules/pricing/pricing.types';
 import { DEFAULT_PRICING_CURVE } from '../src/common/pricing-curve';
+import { aggregateOfApprovedLines } from './helpers/counting-lines-double';
 
 const pii = new PiiCryptoService(new ConfigService({}));
 
@@ -161,6 +162,7 @@ describe('paySpei — conteo de bounty transaccional + auto-apagado (§4.26e)', 
         findMany: jest.fn().mockResolvedValue([]), // AML-1: pagos previos del mes (ninguno).
       },
       sellRequestItem: {
+        aggregate: aggregateOfApprovedLines(() => 50_000),
         // Honra el where REAL del servicio: priceBasis='bounty' + itemStatus≠'rechazada' (B-1, v2.0).
         findMany: jest.fn(async ({ where }: any) =>
           opts.items.filter(
