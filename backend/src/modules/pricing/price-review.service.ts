@@ -27,7 +27,6 @@ import {
   isStableCapture,
   utcDayDiff,
 } from '../../common/robust-market';
-import { runSerializable } from '../../common/serializable-retry';
 import { AUDIT_HOLD_RELEASED, AUDIT_HOLD_STUCK } from '../spend-alerts/spend-alerts.constants';
 import { PricingService } from './pricing.service';
 import { PRICE_WRITE_INGEST_TX_TIMEOUT_MS } from './price-write-lock';
@@ -328,28 +327,25 @@ export class PriceReviewService {
 
     if (manual) return { outcome: 'held' };
 
-    const claim = await runSerializable(
-      this.prisma,
-      async (tx) => {
-        const closed = await tx.priceReviewCase.updateMany({
-          where: { id: existing.id, status: vigenteStatusWhere() },
-          data: { status: PriceReviewStatus.superseded, resolvedAction: 'auto_expire', resolvedAt: now },
-        });
-        if (closed.count === 1) {
-          await this.audit.log(
-            {
-              action: AUDIT_HOLD_RELEASED,
-              entityType: 'PriceReviewCase',
-              entityId: existing.id,
-              after: { cardId: key.cardId, productType: key.productType, gradeKey: key.gradeKey, finish: key.finish, fromCents: baselineMxnCents, toCents: proposed, days: age },
-            },
-            tx,
-          );
-        }
-        return closed;
-      },
-      { label: 'freno-caducidad', logger: this.logger },
-    );
+    // Cierre condicionado + fila en UNA transacción (dentro, solo base de datos; lo que sale a red va después de confirmar).
+    const claim = await this.prisma.$transaction(async (tx) => {
+      const closed = await tx.priceReviewCase.updateMany({
+        where: { id: existing.id, status: vigenteStatusWhere() },
+        data: { status: PriceReviewStatus.superseded, resolvedAction: 'auto_expire', resolvedAt: now },
+      });
+      if (closed.count === 1) {
+        await this.audit.log(
+          {
+            action: AUDIT_HOLD_RELEASED,
+            entityType: 'PriceReviewCase',
+            entityId: existing.id,
+            after: { cardId: key.cardId, productType: key.productType, gradeKey: key.gradeKey, finish: key.finish, fromCents: baselineMxnCents, toCents: proposed, days: age },
+          },
+          tx,
+        );
+      }
+      return closed;
+    });
     if (claim.count !== 1) return { outcome: 'closed' };// el dueño (o otro barrido) lo resolvió primero: no-op
     if (key.cardProductId == null && key.sealedProductId == null) {
       void this.listingPrices.enqueueVariant('manual_price', { cardId: key.cardId, productType: key.productType, gradeKey: key.gradeKey, finish: key.finish });
