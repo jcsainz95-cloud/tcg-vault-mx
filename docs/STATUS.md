@@ -131,9 +131,9 @@
 - ⚠️ ABIERTO de antes (arquitecto): `POST /admin/inventory/items` con `sourceSellRequestItemId` crea pieza de una línea ya devuelta; EVIDENCIA-L3 L3-S-2, L3-S-5, QA-L3-2.
 - NO MEDIDO: producción (incl. modo del freno), CI, navegador, latencia real; publicación al llegar precio en español/liga/patrón.
 
-## Frontend (frontend) — 2026-12-26 · §ALTA-LOTE (pantalla) etapas 1-4, hasta `08fbdb62` · rama `claude/alta-lote`, sin push · pendiente qa + seguridad-lead
+## Frontend (frontend) — 2026-12-26 · §ALTA-LOTE (pantalla) etapas 1-4 más AL-30 y AL-32 · rama `claude/alta-lote`, sin push · pendiente qa + seguridad-lead
 - Construido: `/admin/m1/alta` (Armar, Revisar, Listo), lote por usuario en el dispositivo, subida por tandas con llave congelada; botón y `?addQ=` van a la página; «Agregar gradeada» gana ubicación y compra/aportación; se borra `AddItemModal`.
-- Medido: vitest 8024/8024 (13 saltadas), `tsc` y lint rc=0, paridad es/en 10367/10367, `next build` rc=0; criterios 10-15, 17 y 18 rojos con 11/11 mutaciones; Playwright `alta-lote` 21/21 (7 × 3), rojo 3/3 (13, 16, 18).
+- Medido: vitest 8025/8025 (13 saltadas), `tsc` y lint rc=0, paridad es/en 10368/10368, `next build` rc=0; criterios 10-15, 17, 18, 20 y 22 rojos con 13/13 mutaciones; Playwright `alta-lote` 21/21 (7 × 3) y con `admin.spec` 25/25, rojo 3/3 (13, 16, 18).
 - NO MEDIDO: servidor real (Playwright usa un servidor falso; `alta-lote.spec.ts` es `mockOnly`, 7 pruebas), `ids-real.spec.ts` cambiado y sin correr, lector de pantalla, Safari/Firefox. Previo abierto: SPEI-PANTALLA, BD-Q2, §BOVEDA-DIRECCION, §BURBUJAS pasada 2; NL-7/8/9 sin navegador.
 - POR RATIFICAR: el costo escrito (también el copiado de un sugerido) y los cuerpos en vuelo guardan centavos en el dispositivo; el resto está en el informe de entrega.
 
