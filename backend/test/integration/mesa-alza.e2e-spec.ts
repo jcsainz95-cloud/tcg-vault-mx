@@ -283,4 +283,76 @@ describe('E2E — §MESA-ALZA', () => {
     expect(codeOf(await receive('operator', m.id, m.items.slice(0, 1)))).toEqual([200, null]);
     expect((await k.line(m.items[0])).revisionState).toBe('pending');
   });
+
+  // ═════════════════════════════ bitácora (criterios 11 y 18) ═════════════════════════════
+  const lastAudit = async (itemId: string, action: string) =>
+    (await k.h.prisma.auditLog.findFirstOrThrow({ where: { entityId: itemId, action }, orderBy: { createdAt: 'desc' } })).after;
+  const base = (m: { id: string }, over: Record<string, unknown>) => ({
+    sellRequestId: m.id, itemStatus: 'aprobada', declaredKey: 'en', receivedKey: null, offeredPriceCents: 1667, quotedPriceCents: 1667,
+    approvedPriceCents: 1667, revisedPriceCents: null, increaseCents: 0, requestGrossCents: null, operatorCapCents: null, ...over,
+  });
+
+  it('11: al pactado y en alza, `after` lleva lo GUARDADO', async () => {
+    await k.cap(600_000);
+    const m = await k.received([{ p: 1667 }, { p: 1667, v: 450_000 }]);
+    expect(codeOf(await k.approve('operator', m.items[0], { receivedLanguage: 'en' }))).toEqual([200, null]);
+    expect(await lastAudit(m.items[0], 'buylist.item.approve')).toEqual(base(m, { receivedKey: 'en' }));
+    expect(codeOf(await k.approve('admin', m.items[1], { ...ES, expectedApprovedCents: 450_000 }))).toEqual([200, null]);
+    expect(await lastAudit(m.items[1], 'buylist.item.approve')).toEqual(
+      base(m, { receivedKey: 'es', approvedPriceCents: 450_000, increaseCents: 448_333, requestGrossCents: 451_667, operatorCapCents: 600_000 }),
+    );
+  });
+
+  it('11: `adjust` sin oferta, en alza', async () => {
+    await k.cap(600_000);
+    const m = await k.unoffered([{ p: 2000 }, { p: 500 }]);
+    expect(codeOf(await k.decide('operator', m.items[0], { decision: 'adjust', approvedPriceCents: 3000, receivedLanguage: 'en' }))).toEqual([200, null]);
+    expect(await lastAudit(m.items[0], 'buylist.item.adjust')).toEqual(
+      base(m, { itemStatus: 'ajustada', receivedKey: 'en', offeredPriceCents: null, quotedPriceCents: 2000, approvedPriceCents: 3000, increaseCents: 1000, requestGrossCents: 3500, operatorCapCents: 600_000 }),
+    );
+  });
+
+  it.each([
+    ['reaparecida que vale menos (reabre como baja)', true],
+    ['llega una versión que vale menos (baja automática)', false],
+  ])('11 (MV-S9): %s ⇒ `after` no queda vacío', async (_n, reappeared) => {
+    const m = await k.received([{ p: 1667, v: 1000 }, { p: 333 }]);
+    if (reappeared) expect(codeOf(await reject(m.items[0]))).toEqual([200, null]);
+    expect(codeOf(await k.approve('operator', m.items[0], ES))).toEqual([200, null]);
+    expect(await lastAudit(m.items[0], 'buylist.item.approve')).toEqual(base(m, { itemStatus: 'ajustada', receivedKey: 'es', approvedPriceCents: null, revisedPriceCents: 1000 }));
+  });
+
+  it('11: solo se escribe la versión de una línea ya aprobada ⇒ también con sus claves', async () => {
+    await k.dial('buylist_spanish_enabled', false);
+    const m = await k.received([{ p: 1667 }, { p: 333 }]);
+    expect(codeOf(await k.approve('operator', m.items[0]))).toEqual([200, null]);
+    await k.dial('buylist_spanish_enabled', true);
+    expect(codeOf(await k.approve('operator', m.items[0], { receivedLanguage: 'en' }))).toEqual([200, null]);
+    expect((await k.line(m.items[0])).receivedVersionSet).toBe(true);
+    expect(await lastAudit(m.items[0], 'buylist.item.approve')).toEqual(base(m, { receivedKey: 'en' }));
+  });
+
+  const revise = (itemId: string, json: Record<string, unknown>) =>
+    k.h.api<{ error?: { code: string } }>('POST', `/admin/buylist/items/${itemId}/revise-price`, { token: k.tokens.operator, json });
+
+  it('18: «Bajar precio» a mano enviando `condition_mismatch` ⇒ la bitácora dice `version_mismatch` y el monto de la línea; repetirlo, igual', async () => {
+    const m = await k.received([{ p: 1667 }, { p: 333 }]);
+    await k.h.prisma.sellRequestItem.update({ where: { id: m.items[0] }, data: { versionOffers: { en: 1667, es: null } } });
+    await k.dial('price_evidence_mode', 'on'); // la salida a mano solo existe en «Activa»
+    const body = { revisedPriceCents: 900, reasonCode: 'condition_mismatch', receivedLanguage: 'es', manualPrice: true };
+    for (const round of [1, 2]) {
+      expect([round, ...codeOf(await revise(m.items[0], body))]).toEqual([round, 200, null]);
+      expect((await k.line(m.items[0])).revisionReasonCode).toBe('version_mismatch');
+      expect(await lastAudit(m.items[0], 'buylist.item.revise_price')).toEqual({ revisedPriceCents: 900, reasonCode: 'version_mismatch', receivedLanguage: 'es' });
+    }
+  });
+
+  it('18: la reaparecida vuelta a proponer a mano también anota lo guardado', async () => {
+    const m = await k.received([{ p: 1667 }, { p: 333 }]);
+    await k.h.prisma.sellRequestItem.update({ where: { id: m.items[0] }, data: { versionOffers: { en: 1667, es: null } } });
+    await k.dial('price_evidence_mode', 'on'); // la salida a mano solo existe en «Activa»
+    expect(codeOf(await reject(m.items[0]))).toEqual([200, null]);
+    expect(codeOf(await revise(m.items[0], { revisedPriceCents: 900, reasonCode: 'condition_mismatch', receivedLanguage: 'es', manualPrice: true }))).toEqual([200, null]);
+    expect(await lastAudit(m.items[0], 'buylist.item.revise_price')).toEqual({ revisedPriceCents: 900, reasonCode: 'version_mismatch', receivedLanguage: 'es' });
+  });
 });

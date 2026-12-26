@@ -247,7 +247,7 @@ describe('E2E — §MESA-VERSION: la mesa paga la versión que llegó', () => {
     }).toEqual({ st: 'ajustada', rev: 'pending', cents: 3000, why: 'version_mismatch', note: 'llego otra version', set: true, lang: 'en', product: null, offered: s.offered, approved: null });
     expect(row.receivedBreakdown).toMatchObject({ source: 'received', marketMxnCents: null, languagePenalty: null, finalOfferCents: 3000 });
     const audit = await h.prisma.auditLog.findFirst({ where: { action: 'buylist.item.revise_price', entityId: s.itemId } });
-    expect(audit?.after).toEqual({ revisedPriceCents: 3000, reasonCode: 'other', receivedProductId: null });
+    expect(audit?.after).toEqual({ revisedPriceCents: 3000, reasonCode: 'version_mismatch', receivedProductId: null });
   });
 
   it('2: el vendedor acepta ⇒ `approvedPriceCents` 3000 y la pieza entra como NORMAL con costo 3000', async () => {

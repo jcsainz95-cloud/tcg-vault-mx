@@ -873,6 +873,23 @@ type DecisionSnapshot = Pick<VersionItemRow, 'revisionState' | 'revisedPriceCent
 export interface DecisionContext {
   actor: { role: Role };
   expectedApprovedCents?: number | null;
+  /** Lo rellena el servicio en todo `approve`/`adjust` con éxito: lo GUARDADO, para la bitácora. */
+  after?: DecisionAudit;
+}
+
+/** §MESA-ALZA «Bitácora»: sin nombre, correo ni CLABE. */
+export interface DecisionAudit {
+  sellRequestId: string;
+  itemStatus: SellItemStatus;
+  declaredKey: string;
+  receivedKey: string | null;
+  offeredPriceCents: number | null;
+  quotedPriceCents: number | null;
+  approvedPriceCents: number | null;
+  revisedPriceCents: number | null;
+  increaseCents: number;
+  requestGrossCents: number | null;
+  operatorCapCents: number | null;
 }
 
 /** §MESA-ALZA: lo que se relee con el candado cuando una decisión quiere guardar más que lo pactado. */
@@ -9308,6 +9325,7 @@ export class BuylistService implements OnModuleInit {
           await this.sendVersionMail({ ...plan, targetCents: cents }, true, now, item.sellRequest.user);
           const updated = await this.prisma.sellRequestItem.findUnique({ where: { id: itemId } });
           if (!updated) throw BusinessException.notFound();
+          BuylistService.noteDecision(ctx, updated, inOfferCycle);
           return this.adminItemRow(updated);
         }
         if (!same) {
@@ -9345,6 +9363,7 @@ export class BuylistService implements OnModuleInit {
         const updated = await this.prisma.sellRequestItem.findUnique({ where: { id: itemId } });
         if (!updated) throw BusinessException.notFound();
         // §BAJA-ACEPTADA regla 8: aquí no se escribe precio; una fila mal se publica a lo aceptado.
+        BuylistService.noteDecision(ctx, updated, inOfferCycle);
         return this.adminItemRow(publishedSellRequest({ ...item.sellRequest, items: [updated] }).items[0]);
       } else if (BuylistService.versionWouldRevise(plan)) {
         // §AJUSTE-LEGADO regla 9: la baja escribe la línea, así que va en la transacción de la decisión.
@@ -9357,6 +9376,7 @@ export class BuylistService implements OnModuleInit {
         if (done.revised) {
           const updated = await this.prisma.sellRequestItem.findUnique({ where: { id: itemId } });
           if (!updated) throw BusinessException.notFound();
+          BuylistService.noteDecision(ctx, updated, inOfferCycle);
           return this.adminItemRow(updated);
         }
       } else {
@@ -9546,6 +9566,7 @@ export class BuylistService implements OnModuleInit {
       ctx && amountCents > agreedCents
         ? { actor: ctx.actor, capCents: await this.settings.getNumber(SettingKey.BUYLIST_OPERATOR_OFFER_CAP_CENTS) }
         : null;
+    let gate: { grossCents: number; capCents: number } | null = null;
     // §AJUSTE-LEGADO regla 9: línea, plazo del ajuste y total aprobado en UNA transacción con la solicitud `FOR UPDATE`.
     const updated = await this.runWithSellRequestLocked(item.sellRequestId, 'itemDecision', async (tx) => {
       // §MESA-ALZA regla 10 (i): con `A > P`, la solicitud y sus líneas se leen AQUÍ (con el candado), antes de escribir.
@@ -9607,7 +9628,7 @@ export class BuylistService implements OnModuleInit {
           decision === 'approve' && !(!inOfferCycle && item.revisionState !== 'accepted' && approvedPriceCents != null)
             ? { expectedCents: ctx?.expectedApprovedCents }
             : null;
-        await this.assertRaise(before, inOfferCycle, raise, { itemId, agreedCents, amountCents, previousCents: line.approvedPriceCents }, confirm);
+        gate = await this.assertRaise(before, inOfferCycle, raise, { itemId, agreedCents, amountCents, previousCents: line.approvedPriceCents }, confirm);
       }
       // PROJECTION-EXEMPT: fila cruda DENTRO de la tx; el caller la proyecta con
       // `toAdminSellItemRow` antes de devolverla (abajo). `updateMany` no devuelve filas, así que la
@@ -9622,7 +9643,34 @@ export class BuylistService implements OnModuleInit {
     if (pendingVersion && vw.w) await this.mailReceivedVersion(pendingVersion, vw.w, item.sellRequest.user);
     // C5 («Retiramos la propuesta»): UNA por acto, best-effort POST-commit (su fallo no revierte la aprobacion).
     if (cancelsRevision) await this.sendRevisionCancelledMail(item, item.sellRequest.user);
+    BuylistService.noteDecision(ctx, updated, inOfferCycle, gate);
     return this.adminItemRow(updated); // S49-R4
+  }
+
+  /** §MESA-ALZA «Bitácora»: lo que quedó en la línea (no lo que mandó la pantalla). `gate` solo llega en un alza. */
+  private static noteDecision(
+    ctx: DecisionContext | undefined,
+    row: Prisma.SellRequestItemGetPayload<Record<string, never>>,
+    inOfferCycle: boolean,
+    gate: { grossCents: number; capCents: number } | null = null,
+  ): void {
+    if (!ctx) return;
+    const agreed = (inOfferCycle ? row.offeredPriceCents : row.quotedPriceCents) ?? 0;
+    ctx.after = {
+      sellRequestId: row.sellRequestId,
+      itemStatus: row.itemStatus,
+      declaredKey: BuylistService.declaredKeyOf(row),
+      receivedKey: row.receivedVersionSet
+        ? BuylistService.receivedVersionOf(row, { receivedLanguage: row.receivedLanguage ?? undefined, receivedProductId: row.receivedCardProductId }).key
+        : null,
+      offeredPriceCents: row.offeredPriceCents,
+      quotedPriceCents: row.quotedPriceCents,
+      approvedPriceCents: row.approvedPriceCents,
+      revisedPriceCents: row.revisedPriceCents,
+      increaseCents: row.approvedPriceCents == null ? 0 : Math.max(0, row.approvedPriceCents - agreed),
+      requestGrossCents: gate?.grossCents ?? null,
+      operatorCapCents: gate?.capCents ?? null,
+    };
   }
 
   /** C5 al vendedor: se retiro la baja y se paga el precio original. Best-effort POST-commit; es/en. */
@@ -11350,6 +11398,8 @@ export class BuylistService implements OnModuleInit {
     itemId: string,
     dto: { revisedPriceCents: number; reasonCode: 'condition_mismatch' | 'wrong_card' | 'other'; note?: string; manualPrice?: boolean } & ReceivedVersionInput,
     actor: { id: string; role: Role },
+    // §MESA-ALZA regla 12: el monto y el motivo que ESTE acto dejó en la línea (para la bitácora).
+    ctx?: { after?: { revisedPriceCents: number | null; reasonCode: string | null } },
   ) {
     const note = (dto.note ?? '').trim();
     if ((dto.reasonCode === 'other' || note.length > 0) && (note.length < 3 || note.length > 500)) {
@@ -11365,7 +11415,8 @@ export class BuylistService implements OnModuleInit {
       throw BuylistService.manualPriceNotApplicable(itemId);
     }
     if (reappeared) {
-      await this.reviseReappeared(itemId, item, req, revised, note, dto);
+      const reasonCode = await this.reviseReappeared(itemId, item, req, revised, note, dto);
+      if (ctx) ctx.after = { revisedPriceCents: revised, reasonCode };
       return this.adminGet(item.sellRequestId, actor);
     }
     // B1/BES-1: una baja por condición NUNCA se emite sin versión confirmada (en la llamada o ya escrita). 0 escrituras.
@@ -11406,6 +11457,7 @@ export class BuylistService implements OnModuleInit {
           await this.writeReceivedVersion(this.prisma, plan, { suppressRevision: true });
         }
       }
+      if (ctx) ctx.after = { revisedPriceCents: item.revisedPriceCents, reasonCode: item.revisionReasonCode };
       return this.adminGet(item.sellRequestId, actor); // idempotente: ni baja ni correo nuevo.
     }
     // §BUYLIST-ES F3 §4.1 punto 4: condición Y versión distintas ⇒ manda `condition_mismatch` (una causa por acto) y el monto revisado se topa en lo que vale
@@ -11467,6 +11519,7 @@ export class BuylistService implements OnModuleInit {
         });
       }
     });
+    if (ctx) ctx.after = { revisedPriceCents: revised, reasonCode };
     // C3 al vendedor: best-effort POST-commit (su fallo no revierte la propuesta).
     // §MESA-VERSION regla 6: los nombres salen de lo RECIBIDO, no de la fila leída antes de escribir.
     const mailItem = plan ? { ...item, receivedLanguage: plan.receivedLanguage, receivedCardProductId: plan.receivedCardProductId } : item;
@@ -11491,7 +11544,7 @@ export class BuylistService implements OnModuleInit {
     revised: number,
     note: string,
     dto: { reasonCode: 'condition_mismatch' | 'wrong_card' | 'other'; manualPrice?: boolean } & ReceivedVersionInput,
-  ): Promise<void> {
+  ): Promise<'condition_mismatch' | 'wrong_card' | 'other' | 'version_mismatch'> {
     const sent = dto.receivedLanguage !== undefined || dto.receivedProductId !== undefined;
     if (!sent && !item.receivedVersionSet) throw BuylistService.lineAlreadyResolved(itemId, item.itemStatus);
     const full = await this.loadVersionItem(itemId);
@@ -11528,6 +11581,7 @@ export class BuylistService implements OnModuleInit {
       note: note || null,
       proposedAt: now,
     });
+    return reasonCode;
   }
 
   private async sendRevisionMail(
