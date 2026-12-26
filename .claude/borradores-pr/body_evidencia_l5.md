@@ -44,13 +44,14 @@ Con el botón «Revert» de esta PR. Vuelve lo de «Antes».
 
 ## Orden
 
-Va después de la #223 y del cuarto arreglo (AL ABRIR: su número), ya publicados cuando leas esto: aquí solo queda lo propio del quinto. Después va el sexto.
+Va después del cuarto arreglo (#225) y del arreglo de las revisiones automáticas (#226), que publicaste el 26 de diciembre: aquí solo queda lo propio del quinto. Después va el sexto.
 
 ## Revisiones
 
 - **Calidad (qa):** aprobado con observaciones en cuatro pasadas; la última, sobre `bcd6de78`, con este arreglo ya unido a lo publicado y al cuarto. Ninguna condiciona publicar. En esa última, con la tienda compilada y su propio servidor, en español y en inglés, en teléfono y en computadora: el aviso sale con el texto de arriba en Inicio (8 de 8) y en Configuración (8 de 8); al llegar desde el enlace de Inicio, el título y el aviso se ven enteros, sin desplazamiento lateral y con «Guardar modo» pulsable (8 de 8); con el modo en «Apagada» o en «Vigilando» no sale ningún aviso aunque la comprobación esté caída (8 de 8); el operador y otra cuenta de administración no ven ningún aviso ni lo consultan (8 de 8). En una pasada anterior, sobre `a402aeaa`: al guardar, el modo elegido queda marcado (96 de 96) y, si algo no carga, la sección dice qué fue y «Reintentar» responde (12 de 12).
 - **Seguridad (seguridad-lead):** aprobado, sin hallazgos nuevos, en su pasada sobre `bcd6de78`, ya unido. El aviso y su consulta solo responden a tu cuenta; las demás cuentas y quien no tiene sesión quedan fuera (10 de 10 en los tres modos, con la comprobación sana y caída). No escribe nada. Apagar con la comprobación caída funcionó 10 de 10. El encendido automático no pisó tu «Apagada» en ninguno de 100 intentos simultáneos; sin el arreglo la pisaba en 52. En pasadas anteriores midió además que guardar el modo no dio ningún error (90 de 90) y que apagar con la comprobación caída funciona con otra cuenta guardando ajustes a la vez («Apagada» 30 de 30 y «Vigilando» 30 de 30).
-- **Revisiones automáticas:** AL ABRIR (las de la cabeza de la PR).
+- **Después de esas pasadas** publicaste la #224, la #225 y la #226. Al unirlas aquí no hubo ningún choque y el código de este arreglo quedó idéntico al que revisaron calidad y seguridad (medido archivo por archivo). Sobre lo publicado, esta publicación añade solo lo de este arreglo.
+- **Revisiones automáticas de esta publicación:** corriendo sobre esta versión; actualizo este renglón cuando terminen. Antes de unir lo último publicado, las de la rama estaban en verde (51 de 51, el 26 de diciembre).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
