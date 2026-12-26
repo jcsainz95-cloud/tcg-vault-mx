@@ -1,4 +1,4 @@
-import type { AdminBountyRowDTO, BountyState, VariantBountyDTO } from '@/types/contract';
+import type { AdminBountyCountsDTO, AdminBountyRowDTO, BountyState, VariantBountyDTO } from '@/types/contract';
 
 /**
  * bounty-view-model.ts — M2 › Bounties (§28, contrato §M2-B).
@@ -62,6 +62,7 @@ export type BountyBlock = 'attention' | 'activa' | 'completada' | 'apagada' | 'd
 const BLOCK_OF: Record<BountyState, BountyBlock> = {
   rebasada: 'attention',
   invalida: 'attention',
+  en_pausa: 'attention',
   activa: 'activa',
   completada: 'completada',
   apagada: 'apagada',
@@ -83,7 +84,8 @@ export function blockOfState(state: string): BountyBlock | null {
 
 /** ¿Es uno de los cinco valores del enum? Si no, la fila se pinta NEUTRA, jamás `ACTIVO`. */
 export function isKnownBountyState(state: string): state is BountyState {
-  return (BOUNTY_STATES as readonly string[]).includes(state);
+  // §CONSOLAS-ANCLA: `en_pausa` es el séptimo, fuera de las SEIS cubetas fijas: su conteo y su chip solo existen si > 0.
+  return state === 'en_pausa' || (BOUNTY_STATES as readonly string[]).includes(state);
 }
 
 /**
@@ -163,14 +165,16 @@ export function hasIdentityFilter(filters: BountyIdentityFilters): boolean {
  * Candado: §28.14 caso 19.
  */
 export function zeroStatement(
-  counts: Record<BountyState, number>,
+  counts: AdminBountyCountsDTO,
   truncated: boolean,
   identityFiltered: boolean,
 ): 'outbid' | 'outbidButNoPrice' | 'filtered' | null {
   if (truncated) return null;
   if (identityFiltered) return 'filtered';
   if (counts.rebasada !== 0) return null;
-  return counts.invalida === 0 ? 'outbid' : 'outbidButNoPrice';
+  if (counts.invalida !== 0) return 'outbidButNoPrice';
+  // §CONSOLAS-ANCLA: con bounties en pausa, «todos los encendidos pagan» sería falso.
+  return (counts.en_pausa ?? 0) === 0 ? 'outbid' : null;
 }
 
 /**
@@ -189,7 +193,7 @@ export function zeroStatement(
  */
 export type BountyPremium =
   | { kind: 'above' | 'below'; amountCents: number; pct: number }
-  | { kind: 'off' | 'noPrice' | 'noRate' | 'unknown' };
+  | { kind: 'off' | 'noPrice' | 'noRate' | 'paused' | 'unknown' };
 
 export function bountyPremium(
   state: string,
@@ -199,6 +203,8 @@ export function bountyPremium(
   if (!isKnownBountyState(state)) return { kind: 'unknown' };
   // `despublicada` tampoco paga: es un archivo (§M2-B.0). Mismo trato que `completada`/`apagada`.
   if (state === 'completada' || state === 'apagada' || state === 'despublicada') return { kind: 'off' };
+  // §CONSOLAS-ANCLA: en pausa no hay premium que enseñar (ni «sin tarifa: el bounty es el precio explícito»).
+  if (state === 'en_pausa') return { kind: 'paused' };
   if (priceCents == null || priceCents <= 0) return { kind: 'noPrice' };
   if (curveQuoteCents == null || curveQuoteCents <= 0) return { kind: 'noRate' };
   const diff = priceCents - curveQuoteCents;

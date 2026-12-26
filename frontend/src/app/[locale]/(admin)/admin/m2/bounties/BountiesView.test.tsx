@@ -1699,3 +1699,53 @@ describe('⭐ §M2-B.11 punto 8 — PAGAMOS enseña lo que se paga, no solo lo c
     expect(within(row).queryByText(T.row.payoutRetained)).toBeNull();
   });
 });
+
+// ===========================================================================
+// §CONSOLAS-ANCLA — bounty en pausa: encendido, con precio, sin precio comprobado
+// ===========================================================================
+describe('§CONSOLAS-ANCLA · estado `en_pausa`', () => {
+  const counts = { activa: 1, rebasada: 0, invalida: 0, completada: 0, apagada: 0, despublicada: 0 };
+  const pausedRow = () => makeRow({ id: 'c1', name: 'Charizard ex', state: 'en_pausa', priceCents: 50_000_000, curveQuoteCents: null });
+
+  it('chip «EN PAUSA 1», grupo de atención, distintivo con su aria; sin «precio explícito»', async () => {
+    serve(response({ data: [pausedRow()], counts: { ...counts, en_pausa: 1 } }));
+    const { container } = renderWithProviders(<BountiesView />, 'es');
+    const row = (await screen.findByText('Charizard ex')).closest('tr')!;
+    expect(screen.getByRole('button', { name: 'EN PAUSA 1' })).toBeInTheDocument();
+    expect(within(row).getByText('EN PAUSA')).toHaveAttribute('aria-label', (T.state as Record<string, string>).en_pausaAria);
+    expect(screen.getByRole('rowheader', { name: /ATENCIÓN.*EN PAUSA · 1/ })).toBeInTheDocument();
+    expect(container.innerHTML).not.toContain('precio explícito');
+  });
+
+  it('en inglés', async () => {
+    serve(response({ data: [pausedRow()], counts: { ...counts, en_pausa: 1 } }));
+    renderWithProviders(<BountiesView />, 'en');
+    await screen.findByText('Charizard ex');
+    expect(screen.getByRole('button', { name: 'PAUSED 1' })).toBeInTheDocument();
+    expect(screen.getByRole('rowheader', { name: /PAUSED · 1/ })).toBeInTheDocument();
+  });
+
+  it('con pausados no se afirma que todos los encendidos pagan', async () => {
+    serve(response({ data: [makeRow({ id: 'c2', name: 'Umbreon', state: 'activa', priceCents: 99_000 })], counts: { ...counts, en_pausa: 3 } }));
+    renderWithProviders(<BountiesView />, 'es');
+    await screen.findByText('Umbreon');
+    expect(screen.queryByText(T.zero.outbid)).toBeNull();
+  });
+
+  it('topado por el precio comprobado: su frase, no «el mercado vale»', async () => {
+    const row = makeRow({ id: 'c3', name: 'Mew', state: 'activa', priceCents: 90_000, effective: true, payoutCents: 60_000, cappedByMarket: true });
+    row.pricing.bounty!.cappedByAnchor = true;
+    serve(response({ data: [row], counts }));
+    renderWithProviders(<BountiesView />, 'es');
+    const line = await screen.findByText('Se pagan MX$600.00 · topado por el precio comprobado');
+    expect(line).toHaveAttribute('aria-label', 'Se pagan MX$600.00 · topado por el precio comprobado');
+    expect(screen.queryByText(/topado por mercado/)).toBeNull();
+  });
+
+  it('sin la clave `en_pausa`, ni chip ni mención', async () => {
+    serve(response({ data: [makeRow({ id: 'c2', name: 'Umbreon', state: 'activa', priceCents: 99_000 })], counts }));
+    renderWithProviders(<BountiesView />, 'es');
+    await screen.findByText('Umbreon');
+    expect(screen.queryByRole('button', { name: /EN PAUSA/ })).toBeNull();
+  });
+});

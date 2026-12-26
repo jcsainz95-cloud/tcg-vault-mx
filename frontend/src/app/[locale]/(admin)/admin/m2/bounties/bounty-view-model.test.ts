@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { AdminBountyRowDTO, BountyState } from '@/types/contract';
+import type { AdminBountyCountsDTO, AdminBountyRowDTO, BountyState } from '@/types/contract';
 import {
   BOUNTY_CHIP_ORDER,
   BOUNTY_SORTS,
@@ -36,7 +36,7 @@ import type { VariantBountyDTO } from '@/types/contract';
  * editó**.
  */
 
-const counts = (over: Partial<Record<BountyState, number>> = {}): Record<BountyState, number> => ({
+const counts = (over: Partial<Record<BountyState, number>> = {}): AdminBountyCountsDTO => ({
   activa: 0,
   rebasada: 0,
   invalida: 0,

@@ -234,6 +234,12 @@ export function BountyRowEditor({
         </Banner>
       )}
 
+      {row.state === 'en_pausa' && (
+        <Banner variant="warning" role="status" title={t('state.en_pausa')} className="mb-4">
+          {t('state.en_pausaAria')}
+        </Banner>
+      )}
+
       {turnOnIntent && (
         <Banner variant="warning" role="status" className="mb-4">
           {t('row.turnOnHint')}
@@ -252,9 +258,11 @@ export function BountyRowEditor({
             onChange={(e) => setPriceInput(e.target.value)}
             error={priceMissing || priceMalformed ? tRoot('error.BOUNTY_PRICE_REQUIRED') : undefined}
             hint={
-              curveQuoteCents != null
-                ? tBounty('mustBeHigherHint', { amount: money(curveQuoteCents) })
-                : t('premium.noRateAria')
+              row.state === 'en_pausa'
+                ? undefined
+                : curveQuoteCents != null
+                  ? tBounty('mustBeHigherHint', { amount: money(curveQuoteCents) })
+                  : t('premium.noRateAria')
             }
           />
           {/* «Premium sobre la curva», el copy de §21.9d. Es una RESTA de las dos cifras que ya
