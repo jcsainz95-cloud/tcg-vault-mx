@@ -122,6 +122,7 @@ function orders(pricing: PricingService, lp?: ReturnType<typeof lpDouble>) {
       chargeDecisionsFor: ListingPriceService.prototype.chargeDecisionsFor,
       // v1.116.5 (§DYN.5.7 «fila vigente»): el cobro lee la fila por la MISMA función que la tienda (real, sobre `rowsFor`).
       currentRowsFor: ListingPriceService.prototype.currentRowsFor,
+      ownRowsFor: (ListingPriceService.prototype as unknown as { ownRowsFor: unknown }).ownRowsFor,
     });
   }
   return new OrdersService(
@@ -639,10 +640,10 @@ describe('DYN-B22 (unidad) — variante de `manual_price` y referencia congelada
     await svc.enqueueVariant('manual_price', { cardId: 'c1', productType: 'raw', gradeKey: 'raw:NM', finish: 'normal' });
     await svc.idle();
     expect(enqueue.mock.calls).toEqual([['manual_price', ['nm']]]);
-    expect((prisma.inventoryItem.findMany as jest.Mock).mock.calls[0][0].where).toMatchObject({
-      ownerType: 'platform',
+    expect((prisma.inventoryItem.findMany as jest.Mock).mock.calls[0][0].where).toEqual({
       cardId: 'c1',
       productType: 'raw',
+      AND: [{ OR: [{ ownerType: 'platform' }, { status: 'reserved', listingPrice: { isNot: null } }] }],
     });
   });
 

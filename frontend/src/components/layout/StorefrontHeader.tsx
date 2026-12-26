@@ -11,6 +11,7 @@ import { useCart } from '@/lib/cart';
 import { cn } from '@/lib/cn';
 import { LogoTcgHunt } from '@/components/domain/LogoTcgHunt';
 import { PendingsBell } from '@/components/layout/PendingsBell';
+import { HeaderSearch } from '@/components/layout/HeaderSearch';
 import { ShoppingBag } from 'lucide-react';
 import { getWishlist } from '@/lib/api';
 import { fetchCardShowHeaderTab } from '@/lib/api/card-show-page';
@@ -76,8 +77,7 @@ export function StorefrontHeader() {
   // (p. ej. la barra de filtros del binder en modo quoter, §18.1) se anclan DEBAJO del
   // header con `lg:top-[var(--app-header-h,0px)]` en lugar de un `top-[72px]` hardcodeado.
   // ResizeObserver cubre los cambios de altura reales (py-4 ↔ lg:py-[22px], wrap del
-  // contenido, menú móvil abierto); el fallback `0px` de la var cubre los layouts que no
-  // la definen (el binder no-quoter no activa el sticky, así que basta con esto).
+  // contenido, menú móvil abierto); sin definir vale `0px` (el binder no-quoter no lo usa).
   const headerRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const el = headerRef.current;
@@ -140,8 +140,8 @@ export function StorefrontHeader() {
   ];
 
   return (
-    <header ref={headerRef} className="sticky top-0 z-40 border-b border-border bg-bg">
-      <div className="mx-auto flex max-w-7xl items-center gap-10 px-5 py-4 sm:px-6 lg:px-8 lg:py-[22px]">
+    <header ref={headerRef} className="sticky top-0 z-40 border-b border-border bg-bg max-lg:flex max-lg:max-h-[100dvh] max-lg:flex-col">
+      <div className="mx-auto flex w-full max-w-7xl shrink-0 items-center gap-10 px-5 py-4 sm:px-6 lg:px-8 lg:py-[22px]">
         {/* <lg: SOLO la mira 28px (§17.3), con área táctil de 44px. */}
         <Link
           href="/"
@@ -211,7 +211,7 @@ export function StorefrontHeader() {
           {/* QA de marketing (2026-11-02): en < lg el carrito solo vivía DENTRO del menú (a 390 px la cabecera
               enseñaba «inicio» y «Menú»). Acceso siempre visible: icono de bolsa (§5, 20 px, trazo 1.5, como la
               campana) + contador mono, objetivo táctil ≥ 44 px (`h-11 min-w-11`). El ALTO es el de la mira (44 px):
-              la cabecera no crece y no se toca la aritmética de L-8/MKT-CONV.8 (cabecera 77 px a 360).
+              la fila del logo no crece; debajo va el buscador (§BUSCADOR-MOVIL: cabecera de 137 px en < lg).
               Icono + número ⇒ `aria-label` con la cantidad (§5). P-28: fuera del flujo de venta, como el de lg. */}
           {!onSellFlow && (
             <Link
@@ -239,8 +239,11 @@ export function StorefrontHeader() {
         </div>
       </div>
 
+      {/* §BUSCADOR-MOVIL: en < lg la barra es columna con tope de una pantalla; con el menú abierto, el menú se desplaza. */}
+      <HeaderSearch />
+
       {open && (
-        <nav className="border-t border-border px-5 py-2 lg:hidden">
+        <nav className="min-h-0 overflow-y-auto border-t border-border px-5 py-2 lg:hidden">
           <div className="flex flex-col">
             {links.map((l) => {
               const NavLink = l.raw ? NextLink : Link;

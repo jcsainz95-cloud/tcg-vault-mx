@@ -72,7 +72,10 @@ describe('BuylistSweepJobService.run — closedAt en transiciones terminales', (
       id: 'sr-rej',
       status: { in: ['verificacion', 'aprobada'] },
       closedAt: null,
+      offerSentAt: null,
       adjustmentSentAt: { not: null, lte: new Date('2026-08-09T00:00:00Z') },
+      items: { some: { itemStatus: 'ajustada' } },
+      OR: [{ verifiedAt: null }, { verifiedAt: { lte: new Date('2026-08-09T00:00:00Z') } }],
     });
 
     const aba = updates.find((u) => u.where.id === 'sr-aba');
@@ -82,6 +85,24 @@ describe('BuylistSweepJobService.run — closedAt en transiciones terminales', (
       status: { in: ['recibida', 'verificacion', 'aprobada'] },
       closedAt: null,
       receivedAt: { not: null, lte: new Date('2026-07-17T00:00:00Z') },
+      NOT: {
+        AND: [
+          {
+            status: { in: ['aprobada', 'verificacion'] },
+            receivedAt: { not: null },
+            verifiedAt: { not: null },
+            approvedTotalCents: { not: null },
+          },
+          { paidAt: null, closedAt: null },
+          { OR: [{ offerSentAt: { not: null } }, { adjustmentSentAt: null }, { items: { none: { itemStatus: 'ajustada' } } }] },
+          {
+            OR: [
+              { offerSentAt: null },
+              { items: { none: { offerDecision: 'buy', itemStatus: { notIn: ['aprobada', 'rechazada', 'convertida_inventario'] } } } },
+            ],
+          },
+        ],
+      },
     });
   });
 

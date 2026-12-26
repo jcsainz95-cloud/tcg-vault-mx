@@ -279,7 +279,7 @@ export function jumpFactorMilli(candidateMxnCents: number, baselineMxnCents: num
 }
 
 /** `jumpFactor ≥ dial` entero-exacto (⛔ sin float en la decisión): `hi*1000 >= round(dial*1000)*lo`. */
-function isBigJump(candidateMxnCents: number, baselineMxnCents: number, jumpDial: number): boolean {
+export function isBigJump(candidateMxnCents: number, baselineMxnCents: number, jumpDial: number): boolean {
   const hi = Math.max(candidateMxnCents, baselineMxnCents);
   const lo = Math.min(candidateMxnCents, baselineMxnCents);
   if (lo <= 0) return true;

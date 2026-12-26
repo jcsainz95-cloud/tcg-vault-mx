@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ReactNode } from 'react';
 import { screen, fireEvent, waitFor } from '@testing-library/react';
@@ -50,12 +51,20 @@ function row(): AdminBuylistDTO {
 
 beforeEach(() => vi.restoreAllMocks());
 
+/** La ficha con «Opciones de guía» pulsable (en la app el estado lo lleva M5View: una sola abierta). */
+function Panel({ onNotice }: { onNotice: Parameters<typeof AcceptedRequestPanel>[0]['onNotice'] }) {
+  const [open, setOpen] = useState(false);
+  return <AcceptedRequestPanel req={row()} onNotice={onNotice} optionsOpen={open} onToggleOptions={() => setOpen((v) => !v)} />;
+}
+const openOptions = () => fireEvent.click(screen.getByRole('button', { name: 'Opciones de guía' }));
+
 describe('C-1 · el aviso tras comprar la guía de entrada es TEXTO, no una clave', () => {
   it('«Guía comprada para la solicitud …: Paquetexpress · PQX123. Le mandamos su guía al vendedor.»', async () => {
     vi.spyOn(api, 'getAdminBuylistRequest').mockResolvedValue({ ...row(), inboundLabelOptions: { provider: 'skydropx', purchase: 'operators', canPurchase: true } });
     vi.spyOn(api, 'openBuylistInboundShipment').mockResolvedValue({ created: true, shipment: { id: 'shp-1', status: 'solicitado', folio: 'ENV-1' } as never });
     const onNotice = vi.fn();
-    renderWithProviders(<AcceptedRequestPanel req={row()} onNotice={onNotice} />, 'es');
+    renderWithProviders(<Panel onNotice={onNotice} />, 'es');
+    openOptions();
     fireEvent.click(await screen.findByRole('button', { name: 'Generar guía con Skydropx' }));
     fireEvent.click(await screen.findByRole('button', { name: 'doble: guía comprada' }));
     await waitFor(() => expect(onNotice).toHaveBeenCalledTimes(1));
@@ -68,7 +77,8 @@ describe('C-1 · el aviso tras comprar la guía de entrada es TEXTO, no una clav
 describe('M-4 · sin el detalle, el panel lo dice y deja reintentar', () => {
   it('`GET /admin/buylist/:id` falla ⇒ aviso con «Reintentar»; reintentar con éxito ⇒ vuelve «Generar guía»', async () => {
     const detail = vi.spyOn(api, 'getAdminBuylistRequest').mockRejectedValueOnce(new ApiClientError(503, { code: 'INTERNAL', message: 'x' }));
-    renderWithProviders(<AcceptedRequestPanel req={row()} onNotice={vi.fn()} />, 'es');
+    renderWithProviders(<Panel onNotice={vi.fn()} />, 'es');
+    openOptions();
     const box = await screen.findByTestId(`m5-accepted-detail-error-${ID}`);
     expect(box.querySelector('[role="alert"]')).not.toBeNull();
     expect(box.textContent).not.toMatch(/admin\.|common\./);

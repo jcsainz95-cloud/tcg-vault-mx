@@ -16,7 +16,7 @@ import { pinBuylistEsDialsOff } from './helpers/buylist-es-dials';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { E2E_CARDS, E2E_USERS } from '../../prisma/e2e-fixtures';
 import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
-import { diferida, esperarBloqueoDeFila } from './helpers/row-lock-barrier';
+import { ESPERA_CANDADO_MS, diferida, esperarBloqueoDeFila } from './helpers/row-lock-barrier';
 
 const CLABE_A = '012345678901234567';
 const OFFERED = [12000, 8000, 5000] as const;
@@ -328,6 +328,26 @@ describe('E2E — v1.82 PNL-4 · `POST /admin/buylist/:id/reject-items`', () => 
       return { puesto: puesto.promesa, soltar: soltar.abrir, tx };
     }
 
+    /**
+     * 2.ª barrera (§AJUSTE-LEGADO regla 9): la petición que llega SEGUNDA ya no espera en la carta, sino en
+     * `SellRequest … FOR UPDATE`. Se mira esa sentencia exacta: buscar solo `"SellRequest"` contaría a la 1.ª.
+     */
+    async function esperarBloqueoDeSolicitud() {
+      const hasta = Date.now() + ESPERA_CANDADO_MS;
+      for (;;) {
+        const filas = await h.prisma.$queryRawUnsafe<{ n: bigint }[]>(
+          `SELECT count(*) AS n FROM pg_stat_activity
+            WHERE datname = current_database()
+              AND wait_event_type = 'Lock'
+              AND state = 'active'
+              AND query ILIKE '%FROM "SellRequest" WHERE id%FOR UPDATE%'`,
+        );
+        if (Number(filas[0].n) >= 1) return;
+        if (Date.now() > hasta) throw new Error('La 2.ª petición no llegó a esperar el `FOR UPDATE` de "SellRequest".');
+        await new Promise((r) => setTimeout(r, 25));
+      }
+    }
+
     it('(a) ⭐⭐ `reject-items` PRIMERO y la aprobación LEE la carta antes de que el rechazo confirme ⇒ el rechazo gana; la aprobación 409 CONFLICT (CONCURRENT_UPDATE); la carta NO queda aprobada con motivo de rechazo', async () => {
       const { srId, items } = await solicitudDeTres();
       await siembra(srId, items);
@@ -336,7 +356,7 @@ describe('E2E — v1.82 PNL-4 · `POST /admin/buylist/:id/reject-items`', () => 
       const pRej = rejectItems(srId, { itemIds: [items[0]], reason: 'carrera' });
       await esperarBloqueoDeFila(h.prisma, 'SellRequestItem', 1);
       const pApr = decide(items[0], { decision: 'approve' });
-      await esperarBloqueoDeFila(h.prisma, 'SellRequestItem', 2);
+      await esperarBloqueoDeSolicitud();
       lock.soltar();
       await lock.tx;
       const [rej, apr] = await Promise.all([pRej, pApr]);
@@ -355,7 +375,7 @@ describe('E2E — v1.82 PNL-4 · `POST /admin/buylist/:id/reject-items`', () => 
       const pApr = decide(items[0], { decision: 'approve' });
       await esperarBloqueoDeFila(h.prisma, 'SellRequestItem', 1);
       const pRej = rejectItems(srId, { itemIds: [items[0]], reason: 'carrera' });
-      await esperarBloqueoDeFila(h.prisma, 'SellRequestItem', 2);
+      await esperarBloqueoDeSolicitud();
       lock.soltar();
       await lock.tx;
       const [apr, rej] = await Promise.all([pApr, pRej]);

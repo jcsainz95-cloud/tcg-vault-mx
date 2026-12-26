@@ -123,6 +123,7 @@ const base = (over: Record<string, unknown> = {}) => ({
   guideCancellationDoneAt: null,
   offerIssueClockStartedAt: null,
   receivedAt: null,
+  offerSentAt: null,
   adjustmentSentAt: null,
   expiredReason: null,
   declinedBy: null,

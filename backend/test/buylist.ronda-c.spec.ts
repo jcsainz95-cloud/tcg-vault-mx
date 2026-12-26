@@ -6,6 +6,7 @@ import { SettingsService } from '../src/modules/settings/settings.service';
 import { UsersService } from '../src/modules/users/users.service';
 import { PiiCryptoService } from '../src/common/crypto/pii-crypto.service';
 import { SELL_REQUEST_TERMINAL_STATES } from '../src/common/sell-request-states';
+import { aggregateOfApprovedLines } from './helpers/counting-lines-double';
 
 const pii = new PiiCryptoService(new ConfigService({}));
 
@@ -237,7 +238,7 @@ describe('closedAt — SEC-D2 sella el cierre en transiciones terminales', () =>
       },
       // v1.28 (P-22): el pago corre en $transaction (conteo de bounty en la misma tx); sin ítems
       // bounty el conteo es no-op.
-      sellRequestItem: { findMany: jest.fn().mockResolvedValue([]) },
+      sellRequestItem: { findMany: jest.fn().mockResolvedValue([]), aggregate: aggregateOfApprovedLines(() => 50_000) },
       // v1.82 · PNL-4: el recálculo del total toma `SellRequest FOR UPDATE` (`$queryRaw`) antes de agregar.
       $queryRaw: jest.fn(async () => [{ id: "locked" }]),
       $transaction: jest.fn(async (cb: any) => cb(prisma)),

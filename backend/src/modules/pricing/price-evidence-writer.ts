@@ -16,6 +16,7 @@ import type { PrismaService } from '../../prisma/prisma.service';
 import type { SettingsService } from '../settings/settings.service';
 import { SettingKey } from '../settings/settings.constants';
 import { EvidenceVerdict, emittedReference, isCutVerdict } from './price-evidence';
+import { signalEvidenceUnreadable } from './price-evidence-signal';
 
 /**
  * USD centavos que se escribe hoy: el mid si el veredicto vigente es de corte y el modo es `on`; `0` ⇒ veredicto de corte SIN mid (no se escribe nada);
@@ -39,6 +40,18 @@ export async function evidenceEmittedUsd(
     const emitted = emittedReference(ev.verdict as EvidenceVerdict, incomingUsdCents, ev.midUsdCents);
     return emitted == null ? 0 : emitted;
   } catch (e) {
+    // §EVIDENCIA-FALLA PE-18: se relee el modo por el MISMO cliente. `on` ⇒ 0 (queda la referencia previa); otro ⇒ como hoy. Si la relectura también
+    // lanza (transacción abortada, 25P02) se relanza el error ORIGINAL: nada se escribe en ningún modo.
+    let mode: unknown;
+    try {
+      mode = await deps.settings.getRaw(SettingKey.PRICE_EVIDENCE_MODE, deps.prisma);
+    } catch {
+      throw e;
+    }
+    if (mode === 'on') {
+      await signalEvidenceUnreadable('escritor', e, { warn: deps.warn });
+      return 0;
+    }
     deps.warn?.(`pricing: no se pudo leer la evidencia de ${cardProductId}/${finish} (${(e as Error).message}); se escribe lo que trae.`);
     return null;
   }

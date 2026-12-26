@@ -57,6 +57,8 @@ describe('⭐⭐ la pieza 7 — `displayPriceCents` SALIÓ del módulo del dial 
       'modules/inventory/sealed-price.service.ts',
       // 💰 v1.113⟨portada⟩ (§DYN.5.1): EL cuerpo único del precio de venta (escritor del precio del día, checkout y piezas
       // sin fila). Catálogo, rejilla de sellado y checkout ya NO derivan: leen el `P` resuelto (fila del día o este cuerpo).
+      // §EVIDENCIA-L3 R2: la fila de una pieza conservada se recalcula con la MISMA derivación (mismo precio base, fórmula vigente).
+      'modules/pricing/listing-price.service.ts',
       'modules/pricing/sale-decision.service.ts',
       // §PISO-COSTO F0: ni wishlist ni binder derivan `P`: lo leen del cuerpo único (`previewLive` / `salesFor`).
     ]);
@@ -194,6 +196,8 @@ describe('⛔⛔ criterio 209 — `ivaTransferPct` NO viaja a ninguna superficie
       'modules/inventory/sealed-price.service.ts',
       'modules/orders/guest-checkout.service.ts', // la COLUMNA de la fila
       'modules/orders/orders.service.ts', // la COLUMNA de la fila
+      // §EVIDENCIA-L3 R2: la columna `ListingPrice.ivaTransferPct` de la fila conservada recalculada (BD interna, no sale a ninguna respuesta).
+      'modules/pricing/listing-price.service.ts',
       'modules/settings/iva-transfer.ts', // el DTO de la puerta (`/admin/*`)
       'modules/settings/settings.controller.ts', // la ruta `/admin/*` y su bitácora
       'modules/settings/settings.service.ts', // la puerta

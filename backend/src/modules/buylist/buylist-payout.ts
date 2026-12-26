@@ -149,7 +149,7 @@ export interface ProjectedPayout extends PayoutAmounts {
 /**
  * §BUYLIST-FLUJO §3.1 — **UNA sola funcion** del neto proyectado: vista previa de `revise-price`, `revision.netIfAcceptedCents`
  * (derivado al leer, no guardado) y `payout` en revision/aprobada. ⛔ ninguna otra suma de lineas.
- * Por linea `buy`: rechazada / `skip` / `not_received` ⇒ fuera; aceptada (`aprobada`/`convertida`/`pagada`) ⇒ `approvedPriceCents`;
+ * Por linea `buy`: rechazada / `skip` ⇒ fuera (la causa de rechazo NO decide, §NO-LLEGO-APROBADA); aceptada (`aprobada`/`convertida`/`pagada`) ⇒ `approvedPriceCents`;
  * baja viva (`pending ∧ ajustada`) ⇒ `revisedPriceCents`; sin decidir ⇒ `offeredPriceCents` (pactado). `net = max(0, bruto − envio)`.
  * `override` (solo vista previa): esa linea al precio tecleado. `isFinal` ⇔ ninguna linea (las OTRAS, en vista previa) sin decidir
  * ni con baja viva. Solicitud sin ninguna linea `buy` (pre-ciclo): cae a `computePayoutNetCents(legacy)` y `isFinal=true`.
@@ -169,7 +169,7 @@ export function projectPayoutNetCents(
       gross += override.priceCents;
       continue;
     }
-    if (l.itemStatus === 'rechazada' || l.rejectionCode === 'not_received') continue;
+    if (l.itemStatus === 'rechazada') continue;
     if (VERDICT_ITEM_STATUSES.includes(l.itemStatus)) {
       gross += l.approvedPriceCents ?? l.offeredPriceCents ?? 0;
     } else if (hasLivePendingRevision(l)) {
@@ -183,4 +183,21 @@ export function projectPayoutNetCents(
   if (override && !buys.some((l) => l.id === override.itemId)) gross += override.priceCents;
   const shippingFeeCents = r.offerShippingFeeCents ?? 0;
   return { grossCents: gross, shippingFeeCents, netCents: Math.max(0, gross - shippingFeeCents), isFinal };
+}
+
+/**
+ * §BAJA-ACEPTADA regla 4 — «FILA MAL» (una definición para 4, 5 y 6, y para §NETO-VENDEDOR): baja aceptada que guarda
+ * MÁS que lo aceptado. Lo que guarda menos no se toca: nunca se sube un precio sin una persona.
+ */
+export function isAboveAcceptedPrice(i: {
+  revisionState?: string | null;
+  approvedPriceCents?: number | null;
+  revisedPriceCents?: number | null;
+}): boolean {
+  return (
+    i.revisionState === 'accepted' &&
+    i.approvedPriceCents != null &&
+    i.revisedPriceCents != null &&
+    i.approvedPriceCents > i.revisedPriceCents
+  );
 }

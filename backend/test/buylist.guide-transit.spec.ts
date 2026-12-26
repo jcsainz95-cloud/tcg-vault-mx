@@ -8,6 +8,7 @@ import { UsersService } from '../src/modules/users/users.service';
 import { PiiCryptoService } from '../src/common/crypto/pii-crypto.service';
 import { SettingKey } from '../src/modules/settings/settings.constants';
 import { addBusinessDays, isBusinessDay } from '../src/common/business-days';
+import { approvedLines } from './helpers/counting-lines-double';
 
 /**
  * v1.51 — **LA GUÍA Y EL TRÁNSITO**: `POST …/guide`, `POST …/confirm-shipment`, el «ya lo mandé» del
@@ -132,6 +133,7 @@ describe('⚠️ BL-20 — `isPayable` en TODA proyección admin, y en NINGUNA d
     receivedAt: new Date('2026-08-04T00:00:00Z'),
     verifiedAt: new Date('2026-08-05T00:00:00Z'),
     approvedTotalCents: 50000,
+    items: approvedLines(50000),
   };
 
   it.each([['receive'], ['verify'], ['reject']])(
@@ -158,6 +160,7 @@ describe('⚠️ BL-20 — `isPayable` en TODA proyección admin, y en NINGUNA d
     // poblado desde el principio — si no, el `false` de después no distinguiría cuál de los dos
     // términos lo produce.
     request.approvedTotalCents = 50000;
+    request.items = approvedLines(50000);
     // Sin `verifiedAt`, `isPayable` es false aunque el estado esté en el set pagable.
     const antes: any = await svc.adminGet('sr-1');
     expect(antes.isPayable).toBe(false);

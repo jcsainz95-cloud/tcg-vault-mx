@@ -9,12 +9,12 @@
  *    que el parser de texto de Fase 1, así que alimenta el matcher intacto. Es la pieza que el
  *    DRY-RUN de prod valida/ajusta; por eso está AISLADA y a la DEFENSIVA (0 asunciones duras).
  *
- * Seguridad (§9): cheerio es tree-based — NO ejecuta scripts, NO hace red, NO `eval`. El HTML crudo
- * jamás se persiste; sólo salen campos tipados y acotados.
+ * Seguridad (§9): el árbol (`limitless-dom`, sobre parse5) NO ejecuta scripts, NO hace red, NO `eval`, y
+ * acota profundidad, nodos y atributos del HTML ajeno (`LimitlessHtmlLimitError`). El HTML crudo jamás se
+ * persiste; sólo salen campos tipados y acotados.
  */
 import { Logger } from '@nestjs/common';
-import { load, type CheerioAPI } from 'cheerio';
-import type { AnyNode, Element } from 'domhandler';
+import { attr, findAll, findFirst, hasClass, is, parseDom, text, textWithout, type Dom, type El, type Match } from './limitless-dom';
 import type { ParsedLine, ParseResult, ParsedGroup } from './deck-list.parser';
 import { isValidLimitlessId, isValidFormatCode } from './limitless.config';
 
@@ -52,8 +52,10 @@ export interface HomeIndexResult {
   totalBlocks: number;
 }
 
+export { LimitlessHtmlLimitError } from './limitless-dom';
+
 const RANK_NAME = /^(\d+)\.\s*(.+)$/;
-const SHARE = /([\d.]+)\s*%/;
+const SHARE = /(?<![\d.])([\d.]+)\s*%/; // el lookbehind evita el retroceso cuadrático en rachas de dígitos
 const FORMAT_IN_H2 = /Top Decks\s*\(([A-Za-z-]+)\)/;
 const FORMAT_IN_HREF = /[?&]format=([A-Za-z-]+)/;
 /**
@@ -73,21 +75,23 @@ export function parseCoverAlt(alt: string | undefined | null): HomeLeaderCover |
 }
 
 export function parseHomeIndex(html: string): HomeIndexResult {
-  const $ = load(html);
+  const dom = parseDom(html);
 
   // formatCode: la FUENTE DE VERDAD es el <h2>Top Decks (CODE)</h2> (§2.1); el enlace de ranking
   // («/decks?format=CODE») es sólo RESPALDO. Se derivan ambos por separado para poder avisar si
   // difieren (posible cambio de markup del tercero): gana el <h2>, pero la discrepancia se loguea.
   let h2Format: string | null = null;
-  $('h2').each((_i, el) => {
-    if (h2Format) return;
-    const m = FORMAT_IN_H2.exec($(el).text());
-    if (m && isValidFormatCode(m[1])) h2Format = m[1];
-  });
+  for (const el of findAll(dom, null, is('h2'))) {
+    const m = FORMAT_IN_H2.exec(text(dom, el));
+    if (m && isValidFormatCode(m[1])) {
+      h2Format = m[1];
+      break;
+    }
+  }
 
   let hrefFormat: string | null = null;
-  const rankingHref = $('a[href*="/decks?format="]').first().attr('href') ?? '';
-  const hm = FORMAT_IN_HREF.exec(rankingHref);
+  const rankingLink = findFirst(dom, null, (el) => el.tag === 'a' && (attr(el, 'href') ?? '').includes('/decks?format='));
+  const hm = FORMAT_IN_HREF.exec(attr(rankingLink, 'href') ?? '');
   if (hm && isValidFormatCode(hm[1])) hrefFormat = hm[1];
 
   if (h2Format && hrefFormat && h2Format !== hrefFormat) {
@@ -96,13 +100,10 @@ export function parseHomeIndex(html: string): HomeIndexResult {
   const formatCode: string | null = h2Format ?? hrefFormat;
 
   // Bloques: `div.top-leaders > div.leader` (§2.1). Descendiente (superset tolerante); respaldo `.leader`.
-  let blocks = $('.top-leaders .leader');
-  if (blocks.length === 0) blocks = $('.leader');
+  let blocks = findAll(dom, null, is('', 'top-leaders'), is('', 'leader'));
+  if (blocks.length === 0) blocks = findAll(dom, null, is('', 'leader'));
 
-  const leaders: HomeLeader[] = [];
-  blocks.each((_i, el) => {
-    leaders.push(parseLeaderBlock($, el));
-  });
+  const leaders: HomeLeader[] = blocks.map((el) => parseLeaderBlock(dom, el));
 
   // Aviso operativo (§12.4.1): hay bloques pero NINGUNA portada válida ⇒ posible cambio de markup del
   // tercero. NO es un check del canario: la portada nunca bloquea (la teja cae a la regla por nombre).
@@ -113,16 +114,14 @@ export function parseHomeIndex(html: string): HomeIndexResult {
   return { formatCode, leaders, totalBlocks: blocks.length };
 }
 
-function parseLeaderBlock($: CheerioAPI, el: AnyNode): HomeLeader {
-  const block = $(el);
-
+function parseLeaderBlock(dom: Dom, block: El): HomeLeader {
   // archetypeId: a.leader-details (o a.leader-image) href → /decks/<id>
-  const detailsHref = block.find('a.leader-details').first().attr('href') ?? '';
-  const imageHref = block.find('a.leader-image').first().attr('href') ?? '';
+  const detailsHref = attr(findFirst(dom, block, is('a', 'leader-details')), 'href') ?? '';
+  const imageHref = attr(findFirst(dom, block, is('a', 'leader-image')), 'href') ?? '';
   const archetypeId = matchId(detailsHref, /^\/decks\/(\d+)\/?$/) ?? matchId(imageHref, /^\/decks\/(\d+)\/?$/);
 
   // rank + nombre: a.leader-details div.text-lg.font-bold → "1. Dragapult"
-  const nameRaw = block.find('a.leader-details div.text-lg.font-bold').first().text().trim();
+  const nameRaw = text(dom, findFirst(dom, block, is('a', 'leader-details'), is('div', 'text-lg', 'font-bold'))).slice(0, NAME_MAX * 8);
   let rank: number | null = null;
   let name: string | null = null;
   const rn = RANK_NAME.exec(nameRaw);
@@ -135,24 +134,23 @@ function parseLeaderBlock($: CheerioAPI, el: AnyNode): HomeLeader {
 
   // share %: el div dentro de leader-details cuyo texto trae un porcentaje.
   let sharePct: number | null = null;
-  block.find('a.leader-details div').each((_i, d) => {
-    if (sharePct != null) return;
-    const m = SHARE.exec($(d).text());
-    if (m) {
-      sharePct = sanitizeSharePct(Number(m[1]));
-    }
-  });
+  for (const d of findAll(dom, block, is('a', 'leader-details'), is('div'))) {
+    const m = SHARE.exec(text(dom, d));
+    if (m) sharePct = sanitizeSharePct(Number(m[1]));
+    if (sharePct != null) break;
+  }
 
   // listId: a.leader-decklist href → /decks/list/<id>
-  const decklistAnchor = block.find('a.leader-decklist').first();
-  const listId = matchId(decklistAnchor.attr('href') ?? '', /^\/decks\/list\/(\d+)\/?$/);
+  const decklistAnchor = findFirst(dom, block, is('a', 'leader-decklist'));
+  const listId = matchId(attr(decklistAnchor, 'href') ?? '', /^\/decks\/list\/(\d+)\/?$/);
 
   // Descripción de la lista: el div de leader-decklist SIN `.text-sm` (el `.text-sm` es "Featured Decklist").
-  const tournamentDiv = decklistAnchor.find('div').not('.text-sm').last();
-  const sourceTournament = tournamentDiv.length > 0 ? cleanText(tournamentDiv.text(), SOURCE_TOURNAMENT_MAX) || null : null;
+  const divs = decklistAnchor ? findAll(dom, decklistAnchor, (el) => el.tag === 'div' && !hasClass(el, 'text-sm')) : [];
+  const tournamentDiv = divs[divs.length - 1];
+  const sourceTournament = tournamentDiv ? cleanText(text(dom, tournamentDiv), SOURCE_TOURNAMENT_MAX) || null : null;
 
   // Portada: fuente ÚNICA = `alt` del img de a.leader-image (§12.4.1).
-  const cover = parseCoverAlt(block.find('a.leader-image img').first().attr('alt'));
+  const cover = parseCoverAlt(attr(findFirst(dom, block, is('a', 'leader-image'), is('img')), 'alt'));
 
   return { archetypeId, name, rank, sharePct, listId, sourceTournament, cover };
 }
@@ -192,14 +190,15 @@ export interface ArchetypePageResult {
 }
 
 export function parseArchetypePage(html: string): ArchetypePageResult {
-  const $ = load(html);
-  const name = $('h1.name').first().text().trim() || null;
+  const dom = parseDom(html);
+  const name = text(dom, findFirst(dom, null, is('h1', 'name'))) || null;
   const coreCards: { setCode: string; number: string }[] = [];
-  $('div.deck-core div.core-card img.card[data-set][data-number]').each((_i, el) => {
-    const setCode = ($(el).attr('data-set') ?? '').trim();
-    const number = ($(el).attr('data-number') ?? '').trim();
+  const coreImg: Match = (el) => is('img', 'card')(el) && attr(el, 'data-set') != null && attr(el, 'data-number') != null;
+  for (const el of findAll(dom, null, is('div', 'deck-core'), is('div', 'core-card'), coreImg)) {
+    const setCode = (attr(el, 'data-set') ?? '').trim();
+    const number = (attr(el, 'data-number') ?? '').trim();
     if (setCode && number) coreCards.push({ setCode, number });
-  });
+  }
   return { name, coreCards };
 }
 
@@ -225,51 +224,53 @@ function sectionToGroup(raw: string): ParsedGroup {
  * y cuenta para las 60 por su `quantity` (nunca casa, y eso es correcto).
  */
 export function parseDeckListHtml(html: string): ParseResult {
-  const $ = load(html);
+  const dom = parseDom(html);
   const lines: ParsedLine[] = [];
   let activeGroup: ParsedGroup = 'pokemon';
+  const isCard = is('', 'decklist-card');
 
-  const walk = (node: AnyNode): void => {
-    if (node.type !== 'tag') return;
-    const el = $(node);
+  // Elementos con alguna carta DENTRO (se marca subiendo desde cada carta, una sola vez por elemento).
+  const holdsCard = new Set<El>();
+  for (const el of dom.all) {
+    if (!isCard(el)) continue;
+    for (let p = el.parent; p && !holdsCard.has(p); p = p.parent) holdsCard.add(p);
+  }
 
-    if (el.is('.decklist-card')) {
-      const line = cardToLine($, node);
+  // Recorrido en orden de documento con pila propia (⛔ sin recursión).
+  const stack: El[] = [...dom.roots].reverse();
+  for (let el = stack.pop(); el; el = stack.pop()) {
+    if (el.tag === 'script' || el.tag === 'style') continue;
+
+    if (isCard(el)) {
+      const line = cardToLine(dom, el);
       if (line) lines.push({ ...line, group: line.isBasicEnergy ? 'energy' : activeGroup });
-      return; // HOJA: no descender a los spans internos de la carta.
+      continue; // HOJA: no descender a los spans internos de la carta.
     }
 
     // Encabezado de columna: SÓLO si su texto empieza por la sección Y NO contiene cartas dentro
     // (así el <div> contenedor de toda la columna no se toma por encabezado; sí su título).
-    const text = el.text().trim();
-    if (GROUP_HEADER.test(text) && el.find('.decklist-card').length === 0) {
-      const m = GROUP_HEADER.exec(text);
+    if (!holdsCard.has(el)) {
+      const m = GROUP_HEADER.exec(text(dom, el));
       if (m) activeGroup = sectionToGroup(m[1]);
     }
 
-    const children = (node as Element).children ?? [];
-    for (const child of children) walk(child);
-  };
-
-  const root = $.root()[0] as AnyNode;
-  const rootChildren = (root as Element).children ?? [];
-  for (const child of rootChildren) walk(child);
+    for (let i = el.children.length - 1; i >= 0; i--) stack.push(el.children[i]);
+  }
 
   return { lines };
 }
 
 /** Una `.decklist-card` → `ParsedLine` (o `null` si no trae cantidad válida ⇒ ruido). */
-function cardToLine($: CheerioAPI, node: AnyNode): ParsedLine | null {
-  const el = $(node);
-  const dataSet = (el.attr('data-set') ?? '').trim();
-  const dataNumber = (el.attr('data-number') ?? '').trim();
-  const basicEnergy = el.attr('data-basic-energy');
+function cardToLine(dom: Dom, el: El): ParsedLine | null {
+  const dataSet = (attr(el, 'data-set') ?? '').trim();
+  const dataNumber = (attr(el, 'data-number') ?? '').trim();
+  const basicEnergy = attr(el, 'data-basic-energy');
 
-  const countText = el.find('span.card-count').first().text().trim();
+  const countText = text(dom, findFirst(dom, el, is('span', 'card-count')));
   const quantity = Number(countText);
   if (!Number.isInteger(quantity) || quantity <= 0) return null;
 
-  const name = el.find('span.card-name').first().text().trim();
+  const name = text(dom, findFirst(dom, el, is('span', 'card-name')));
 
   // Energía básica: sin set/número (o marcada `data-basic-energy`). Se marca, no se inventa.
   if (basicEnergy != null || !dataSet || !dataNumber) {
@@ -309,29 +310,28 @@ export interface DecksIndexResult {
  * de un deck ya publicado no cambie. Fila sin id válido, rank entero o nombre ⇒ se descarta.
  */
 export function parseDecksIndex(html: string): DecksIndexResult {
-  const $ = load(html);
+  const dom = parseDom(html);
   const rows: DecksIndexRow[] = [];
-  $('table.data-table tr').each((_i, tr) => {
-    const tds = $(tr).children('td');
-    if (tds.length < 3) return;
-    const a = $(tds[2]).find('a[href]').first();
-    const archetypeId = matchId(a.attr('href') ?? '', /^\/decks\/(\d+)\/?$/);
-    const rank = Number($(tds[0]).text().trim());
-    const clone = a.clone();
-    clone.find('.annotation').remove();
-    const name = cleanText(clone.text(), NAME_MAX);
-    if (!archetypeId || !Number.isInteger(rank) || rank < 1 || !name) return;
-    const m = SHARE.exec($(tds[tds.length - 1]).text().slice(0, 200));
+  for (const tr of findAll(dom, null, is('table', 'data-table'), is('tr'))) {
+    const tds = tr.children.filter(is('td'));
+    if (tds.length < 3) continue;
+    const a = findFirst(dom, tds[2], (el) => el.tag === 'a' && attr(el, 'href') != null);
+    const archetypeId = matchId(attr(a, 'href') ?? '', /^\/decks\/(\d+)\/?$/);
+    const rank = Number(text(dom, tds[0]));
+    const name = a ? cleanText(textWithout(dom, a, is('', 'annotation')), NAME_MAX) : '';
+    if (!archetypeId || !Number.isInteger(rank) || rank < 1 || !name) continue;
+    const m = SHARE.exec(text(dom, tds[tds.length - 1]).slice(0, 200));
     rows.push({ archetypeId, rank, name, sharePct: m ? sanitizeSharePct(Number(m[1])) : null });
-  });
+  }
 
   let formatCode: string | null = null;
-  $('.active-options li').each((_i, li) => {
-    if (formatCode) return;
-    const t = $(li).text();
-    const m = /Format:\s*([A-Za-z0-9-]+)/.exec(t);
-    if (m && isValidFormatCode(m[1])) formatCode = m[1];
-  });
+  for (const li of findAll(dom, null, is('', 'active-options'), is('li'))) {
+    const m = /Format:\s*([A-Za-z0-9-]+)/.exec(text(dom, li));
+    if (m && isValidFormatCode(m[1])) {
+      formatCode = m[1];
+      break;
+    }
+  }
   return { formatCode, rows };
 }
 
@@ -340,21 +340,20 @@ export function parseDecksIndex(html: string): DecksIndexResult {
  * `null` ⇒ sin lista (el deck se salta, sin abortar la corrida).
  */
 export function parseArchetypeFirstList(html: string): { listId: string; sourceTournament: string | null } | null {
-  const $ = load(html);
+  const dom = parseDom(html);
   let tournament: string | null = null;
-  let found: { listId: string; sourceTournament: string | null } | null = null;
-  $('table.data-table tr').each((_i, tr) => {
-    if (found) return;
-    const head = $(tr).find('th.sub-heading').first();
-    if (head.length > 0) {
-      tournament = cleanText(head.text(), SOURCE_TOURNAMENT_MAX) || null;
-      return;
+  const listLink: Match = (el) => el.tag === 'a' && (attr(el, 'href') ?? '').startsWith('/decks/list/');
+  for (const tr of findAll(dom, null, is('table', 'data-table'), is('tr'))) {
+    const head = findFirst(dom, tr, is('th', 'sub-heading'));
+    if (head) {
+      tournament = cleanText(text(dom, head), SOURCE_TOURNAMENT_MAX) || null;
+      continue;
     }
-    const href = $(tr).find('a[href^="/decks/list/"]').first().attr('href') ?? '';
+    const href = attr(findFirst(dom, tr, listLink), 'href') ?? '';
     const listId = matchId(href, /^\/decks\/list\/(\d+)\/?$/);
-    if (listId) found = { listId, sourceTournament: tournament };
-  });
-  return found;
+    if (listId) return { listId, sourceTournament: tournament };
+  }
+  return null;
 }
 
 /**
@@ -365,11 +364,11 @@ export function parseArchetypeFirstList(html: string): { listId: string; sourceT
 const TPCI_COVER = /\/tpci\/([A-Za-z0-9-]{1,10})\/([A-Za-z0-9-]{1,10})_([A-Za-z0-9]{1,8})(?:_|\.)/;
 
 export function parseArchetypeCover(html: string): HomeLeaderCover | null {
-  const $ = load(html);
-  const img = $('.picture img.card').first();
-  if (img.length === 0) return null;
-  for (const attr of ['data-src', 'src']) {
-    const v = (img.attr(attr) ?? '').trim().slice(0, 500);
+  const dom = parseDom(html);
+  const img = findFirst(dom, null, is('', 'picture'), is('img', 'card'));
+  if (!img) return null;
+  for (const key of ['data-src', 'src']) {
+    const v = (attr(img, key) ?? '').trim().slice(0, 500);
     const m = TPCI_COVER.exec(v);
     if (m && m[1] === m[2]) {
       const c = parseCoverAlt(`${m[2]}-${m[3]}`);

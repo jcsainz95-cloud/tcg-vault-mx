@@ -12,6 +12,7 @@ import { SELL_REQUEST_TERMINAL_STATES } from '../src/common/sell-request-states'
 // entendía, y ésa fue la razón por la que la composición del `where` de `pay-spei` no se podía
 // aseverar aquí: *un fake que no sabe leer un fragmento conjugado no puede ver el que falta.*
 import { matchesWhere } from './helpers/prisma-where';
+import { aggregateOfApprovedLines } from './helpers/counting-lines-double';
 
 /**
  * `buylist.m5t-terminal-guard.spec.ts` — **INVARIANTE T (API_CONTRACT §M5-T) sobre `receive`/`verify`.**
@@ -68,6 +69,8 @@ function baseRow(over: Row = {}): Row {
     offerGrossCents: null,
     offerShippingFeeCents: null,
     createdAt: new Date('2026-09-01T00:00:00Z'),
+    offerSentAt: null,
+    adjustmentSentAt: null,
     items: [],
     user: null,
     ...over,
@@ -100,10 +103,7 @@ function harness(row: Row, opts: { extraRows?: number } = {}) {
     sellRequestItem: {
       updateMany: jest.fn(async () => ({ count: 0 })),
       findMany: jest.fn(async () => []),
-      aggregate: jest.fn(async () => ({
-        _sum: { approvedPriceCents: null },
-        _count: { approvedPriceCents: 0 },
-      })),
+      aggregate: aggregateOfApprovedLines(() => state.approvedTotalCents),
     },
     kycProfile: { findUnique: jest.fn(async () => null) },
   };
