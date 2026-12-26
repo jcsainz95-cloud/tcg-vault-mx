@@ -1865,7 +1865,8 @@
       "fixCard": "Corregir {name}",
       "newLot": "Armar otro lote",
       "failuresRest": "Las demás ya quedaron arriba y no se repiten.",
-      "stillInLot": "{count, plural, one {# línea sigue en tu lote: no se subió.} other {# líneas siguen en tu lote: no se subieron.}}"
+      "stillInLot": "{count, plural, one {# línea sigue en tu lote: no se subió.} other {# líneas siguen en tu lote: no se subieron.}}",
+      "noVerifiedPrice": "Sin precio comprobado hoy: escribe lo que pagaste."
     },
     "csx": {
       "sub": "Eventos, contactos y finanzas del Card Show.",
@@ -4981,7 +4982,8 @@
           "reasonBounty": "ya tienes {total} y el bounty buscaba {threshold}.",
           "reasonBountyOk": "{total} de {threshold} del bounty.",
           "legacyBountyNote": "Este bounty no tiene objetivo; se está midiendo con el tope.",
-          "none": "Sin sugerencia."
+          "none": "Sin sugerencia.",
+          "bountyPausedNote": "Bounty en pausa: sin precio comprobado."
         },
         "override": {
           "action": "Ajustar el precio",
@@ -6317,7 +6319,8 @@
           "despublicada": "DESPUBLICADOS {count}",
           "atLeast": "{label} ≥ {count}",
           "atLeastAria": "Al menos {count}; la lista está incompleta.",
-          "loadingAria": "Contando bounties"
+          "loadingAria": "Contando bounties",
+          "en_pausa": "EN PAUSA {count}"
         },
         "filters": {
           "searchLabel": "Buscar carta"
@@ -6335,7 +6338,8 @@
           "activa": "ACTIVOS · {count}",
           "completada": "COMPLETADOS · {count}",
           "apagada": "APAGADOS · {count}",
-          "despublicada": "DESPUBLICADOS · {count}"
+          "despublicada": "DESPUBLICADOS · {count}",
+          "en_pausa": "EN PAUSA · {count}"
         },
         "list": {
           "truncated": "Esta lista está incompleta: hay más bounties de los que caben en una consulta, así que los conteos son mínimos, no totales. Filtra por estado o busca una carta para verlos todos."
@@ -6366,7 +6370,9 @@
           "completadaAria": "Completado el {date}: se apagó solo al llegar al objetivo.",
           "apagadaAria": "Apagado: lo apagó una persona. No se publica ni se paga premium. El contador se conserva.",
           "despublicadaAria": "Despublicado: este bounty se eliminó cuando ya tenía compras, así que se conserva el registro pero sale del tablero y de la vitrina. No paga ni se publica; puedes volver a publicarlo con Encender.",
-          "unknownAria": "Estado no reconocido por esta pantalla. No se puede afirmar si está pagando; ábrelo en el binder."
+          "unknownAria": "Estado no reconocido por esta pantalla. No se puede afirmar si está pagando; ábrelo en el binder.",
+          "en_pausa": "EN PAUSA",
+          "en_pausaAria": "En pausa: este bounty tiene precio, pero hoy la carta no tiene precio comprobado. No paga ni aparece en Top Bounties. Vuelve solo; mientras, puedes fijar la compra a mano."
         },
         "premium": {
           "above": "+{amount} · +{pct}%",
@@ -6397,7 +6403,9 @@
           "payoutRetained": "PENDIENTE · retenido",
           "payoutRetainedAria": "Pendiente: el mercado topó este bounty y el guardarraíl marcó ese mercado como sospechoso. No se paga ni sale en Top Bounties hasta que el mercado se corrija o fijes el precio en la cola.",
           "deletedToast": "Bounty eliminado · {card}. No se había comprado nada bajo él, así que se borró.",
-          "unpublishedToast": "Bounty despublicado · {card}. Ya se había comprado bajo él, así que se conserva el registro y sale del tablero."
+          "unpublishedToast": "Bounty despublicado · {card}. Ya se había comprado bajo él, así que se conserva el registro y sale del tablero.",
+          "payoutCappedByAnchor": "Se pagan {amount} · topado por el precio comprobado",
+          "payoutCappedByAnchorAria": "Se pagan {amount} · topado por el precio comprobado"
         },
         "progress": {
           "value": "{acquired} de {target}",
@@ -9816,7 +9824,9 @@
       "outbidTitle": "Bounty rebasado",
       "outbidYours": "Tu oferta {amount}",
       "outbidCurrent": "tarifa vigente {amount}",
-      "outbidBody": "Mientras esté por debajo, se paga la tarifa vigente y la carta no aparece en «Top Bounties». Súbelo por encima de {amount} o apágalo."
+      "outbidBody": "Mientras esté por debajo, se paga la tarifa vigente y la carta no aparece en «Top Bounties». Súbelo por encima de {amount} o apágalo.",
+      "cappedByAnchor": "Se pagan {amount} · topado por el precio comprobado",
+      "cappedByAnchorAria": "Se pagan {amount} · topado por el precio comprobado"
     },
     "sealedAdd": {
       "title": "Agregar producto sellado",
@@ -11404,7 +11414,10 @@
         "errGeneric": "No se pudo confirmar. Intenta de nuevo.",
         "errCert": "La tienda no aceptó el certificado: revisa los dígitos o déjalo vacío.",
         "certInvalid": "El certificado debe tener de 6 a 12 dígitos, o déjalo vacío.",
-        "notPublishedNoCert": "Creada sin publicar: sin certificado."
+        "notPublishedNoCert": "Creada sin publicar: sin certificado.",
+        "noVerifiedOperator": "Sin precio comprobado: súbela con «Alta por lote» y escribe lo que pagaste.",
+        "noVerifiedOwner": "Sin precio comprobado: teclea el costo.",
+        "errAboveVerified": "El costo está por encima del precio comprobado."
       },
       "fields": {
         "versionEn": "Inglés",
@@ -11646,7 +11659,9 @@
     },
     "bounty": {
       "active": "Bounty",
-      "outbid": "Bounty rebasado"
+      "outbid": "Bounty rebasado",
+      "paused": "En pausa",
+      "en_pausaAria": "En pausa: este bounty tiene precio, pero hoy la carta no tiene precio comprobado. No paga ni aparece en Top Bounties. Vuelve solo; mientras, puedes fijar la compra a mano."
     },
     "replacementCase": {
       "open": "Abierto",

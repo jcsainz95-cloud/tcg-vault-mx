@@ -44,6 +44,8 @@ export interface PreviewVersion {
   previewPriceCents?: number | null;
   /** AUSENTE si no es súper-admin. */
   buySuggestedCents?: number | null;
+  /** §CONSOLAS-ANCLA: solo súper-admin y solo si aplica. No se guarda en el dispositivo. */
+  buyNoVerifiedPrice?: true;
 }
 
 export interface PreviewCard {

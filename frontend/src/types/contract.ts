@@ -87,6 +87,8 @@ export interface VersionComboDTO {
    * compra y, en español, X); `null` ⇒ sin sugerido (campo vacío). ⛔ El navegador no multiplica: solo muestra pesos.
    */
   buySuggestedCents?: number | null;
+  /** §CONSOLAS-ANCLA (solo `super_admin`, AUSENTE si no aplica): hoy no hay precio comprobado para esta versión. */
+  buyNoVerifiedPrice?: true;
   unavailableReason: VersionUnavailableReason | null;
   /** §ALTA-LIGA-2: `inherited_base` ⇒ precio de la carta normal hasta que llegue el real; `null` sin precio. */
   priceSource?: 'own_market' | 'inherited_base' | null;
@@ -4533,6 +4535,8 @@ export interface VariantPriceFaceDTO {
   source: PriceBasis;
   /** Guardarraíl §4.36.5: rareza premium que aterrizó en el piso/bin ⇒ NO se publica / NO se cotiza. */
   premiumAtFloor: boolean;
+  /** §CONSOLAS-ANCLA (solo la cara de COMPRA, solo en `on`): sin precio comprobado hoy. */
+  noVerifiedPrice?: true;
 }
 
 // Estado del bounty (P-22) para la edición en consola. Viene solo si existe fila M-30.
@@ -4559,6 +4563,10 @@ export interface VariantBountyDTO {
   //   `payoutCents=null`, `cappedByMarket=false`; `state` sigue `activa`.
   payoutCents: number | null;
   cappedByMarket: boolean;
+  /** §CONSOLAS-ANCLA: encendido y con precio, pero sin precio comprobado ⇒ no paga (`payoutCents: null`). */
+  paused?: true;
+  /** §CONSOLAS-ANCLA: el pago va topado y el precio comprobado está por debajo del mercado. */
+  cappedByAnchor?: true;
 }
 
 export interface VariantPricingDTO {
@@ -5179,7 +5187,7 @@ export interface PublicBountiesResponse {
 // (`DELETE …/bounty` rama B). Se conserva el registro pero sale de la vitrina pública Y del tablero
 // admin por defecto (§M2-B.1: `data` lo excluye salvo con `?state=despublicada`; `counts` lo trae
 // SIEMPRE como selector). Va AL FINAL del enum, en el mismo orden en que lo escribe el `AdminBountyRowDTO`.
-export type BountyState = 'activa' | 'rebasada' | 'invalida' | 'completada' | 'apagada' | 'despublicada';
+export type BountyState = 'activa' | 'rebasada' | 'invalida' | 'en_pausa' | 'completada' | 'apagada' | 'despublicada';
 
 /** `sort` del endpoint. `attention_first` es el DEFAULT (decisión de producto de §M2-B.1). */
 export type AdminBountySort = 'attention_first' | 'price_desc' | 'updated_desc';
@@ -5201,7 +5209,8 @@ export interface AdminBountyProgressDTO {
  * **selector** con el que el dueño VE cuántas hay archivadas aunque el tablero por defecto no las
  * liste, y puede pedirlas. Es **`data`** quien excluye `despublicada` por defecto, **no** `counts`.
  */
-export type AdminBountyCountsDTO = Record<BountyState, number>;
+/** §CONSOLAS-ANCLA: `en_pausa` solo llega si es mayor que 0. */
+export type AdminBountyCountsDTO = Record<Exclude<BountyState, 'en_pausa'>, number> & { en_pausa?: number };
 
 export interface AdminBountyRowDTO {
   cardId: string;
@@ -5549,6 +5558,8 @@ export interface BuylistDecisionLineDTO {
     rule: 'bounty_target' | 'variant_cap' | null;
     thresholdQty: number | null;
     bountyActive: boolean;
+    /** §CONSOLAS-ANCLA: el bounty de esta carta está en pausa (sin precio comprobado). */
+    bountyPaused?: boolean;
   } | null;
   /**
    * BUYLIST-MESA (docs/API_CONTRACT_BUYLIST_MESA.md) — campos ADITIVOS, todos calculados por el servidor en

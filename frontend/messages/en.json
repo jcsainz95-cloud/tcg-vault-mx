@@ -1865,7 +1865,8 @@
       "fixCard": "Fix {name}",
       "newLot": "Start another batch",
       "failuresRest": "The rest are already listed above and won't be sent again.",
-      "stillInLot": "{count, plural, one {# line is still in your batch: it wasn't uploaded.} other {# lines are still in your batch: they weren't uploaded.}}"
+      "stillInLot": "{count, plural, one {# line is still in your batch: it wasn't uploaded.} other {# lines are still in your batch: they weren't uploaded.}}",
+      "noVerifiedPrice": "No verified price today: enter what you paid."
     },
     "csx": {
       "sub": "Card Show events, contacts and finances.",
@@ -4981,7 +4982,8 @@
           "reasonBounty": "you already hold {total} and the bounty targeted {threshold}.",
           "reasonBountyOk": "{total} of {threshold} for the bounty.",
           "legacyBountyNote": "This bounty has no target; it is being measured against the cap.",
-          "none": "No suggestion."
+          "none": "No suggestion.",
+          "bountyPausedNote": "Bounty paused: no verified price."
         },
         "override": {
           "action": "Adjust the price",
@@ -6317,7 +6319,8 @@
           "despublicada": "UNPUBLISHED {count}",
           "atLeast": "{label} ≥ {count}",
           "atLeastAria": "At least {count}; the list is incomplete.",
-          "loadingAria": "Counting bounties"
+          "loadingAria": "Counting bounties",
+          "en_pausa": "PAUSED {count}"
         },
         "filters": {
           "searchLabel": "Search card"
@@ -6335,7 +6338,8 @@
           "activa": "ACTIVE · {count}",
           "completada": "COMPLETED · {count}",
           "apagada": "OFF · {count}",
-          "despublicada": "UNPUBLISHED · {count}"
+          "despublicada": "UNPUBLISHED · {count}",
+          "en_pausa": "PAUSED · {count}"
         },
         "list": {
           "truncated": "This list is incomplete: there are more bounties than one query returns, so the counts are minimums, not totals. Filter by status or search for a card to see them all."
@@ -6366,7 +6370,9 @@
           "completadaAria": "Completed on {date}: it turned itself off when it hit the target.",
           "apagadaAria": "Off: someone turned it off. Not published and no premium paid. The counter is kept.",
           "despublicadaAria": "Unpublished: this bounty was deleted once it already had purchases, so the record is kept but it leaves the board and the showcase. It pays nothing and isn't published; you can publish it again with Turn on.",
-          "unknownAria": "Status not recognised by this screen. We can't say whether it's paying; open it in the binder."
+          "unknownAria": "Status not recognised by this screen. We can't say whether it's paying; open it in the binder.",
+          "en_pausa": "PAUSED",
+          "en_pausaAria": "Paused: this bounty has a price, but today the card has no verified price. It pays nothing and isn't in Top Bounties. It resumes by itself; meanwhile you can set a manual buy price."
         },
         "premium": {
           "above": "+{amount} · +{pct}%",
@@ -6397,7 +6403,9 @@
           "payoutRetained": "PENDING · held",
           "payoutRetainedAria": "Pending: the market capped this bounty and the guardrail flagged that market as suspicious. It is neither paid nor shown in Top Bounties until the market is corrected or you set the price in the queue.",
           "deletedToast": "Bounty deleted · {card}. Nothing had been bought under it, so it was removed.",
-          "unpublishedToast": "Bounty unpublished · {card}. It already had purchases under it, so the record is kept and it leaves the board."
+          "unpublishedToast": "Bounty unpublished · {card}. It already had purchases under it, so the record is kept and it leaves the board.",
+          "payoutCappedByAnchor": "Pays {amount} · capped by the verified price",
+          "payoutCappedByAnchorAria": "Pays {amount} · capped by the verified price"
         },
         "progress": {
           "value": "{acquired} of {target}",
@@ -9816,7 +9824,9 @@
       "outbidTitle": "Bounty outbid",
       "outbidYours": "Your offer {amount}",
       "outbidCurrent": "current rate {amount}",
-      "outbidBody": "While it stays below, the current rate is paid and the card does not show in \"Top Bounties\". Raise it above {amount} or turn it off."
+      "outbidBody": "While it stays below, the current rate is paid and the card does not show in \"Top Bounties\". Raise it above {amount} or turn it off.",
+      "cappedByAnchor": "Pays {amount} · capped by the verified price",
+      "cappedByAnchorAria": "Pays {amount} · capped by the verified price"
     },
     "sealedAdd": {
       "title": "Add sealed product",
@@ -11404,7 +11414,10 @@
         "errGeneric": "Could not confirm. Try again.",
         "errCert": "The store did not accept the certificate: check the digits or leave it empty.",
         "certInvalid": "The certificate must be 6 to 12 digits, or leave it empty.",
-        "notPublishedNoCert": "Created unpublished: no certificate."
+        "notPublishedNoCert": "Created unpublished: no certificate.",
+        "noVerifiedOperator": "No verified price: add it with “Batch intake” and enter what you paid.",
+        "noVerifiedOwner": "No verified price: enter the cost.",
+        "errAboveVerified": "The cost is above the verified price."
       },
       "fields": {
         "versionEn": "English",
@@ -11646,7 +11659,9 @@
     },
     "bounty": {
       "active": "Bounty",
-      "outbid": "Bounty outbid"
+      "outbid": "Bounty outbid",
+      "paused": "Paused",
+      "en_pausaAria": "Paused: this bounty has a price, but today the card has no verified price. It pays nothing and isn't in Top Bounties. It resumes by itself; meanwhile you can set a manual buy price."
     },
     "replacementCase": {
       "open": "Open",

@@ -376,6 +376,42 @@ describe('MasterSetBinder · badge de bounty rebasado (P-48, §21.9c)', () => {
   });
 });
 
+/** §CONSOLAS-ANCLA: sin precio comprobado el bounty está EN PAUSA, nunca «rebasado»; la compra sale vacía o a mano. */
+describe('MasterSetBinder · bounty en pausa (§CONSOLAS-ANCLA)', () => {
+  const paused: MasterSetCardCellDTO = {
+    ...spinarakCell,
+    variants: [
+      {
+        finish: 'normal',
+        count: 2,
+        covered: true,
+        pricing: {
+          buy: { suggestedCents: null, overrideCents: null, effectiveCents: null, source: 'pending', premiumAtFloor: false, noVerifiedPrice: true },
+          sell: { suggestedCents: 169_000, overrideCents: null, effectiveCents: 169_000, source: 'market', premiumAtFloor: false },
+          bounty: {
+            enabled: true, priceCents: 50_000_000, targetQty: null, acquiredQty: 0, completedAt: null,
+            effective: false, curveQuoteCents: null, payoutCents: null, cappedByMarket: false, paused: true,
+          },
+        },
+      },
+      { finish: 'reverse_holo', count: 0, covered: false },
+    ],
+  };
+
+  it('badge «En pausa» con su explicación; ni «rebasado», ni ·B, ni el monto del bounty', async () => {
+    vi.mocked(getMasterSetBinder).mockResolvedValue({ ...response, cells: [paused] });
+    renderWithProviders(<MasterSetBinder mode="platform" set={set} onBack={() => {}} onOpenCell={() => {}} />);
+    await screen.findAllByText('Spinarak');
+    const tile = tileFor('Normal');
+    const badge = within(tile).getByText('En pausa');
+    expect(badge.closest('[aria-label]')?.getAttribute('aria-label')).toMatch(/^En pausa: este bounty tiene precio, pero hoy la carta no tiene precio comprobado\./);
+    expect(within(tile).queryByText('Bounty rebasado')).toBeNull();
+    expect(within(tile).queryByText('Bounty')).toBeNull();
+    expect(within(tile).queryByText('·B')).toBeNull();
+    expect(tile.textContent).not.toContain('500,000');
+  });
+});
+
 /**
  * DESIGN_SYSTEM §24.10 (deuda DT-Ga, saldada en el pase de v2.10). El «destacado» de la referencia
  * no va arriba del índice —allí no hay set actual: en cuanto eliges, te vas— sino aquí, como

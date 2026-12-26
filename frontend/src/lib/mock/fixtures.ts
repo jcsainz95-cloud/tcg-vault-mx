@@ -8,6 +8,7 @@
  * portafolio. La vitrina de "Compra" (GET /catalog/cards) SOLO lista inventario
  * publicado con precio: los ítems "precio pendiente" no viven aquí.
  */
+import { mockAnchorCents, mockNoAnchor } from './evidence-knobs';
 import { mockUserPhones } from '../mock-user-phones';
 import { mockUserNames, mockUserNameParts } from '../mock-user-names';
 import { brandEmail } from '../brand';
@@ -5800,10 +5801,13 @@ export function mockVariantPricing(
   // (`floor`) y la rareza es premium, el guardarraíl RETIENE la línea: `buy.source='pending'`,
   // `premiumAtFloor=true`, `payoutCents=null`, `cappedByMarket=false` (el `state` sigue `activa`).
   const marketCents = mockMarketReferenceForVariant(cardId, finish);
+  // §CONSOLAS-ANCLA (perillas apagadas por defecto): precio comprobado por debajo del mercado ⇒ el tope es ése.
+  const anchorCents = mockAnchorCents(cardId, marketCents);
+  const capCents = anchorCents ?? marketCents;
   const rawPayout =
     bountyEffective && row?.bountyPriceCents != null
-      ? marketCents != null && marketCents > 0
-        ? Math.min(row.bountyPriceCents, marketCents)
+      ? capCents != null && capCents > 0
+        ? Math.min(row.bountyPriceCents, capCents)
         : row.bountyPriceCents
       : null;
   const cappedRaw = rawPayout != null && row?.bountyPriceCents != null && rawPayout < row.bountyPriceCents;
@@ -5871,7 +5875,7 @@ export function mockVariantPricing(
     };
   })();
 
-  return {
+  const out: import('@/types/contract').VariantPricingDTO = {
     buy,
     sell,
     ...(row
@@ -5886,6 +5890,34 @@ export function mockVariantPricing(
             curveQuoteCents,
             payoutCents,
             cappedByMarket,
+            ...(cappedByMarket && anchorCents != null ? { cappedByAnchor: true as const } : {}),
+          },
+        }
+      : {}),
+  };
+  // §CONSOLAS-ANCLA: sin precio comprobado la compra sale vacía o a mano, y el bounty encendido queda en pausa.
+  if (productType !== 'raw' || !mockNoAnchor(cardId)) return out;
+  const manual = row?.buyOverrideCents ?? null;
+  return {
+    sell,
+    buy: {
+      suggestedCents: null,
+      overrideCents: manual,
+      effectiveCents: manual,
+      source: manual != null ? ('override' as const) : ('pending' as const),
+      premiumAtFloor: false,
+      noVerifiedPrice: true,
+    },
+    ...(out.bounty
+      ? {
+          bounty: {
+            ...out.bounty,
+            effective: false,
+            curveQuoteCents: null,
+            payoutCents: null,
+            cappedByMarket: false,
+            cappedByAnchor: undefined,
+            ...(out.bounty.enabled && (out.bounty.priceCents ?? 0) > 0 ? { paused: true as const } : {}),
           },
         }
       : {}),
@@ -6024,6 +6056,7 @@ function mockDeriveBountyState(
 ): import('@/types/contract').BountyState {
   if (!bounty.enabled) return bounty.completedAt != null ? 'completada' : 'apagada';
   if (!(bounty.priceCents != null && bounty.priceCents > 0)) return 'invalida';
+  if (bounty.paused) return 'en_pausa';
   return bounty.effective ? 'activa' : 'rebasada';
 }
 
@@ -6031,6 +6064,7 @@ function mockDeriveBountyState(
 const MOCK_ATTENTION_RANK: Record<import('@/types/contract').BountyState, number> = {
   rebasada: 0,
   invalida: 0,
+  en_pausa: 0,
   activa: 1,
   completada: 2,
   apagada: 3,
@@ -6092,7 +6126,7 @@ export function mockAdminBounties(
     apagada: 0,
     despublicada: 0,
   };
-  for (const c of classified) counts[c.state] += 1;
+  for (const c of classified) counts[c.state] = (counts[c.state] ?? 0) + 1;
 
   // (4) FILTRAR por `state` → (5) ORDENAR → (6) PAGINAR.
   // ⭐ v2.2: sin filtro `state`, `data` excluye `despublicada` (registros archivados fuera del
