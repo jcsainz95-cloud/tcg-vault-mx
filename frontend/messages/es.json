@@ -37,6 +37,9 @@
     "search": "Buscar",
     "clearFilters": "Limpiar filtros",
     "cardSearch": {
+      "headerPlaceholder": "Busca tu carta: Pikachu, PRE 078",
+      "headerLabel": "Buscar carta",
+      "headerClear": "Borrar búsqueda",
       "placeholder": "Nombre, número o código impreso (PRE 078)",
       "lead": "No encontramos esa carta.",
       "tip": "Prueba con el nombre, el número (078) o el código impreso (PRE 078)."
@@ -4666,7 +4669,12 @@
             },
             "done": "Entregada el {date}",
             "markDone": "Entregada",
-            "doneFeedback": "{card}: marcada como entregada."
+            "doneFeedback": "{card}: marcada como entregada.",
+            "alreadyDone": "Esta carta ya se le devolvió al vendedor; no se aprueba ni se ajusta. No se guardó nada.",
+            "changed": "No se marcó como entregada porque la carta cambió. No la devuelvas todavía: revisa su estado.",
+            "noTransfer": "No transfieras: hay una carta que ya se devolvió al vendedor.",
+            "remove": "Quitar de la cuenta",
+            "removed": "{card}: quitada de la cuenta."
           },
           "convertAll": {
             "cta": "Convertir todas ({count})",
