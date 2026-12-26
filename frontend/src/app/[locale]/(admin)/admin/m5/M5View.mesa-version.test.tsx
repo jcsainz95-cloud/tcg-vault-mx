@@ -199,6 +199,17 @@ describe('§MESA-VERSION · panel «Bajar precio» con la marca', () => {
     expect(revise.mock.calls[0][1]).toEqual({ revisedPriceCents: 3000, reasonCode: 'condition_mismatch', note: 'abc', receivedLanguage: 'es' });
   });
 
+  it('nota escrita con la marca no viaja oculta si cambiar la elección borra la marca', async () => {
+    const { revise, panel } = await openMarked();
+    amount();
+    fireEvent.change(within(panel).getByRole('textbox', { name: PANEL.es.note }), { target: { value: 'ab' } });
+    await pickLang('sri-cyc-1', 'en');
+    expect(screen.queryByTestId('f2-revise-fixed-reason-sri-cyc-1')).toBeNull();
+    fireEvent.click(send());
+    await waitFor(() => expect(revise).toHaveBeenCalled());
+    expect(revise.mock.calls[0][1]).toEqual({ revisedPriceCents: 3000, reasonCode: 'condition_mismatch', receivedLanguage: 'en' });
+  });
+
   it('sin la marca, el panel de hoy: desplegable, nota solo con «otro» y obligatoria, y viaja el motivo elegido', async () => {
     const revise = vi.spyOn(api, 'reviseBuylistItemPrice').mockResolvedValue({} as never);
     await open({});

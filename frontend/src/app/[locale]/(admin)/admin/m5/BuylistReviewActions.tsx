@@ -231,7 +231,10 @@ export function RevisePricePanel({
   const tPickup = useTranslations('admin.m5.flow.f2.pickup');
   const [amount, setAmount] = useState('');
   const [reasonCode, setReasonCode] = useState<BuylistReviseReasonCode>('condition_mismatch');
-  const [note, setNote] = useState('');
+  // Dos borradores: la nota escrita con la marca no debe viajar oculta si la marca se borra (y viceversa).
+  const [otherNote, setOtherNote] = useState('');
+  const [markedNote, setMarkedNote] = useState('');
+  const [note, setNote] = ceilingNote ? [markedNote, setMarkedNote] : [otherNote, setOtherNote];
   const [error, setError] = useState<string | null>(null);
   const cents = parsePesosToCents(amount);
   const debounced = useDebounced(cents, 300);
