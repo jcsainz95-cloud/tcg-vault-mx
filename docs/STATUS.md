@@ -131,11 +131,11 @@
 - ⚠️ ABIERTO de antes (arquitecto): `POST /admin/inventory/items` con `sourceSellRequestItemId` crea pieza de una línea ya devuelta; EVIDENCIA-L3 L3-S-2, L3-S-5, QA-L3-2.
 - NO MEDIDO: producción (incl. modo del freno), CI, navegador, latencia real; publicación al llegar precio en español/liga/patrón.
 
-## Frontend (frontend) — 2026-12-24 · §NO-LLEGO-APROBADA reglas 5, 7 y 8 (NL-7, NL-8, NL-9) · rama `claude/no-llego-aprobada`, sin push · pendiente qa + seguridad-lead
-- Reglas 5 y 7: fila entregada sin selector ni decisión; `409 PICKUP_ALREADY_DONE` y `409/422` de «Entregada» con aviso y recarga. Regla 8 (fila vieja): sin barra `PayoutBar`, botón de pagar, `netIf` ni vista previa de bajar precio; aviso «No transfieras…»; el diálogo SPEI se bloquea (también tras `409` de `pay-spei`); «Entregada el …» y «Quitar de la cuenta» (`decision` `reject`, `reasonCode:other`) en `recibida`/`verificacion`/`aprobada`.
-- Medido: NL-9 roja 8 antes; después (con convertir y «lista para pagar»: roja 2 antes, 1 roja cada mutación) vitest `admin/m5` 424/424 (28 archivos), paridad es/en 10293/10293 claves, tsc, eslint y lint 0; mutaciones: aviso 3 rojas de 22, pago 3, botón 3, diálogo 1, otras cifras 1.
-- La fila vieja tampoco ofrece «Convertir a inventario» y su solicitud no sale como «lista para pagar»; «Total aprobado» y «Ofertado» no cambian (decisión del arquitecto). Abierto, por lectura: en «Piezas rechazadas» los demás avisos de «Entregada» no se pintan; aprobar no recarga esa lista; un panel «No aceptar» ya abierto no se cierra.
-- NO MEDIDO: navegador, servidor real (la fila de admin con `pickup` en línea no rechazada la manda `backend`). Previo abierto: SPEI-PANTALLA, BD-Q2; §BOVEDA-DIRECCION sin lector de pantalla ni Safari/Firefox; §BURBUJAS pasada 2 pendiente de gate.
+## Frontend (frontend) — 2026-12-26 · §ALTA-LOTE (pantalla) etapas 1-4, hasta `08fbdb62` · rama `claude/alta-lote`, sin push · pendiente qa + seguridad-lead
+- Construido: `/admin/m1/alta` (Armar, Revisar, Listo), lote por usuario en el dispositivo, subida por tandas con llave congelada; botón y `?addQ=` van a la página; «Agregar gradeada» gana ubicación y compra/aportación; se borra `AddItemModal`.
+- Medido: vitest 8024/8024 (13 saltadas), `tsc` y lint rc=0, paridad es/en 10367/10367, `next build` rc=0; criterios 10-15, 17 y 18 rojos con 11/11 mutaciones; Playwright `alta-lote` 21/21 (7 × 3), rojo 3/3 (13, 16, 18).
+- NO MEDIDO: servidor real (Playwright usa un servidor falso; `alta-lote.spec.ts` es `mockOnly`, 7 pruebas), `ids-real.spec.ts` cambiado y sin correr, lector de pantalla, Safari/Firefox. Previo abierto: SPEI-PANTALLA, BD-Q2, §BOVEDA-DIRECCION, §BURBUJAS pasada 2; NL-7/8/9 sin navegador.
+- POR RATIFICAR: el costo escrito (también el copiado de un sugerido) y los cuerpos en vuelo guardan centavos en el dispositivo; el resto está en el informe de entrega.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
