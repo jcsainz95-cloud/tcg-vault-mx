@@ -1169,6 +1169,7 @@ export class MasterSetService implements OnModuleInit {
       ? await this.pricing.getVariantOverridesBatch(universeKeys)
       : new Map<string, never>();
     // §CONSOLAS-ANCLA regla 4: UNA lectura de evidencia para todas las celdas; la referencia de compra se resuelve antes de componer.
+    // Con «Promos de la colección» este constructor corre dos veces en la petición ⇒ dos lecturas (constante: no crece por carta).
     const buyRefs = new Map<string, ConsoleBuyRef | undefined>();
     if (includePricing) {
       const buyRefOf = await loadConsoleBuyRefs({ evidence: this.evidence, pricing: this.pricing }, cardIds);
