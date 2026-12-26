@@ -13,11 +13,11 @@ import { VariantPricingDTO } from './variant-pricing';
  */
 
 /**
- * Los SEIS valores del enum del contrato (v2.2: +`despublicada`, Q2 §M2-B.0). No existe el
+ * Los SIETE valores del enum del contrato (v2.2: +`despublicada`, Q2 §M2-B.0; §CONSOLAS-ANCLA: +`en_pausa`). No existe el
  * vocabulario `outbid`/`active`/`off`. El orden es el normativo de §M2-B.0 (`despublicada` discrimina
  * primero, pero se lista al final del enum porque sale del tablero por defecto).
  */
-export const BOUNTY_STATE_VALUES = ['activa', 'rebasada', 'invalida', 'completada', 'apagada', 'despublicada'] as const;
+export const BOUNTY_STATE_VALUES = ['activa', 'rebasada', 'invalida', 'en_pausa', 'completada', 'apagada', 'despublicada'] as const;
 export type BountyState = (typeof BOUNTY_STATE_VALUES)[number];
 
 /**
@@ -49,6 +49,7 @@ type ComposedBounty = NonNullable<VariantPricingDTO['bounty']>;
  * | `activa` | `bountyEnabled ∧ isBountyEffective(...)` |
  * | `rebasada` | `bountyEnabled ∧ priceCents > 0 ∧ ¬isBountyEffective(...)` |
  * | `invalida` | `bountyEnabled ∧ ¬(priceCents > 0)` — *fail-safe*: encendido sin precio utilizable |
+ * | `en_pausa` | §CONSOLAS-ANCLA: encendido, con precio, y la carta hoy sin precio comprobado (`bounty.paused`); antes que `activa`/`rebasada` |
  * | `completada` | `¬bountyEnabled ∧ completedAt IS NOT NULL` (se auto-apagó al alcanzar el objetivo) |
  * | `apagada` | `¬bountyEnabled ∧ completedAt IS NULL` (lo apagó una persona) |
  *
@@ -72,6 +73,7 @@ export function deriveBountyState(
   if (unpublishedAt != null) return 'despublicada';
   if (!bounty.enabled) return bounty.completedAt != null ? 'completada' : 'apagada';
   if (!(bounty.priceCents != null && bounty.priceCents > 0)) return 'invalida';
+  if (bounty.paused) return 'en_pausa';
   // `effective` ya ES `enabled ∧ isBountyEffective(priceCents, curveQuoteCents)` (composer). Aquí NO
   // se vuelve a comparar contra la curva: hacerlo sería la quinta implementación del predicado.
   return bounty.effective ? 'activa' : 'rebasada';

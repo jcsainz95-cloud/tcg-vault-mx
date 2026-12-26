@@ -14,6 +14,8 @@ import { parseEnumFilter } from '../../common/enum-filter';
 import { SEALED_SALE_PRICE_INCLUDE } from '../../common/money';
 // v1.28 (P-18, §4.26b): composer ÚNICO del `pricing?` de la variante (consola de tres precios).
 import { VariantPricingDTO, composeVariantPricing, resolveMarketReference } from '../pricing/variant-pricing';
+import { ConsoleBuyRef, loadConsoleBuyRefs } from '../pricing/buy-reference';
+import { PriceEvidenceService } from '../pricing/price-evidence.service';
 import { CARD_ORDER_BY_IN_SET, FINISH_ORDER, computeDisplayFinishes } from '../../common/card-order';
 import { customerDisplayName } from '../vault/customer-display-name';
 // v1.80 (P-71, §4.57.3): la ÚNICA normalización del código corto del set (vive junto a `toCardDTO`).
@@ -399,6 +401,8 @@ export class MasterSetService implements OnModuleInit {
     private readonly settings: SettingsService,
     // §COSTO-EN-MASTERSET: diales y costos del freno (`costView`, solo super_admin + platform).
     @Optional() private readonly costFloor?: CostFloorService,
+    // §CONSOLAS-ANCLA regla 1. @Optional solo por los unitarios que construyen a mano; en la app siempre se inyecta.
+    @Optional() private readonly evidence?: PriceEvidenceService,
   ) {}
 
   /**
@@ -1164,6 +1168,17 @@ export class MasterSetService implements OnModuleInit {
     const variantOverrides = includePricing
       ? await this.pricing.getVariantOverridesBatch(universeKeys)
       : new Map<string, never>();
+    // §CONSOLAS-ANCLA regla 4: UNA lectura de evidencia para todas las celdas; la referencia de compra se resuelve antes de componer.
+    const buyRefs = new Map<string, ConsoleBuyRef | undefined>();
+    if (includePricing) {
+      const buyRefOf = await loadConsoleBuyRefs({ evidence: this.evidence, pricing: this.pricing }, cardIds);
+      await Promise.all(
+        universeKeys.map(async (k) => {
+          const key = `${k.cardId}|raw|raw:NM|${k.finish}`;
+          buyRefs.set(key, await buyRefOf(k, marketRefs.get(key)));
+        }),
+      );
+    }
 
     const cells: MasterSetCardCellDTO[] = cards
       .map((c) => {
@@ -1215,6 +1230,7 @@ export class MasterSetService implements OnModuleInit {
                     // v2.0 (§4.36.5): la rareza SOLO para el veredicto del guardarraíl (`premiumAtFloor`).
                     c.rarityCanonical ?? c.rarity,
                     salePremiumFloorPolicy,
+                    buyRefs.get(`${c.id}|raw|raw:NM|${finish}`),
                   ),
                 }
               : {}),

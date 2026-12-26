@@ -1,0 +1,389 @@
+/**
+ * consolas-ancla.e2e-spec.ts — 💰 §CONSOLAS-ANCLA «el panel dice lo que la tienda paga» (API_CONTRACT_CONSOLAS_ANCLA, criterios 1-4 y 7-13),
+ * por HTTP contra Postgres REAL. «Romper» = la tabla `PriceEvidence` renombrada. Propiedad: backend.
+ */
+import { E2EHarness, closeOpenSellRequests } from './helpers/e2e-app';
+import { seedE2E } from '../../prisma/seed-e2e';
+import { E2E_USERS } from '../../prisma/e2e-fixtures';
+import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
+import { PricingService } from '../../src/modules/pricing/pricing.service';
+import { PriceEvidenceService } from '../../src/modules/pricing/price-evidence.service';
+import { resetEvidenceSignal } from '../../src/modules/pricing/price-evidence-signal';
+import { usdToMxnCents } from '../../src/common/money';
+import { DEFAULT_PRICING_CURVE, resolveBuyFromCurve } from '../../src/common/pricing-curve';
+import { FakePpt, FakeTcgcsv, Fixture, cleanup, newFixture, withFakes } from './helpers/price-evidence-kit';
+
+jest.setTimeout(240_000);
+
+/** Mercado y ancla en centavos USD. */
+const MARKET_USD = 4_000;
+const ANCHOR_USD = 800;
+const BOUNTY = 50_000_000;
+const MANUAL = 55_000;
+const CLABE = '012345678901234567';
+const DIALS: [string, unknown][] = [
+  ['buylist_cap_per_month_cents', 2_000_000_000],
+  ['buylist_cap_per_request_cents', 2_000_000_000],
+  ['ine_threshold_cents', 2_000_000_000],
+  ['buylist_operator_offer_cap_cents', 2_000_000_000],
+  ['buylist_minimum_request_cents', 0],
+  ['buylist_minimum_offer_net_cents', 0],
+  ['buylist_shipping_fee_cents', 0],
+];
+const TOUCHED = [...DIALS.map(([k]) => k), 'price_evidence_mode'];
+
+type Finish = 'holofoil' | 'reverse_holo';
+interface Pricing {
+  market: { status: string; referenceMxnCents: number | null };
+  buy: { suggestedCents: number | null; overrideCents: number | null; effectiveCents: number | null; source: string; premiumAtFloor: boolean; noVerifiedPrice?: true };
+  sell: unknown;
+  bounty?: { enabled: boolean; priceCents: number | null; effective: boolean; payoutCents: number | null; cappedByMarket: boolean; paused?: true; cappedByAnchor?: true } | null;
+}
+interface BountyList {
+  data: { cardId: string; state: string; pricing: Pricing }[];
+  counts: Record<string, number>;
+  total: number;
+}
+interface World {
+  cardId: string;
+  number: string;
+  cpId: string;
+}
+
+describe('E2E — §CONSOLAS-ANCLA: el panel dice lo que la tienda paga', () => {
+  let h: E2EHarness;
+  let pricing: PricingService;
+  let evidence: PriceEvidenceService;
+  let customer: string;
+  let admin: string;
+  let addressId: string;
+  const fixtures: Fixture[] = [];
+  let fx: Fixture;
+  let FX = { rate: 20, bufferPct: 0 };
+  let seq = 0;
+  let pid = 960_000_000 + Math.floor(Math.random() * 30_000_000);
+  const cardIds: string[] = [];
+  let prev: { key: string; valueJson: unknown }[] = [];
+  let spy: jest.SpyInstance;
+
+  const today = () => new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
+  const mxn = (usd: number) => usdToMxnCents(usd, FX.rate, FX.bufferPct);
+  const curveOf = (cents: number) => resolveBuyFromCurve(cents, DEFAULT_PRICING_CURVE).cents as number;
+  const setDial = async (key: string, value: unknown) => {
+    await h.prisma.configSetting.upsert({ where: { key }, update: { valueJson: value as never }, create: { key, valueJson: value as never } });
+    evidence.resetCache();
+  };
+  const mode = (m: 'off' | 'shadow' | 'on') => setDial('price_evidence_mode', m);
+  const repairTable = async () => {
+    await h.prisma.$executeRawUnsafe('ALTER TABLE IF EXISTS "PriceEvidence_roto" RENAME TO "PriceEvidence"');
+    evidence.resetCache();
+  };
+  async function broken<T>(fn: () => Promise<T>): Promise<T> {
+    await h.prisma.$executeRawUnsafe('ALTER TABLE "PriceEvidence" RENAME TO "PriceEvidence_roto"');
+    evidence.resetCache();
+    resetEvidenceSignal();
+    try {
+      return await fn();
+    } finally {
+      await repairTable();
+    }
+  }
+
+  /** Carta + set_base con SU mercado y su evidencia de corte: `anchor` en USD, `null` = sin ancla, `undefined` = sin fila de evidencia. */
+  async function world(o: { anchor?: number | null; finish?: Finish; market?: number | null; set?: Fixture } = {}): Promise<World> {
+    seq += 1;
+    const set = o.set ?? fx;
+    const finish = o.finish ?? 'holofoil';
+    const number = String(seq);
+    const card = await h.prisma.card.create({
+      data: { externalId: `ca-${set.setExternalId}-${seq}`, setId: set.setId, name: `CA ${set.setExternalId} ${seq}`, number, numberSort: seq, rarity: 'Rare', rarityCanonical: 'Rare', availableFinishes: [finish] },
+    });
+    cardIds.push(card.id);
+    set.cardIds.push(card.id);
+    const base = await h.prisma.cardProduct.create({ data: { cardId: card.id, tcgplayerProductId: (pid += 1), kind: 'set_base', name: card.name, finishes: [finish] } });
+    const market = o.market === undefined ? MARKET_USD : o.market;
+    if (market != null) {
+      await h.prisma.priceReference.create({
+        data: { cardId: card.id, productType: 'raw', gradeKey: 'raw:NM', finish, source: 'tcgcsv_singles', priceMxnCents: mxn(market), capturedDate: today(), refKind: 'market' },
+      });
+    }
+    if (o.anchor !== undefined) await cut(base.id, finish, o.anchor);
+    return { cardId: card.id, number, cpId: base.id };
+  }
+  async function cut(cardProductId: string, finish: Finish, anchor: number | null) {
+    await h.prisma.priceEvidence.create({
+      data: { cardProductId, finish, lowUsdCents: anchor, midUsdCents: anchor, highUsdCents: anchor, marketUsdCents: MARKET_USD, verdict: 'sin_respaldo', verdictSince: new Date(), capturedDate: today(), buyAnchorUsdCents: anchor, sellOwnAnchorUsdCents: anchor },
+    });
+    evidence.resetCache();
+  }
+  const override = (w: World, data: { buyOverrideCents?: number; bountyEnabled?: boolean; bountyPriceCents?: number; bountyTargetQty?: number }, finish: Finish = 'holofoil') =>
+    h.prisma.variantPriceOverride.create({ data: { cardId: w.cardId, productType: 'raw', gradeKey: 'raw:NM', finish, ...data } });
+  const bountied = (w: World, extra: { buyOverrideCents?: number } = {}) => override(w, { bountyEnabled: true, bountyPriceCents: BOUNTY, bountyTargetQty: 3, ...extra });
+  const dropOverrides = () => h.prisma.variantPriceOverride.deleteMany({ where: { cardId: { in: cardIds } } });
+
+  // ─── las superficies ───
+  async function binderCells(set: Fixture = fx) {
+    const r = await h.api<{ cells: { cardId: string; variants: { finish: string; pricing?: Pricing }[] }[] }>('GET', `/admin/inventory/master-sets/${set.setId}`, { token: admin });
+    expect([r.status, r.status === 200 ? '' : JSON.stringify(r.body)]).toEqual([200, '']);
+    return r.body.cells;
+  }
+  const binderOf = async (w: World) => (await binderCells()).find((c) => c.cardId === w.cardId)!.variants[0].pricing!;
+  async function bounties(set: Fixture = fx, query = ''): Promise<BountyList> {
+    const r = await h.api<BountyList>('GET', `/admin/pricing/bounties?setId=${set.setId}&pageSize=100${query}`, { token: admin });
+    expect([r.status, r.status === 200 ? '' : JSON.stringify(r.body)]).toEqual([200, '']);
+    return r.body;
+  }
+  const bountyRow = async (w: World) => (await bounties()).data.find((d) => d.cardId === w.cardId)!;
+  async function controls(w: World, body: Record<string, unknown>, finish: Finish = 'holofoil'): Promise<{ status: number; pricing: Pricing; error?: unknown }> {
+    const r = await h.api<{ pricing: Pricing; error?: unknown }>('PUT', `/admin/pricing/variant-controls/${w.cardId}/${finish}`, { token: admin, json: body });
+    return { status: r.status, pricing: r.body.pricing, error: r.body.error };
+  }
+  /** Las tres superficies de consola de una carta. `controls` = PUT sin campos (lectura tras el write). */
+  const surfaces = async (w: World) => ({ binder: await binderOf(w), bounty: await bountyRow(w), controls: (await controls(w, {})).pricing });
+  const quoteOf = async (w: World, finish: Finish = 'holofoil') => {
+    const r = await h.api<{ quote: { quotedPriceCents: number | null } }>('POST', '/buylist/quote', { json: { cardId: w.cardId, productType: 'raw', rawCondition: 'NM', finish } });
+    expect(r.status).toBe(200);
+    return r.body.quote.quotedPriceCents;
+  };
+
+  async function request(w: World[]): Promise<string> {
+    await closeOpenSellRequests(h.prisma);
+    const items = w.map((x) => ({ cardId: x.cardId, productType: 'raw', rawCondition: 'NM', finish: 'holofoil', qty: 1 }));
+    const r = await h.api<{ sellRequestId: string }>('POST', '/buylist/requests', { token: customer, json: { items, clabe: CLABE, addressId } });
+    expect([r.status, r.status === 201 ? '' : JSON.stringify(r.body)]).toEqual([201, '']);
+    return r.body.sellRequestId;
+  }
+
+  /** Cuenta las lecturas de `PriceEvidence` que hace `fn`. */
+  async function reads<T>(fn: () => Promise<T>): Promise<{ n: number; out: T }> {
+    evidence.resetCache();
+    const spies = (['findMany', 'findUnique', 'findFirst', 'count'] as const).map((m) => jest.spyOn(h.prisma.priceEvidence, m));
+    try {
+      const out = await fn();
+      return { n: spies.reduce((a, s) => a + s.mock.calls.length, 0), out };
+    } finally {
+      spies.forEach((s) => s.mockRestore());
+    }
+  }
+
+  beforeAll(async () => {
+    h = await E2EHarness.create(withFakes(new FakeTcgcsv(), new FakePpt()));
+    await seedE2E(h.prisma);
+    pricing = h.app.get(PricingService);
+    evidence = h.app.get(PriceEvidenceService);
+    await repairTable().catch(() => undefined);
+    FX = (await pricing.fxSnapshotSafe()) ?? FX;
+    customer = await h.login(E2E_USERS.customer2.email, E2E_USERS.customer2.password);
+    admin = await h.login(E2E_USERS.admin.email, E2E_USERS.admin.password);
+    const u = await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.customer2.email } });
+    addressId = (await h.prisma.address.findFirstOrThrow({ where: { userId: u.id } })).id;
+    prev = await h.prisma.configSetting.findMany({ where: { key: { in: TOUCHED } }, select: { key: true, valueJson: true } });
+    for (const [k, v] of DIALS) await setDial(k, v);
+    await h.prisma.kycProfile.upsert({
+      where: { userId: u.id },
+      update: { capPerMonthCentsOverride: 2_000_000_000, capPerRequestCentsOverride: 2_000_000_000, ineFrontKey: 'kyc/ca-front', ineBackKey: 'kyc/ca-back' },
+      create: { userId: u.id, capPerMonthCentsOverride: 2_000_000_000, capPerRequestCentsOverride: 2_000_000_000, ineFrontKey: 'kyc/ca-front', ineBackKey: 'kyc/ca-back' },
+    });
+    fx = await newFixture(h.prisma, 'ca');
+    fixtures.push(fx);
+    spy = jest.spyOn(h.app.get<MailPort>(MAIL_PORT), 'send').mockImplementation(async (_m: MailMessage) => ({ id: 'm' }) as never);
+  });
+
+  beforeEach(async () => {
+    await repairTable();
+    await mode('on');
+    resetEvidenceSignal();
+    await dropOverrides();
+  });
+
+  afterAll(async () => {
+    spy?.mockRestore();
+    if (!h) return;
+    await repairTable();
+    await dropOverrides();
+    await closeOpenSellRequests(h.prisma);
+    await h.prisma.pendingPriceEntry.deleteMany({ where: { cardId: { in: cardIds } } });
+    await cleanup(h.prisma, fixtures);
+    await h.prisma.configSetting.deleteMany({ where: { key: { in: TOUCHED } } });
+    for (const r of prev) await h.prisma.configSetting.create({ data: { key: r.key, valueJson: r.valueJson as never } });
+    await h.close();
+  });
+
+  /** Lo que una consola en pausa NUNCA dice: compra sobre el mercado sin comprobar ni el bounty pagando. */
+  function expectPaused(p: Pricing, o: { manual?: number } = {}) {
+    expect(p.buy).toMatchObject({ suggestedCents: null, effectiveCents: o.manual ?? null, source: o.manual != null ? 'override' : 'pending', noVerifiedPrice: true });
+    expect(p.bounty).toMatchObject({ enabled: true, priceCents: BOUNTY, effective: false, payoutCents: null, cappedByMarket: false, paused: true });
+    expect(p.bounty!.cappedByAnchor).toBeUndefined();
+    expect(p.market).toMatchObject({ status: 'priced', referenceMxnCents: mxn(MARKET_USD) });
+  }
+
+  // ───────────────────────────── 1 ─────────────────────────────
+  it('1: sin ancla ⇒ binder, Bounties y controles en pausa (compra null, `en_pausa`, ningún pago de bounty); `market` y `sell` intactos', async () => {
+    const w = await world({ anchor: null });
+    await bountied(w);
+    const on = await surfaces(w);
+    await mode('off');
+    const off = await surfaces(w);
+    await mode('on');
+    for (const p of [on.binder, on.bounty.pricing, on.controls]) {
+      expectPaused(p);
+      expect(p.sell).toEqual(off.binder.sell);
+      expect(p.market).toEqual(off.binder.market);
+    }
+    expect(on.bounty.state).toBe('en_pausa');
+    expect((await bounties()).counts).toMatchObject({ en_pausa: 1, activa: 0, rebasada: 0 });
+    expect((await bounties(fx, '&state=en_pausa')).data.map((d) => d.cardId)).toEqual([w.cardId]);
+    expect(await quoteOf(w)).toBeNull();
+  });
+
+  // ───────────────────────────── 2 ─────────────────────────────
+  it('2: con precio a mano 55000 ⇒ efectivo 55000 en las tres y la pausa sigue visible; `enabled` y `priceCents` se conservan', async () => {
+    const w = await world({ anchor: null });
+    await bountied(w, { buyOverrideCents: MANUAL });
+    const s = await surfaces(w);
+    for (const p of [s.binder, s.bounty.pricing, s.controls]) {
+      expectPaused(p, { manual: MANUAL });
+      expect(p.buy.overrideCents).toBe(MANUAL);
+    }
+    expect(s.bounty.state).toBe('en_pausa');
+    expect(await quoteOf(w)).toBe(MANUAL);
+  });
+
+  // ───────────────────────────── 3 ─────────────────────────────
+  it('3: con ancla A la consola dice lo que cotiza; bounty topado ⇒ `cappedByAnchor`; sin bounty, sugerido sobre A', async () => {
+    const w = await world({ anchor: ANCHOR_USD });
+    await bountied(w);
+    const s = await surfaces(w);
+    const quoted = await quoteOf(w);
+    expect(quoted).toBe(mxn(ANCHOR_USD));
+    for (const p of [s.binder, s.bounty.pricing, s.controls]) {
+      expect(p.buy).toMatchObject({ effectiveCents: quoted, source: 'bounty', suggestedCents: curveOf(mxn(ANCHOR_USD)) });
+      expect(p.bounty).toMatchObject({ payoutCents: quoted, cappedByMarket: true, cappedByAnchor: true, effective: true });
+      expect(p.bounty!.paused).toBeUndefined();
+      expect(p.buy.noVerifiedPrice).toBeUndefined();
+    }
+    expect(s.bounty.state).toBe('activa');
+    expect((await bounties()).counts.en_pausa).toBeUndefined();
+    await dropOverrides();
+    const plain = await binderOf(w);
+    expect(plain.buy.effectiveCents).toBe(await quoteOf(w));
+    expect(plain.buy.effectiveCents).toBe(curveOf(mxn(ANCHOR_USD)));
+  });
+
+  // ───────────────────────────── 4 ─────────────────────────────
+  it('4: evidencia ilegible o sin tipo de cambio ⇒ 200 en pausa en las tres (como 1)', async () => {
+    const w = await world({ anchor: ANCHOR_USD });
+    await bountied(w);
+    await broken(async () => {
+      const s = await surfaces(w);
+      for (const p of [s.binder, s.bounty.pricing, s.controls]) expectPaused(p);
+      expect(s.bounty.state).toBe('en_pausa');
+    });
+    const noFx = jest.spyOn(pricing, 'fxSnapshotSafe').mockResolvedValue(null);
+    try {
+      const s = await surfaces(w);
+      for (const p of [s.binder, s.bounty.pricing, s.controls]) expectPaused(p);
+    } finally {
+      noFx.mockRestore();
+    }
+  });
+
+  // ───────────────────────────── 7 ─────────────────────────────
+  it('7: mesa de decisión, bounty en pausa con meta ⇒ `bountyActive:false`, `bountyPaused`, regla `variant_cap`; con ancla, como hoy', async () => {
+    const paused = await world({ anchor: null });
+    const live = await world({ anchor: ANCHOR_USD });
+    await bountied(paused);
+    await bountied(live);
+    const id = await request([paused, live]);
+    const r = await h.api<Record<string, unknown>>('GET', `/admin/buylist/${id}/decision-table`, { token: admin });
+    expect(r.status).toBe(200);
+    const found: Record<string, unknown>[] = [];
+    const walk = (v: unknown): void => {
+      if (Array.isArray(v)) v.forEach(walk);
+      else if (v && typeof v === 'object') {
+        const o = v as Record<string, unknown>;
+        if (o.suggestion) found.push(o);
+        else Object.values(o).forEach(walk);
+      }
+    };
+    walk(r.body);
+    const suggestionOf = (w: World) => found.find((l) => JSON.stringify(l).includes(w.cardId))!.suggestion;
+    expect(suggestionOf(paused)).toMatchObject({ bountyActive: false, bountyPaused: true, rule: 'variant_cap' });
+    expect(suggestionOf(live)).toMatchObject({ bountyActive: true, rule: 'bounty_target', thresholdQty: 3 });
+    expect(suggestionOf(live)).not.toHaveProperty('bountyPaused');
+  });
+
+  // ───────────────────────────── 8 ─────────────────────────────
+  it('8: solicitud de una carta sin ancla, con mercado y sin precio ⇒ 0 `PendingPriceEntry`, ni abre ni cierra', async () => {
+    const w = await world({ anchor: null });
+    const open = await world({ anchor: null });
+    const before = await h.prisma.pendingPriceEntry.create({ data: { cardId: open.cardId, productType: 'raw', gradeKey: 'raw:NM', finish: 'holofoil', reason: 'no_market', status: 'open', context: 'buylist' } });
+    await request([w, open]);
+    expect(await h.prisma.pendingPriceEntry.count({ where: { cardId: w.cardId } })).toBe(0);
+    const rows = await h.prisma.pendingPriceEntry.findMany({ where: { cardId: open.cardId } });
+    expect(rows).toEqual([before]);
+    // Sin mercado crudo NO es este caso: la entrada se abre como siempre.
+    const noMarket = await world({ anchor: null, market: null });
+    await request([noMarket]);
+    expect(await h.prisma.pendingPriceEntry.count({ where: { cardId: noMarket.cardId } })).toBe(1);
+  });
+
+  // ───────────────────────────── 9 ─────────────────────────────
+  for (const m of ['off', 'shadow'] as const) {
+    it(`9: \`${m}\`: consolas iguales a las de sin evidencia (mismas claves) y 0 lecturas de \`PriceEvidence\``, async () => {
+      const w = await world({ anchor: null });
+      const bare = await world();
+      await bountied(w);
+      await bountied(bare);
+      await mode(m);
+      const { n, out } = await reads(async () => ({ a: await surfaces(w), b: await surfaces(bare) }));
+      expect(n).toBe(0);
+      expect(out.a.binder).toEqual(out.b.binder);
+      expect(out.a.controls).toEqual(out.b.controls);
+      expect(out.a.bounty.pricing).toEqual(out.b.bounty.pricing);
+      expect(out.a.bounty.state).toBe('activa');
+      expect(out.a.binder.bounty!.payoutCents).toBe(mxn(MARKET_USD));
+      const keys = JSON.stringify(out);
+      for (const k of ['noVerifiedPrice', 'paused', 'cappedByAnchor', 'en_pausa']) expect(keys).not.toContain(k);
+      expect((await bounties()).counts).not.toHaveProperty('en_pausa');
+    });
+  }
+
+  // ───────────────────────────── 10 ─────────────────────────────
+  it('10: binder y Bounties con 300 variantes consultan la evidencia las mismas veces que con 5', async () => {
+    const build = async (n: number) => {
+      const set = await newFixture(h.prisma, `ca10-${n}`);
+      fixtures.push(set);
+      for (let i = 0; i < n; i++) {
+        const w = await world({ anchor: i % 2 ? null : ANCHOR_USD, set });
+        await bountied(w);
+      }
+      return set;
+    };
+    const small = await build(5);
+    const big = await build(300);
+    const count = async (set: Fixture) => ({
+      binder: (await reads(() => binderCells(set))).n,
+      bounties: (await reads(() => bounties(set))).n,
+    });
+    const five = await count(small);
+    expect((await binderCells(big)).length).toBe(300);
+    expect(await count(big)).toEqual(five);
+    expect(five.bounties).toBe(1);
+  });
+
+  // ───────────────────────────── 11 ─────────────────────────────
+  it('11: guardar un bounty sin ancla ⇒ 200 con `paused` (la regla no se juzga contra el mercado sin comprobar); con ancla sí', async () => {
+    const w = await world({ anchor: null });
+    const low = curveOf(mxn(MARKET_USD)) - 1_000;
+    const body = { bounty: { enabled: true, priceCents: low, targetQty: 2 } };
+    const saved = await controls(w, body);
+    expect([saved.status, saved.error]).toEqual([200, undefined]);
+    expect(saved.pricing.bounty).toMatchObject({ enabled: true, priceCents: low, paused: true, payoutCents: null });
+    const anchored = await world({ anchor: ANCHOR_USD });
+    const rejected = await controls(anchored, { bounty: { enabled: true, priceCents: curveOf(mxn(ANCHOR_USD)) - 100, targetQty: 2 } });
+    expect(rejected.status).toBe(422);
+    await mode('off');
+    expect((await controls(w, body)).status).toBe(422);
+  });
+});

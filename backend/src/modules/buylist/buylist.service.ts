@@ -918,6 +918,8 @@ interface BuyLineDecision {
   evidenceUnpriceable?: boolean;
   /** §CONSOLAS-ANCLA regla 1: la referencia de compra de ESTA línea apagó el bounty (sin ancla, ilegible o sin tipo de cambio). */
   bountyPaused?: boolean;
+  /** §CONSOLAS-ANCLA «Precios por revisar»: evidencia legible SIN ancla y CON mercado crudo (una entrada `no_market` no la desbloquearía). */
+  anchorMissingWithMarket?: boolean;
   /** Idioma de la versión decidida (`en` si no se pidió otro). */
   language: CardLanguage;
   /** Ofertas de las dos versiones de idioma de ESTA línea (`null` = sin oferta). El español solo existe con el interruptor encendido. */
@@ -1602,6 +1604,7 @@ export class BuylistService implements OnModuleInit {
     let effectiveOverride: VariantPriceOverride | null | undefined = input.override;
     let evidenceUnpriceable = false;
     let bountyPaused = false;
+    let rawMarketMxnCents: number | null = null;
     if (productId != null) {
       // v1.30 (§4.29b): rama PRODUCTO SEPARADO. La identidad de la línea es ESE CardProduct: whitelist de
       // acabado = CardProduct.finishes (NO Card.availableFinishes); la referencia se lee filtrada por su
@@ -1628,6 +1631,7 @@ export class BuylistService implements OnModuleInit {
       referenceMxnCents =
         ref.status === 'priced' && ref.referenceMxnCents != null ? ref.referenceMxnCents : null;
       // §EVIDENCIA-L4: la llave de evidencia es la de la fila de mercado: (producto, su acabado; en patrón, `refFinish`).
+      rawMarketMxnCents = referenceMxnCents;
       ({ referenceMxnCents, unpriceable: evidenceUnpriceable, bountyPaused } = await evidenceBuyRef(this.buyRefDeps, evidence, card, patRefFinish ?? f, cp.id, productType, referenceMxnCents));
       effectiveOverride = null;
     } else {
@@ -1640,6 +1644,7 @@ export class BuylistService implements OnModuleInit {
         : await this.pricing.getReference(card.id, productType, gradeKey, f);
       referenceMxnCents =
         ref.status === 'priced' && ref.referenceMxnCents != null ? ref.referenceMxnCents : null;
+      rawMarketMxnCents = referenceMxnCents;
       const anchored = await evidenceBuyRef(this.buyRefDeps, evidence, card, f, null, productType, referenceMxnCents);
       ({ referenceMxnCents, unpriceable: evidenceUnpriceable, bountyPaused } = anchored);
       // PE-16 / 4b: sin referencia por evidencia ilegible o sin ancla, el bounty perdería su tope de mercado: se apaga (el precio a mano, peldaño 2, sigue).
@@ -1688,7 +1693,7 @@ export class BuylistService implements OnModuleInit {
       if (rows.length > 0) catalog = { options: catalog?.options ?? [], rows: [...(catalog?.rows ?? []), ...rows], patternOptions };
     }
     const line = this.withLanguage({ card, curve, language, spanishCfg, structural, en, chosenStamp, chosenPattern, chosenProductId: productId ?? null, catalog });
-    return { ...line, ...(evidenceUnpriceable ? { evidenceUnpriceable } : {}), ...(bountyPaused ? { bountyPaused } : {}) };
+    return { ...line, ...(evidenceUnpriceable ? { evidenceUnpriceable } : {}), ...(bountyPaused ? { bountyPaused } : {}), ...(bountyPaused && !evidenceUnpriceable && rawMarketMxnCents != null ? { anchorMissingWithMarket: true } : {}) };
   }
 
   /**
@@ -2798,7 +2803,8 @@ export class BuylistService implements OnModuleInit {
       // solicitud exista de verdad (ver abajo). Aquí solo se ACUMULA la intención.
       // §BUYLIST-ES §3.2: toda línea pendiente (EN, ES o liga) entra al mismo filtro de la cola del dueño (sin exclusión de solo-ES).
       // §EVIDENCIA-FALLA PE-16: salvo la que no se pudo comprobar (ni abre ni cierra entradas de la cola).
-      if (!line.evidenceUnpriceable) pendingSettlements.push({
+      // §CONSOLAS-ANCLA (enmienda 4b): sin ancla, con mercado y sin precio tampoco abre ni cierra: la entrada `no_market` no la desbloquearía.
+      if (!line.evidenceUnpriceable && !(line.anchorMissingWithMarket && line.quotedPriceCents == null)) pendingSettlements.push({
         reason: line.pendingReason,
         key: {
           cardId: it.cardId,
@@ -5081,7 +5087,15 @@ export class BuylistService implements OnModuleInit {
   ) {
     // «Bounty VIVO» = habilitado, no completado y EFECTIVO contra la curva vigente (§4.36.6): un
     // bounty por debajo de la tarifa de la curva dejó de ser bounty, y no puede gobernar el consejo.
+    // §CONSOLAS-ANCLA: sin precio comprobado el bounty está en pausa: ni está activo ni manda su meta.
+    const bountyPaused =
+      decision?.bountyPaused === true &&
+      override?.bountyEnabled === true &&
+      override.bountyCompletedAt == null &&
+      (override.bountyPriceCents ?? 0) > 0;
+    const pausedField = bountyPaused ? { bountyPaused: true as const } : {};
     const bountyActive =
+      !bountyPaused &&
       override?.bountyEnabled === true &&
       override.bountyCompletedAt == null &&
       isBountyEffective(
@@ -5098,7 +5112,7 @@ export class BuylistService implements OnModuleInit {
       return {
         position: null,
         positionUnavailable: true,
-        suggestion: { verdict: 'none' as const, rule: null, thresholdQty: null, bountyActive },
+        suggestion: { verdict: 'none' as const, rule: null, thresholdQty: null, bountyActive, ...pausedField },
       };
     }
 
@@ -5115,6 +5129,7 @@ export class BuylistService implements OnModuleInit {
         thresholdQty,
         // `variant_cap` CON `bountyActive: true` es exactamente el caso legacy (criterio 144).
         bountyActive,
+        ...pausedField,
       },
     };
   }

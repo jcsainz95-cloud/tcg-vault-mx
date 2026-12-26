@@ -85,3 +85,29 @@ export async function loadBuyEvidence(deps: BuyReferenceDeps, cardIds: readonly 
     };
   }
 }
+
+/** §CONSOLAS-ANCLA regla 2: la referencia de compra de UNA variante para la cara de compra de un panel. */
+export interface ConsoleBuyRef {
+  referenceMxnCents: number | null;
+  /** Sin precio comprobado (sin ancla, ilegible o sin tipo de cambio): compra sin mercado y bounty en pausa. */
+  paused: boolean;
+}
+
+export type ConsoleBuyRefOf = (
+  variant: { cardId: string; finish: Finish; productType: string; cardProductId?: string | null },
+  market: { status: string; referenceMxnCents?: number | null } | null | undefined,
+) => Promise<ConsoleBuyRef | undefined>;
+
+/**
+ * §CONSOLAS-ANCLA regla 4 — UNA lectura en lote por petición para un panel. `undefined` = fuera de `on`: el panel compone como antes
+ * (mismas cifras y mismas claves). Misma llave y mismo cuerpo que la cotización (`evidenceBuyRef`); `cardProductId` = producto interno.
+ */
+export async function loadConsoleBuyRefs(deps: BuyReferenceDeps, cardIds: readonly string[]): Promise<ConsoleBuyRefOf> {
+  const evidence = await loadBuyEvidence(deps, cardIds);
+  return async (v, market) => {
+    if (!evidence.anchored) return undefined;
+    const raw = market?.status === 'priced' && market.referenceMxnCents != null ? market.referenceMxnCents : null;
+    const r = await evidenceBuyRef(deps, evidence, { id: v.cardId }, v.finish, v.cardProductId ?? null, v.productType, raw);
+    return { referenceMxnCents: r.referenceMxnCents, paused: r.bountyPaused };
+  };
+}

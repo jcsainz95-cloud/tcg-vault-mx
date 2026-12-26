@@ -10,6 +10,7 @@ import type { PriceSourceStr } from './pricing.types';
 // `import type` a propósito: el composer sigue siendo PURO y sin dependencias de infra — la
 // importación se borra al compilar y no crea arista de módulo con el servicio.
 import type { PriceInfo } from './pricing.service';
+import type { ConsoleBuyRef } from './buy-reference';
 
 /**
  * variant-pricing.ts — v1.28 (P-18/P-22) · v2.0 (P-48, ARCHITECTURE §4.36 / API_CONTRACT §DTOs).
@@ -112,6 +113,8 @@ export interface VariantPricingDTO {
      * VISIBLE el guardarraíl desde el back-office y permite detectar PISOS MAL CALIBRADOS.
      */
     premiumAtFloor: boolean;
+    /** §CONSOLAS-ANCLA regla 3 (aditivo, AUSENTE si no aplica; solo en `on`): hoy la variante no tiene precio comprobado. */
+    noVerifiedPrice?: true;
   };
   sell: {
     suggestedCents: number | null;
@@ -146,6 +149,10 @@ export interface VariantPricingDTO {
      * `state`, no entra al grupo de atención, no alerta (el dueño pidió no avisar). Empate ⇒ `false`.
      */
     cappedByMarket: boolean;
+    /** §CONSOLAS-ANCLA regla 3 (aditivo): encendido y con precio, pero sin precio comprobado ⇒ no paga (`payoutCents: null`). */
+    paused?: true;
+    /** §CONSOLAS-ANCLA regla 3 (aditivo): el pago va topado y el ancla está por debajo del mercado. */
+    cappedByAnchor?: true;
   } | null;
 }
 
@@ -167,6 +174,9 @@ export interface VariantPricingDTO {
  *   (COMPRA: bounty válido > override > curva > pending · VENTA: sellOverride > curva > pending; el
  *   `listPriceCents` POR PIEZA no viaja aquí — vive en el drill-down y gana para ESA pieza).
  * - `bounty` viene SOLO si existe fila M-30 (estado para la edición en consola, P-22).
+ * - §CONSOLAS-ANCLA regla 2: `buyRef` es la referencia de compra (mercado topado por el ancla) y rige SOLO la cara de compra; `market`
+ *   y la venta siguen sobre `marketRef`. En pausa se calcula con el bounty apagado (el precio a mano sigue) y se conservan
+ *   `enabled` y `priceCents`. Sin `buyRef` (fuera de `on`), todo como antes.
  */
 export function composeVariantPricing(
   marketRef: PriceInfo | null | undefined,
@@ -183,6 +193,7 @@ export function composeVariantPricing(
    * compra `BUY_PREMIUM_FLOOR_POLICY` (el dial no toca la compra).
    */
   salePremiumFloorPolicy: PremiumFloorPolicy,
+  buyRef?: ConsoleBuyRef,
 ): VariantPricingDTO {
   // ⭐ UNA resolución, dos usos: lo que se EMITE (`market`) y lo que ENTRA a la curva son la misma
   // variable. Emitir un mercado que la curva no vio es imposible por construcción (B-14(c)).
@@ -190,7 +201,12 @@ export function composeVariantPricing(
   const referenceMxnCents = market.referenceMxnCents;
   // COMPRA — un solo cuerpo: el resultado trae el efectivo Y lo que daría la curva sola.
   // ⭐⭐ v1.80.2 (§M2-B.11 punto 8): con `guardBasis` — el basis que ve el guardarraíl de COMPRA.
-  const buy = quoteAcquisitionWithGuard(referenceMxnCents, curve, override);
+  const paused = buyRef?.paused === true;
+  const buy = quoteAcquisitionWithGuard(
+    buyRef ? buyRef.referenceMxnCents : referenceMxnCents,
+    curve,
+    paused && override ? { ...override, bountyEnabled: false } : override,
+  );
   // VENTA — efectivo A NIVEL VARIANTE (sellOverride > curva); el override por pieza no entra aquí.
   const sell = computeSalePriceFromCurve(referenceMxnCents, curve, override);
 
@@ -221,6 +237,7 @@ export function composeVariantPricing(
       effectiveCents: buyGuarded ? null : buy.priceCents,
       source: buyGuarded ? 'pending' : buy.basis,
       premiumAtFloor: buyGuarded,
+      ...(paused ? { noVerifiedPrice: true as const } : {}),
     },
     sell: {
       suggestedCents: sell.curveQuoteCents,
@@ -242,6 +259,11 @@ export function composeVariantPricing(
             curveQuoteCents: buy.curveQuoteCents,
             payoutCents: bountyPayout,
             cappedByMarket: bountyPayout != null && bountyPayout < (override.bountyPriceCents as number),
+            ...(paused && override.bountyEnabled && (override.bountyPriceCents ?? 0) > 0 ? { paused: true as const } : {}),
+            ...(buyRef && bountyPayout != null && bountyPayout < (override.bountyPriceCents as number) && buyRef.referenceMxnCents != null
+              && (referenceMxnCents == null || buyRef.referenceMxnCents < referenceMxnCents)
+              ? { cappedByAnchor: true as const }
+              : {}),
           },
         }
       : {}),
