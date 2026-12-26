@@ -20,7 +20,9 @@ import {
   SellItemRevisionState,
   SellItemStatus,
   SellOfferState,
+  SellRequest,
   SellRequestExpiryReason,
+  SellRequestItem,
   SellRequestStatus,
   StampType,
   VariantPriceOverride,
@@ -182,8 +184,16 @@ import { INBOUND_LABEL_SELECT, labelPdfAvailableOf } from '../shipments/label-in
 import { inboundCarrierOf, isLiveSkydropxInbound, InboundCarrierCtx } from '../shipments/inbound-carrier';
 import { ShipmentLabelService } from '../shipments/label-purchase.service';
 import type { LabelOptionsDTO } from '../shipments/label-view';
-import { computePayoutNetCents, hasLivePendingRevision, payoutDTOOf, projectPayoutNetCents, statusClockOf } from './buylist-payout';
+import {
+  computePayoutNetCents,
+  hasLivePendingRevision,
+  isAboveAcceptedPrice,
+  payoutDTOOf,
+  projectPayoutNetCents,
+  statusClockOf,
+} from './buylist-payout';
 import type { ProjectionLine } from './buylist-payout';
+import { publishedSellRequest } from './buylist-published';
 import {
   INBOUND_SHIPMENT_SELECT,
   InboundShipmentRow,
@@ -3274,7 +3284,8 @@ export class BuylistService implements OnModuleInit {
     });
     await this.primeStamps(rows);
     const personaDays = await this.settings.getNumber(SettingKey.BUYLIST_PERSONA_DEADLINE_DAYS);
-    const data = rows.map((r) => {
+    const data = rows.map((row) => {
+      const r = publishedSellRequest(row); // §BAJA-ACEPTADA regla 8
       // ⚠️ v1.51.4 (§6) — la redacción `no_offer` aplica **también en la LISTA**: las dos son
       // proyección de cliente, y dejar la cifra aquí reproduciría el daño **una pantalla antes**.
       const redactMoney = isMoneyRedactedClosure(r);
@@ -3305,7 +3316,7 @@ export class BuylistService implements OnModuleInit {
   }
 
   async getMine(userId: string, id: string) {
-    const req = await this.prisma.sellRequest.findUnique({
+    const found = await this.prisma.sellRequest.findUnique({
       where: { id },
       // v1.51 (§6): el `locale` del dueño alimenta `offer.terms`, que **renderiza el backend** con
       // la MISMA fuente que el correo — para que la pantalla y el correo no puedan decir cosas
@@ -3317,7 +3328,8 @@ export class BuylistService implements OnModuleInit {
         inboundShipment: { select: INBOUND_LABEL_SELECT },
       },
     });
-    if (!req || req.userId !== userId) throw BusinessException.notFound();
+    if (!found || found.userId !== userId) throw BusinessException.notFound();
+    const req = publishedSellRequest(found); // §BAJA-ACEPTADA regla 8: cabecera, `items[]` y `offer.lines[]`
     // v1.18-buylist-rejects (§6): los items del detalle del PROPIO cliente se proyectan como
     // SellItemDTO — cuando itemStatus='rechazada' exponen rejectionReason/rejectedAt y los plazos
     // derivados (la misma información del correo de rechazo).
@@ -3722,7 +3734,8 @@ export class BuylistService implements OnModuleInit {
     const kycClabeUsers = await this.usersWithKycClabe(rows);
     const spanishEnabled = await this.spanishDialForNeedsVersion(rows.flatMap((r) => r.items ?? []));
     // Los diales se izan UNA vez por request (no por fila): son los mismos para todas.
-    const data = rows.map((r) => ({
+    // §BAJA-ACEPTADA regla 8: cabecera, `payout` y líneas salen de la MISMA copia publicada.
+    const data = rows.map((row) => publishedSellRequest(row)).map((r) => ({
       // ⚠️ v1.51.20 · **BL-29** — la fila del listado sale de **LA MISMA proyección** que el detalle
       // y que las respuestas de mutación. Antes esta cola construía **su propio literal** con doce
       // claves, y por eso arrastraba el mismo agujero que `adminGet`: **ninguno de los veintiún
@@ -3837,7 +3850,7 @@ export class BuylistService implements OnModuleInit {
    * proyección de cliente no lee esta función, así que no puede heredar nada de esto por descuido.
    */
   private adminSellRequestDTO(
-    r: SellRequestBaseRow &
+    stored: SellRequestBaseRow &
       SellRequestCycleRow & { createdAt: Date } & {
         items: readonly ({ id: string; offerDecision?: BuyDecision | null; itemStatus: SellItemStatus } & Partial<ProjectionLine>)[];
         // 💰 rev BSD-1 — viaja con `ADMIN_DTO_INCLUDE`; `undefined` solo en mocks unitarios (⇒ sin fila de entrada).
@@ -3848,6 +3861,7 @@ export class BuylistService implements OnModuleInit {
     // 💰 rev BSD-1 — `labelAlert` de la fila de entrada: el rol del actor (solo decide `canRelease`) y su huérfana reciente.
     bsd: { actorRole?: Role | null; orphanSince?: Date | null; now?: Date; kycClabeOnFile?: boolean } = {},
   ) {
+    const r = publishedSellRequest(stored); // §BAJA-ACEPTADA regla 8: también las respuestas de las acciones
     const reissueCount = r.offerReissueCount ?? 0;
     const now = bsd.now ?? new Date();
     const inboundFields = this.adminInboundFields(r, dials, bsd);
@@ -4142,7 +4156,7 @@ export class BuylistService implements OnModuleInit {
   }
 
   async adminGet(id: string, actor?: { id: string; role: Role }) {
-    const req = await this.prisma.sellRequest.findUnique({
+    const found = await this.prisma.sellRequest.findUnique({
       where: { id },
       include: {
         items: { include: { card: true } },
@@ -4152,7 +4166,8 @@ export class BuylistService implements OnModuleInit {
         inboundShipment: { select: INBOUND_SHIPMENT_SELECT },
       },
     });
-    if (!req) throw BusinessException.notFound();
+    if (!found) throw BusinessException.notFound();
+    const req = publishedSellRequest(found); // §BAJA-ACEPTADA regla 8
     const now = new Date();
     const orphan = req.inboundShipment ? await inboundOrphanSince(this.prisma, [req.inboundShipment.id], now) : new Map<string, Date>();
     // ⭐ Robustez PII (deuda M11 · MISMA clase que PR #43 en `getUser`/`getKyc`, pero en el DETALLE de
@@ -8992,6 +9007,9 @@ export class BuylistService implements OnModuleInit {
             // ⚠️ v1.51.5 (BL-14): el ESTADO de la solicitud. Su ausencia de este `select` era el
             // agujero: no había forma de comprobarlo aunque alguien hubiera querido.
             status: true,
+            // §BAJA-ACEPTADA regla 8: para publicar la línea como en las demás lecturas.
+            paidAt: true,
+            closedAt: true,
             // ⚠️ v1.51.20 (BL-27): el DISCRIMINADOR del ciclo de oferta. Mismo agujero, otro eje:
             // sin leerlo, ni `OFFER_PRICE_IMMUTABLE` ni `ADJUST_NOT_ALLOWED_IN_OFFER_CYCLE` podían
             // existir aunque estuvieran escritos en el contrato.
@@ -9097,7 +9115,8 @@ export class BuylistService implements OnModuleInit {
         }
         const updated = await this.prisma.sellRequestItem.findUnique({ where: { id: itemId } });
         if (!updated) throw BusinessException.notFound();
-        return toAdminSellItemRow(updated);
+        // §BAJA-ACEPTADA regla 8: aquí no se escribe precio; una fila mal se publica a lo aceptado.
+        return toAdminSellItemRow(publishedSellRequest({ ...item.sellRequest, items: [updated] }).items[0]);
       } else if (BuylistService.versionWouldRevise(plan)) {
         // §AJUSTE-LEGADO regla 9: la baja escribe la línea, así que va en la transacción de la decisión.
         const done = await this.runWithSellRequestLocked(item.sellRequestId, 'itemDecision', async (tx) => {
@@ -9222,7 +9241,11 @@ export class BuylistService implements OnModuleInit {
       // mercancía ajena en el inventario vendible con costo 0, y el reloj de §H sin arrancar.
       // *El `!` no es confianza: es la afirmación de un invariante que se acaba de comprobar.*
       const versionPay = BuylistService.receivedPayCentsOf(item);
-      const effective = inOfferCycle
+      // §BAJA-ACEPTADA regla 1: con la baja aceptada se paga ESO, y manda sobre lo ofertado y sobre lo recibido aunque
+      // valga más. Sale de `revisedPriceCents`: rechazar la línea borra `approvedPriceCents` pero no éste.
+      const effective = item.revisionState === 'accepted'
+        ? BuylistService.acceptedRevisionCents(item)
+        : inOfferCycle
         ? // §BUYLIST-ES F3 §4.1 punto 2: llegó una versión que vale MÁS ⇒ se paga `min(oferta, referencia)` congeladas de lo recibido (sin consentimiento).
           versionPay != null && versionPay > (item.offeredPriceCents as number)
           ? versionPay
@@ -9379,6 +9402,91 @@ export class BuylistService implements OnModuleInit {
       },
       { label, logger: this.logger },
     );
+  }
+
+  /** §BAJA-ACEPTADA regla 1 — el precio que el vendedor aceptó. Sin él no se escribe nada: jamás se cae a lo ofertado. */
+  private static acceptedRevisionCents(item: { id: string; revisedPriceCents: number | null }): number {
+    if (item.revisedPriceCents != null) return item.revisedPriceCents;
+    throw BusinessException.internal(
+      'OFFERED_PRICE_MISSING',
+      'This line has an accepted price revision with no price on record; it cannot be approved',
+      { itemId: item.id },
+    );
+  }
+
+  /**
+   * §BAJA-ACEPTADA reglas 4 y 7 — `pay-spei` baja la fila mal (comprada, solicitud viva y sin pagar) al precio aceptado y
+   * deja su asiento en la MISMA transacción, que CONFIRMA APARTE del pago: el `409 PAYOUT_CHANGED` que sigue no debe
+   * deshacerla. El `where` exige todo lo leído: si algo cambió entretanto, no escribe ni asienta.
+   */
+  private async restoreAcceptedPrices(
+    sellRequestId: string,
+    items: readonly {
+      id: string;
+      itemStatus: SellItemStatus;
+      revisionState: SellItemRevisionState | null;
+      approvedPriceCents: number | null;
+      revisedPriceCents: number | null;
+    }[],
+    actorUserId: string,
+  ): Promise<void> {
+    const bought: SellItemStatus[] = ['aprobada', 'convertida_inventario'];
+    const off = items.filter((i) => bought.includes(i.itemStatus) && isAboveAcceptedPrice(i));
+    if (off.length === 0) return;
+    const fixed = await this.runWithSellRequestLocked(sellRequestId, 'paySpeiAcceptedPrice', async (tx) => {
+      const ids: string[] = [];
+      for (const i of off) {
+        const res = await tx.sellRequestItem.updateMany({
+          where: {
+            id: i.id,
+            revisionState: 'accepted',
+            itemStatus: { in: bought },
+            revisedPriceCents: i.revisedPriceCents,
+            approvedPriceCents: i.approvedPriceCents,
+            sellRequest: { AND: [this.liveRequestWhere(), { paidAt: null }] },
+          },
+          data: { approvedPriceCents: i.revisedPriceCents },
+        });
+        if (res.count !== 1) continue;
+        ids.push(i.id);
+        await tx.auditLog.create({
+          data: {
+            actorUserId,
+            action: 'buylist.item.accepted_price_restore',
+            entityType: 'SellRequestItem',
+            entityId: i.id,
+            before: { approvedPriceCents: i.approvedPriceCents },
+            after: { approvedPriceCents: i.revisedPriceCents, sellRequestId },
+          },
+        });
+      }
+      if (ids.length > 0) await this.recomputeApprovedTotal(sellRequestId, tx);
+      return ids;
+    });
+    if (fixed.length > 0) {
+      this.logger.warn(`pay-spei: ${sellRequestId} líneas devueltas al precio que el vendedor aceptó: ${fixed.join(', ')}`);
+    }
+  }
+
+  /**
+   * §BAJA-ACEPTADA regla 5 — costo de una fila mal. Sin `paidAt`: lo aceptado. Con
+   * `paidAt`: lo que guarda la línea, releída DESPUÉS de `paidAt`, porque `pay-spei` la corrige y la paga entre la
+   * lectura de la conversión y ésta. `null` = no aplica (manda lo de siempre). No escribe la línea.
+   */
+  private async unpaidAcceptedCostCents(item: {
+    id: string;
+    revisionState: SellItemRevisionState | null;
+    approvedPriceCents: number | null;
+    revisedPriceCents: number | null;
+  }): Promise<number | null> {
+    if (!isAboveAcceptedPrice(item)) return null;
+    const paid = await this.prisma.sellRequest.findFirst({
+      where: { items: { some: { id: item.id } }, paidAt: { not: null } },
+      select: { id: true },
+    });
+    if (!paid) return item.revisedPriceCents;
+    const fresh = await this.prisma.sellRequestItem.findUnique({ where: { id: item.id }, select: { approvedPriceCents: true } });
+    return fresh?.approvedPriceCents ?? null;
   }
 
   /**
@@ -10078,7 +10186,8 @@ export class BuylistService implements OnModuleInit {
     // ⭐ §PISO-COSTO F0b (CB-2): la pieza nace con el costo PACTADO. Antes `?? 0` convertía una línea sin precio en una pieza de costo 0
     // (invisible para el piso de costo y con 100 % de «margen» en M7). Sin precio pactado/aprobado/cotizado ⇒ 422 `BUYLIST_COST_MISSING`,
     // ANTES de reservar folio o escribir nada: la línea no se convierte y conserva su estado. (El 0 pactado de verdad sí pasa: es un número.)
-    const agreedCostCents = agreedPriceCentsOf(item) ?? item.approvedPriceCents ?? item.quotedPriceCents ?? null;
+    const agreedCostCents =
+      (await this.unpaidAcceptedCostCents(item)) ?? agreedPriceCentsOf(item) ?? item.approvedPriceCents ?? item.quotedPriceCents ?? null;
     if (agreedCostCents == null) {
       throw BusinessException.validation(
         'BUYLIST_COST_MISSING',
@@ -10132,7 +10241,8 @@ export class BuylistService implements OnModuleInit {
             // bruto tienen el MISMO costo y el MISMO margen, llegue una en un paquete caro y la otra
             // no. Mezclarlos ensuciaría el P&L por carta que M7 existe para mostrar.
             // §BUYLIST-FLUJO F2c: con baja ACEPTADA el costo es lo realmente pactado (`approvedPriceCents`); sin baja, `offeredPriceCents`
-            // como siempre (`agreedPriceCentsOf`: UNA definicion del pactado para el DTO y para el costo).
+            // como siempre (`agreedPriceCentsOf`: UNA definicion del pactado para el DTO y para el costo). Excepción:
+            // §BAJA-ACEPTADA regla 5 (`unpaidAcceptedCostCents`).
             acquisitionCostCents: agreedCostCents,
             // §PISO-COSTO F0b: el costo viene de un precio pactado de verdad (un 0 aquí es un 0 pactado, no un hueco).
             costExplicit: true,
@@ -10658,17 +10768,21 @@ export class BuylistService implements OnModuleInit {
    */
   async previewRevisedPayout(itemId: string, revisedPriceCents: number) {
     const { item, revised } = await this.loadRevisableItem(itemId, revisedPriceCents);
-    const sr = await this.prisma.sellRequest.findUnique({
+    const found = await this.prisma.sellRequest.findUnique({
       where: { id: item.sellRequestId },
       select: {
         approvedTotalCents: true,
         offerGrossCents: true,
         quotedTotalCents: true,
         offerShippingFeeCents: true,
+        status: true,
+        paidAt: true,
+        closedAt: true,
         items: { select: VERDICT_ITEM_SELECT },
       },
     });
-    if (!sr) throw BusinessException.notFound();
+    if (!found) throw BusinessException.notFound();
+    const sr = publishedSellRequest(found); // §BAJA-ACEPTADA regla 8
     // §3.1: la MISMA `projectPayoutNetCents` que `netIfAcceptedCents` y la barra `payout`; esa linea al precio tecleado.
     const p = projectPayoutNetCents({ lines: sr.items, offerShippingFeeCents: sr.offerShippingFeeCents, legacy: sr }, { itemId, priceCents: revised });
     const payout = { grossCents: p.grossCents, shippingFeeCents: p.shippingFeeCents, netCents: p.netCents, isFinal: p.isFinal };
@@ -10847,7 +10961,7 @@ export class BuylistService implements OnModuleInit {
       where: { id: itemId, sellRequestId: requestId },
       include: {
         card: { select: { name: true, number: true, set: { select: { name: true } } } },
-        sellRequest: { select: { userId: true, status: true, closedAt: true, offerShippingFeeCents: true, user: { select: { email: true, name: true, locale: true } } } },
+        sellRequest: { select: { userId: true, status: true, closedAt: true, paidAt: true, offerShippingFeeCents: true, user: { select: { email: true, name: true, locale: true } } } },
       },
     });
     if (!item || item.sellRequest.userId !== userId || item.revisionState == null) throw BusinessException.notFound();
@@ -10859,12 +10973,18 @@ export class BuylistService implements OnModuleInit {
         expectedRevisedPriceCents,
         currentRevisedPriceCents: current,
       });
+    // §BAJA-ACEPTADA regla 8 (BA-18): se compara y se responde con el aprobado PUBLICADO, no con el guardado.
+    const publishedApproved = (
+      sellRequest: Pick<SellRequest, 'status' | 'closedAt' | 'paidAt'>,
+      line: Pick<SellRequestItem, 'itemStatus' | 'revisionState' | 'approvedPriceCents' | 'revisedPriceCents'>,
+    ) => publishedSellRequest({ ...sellRequest, items: [line] }).items[0].approvedPriceCents;
     // Misma decision repetida ⇒ 200 (accept repetido solo si el monto visto es el aceptado); la contraria o una baja retirada ⇒ 409.
     const sameDecisionOk = (st: SellItemRevisionState | null, approved: number | null) =>
       resolvedAs(st) === decision && (decision === 'decline' || approved === expectedRevisedPriceCents);
     if (!hasLivePendingRevision(item)) {
-      if (sameDecisionOk(item.revisionState, item.approvedPriceCents)) return this.getMine(userId, requestId);
-      if (decision === 'accept' && item.revisionState === 'accepted') throw changed(item.approvedPriceCents);
+      const approved = publishedApproved(item.sellRequest, item);
+      if (sameDecisionOk(item.revisionState, approved)) return this.getMine(userId, requestId);
+      if (decision === 'accept' && item.revisionState === 'accepted') throw changed(approved);
       throw already();
     }
     const now = new Date();
@@ -10918,10 +11038,10 @@ export class BuylistService implements OnModuleInit {
           itemStatus: true,
           revisedPriceCents: true,
           approvedPriceCents: true,
-          sellRequest: { select: { status: true, closedAt: true } },
+          sellRequest: { select: { status: true, closedAt: true, paidAt: true } },
         },
       });
-      if (fresh && sameDecisionOk(fresh.revisionState, fresh.approvedPriceCents)) return this.getMine(userId, requestId);
+      if (fresh && sameDecisionOk(fresh.revisionState, publishedApproved(fresh.sellRequest, fresh))) return this.getMine(userId, requestId);
       // Regla 10: la baja sigue pendiente pero la solicitud se cerró entre la lectura y el candado (mismo orden que arriba).
       const closed = fresh?.sellRequest;
       if (fresh && hasLivePendingRevision(fresh) && closed && (closed.closedAt != null || isTerminalSellRequestStatus(closed.status))) {
@@ -11296,6 +11416,8 @@ export class BuylistService implements OnModuleInit {
         { status: req.status, closedAt: req.closedAt },
       );
     }
+    // §BAJA-ACEPTADA regla 4: las filas ya mal se corrigen aquí; el pago sigue igual y relee las líneas en su transacción.
+    await this.restoreAcceptedPrices(id, req.items ?? [], paidBy);
     // v1.51 (M-46, §4.39c **SITIO 8**) — el «estado pagable» estaba escrito INLINE **dos veces en
     // este mismo método**: aquí (pre-check) y en el `where` del `updateMany` de abajo (la guarda
     // atómica real). Dos literales en un método de DINERO SALIENTE es la forma más barata de que una
