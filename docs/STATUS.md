@@ -137,10 +137,9 @@
 - Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2. L4-P1 y L4-S7 (consolas sin ancla) cerrados por este lote.
 - NO MEDIDO: pantalla contra este servidor, CI (aquí Node 24 local), tienda, Stripe real, resto de la integración, `on` con evidencia real de corte.
 
-## Frontend (frontend) — 2026-12-26 · §CONSOLAS-ANCLA pantallas construidas (`688a4c1a`..`b3dfcf33` + prueba de perillas) · rama `claude/consolas-ancla`, sin push · pendiente devops (censo) + qa + seguridad-lead
+## Frontend (frontend) — 2026-12-26 · §CONSOLAS-ANCLA pantallas construidas (`688a4c1a`..`b3dfcf33` + prueba de perillas + `2d7b1824`, criterios 17 a 19) · rama `claude/consolas-ancla`, sin push · pendiente devops (censo) + qa + seguridad-lead
 - Medido (tienda simulada): vitest por carpetas verde (master-set 223, m1 689, bounties 128, foto 45, m5 450, textos 650); tsc y lint 0; `next build` sin las claves del simulador (0 en `.next/static`); Playwright `consolas-ancla.spec.ts` 20/20 (`mockOnly`, falta el censo) y 74/74 de specs previas tocadas. Criterios 6 (4/4), 14 (8/8), 16 (4/4).
-- POR RATIFICAR: cabecera «ATENCIÓN · … · EN PAUSA · n»; con pausados no se enuncia «SIN REBASADOS»; la nota de «Comprar» es solo del súper-admin; «En pausa» (no mayúsculas) como texto del binder. NO MEDIDO: servidor real, lector de pantalla, Safari/Firefox.
-- Visto en pantalla: la pista «Cada uno pide una decisión» también encabeza a los pausados, que vuelven solos; «PAGAMOS» sigue mostrando el precio del bounty en pausa (el estado dice que no paga).
+- Criterios 17 a 19 (`2d7b1824`, medido): 8 pruebas rojas antes y verdes después; vitest `m2/bounties`+i18n+`src/test` 313/313 (`e2e-paid-provider-guard` 21/21 aparte, pide la raíz del repo); claves es/en 10402/10402; tsc y lint 0; Playwright Bounties es/en 390/1280 4/4 con `next dev` (mismos 4 casos, con más aserciones). POR RATIFICAR: en móvil la línea «topado» sigue al lado del precio (la de pausa va debajo). NO MEDIDO: servidor real, lector de pantalla, Safari/Firefox, `next build` de este cambio.
 - §MESA-VERSION criterios 8 y 16 (`c77aad9b`), aún abierto: texto `revise.errors.notCheaper` y botones de «Bajar precio» POR RATIFICAR; alza en versión más cara sin aviso (PC-S1/PC-Q1); §NO-LLEGO avisos de «Entregada»; SPEI-PANTALLA, BD-Q2; §BURBUJAS pasada 2 sin gate.
 
 ## Cierre de stream / release (devops)
