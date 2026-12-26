@@ -129,14 +129,13 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-26 · §MESA-VERSION reglas 1 a 8 construidas (`414a3848`, `53984870`) · rama `claude/mesa-version`, sin push, sin migración · pendiente `frontend` (criterios 8 y 16) + qa + seguridad-lead
-- Criterios 1-7 y 9-15: `mesa-version.e2e-spec.ts` 33/33 (3/3 corridas, `75614a1f`; con pay-verdicts 16/16, neto 62/62, no-llegó 60/60, baja-aceptada 42/42); carreras 20 rondas. Medido al construir: Compra, patrón, «No llegó», baja, ajuste, neto y L4: 36 suites 741/741 en los dos órdenes; unitarias `buylist` 1692/1692; lint y `tsc` 0. A29 sin sorteo: suite 20/20.
-- `pay-spei` relee la baja viva dentro de su transacción (8i); la prueba de orden forzado 14(b) la fija: sin la relectura sella `pagada` con la baja abierta (rojo 4/4, verde en el resto). También con prueba nueva: regla 7 (baja por condición que se re-propone) y 8h sin oferta.
-- Ratificado por el arquitecto sin cambio de código (`05035dc7`) todo lo que estaba POR RATIFICAR de este lote. Fuera del lote (PC-S1, PC-Q1): la reaparecida con versión más cara sigue pagando el alza sin «sí».
-- Abierto de antes: §NETO-VENDEDOR NV-S1, NV-Q1 (+arquitecto), `deposit:null` con `closedAt`/`paidAt`, lista con la vencida (2027-01-31). Por ratificar: versión menor con baja retirada `422`; NL-6 aceptada `200` 40000.
-- ABIERTO «No llegó» (2027-01-31): `POST /admin/inventory/items` crea pieza de una línea devuelta (NL-S3, arquitecto); NL-S2 (devuelta y convertida: ni se paga ni se quita); NL-S4, NL-S6; rechazar `other` y aprobar no sirve si es la única carta; ORDEN-CARTAS-SOLICITUD.
-- Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
-- NO MEDIDO: pantalla, CI (aquí Node 22, CI 24), tienda, Stripe real, resto de la integración, `on` con evidencia real de corte.
+## Backend (backend) — 2026-12-26 · §CONSOLAS-ANCLA reglas 1 a 6 y foto construidas (`f713ecc3`, `5f2f022f`, `29968c45`, `726a5b5c`) · rama `claude/consolas-ancla`, sin push, sin migración · pendiente qa + seguridad-lead
+- Criterios 1-5, 7-13 y 15: `consolas-ancla.e2e-spec.ts` 17/17 (cada uno visto rojo con su mutación); S1, S4, S5 (200 cartas p95 114 ms, local) y S6 medidos. Al construir: 106 suites de integración, fallan 2 pruebas (abajo); unitarias 4032/4032, `tsc` y lint 0.
+- Fallan y no son del lote: `ids-stamped-ingest` «22880» (igual en la base `ab8375b7`); `price-evidence-l3` A40 intermitente (contador `runs`, 1 roja; 3 verdes).
+- Por ratificar (arquitecto): sin mercado y sin fila de evidencia, el a mano se sugiere solo si no hay bounty encendido; `cappedByAnchor` también sin mercado; el binder con promos lee la evidencia 2 veces (constante); en foto, «mercado» de versiones español/liga/patrón ya viene con el ancla de VENTA.
+- Fuera: aportación y reposición en bóveda (70 % del mercado sin comprobar). §MESA-VERSION: ratificado (`05035dc7`); fuera PC-S1, PC-Q1; abiertos NV-S1, NV-Q1, `deposit:null`, NL-S2..S6, ORDEN-CARTAS-SOLICITUD (2027-01-31).
+- Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2. L4-P1 y L4-S7 (consolas sin ancla) cerrados por este lote.
+- NO MEDIDO: pantalla contra este servidor, CI (aquí Node 24 local), tienda, Stripe real, resto de la integración, `on` con evidencia real de corte.
 
 ## Frontend (frontend) — 2026-12-26 · §CONSOLAS-ANCLA pantallas construidas (`688a4c1a`..`b3dfcf33` + prueba de perillas) · rama `claude/consolas-ancla`, sin push · pendiente devops (censo) + qa + seguridad-lead
 - Medido (tienda simulada): vitest por carpetas verde (master-set 223, m1 689, bounties 128, foto 45, m5 450, textos 650); tsc y lint 0; `next build` sin las claves del simulador (0 en `.next/static`); Playwright `consolas-ancla.spec.ts` 20/20 (`mockOnly`, falta el censo) y 74/74 de specs previas tocadas. Criterios 6 (4/4), 14 (8/8), 16 (4/4).
