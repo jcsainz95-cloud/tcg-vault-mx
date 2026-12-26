@@ -297,7 +297,7 @@ describe('E2E — §LECTURA-2 lote A: inventario', () => {
     await cleanup();
   });
 
-  it('L2-7: recorrer las páginas en los 4 órdenes da cada fila una vez; Σ filas = totales; limit 101 y cursor alterado ⇒ 400', async () => {
+  it('L2-7: recorrer las páginas en los 5 órdenes da cada fila una vez; Σ filas = totales; limit 101 y cursor alterado ⇒ 400', async () => {
     const set = await mkSet('pag');
     for (let i = 0; i < 8; i++) {
       const card = await mkCard(set.id, `Pag ${i % 3}`, String(100 + i)); // nombres repetidos: el desempate es la clave
@@ -306,7 +306,7 @@ describe('E2E — §LECTURA-2 lote A: inventario', () => {
     }
     const all = await ok(bySet('INV-L2 pag'));
     expect([all.totalFilas, all.filas.length, all.siguienteCursor]).toEqual([8, 8, null]);
-    for (const orden of ['dias', 'disponibles', 'costo', 'nombre']) {
+    for (const orden of ['dias', 'disponibles', 'costo', 'nombre', 'recientes']) {
       const seen: Row[] = [];
       let cursor: string | null = null;
       let pages = 0;

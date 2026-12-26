@@ -209,9 +209,10 @@
               "dias",
               "disponibles",
               "costo",
-              "nombre"
+              "nombre",
+              "recientes"
             ],
-            "description": "dias (más viejo primero, por omisión), disponibles (menos primero), costo (mayor primero) o nombre."
+            "description": "dias (más viejo primero, por omisión), disponibles (menos primero), costo (mayor primero), nombre o recientes (lo más nuevo primero: úsalo para ver qué se acaba de subir, incluye reposiciones de artículos que ya había; ordena por la última alta en el sistema, ver `dias.altaMasReciente`; antes de anunciar un artículo confirma que `disponiblesPublicadas` sea mayor que 0)."
           },
           "limit": {
             "type": "integer",

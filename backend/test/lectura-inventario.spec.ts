@@ -181,9 +181,9 @@ describe('§LECTURA-2 · servicio', () => {
       piece({ name: `N ${i % 3}`, cardId: `c${i}`, acquisitionCostCents: i === 4 ? null : 100 * (i % 4), costExplicit: true, createdAt: new Date(Date.UTC(2026, 2, 1 + (i % 4), 18)) }),
     );
 
-  it('L2-7: los 4 órdenes recorren cada fila una vez; `totales` solo en la 1.ª; cursor alterado u otro orden/filtro ⇒ 400', async () => {
+  it('L2-7: los 5 órdenes recorren cada fila una vez; `totales` solo en la 1.ª; cursor alterado u otro orden/filtro ⇒ 400', async () => {
     const { service } = harness(catalog());
-    for (const orden of ['dias', 'disponibles', 'costo', 'nombre']) {
+    for (const orden of ['dias', 'disponibles', 'costo', 'nombre', 'recientes']) {
       const seen: unknown[] = [];
       let cursor: string | undefined;
       let pages = 0;

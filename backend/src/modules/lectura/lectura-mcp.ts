@@ -14,7 +14,7 @@ export const MCP_MAX_BODY_BYTES = 16 * 1024;
 /** Respuesta ≤ ~200 KB: si un rango la superara ⇒ `isError:true` pidiendo uno menor. */
 export const MCP_MAX_RESULT_BYTES = 200 * 1024;
 export const MCP_SERVER_NAME = 'tcg-hunt-lectura';
-export const MCP_SERVER_VERSION = '1.1.0';
+export const MCP_SERVER_VERSION = '1.1.1';
 export const MCP_INSTRUCTIONS = 'Solo lectura de ventas, finanzas e inventario de TCG HUNT; dinero en centavos MXN; días de México; sin datos personales.';
 
 export const JSONRPC = { PARSE: -32700, INVALID_REQUEST: -32600, METHOD_NOT_FOUND: -32601, INVALID_PARAMS: -32602, INTERNAL: -32603 } as const;

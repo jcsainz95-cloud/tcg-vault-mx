@@ -47,10 +47,10 @@ describe('§LECTURA-MCP · despachador JSON-RPC', () => {
     expect(ok.status === 200 && ok.body.result).toEqual({ content: [{ type: 'text', text: '{"ok":"mas_vendido"}' }], isError: false });
   });
 
-  it('§LECTURA-2: initialize 1.1.0 y nombra inventario; `inventario` valida boolean/integer y pide un limit menor si se excede', async () => {
+  it('§LECTURA-2: initialize 1.1.1 y nombra inventario; `inventario` valida boolean/integer y pide un limit menor si se excede', async () => {
     const init = await handleMcpMessage(msg('initialize', { protocolVersion: '2025-06-18' }), deps);
     const r0 = init.status === 200 ? (init.body.result as { serverInfo: { version: string }; instructions: string }) : undefined;
-    expect([r0?.serverInfo.version, r0?.instructions.includes('inventario')]).toEqual(['1.1.0', true]);
+    expect([r0?.serverInfo.version, r0?.instructions.includes('inventario')]).toEqual(['1.1.1', true]);
     for (const a of [{ sinCosto: 'true' }, { sinCosto: 1 }, { diasMin: '3' }, { limit: 2.5 }, { where: {} }, { ownerType: 'customer' }]) {
       const r = await handleMcpMessage(msg('tools/call', { name: 'inventario', arguments: a }), deps);
       expect([JSON.stringify(a), r.status === 200 && (r.body.error as { code: number }).code]).toEqual([JSON.stringify(a), -32602]);
