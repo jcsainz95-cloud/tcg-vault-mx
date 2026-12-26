@@ -127,7 +127,7 @@
 ## Backend (backend) — 2026-12-26 · §ALTA-LOTE (servidor) `34ac0999` + `fc2f61bb` · rama `claude/alta-lote`, sin push · pendiente qa + seguridad-lead
 - Construido: `POST …/items/batch/preview`, huella del cuerpo en todo lote, `published/publishedCount/unpublishedReason` (con freno por costo), `422 LOCATION_NOT_FOUND`, job `batch-publish-retry`, `GET …/items/batch/:batchKey`. Sin migración.
 - Medido (local): 200 cartas p95 210 ms (341 con +3 ms), SQL 36→32 (1→50 cartas); 50 líneas/100 piezas con +3 ms 5/5 sin 503 (12.7-14.7 s); unitarias 12078/12078; 37 suites de integración 1712/1712 en dos órdenes; tsc y lint 0.
-- Por ratificar: la repetición de un alta POR FOTO sigue sin `published` (manda FOTO FT-23); pieza retirada a mano se dice `not_publishable`. En modo `on`, una pieza frenada queda `listed` y oculta (se reporta `cost_floor`).
+- Decidido (arquitecto, segunda vuelta): el 409 sin foto solo si llega `onBodyMismatch:"reject"` (AL-30) y la repetición oculta costo según las piezas guardadas; la repetición/GET por foto sigue sin las 3 claves (AL-31); retirada/`lost`/`damaged`/`withdrawn` ⇒ `removed` (AL-32). En modo `on`, frenada = `listed` y oculta (`cost_floor`).
 - ⚠️ ABIERTO de antes (arquitecto): `POST /admin/inventory/items` con `sourceSellRequestItemId` crea pieza de una línea ya devuelta; EVIDENCIA-L3 L3-S-2, L3-S-5, QA-L3-2.
 - NO MEDIDO: producción (incl. modo del freno), CI, navegador, latencia real; publicación al llegar precio en español/liga/patrón.
 
