@@ -1352,3 +1352,4 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **El 409 por cuerpo distinto lo pide cada cliente** (`onBodyMismatch:"reject"`, AL-30): solo la página nueva. Descartado ampliar este lote al alta tipo binder y al alta rápida (lotes chicos); sin manejo del 409 se atascan y empujan a duplicar. Deuda ALTA-LLAVE-1.
 - **Foto conserva FOTO FT-23** (repetición y `GET` sin estado de publicación, AL-31).
 - **Motivo nuevo `removed`** (AL-32): «no se puede publicar» era falso para una pieza retirada a mano. Lo vendido sigue contando como «salió a la venta».
+- **El dispositivo guarda solo costos confirmados** (tecleados o copiados con el botón) y la tanda en vuelo; el sugerido sin tocar no (AL-27). Descartado borrar los copiados: se perdería lo que el usuario puso.
