@@ -15,7 +15,7 @@ import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
 import { daysBetween } from '../sales-analytics/sales-period';
 
 export const INVENTARIO_TIPOS = ['todo', 'cartas', 'sellado'] as const;
-export const INVENTARIO_ORDENES = ['dias', 'disponibles', 'costo', 'nombre'] as const;
+export const INVENTARIO_ORDENES = ['dias', 'disponibles', 'costo', 'nombre', 'recientes'] as const;
 export type InventarioOrden = (typeof INVENTARIO_ORDENES)[number];
 export const INVENTARIO_SIN_COSTO = ['true', 'false'] as const;
 export const INVENTARIO_TEXTO_MAX = 80;
@@ -305,6 +305,8 @@ function cursorName(nombre: string): string {
 }
 
 export function sortPosOf(g: Group, orden: InventarioOrden): SortPos {
+  // §LECTURA-2A-RECIENTE: el alta de la pieza más nueva AL INSTANTE (`pieces` va de vieja a nueva); `altaMasReciente` es solo el día.
+  if (orden === 'recientes') return { s: g.pieces[g.pieces.length - 1].createdAt.getTime(), k: g.keyHash };
   const s: SortValue =
     orden === 'dias' ? g.dias.altaMasAntigua : orden === 'disponibles' ? g.disponibles : orden === 'costo' ? g.costo.totalCents : cursorName(g.nombre);
   return { s, k: g.keyHash };
@@ -316,6 +318,7 @@ export function compareSortPos(a: SortPos, b: SortPos, orden: InventarioOrden): 
   let d = 0;
   if (orden === 'dias') d = a.s === b.s ? 0 : (a.s as string) < (b.s as string) ? -1 : 1; // más viejo primero
   else if (orden === 'disponibles') d = (a.s as number) - (b.s as number);
+  else if (orden === 'recientes') d = (b.s as number) - (a.s as number); // lo más nuevo primero
   else if (orden === 'costo') {
     // mayor primero, `null` al final
     if (a.s !== b.s) d = a.s == null ? 1 : b.s == null ? -1 : (b.s as number) - (a.s as number);

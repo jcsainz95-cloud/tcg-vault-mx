@@ -90,7 +90,7 @@ export const TOOLS: readonly ToolSpec[] = [
       sinCosto: { type: 'boolean', description: 'Solo artículos con alguna pieza sin costo capturado.' },
       diasMin: { type: 'integer', minimum: 0, maximum: 3650, description: 'Solo artículos cuya pieza más vieja lleva al menos estos días.' },
       disponiblesMax: { type: 'integer', minimum: 0, maximum: 10000, description: 'Solo artículos con a lo más estas piezas disponibles (por reponer).' },
-      orden: { type: 'string', enum: INVENTARIO_ORDENES, description: 'dias (más viejo primero, por omisión), disponibles (menos primero), costo (mayor primero) o nombre.' },
+      orden: { type: 'string', enum: INVENTARIO_ORDENES, description: 'dias (más viejo primero, por omisión), disponibles (menos primero), costo (mayor primero), nombre o recientes (lo más nuevo primero: úsalo para ver qué se acaba de subir, incluye reposiciones de artículos que ya había; ordena por la última alta en el sistema, ver `dias.altaMasReciente`; antes de anunciar un artículo confirma que `disponiblesPublicadas` sea mayor que 0).' },
       limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Filas por página (1-100; por omisión 50).' },
       cursor: { type: 'string', maxLength: INVENTARIO_CURSOR_MAX, description: 'El `siguienteCursor` de la página anterior, con el mismo orden y filtros.' },
     },
