@@ -1349,3 +1349,6 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Gradeadas fuera de la página** (certificado único por pieza); `AddGradedModal` gana ubicación y aportación para no perder nada.
 - **Versión con patrón nace sin elegir** (§BALL-9); el resto, la primera.
 - **«Posible repetida» entra** (14 días, solo avisa): la maqueta la muestra y cuesta una consulta agrupada.
+- **El 409 por cuerpo distinto lo pide cada cliente** (`onBodyMismatch:"reject"`, AL-30): solo la página nueva. Descartado ampliar este lote al alta tipo binder y al alta rápida (lotes chicos); sin manejo del 409 se atascan y empujan a duplicar. Deuda ALTA-LLAVE-1.
+- **Foto conserva FOTO FT-23** (repetición y `GET` sin estado de publicación, AL-31).
+- **Motivo nuevo `removed`** (AL-32): «no se puede publicar» era falso para una pieza retirada a mano. Lo vendido sigue contando como «salió a la venta».

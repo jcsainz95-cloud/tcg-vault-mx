@@ -39,8 +39,11 @@ Origen: pedido del dueño («Sí, pásalo») y maqueta aprobada (`.claude/herram
 ## 5. Subida
 - **AL-20** Se usa `POST /admin/inventory/items/batch` por **tandas** consecutivas, en serie: ≤ 50 líneas **y** ≤ 100 piezas; una línea de más de 100 copias se reparte en varias. Cada tanda tiene su `batchKey` (UUID).
 - **AL-20b Línea repartida.** Al confirmarse cada tanda, la línea **baja** sus copias en las ya creadas y guarda sus folios, en la misma escritura que cierra la tanda. Si una parte falla, la línea queda solo con las copias que faltan (nunca las originales). «Listo» junta por línea los folios y `publishedCount` de todas sus tandas.
-- **AL-21 Llaves.** (a) Antes de enviar se guardan llave y cuerpo exactos; mientras no haya respuesta, sus líneas no se editan y solo se reenvía **lo mismo con la misma llave**. (b) Con respuesta, lo `ok` sale del lote y lo fallido vuelve a editable y viaja con **llave nueva**. El servidor guarda la huella del cuerpo en `resultJson`: misma llave y cuerpo distinto ⇒ `409 IDEMPOTENCY_CONFLICT` (hoy solo foto; lotes viejos sin huella repiten como hoy).
-- **AL-22** Adición a cada resultado `ok`, también en la repetición: `published: boolean` (todas sus piezas), `publishedCount: int`, `unpublishedReason: "price_pending"|"cost_floor"|"not_publishable"|"busy_retry"|"pending"|null`. En la repetición se lee el estado actual, sin publicar.
+- **AL-21 Llaves.** (a) Antes de enviar se guardan llave y cuerpo exactos; mientras no haya respuesta, sus líneas no se editan y solo se reenvía **lo mismo con la misma llave**. (b) Con respuesta, lo `ok` sale del lote y lo fallido vuelve a editable y viaja con **llave nueva**. El servidor guarda la huella del cuerpo en `resultJson`; con cuerpo distinto responde según AL-30.
+- **AL-30 El 409 se pide, no se impone.** Campo nuevo opcional en el cuerpo de `items/batch`, junto a `batchKey`: `onBodyMismatch?: "reject"` (otro valor ⇒ `400`). La página nueva lo manda en **cada** tanda y lo guarda con el cuerpo (AL-21a). Sin foto, `409 IDEMPOTENCY_CONFLICT` solo si llega el campo, el lote tiene huella y no coincide; sin el campo ⇒ repetición, como hoy. Lote sin huella ⇒ repite. La huella se sigue guardando en todo lote; el campo no entra en ella. Con foto rige FOTO FT-37, sin cambios. El alta tipo binder (`MasterSetPanel.tsx:153`) y el alta rápida (`QuickAdd.tsx:247`) **no** lo mandan ni cambian: con su 409 quedaban atascadas (llave retenida) y «Vaciar lote» + recaptura duplicaba. En la repetición, AL-16 se decide por las piezas guardadas, nunca por las líneas del cuerpo recibido; si no se pueden leer, el costo se omite.
+- **AL-22** Adición a cada resultado `ok`, también en la repetición: `published: boolean` (todas sus piezas), `publishedCount: int`, `unpublishedReason: "price_pending"|"cost_floor"|"removed"|"not_publishable"|"busy_retry"|"pending"|null`. En la repetición se lee el estado actual, sin publicar. Excepción: foto (AL-31); reparto: AL-32.
+- **AL-31 Foto** (alguna línea `source:'photo'`): manda FOTO FT-23. El envío fresco trae `published` (y, aditivos, `publishedCount` y `unpublishedReason`); la repetición y el `GET` de AL-24 **no traen ninguno de los tres** (`photo.e2e-spec.ts:716-718`; la pantalla no afirma nada sin dato, `use-photo-shots.ts:386`).
+- **AL-32 Reparto del estado**, en este orden. (1) **A la venta** (`null`): `listed` sin freno ni precio pendiente (si no, `cost_floor`/`price_pending`), o `reserved`, `picking`, `in_custody`, `shipped`, `delivered` con `firstListedAt`. «A la venta» en «Listo» significa «salió a la venta al subir»: la pantalla guarda ese resultado y no lo actualiza al venderse. (2) **`removed`** (nuevo): `in_stock` con `firstListedAt` (alguien la retiró), o `lost`, `damaged`, `withdrawn`. Significa «ya no está a la venta porque se retiró o se dio de baja; nada automático la repone». Se decide **antes** que el resultado guardado y que el precio (el job anota `not_publishable` a las retiradas, `inventory.service.ts:2114`). (3) **`not_publishable`**: solo lo que la publicación declaró no publicable y nunca salió a la venta. (4) `price_pending`, `busy_retry`, `pending` como hoy. Orden de motivo por línea (`batch-publication.ts:25`): `removed` va tras `cost_floor`.
 - **AL-23 (c)** La transacción deja `resultJson.publishPending=true`; se quita cuando cada pieza tuvo resultado distinto de `busy_retry`. Job `batch-publish-retry` cada 5 min: lotes `kind='create'` con la marca, de 2 min a 24 h de edad. La publicación anota el resultado **por pieza** en `resultJson`; el job pasa a `publishCreated` **solo** las piezas sin resultado final (ninguno o `busy_retry`) que sigan `in_stock` y con `firstListedAt` nulo (`schema.prisma:1383`; lo pone `claimListed`, `inventory.service.ts:2926`): nunca el lote entero, para no re-publicar lo retirado a mano (`inventory.service.ts:905-907`). Sin marca no se toca nada. Pasadas 24 h quedan en «Listas para publicar».
 - **AL-24** `GET /admin/inventory/items/batch/:batchKey` · staff → el cuerpo de la repetición (AL-22), o `404 NOT_FOUND`. Solo el autor o súper-admin; mismo filtro de AL-16.
 - **AL-25** Ubicación inexistente: `422 LOCATION_NOT_FOUND {details.index}` antes de la transacción (hoy 500), 0 piezas, llave libre; la página deja «Sin ubicación» y lo dice.
@@ -52,13 +55,14 @@ Origen: pedido del dueño («Sí, pásalo») y maqueta aprobada (`.claude/herram
 ## 7. «Posible repetida» (entra)
 - **AL-29** Misma carta + producto/versión + idioma + acabado, `ownerType=platform`, `acquisitionType='buylist'`, en existencia (AL-18), creada en los últimos **14 días** (constante). Una consulta agrupada con el índice `[ownerType,status,createdAt]`. Solo avisa. «Es otra, déjala» se recuerda en la línea; «Es la misma, quítala» quita la línea entera.
 ## 8. AUTO
-(a) Publicación al subir y job AL-23. (b) AL-9, AL-26, AL-23. (c) Sin precio: entra sin publicar y el disparador de precio de siempre la publica (NO MEDIDO: M3); línea mala: se queda con motivo. (d) Versiones, patrones, precio y sugerido salen de la fuente; nada se mantiene a mano.
+(a) Publicación al subir y job AL-23. (b) AL-9, AL-26, AL-23. (c) Sin precio: entra sin publicar y el disparador de precio de siempre la publica (M3, §9: medido solo en raw inglés); línea mala: se queda con motivo. (d) Versiones, patrones, precio y sugerido salen de la fuente; nada se mantiene a mano.
 
-## 9. Pruebas previas de `backend` (antes de construir; si fallan, PARAR y volver al arquitecto)
-- **M1** Consulta `full` de 200 cartas: p95 ≤ 2 s y SQL(50 cartas) − SQL(1) ≤ 10, reutilizando el decisor sin segunda copia de la regla.
-- **M2** Tanda de 50 líneas / 100 piezas con +3 ms por consulta: 5/5 sin 503.
-- **M3** Esperado: la pieza sin precio **se publica sola** al llegar el precio; si no, PARAR (cambian AL-8 y AUTO (c)). Además, qué estado tiene una frenada por piso de costo (¿sale `listed`?): ⛔ nunca decir «A la venta» de algo que la tienda oculta.
-- **M4** `grep` de quién reutiliza `batchKey` con otro cuerpo (binder, foto) antes de AL-21.
+## 9. Pruebas previas (hechas; dicho por `backend`, medido en local)
+- **M1** (pedido: p95 ≤ 2 s, SQL(50) − SQL(1) ≤ 10): consulta `full` de 200 cartas p95 210 ms (341 con +3 ms por consulta); SQL 36 con 1 carta, 32 con 50.
+- **M2** Tanda de 50 líneas / 100 piezas con ≈4 ms por consulta: 5/5 sin 503 (12.7 a 14.7 s por tanda).
+- **M3** La pieza sin precio **sí** se publica sola al llegar el precio (barrido `ingestSetByExternalId` y precio a mano), medido solo en raw inglés; español, liga y patrón NO MEDIDO. Frenada por costo (modo `on`): queda `listed`, la tienda la oculta y se reporta `cost_floor`; ⛔ nunca decir «A la venta» de ella.
+- **M4** Nadie reutiliza `batchKey` con otro cuerpo a propósito; el reenvío tras respuesta perdida sí puede (AL-30).
+- NO MEDIDO: producción (incluido el modo del freno) y latencia real.
 
 ## 10. Criterios de aceptación
 `backend` (HTTP)
@@ -66,7 +70,7 @@ Origen: pedido del dueño («Sí, pásalo») y maqueta aprobada (`.claude/herram
 2. Operador: ninguna clave `previewPriceCents`/`buySuggestedCents` en ningún nivel; súper-admin sí. Rojo: clave presente, aun `null`.
 3. Antes y después de preview (con cartas sin precio): mismos conteos de filas y de trabajos. Rojo: aparece un `PendingPriceEntry` o un job.
 4. `inStore` no cuenta sellado ni piezas de cliente; «repetida» sale con buylist de 13 días y no con 15, ni con otro idioma o versión.
-5. Mismo `batchKey` y cuerpo ⇒ 0 piezas nuevas y el mismo `published`; cuerpo distinto ⇒ 409. Rojo: 200 ignorando el cambio.
+5. Mismo `batchKey` y cuerpo ⇒ 0 piezas nuevas y el mismo `published`; cuerpo distinto con `onBodyMismatch:"reject"` ⇒ 409. Rojo: 200 ignorando el cambio.
 6. Lote con una compra sin precio: esa línea `published:false, unpublishedReason:'price_pending'`, las demás `true`.
 7. Matando la publicación tras el commit, el job deja publicadas las piezas en una corrida; una retirada a mano de un lote ya publicado sigue retirada; lote con A publicada y retirada a mano y B en `busy_retry` ⇒ tras el job, B publicada y A sigue retirada. Rojo: reevaluar todo el lote.
 8. Ubicación inexistente ⇒ 422 con `index`, 0 piezas. Rojo: 500.
@@ -84,9 +88,15 @@ Origen: pedido del dueño («Sí, pásalo») y maqueta aprobada (`.claude/herram
 17. Línea de 250 copias con una de sus tandas fallida: en inventario quedan las de las tandas que pasaron, la línea se queda con las que faltan y, tras corregir y subir, el total creado es 250. Rojo: reenviar las 250.
 18. 502 sin sobre mientras el servidor confirma (AL-24 contesta 404 antes del commit) ⇒ N piezas, no 2N. Rojo: reenviar con llave nueva.
 
-**qa:** 1-18, 200 líneas de punta a punta por rol, dos pestañas subiendo a la vez (sin duplicar), inventario de AL-4. **seguridad-lead:** dinero por rol en preview/alta/GET/almacenamiento, IDOR del GET, abuso de preview, carreras de llave y del job.
+19. (`backend`) Mismo `batchKey`, cuerpo distinto **sin** `onBodyMismatch` ⇒ 200 repetición, 0 piezas nuevas; operador que repite con `compra` una llave de aportación no recibe costo. Rojo: 409, pieza nueva o costo presente.
+20. (`frontend`) Cada tanda de la página, también el reenvío, lleva `onBodyMismatch:"reject"`; las peticiones del binder y del alta rápida no. Rojo: tanda sin el campo.
+21. (`backend`) Retirada a mano, también tras correr el job, y `lost`/`damaged`/`withdrawn` ⇒ `removed`. Repetición y `GET` de un lote por foto sin las tres claves de publicación. Rojo: `not_publishable` o `price_pending` en la retirada.
+22. (`frontend`) `removed` tiene texto propio es/en que dice que se retiró o se dio de baja. Rojo: clave cruda o «no se puede publicar».
+
+**qa:** 1-22 (incluye: binder y alta rápida, respuesta perdida + cambio + reenvío ⇒ sin duplicar ni atascarse), 200 líneas de punta a punta por rol, dos pestañas subiendo a la vez (sin duplicar), inventario de AL-4. **seguridad-lead:** dinero por rol en preview/alta/GET/almacenamiento, IDOR del GET, abuso de preview, carreras de llave y del job.
 ## 11. Fuera
-Sellado; gradeadas dentro del lote; escaneo por foto; lote en servidor o compartido entre personas; validar zona de la ubicación; cambiar el `timeout` de la transacción o el tope de 200 del servidor; unificar «En tienda» con el binder. Sin deuda con fecha.
+Sellado; gradeadas dentro del lote; escaneo por foto; lote en servidor o compartido entre personas; validar zona de la ubicación; cambiar el `timeout` de la transacción o el tope de 200 del servidor; unificar «En tienda» con el binder.
+**Deuda ALTA-LLAVE-1** (previa; dueño `frontend`, contrato antes del `arquitecto`; lote propio; fecha 2027-01-09): en el alta tipo binder y en el alta rápida, tras una respuesta perdida, lo que se cambie antes de reenviar **no entra**: se recibe la repetición del primer envío. El binder lo dice solo con «Reenvío idempotente (no se duplicó)» (`MasterSetPanel.tsx:337`, `es.json:994`) y vacía el carrito (`:159-160`).
 ## 12. Preguntas al dueño (si no contesta, vale el valor por defecto)
 - **P-1** «Posible repetida»: ¿avisar si entró igual por una compra a cliente en los últimos cuántos días? Por defecto **14**.
 - **P-2** En el celular la maqueta no tiene «poner el mismo costo a todas». ¿Lo agregamos en «Revisar»? Por defecto **no** (como la maqueta).
