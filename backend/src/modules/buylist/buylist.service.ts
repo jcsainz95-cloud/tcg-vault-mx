@@ -9197,11 +9197,17 @@ export class BuylistService implements OnModuleInit {
     // M5 (§4.7 cierre 4): salvo la baja (que ES la decisión y se escribe sola, atómica), la versión recibida NO se escribe aquí: se escribe DENTRO de la
     // misma transacción que la aprobación (más abajo). Si el tope, el AML o el CAS fallan después, no queda versión escrita.
     let pendingVersion: VersionPlan | null = null;
+    let replaces: { language: CardLanguage | null; productId: number | null } | undefined;
+    let reappearedWrite = false;
     if (decision !== 'reject' && received && (received.receivedLanguage !== undefined || received.receivedProductId !== undefined)) {
       const full = await this.loadVersionItem(itemId);
       let plan: VersionPlan;
+      // §MESA-VERSION regla 8 (TODOS los modos): la línea «No llegó» que sí llega se trata como no vista.
+      const reappeared = decision === 'approve' && BuylistService.isReappeared(full, item.sellRequest);
+      let same = false;
       try {
-        plan = await this.planReceivedVersion(full, { offerSentAt: item.sellRequest.offerSentAt }, received);
+        if (reappeared) ({ plan, same } = await this.planReappeared(full, { offerSentAt: item.sellRequest.offerSentAt }, received));
+        else plan = await this.planReceivedVersion(full, { offerSentAt: item.sellRequest.offerSentAt }, received);
       } catch (e) {
         // §MESA-VERSION «Aviso»: el mismo 422 más la marca, solo si «Bajar precio» admite teclear el monto.
         if (decision === 'approve' && BuylistService.isNoPrice(e) && (await this.manualPriceOpen(full, item.sellRequest))) {
@@ -9209,9 +9215,27 @@ export class BuylistService implements OnModuleInit {
         }
         throw e;
       }
-      // La versión ya decidida manda ANTES que cualquier otra regla (misma respuesta que da la escritura con CAS): otra versión ⇒ 409 `VERSION_ALREADY_SET`;
-      // la misma ⇒ idempotente (no hay nada que escribir).
-      if (full.receivedVersionSet) {
+      if (reappeared) {
+        const offered = full.offeredPriceCents as number;
+        const pay = plan.targetCents ?? offered;
+        BuylistService.assertReplacesForLess(full, same, pay);
+        if (pay < offered) {
+          // 8b — lo que vale lo llegado; si la línea conserva una baja RETIRADA menor, esa. Siempre menor que lo ofertado: nada se paga sin el «sí».
+          const cents = full.revisionState === 'cancelled' && full.revisedPriceCents != null ? Math.min(pay, full.revisedPriceCents) : pay;
+          const now = await this.reopenReappeared(full, { write: same ? null : plan, cents, reasonCode: 'version_mismatch', note: null });
+          await this.sendVersionMail({ ...plan, targetCents: cents }, true, now, item.sellRequest.user);
+          const updated = await this.prisma.sellRequestItem.findUnique({ where: { id: itemId } });
+          if (!updated) throw BusinessException.notFound();
+          return this.adminItemRow(updated);
+        }
+        if (!same) {
+          pendingVersion = plan;
+          replaces = full.receivedVersionSet ? { language: full.receivedLanguage, productId: full.receivedCardProductId } : undefined;
+          reappearedWrite = true;
+        }
+      } else if (full.receivedVersionSet) {
+        // La versión ya decidida manda ANTES que cualquier otra regla (misma respuesta que da la escritura con CAS): otra versión ⇒ 409
+        // `VERSION_ALREADY_SET`; la misma ⇒ idempotente (no hay nada que escribir).
         if (full.receivedLanguage !== plan.receivedLanguage || (full.receivedCardProductId ?? null) !== plan.receivedCardProductId) {
           throw BusinessException.conflict('VERSION_ALREADY_SET', 'The received version of this card was already decided', {
             itemId,
@@ -9256,7 +9280,7 @@ export class BuylistService implements OnModuleInit {
       } else {
         pendingVersion = plan;
       }
-      if (!full.receivedVersionSet) {
+      if (!full.receivedVersionSet || reappearedWrite) {
         Object.assign(item, { receivedVersionSet: true, receivedBreakdown: plan.breakdown ?? null, receivedLanguage: plan.receivedLanguage, receivedCardProductId: plan.receivedCardProductId });
       }
     }
@@ -9438,7 +9462,11 @@ export class BuylistService implements OnModuleInit {
       // §NO-LLEGO-APROBADA regla 4: SOLO desde esta decisión se admite escribir la versión de una `rechazada`: si no abre baja ni vale menos,
       // o si la rebaja ya está aceptada (vale menos que lo ofertado pero el precio es el aceptado; el tope de arriba ya la acotó).
       const admitRejected = item.itemStatus === 'rechazada' && (pendingVersion?.kind !== 'lower' || item.revisionState === 'accepted');
-      vw.w = pendingVersion ? await this.writeReceivedVersion(tx, pendingVersion, { admitRejected }) : null;
+      vw.w = pendingVersion ? await this.writeReceivedVersion(tx, pendingVersion, { admitRejected, replaces }) : null;
+      // §MESA-VERSION 8f — en la reaparecida, si otro escribió la versión entretanto NO se sigue a aprobar.
+      if (reappearedWrite && vw.w && !vw.w.applied) {
+        throw BusinessException.conflict('CONFLICT', 'This card was modified by another operation; nothing was changed. Please retry.', { itemId, reason: 'CONCURRENT_UPDATE' });
+      }
       const guard = await tx.sellRequestItem.updateMany({
         where: {
           id: itemId,
@@ -10569,7 +10597,7 @@ export class BuylistService implements OnModuleInit {
 
   /**
    * §MESA-VERSION regla 1 — ¿la mesa puede TECLEAR el monto de esta línea porque la versión recibida no tiene precio? Solo con `on`, `raw`,
-   * comprada en la oferta, solicitud viva en `recibida`/`verificacion`, sin resolver y sin otra versión ya escrita.
+   * comprada en la oferta, solicitud viva en `recibida`/`verificacion`, sin resolver y sin otra versión ya escrita; o la línea REAPARECIDA (regla 8).
    */
   private async manualPriceOpen(
     item: VersionItemRow,
@@ -10577,8 +10605,109 @@ export class BuylistService implements OnModuleInit {
   ): Promise<boolean> {
     if (!this.evidence || item.productType !== 'raw' || item.offerDecision !== 'buy' || item.offeredPriceCents == null) return false;
     if (!['recibida', 'verificacion'].includes(req.status) || req.offerSentAt == null || req.closedAt != null) return false;
-    if (BuylistService.REVISION_RESOLVED_ITEM_STATUSES.includes(item.itemStatus) || item.receivedVersionSet) return false;
+    if (!BuylistService.isReappeared(item, req) && (BuylistService.REVISION_RESOLVED_ITEM_STATUSES.includes(item.itemStatus) || item.receivedVersionSet)) return false;
     return (await this.evidence.mode()) === 'on';
+  }
+
+  /** §MESA-VERSION regla 8 — línea REAPARECIDA: se marcó «No llegó», sí llegó y nadie la ha recogido ni resuelto. Se trata como no vista. */
+  private static isReappeared(
+    item: { itemStatus: SellItemStatus; rejectionCode: SellItemRejectionCode | null; offerDecision: string | null; offeredPriceCents: number | null; revisionState: SellItemRevisionState | null; pickupDoneAt: Date | null },
+    req: { status: string; offerSentAt: Date | null; closedAt: Date | null },
+  ): boolean {
+    return (
+      item.itemStatus === 'rechazada' &&
+      item.rejectionCode === 'not_received' &&
+      item.offerDecision === 'buy' &&
+      item.offeredPriceCents != null &&
+      (item.revisionState == null || item.revisionState === 'cancelled') &&
+      item.pickupDoneAt == null &&
+      ['recibida', 'verificacion'].includes(req.status) &&
+      req.offerSentAt != null &&
+      req.closedAt == null
+    );
+  }
+
+  /**
+   * §MESA-VERSION 8b/8c — lo recibido en una línea reaparecida: la versión ya escrita e igual rige sin recotizar; otra se decide como si no hubiera
+   * ninguna (con su cotización) y quien llama exige que pague MENOS que lo que hoy pagaría la línea.
+   */
+  private async planReappeared(item: VersionItemRow, req: { offerSentAt: Date | null }, input: ReceivedVersionInput) {
+    const recv = BuylistService.receivedVersionOf(item, input);
+    const same = BuylistService.isWrittenAs(item, recv.language, recv.productId);
+    const plan = await this.planReceivedVersion(same ? item : { ...item, receivedVersionSet: false }, req, input);
+    return { plan, same };
+  }
+
+  /** §MESA-VERSION 8c — versión escrita DISTINTA: solo se reemplaza si lo nuevo paga menos que lo que hoy pagaría la línea; si no, 409. */
+  private static assertReplacesForLess(item: VersionItemRow, same: boolean, cents: number): void {
+    if (same || !item.receivedVersionSet) return;
+    if (cents < (BuylistService.receivedPayCentsOf(item) ?? (item.offeredPriceCents as number))) return;
+    throw BusinessException.conflict('VERSION_ALREADY_SET', 'The received version of this card was already decided', {
+      itemId: item.id,
+      receivedLanguage: item.receivedLanguage,
+      receivedProductId: item.receivedCardProductId ?? null,
+    });
+  }
+
+  /**
+   * §MESA-VERSION 8a/8f — reabre la línea reaparecida como baja pendiente (el «sí» del vendedor decide): versión (si hay que escribirla), baja, limpieza
+   * del «No llegó» y total en UNA transacción. El CAS afirma TODO lo observado; si no casa ⇒ 409 con 0 escrituras (nunca se sigue a aprobar).
+   */
+  private async reopenReappeared(
+    item: VersionItemRow,
+    o: { write: VersionPlan | null; cents: number; reasonCode: 'condition_mismatch' | 'wrong_card' | 'other' | 'version_mismatch'; note: string | null },
+  ): Promise<Date> {
+    const now = new Date();
+    await this.runWithSellRequestLocked(item.sellRequestId, 'reopenReappeared', async (tx) => {
+      const written = await tx.sellRequestItem.updateMany({
+        where: {
+          id: item.id,
+          itemStatus: 'rechazada',
+          rejectionCode: 'not_received',
+          offerDecision: 'buy',
+          offeredPriceCents: { gt: o.cents },
+          pickupDoneAt: null,
+          revisionState: item.revisionState,
+          receivedVersionSet: item.receivedVersionSet,
+          receivedLanguage: item.receivedLanguage,
+          receivedCardProductId: item.receivedCardProductId,
+          sellRequest: { status: { in: ['recibida', 'verificacion'] }, closedAt: null, offerSentAt: { not: null } },
+        },
+        data: {
+          ...(o.write
+            ? {
+                receivedVersionSet: true,
+                receivedLanguage: o.write.receivedLanguage,
+                receivedCardProductId: o.write.receivedCardProductId,
+                receivedBreakdown: o.write.breakdown != null ? (o.write.breakdown as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
+              }
+            : {}),
+          itemStatus: 'ajustada',
+          revisionState: 'pending',
+          revisedPriceCents: o.cents,
+          revisionProposedAt: now,
+          revisionRespondedAt: null,
+          revisionReasonCode: o.reasonCode,
+          revisionNote: o.note,
+          revisionReminderSentAt: null,
+          approvedPriceCents: null,
+          rejectedAt: null,
+          rejectionReason: null,
+          rejectionCode: null,
+          pickupMethod: null,
+          pickupChosenAt: null,
+        },
+      });
+      if (written.count !== 1) {
+        const req = await tx.sellRequest.findUnique({ where: { id: item.sellRequestId }, select: { status: true, closedAt: true } });
+        if (req && (req.closedAt != null || isTerminalSellRequestStatus(req.status))) {
+          throw BusinessException.conflict('NO_LIVE_ADJUSTMENT', 'This sell request is closed: its items can no longer be decided', { status: req.status });
+        }
+        throw BusinessException.conflict('CONFLICT', 'This card was modified by another operation; nothing was changed. Please retry.', { itemId: item.id, reason: 'CONCURRENT_UPDATE' });
+      }
+      await this.recomputeApprovedTotal(item.sellRequestId, tx);
+    });
+    return now;
   }
 
   /** §MESA-VERSION regla 5 — la decisión de versión con el monto tecleado: desglose `received`, sin mercado ni castigo. */
@@ -10841,7 +10970,7 @@ export class BuylistService implements OnModuleInit {
   private async writeReceivedVersion(
     db: Pick<Prisma.TransactionClient, 'sellRequestItem'>,
     plan: VersionPlan,
-    opts: { suppressRevision?: boolean; admitRejected?: boolean; replacesRevision?: boolean } = {},
+    opts: { suppressRevision?: boolean; admitRejected?: boolean; replacesRevision?: boolean; replaces?: { language: CardLanguage | null; productId: number | null } } = {},
   ): Promise<{ applied: boolean; revised: boolean; now: Date }> {
     const { item } = plan;
     const target = plan.targetCents;
@@ -10865,7 +10994,10 @@ export class BuylistService implements OnModuleInit {
     };
     let where: Prisma.SellRequestItemWhereInput = {
       id: item.id,
-      receivedVersionSet: false,
+      // §MESA-VERSION 8c: el reemplazo exige la versión escrita que se leyó; sin él, que no haya ninguna.
+      ...(opts.replaces
+        ? { receivedVersionSet: true, receivedLanguage: opts.replaces.language, receivedCardProductId: opts.replaces.productId }
+        : { receivedVersionSet: false }),
       itemStatus: { notIn: BuylistService.REVISION_RESOLVED_ITEM_STATUSES as SellItemStatus[] },
     };
     // §NO-LLEGO-APROBADA regla 4: la decisión de aprobar/ajustar admite además la `rechazada`, también con la baja ACEPTADA (§BAJA-ACEPTADA
@@ -10911,7 +11043,7 @@ export class BuylistService implements OnModuleInit {
         });
       }
       if (fresh && BuylistService.REVISION_RESOLVED_ITEM_STATUSES.includes(fresh.itemStatus)) {
-        throw BusinessException.conflict('CONFLICT', 'This card was already resolved; its received version can no longer be set', { itemId: item.id, reason: 'ITEM_FINAL' });
+        throw BusinessException.conflict('CONFLICT', 'This card was already resolved; its received version can no longer be set', { itemId: item.id, reason: 'ITEM_FINAL', itemStatus: fresh.itemStatus });
       }
       throw BusinessException.conflict('CONFLICT', 'This card was modified by another operation; nothing was changed. Please retry.', { itemId: item.id, reason: 'CONCURRENT_UPDATE' });
     }
@@ -11034,8 +11166,10 @@ export class BuylistService implements OnModuleInit {
     if (item.offerDecision !== 'buy' || item.offeredPriceCents == null) {
       throw BusinessException.validation('ITEM_NOT_OFFERED', 'Only a purchased (offered) line can have its price revised', { itemId });
     }
-    if (BuylistService.REVISION_RESOLVED_ITEM_STATUSES.includes(item.itemStatus)) {
-      throw BusinessException.conflict('REVISION_ALREADY_RESOLVED', 'This line was already resolved', { itemId, itemStatus: item.itemStatus });
+    // §MESA-VERSION 8d/8e: la línea reaparecida no está resuelta (la vista previa la admite entera; el verbo pide además versión menor o sin precio).
+    const reappeared = BuylistService.isReappeared(item, req);
+    if (!reappeared && BuylistService.REVISION_RESOLVED_ITEM_STATUSES.includes(item.itemStatus)) {
+      throw BuylistService.lineAlreadyResolved(itemId, item.itemStatus);
     }
     if (revised <= 0 || revised >= item.offeredPriceCents) {
       throw BusinessException.validation('REVISION_NOT_LOWER', 'The revised price must be lower than the offered price and above zero', {
@@ -11043,7 +11177,11 @@ export class BuylistService implements OnModuleInit {
         revisedPriceCents: revised,
       });
     }
-    return { item, req, revised };
+    return { item, req, revised, reappeared };
+  }
+
+  private static lineAlreadyResolved(itemId: string, itemStatus: SellItemStatus): BusinessException {
+    return BusinessException.conflict('REVISION_ALREADY_RESOLVED', 'This line was already resolved', { itemId, itemStatus });
   }
 
   /**
@@ -11093,7 +11231,11 @@ export class BuylistService implements OnModuleInit {
         { field: 'note' },
       );
     }
-    const { item, req, revised } = await this.loadRevisableItem(itemId, dto.revisedPriceCents);
+    const { item, req, revised, reappeared } = await this.loadRevisableItem(itemId, dto.revisedPriceCents);
+    if (reappeared) {
+      await this.reviseReappeared(itemId, item, req, revised, note, dto);
+      return this.adminGet(item.sellRequestId, actor);
+    }
     // B1/BES-1: una baja por condición NUNCA se emite sin versión confirmada (en la llamada o ya escrita). 0 escrituras.
     if (dto.receivedLanguage === undefined && dto.receivedProductId === undefined && !item.receivedVersionSet && (await this.versionRequired(item))) {
       throw BuylistService.versionNotConfirmed([itemId]);
@@ -11197,6 +11339,53 @@ export class BuylistService implements OnModuleInit {
       proposedAt: now,
     });
     return this.adminGet(item.sellRequestId, actor);
+  }
+
+  /**
+   * §MESA-VERSION 8d/8e — «Bajar precio» sobre la línea reaparecida: solo con versión (enviada o escrita) que vale MENOS o sin precio, y por un monto
+   * ≤ lo que vale. En cualquier otro caso, el 409 de siempre.
+   */
+  private async reviseReappeared(
+    itemId: string,
+    item: Awaited<ReturnType<BuylistService['loadRevisableItem']>>['item'],
+    req: Awaited<ReturnType<BuylistService['loadRevisableItem']>>['req'],
+    revised: number,
+    note: string,
+    dto: { reasonCode: 'condition_mismatch' | 'wrong_card' | 'other' } & ReceivedVersionInput,
+  ): Promise<void> {
+    const sent = dto.receivedLanguage !== undefined || dto.receivedProductId !== undefined;
+    if (!sent && !item.receivedVersionSet) throw BuylistService.lineAlreadyResolved(itemId, item.itemStatus);
+    const full = await this.loadVersionItem(itemId);
+    const input: ReceivedVersionInput = sent ? dto : { receivedLanguage: full.receivedLanguage ?? undefined, receivedProductId: full.receivedCardProductId };
+    const offered = full.offeredPriceCents as number;
+    let plan: VersionPlan;
+    let same: boolean;
+    let manual = false;
+    try {
+      ({ plan, same } = await this.planReappeared(full, { offerSentAt: req.offerSentAt }, input));
+    } catch (e) {
+      if (!BuylistService.isNoPrice(e) || !(await this.manualPriceOpen(full, req))) throw e;
+      plan = BuylistService.manualVersionPlan(full, input, revised);
+      same = false;
+      manual = true;
+    }
+    if (manual) {
+      BuylistService.assertReplacesForLess(full, same, revised);
+    } else {
+      const pay = plan.targetCents ?? offered;
+      BuylistService.assertReplacesForLess(full, same, pay);
+      if (pay >= offered) throw BuylistService.lineAlreadyResolved(itemId, full.itemStatus);
+      BuylistService.assertWithinReceivedVersion(revised, pay, itemId);
+    }
+    const reasonCode = manual || (same && (full.receivedBreakdown as unknown as BuyBreakdown | null)?.manual) ? 'version_mismatch' : dto.reasonCode;
+    const now = await this.reopenReappeared(full, { write: same ? null : plan, cents: revised, reasonCode, note: note || null });
+    await this.sendRevisionMail({ ...item, receivedLanguage: plan.receivedLanguage, receivedCardProductId: plan.receivedCardProductId }, req.user, {
+      reminder: false,
+      proposedCents: revised,
+      reasonCode,
+      note: note || null,
+      proposedAt: now,
+    });
   }
 
   private async sendRevisionMail(
@@ -11850,6 +12039,13 @@ export class BuylistService implements OnModuleInit {
         // representable): NO se paga. Sale por el camino de `count !== 1`, que ya distingue el
         // replay idempotente del choque real.
         if (!fresh) return null;
+        // §MESA-VERSION 8a/8g — «con la baja viva no hay pago», afirmado DENTRO de la transacción: desde este lote una línea `rechazada` puede pasar a
+        // baja viva sin mover el neto (el chequeo de arriba leyó fuera y el `expectedNetCents` no la vería).
+        const liveNow = await tx.sellRequestItem.findMany({ where: { sellRequestId: id, revisionState: 'pending', itemStatus: 'ajustada' }, select: { id: true, itemStatus: true, revisionState: true } });
+        const liveIds = liveNow.filter((i) => hasLivePendingRevision(i)).map((i) => i.id);
+        if (liveIds.length > 0) {
+          throw BusinessException.conflict('REVISION_PENDING', 'A price revision is waiting for the seller; payment waits for their answer', { itemIds: liveIds });
+        }
         // v1.51.5 (§4.39i.4-bis) — SITIO (b): el término de la solicitud EN CURSO. Usa el MISMO
         // cuerpo que el acumulado de arriba (sitio (a)) porque son los dos lados de la misma
         // desigualdad `acumulado + enCurso > cap`: medir cada lado con una cascada distinta es

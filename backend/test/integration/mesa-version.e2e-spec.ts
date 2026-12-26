@@ -346,4 +346,376 @@ describe('E2E — §MESA-VERSION: la mesa paga la versión que llegó', () => {
     const s = await received({ cardId: w.cardId, productId: w.league.productId });
     return { w, ...s };
   }
+
+  // ═════════════════════════════ L4-Q5 · regla 8 (TODOS los modos) ═════════════════════════════
+  const O = () => curveOf(MARKET);
+  const L = () => curveOf(mxn(ANCHOR_USD));
+  const ES = () => curveOf(Math.round((MARKET * 85) / 100));
+  interface Lost {
+    id: string;
+    itemId: string;
+    cardId: string;
+    low: Recv;
+    high: Recv;
+    equal: Recv;
+  }
+  /** Declarada la NORMAL (oferta O), con una liga que vale menos (L), otra que vale más y otra igual; recibida. */
+  async function normalDeclared(m: Mode = 'on'): Promise<Lost> {
+    await mode(m);
+    // Sin filas de evidencia: la de una liga toparía también la normal (llave carta+acabado) y aquí se mide la regla 8, igual en todos los modos.
+    const { c } = await card();
+    await ref(c.id, null, MARKET);
+    const low = await stamped(c.id, 'baja');
+    await ref(c.id, low.id, mxn(ANCHOR_USD));
+    const high = await stamped(c.id, 'alta');
+    await ref(c.id, high.id, MARKET * 2);
+    const equal = await stamped(c.id, 'igual');
+    await ref(c.id, equal.id, MARKET);
+    const s = await received({ cardId: c.id });
+    expect(s.offered).toBe(O());
+    expect([L() > 4_000, L() < ES(), ES() < O()]).toEqual([true, true, true]);
+    return { ...s, cardId: c.id, low: { receivedLanguage: 'en', receivedProductId: low.tcgplayerProductId }, high: { receivedProductId: high.tcgplayerProductId }, equal: { receivedProductId: equal.tcgplayerProductId } };
+  }
+  const notReceived = async (itemId: string) => expect((await h.api('PATCH', `/admin/buylist/items/${itemId}/decision`, { token: admin, json: { decision: 'reject', reasonCode: 'not_received' } })).status).toBe(200);
+  async function lost(m: Mode = 'on'): Promise<Lost> {
+    const s = await normalDeclared(m);
+    await notReceived(s.itemId);
+    mails.length = 0;
+    return s;
+  }
+  const state = async (itemId: string) => {
+    const r = await lineOf(itemId);
+    return { st: r.itemStatus, rev: r.revisionState, cents: r.revisedPriceCents, approved: r.approvedPriceCents, why: r.revisionReasonCode, cause: r.rejectionCode, rejectedAt: r.rejectedAt, pickup: r.pickupMethod };
+  };
+  const pendingAt = (cents: number) => ({ st: 'ajustada', rev: 'pending', cents, approved: null, why: 'version_mismatch', cause: null, rejectedAt: null, pickup: null });
+  const verify = async (id: string) => expect((await h.api('POST', `/admin/buylist/${id}/verify`, { token: operator, json: {} })).status).toBe(200);
+  const netOf = async (id: string) => (await h.api<{ payout: { netCents: number } }>('GET', `/admin/buylist/${id}`, { token: admin })).body.payout.netCents;
+  const paySpei = (id: string, expectedNetCents: number) => h.api<Err>('POST', `/admin/buylist/${id}/pay-spei`, { token: admin, json: { speiReference: `MV-${(seq += 1)}`, expectedNetCents } });
+  const totalOf = async (id: string) => (await h.prisma.sellRequest.findUniqueOrThrow({ where: { id } })).approvedTotalCents;
+
+  for (const m of ['on', 'off', 'shadow'] as const) {
+    it(`9 (\`${m}\`): «No llegó» → aprobar como la que llegó ⇒ \`ajustada\` con baja, sin pagar; el «sí» ⇒ paga lo llegado`, async () => {
+      const s = await lost(m);
+      const r = await approve(s.itemId, s.low);
+      expect([r.status, r.body.error ?? null, r.body.itemStatus]).toEqual([200, null, 'ajustada']);
+      expect(await state(s.itemId)).toEqual(pendingAt(L()));
+      const row = await lineOf(s.itemId);
+      expect([row.receivedLanguage, row.receivedCardProductId, (row.receivedBreakdown as { finalOfferCents: number }).finalOfferCents]).toEqual(['en', s.low.receivedProductId, L()]);
+      expect(await totalOf(s.id)).toBeNull();
+      expect(mails).toHaveLength(1);
+      expect(mails[0].text).toContain('llegó como Inglés · De liga y declaraste Inglés');
+      expect((await respond(s.id, s.itemId, 'accept', L())).status).toBe(200);
+      expect((await lineOf(s.itemId)).approvedPriceCents).toBe(L());
+    });
+  }
+
+  it('9: en español (normal) ⇒ baja de lo que vale en español', async () => {
+    const s = await lost();
+    expect((await approve(s.itemId, { receivedLanguage: 'es', receivedProductId: null })).status).toBe(200);
+    expect(await state(s.itemId)).toEqual(pendingAt(ES()));
+  });
+
+  it('10: baja automática → «No llegó» → aprobar con la misma versión ⇒ baja otra vez; con una baja retirada menor, esa', async () => {
+    const s = await normalDeclared();
+    expect((await approve(s.itemId, s.low)).status).toBe(200);
+    await notReceived(s.itemId);
+    expect([(await lineOf(s.itemId)).revisionState, (await lineOf(s.itemId)).rejectionCode]).toEqual(['cancelled', 'not_received']);
+    expect((await approve(s.itemId, s.low)).status).toBe(200);
+    expect(await state(s.itemId)).toEqual(pendingAt(L()));
+    expect((await revise(s.itemId, 3000, s.low)).status).toBe(200);
+    await notReceived(s.itemId);
+    expect((await approve(s.itemId, s.low)).status).toBe(200);
+    expect(await state(s.itemId)).toEqual(pendingAt(3000));
+  });
+
+  it('11: aprobada como declarada → «No llegó» → llega la menor ⇒ baja y lo escrito reemplazado; otra que paga igual o más ⇒ 409', async () => {
+    const s = await normalDeclared();
+    expect((await approve(s.itemId, { receivedLanguage: 'en', receivedProductId: null })).status).toBe(200);
+    await notReceived(s.itemId);
+    const before = await photo(s.id);
+    for (const recv of [s.high, s.equal]) expect(codeOf(await approve(s.itemId, recv))).toEqual([409, 'VERSION_ALREADY_SET']);
+    expect(await photo(s.id)).toBe(before);
+    expect((await approve(s.itemId, s.low)).status).toBe(200);
+    expect(await state(s.itemId)).toEqual(pendingAt(L()));
+    const row = await lineOf(s.itemId);
+    expect([row.receivedCardProductId, (row.receivedBreakdown as { finalOfferCents: number }).finalOfferCents]).toEqual([s.low.receivedProductId, L()]);
+  });
+
+  it('11: escrita una menor, llega otra que paga más que ella (aunque menos que lo ofertado) ⇒ 409, 0 escrituras', async () => {
+    const s = await normalDeclared();
+    expect((await approve(s.itemId, s.low)).status).toBe(200);
+    await notReceived(s.itemId);
+    const before = await photo(s.id);
+    const es: Recv = { receivedLanguage: 'es', receivedProductId: null };
+    expect(codeOf(await approve(s.itemId, es))).toEqual([409, 'VERSION_ALREADY_SET']);
+    expect(codeOf(await revise(s.itemId, 3000, es))).toEqual([409, 'VERSION_ALREADY_SET']);
+    expect(await photo(s.id)).toBe(before);
+  });
+
+  /** Declarada la liga con O (sin evidencia) y la normal SIN precio (`on`); «No llegó». */
+  async function lostNoPrice() {
+    const { c, base } = await card();
+    await ref(c.id, null, MARKET);
+    await cut(base.id, null);
+    const cp = await stamped(c.id, c.name);
+    await ref(c.id, cp.id, MARKET);
+    const s = await received({ cardId: c.id, productId: cp.tcgplayerProductId });
+    expect(s.offered).toBe(O());
+    await notReceived(s.itemId);
+    mails.length = 0;
+    return s;
+  }
+
+  it('12: versión sin precio: aprobar ⇒ 422 con marca; 37080 ⇒ `REVISION_NOT_LOWER`; bajar 3000 ⇒ 200', async () => {
+    const s = await lostNoPrice();
+    const before = await photo(s.id);
+    const a = await approve(s.itemId, NORMAL);
+    expect([codeOf(a), a.body.error?.details?.manualPriceAllowed]).toEqual([[422, 'VERSION_PRICE_UNAVAILABLE'], true]);
+    expect(codeOf(await revise(s.itemId, O(), NORMAL))).toEqual([422, 'REVISION_NOT_LOWER']);
+    expect(await photo(s.id)).toBe(before);
+    expect((await revise(s.itemId, 3000, NORMAL)).status).toBe(200);
+    expect(await state(s.itemId)).toEqual(pendingAt(3000));
+    expect(mails).toHaveLength(1);
+    expect(mails[0].text).toContain('llegó como Inglés y declaraste Inglés · De liga');
+  });
+
+  it('13: solicitud cerrada ⇒ `NO_LIVE_ADJUSTMENT`; rebaja aceptada ⇒ `OVER_VERSION_CAP`; otra causa o sin oferta ⇒ `ITEM_FINAL`; 0 escrituras', async () => {
+    const closed = await lost();
+    await h.prisma.sellRequest.update({ where: { id: closed.id }, data: { status: 'abandonada', closedAt: new Date() } });
+    let before = await photo(closed.id);
+    expect(codeOf(await approve(closed.itemId, closed.low))).toEqual([409, 'NO_LIVE_ADJUSTMENT']);
+    expect((await revise(closed.itemId, 3000, closed.low)).status).toBeGreaterThanOrEqual(409);
+    expect(await photo(closed.id)).toBe(before);
+
+    const accepted = await normalDeclared();
+    const cents = L() + 1_000;
+    expect((await revise(accepted.itemId, cents, { receivedProductId: null }, { reasonCode: 'condition_mismatch' })).status).toBe(200);
+    expect((await respond(accepted.id, accepted.itemId, 'accept', cents)).status).toBe(200);
+    await notReceived(accepted.itemId);
+    // lo escrito (la declarada) se reemplazaría: la llegada vale menos que lo aceptado
+    before = await photo(accepted.id);
+    const over = await approve(accepted.itemId, accepted.low);
+    expect([over.status, over.body.error?.code]).toEqual([409, 'VERSION_ALREADY_SET']);
+    expect(codeOf(await revise(accepted.itemId, 3000, accepted.low))).toEqual([409, 'REVISION_ALREADY_RESOLVED']);
+    expect(await photo(accepted.id)).toBe(before);
+
+    const other = await normalDeclared();
+    expect((await h.api('PATCH', `/admin/buylist/items/${other.itemId}/decision`, { token: admin, json: { decision: 'reject', reasonCode: 'other', reason: 'otra causa' } })).status).toBe(200);
+    before = await photo(other.id);
+    const a = await approve(other.itemId, other.low);
+    expect([codeOf(a), a.body.error?.details?.reason, a.body.error?.details?.itemStatus]).toEqual([[409, 'CONFLICT'], 'ITEM_FINAL', 'rechazada']);
+    expect(codeOf(await revise(other.itemId, 3000, other.low))).toEqual([409, 'REVISION_ALREADY_RESOLVED']);
+    expect(await photo(other.id)).toBe(before);
+
+    const legacy = await lost();
+    await h.prisma.sellRequestItem.update({ where: { id: legacy.itemId }, data: { offerDecision: null, offeredPriceCents: null } });
+    await h.prisma.sellRequest.update({ where: { id: legacy.id }, data: { offerSentAt: null } });
+    before = await photo(legacy.id);
+    const g = await h.api<Err>('PATCH', `/admin/buylist/items/${legacy.itemId}/decision`, { token: admin, json: { decision: 'approve', approvedPriceCents: L(), ...legacy.low } });
+    expect([codeOf(g), g.body.error?.details?.reason]).toEqual([[409, 'CONFLICT'], 'ITEM_FINAL']);
+    expect(await photo(legacy.id)).toBe(before);
+  });
+
+  it('13: rebaja ACEPTADA sin versión escrita y lo llegado vale menos que ella ⇒ 422 `OVER_VERSION_CAP`, 0 escrituras', async () => {
+    const s = await normalDeclared();
+    const cents = L() + 1_000;
+    expect((await revise(s.itemId, cents, { receivedProductId: null }, { reasonCode: 'condition_mismatch' })).status).toBe(200);
+    expect((await respond(s.id, s.itemId, 'accept', cents)).status).toBe(200);
+    await h.prisma.sellRequestItem.update({ where: { id: s.itemId }, data: { receivedVersionSet: false, receivedLanguage: null, receivedCardProductId: null } });
+    await notReceived(s.itemId);
+    const before = await photo(s.id);
+    expect(codeOf(await approve(s.itemId, s.low))).toEqual([422, 'OVER_VERSION_CAP']);
+    expect(codeOf(await revise(s.itemId, 3000, s.low))).toEqual([409, 'REVISION_ALREADY_RESOLVED']);
+    expect(await photo(s.id)).toBe(before);
+  });
+
+  it('13: «Bajar precio» sin versión menor ⇒ el 409 de hoy (o `OVER_VERSION_CAP` por encima de lo que vale), 0 escrituras y 0 correos', async () => {
+    const s = await lost();
+    const before = await photo(s.id);
+    expect(codeOf(await revise(s.itemId, 3000))).toEqual([409, 'REVISION_ALREADY_RESOLVED']);
+    for (const recv of [{ receivedProductId: null }, s.high, s.equal]) expect(codeOf(await revise(s.itemId, 3000, recv))).toEqual([409, 'REVISION_ALREADY_RESOLVED']);
+    expect(codeOf(await revise(s.itemId, L() + 1, s.low))).toEqual([422, 'OVER_VERSION_CAP']);
+    expect(await photo(s.id)).toBe(before);
+    expect(mails).toHaveLength(0);
+    // con la versión menor, por un monto ≤ lo que vale, la admite
+    expect((await revise(s.itemId, L(), s.low, { reasonCode: 'condition_mismatch', note: 'doblada' })).status).toBe(200);
+    expect(await state(s.itemId)).toEqual({ ...pendingAt(L()), why: 'condition_mismatch' });
+  });
+
+  it('8e: la vista previa admite la reaparecida y la cuenta al monto tecleado, sin escribir', async () => {
+    const s = await lost();
+    const before = await photo(s.id);
+    const r = await h.api<{ payout: { grossCents: number } }>('GET', `/admin/buylist/items/${s.itemId}/revise-price/preview?revisedPriceCents=3000`, { token: operator });
+    const filler = (await rowsOf(s.id)).find((x) => x.id !== s.itemId)!;
+    expect([r.status, r.body.payout?.grossCents]).toEqual([200, (filler.offeredPriceCents as number) + 3000]);
+    expect(await photo(s.id)).toBe(before);
+  });
+
+  // ─── carreras ───
+  it('14: dos aprobaciones de la reaparecida ⇒ un solo efecto, 20/20', async () => {
+    for (let round = 0; round < 20; round++) {
+      const s = await lost();
+      const other: Recv = round % 2 ? { receivedLanguage: 'es', receivedProductId: null } : s.low;
+      const [a, b] = await together('planReceivedVersion', () => approve(s.itemId, s.low), () => approve(s.itemId, other));
+      expect([a.status, b.status].sort()).toEqual([200, 409]);
+      expect((a.status === 409 ? a : b).body.error?.details?.reason).toBe('CONCURRENT_UPDATE');
+      expect(await state(s.itemId)).toEqual(pendingAt(a.status === 200 || other === s.low ? L() : ES()));
+      expect(mails).toHaveLength(1);
+    }
+  });
+
+  it('14: aprobar contra `reject-items` (los dos órdenes y 20 rondas): nunca `approvedPriceCents` sin «sí»', async () => {
+    const rejectItems = (s: Lost) => h.api<Err>('POST', `/admin/buylist/${s.id}/reject-items`, { token: operator, json: { itemIds: [s.itemId], reasonCode: 'other', reason: 'lote de prueba' } });
+    // `reject-items` primero: la reaparecida ya está rechazada ⇒ 409; después la aprobación abre la baja.
+    const a = await lost();
+    await verify(a.id);
+    expect((await rejectItems(a)).status).toBe(409);
+    expect((await approve(a.itemId, a.low)).status).toBe(200);
+    // aprobar primero: el lote, que ya la lee `ajustada`, la rechaza y retira la baja.
+    expect((await rejectItems(a)).status).toBe(200);
+    expect(await state(a.itemId)).toMatchObject({ st: 'rechazada', rev: 'cancelled', approved: null });
+    for (let round = 0; round < 20; round++) {
+      const s = await lost();
+      await verify(s.id);
+      const [p, r] = await Promise.all([approve(s.itemId, s.low), rejectItems(s)]);
+      expect(p.status).toBe(200);
+      const now = await state(s.itemId);
+      expect(now.approved).toBeNull();
+      expect([now.st, now.rev]).toEqual(r.status === 200 ? ['rechazada', 'cancelled'] : ['ajustada', 'pending']);
+    }
+  });
+
+  it('carrera 1: aprobar la reaparecida contra `pay-spei` (orden forzado y 20 rondas): nunca pago con la baja viva', async () => {
+    const ready = async () => {
+      const s = await normalDeclared();
+      const filler = (await rowsOf(s.id)).find((x) => x.id !== s.itemId)!;
+      await verify(s.id);
+      expect((await approve(filler.id, { receivedLanguage: 'en', receivedProductId: null })).status).toBe(200);
+      await notReceived(s.itemId);
+      return { ...s, net: filler.offeredPriceCents as number };
+    };
+    const paidAt = async (id: string) => (await h.prisma.sellRequest.findUniqueOrThrow({ where: { id } })).paidAt;
+
+    // el pago confirma entre la lectura y la escritura de la aprobación
+    const late = await ready();
+    const target = svc as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+    const real = target.planReceivedVersion.bind(svc);
+    const gate = jest.spyOn(target, 'planReceivedVersion').mockImplementationOnce(async (...args: unknown[]) => {
+      const plan = await real(...args);
+      expect((await paySpei(late.id, late.net)).status).toBe(200);
+      return plan;
+    });
+    const lateApprove = await approve(late.itemId, late.low);
+    gate.mockRestore();
+    expect(codeOf(lateApprove)).toEqual([409, 'NO_LIVE_ADJUSTMENT']);
+    expect(await state(late.itemId)).toMatchObject({ st: 'rechazada', rev: null, approved: null, cause: 'not_received' });
+
+    // la baja confirma primero: el pago se niega
+    const early = await ready();
+    expect((await approve(early.itemId, early.low)).status).toBe(200);
+    expect((await paySpei(early.id, await netOf(early.id))).body.error?.code).toBe('REVISION_PENDING');
+    expect(await paidAt(early.id)).toBeNull();
+
+    const seen = { approve: 0, pay: 0 };
+    for (let round = 0; round < 20; round++) {
+      const s = await ready();
+      const delay = () => new Promise((res) => setTimeout(res, (round % 5) * 6));
+      const [a, p] = await Promise.all([
+        round % 2 ? delay().then(() => approve(s.itemId, s.low)) : approve(s.itemId, s.low),
+        round % 2 ? paySpei(s.id, s.net) : delay().then(() => paySpei(s.id, s.net)),
+      ]);
+      expect([a.status, p.status].filter((x) => x === 200)).toHaveLength(1);
+      const paid = await paidAt(s.id);
+      const now = await state(s.itemId);
+      expect(now.approved).toBeNull();
+      expect([now.st, paid != null]).toEqual(p.status === 200 ? ['rechazada', true] : ['ajustada', false]);
+      seen[a.status === 200 ? 'approve' : 'pay'] += 1;
+    }
+    process.stdout.write(`carrera 1: ${JSON.stringify(seen)}\n`);
+  });
+
+  it('carrera 2: aprobar la reaparecida contra marcarla «No llegó» otra vez (los dos órdenes y 20 rondas)', async () => {
+    const again = (itemId: string) => h.api<Err>('PATCH', `/admin/buylist/items/${itemId}/decision`, { token: admin, json: { decision: 'reject', reasonCode: 'not_received' } });
+    // «No llegó» lee antes de que la aprobación escriba: no-op y la baja queda.
+    const s = await lost();
+    const target = svc as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+    const real = target.planReceivedVersion.bind(svc);
+    const gate = jest.spyOn(target, 'planReceivedVersion').mockImplementationOnce(async (...args: unknown[]) => {
+      const plan = await real(...args);
+      expect((await again(s.itemId)).status).toBe(200);
+      return plan;
+    });
+    expect((await approve(s.itemId, s.low)).status).toBe(200);
+    gate.mockRestore();
+    expect(await state(s.itemId)).toEqual(pendingAt(L()));
+    // después: retira la baja.
+    expect((await again(s.itemId)).status).toBe(200);
+    expect(await state(s.itemId)).toMatchObject({ st: 'rechazada', rev: 'cancelled', approved: null, cause: 'not_received' });
+
+    for (let round = 0; round < 20; round++) {
+      const r = await lost();
+      const [a, b] = await Promise.all([approve(r.itemId, r.low), again(r.itemId)]);
+      expect([a.status, b.status]).toEqual([200, 200]);
+      const now = await state(r.itemId);
+      expect(now.approved).toBeNull();
+      expect(['ajustada/pending', 'rechazada/cancelled']).toContain(`${now.st}/${now.rev}`);
+    }
+  });
+
+  it('carrera 3: dos «Bajar precio» sobre la reaparecida sin precio ⇒ una 200 y una 409; el tope es el ganador, 20/20', async () => {
+    for (let round = 0; round < 20; round++) {
+      const s = await lostNoPrice();
+      const [a, b] = await together('manualPriceOpen', () => revise(s.itemId, 3000, NORMAL), () => revise(s.itemId, 4000, NORMAL, {}, admin));
+      expect([a.status, b.status].sort()).toEqual([200, 409]);
+      const winner = a.status === 200 ? 3000 : 4000;
+      expect(await state(s.itemId)).toEqual(pendingAt(winner));
+      expect(((await lineOf(s.itemId)).receivedBreakdown as { finalOfferCents: number }).finalOfferCents).toBe(winner);
+      expect(mails).toHaveLength(1);
+    }
+  });
+
+  for (const how of ['rechaza', 'vence'] as const) {
+    it(`15: el vendedor ${how} ⇒ \`rechazada\` con recogida y la línea no suma`, async () => {
+      const s = await lost();
+      expect((await approve(s.itemId, s.low)).status).toBe(200);
+      expect(await state(s.itemId)).toEqual(pendingAt(L())); // la causa «No llegó» no sobrevive a la propuesta
+      if (how === 'rechaza') expect((await respond(s.id, s.itemId, 'decline')).status).toBe(200);
+      else expect(await svc.sweepExpiredRevisions(new Date(Date.now() + 8 * 86_400_000))).toBeGreaterThanOrEqual(1);
+      const row = await lineOf(s.itemId);
+      expect([row.itemStatus, row.rejectionCode, row.approvedPriceCents]).toEqual(['rechazada', how === 'rechaza' ? 'revision_declined' : 'revision_expired', null]);
+      // la carta sí llegó: se le ofrece recogerla
+      expect((await h.api('POST', `/buylist/requests/${s.id}/items/${s.itemId}/pickup`, { token: customer, json: { method: 'in_person' } })).status).toBeLessThan(300);
+      const filler = (await rowsOf(s.id)).find((x) => x.id !== s.itemId)!;
+      expect((await approve(filler.id, { receivedLanguage: 'en', receivedProductId: null })).status).toBe(200);
+      expect(await totalOf(s.id)).toBe(filler.offeredPriceCents);
+      // y ya no es «reaparecida»: no se reabre
+      expect(codeOf(await approve(s.itemId, s.low))).not.toEqual([200, null]);
+    });
+  }
+
+  it('S6: la reaparecida que queda `ajustada` sale como una baja cualquiera: portal, correo, total, «Se deposita» y vista previa', async () => {
+    const see = async (s: Lost) => {
+      const filler = (await rowsOf(s.id)).find((x) => x.id !== s.itemId)!;
+      const mail = mails[mails.length - 1];
+      const mine = await h.api<{ items: Record<string, unknown>[] } & Record<string, unknown>>('GET', `/buylist/requests/${s.id}`, { token: customer });
+      const line = mine.body.items.find((i) => i.id === s.itemId)!;
+      const pre = await h.api<{ payout: unknown }>('GET', `/admin/buylist/items/${s.itemId}/revise-price/preview?revisedPriceCents=3000`, { token: operator });
+      const table = await h.api<{ payout?: unknown }>('GET', `/admin/buylist/${s.id}`, { token: admin });
+      const names = (await h.prisma.card.findUniqueOrThrow({ where: { id: s.cardId } })).name;
+      const revision = line.revision as Record<string, unknown> | null;
+      return {
+        line: [line.itemStatus, line.approvedPriceCents, line.offeredPriceCents, line.rejectionCode ?? null, line.pickup ?? null, revision?.state, revision?.revisedPriceCents, revision?.reasonCode],
+        total: [mine.body.approvedTotalCents, mine.body.payout, table.body.payout, pre.body.payout],
+        mail: String(mail.text).split(names).join('X').split(s.id).join('F').replace(/ · #\d+\)/g, ' · #N)'),
+        filler: filler.itemStatus,
+      };
+    };
+    const plain = await normalDeclared();
+    expect((await approve(plain.itemId, plain.low)).status).toBe(200);
+    const a = await see(plain);
+    const back = await lost();
+    expect((await approve(back.itemId, back.low)).status).toBe(200);
+    expect(await see(back)).toEqual(a);
+    expect([a.line[0], a.line[1] ?? null]).toEqual(['ajustada', null]);
+  });
 });
