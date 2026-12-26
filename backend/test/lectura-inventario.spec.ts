@@ -470,3 +470,93 @@ describe('§LECTURA-2 §7 · tope de mas_vendido', () => {
     expect(report.mock.calls.map((c) => (c as unknown[])[2])).toEqual([{ topLimit: 50 }, { topLimit: 10 }, undefined]);
   });
 });
+
+describe('§LECTURA-2A-RECIENTE · orden `recientes`', () => {
+  const NOW = new Date('2026-03-11T18:00:00Z');
+  const at = (day: number, hh: number, ms = 0) => new Date(Date.UTC(2026, 2, day, hh, 0, 0, ms));
+  const art = (name: string, createdAt: Date, over: Record<string, unknown> = {}) => piece({ name, createdAt, ...over });
+  /** Nombres en el orden del desempate (huella ascendente): para sembrar la hora al revés. */
+  const byHash = (names: string[]) =>
+    buildGroups(names.map((n) => art(n, at(1, 18))), '2026-03-11')
+      .sort((a, b) => (a.keyHash < b.keyHash ? -1 : 1))
+      .map((g) => g.nombre);
+  const walk = async (pieces: LightPiece[], orden: string, limit: number) => {
+    const { service } = harness(pieces);
+    const names: string[] = [];
+    let cursor: string | undefined;
+    let pages = 0;
+    do {
+      const out = await service.build(q({ orden, limit: String(limit), ...(cursor ? { cursor } : {}) }), NOW);
+      names.push(...out.filas.map((f) => f.nombre));
+      cursor = out.siguienteCursor ?? undefined;
+      pages += 1;
+    } while (cursor && pages < 30);
+    return names;
+  };
+
+  it('R-1: lo más nuevo primero al INSTANTE (no al día ni por la pieza más vieja); el viejo repuesto hoy sale primero', async () => {
+    const [h1, h2, h3] = byHash(['Hora A', 'Hora B', 'Hora C']);
+    const [m1, m2] = byHash(['Mili A', 'Mili B']);
+    const pieces = [
+      art('Medio', at(7, 18)),
+      art(h1, at(9, 15)),
+      art(h2, at(9, 16)),
+      art(h3, at(9, 17)),
+      art(m1, at(8, 18, 0)),
+      art(m2, at(8, 18, 1)),
+      art('Repuesta', new Date('2026-01-05T18:00:00Z')),
+      art('Repuesta', at(11, 15)),
+    ];
+    const expected = ['Repuesta', h3, h2, h1, m2, m1, 'Medio'];
+    const out = await harness(pieces).service.build(q({ orden: 'recientes' }), NOW);
+    expect([out.orden, out.filas.map((f) => f.nombre)]).toEqual(['recientes', expected]);
+    // La hora solo ordena: la salida sigue diciendo el día.
+    expect(out.filas[1].dias.altaMasReciente).toBe('2026-03-09');
+    expect(await walk(pieces, 'recientes', 2)).toEqual(expected);
+    // El cursor lleva el instante en epoch ms (entero).
+    const c = (await harness(pieces).service.build(q({ orden: 'recientes', limit: '1' }), NOW)).siguienteCursor!;
+    expect(JSON.parse(Buffer.from(c.split('.')[0], 'base64url').toString('utf8')).s).toBe(at(11, 15).getTime());
+  });
+
+  it('R-2: con el MISMO instante en varias filas, cada una sale una vez, desempatada por la clave ascendente', async () => {
+    const same = ['I1', 'I2', 'I3', 'I4', 'I5'];
+    const pieces = [art('Antes', at(2, 18)), ...same.map((n) => art(n, at(5, 18))), art('Después', at(6, 18))];
+    const expected = ['Después', ...byHash(same), 'Antes'];
+    for (const limit of [1, 2, 3]) expect([limit, await walk(pieces, 'recientes', limit)]).toEqual([limit, expected]);
+    expect((await harness(pieces).service.build(q({ orden: 'recientes', limit: '2' }), NOW)).totalFilas).toBe(expected.length);
+  });
+
+  it('R-3: el cursor de otro orden no vale en `recientes`, ni el de `recientes` en otro orden', async () => {
+    const { service } = harness([art('A', at(1, 18)), art('B', at(2, 18)), art('C', at(3, 18))]);
+    const cursorOf = async (orden: string) => (await service.build(q({ orden, limit: '1' }), NOW)).siguienteCursor!;
+    const mine = await cursorOf('recientes');
+    for (const other of ['dias', 'disponibles', 'costo', 'nombre']) {
+      await expect(service.build(q({ orden: 'recientes', cursor: await cursorOf(other) }), NOW)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+      await expect(service.build(q({ orden: other, cursor: mine }), NOW)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    }
+    await expect(service.build(q({ orden: 'recientes', texto: 'A', cursor: mine }), NOW)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+  });
+
+  it('R-4 y R-5: sin `orden` es `dias`; `totales` idénticos en los 5 órdenes aunque la página sea de 1', async () => {
+    const pieces = [art('Vieja', at(1, 18), { acquisitionCostCents: 300 }), art('Nueva', at(9, 18), { acquisitionCostCents: 100 }), art('Media', at(5, 18), { acquisitionCostCents: 200 })];
+    const { service } = harness(pieces);
+    const def = await service.build(q(), NOW);
+    expect([def.orden, def.filas.map((f) => f.nombre)]).toEqual(['dias', ['Vieja', 'Media', 'Nueva']]);
+    for (const orden of ['dias', 'disponibles', 'costo', 'nombre', 'recientes']) {
+      const out = await service.build(q({ orden, limit: '1' }), NOW);
+      expect([orden, out.totales]).toEqual([orden, def.totales]);
+    }
+    expect(def.totales!.disponible.piezas).toBe(3);
+  });
+
+  it('R-6: cuenta la pieza más nueva del universo, disponible o apartada; si sale, la fila baja o desaparece', async () => {
+    const order = async (...pieces: LightPiece[]) => (await harness(pieces).service.build(q({ orden: 'recientes' }), NOW)).filas.map((f) => [f.nombre, f.disponibles]);
+    const base = [art('Otra', at(5, 18)), art('Mixta', at(2, 18))];
+    const sold = { status: 'delivered', ownerType: 'customer', ownershipStatus: 'settled' };
+    expect(await order(...base, art('Mixta', at(9, 18)))).toEqual([['Mixta', 2], ['Otra', 1]]);
+    expect(await order(...base, art('Mixta', at(9, 18), sold))).toEqual([['Otra', 1], ['Mixta', 1]]);
+    expect(await order(...base, art('Mixta', at(9, 18), { status: 'reserved' }))).toEqual([['Mixta', 1], ['Otra', 1]]);
+    expect(await order(...base, art('Apartada', at(9, 18), { status: 'reserved' }))).toEqual([['Apartada', 0], ['Otra', 1], ['Mixta', 1]]);
+    expect(await order(...base, art('Vendida', at(9, 18), sold))).toEqual([['Otra', 1], ['Mixta', 1]]);
+  });
+});

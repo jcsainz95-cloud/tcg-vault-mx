@@ -11,6 +11,7 @@ import { E2EHarness } from './helpers/e2e-app';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { cleanupSales, mkOrder, mx, seedSales, SID } from './helpers/sales-db';
 import { ListingPriceService } from '../../src/modules/pricing/listing-price.service';
+import { buildGroups, LIGHT_SELECT } from '../../src/modules/lectura/lectura-inventario';
 import { LecturaInventarioService } from '../../src/modules/lectura/lectura-inventario.service';
 import { todayMx } from '../../src/modules/sales-analytics/sales-period';
 import { mxDayStart } from '../../src/modules/spend-alerts/mx-day';
@@ -344,6 +345,79 @@ describe('E2E — §LECTURA-2 lote A: inventario', () => {
       const res = await inv(bad);
       expect([bad, res.status, res.body.error?.code]).toEqual([bad, 400, 'VALIDATION_ERROR']);
     }
+    await cleanup();
+  });
+
+  it('§LECTURA-2A-RECIENTE R-1/R-2/R-3/R-4/R-5/R-7: `recientes` por HTTP ordena al instante, pagina sin repetir y MCP ≡ REST', async () => {
+    const set = await mkSet('rec');
+    const add = async (name: string, createdAt: Date) => mkPiece((await mkCard(set.id, name)).id, { createdAt });
+    // Se siembra y LUEGO se fechan las piezas al revés del desempate (huella ascendente): así la hora manda y no la huella.
+    const byHash = async (names: string[]) => {
+      const pieces = await h.prisma.inventoryItem.findMany({ where: { card: { setId: set.id, name: { in: names } } }, select: LIGHT_SELECT });
+      return buildGroups(pieces, todayMx(new Date())).sort((a, b) => (a.keyHash < b.keyHash ? -1 : 1));
+    };
+    const hours = ['Hora A', 'Hora B', 'Hora C'];
+    const same = ['Igual A', 'Igual B', 'Igual C', 'Igual D'];
+    for (const n of [...hours, ...same]) await add(n, daysAgoAt(9, 12));
+    for (const [i, g] of (await byHash(hours)).entries()) await h.prisma.inventoryItem.update({ where: { id: g.pieces[0].id }, data: { createdAt: daysAgoAt(2, 9 + i) } });
+    const tied = (await byHash(same)).map((g) => g.nombre);
+    const newestByHour = (await byHash(hours)).map((g) => g.nombre).reverse();
+    const old = await mkCard(set.id, 'Repuesta');
+    await mkPiece(old.id, { createdAt: daysAgoAt(60, 12) });
+    await mkPiece(old.id, { createdAt: daysAgoAt(1, 12) });
+    const expected = ['Repuesta', ...newestByHour, ...tied];
+
+    const all = await ok(bySet('INV-L2 rec', 'orden=recientes'));
+    expect(all.filas.map((f) => f.nombre)).toEqual(expected);
+
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    let pages = 0;
+    do {
+      const page: Awaited<ReturnType<typeof ok>> = await ok(`texto=INV-L2+rec&limit=3&orden=recientes${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
+      expect(page.totalFilas).toBe(expected.length);
+      seen.push(...page.filas.map((f) => f.nombre));
+      cursor = page.siguienteCursor;
+      pages += 1;
+    } while (cursor && pages < 10);
+    expect(seen).toEqual(expected);
+
+    const def = await ok(bySet('INV-L2 rec'));
+    const dias = await ok(bySet('INV-L2 rec', 'orden=dias'));
+    expect([(def as any).orden, def.filas]).toEqual(['dias', dias.filas]);
+    for (const orden of ['dias', 'disponibles', 'costo', 'nombre', 'recientes']) {
+      expect([orden, (await ok(`texto=INV-L2+rec&limit=1&orden=${orden}`)).totales]).toEqual([orden, def.totales]);
+    }
+
+    const cursorOf = async (orden: string) => encodeURIComponent((await ok(`texto=INV-L2+rec&limit=3&orden=${orden}`)).siguienteCursor!);
+    for (const bad of [`orden=recientes&cursor=${await cursorOf('dias')}`, `orden=dias&cursor=${await cursorOf('recientes')}`]) {
+      const res = await inv(`texto=INV-L2+rec&limit=3&${bad}`);
+      expect([res.status, res.body.error?.code]).toEqual([400, 'VALIDATION_ERROR']);
+    }
+
+    const mcp = await h.api('POST', '/lectura/mcp', {
+      token: reader,
+      headers: { 'x-forwarded-for': freshIp() },
+      json: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'inventario', arguments: { texto: 'INV-L2 rec', limit: 100, orden: 'recientes' } } },
+    });
+    expect(mcp.body.result.isError).toBe(false);
+    const strip = ({ calculadoEn: _c, ...x }: any) => x;
+    expect(strip(JSON.parse(mcp.body.result.content[0].text))).toEqual(strip(all));
+    await cleanup();
+  });
+
+  it('§LECTURA-2A-RECIENTE R-6: la pieza más nueva vendida baja la fila a su alta anterior; apartada la deja arriba', async () => {
+    const set = await mkSet('rec6');
+    const mixed = await mkCard(set.id, 'Mixta');
+    await mkPiece(mixed.id, { createdAt: daysAgoAt(20, 12) });
+    const newest = await mkPiece(mixed.id, { createdAt: daysAgoAt(1, 12) });
+    await mkPiece((await mkCard(set.id, 'Otra')).id, { createdAt: daysAgoAt(5, 12) });
+    const order = async () => (await ok(bySet('INV-L2 rec6', 'orden=recientes'))).filas.map((f) => [f.nombre, f.disponibles]);
+    expect(await order()).toEqual([['Mixta', 2], ['Otra', 1]]);
+    await h.prisma.inventoryItem.update({ where: { id: newest.id }, data: { status: 'reserved' } });
+    expect(await order()).toEqual([['Mixta', 1], ['Otra', 1]]);
+    await h.prisma.inventoryItem.update({ where: { id: newest.id }, data: { status: 'delivered', ownerType: 'customer', ownershipStatus: 'settled', ownerUserId: customerId } });
+    expect(await order()).toEqual([['Otra', 1], ['Mixta', 1]]);
     await cleanup();
   });
 
