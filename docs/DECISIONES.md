@@ -1420,3 +1420,7 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 
 ## §MESA-VERSION · Lote propio, antes de §CONSOLAS-ANCLA (2026-12-26)
 - Dos publicaciones (lotes chicos, `HECHOS.md:537`): juntas eran demasiado para una revisión de dinero. Sustituye el «Dónde» de L4-Q4 y el «su anexo no se editó» de L4-Q5 (ya anotado en su regla 4); ninguna regla cambia.
+
+## §MESA-VERSION · Nombre de versión con patrón, dentro del lote (2026-12-26; regla 9 del anexo; sin migración)
+- **Decisión:** S3 medido falso (arreglo de algo ya publicado, `3f9b8f89`). Correo, portal y mesa nombran el patrón con su rótulo y desempatan para no repetir nombre; DTO aditivo. Entra aquí porque el «sí» del vendedor es el candado del dinero y la mesa tiene que poder elegir lo que llegó.
+- **Descartado:** lote aparte (publicaría más bajas con nombre ambiguo); cambiar solo el correo (el «sí» se da en el portal); renombrar las ligas siempre (cambia textos que hoy no confunden).
