@@ -718,4 +718,99 @@ describe('E2E — §MESA-VERSION: la mesa paga la versión que llegó', () => {
     expect(await see(back)).toEqual(a);
     expect([a.line[0], a.line[1] ?? null]).toEqual(['ajustada', null]);
   });
+
+  // ═════════════════════════════ orden forzado y bordes ratificados ═════════════════════════════
+  it('14(b): la reapertura confirma ENTRE la lectura de fuera de `pay-spei` y su transacción ⇒ 409 `REVISION_PENDING`, 0 pago, nada sellado', async () => {
+    const s = await normalDeclared();
+    const filler = (await rowsOf(s.id)).find((x) => x.id !== s.itemId)!;
+    await verify(s.id);
+    expect((await approve(filler.id, { receivedLanguage: 'en', receivedProductId: null })).status).toBe(200);
+    await notReceived(s.itemId);
+    const request = () => h.prisma.sellRequest.findUniqueOrThrow({ where: { id: s.id } });
+    const net = filler.offeredPriceCents as number;
+    expect(await netOf(s.id)).toBe(net);
+    mails.length = 0;
+
+    // `adminCycleDials` es lo que `pay-spei` hace entre sus chequeos de fuera y su transacción: ahí se confirma la reapertura.
+    const target = svc as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+    const real = target.adminCycleDials.bind(svc);
+    let sealed: string | null = null;
+    let lineBefore: string | null = null;
+    const gate = jest.spyOn(target, 'adminCycleDials').mockImplementationOnce(async () => {
+      lineBefore = (await lineOf(s.itemId)).itemStatus; // los chequeos de fuera ya pasaron con la línea aún rechazada
+      expect((await approve(s.itemId, s.low)).status).toBe(200);
+      sealed = await photo(s.id) + JSON.stringify(await request());
+      return real();
+    });
+    const p = await paySpei(s.id, net);
+    gate.mockRestore();
+
+    expect(lineBefore).toBe('rechazada');
+    const req = await request();
+    expect({ http: p.status, code: p.body.error?.code, itemIds: p.body.error?.details?.itemIds, status: req.status, paidAt: req.paidAt, paidBy: req.paidBy, speiReference: req.speiReference, payoutNetCents: req.payoutNetCents, closedAt: req.closedAt }).toEqual({
+      http: 409,
+      code: 'REVISION_PENDING',
+      itemIds: [s.itemId],
+      status: 'verificacion',
+      paidAt: null,
+      paidBy: null,
+      speiReference: null,
+      payoutNetCents: null,
+      closedAt: null,
+    });
+    // ni la solicitud (total incluido), ni las líneas, ni el correo cambian después de la reapertura
+    expect((await photo(s.id)) + JSON.stringify(req)).toBe(sealed);
+    expect(await state(s.itemId)).toEqual(pendingAt(L()));
+    expect(await h.prisma.auditLog.count({ where: { action: 'sellrequest.pay_spei', entityId: s.id } })).toBe(0);
+  });
+
+  it('7: baja viva por condición SIN versión escrita + versión sin precio + el MISMO monto ⇒ propuesta nueva `version_mismatch`; repetirla no escribe ni envía', async () => {
+    const { c } = await card();
+    await ref(c.id, null, MARKET);
+    const s = await received({ cardId: c.id });
+    // Con el dial del español apagado, una línea normal admite la baja por condición sin confirmar versión.
+    await setDial('buylist_spanish_enabled', false);
+    try {
+      expect((await revise(s.itemId, 3000, {}, { reasonCode: 'condition_mismatch', note: 'doblada' })).status).toBe(200);
+    } finally {
+      await setDial('buylist_spanish_enabled', true);
+    }
+    const old = new Date(Date.now() - 3 * 86_400_000);
+    await h.prisma.sellRequestItem.update({ where: { id: s.itemId }, data: { revisionProposedAt: old, revisionReminderSentAt: new Date(old.getTime() + 86_400_000) } });
+    const prior = await lineOf(s.itemId);
+    expect([prior.revisionState, prior.revisedPriceCents, prior.revisionReasonCode, prior.receivedVersionSet]).toEqual(['pending', 3000, 'condition_mismatch', false]);
+    // una liga dada de alta DESPUÉS de cotizar: de la carta, sin precio
+    const late = await stamped(c.id, 'tarde');
+    const recv: Recv = { receivedProductId: late.tcgplayerProductId };
+    mails.length = 0;
+
+    const t0 = Date.now();
+    expect((await revise(s.itemId, 3000, recv, { reasonCode: 'condition_mismatch', note: 'doblada' })).status).toBe(200);
+    const row = await lineOf(s.itemId);
+    expect([row.itemStatus, row.revisionState, row.revisedPriceCents, row.revisionReasonCode, row.revisionReminderSentAt, row.receivedVersionSet, row.receivedCardProductId]).toEqual(['ajustada', 'pending', 3000, 'version_mismatch', null, true, late.tcgplayerProductId]);
+    expect(row.receivedBreakdown).toMatchObject({ source: 'received', manual: true, finalOfferCents: 3000 });
+    expect(row.revisionProposedAt!.getTime()).toBeGreaterThanOrEqual(t0);
+    expect(mails).toHaveLength(1);
+    expect(mails[0].text).toContain('llegó como');
+
+    mails.length = 0;
+    const before = await photo(s.id);
+    for (const reasonCode of ['condition_mismatch', 'other']) expect((await revise(s.itemId, 3000, recv, { reasonCode, note: 'doblada' })).status).toBe(200);
+    expect(await photo(s.id)).toBe(before);
+    expect(mails).toHaveLength(0);
+  });
+
+  it('8h: línea sin oferta con monto (enviado u omitido) MAYOR que lo llegado ⇒ 422 `OVER_VERSION_CAP` antes que `ITEM_FINAL`, 0 escrituras y 0 correos', async () => {
+    const legacy = await lost();
+    await h.prisma.sellRequestItem.update({ where: { id: legacy.itemId }, data: { offerDecision: null, offeredPriceCents: null } });
+    await h.prisma.sellRequest.update({ where: { id: legacy.id }, data: { offerSentAt: null } });
+    expect((await lineOf(legacy.itemId)).quotedPriceCents).toBeGreaterThan(L()); // sin monto en el cuerpo, se tomaría lo cotizado
+    const before = await photo(legacy.id);
+    for (const amount of [{ approvedPriceCents: L() + 1 }, {}]) {
+      const r = await h.api<Err>('PATCH', `/admin/buylist/items/${legacy.itemId}/decision`, { token: admin, json: { decision: 'approve', ...amount, ...legacy.low } });
+      expect([codeOf(r), r.body.error?.details?.capCents]).toEqual([[422, 'OVER_VERSION_CAP'], L()]);
+    }
+    expect(await photo(legacy.id)).toBe(before);
+    expect(mails).toHaveLength(0);
+  });
 });
