@@ -10,6 +10,7 @@ import { Logger } from '@nestjs/common';
 import { createWshWorld, type WshCard, type WshWorld } from './helpers/wishlist-db';
 import { toMexicoCityDateKey } from '../../src/common/business-days';
 import { MarketingSearchMissService } from '../../src/modules/marketing/marketing-search-miss.service';
+import { CardNameMatcherService } from '../../src/modules/catalog/card-name-matcher.service';
 import { MarketingSearchVocabulary } from '../../src/modules/marketing/marketing-search-vocabulary';
 import { DemandMatchService } from '../../src/modules/demand/demand-match.service';
 import { ListingPriceService } from '../../src/modules/pricing/listing-price.service';
@@ -585,6 +586,56 @@ describe('E2E — §LECTURA-2 lote C: demanda', () => {
       }
       expect([...seen].sort()).toEqual([...names].sort());
     } finally {
+      await w.h.prisma.card.deleteMany({ where: { id: { in: cards.map((c) => c.id) } } });
+    }
+  });
+
+  it('C-11: con 301 nombres ninguna llamada a `cardsByNames` lleva más de 100; si falla el segundo lote, falla el reporte entero y la petición siguiente sale', async () => {
+    const az = (n: number) => String.fromCharCode(97 + Math.floor(n / 26), 97 + (n % 26));
+    const letters = (i: number) => [...createHash('sha256').update(`${RUN}-c11-${i}`).digest().subarray(0, 8)].map((b) => String.fromCharCode(97 + (b % 26))).join('');
+    const names = Array.from({ length: 301 }, (_, i) => `W${letters(i)}${az(i)}`);
+    const cards = names.map((name, i) => ({
+      id: randomUUID(), externalId: `l2c-${RUN}-c11-${i}`, setId: w.setId, name, number: String(i), rarity: 'Common', rarityCanonical: 'Common', availableFinishes: ['normal' as const],
+    }));
+    await w.h.prisma.card.createMany({ data: cards });
+    await w.h.prisma.$executeRaw`SELECT gin_clean_pending_list('"Card_name_fold_trgm_idx"'::regclass)`;
+    await w.h.prisma.demandTermMatch.createMany({ data: names.map((n) => ({ termNormalized: n.toLowerCase(), status: 'pokemon' as const, matchedName: n, matchedAt: new Date() })) });
+    await w.h.prisma.searchNoResultDaily.createMany({ data: names.map((n) => ({ termNormalized: n.toLowerCase(), day: dayAgo(1), people: 1 })) });
+    const real = CardNameMatcherService.prototype.cardsByNames;
+    let sizes: number[] = [];
+    let failAt = 0;
+    const spy = jest.spyOn(CardNameMatcherService.prototype, 'cardsByNames').mockImplementation(async function (this: CardNameMatcherService, lot: string[]) {
+      sizes.push(lot.length);
+      if (sizes.length === failAt) throw new Error('fallo forzado C-11');
+      return real.call(this, lot);
+    });
+    const requests = {
+      panel: () => w.h.api('GET', '/admin/reports/demand-gaps?limit=200', { token: w.adminToken }),
+      rest: () => get('limit=200'),
+      mcp: () => mcp({ limit: 200 }),
+    };
+    try {
+      for (const [who, send] of Object.entries(requests)) {
+        sizes = [];
+        expect([who, (await send()).status]).toEqual([who, 200]);
+        expect([who, sizes.filter((n) => n > 100), sizes.reduce((a, b) => a + b, 0)]).toEqual([who, [], 301]);
+      }
+      failAt = 2;
+      for (const [who, send] of Object.entries(requests)) {
+        sizes = [];
+        const res = await send();
+        // MCP responde el error dentro de JSON-RPC (HTTP 200); panel y REST, 500. Ninguno trae una sola fila.
+        const failed = who === 'mcp' ? [res.status, res.body.error?.code, res.body.result] : [res.status, res.body.error?.code, res.body.rows ?? res.body.filas];
+        expect([who, ...failed]).toEqual(who === 'mcp' ? [who, 200, -32603, undefined] : [who, 500, 'INTERNAL', undefined]);
+        expect([who, names.filter((n) => res.text.includes(n))]).toEqual([who, []]);
+        expect([who, sizes.length]).toEqual([who, 2]);
+      }
+      failAt = 0;
+      expect((await panel('?limit=200')).totalRows).toBe(301);
+      expect((await ok('limit=200')).totalFilas).toBe(301);
+      expect(JSON.parse((await mcp({ limit: 200 })).body.result.content[0].text).totalFilas).toBe(301);
+    } finally {
+      spy.mockRestore();
       await w.h.prisma.card.deleteMany({ where: { id: { in: cards.map((c) => c.id) } } });
     }
   });

@@ -11,7 +11,7 @@ import { Finish, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { CatalogService, type SellableReadOpts } from '../catalog/catalog.service';
-import { CardNameMatcherService, MATCHER_NAMES_CAP } from '../catalog/card-name-matcher.service';
+import { CardNameMatcherService } from '../catalog/card-name-matcher.service';
 import { WishlistDemandService, WishlistDemandRowDTO } from '../wishlist/wishlist-demand.service';
 import { MarketingSearchMissService } from '../marketing/marketing-search-miss.service';
 import { parseEnumFilter } from '../../common/enum-filter';
@@ -19,6 +19,7 @@ import { BusinessException } from '../../common/business.exception';
 import { toMexicoCityDateKey } from '../../common/business-days';
 import { addDays } from '../sales-analytics/sales-period';
 import {
+  DEMAND_MATCH_NAMES_BATCH,
   DEMAND_CSV_MAX_ROWS,
   DEMAND_DIRS,
   DEMAND_LIMIT_DEFAULT,
@@ -335,10 +336,10 @@ export class DemandGapsService {
     // Pokémon (término → nombre del catálogo): conteos en vivo; con stock ⇒ `covered`, sin stock ⇒ hueco real de ese Pokémon.
     const pokemon = list.filter((a) => a.kind === 'pokemon' && a.matchedName);
     if (pokemon.length > 0) {
-      // §LECTURA-2 lote C §5: `cardsByNames` descarta sin aviso lo que pase de su tope ⇒ se le pide en lotes (uno tras otro; si uno falla, falla el reporte).
+      // §LECTURA-2 lote C §5: `cardsByNames` descarta sin aviso lo que pase de su tope ⇒ lotes cortos, uno tras otro. ⛔ Sin `catch`: si un lote falla o vence, falla el reporte entero.
       const names = pokemon.map((a) => a.matchedName as string);
       const byName = new Map<string, string[]>();
-      for (let i = 0; i < names.length; i += MATCHER_NAMES_CAP) for (const [name, ids] of await this.matcher.cardsByNames(names.slice(i, i + MATCHER_NAMES_CAP))) byName.set(name, ids);
+      for (let i = 0; i < names.length; i += DEMAND_MATCH_NAMES_BATCH) for (const [name, ids] of await this.matcher.cardsByNames(names.slice(i, i + DEMAND_MATCH_NAMES_BATCH))) byName.set(name, ids);
       const allIds = [...new Set([...byName.values()].flat())];
       const stockedP = new Set<string>();
       for (let i = 0; i < allIds.length; i += 1000) for (const id of await this.catalog.cardIdsWithSellable(allIds.slice(i, i + 1000), opts)) stockedP.add(id);

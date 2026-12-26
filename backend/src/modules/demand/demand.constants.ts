@@ -71,6 +71,9 @@ export function demandCounts(rows: { key: string; day?: string; people: number }
   return out;
 }
 
+/** §LECTURA-2 lote C §5: nombres de Pokémon por llamada a `cardsByNames` (≤ 100, para quedar lejos de los 500 ms del matcher). */
+export const DEMAND_MATCH_NAMES_BATCH = 100;
+
 /** PURO. `true` si la búsqueda NO alcanza el umbral de señal del panel. */
 export function isLowSearchSignal(people: number, days: number): boolean {
   return !(people >= DEMAND_SIGNAL_MIN_PEOPLE && days >= DEMAND_SIGNAL_MIN_DAYS);
