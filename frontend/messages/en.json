@@ -37,6 +37,9 @@
     "search": "Search",
     "clearFilters": "Clear filters",
     "cardSearch": {
+      "headerPlaceholder": "Find your card: Pikachu, PRE 078",
+      "headerLabel": "Search cards",
+      "headerClear": "Clear search",
       "placeholder": "Name, number or printed code (PRE 078)",
       "lead": "We couldn't find that card.",
       "tip": "Try the name, the number (078) or the printed code (PRE 078)."
