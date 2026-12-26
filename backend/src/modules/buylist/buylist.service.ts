@@ -842,6 +842,8 @@ export interface BuyBreakdown {
   /** `received` (F3 §4.3): desglose de la versión RECIBIDA, congelado al recibir (`receivedBreakdown`). */
   source: 'curve' | 'override' | 'bounty' | 'pending' | 'received';
   finalOfferCents: number | null;
+  /** §MESA-VERSION regla 5 — monto TECLEADO en la mesa (la versión recibida no tenía precio): toda re-propuesta sigue siendo `version_mismatch`. */
+  manual?: true;
 }
 
 /** §BUYLIST-ES §9.2 (BES-4): `BuyBreakdown` del CLIENTE: sin `curveOfferCents` y con `cap` sin monto. */
@@ -2124,7 +2126,7 @@ export class BuylistService implements OnModuleInit {
   }
 
   static clientBreakdown(b: BuyBreakdown): ClientBuyBreakdown {
-    const { curveOfferCents: _curve, cap, ...rest } = b;
+    const { curveOfferCents: _curve, cap, manual: _manual, ...rest } = b;
     return {
       ...rest,
       curveBp: cap?.reason === 'floor' ? null : b.curveBp,
@@ -9197,7 +9199,16 @@ export class BuylistService implements OnModuleInit {
     let pendingVersion: VersionPlan | null = null;
     if (decision !== 'reject' && received && (received.receivedLanguage !== undefined || received.receivedProductId !== undefined)) {
       const full = await this.loadVersionItem(itemId);
-      const plan = await this.planReceivedVersion(full, { offerSentAt: item.sellRequest.offerSentAt }, received);
+      let plan: VersionPlan;
+      try {
+        plan = await this.planReceivedVersion(full, { offerSentAt: item.sellRequest.offerSentAt }, received);
+      } catch (e) {
+        // §MESA-VERSION «Aviso»: el mismo 422 más la marca, solo si «Bajar precio» admite teclear el monto.
+        if (decision === 'approve' && BuylistService.isNoPrice(e) && (await this.manualPriceOpen(full, item.sellRequest))) {
+          throw BuylistService.versionUnavailable('no_price', { itemId, receivedKey: e.details.receivedKey, manualPriceAllowed: true });
+        }
+        throw e;
+      }
       // La versión ya decidida manda ANTES que cualquier otra regla (misma respuesta que da la escritura con CAS): otra versión ⇒ 409 `VERSION_ALREADY_SET`;
       // la misma ⇒ idempotente (no hay nada que escribir).
       if (full.receivedVersionSet) {
@@ -10529,6 +10540,64 @@ export class BuylistService implements OnModuleInit {
     );
   }
 
+  /** La versión que dice `input`: idioma, producto (`null` = normal) y su llave en `versionOffers`. */
+  private static receivedVersionOf(
+    item: { language: CardLanguage; cardProductId: number | null; versionOffers: Prisma.JsonValue | null },
+    input: ReceivedVersionInput,
+  ): { language: CardLanguage; productId: number | null; key: string } {
+    const declaredPid = item.cardProductId ?? null;
+    const declaredIsStamp = BuylistService.declaredKeyOf(item) !== item.language;
+    const language: CardLanguage = input.receivedLanguage ?? item.language;
+    // I1: en una línea de producto separado que NO es liga (promo/deck_exclusive: su `cardProductId` no es una versión congelada) `receivedProductId:null` es
+    // «la versión declarada», no «normal»; solo con liga o carta normal `null` = normal (§4.6).
+    const pid = input.receivedProductId === undefined || (input.receivedProductId === null && declaredPid != null && !declaredIsStamp) ? declaredPid : input.receivedProductId;
+    const key = pid == null ? language : declaredPid === pid && !declaredIsStamp ? language : `${language}.${pid}`;
+    return { language, productId: pid ?? null, key };
+  }
+
+  private static isWrittenAs(
+    item: { receivedVersionSet?: boolean | null; receivedLanguage?: CardLanguage | null; receivedCardProductId?: number | null },
+    language: CardLanguage,
+    productId: number | null,
+  ): boolean {
+    return !!item.receivedVersionSet && item.receivedLanguage === language && (item.receivedCardProductId ?? null) === productId;
+  }
+
+  private static isNoPrice(e: unknown): e is BusinessException {
+    return e instanceof BusinessException && e.code === 'VERSION_PRICE_UNAVAILABLE' && e.details.reason === 'no_price';
+  }
+
+  /**
+   * §MESA-VERSION regla 1 — ¿la mesa puede TECLEAR el monto de esta línea porque la versión recibida no tiene precio? Solo con `on`, `raw`,
+   * comprada en la oferta, solicitud viva en `recibida`/`verificacion`, sin resolver y sin otra versión ya escrita.
+   */
+  private async manualPriceOpen(
+    item: VersionItemRow,
+    req: { status: string; offerSentAt: Date | null; closedAt: Date | null },
+  ): Promise<boolean> {
+    if (!this.evidence || item.productType !== 'raw' || item.offerDecision !== 'buy' || item.offeredPriceCents == null) return false;
+    if (!['recibida', 'verificacion'].includes(req.status) || req.offerSentAt == null || req.closedAt != null) return false;
+    if (BuylistService.REVISION_RESOLVED_ITEM_STATUSES.includes(item.itemStatus) || item.receivedVersionSet) return false;
+    return (await this.evidence.mode()) === 'on';
+  }
+
+  /** §MESA-VERSION regla 5 — la decisión de versión con el monto tecleado: desglose `received`, sin mercado ni castigo. */
+  private static manualVersionPlan(item: VersionItemRow, input: ReceivedVersionInput, cents: number): VersionPlan {
+    const recv = BuylistService.receivedVersionOf(item, input);
+    return {
+      item,
+      declaredKey: BuylistService.declaredKeyOf(item),
+      receivedKey: recv.key,
+      receivedLanguage: recv.language,
+      receivedCardProductId: recv.productId,
+      inCycle: true,
+      kind: 'lower',
+      baselineCents: item.offeredPriceCents,
+      targetCents: cents,
+      breakdown: { ...BuylistService.receivedBreakdownOf({ market: null, penaltyPct: null, language: recv.language, finalCents: cents }), manual: true },
+    };
+  }
+
   /**
    * §4.1 — DECIDE (sin escribir) qué pasa con UNA línea según lo recibido. Lee SOLO lo congelado en la fila (`versionOffers`, `versionMarkets`,
    * `spanishPenaltyPctAtQuote`); el dial, la curva y el mercado vivos solo se tocan en el respaldo de filas anteriores a F3 (caso 3). Dirección por
@@ -10546,11 +10615,7 @@ export class BuylistService implements OnModuleInit {
     const markets = BuylistService.jsonMapOf(item.versionMarkets);
     const declaredKey = BuylistService.declaredKeyOf(item);
     const declaredIsStamp = declaredKey !== declaredLang;
-    const recvLang: CardLanguage = input.receivedLanguage ?? declaredLang;
-    // I1: en una línea de producto separado que NO es liga (promo/deck_exclusive: su `cardProductId` no es una versión congelada) `receivedProductId:null` es
-    // «la versión declarada», no «normal»; solo con liga o carta normal `null` = normal (§4.6).
-    const recvPid = input.receivedProductId === undefined || (input.receivedProductId === null && declaredPid != null && !declaredIsStamp) ? declaredPid : input.receivedProductId;
-    const receivedKey = recvPid == null ? recvLang : declaredPid === recvPid && !declaredIsStamp ? recvLang : `${recvLang}.${recvPid}`;
+    const { language: recvLang, productId: recvPid, key: receivedKey } = BuylistService.receivedVersionOf(item, input);
     const base = {
       item,
       declaredKey,
@@ -10564,6 +10629,17 @@ export class BuylistService implements OnModuleInit {
       return { ...base, kind: 'same', baselineCents: null, targetCents: null, breakdown: null };
     }
     const baseline = item.offerDecision === 'buy' ? item.offeredPriceCents : item.offerDecision == null ? item.quotedPriceCents : null;
+    // §MESA-VERSION regla 7 — versión ya escrita e igual: no se recotiza ni da 422, rige lo guardado.
+    if (BuylistService.isWrittenAs(item, recvLang, recvPid)) {
+      const pay = BuylistService.receivedPayCentsOf(item);
+      return {
+        ...base,
+        kind: baseline == null || pay == null ? 'nochange' : pay < baseline ? 'lower' : pay > baseline ? 'higher' : 'nochange',
+        baselineCents: baseline,
+        targetCents: pay,
+        breakdown: pay == null ? null : (item.receivedBreakdown as unknown as BuyBreakdown),
+      };
+    }
     const decide = (pay: number, market: number | null, penaltyPct: number | null): VersionPlan => ({
       ...base,
       kind: baseline == null ? 'nochange' : pay < baseline ? 'lower' : pay > baseline ? 'higher' : 'nochange',
@@ -10765,13 +10841,14 @@ export class BuylistService implements OnModuleInit {
   private async writeReceivedVersion(
     db: Pick<Prisma.TransactionClient, 'sellRequestItem'>,
     plan: VersionPlan,
-    opts: { suppressRevision?: boolean; admitRejected?: boolean } = {},
+    opts: { suppressRevision?: boolean; admitRejected?: boolean; replacesRevision?: boolean } = {},
   ): Promise<{ applied: boolean; revised: boolean; now: Date }> {
     const { item } = plan;
     const target = plan.targetCents;
     const live = hasLivePendingRevision(item);
     // Una baja viva (p. ej. por condición) no se pisa: si su monto supera lo que vale lo recibido, 422 (el operador la rehace).
-    if (plan.kind === 'lower' && live && target != null && item.revisedPriceCents != null && item.revisedPriceCents > target) {
+    // (§MESA-VERSION: con el monto tecleado, la propuesta que escribe la misma transacción es la que reemplaza a la viva.)
+    if (!opts.replacesRevision && plan.kind === 'lower' && live && target != null && item.revisedPriceCents != null && item.revisedPriceCents > target) {
       throw BusinessException.validation('OVER_VERSION_CAP', 'The revised price exceeds what the received version is worth', {
         itemId: item.id,
         revisedPriceCents: item.revisedPriceCents,
@@ -11021,14 +11098,26 @@ export class BuylistService implements OnModuleInit {
     if (dto.receivedLanguage === undefined && dto.receivedProductId === undefined && !item.receivedVersionSet && (await this.versionRequired(item))) {
       throw BuylistService.versionNotConfirmed([itemId]);
     }
-    if (hasLivePendingRevision(item) && item.revisedPriceCents === revised) {
+    // §MESA-VERSION regla 1: lo recibido se decide UNA vez; si no tiene precio y la línea lo admite, el monto tecleado ES su precio.
+    let full: VersionItemRow | null = null;
+    let plan: VersionPlan | null = null;
+    let manual = false;
+    if (dto.receivedLanguage !== undefined || dto.receivedProductId !== undefined) {
+      full = await this.loadVersionItem(itemId);
+      try {
+        plan = await this.planReceivedVersion(full, { offerSentAt: req.offerSentAt }, dto);
+      } catch (e) {
+        if (!BuylistService.isNoPrice(e) || !(await this.manualPriceOpen(full, req))) throw e;
+        plan = BuylistService.manualVersionPlan(full, dto, revised);
+        manual = true;
+      }
+    }
+    if (!manual && hasLivePendingRevision(item) && item.revisedPriceCents === revised) {
       // §4.8 I-R2-2: el retorno idempotente va DESPUÉS de resolver la versión. Mismo monto + `received*` y versión aún sin poner ⇒ se escribe la versión (CAS,
       // sin abrir otra baja ni correo); versión ya puesta igual ⇒ idempotente puro (0 escrituras); distinta ⇒ 409 `VERSION_ALREADY_SET`.
-      if (dto.receivedLanguage !== undefined || dto.receivedProductId !== undefined) {
-        const full = await this.loadVersionItem(itemId);
-        const plan = await this.planReceivedVersion(full, { offerSentAt: req.offerSentAt }, dto);
+      if (plan && full) {
         if (full.receivedVersionSet) {
-          if (full.receivedLanguage !== plan.receivedLanguage || (full.receivedCardProductId ?? null) !== plan.receivedCardProductId) {
+          if (!BuylistService.isWrittenAs(full, plan.receivedLanguage, plan.receivedCardProductId)) {
             throw BusinessException.conflict('VERSION_ALREADY_SET', 'The received version of this card was already decided', {
               itemId,
               receivedLanguage: full.receivedLanguage,
@@ -11045,20 +11134,26 @@ export class BuylistService implements OnModuleInit {
     // §BUYLIST-ES F3 §4.1 punto 4: condición Y versión distintas ⇒ manda `condition_mismatch` (una causa por acto) y el monto revisado se topa en lo que vale
     // lo recibido (422 `OVER_VERSION_CAP`). Se guarda lo recibido sin abrir otra baja.
     let pendingVersion: VersionPlan | null = null;
-    if (dto.receivedLanguage !== undefined || dto.receivedProductId !== undefined) {
-      const full = await this.loadVersionItem(itemId);
-      const plan = await this.planReceivedVersion(full, { offerSentAt: req.offerSentAt }, dto);
+    if (plan && full) {
       // §EVIDENCIA-L4 §9 — versión ya escrita: no se recotiza, su tope es el GUARDADO. (Otra versión ⇒ sigue hasta el 409 `VERSION_ALREADY_SET`.)
-      const alreadyWritten = full.receivedVersionSet && full.receivedLanguage === plan.receivedLanguage && (full.receivedCardProductId ?? null) === plan.receivedCardProductId;
+      const alreadyWritten = BuylistService.isWrittenAs(full, plan.receivedLanguage, plan.receivedCardProductId);
       BuylistService.assertWithinReceivedVersion(revised, alreadyWritten ? BuylistService.receivedPayCentsOf(full) : (plan.breakdown?.finalOfferCents ?? null), itemId);
       pendingVersion = alreadyWritten ? null : plan;
     } else {
       BuylistService.assertWithinReceivedVersion(revised, BuylistService.receivedPayCentsOf(item), itemId);
     }
+    // §MESA-VERSION regla 5: la salida del monto tecleado se guarda como `version_mismatch` sea cual sea el motivo enviado (también al re-proponer).
+    const reasonCode = manual || (item.receivedBreakdown as unknown as BuyBreakdown | null)?.manual ? 'version_mismatch' : dto.reasonCode;
     const now = new Date();
     // M5: la versión recibida y la baja en UNA transacción (si la baja no casa, el throw deshace también la versión).
     await this.prisma.$transaction(async (tx) => {
-      if (pendingVersion) await this.writeReceivedVersion(tx, pendingVersion, { suppressRevision: true });
+      if (pendingVersion) {
+        const w = await this.writeReceivedVersion(tx, pendingVersion, { suppressRevision: true, replacesRevision: manual });
+        // §MESA-VERSION regla 7: otro escribió la versión entretanto ⇒ su monto es el tope; este acto no escribe nada.
+        if (manual && !w.applied) {
+          throw BusinessException.conflict('CONFLICT', 'This card was modified by another operation; nothing was changed. Please retry.', { itemId, reason: 'CONCURRENT_UPDATE' });
+        }
+      }
       const written = await tx.sellRequestItem.updateMany({
         where: {
           id: itemId,
@@ -11074,7 +11169,7 @@ export class BuylistService implements OnModuleInit {
           revisedPriceCents: revised,
           revisionProposedAt: now,
           revisionRespondedAt: null,
-          revisionReasonCode: dto.reasonCode,
+          revisionReasonCode: reasonCode,
           revisionNote: note || null,
           revisionReminderSentAt: null,
           approvedPriceCents: null,
@@ -11092,10 +11187,12 @@ export class BuylistService implements OnModuleInit {
       }
     });
     // C3 al vendedor: best-effort POST-commit (su fallo no revierte la propuesta).
-    await this.sendRevisionMail(item, req.user, {
+    // §MESA-VERSION regla 6: los nombres salen de lo RECIBIDO, no de la fila leída antes de escribir.
+    const mailItem = plan ? { ...item, receivedLanguage: plan.receivedLanguage, receivedCardProductId: plan.receivedCardProductId } : item;
+    await this.sendRevisionMail(mailItem, req.user, {
       reminder: false,
       proposedCents: revised,
-      reasonCode: dto.reasonCode,
+      reasonCode,
       note: note || null,
       proposedAt: now,
     });

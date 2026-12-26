@@ -721,7 +721,13 @@ export class AdminBuylistController {
       action: 'buylist.item.revise_price',
       entityType: 'SellRequestItem',
       entityId: itemId,
-      after: { revisedPriceCents: dto.revisedPriceCents, reasonCode: dto.reasonCode },
+      after: {
+        revisedPriceCents: dto.revisedPriceCents,
+        reasonCode: dto.reasonCode,
+        // §MESA-VERSION regla 5: la bitácora suma lo recibido que se envió.
+        ...(dto.receivedLanguage !== undefined ? { receivedLanguage: dto.receivedLanguage } : {}),
+        ...(dto.receivedProductId !== undefined ? { receivedProductId: dto.receivedProductId } : {}),
+      },
     });
     return res;
   }

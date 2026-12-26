@@ -338,8 +338,8 @@ export function sellItemRevisionTemplate(params: SellItemRevisionParams, name: s
     params.cause === 'version_mismatch' && params.version
       ? // §4.4 `sellerFlujo.version.lower` (el mismo texto que la pantalla).
         en
-        ? `${card} arrived as ${params.version.received} but you declared ${params.version.declared}; new offer ${prop} (was ${orig}). Accept or decline within ${params.responseDays} days.`
-        : `${card} llegó como ${params.version.received} y declaraste ${params.version.declared}; nueva oferta ${prop} (antes ${orig}). Acéptala o recházala en ${params.responseDays} días.`
+        ? `${card} arrived as ${params.version.received} but you declared ${params.version.declared}${n}; new offer ${prop} (was ${orig}). Accept or decline within ${params.responseDays} days.`
+        : `${card} llegó como ${params.version.received} y declaraste ${params.version.declared}${n}; nueva oferta ${prop} (antes ${orig}). Acéptala o recházala en ${params.responseDays} días.`
       : params.cause === 'condition_mismatch'
       ? en
         ? `It arrived in a different condition than the one you declared${d}.`
