@@ -112,11 +112,11 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-26 · §LECTURA-2 lote C (`demanda`, código completo hasta `210ddcf3`) · rama `claude/lectura2-c`, sin push · falta `qa` + `seguridad-lead`
-- Hecho: contrato 2C §1-§5 y C-10. MCP `demanda` + `GET /lectura/demanda`, turno compartido, conector 1.3.0, sin schema. §5 «sin tope de 300 Pokémon»: panel y conector piden los nombres al matcher en lotes de 300 (rojo 3/3 con 300 filas; verde 10/10).
-- Medido (PG/Redis propios, red vetada): `lectura*` + `demand-gaps` e2e 103/103; `enum-query-axes` 1255/1255; unit `lectura|demand|catalog` 467/467; tsc 0; eslint de lo tocado 0. Proceso de Postgres máx. 146 MB; C-8 2.2-3.5 s. Catálogo inventado de 23 016 cartas: 301 nombres 0.18-0.30 s (2 lotes), 1 000 nombres 0.45-0.56 s (4 lotes de 68-132 ms); memoria PG máx. 105 MB.
-- POR RATIFICAR (arquitecto): si UN lote vence (500 ms) falla todo (panel y REST 500, MCP error -32603; forzado 1/1), no es «fuente caída» de §2 — igual que antes con la consulta única.
-- RIESGO (previo, no del cambio): con la lista pendiente del índice GIN de `Card.name` sin vaciar (inserciones recientes), un lote de 300 subió a 170-385 ms (catálogo de 23 000) y en la base chica de la suite venció los 500 ms 2/6; la prueba nueva la vacía. Lotes de 100 darían margen: decide el arquitecto.
+## Backend (backend) — 2026-12-26 · §LECTURA-2 lote C (`demanda`, código completo hasta `a4b27c1a`) · rama `claude/lectura2-c`, sin push · falta `qa` + `seguridad-lead`
+- Hecho: contrato 2C §1-§5, C-10 y C-11. MCP `demanda` + `GET /lectura/demanda`, turno compartido, conector 1.3.0, sin schema. Nombres Pokémon al matcher en lotes de ≤ 100 (`DEMAND_MATCH_NAMES_BATCH`); si un lote falla, falla el reporte entero. 301 filas y C-11: 10/10; rojos de C-11 (a) 3/3 y (b) 3/3.
+- Medido (PG/Redis propios, red vetada): `lectura*` + `demand-gaps` + `enum-query-axes` 1359/1359; unit `lectura|demand|catalog` 467/467; tsc 0; eslint de `demand`, `lectura` y la prueba 0; C-8 2.2-2.9 s; proceso de Postgres máx. 140 MB.
+- Tiempos con lotes de 100 (catálogo inventado de 23 000 cartas): índice GIN vaciado, 301 nombres 0.17-0.30 s y 1 000 nombres 0.47-0.54 s (lote máx. 46 ms); con 1 300 filas pendientes, 0.30-0.58 s y 0.81-0.98 s (lote máx. 142 ms) contra los 500 ms.
+- RIESGO (previo; pendiente aparte, fuera de este lote): la lista pendiente del índice GIN de `Card.name` encarece cada lote; las pruebas de 301 nombres la vacían.
 - Hallazgo de memoria de la evidencia de precio (23-dic): su arreglo viene en la unión `656d3a37`; NO MEDIDO aquí con `price_evidence_mode=on`.
 - NO MEDIDO: producción, conector real en Claude, volumen real, réplicas, batería de integración entera, CI.
 - Vigente de antes: §LECTURA-2 lote A (L2-S1..S3 cerrados; `0ff1de18`). §CONTACTO lote 1 (`164e7428`): NO MEDIDO Stripe/Skydropx reales; fuera CT-S4, CT-Q3..Q5. Solas, `sdx-d2d-orphans` 4/9 e `ids-stamped-ingest` 1/2 rojas (ajeno, causa NO MEDIDA).
