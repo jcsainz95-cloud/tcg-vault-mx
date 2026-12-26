@@ -6198,12 +6198,21 @@ export interface RevealClabeResponse {
 export interface BuylistItemDecisionInput {
   decision: 'approve' | 'adjust' | 'reject';
   approvedPriceCents?: number;
+  /** §MESA-ALZA: la cifra que la persona VIO al confirmar un alza por `approve`. Ausente o distinta ⇒ `409`. */
+  expectedApprovedCents?: number;
   /** §BUYLIST-ES §4.1: idioma/versión que el operador vio (default de la UI = lo declarado). `null` = normal. */
   receivedLanguage?: CardLanguage;
   receivedProductId?: number | null;
   reason?: string;
   /** §BUYLIST-FLUJO F2b: OBLIGATORIO con `reject` (sin él ⇒ 400 `field:'reasonCode'`). */
   reasonCode?: BuylistRejectReasonCode;
+}
+
+/** §MESA-ALZA: depósito proyectado si se aprueba el alza (`409 PRICE_INCREASE_NOT_CONFIRMED` · `details.payout`). */
+export interface BuylistIncreasePayout {
+  grossCents: number;
+  shippingFeeCents: number;
+  netCents: number;
 }
 
 // POST /admin/buylist/items/:itemId/convert-to-inventory. `alreadyConverted` cuando el

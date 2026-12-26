@@ -81,6 +81,7 @@ export function ReviewItemActions({
   approveDisabled = false,
   hideNet = false,
   differs = false,
+  confirmCents = null,
 }: {
   item: AdminSellItemDTO;
   panel: ReviewPanelState | null;
@@ -93,12 +94,15 @@ export function ReviewItemActions({
   hideNet?: boolean;
   /** §MESA-ALZA: lo elegido no es lo declarado ⇒ el botón dice «lo que llegó», no «al pactado». */
   differs?: boolean;
+  /** §MESA-ALZA: la cifra del `409`; con ella el botón dice «Aprobar y pagar …» y ese toque sí guarda. */
+  confirmCents?: number | null;
 }) {
   const t = useTranslations('admin.m5.flow.f2');
   const locale = useLocale() as AppLocale;
   const open = panel?.itemId === item.id ? panel.kind : null;
   const toggle = (kind: ReviewPanelKind) => onPanel(open === kind ? null : { itemId: item.id, kind });
   const rev = item.revision;
+  const confirmLabel = confirmCents != null ? t('increase.confirm', { amount: formatMoneyCents(confirmCents, locale) }) : null;
 
   if (rev?.state === 'pending') {
     const n = daysLeft(rev.expiresAt);
@@ -126,7 +130,7 @@ export function ReviewItemActions({
         </span>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="primary" loading={approving} disabled={approveDisabled} onClick={onApprove} data-testid={`f2-approve-${item.id}`}>
-            {differs ? t('actions.approveArrivedCancels') : t('actions.approveCancels')}
+            {confirmLabel ?? (differs ? t('actions.approveArrivedCancels') : t('actions.approveCancels'))}
           </Button>
           <Button
             size="sm"
@@ -158,7 +162,7 @@ export function ReviewItemActions({
   return (
     <>
       <Button size="sm" variant="primary" loading={approving} disabled={approveDisabled} onClick={onApprove} data-testid={`f2-approve-${item.id}`}>
-        {differs ? t('actions.approveArrived') : t('actions.approve')}
+        {confirmLabel ?? (differs ? t('actions.approveArrived') : t('actions.approve'))}
       </Button>
       {canRevise && (
         <Button

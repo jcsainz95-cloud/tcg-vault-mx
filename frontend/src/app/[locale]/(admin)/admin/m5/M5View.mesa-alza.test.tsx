@@ -4,6 +4,7 @@ import { screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '@/test/render';
 import { M5View } from './M5View';
 import * as api from '@/lib/api';
+import { ApiClientError } from '@/lib/api-client';
 import type { AdminSellItemDTO } from '@/types/contract';
 
 /**
@@ -35,14 +36,21 @@ const BAJA = {
 
 type Patches = Record<string, Partial<AdminSellItemDTO>>;
 
-async function open(patches: Patches, locale: 'es' | 'en' = 'es') {
+async function open(patches: Patches, locale: 'es' | 'en' = 'es', request: Record<string, unknown> = {}, tab?: RegExp) {
   const real = api.getAdminBuylist;
   const read = vi.spyOn(api, 'getAdminBuylist').mockImplementation(async (params) => {
     const page = await real(params);
-    return { ...page, data: page.data.map((r) => ({ ...r, items: r.items.map((it) => ({ ...it, ...patches[it.id] })) })) };
+    return {
+      ...page,
+      data: page.data.map((r) => ({
+        ...r,
+        ...(r.id === 'sr-3005' ? request : {}),
+        items: r.items.map((it) => ({ ...it, ...patches[it.id] })),
+      })),
+    };
   });
   renderWithProviders(<M5View />, locale);
-  fireEvent.click(await screen.findByRole('tab', { name: locale === 'es' ? /^Verificando/ : /^Verifying/ }));
+  fireEvent.click(await screen.findByRole('tab', { name: tab ?? (locale === 'es' ? /^Verificando/ : /^Verifying/) }));
   return read;
 }
 
@@ -84,5 +92,192 @@ describe('§MESA-ALZA · antes del primer toque', () => {
     expect(approveOf('sri-cyc-1').textContent).toBe(LABEL[locale].agreedCancels);
     await pickLang('sri-cyc-1', 'es');
     expect(approveOf('sri-cyc-1').textContent).toBe(LABEL[locale].arrivedCancels);
+  });
+});
+
+/** Montos inventados: pactado $900.00, la versión que llegó $1,500.00; depósito proyectado 1,620.00 − 99.00 = 1,521.00. */
+const PAYOUT = { grossCents: 162000, shippingFeeCents: 9900, netCents: 152100 };
+const rise = (approveCents = 150000, payout: typeof PAYOUT | null = PAYOUT, itemId = 'sri-cyc-1') =>
+  new ApiClientError(409, {
+    code: 'PRICE_INCREASE_NOT_CONFIRMED',
+    message: 'Price increase not confirmed',
+    details: { itemId, agreedCents: 90000, approveCents, payout },
+  });
+
+const COPY = {
+  es: {
+    notice: 'Llegó una versión que vale más: por esta carta se pagarán $1,500.00 (pactado $900.00).',
+    confirm: 'Aprobar y pagar $1,500.00',
+    line: 'Si apruebas el alza: $1,620.00 − $99.00 = se depositarían $1,521.00',
+  },
+  en: {
+    notice: 'The version that arrived is worth more: this card will be paid at $1,500.00 (agreed $900.00).',
+    confirm: 'Approve and pay $1,500.00',
+    line: 'If you approve the increase: $1,620.00 − $99.00 = $1,521.00 would be deposited',
+  },
+} as const;
+
+const money = (s: string | null | undefined) => (s ?? '').replace(/MX/g, '').replace(/\u00a0/g, ' ');
+const notice = (id = 'sri-cyc-1') => screen.queryByTestId(`price-rise-${id}`);
+const barFigures = () => ['payout-gross', 'payout-shipping', 'payout-net'].map((id) => within(screen.getByTestId('payout-bar-sr-3005')).getByTestId(id).textContent);
+
+describe('§MESA-ALZA criterio 12 · el 409 enseña la cifra y solo otro toque guarda', () => {
+  it.each(['es', 'en'] as const)('%s: aviso, botón con la cifra, línea bajo la barra; el segundo toque reenvía lo mismo con la cifra', async (locale) => {
+    const decide = vi.spyOn(api, 'decideBuylistItem').mockRejectedValueOnce(rise()).mockResolvedValue({ itemStatus: 'aprobada' } as never);
+    await open({}, locale);
+    await pickLang('sri-cyc-1', 'es');
+    const before = barFigures();
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(notice()).not.toBeNull());
+    expect(money(within(notice()!).getByRole('alert').textContent)).toBe(COPY[locale].notice);
+    expect(money(approveOf('sri-cyc-1').textContent)).toBe(COPY[locale].confirm);
+    expect(money(screen.getByTestId('increase-payout').textContent)).toBe(COPY[locale].line);
+    expect(screen.getByTestId('payout-bar-sr-3005')).toContainElement(screen.getByTestId('increase-payout'));
+    expect(barFigures()).toEqual(before);
+    await waitFor(() => expect(approveOf('sri-cyc-1')).toHaveFocus());
+    expect(decide).toHaveBeenCalledTimes(1);
+    expect(decide.mock.calls[0][1]).not.toHaveProperty('expectedApprovedCents');
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
+    expect(decide.mock.calls[1][1]).toEqual({ ...decide.mock.calls[0][1], expectedApprovedCents: 150000 });
+    await waitFor(() => expect(notice()).toBeNull());
+    expect(screen.queryByTestId('increase-payout')).toBeNull();
+  });
+
+  it('cambiar la elección borra aviso, cifra y línea; el siguiente toque va SIN cifra', async () => {
+    const decide = vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(rise());
+    await open({});
+    await pickLang('sri-cyc-1', 'es');
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(notice()).not.toBeNull());
+    await pickLang('sri-cyc-1', 'en');
+    expect(notice()).toBeNull();
+    expect(screen.queryByTestId('increase-payout')).toBeNull();
+    expect(approveOf('sri-cyc-1').textContent).toBe(LABEL.es.agreed);
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
+    expect(decide.mock.calls[1][1]).not.toHaveProperty('expectedApprovedCents');
+  });
+
+  it('un segundo 409 sustituye las cifras y no reenvía solo', async () => {
+    const decide = vi
+      .spyOn(api, 'decideBuylistItem')
+      .mockRejectedValueOnce(rise())
+      .mockRejectedValueOnce(rise(175000, { grossCents: 187000, shippingFeeCents: 9900, netCents: 177100 }));
+    await open({});
+    await pickLang('sri-cyc-1', 'es');
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(notice()).not.toBeNull());
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(money(approveOf('sri-cyc-1').textContent)).toBe('Aprobar y pagar $1,750.00'));
+    expect(money(screen.getByTestId('increase-payout').textContent)).toContain('$1,771.00');
+    expect(screen.getAllByTestId('increase-payout')).toHaveLength(1);
+    expect(decide).toHaveBeenCalledTimes(2);
+  });
+
+  it('otra respuesta (otra carta) borra el aviso', async () => {
+    vi.spyOn(api, 'decideBuylistItem').mockRejectedValueOnce(rise()).mockResolvedValue({ itemStatus: 'aprobada' } as never);
+    await open({});
+    await pickLang('sri-cyc-1', 'es');
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(notice()).not.toBeNull());
+    await pickLang('sri-cyc-2', 'en');
+    fireEvent.click(approveOf('sri-cyc-2'));
+    await waitFor(() => expect(notice()).toBeNull());
+    expect(screen.queryByTestId('increase-payout')).toBeNull();
+  });
+
+  it('recargar la lista borra el aviso (aquí: rechazar otra carta, que solo recarga)', async () => {
+    const decide = vi.spyOn(api, 'decideBuylistItem').mockRejectedValueOnce(rise()).mockResolvedValue({ itemStatus: 'rechazada' } as never);
+    const read = await open({});
+    await pickLang('sri-cyc-1', 'es');
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(notice()).not.toBeNull());
+    const reads = read.mock.calls.length;
+    fireEvent.click(screen.getByTestId('f2-reject-sri-cyc-2'));
+    const panel = await screen.findByTestId('f2-panel-reject-sri-cyc-2');
+    fireEvent.click(within(panel).getByRole('radio', { name: 'No es la carta que declaró' }));
+    await waitFor(() => expect(screen.getByTestId('f2-reject-send-sri-cyc-2')).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId('f2-reject-send-sri-cyc-2'));
+    await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(reads));
+    await waitFor(() => expect(notice()).toBeNull());
+    expect(decide.mock.calls.filter((c) => c[1].decision === 'approve')).toHaveLength(1);
+  });
+
+  it('payout:null (sin oferta) ⇒ aviso y botón con la cifra, sin línea de depósito', async () => {
+    vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(rise(150000, null));
+    await open({});
+    await pickLang('sri-cyc-1', 'es');
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(notice()).not.toBeNull());
+    expect(screen.queryByTestId('increase-payout')).toBeNull();
+  });
+
+  it('solicitud `recibida` (sin barra) ⇒ el neto va dentro del aviso', async () => {
+    vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(rise());
+    await open({}, 'es', { status: 'recibida', payout: null }, /^Recibidas|^En camino|^Verificando/);
+    await pickLang('sri-cyc-1', 'es');
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(notice()).not.toBeNull());
+    expect(screen.queryByTestId('payout-bar-sr-3005')).toBeNull();
+    expect(money(within(notice()!).getByTestId('increase-payout').textContent)).toBe(COPY.es.line);
+  });
+});
+
+describe('§MESA-ALZA criterio 13 · 403 del tope del operador', () => {
+  const over = () =>
+    new ApiClientError(403, {
+      code: 'OVER_OPERATOR_CAP',
+      message: 'The gross exceeds the operator offer cap',
+      details: { itemId: 'sri-cyc-1', grossCents: 162000, capCents: 150000, agreedCents: 90000, approveCents: 150000 },
+    });
+  it.each([
+    ['es', 'Esta carta se pagaría en $1,500.00 (pactado $900.00). Para tu tope la solicitud cuenta $1,620.00 y tu límite es $1,500.00. No se guardó nada: pídele al dueño que la apruebe.'],
+    ['en', 'This card would be paid at $1,500.00 (agreed $900.00). Against your limit the request counts $1,620.00 and your limit is $1,500.00. Nothing was saved: ask the owner to approve it.'],
+  ] as const)('%s: aviso con las cuatro cifras, sin botón de confirmar ni de insistir', async (locale, text) => {
+    const decide = vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(over());
+    await open({}, locale);
+    await pickLang('sri-cyc-1', 'es');
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(notice()).not.toBeNull());
+    expect(money(within(notice()!).getByRole('alert').textContent)).toBe(text);
+    expect(within(notice()!).queryByRole('button')).toBeNull();
+    expect(approveOf('sri-cyc-1')).toBeDisabled();
+    expect(approveOf('sri-cyc-1').textContent).toBe(LABEL[locale].arrived);
+    expect(screen.queryByTestId('increase-payout')).toBeNull();
+    expect(document.body.textContent).not.toContain('pide al dueño que la marque');
+    expect(document.body.textContent).not.toContain('Pídele al dueño que la marque');
+    expect(decide).toHaveBeenCalledTimes(1);
+    await pickLang('sri-cyc-1', 'en');
+    expect(notice()).toBeNull();
+    expect(approveOf('sri-cyc-1')).not.toBeDisabled();
+  });
+});
+
+describe('§MESA-ALZA criterio 14 · «No llegó» que llega más cara', () => {
+  const REAPPEARED: Partial<AdminSellItemDTO> = {
+    itemStatus: 'rechazada',
+    rejectionCode: 'not_received',
+    offerDecision: 'buy',
+    offeredPriceCents: 12000,
+    receivedVersionSet: true,
+    receivedLanguage: 'en',
+    pickup: null,
+    revision: null,
+  };
+  it.each(['es', 'en'] as const)('%s: el botón no dice «al pactado», y el 409 pide confirmar la cifra', async (locale) => {
+    const decide = vi
+      .spyOn(api, 'decideBuylistItem')
+      .mockRejectedValueOnce(rise(150000, PAYOUT, 'sri-cyc-2'))
+      .mockResolvedValue({ itemStatus: 'aprobada' } as never);
+    await open({ 'sri-cyc-2': REAPPEARED }, locale);
+    await pickLang('sri-cyc-2', 'es');
+    expect(approveOf('sri-cyc-2').textContent).toBe(LABEL[locale].arrived);
+    fireEvent.click(approveOf('sri-cyc-2'));
+    await waitFor(() => expect(notice('sri-cyc-2')).not.toBeNull());
+    expect(money(approveOf('sri-cyc-2').textContent)).toBe(COPY[locale].confirm);
+    fireEvent.click(approveOf('sri-cyc-2'));
+    await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
+    expect(decide.mock.calls[1][1]).toMatchObject({ decision: 'approve', receivedLanguage: 'es', expectedApprovedCents: 150000 });
   });
 });

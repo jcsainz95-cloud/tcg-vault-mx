@@ -264,10 +264,13 @@ export function PayoutBar({
   req,
   pendingDecisions,
   action,
+  increase = null,
 }: {
   req: AdminBuylistDTO;
   pendingDecisions: number;
   action: React.ReactNode;
+  /** §MESA-ALZA: línea aparte bajo las cifras («Si apruebas el alza…»); la barra conserva las suyas. */
+  increase?: React.ReactNode;
 }) {
   const t = useTranslations('admin.m5.flow.bar');
   const locale = useLocale() as AppLocale;
@@ -308,6 +311,7 @@ export function PayoutBar({
         </div>
       </div>
       <div>{action}</div>
+      {increase && <div className="basis-full border-t border-on-ink-muted pt-2 text-right text-sm">{increase}</div>}
     </div>
   );
 }

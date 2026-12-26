@@ -1,6 +1,7 @@
 'use client';
 
 import { ReceivedVersionSelector, completePick, isReappearedLine, pickDiffers, receivedPayload, type PartialPick, type ReceivedPick } from './ReceivedVersion';
+import { IncreasePayoutLine, PriceRiseNotice, priceRiseFrom, type PriceRise } from './price-increase';
 import { versionErrorCode, versionErrorText } from './version-errors';
 import { LanguageChip } from '@/components/domain/VersionChip';
 import { useEffect, useRef, useState } from 'react';
@@ -419,6 +420,12 @@ export function M5View() {
   const [versionIssue, setVersionIssue] = useState<{ itemId: string; text: string; manual: boolean } | null>(null);
   const adjustCents = pesosToCents(adjustPrice);
 
+  // §MESA-ALZA: una sola cifra a la vista. Vale mientras la lista siga siendo la que se leyó (`seenAt`); cualquier otra
+  // respuesta, cambiar la elección o recargar la borran. ⛔ La pantalla nunca reenvía sola: confirma un toque.
+  const [priceRise, setPriceRise] = useState<PriceRise | null>(null);
+  const rise = priceRise && priceRise.seenAt === query.dataUpdatedAt ? priceRise : null;
+  const focusRiseFor = useRef<string | null>(null);
+
   // §BUYLIST-FLUJO F2: el panel abierto en la fila (Bajar precio / No aceptar / No llegó); uno a la vez.
   const [reviewPanel, setReviewPanel] = useState<ReviewPanelState | null>(null);
 
@@ -531,14 +538,18 @@ export function M5View() {
       approvedPriceCents?: number;
       /** §BUYLIST-ES F3 (§4.1): versión recibida que eligió el operador (sin default, §4.7). Con `approve` y `adjust`. */
       received?: ReceivedPick;
+      /** §MESA-ALZA: solo al confirmar la cifra que la fila enseña. */
+      expectedApprovedCents?: number;
     }) =>
       decideBuylistItem(vars.itemId, {
         decision: vars.decision,
         approvedPriceCents: vars.approvedPriceCents,
+        ...(vars.expectedApprovedCents != null ? { expectedApprovedCents: vars.expectedApprovedCents } : {}),
         // F4: `receivedProductId` solo si la carta tiene liga que elegir (`undefined` = no aplica; `null` = normal).
         ...receivedPayload(vars.received),
       }),
     onSuccess: (d, vars) => {
+      setPriceRise(null);
       if (vars.decision === 'adjust') closeAdjust();
       setVersionIssue((v) => (v?.itemId === vars.itemId ? null : v));
       // §4.1 (baja): la decisión devuelve la fila `ajustada` y NO aprueba: decide el vendedor en 7 días. Alza o igual ⇒ aprobada.
@@ -559,6 +570,22 @@ export function M5View() {
       // solicitud) ni `CONCURRENT_UPDATE`. Cierra el diálogo (el motivo tecleado ya no tiene uso), recarga como
       // `refresh()` y pinta el aviso en la fila. `itemStatus` solo elige la rama del `select`; desconocido ⇒ la base.
       const err = asApiError(e);
+      setPriceRise(null);
+      const next = priceRiseFrom(e, {
+        requestId: vars.requestId,
+        itemId: vars.itemId,
+        seenAt: query.dataUpdatedAt,
+        fromApprove: vars.decision === 'approve',
+        received: vars.received,
+      });
+      if (next) {
+        if (vars.decision === 'adjust') closeAdjust();
+        setVersionIssue((v) => (v?.itemId === vars.itemId ? null : v));
+        setFeedback(null);
+        focusRiseFor.current = next.kind === 'confirm' ? next.itemId : null;
+        setPriceRise(next);
+        return;
+      }
       if (err?.status === 409 && err.code === 'PICKUP_ALREADY_DONE') {
         if (vars.decision === 'adjust') closeAdjust();
         staleNotice(vars.requestId, tf2('pickup.alreadyDone'));
@@ -604,6 +631,14 @@ export function M5View() {
       else fail(vars.requestId, e);
     },
   });
+
+  // §MESA-ALZA: el foco va al botón que cambió («Aprobar y pagar …») cuando deja de estar ocupado.
+  useEffect(() => {
+    const id = focusRiseFor.current;
+    if (!id || decisionMutation.isPending || rise?.itemId !== id) return;
+    focusRiseFor.current = null;
+    document.querySelector<HTMLButtonElement>(`[data-testid="f2-approve-${id}"]`)?.focus();
+  }, [rise, decisionMutation.isPending]);
 
   // §NO-LLEGO-APROBADA regla 8: «Quitar de la cuenta» = rechazo `other` de la carta ya devuelta. El motivo es dato que viaja al
   // servidor (el texto del contrato), no copy de la pantalla: no cambia con el idioma del operador.
@@ -1881,6 +1916,7 @@ export function M5View() {
                                 pick={receivedPicks[it.id] ?? null}
                                 onChange={(next) => {
                                   setVersionIssue(null);
+                                  setPriceRise(null);
                                   setReceivedPicks((p) => ({ ...p, [it.id]: next }));
                                 }}
                                 disabled={decisionPending}
@@ -1893,16 +1929,21 @@ export function M5View() {
                               onPanel={setReviewPanel}
                               approving={decisionPending && decisionMutation.variables?.decision === 'approve'}
                               // BES-1: hay que confirmar lo recibido (un toque, aunque coincida con lo declarado) antes de aprobar.
-                              approveDisabled={needsPick && !sentPick}
+                              // §MESA-ALZA: sobre el tope no hay forma de insistir con la misma elección.
+                              approveDisabled={(needsPick && !sentPick) || (rise?.kind === 'cap' && rise.fromApprove && rise.itemId === it.id)}
+                              confirmCents={rise?.kind === 'confirm' && rise.itemId === it.id ? rise.approveCents : null}
                               differs={needsPick && pickDiffers(it, receivedPicks[it.id])}
-                              onApprove={() =>
+                              onApprove={() => {
+                                // Con la cifra a la vista se reenvía LA MISMA elección y esa cifra.
+                                const shown = rise?.kind === 'confirm' && rise.itemId === it.id ? rise : null;
                                 decisionMutation.mutate({
                                   requestId: req.id,
                                   itemId: it.id,
                                   decision: 'approve',
-                                  received: sentPick ?? undefined,
-                                })
-                              }
+                                  received: shown ? shown.received : (sentPick ?? undefined),
+                                  ...(shown ? { expectedApprovedCents: shown.approveCents } : {}),
+                                });
+                              }}
                             />
                             {canAdjust && it.revision?.state !== 'pending' && (
                               <Button
@@ -1934,6 +1975,7 @@ export function M5View() {
                         )}
                       </div>
                     </div>
+                    {rise?.itemId === it.id && <PriceRiseNotice rise={rise} inlinePayout={!payBar && !hasReturned} />}
                     {versionIssue?.itemId === it.id && (
                       <div data-testid={`version-unavailable-${it.id}`}>
                       <Banner variant="warning" role="alert" className="mt-2">
@@ -2100,7 +2142,14 @@ export function M5View() {
                 <p className="text-xs text-success">{t('paidNote')}</p>
               )}
               {/* §BUYLIST-FLUJO F1b: barra fija Bruto − Envío = Se deposita (servidor); el pago sale de aquí. */}
-              {payBar && <PayoutBar req={req} pendingDecisions={pendingDecisions} action={payButton} />}
+              {payBar && (
+                <PayoutBar
+                  req={req}
+                  pendingDecisions={pendingDecisions}
+                  action={payButton}
+                  increase={rise?.kind === 'confirm' && rise.requestId === req.id && rise.payout ? <IncreasePayoutLine payout={rise.payout} /> : null}
+                />
+              )}
               {hasReturned && canRemoveReturned && (
                 <div data-testid={`m5-no-transfer-${req.id}`}>
                   <Banner variant="danger" role="alert">
