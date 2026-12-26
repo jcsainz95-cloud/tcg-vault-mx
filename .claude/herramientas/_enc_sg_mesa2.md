@@ -20,8 +20,13 @@ Tu hallazgo MV-S8 (el mismo caso que MV-Q7 de calidad) volvió a sus dueños. El
 5. **Pagar de más:** repite tu sorteo de secuencias (basta un tercio) con el campo presente al azar: 0 pagos por encima de lo llegado sin el «sí», 0 pagadas con baja viva.
 6. **Calidad:** ¿la regla 9 quedó en UN sitio y legible?; 3 mutaciones de la regla y cuántas pruebas caen; la prueba S6 arreglada ¿sigue afirmando el plazo de cada correo y ya no depende del reloj?
 
+## Añadido tras construir (contrato, líneas 80 a 86: léelas antes de atacar)
+7. **Ratificado (línea 82):** `manualPrice:true` sin `received*` ⇒ el `409` de la regla 9, aun con versión guardada a mano, y antes que `VERSION_NOT_CONFIRMED`. ¿Ese atajo sirve para averiguar algo que antes no se podía o para saltarse una validación?
+8. **Precisión del 17(b) (línea 83):** con «sin precio» congelado en la cotización, un precio posterior no cambia nada (`200`, `version_mismatch`); salir de `on` da `409` en ambos casos mientras la versión no esté guardada a mano (el arquitecto lo LEYÓ, nadie lo ejecutó: mídelo). ¿Queda algún camino en que se guarde un monto tecleado bajo la marca cuando la referencia ya existe y pagaría distinto?
+9. **Regla 11 (solo pantalla):** tras el `409` el panel ya no envía. Es defensa de pantalla: confirma que el servidor NO depende de ella (una segunda llamada sin `manualPrice` es una baja normal, con su motivo, que pide el «sí» del vendedor y nunca paga más de lo ofrecido).
+
 ## Entrega
 Tu sección de `docs/STATUS.md`: sustituye, no crezcas (tope 150 líneas; `bash scripts/check-doc-size.sh` rc=0). Commit `[skip ci]` SOLO de esa ruta, sin `push`. Di de MV-S8: CERRADO o SIGUE, con su medida; MV-S9, MV-S10 y MV-T1 siguen abiertos. Hallazgos nuevos desde `MV-S11`. No pierdas los ids abiertos de tu sección. Limpieza con `ls`, `ps` y `lsof` pegados.
 
 ## Informe (≤ 10 líneas)
-VEREDICTO de seguridad y de calidad de la cabeza nueva, y si algo condiciona publicar; paso 0; puntos 1 a 6 con k/N; hallazgos nuevos; lo NO MEDIDO; SHA de tu commit; limpieza.
+VEREDICTO de seguridad y de calidad de la cabeza nueva, y si algo condiciona publicar; paso 0; puntos 1 a 9 con k/N; hallazgos nuevos; lo NO MEDIDO; SHA de tu commit; limpieza.

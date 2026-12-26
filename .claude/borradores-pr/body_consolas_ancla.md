@@ -1,4 +1,4 @@
-<!-- BORRADOR (esqueleto). No abrir la PR sin sustituir cada «AL ABRIR» por lo medido. Lo de «Qué entra» está escrito desde el DISEÑO (`docs/API_CONTRACT_CONSOLAS_ANCLA.md`, 102 líneas en `ab8375b7`): falta construirlo y medirlo. Los textos de pantalla NO se citan hasta verlos en pantalla. Título previsto: «Paneles que dicen lo que la tienda paga». -->
+<!-- BORRADOR. No abrir la PR sin sustituir cada «AL ABRIR» por lo medido. Construido en servidor y pantalla (contrato `docs/API_CONTRACT_CONSOLAS_ANCLA.md`, 134 líneas en `271eab82`); falta el criterio 20 (alta por foto con patrón: primero se MIDE), unir la mesa, el censo y las revisiones de calidad y seguridad. Los textos de Bounties citados abajo los vi en capturas de la tienda simulada (26-12); los demás NO se citan hasta que calidad los mida. Título previsto: «Paneles que dicen lo que la tienda paga». -->
 
 ## De dónde sale esto
 
@@ -18,20 +18,21 @@ Solo pasa con «Precios con evidencia» en «Activa» y en cartas que no tienen 
 
 ## Qué entra
 
-- **Bounties:** el de una carta sin precio comprobado se ve en pausa (con su propio grupo en la pantalla de Bounties), no como activo ni como rebasado.
+- **Bounties:** el de una carta sin precio comprobado se ve «EN PAUSA», no como activo ni como rebasado. En la pantalla de Bounties la fila conserva bajo «PAGAMOS» el precio que le pusiste y debajo dice «El bounty no paga · sin precio comprobado». El encabezado del grupo los cuenta («ATENCIÓN · REBASADOS … · SIN PRECIO … · EN PAUSA …») y explica: «Están encendidos y no pagan premium. Los que están en pausa vuelven solos; rebasados y sin precio piden una decisión.» No tienes que hacer nada con los pausados: vuelven a pagar cuando la carta tenga precio comprobado.
 - **«Comprar» y «Alta por lote»:** el costo que se propone sale del precio comprobado. Si no lo hay, sale tu precio a mano con una nota; y si tampoco, el campo queda vacío con una frase que lo explica, y no deja guardar sin que escribas lo que pagaste.
 - **Alta por foto:** con tu cuenta y sin precio comprobado, te pide teclear el costo. Con cuenta de operador y sin precio comprobado, no deja subir ese envío y manda a darlo de alta por «Alta por lote».
 - **Cartas en español:** primero se topa con el precio comprobado y después se aplica el porcentaje de español (antes, en una carta en español se podía anotar de más).
 - **Tu precio a mano:** ya no se pierde en «Comprar» cuando la carta no tiene precio de mercado.
+- AL ABRIR (solo si el servidor lo confirma al medirlo; si no, quitar este punto): **alta por foto de una carta con patrón** (Poké Ball, Master Ball y parecidas): el costo que se anota solo sale del precio de ESE patrón y no del de la reverse normal. Esto cambia también con «Precios con evidencia» apagada. Las cartas con patrón que ya diste de alta por foto conservan el costo que se les anotó: no se corrigen solas.
 - AL ABRIR: confirmar cada punto, y citar cada texto, con lo que mida calidad en pantalla.
 
 ## Qué no cambia
 
-Lo que la tienda cotiza, ofrece y paga a un vendedor, y los precios de venta. Con «Precios con evidencia» en «Apagada» o «Vigilando», todo se ve igual que hoy. Lo que ve una cuenta de operador en «Alta por lote» (no ve mercado ni sugerido). AL ABRIR (lo comparan calidad y seguridad contra lo anterior).
+Lo que la tienda cotiza, ofrece y paga a un vendedor, y los precios de venta. Con «Precios con evidencia» en «Apagada» o «Vigilando», todo se ve igual que hoy (AL ABRIR: salvo el alta por foto de cartas con patrón, si se confirma). Lo que ve una cuenta de operador en «Alta por lote» (no ve mercado ni sugerido). AL ABRIR (lo comparan calidad y seguridad contra lo anterior).
 
 ## Base de datos
 
-AL ABRIR (se espera: sin cambios de estructura; medir que la carpeta de la base de datos de la rama es idéntica a la de lo publicado).
+AL ABRIR (se espera: sin cambios de estructura; el 26-12 medí que la carpeta de la base de datos de la rama era idéntica a la de lo publicado; volver a medirlo en la cabeza final).
 
 ## Dinero
 
@@ -65,8 +66,8 @@ Es el turno 8. Va después de la mesa de compra (AL ABRIR: los números de las a
 
 ## Revisiones
 
-- **Servidor (backend):** AL ABRIR.
-- **Pantalla (frontend):** AL ABRIR.
+- **Servidor (backend):** dicho por él: los criterios de servidor en verde (17 de 17 pruebas), con su prueba que falla al quitar el arreglo en los criterios 1 a 5, 7 a 13 y 15; 4032 de 4032 unitarias; el binder con 200 cartas responde en 114 ms (percentil 95); en integración, 2 pruebas rojas que no son de este cambio (también fallan sin él). Medido por mí: 0 comprobaciones quitadas y 96 añadidas; el código leído entero. AL ABRIR: el criterio 20.
+- **Pantalla (frontend):** dicho por ellos, con la tienda simulada (español e inglés, celular y escritorio): los criterios de pantalla en navegador (6: 4 de 4; 14: 8 de 8; 16: 4 de 4; 17 a 19: 4 de 4); pruebas de las carpetas tocadas en verde (binder 223, inventario 689, Bounties 128 y después 313 con textos, foto 45, mesa 450). Medido por mí: no se quitó ninguna comprobación salvo las dos que el contrato pedía cambiar; vi las capturas de Bounties en pausa. No lo midieron ellos: contra el servidor real (lo hace calidad), lector de pantalla, Safari y Firefox.
 - **Calidad (qa):** AL ABRIR.
 - **Seguridad (seguridad-lead):** AL ABRIR.
 - **Revisiones automáticas:** AL ABRIR (las de la cabeza de la PR).

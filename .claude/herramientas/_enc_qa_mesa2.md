@@ -19,8 +19,13 @@ El veredicto anterior dejó MV-Q6 y MV-Q7 (medias) y MV-Q8 (baja). El arquitecto
 4. **Nada más cambió:** con las mismas entradas, `283eed78` (segunda instancia SOLO del backend) y la cabeza dan los mismos estados y centavos en: aprobar lo declarado, aprobar una versión menor, «Bajar precio» sin la marca, rechazar, «No llegó», (A) y (B) de tu vuelta anterior. Una llamada a `revise-price` sin `manualPrice` responde EXACTAMENTE como antes.
 5. **Pruebas:** ¿17 y 18 tienen prueba que falle si se rompen? 2 mutaciones tuyas en TU carpeta (una de servidor, una de pantalla). La prueba S6: ¿sigue comprobando que cada correo trae su plazo?
 
+## Añadido tras construir (contrato, líneas 80 a 86: léelas antes de medir)
+6. **Regla 11, criterio 19 (nuevo, solo pantalla):** tras el `409` de la regla 9, «Enviar propuesta al vendedor» queda deshabilitado mientras el panel siga montado; cambiar monto, motivo, nota o versión no lo reactiva ni borra la frase; hubo 1 solo envío. «Cancelar» sigue activo; al reabrir «Bajar precio» es el panel normal que, con monto válido y versión elegida, envía sin `manualPrice`. es y en, 390 y 1280. ¿Se entiende qué hacer después?
+7. **Precisión del 17(b) (línea 83):** «aparece precio ⇒ `409`» vale donde la referencia se lee viva; si la cotización congeló «sin precio» para esa versión, un precio posterior no le llega y el envío sigue siendo salida a mano (`200`, `version_mismatch`). Mide los DOS casos y di si el servidor hace lo que dice esa línea. El arquitecto solo LEYÓ que salir de `on` da `409` también con «sin precio» congelado (salvo versión ya guardada a mano): mídelo.
+8. **Sin decisión, a tu juicio:** la frase del tope («Lo que envíes queda como tope de esta carta: después solo se puede bajar.») sigue debajo de los botones; la nota ya va antes. ¿Estorba o se pierde a 390?
+
 ## Entrega
 Tu sección `## QA`: sustituye, no crezcas (tope 150 líneas; `bash scripts/check-doc-size.sh` rc=0). Commit `[skip ci]` SOLO de esa ruta, sin `push`. Di de MV-Q6, MV-Q7 y MV-Q8: CERRADO o SIGUE, con su medida. Hallazgos nuevos desde `MV-Q10`. No pierdas los ids abiertos de tu sección. Limpieza con `ls`, `ps` y `lsof` pegados.
 
 ## Informe (≤ 10 líneas)
-VEREDICTO de la cabeza nueva (APROBADO / CON OBSERVACIONES / RECHAZADO) y si algo condiciona publicar; paso 0; puntos 1 a 5 con k/N; hallazgos nuevos; lo NO MEDIDO; SHA de tu commit; limpieza.
+VEREDICTO de la cabeza nueva (APROBADO / CON OBSERVACIONES / RECHAZADO) y si algo condiciona publicar; paso 0; puntos 1 a 8 con k/N; hallazgos nuevos; lo NO MEDIDO; SHA de tu commit; limpieza.
