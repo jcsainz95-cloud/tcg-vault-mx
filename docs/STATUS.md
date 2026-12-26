@@ -131,13 +131,13 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-26 · §CONSOLAS-ANCLA reglas 1 a 6, foto y criterio 20 (`f713ecc3`, `5f2f022f`, `29968c45`, `726a5b5c`, `fe2a1a34`) · rama `claude/consolas-ancla`, sin push, sin migración · pendiente qa + seguridad-lead
-- Criterios 1-5, 7-13, 15 y 20 (patrón por código en foto: antes 700, ahora 5754): `consolas-ancla` 18/18, `photo` 42/42, otras 6 suites 88/88 (base nueva); unitarias 12106/12106, `tsc` y lint 0. S5 200 cartas p95 114 ms (local, etapa anterior).
-- Fallan y no son del lote: `ids-stamped-ingest` «22880»; `price-evidence-l3` A40 intermitente (etapa anterior, no re-medidas). El orden `consolas-ancla` → `photo` en la misma base daba roja en `photo.e2e-spec.ts:708` (también en `271eab82`): `consolas-ancla` ya borra sus filas de auditoría.
-- Por ratificar (arquitecto): sin mercado y sin fila de evidencia, el a mano se sugiere solo si no hay bounty encendido; `cappedByAnchor` también sin mercado; el binder con promos lee la evidencia 2 veces (constante); en foto, «mercado» de versiones español/liga/patrón ya viene con el ancla de VENTA.
-- Fuera: aportación y reposición en bóveda (70 % del mercado sin comprobar). §MESA-VERSION: ratificado (`05035dc7`); fuera PC-S1, PC-Q1; abiertos NV-S1, NV-Q1, `deposit:null`, NL-S2..S6, ORDEN-CARTAS-SOLICITUD (2027-01-31).
-- Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2. L4-P1 y L4-S7 (consolas sin ancla) cerrados por este lote.
-- NO MEDIDO: pantalla contra este servidor, CI (aquí Node 24 local), tienda, Stripe real, resto de la integración, `on` con evidencia real de corte.
+## Backend (backend) — 2026-12-26 · §MESA-ALZA reglas 1 a 6, 8 a 12 (`9730cbb3`, `eab4f91f`, `4778e585`, `cebb4428`, `5e1ab60f`) · rama `claude/mesa-alza`, sin push, sin migración · pendiente qa + seguridad-lead
+- Criterios 1-11 y 15-18 en `mesa-alza` 36/36 (incluye `receive` contra `approve` a la vez, 20/20), cada uno visto rojo con su mutación; 53 suites de la mesa 1100/1100; unitarias 12097/12106 (9 rojas solo con mi entorno de llaves inventadas: `pii-crypto`, `health.stripe-mode`, 35/35 sin ellas); `tsc` y lint 0. Una decisión que no es alza hace las mismas consultas que antes (19/18/22/21).
+- Medido (S7): súper-admin lleva 250000 a 320000 (sin o con INE) y paga; operador con override por solicitud 100000 lleva 90000 a 120000 y se paga ⇒ hueco §MESA-ALZA-TOTAL.
+- Pruebas previas cambiadas: `expectedApprovedCents` en `buylist-es-f3`, `buylist-es-gate-cierre`, `no-llego-aprobada`, `patron-compra`; `mesa-version:250` espera `version_mismatch` (regla 12).
+- Por ratificar (arquitecto): líneas `skip` fuera del bruto; la comprobación de la regla 11 va antes de las de la versión; criterio 16(b) medido con 4000 (5000 choca con el tope ×2); con oferta, `approvedPriceCents` en el cuerpo ya era `422`.
+- Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2, NV-S1, NV-Q1, `deposit:null`, NL-S2..S6, ORDEN-CARTAS-SOLICITUD (2027-01-31); §CONSOLAS-ANCLA: su «por ratificar» y `ids-stamped-ingest` «22880» (no re-medidos).
+- NO MEDIDO: pantalla contra este servidor, CI (aquí Node 22 local), tienda, Stripe real, resto de la integración.
 
 ## Frontend (frontend) — 2026-12-26 · §MESA-ALZA pantalla construida (`bf51e863`..`4aea1452` + prueba del ajuste; criterios 12, 13, 14, 19) · rama `claude/mesa-alza`, sin push · pendiente devops (censo) + qa + seguridad-lead
 - Medido (tienda simulada): vitest `admin/m5`+i18n 1172/1172; tsc y lint 0; claves es/en 10414/10414; `next build` sin simulación (0 rastros de `tcg.mock.mesaAlza`); Playwright `buylist-mesa-alza` 16/16; filas sin alza idénticas antes/después 4/4. Censo E2E rc=1: `mockOnly` 213→218 (`ALZA-12/13/14/19`, lo actualiza devops). Las 4 primeras superficies no esperan servidor: falta medirlas contra el real.
