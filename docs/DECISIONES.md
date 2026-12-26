@@ -1424,3 +1424,6 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 ## §MESA-VERSION · Nombre de versión con patrón, dentro del lote (2026-12-26; regla 9 del anexo; sin migración)
 - **Decisión:** S3 medido falso (arreglo de algo ya publicado, `3f9b8f89`). Correo, portal y mesa nombran el patrón con su rótulo y desempatan para no repetir nombre; DTO aditivo. Entra aquí porque el «sí» del vendedor es el candado del dinero y la mesa tiene que poder elegir lo que llegó.
 - **Descartado:** lote aparte (publicaría más bajas con nombre ambiguo); cambiar solo el correo (el «sí» se da en el portal); renombrar las ligas siempre (cambia textos que hoy no confunden).
+
+## §PATRON-COMPRA · La regla 9 pasa a lote propio, antes de §MESA-VERSION (2026-12-26; `API_CONTRACT_PATRON_COMPRA.md`)
+- Sustituye el «Entra aquí» de la entrada anterior: con DTO, portal y mesa ya no es un arreglo chico y son lotes chicos (`HECHOS.md:537`). Ninguno necesita código del otro; al publicarse ANTES no hay bajas nuevas con nombre ambiguo. El diseño no cambia.
