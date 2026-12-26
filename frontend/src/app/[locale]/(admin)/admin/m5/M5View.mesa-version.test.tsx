@@ -344,3 +344,87 @@ describe('§MESA-VERSION regla 9 · «el precio escrito a mano ya no aplica»', 
     expect('manualPrice' in revise.mock.calls[0][1]).toBe(false);
   });
 });
+
+/** §MESA-VERSION regla 10 (criterio 18): la baja hecha desde «Por pagar» saca la solicitud de la pestaña; se anuncia fuera. */
+describe('§MESA-VERSION regla 10 · baja desde «Por pagar»', () => {
+  const NOTICE = {
+    es: 'Solicitud sr-3005: la baja se envió al vendedor, que decide en 7 días. La solicitud volvió a «Verificando».',
+    en: 'Request sr-3005: the decrease was sent to the seller, who decides within 7 days. The request is back in “Verifying”.',
+  } as const;
+  const GO = { es: 'Ir a «Verificando»', en: 'Go to “Verifying”' } as const;
+  const PAY = { es: /^Por pagar/, en: /^To pay/ } as const;
+  const VERIFY = { es: /^Verificando/, en: /^Verifying/ } as const;
+
+  /** El spy hace de servidor: `sr-3005` es pagable hasta que sale una baja (entonces vuelve a «Verificando»). */
+  async function server(locale: 'es' | 'en', startIn: 'por_pagar' | 'auto' | 'verificando') {
+    const real = api.getAdminBuylist;
+    const state = { payable: startIn !== 'verificando' };
+    vi.spyOn(api, 'getAdminBuylist').mockImplementation(async (params) => {
+      const page = await real(params);
+      const data = page.data
+        .filter((r) => r.id === 'sr-3005')
+        .map((r) => ({
+          ...r,
+          isPayable: state.payable,
+          items: r.items.map((it) => (it.id === 'sri-cyc-2' ? { ...it, ...REAPPEARED } : it)),
+        }));
+      return { ...page, data, total: data.length };
+    });
+    const decide = vi.spyOn(api, 'decideBuylistItem').mockImplementation(async () => {
+      state.payable = false;
+      return { itemStatus: 'ajustada' } as never;
+    });
+    const revise = vi.spyOn(api, 'reviseBuylistItemPrice').mockImplementation(async () => {
+      state.payable = false;
+      return {} as never;
+    });
+    renderWithProviders(<M5View />, locale);
+    const tabName = startIn === 'verificando' ? VERIFY[locale] : PAY[locale];
+    const tab = await screen.findByRole('tab', { name: tabName });
+    if (startIn !== 'auto') fireEvent.click(tab);
+    await screen.findByTestId('m5-item-sri-cyc-2');
+    expect(screen.getByRole('tab', { name: tabName })).toHaveAttribute('aria-selected', 'true');
+    return { decide, revise };
+  }
+  async function byApprove(locale: 'es' | 'en') {
+    await pickLang('sri-cyc-2', 'es');
+    fireEvent.click((await row('sri-cyc-2')).getByRole('button', { name: TEXT[locale].approve }));
+  }
+  async function byPanel(locale: 'es' | 'en') {
+    await pickLang('sri-cyc-2', 'es');
+    fireEvent.click((await row('sri-cyc-2')).getByTestId('f2-reduce-sri-cyc-2'));
+    fireEvent.change(await screen.findByTestId('f2-revise-amount-sri-cyc-2'), { target: { value: '30' } });
+    fireEvent.click(screen.getByRole('button', { name: TEXT[locale].send }));
+  }
+
+  it.each([
+    ['es', 'por_pagar', 'aprobar', byApprove],
+    ['en', 'por_pagar', 'aprobar', byApprove],
+    ['es', 'por_pagar', 'panel', byPanel],
+    ['en', 'por_pagar', 'panel', byPanel],
+    ['es', 'auto', 'aprobar', byApprove],
+    ['es', 'auto', 'panel', byPanel],
+  ] as const)('%s, pestaña %s, por %s: aviso de página con folio, la pestaña no cambia y el botón lleva', async (locale, startIn, _path, act) => {
+    await server(locale, startIn);
+    await act(locale);
+    await waitFor(() => expect(screen.queryByTestId('m5-request-sr-3005')).toBeNull());
+    const notice = screen.getByTestId('m5-page-notice');
+    expect(within(notice).getByRole('status').textContent).toContain(NOTICE[locale]);
+    expect(screen.getByRole('tab', { name: PAY[locale] })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(within(notice).getByRole('button', { name: GO[locale] }));
+    expect(screen.getByRole('tab', { name: VERIFY[locale] })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByTestId('m5-request-sr-3005')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['aprobar', byApprove],
+    ['panel', byPanel],
+  ] as const)('desde «Verificando», por %s: como hoy (sin aviso de página)', async (path, act) => {
+    const { decide, revise } = await server('es', 'verificando');
+    await act('es');
+    await waitFor(() => expect(path === 'aprobar' ? decide : revise).toHaveBeenCalled());
+    const card = await screen.findByTestId('m5-request-sr-3005');
+    await waitFor(() => expect(within(card).queryAllByRole('status').length).toBeGreaterThan(0));
+    expect(screen.queryByTestId('m5-page-notice')).toBeNull();
+  });
+});

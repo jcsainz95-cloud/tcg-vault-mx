@@ -4458,6 +4458,7 @@
       },
       "searchLabel": "Search request",
       "listChanged": "The list changed while loading. Refresh the page.",
+      "payableLowered": "Request {id}: the decrease was sent to the seller, who decides within 7 days. The request is back in “Verifying”.",
       "payUnconfirmed": "Couldn’t confirm what is ready to pay. Refresh the page.",
       "readyToPay": {
         "notice": "Request {id} is ready to pay.",

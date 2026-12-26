@@ -4458,6 +4458,7 @@
       },
       "searchLabel": "Buscar solicitud",
       "listChanged": "La lista cambió mientras se cargaba. Actualiza la página.",
+      "payableLowered": "Solicitud {id}: la baja se envió al vendedor, que decide en 7 días. La solicitud volvió a «Verificando».",
       "payUnconfirmed": "No se pudo confirmar qué está listo para pagar. Actualiza la página.",
       "readyToPay": {
         "notice": "La solicitud {id} ya está lista para pagar.",
