@@ -33,7 +33,7 @@ Sin cambios de estructura (medido: la carpeta de la base de datos de esta rama e
 
 ## Dinero
 
-- Todo en centavos enteros. Este cambio solo resta: no abre ningún camino para pagar más que lo ofrecido, ni más que lo que vale lo que llegó sin el «sí» del vendedor. AL ABRIR (lo ataca seguridad).
+- Todo en centavos enteros. Este cambio solo resta: no abre ningún camino para pagar más que lo ofrecido, ni más que lo que vale lo que llegó sin el «sí» del vendedor. Seguridad lo atacó (dicho por ella): 300 secuencias de actos al azar en la mesa (3,981 actos) y 180 carreras entre actos simultáneos, con 0 pagos por encima de lo que llegó sin el «sí» del vendedor y 0 solicitudes pagadas con una baja abierta.
 - El monto tecleado siempre es menor que lo ofrecido y queda anotado en la «Bitácora de auditoría» con la versión que llegó.
 
 ## Cómo se revierte
@@ -48,7 +48,12 @@ AL ABRIR (pasos con los nombres de pantalla que mida calidad).
 
 - **El servidor no sabe qué carta hay sobre la mesa:** si quien atiende elige la versión declarada sin serlo, se paga lo declarado.
 - **Fuera de este cambio:** la carta «No llegó» que llega en una versión que vale MÁS se aprueba al precio de esa versión, sin avisar antes. Va en el cambio aparte del aviso de cuánto se va a pagar y del tope de quien atiende la mesa.
-- AL ABRIR: lo que anoten calidad y seguridad.
+- **Lo que anotó seguridad (cuatro observaciones menores; ninguna hace pagar de más; quedan abiertas con fecha 31 de enero):**
+  - Si entre el aviso de «versión sin precio» y el envío de la baja cambia el modo de «Precios con evidencia» o aparece un precio para esa versión, el correo al vendedor dice que la carta llegó en otra condición (en vez de en otra versión) y no lleva tu nota. El vendedor igual tiene que aceptar antes de que se pague.
+  - La «Bitácora de auditoría» no guarda la versión ni el monto cuando se reabre una carta marcada «No llegó».
+  - No hay límite de correos al vendedor: cada vez que se marca «No llegó» y se vuelve a abrir, le llega uno.
+  - Una regla interna está escrita dos veces (en el servidor y en la pantalla); hoy coinciden.
+- AL ABRIR: lo que anote calidad.
 
 ## Pregunta para ti (no frena; rige lo que está entre paréntesis)
 
@@ -63,5 +68,5 @@ Es el turno 7. Va después de «Alta por lote» (AL ABRIR: los números de las a
 - **Servidor (backend):** dicho por él: los 14 criterios que le tocan en verde (30 de 30 pruebas), cada uno con su prueba que falla si se quita el arreglo; tres carreras de 20 rondas en verde; 741 de 741 pruebas de integración de compra en los dos órdenes; 1692 de 1692 unitarias del módulo. Encontró y corrigió lo del pago en el último instante. Después añadió las tres pruebas que pidió el arquitecto (el pago en el último instante, el correo nuevo cuando cambia el motivo y el tope cuando la carta no tenía oferta): dicho por él, 33 de 33 en tres corridas seguidas, y cada una falla si se quita su arreglo.
 - **Pantalla (frontend):** dicho por quienes la construyeron: 821 de 821 pruebas de las carpetas tocadas y 26 de 26 en navegador con la tienda simulada (español e inglés, celular y escritorio); cada regla de pantalla tiene su prueba que falla si se quita. Medido por mí: no se tocó ninguna prueba anterior a este cambio ni se quitó ninguna comprobación, y vi las capturas del aviso, del panel y de la fila «No llegó». No lo midieron ellos: contra el servidor real (lo hace calidad), lector de pantalla, Safari y Firefox.
 - **Calidad (qa):** AL ABRIR.
-- **Seguridad (seguridad-lead):** AL ABRIR.
+- **Seguridad (seguridad-lead):** aprobado con observaciones; «nada condiciona publicar» (dicho por ella). Además de los ataques de «Dinero»: 7 de 7 pruebas fallan cuando se quita su arreglo; comparó la mesa de antes con la nueva en los tres modos (23 actos) y solo cambió lo declarado; una cuenta de operador no puede pagar; la nota al vendedor sale sin riesgo en el correo. No midió: navegador, la tienda compilada ni las revisiones automáticas.
 - **Revisiones automáticas:** AL ABRIR (las de la cabeza de la PR).
