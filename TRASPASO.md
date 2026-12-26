@@ -3094,3 +3094,4 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 12:08 UTC del 26: §MESA-VERSION en compuertas desde las 12:07 UTC (`qa` a2b8a0e31cdb6aa81, `seguridad-lead` af0f93a04cd068cce) sobre `283eed78`; nadie construye en la copia `mesa-version`. Lote 8: `backend` aa5e8a1dcacb6f15a en curso.
 - 12:12 UTC del 26: Lote 9 §MESA-ALZA en diseño (`arquitecto` aa194d1afd7a9b17d, copia `mesa-alza`, rama `claude/mesa-alza` solo local). Encargo de pantalla del lote 8 escrito, por lanzar.
 - 12:14 UTC del 26: Esqueleto de la PR de los paneles en `.claude/borradores-pr/body_consolas_ancla.md`.
+- 12:23 UTC del 26: §MESA-ALZA: diseño inicial commiteado y subido (`dd32184e`, rama `claude/mesa-alza`); enmienda en curso (`arquitecto` a2b21ceb982d331d6). No construir hasta la enmienda.
