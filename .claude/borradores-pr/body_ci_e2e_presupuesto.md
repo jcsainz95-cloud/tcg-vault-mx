@@ -61,7 +61,7 @@ Va justo después de la 225, que ya publicaste, y antes del quinto arreglo de «
 - **Cálculo, dicho por quien lo construyó** (sobre los registros de las cuatro corridas de la 225): la parte más larga baja de 1,888 segundos a unos 1,250, de un límite de 2,100; aun con una máquina 37 % más lenta (lo peor que se ha visto) quedaría en unos 1,710.
 - **Corrida real con tres partes** (medida por mí en GitHub el 26 de diciembre, sobre lo publicado ese día): las tres partes en verde, 108 pruebas largas cada una, 324 en total, las mismas 324 que tiene lo publicado, y ninguna fallida. La parte más larga tardó 1,219 segundos de un límite de 2,100 (antes, 1,888). De principio a fin, las tres partes tardaron 13, 18 y 22 minutos; antes la más larga llegó a 33.
 - **Esta versión ya trae unido lo publicado con la 225** (unión limpia, sin conflictos). Sobre lo publicado solo añade este arreglo: dos archivos de las revisiones automáticas y el tablero interno. Con la 225 las pruebas largas pasan de 324 a 325.
-- **Revisiones automáticas de esta publicación:** corriendo sobre esta versión; actualizo este renglón cuando terminen. Aquí verás ya los tres renglones `backend-e2e`.
+- **Revisiones automáticas de esta publicación:** en verde, 105 de 105 sobre esta versión (medido el 26 de diciembre a las 4:23 p. m. de México). Sin conflictos con lo publicado. La prueba larga corrió dos veces, ya en tres partes: 109, 108 y 108 pruebas largas cada vez (325 en total, las mismas que tiene lo publicado con la 225) y ninguna fallida. La parte más larga tardó 22 minutos 47 segundos de principio a fin (1,247 segundos de prueba, de un límite de 2,100).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
