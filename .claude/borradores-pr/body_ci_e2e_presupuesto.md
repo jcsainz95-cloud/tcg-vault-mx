@@ -53,14 +53,15 @@ En la tienda, nada. Como en toda publicación, la tienda se reinicia sola un par
 
 ## Orden
 
-Te propongo publicarla justo después de la 225 y antes del quinto arreglo de «Precios con evidencia»: todas las publicaciones siguientes se benefician. No depende de ninguna otra.
+Va justo después de la 225, que ya publicaste, y antes del quinto arreglo de «Precios con evidencia»: todas las publicaciones siguientes se benefician. No depende de ninguna otra.
 
 ## Revisiones
 
 - Es un cambio solo de las revisiones automáticas: no toca los módulos de dinero ni de inventario, así que no lleva veredicto de calidad ni de seguridad. Leí el cambio completo: son 18 líneas añadidas y 18 quitadas en dos archivos.
 - **Cálculo, dicho por quien lo construyó** (sobre los registros de las cuatro corridas de la 225): la parte más larga baja de 1,888 segundos a unos 1,250, de un límite de 2,100; aun con una máquina 37 % más lenta (lo peor que se ha visto) quedaría en unos 1,710.
 - **Corrida real con tres partes** (medida por mí en GitHub el 26 de diciembre, sobre lo publicado ese día): las tres partes en verde, 108 pruebas largas cada una, 324 en total, las mismas 324 que tiene lo publicado, y ninguna fallida. La parte más larga tardó 1,219 segundos de un límite de 2,100 (antes, 1,888). De principio a fin, las tres partes tardaron 13, 18 y 22 minutos; antes la más larga llegó a 33.
-- **Revisiones automáticas:** AL ABRIR.
+- **Esta versión ya trae unido lo publicado con la 225** (unión limpia, sin conflictos). Sobre lo publicado solo añade este arreglo: dos archivos de las revisiones automáticas y el tablero interno. Con la 225 las pruebas largas pasan de 324 a 325.
+- **Revisiones automáticas de esta publicación:** corriendo sobre esta versión; actualizo este renglón cuando terminen. Aquí verás ya los tres renglones `backend-e2e`.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
