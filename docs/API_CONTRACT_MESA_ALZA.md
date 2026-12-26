@@ -13,7 +13,7 @@ Lote propio sobre §MESA-VERSION. `BS` = `backend/src/modules/buylist/buylist.se
 3. **Solo se mira en un alza.** Aprobar al pactado, bajar, rechazar o repetir un monto ya aprobado no se bloquean, aunque la oferta supere el tope (ya la autorizó el súper-admin). Con la oferta sobre el tope, todo alza del operador se bloquea.
 4. **Dónde:** `PATCH /admin/buylist/items/:itemId/decision` (`approve` y `adjust`, con o sin oferta, con o sin `received*`, también versión ya escrita y línea «No llegó») y `POST /admin/buylist/:id/receive` con `items` (`A` = lo que vale lo recibido; todas sus líneas suman juntas), porque su correo promete el monto (`BS:8154-8192`).
 5. **Con candado:** con `A > P`, las líneas se leen y se comparan DENTRO de la transacción que bloquea la solicitud (`BS:9460,9553-9562`; en `receive`, después de su `updateMany`, `BS:8161`). Si falla, se deshace todo: ni versión, ni monto, ni total, ni correo, ni bitácora. El dial se lee antes.
-6. **Confirmación, para TODO rol:** un alza por `approve` cuyo monto no viene tecleado en el cuerpo (`approvedPriceCents` ausente) exige `expectedApprovedCents === A` (entero, opcional en el DTO; `whitelist` lo borra si no se declara). Ausente o distinto ⇒ `409`. Lo tecleado (sin oferta) ya se vio.
+6. **Confirmación, para TODO rol:** un alza por `approve` exige `expectedApprovedCents === A` (entero, opcional en el DTO; `whitelist` lo borra si no se declara). Ausente o distinto ⇒ `409`. **Única excepción: lo que se guarda ES lo tecleado**, o sea fuera del ciclo (`inOfferCycle` falso, `BS:9166`), sin baja aceptada y con `approvedPriceCents` en el cuerpo (`BS:9395-9402`). Dentro del ciclo o con baja aceptada, mandar `approvedPriceCents` no exime: no gobierna lo guardado.
 7. **Cómo lo termina el súper-admin:** abre la solicitud, elige la versión en la fila (no quedó escrita) y aprueba confirmando. No hay estado nuevo: la línea sigue sin veredicto y `pay-spei` ya la frena (`ITEMS_NOT_DECIDED`). **Excepción a la regla AUTO:** no sale aviso automático; quien atiende se lo dice. Costo: esa solicitud no se paga hasta que el dueño actúe.
 8. **«No llegó» más cara:** sin regla propia, la cubren 1 a 6. La que vale menos sigue la regla 8 de §MESA-VERSION.
 9. **Modos:** igual en `off`, `shadow` y `on`.
@@ -54,8 +54,8 @@ Ofertar y autorizar ya tienen tope o son del súper-admin. `revise-price`, tambi
 - S3 (`backend`) Lista de pruebas que aprueban un alza o afirman el `after` de la bitácora.
 - S4 (`backend`) La frase de «Activa» de arriba, caso por caso (solo la leí).
 - S5 (`frontend`) La mesa lee `error.details`; el operador recibe `payout` en `verificacion`.
-- S6 **NO MEDIDO por nadie** (`devops`, solo lectura): si hay cuentas de operador en la tienda real y si hay líneas sin pagar con `approvedPriceCents > offeredPriceCents`.
-- **Queda abierto, fuera:** el alza no vuelve a mirar el umbral de INE ni el tope AML por solicitud sobre el TOTAL (solo por línea, `BS:9417`; mensual al pagar, `BS:12075`). `seguridad-lead` mide si un alza cruza alguno sin control.
+- S6 **NO MEDIBLE desde aquí** (nadie lee la base de la tienda real): si hay cuentas de operador y si hay líneas sin pagar con `approvedPriceCents > offeredPriceCents`. En la publicación se le dice al dueño: «No pudimos verlo en tu tienda. Si no tienes cuentas de operador, la parte del tope no te cambia nada hoy; la confirmación de la cifra sí la verás tú. Lo que ya estaba aprobado y sin pagar no se vuelve a revisar: mira el depósito antes de pagar.»
+- S7 (`backend`; **solo informa, no para**) Sobre el código actual, diales de fábrica, súper-admin, solicitud de 250000: un alza la lleva a 320000: (a) vendedor sin INE (umbral 300000); (b) con INE, solo cruza el tope por solicitud (300000). Decir qué responden `approve` y `pay-spei` (leído, no ejecutado: `200` y se paga). Ya con el lote, repetir con operador, override del vendedor 100000 (bajo el tope del operador), solicitud de 90000 que sube a 120000.
 
 ## Aceptación (`backend` 1 a 11; `frontend` 12 a 14; tope 2000 salvo que diga)
 1. Operador, línea 1667, llega 450000 ⇒ `403` con sus `details`; 0 escrituras y 0 correos; `pay-spei` sigue frenado. Rojo: quitar el tope en `approve`.
@@ -66,7 +66,7 @@ Ofertar y autorizar ya tienen tope o son del súper-admin. `revise-price`, tambi
 6. Tope 200000, A 70000 y B 80000: rechazada B, subir A a 150000 ⇒ `403` (bruto 230000). Alzas de una en una que juntas pasan ⇒ la que cruza, `403`. Rojo: calcular solo con las líneas que hoy cuentan.
 7. Dos alzas simultáneas que caben solas y no juntas, 20 rondas ⇒ siempre una `200` y una `403`. Rojo: leer las líneas fuera del candado.
 8. «No llegó» que llega más cara: igual que 1 y 2; la que llega más barata, sin cambio. Rojo: saltar la reaparecida.
-9. `receive` con `items` de un operador sobre el tope ⇒ `403`, sin transición ni correo; en dos llamadas que caben solas, la segunda ⇒ `403`. Rojo: no topar `receive`; ignorar lo escrito.
+9. Operador, tope 200000, con oferta: A 70000 y B 80000 (bruto 150000). (a) Un solo `receive` con `items` A (llega 110000) y B (llega 100000) ⇒ `403` (bruto 210000), sin transición, versiones ni correo, aunque cada una sola cabe. (b) `receive` con `items` solo de A (110000) ⇒ `200` (bruto 190000); después `approve` de B con la versión de 100000 ⇒ `403` (210000). Rojo: no topar `receive`; topar línea por línea; en (b), ignorar la versión escrita de A (daría 170000 y pasaría).
 10. Sin oferta: operador `approve`/`adjust` con monto tecleado sobre `P` y bruto sobre el tope ⇒ `403`; súper-admin pasa sin `expectedApprovedCents`. Repetir un monto ya aprobado por el súper-admin ⇒ `200` también al operador. Rojo: topar solo con oferta; topar la repetición.
 11. Bitácora con las claves de arriba, al pactado y en alza. Rojo: dejar `after:{approvedPriceCents: dto…}`.
 12. **Navegador** es/en 390/1280, súper-admin: elegir la versión más cara cambia el botón; primer toque ⇒ aviso, botón con cifra y línea bajo la barra; cambiar la elección los borra; confirmar ⇒ la barra da ese neto. Rojo: ignorar el `409`.
@@ -79,9 +79,15 @@ Lo único que puede cambiar: añadir `expectedApprovedCents` a una aprobación q
 Reversa: revertir la PR, sin datos que deshacer. Pantalla vieja con servidor nuevo falla cerrada (`409`). AUTO: sin job, sin dial, sin tabla; la excepción es la regla 7.
 
 ## Fuera
-Líneas ya aprobadas antes del lote (no se re-revisan; el súper-admin ve el depósito antes de pagar); aviso automático al dueño; INE y AML sobre el total; «en persona» (quita el envío y ya tiene su tope); estados o columnas nuevas.
+Líneas ya aprobadas antes del lote (no se re-revisan; el súper-admin ve el depósito antes de pagar); aviso automático al dueño; «en persona» (quita el envío y ya tiene su tope); estados o columnas nuevas.
+
+**INE y tope por solicitud sobre el TOTAL tras un alza: hueco abierto, lote siguiente §MESA-ALZA-TOTAL.** Se comprueban al cotizar (`BS:2936,2978`) y al ofertar (`BS:5517,5544`), no al aprobar (tope solo por línea, `BS:9417`) ni al pagar (solo el mensual, `BS:12076`).
+- **Por qué no aquí:** (1) con los diales de fábrica (operador 150000; solicitud e INE 300000) este lote ya impide que un OPERADOR los cruce con un alza: el bruto de la regla 2 nunca resta. Queda el súper-admin, que ve la cifra (no la falta de INE), y un dial u override por debajo del tope del operador (S7). Los diales de la tienda real: NO MEDIBLE. (2) El tope por solicitud no tiene salida en pantalla: el override del vendedor solo se escribe por API (`admin.controller.ts:339`; la ficha solo manda el mensual, `M6View.tsx:169`); quedaría subir el dial de TODOS o tener la carta sin poder pagarla. Eso lo decide el dueño (pregunta 4). (3) La INE pide texto nuevo y aviso automático al vendedor (regla AUTO): es otra cosa que publicar.
+- **Qué haría falta:** en el mismo sitio y con el mismo bruto (reglas 2, 4 y 5), `422 INE_REQUIRED` en el alza para todo rol (destraba: el vendedor sube su INE desde su perfil; como al ofertar, basta en expediente, no verificada); la respuesta del dueño para el tope; textos es/en (los de `es.json:11819` hablan de la oferta) y el correo al vendedor.
+- **Visto de paso:** al ofertar no se mira si la INE en expediente está `rechazada` (`BS:5538-5544`; al cotizar sí, `BS:3007`). Va al mismo lote.
 
 ## Preguntas al dueño (rige el defecto)
 1. ¿Un alza que pasa el tope de quien atiende debe pasar por ti? **Sí** (ya preguntada).
 2. Si ya autorizaste una oferta sobre el tope, ¿cualquier alza posterior también pasa por ti, aunque sea chica? **Sí**.
 3. ¿Quieres un correo automático cuando una solicitud quede esperándote por esto? **No por ahora** (lote aparte).
+4. (Para el lote siguiente) Llega algo que vale más y la solicitud pasa del máximo por solicitud: ¿puedes pagarlo tú confirmando la cifra, o nadie? **Tú sí, el operador no.** La INE se exige siempre, sin excepción.
