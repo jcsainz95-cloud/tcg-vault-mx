@@ -4631,6 +4631,7 @@
               "invalid": "The proposal is not valid: check the amount and the reason.",
               "pending": "A reduction is already waiting for the seller's answer.",
               "resolved": "This card is already resolved; reload the request.",
+              "manualNotApplicable": "Nothing was sent: a hand-entered price no longer applies to this card. Cancel and use “Approve at agreed price” again.",
               "notCheaper": "No reduction was proposed. Reload the request. If the card is still marked “Not received”, what arrived is not worth less than the offer: use “Approve at agreed price”. If it has changed, check its current state before deciding.",
               "notLower": "The new price must be above zero and below the agreed one ({offered}).",
               "notOffered": "This card is not part of the offer; its price cannot be lowered.",

@@ -23,6 +23,8 @@ export interface RevisePriceInput {
   /** §4.7: versión que el staff confirmó (sin default); `receivedProductId: null` = normal. */
   receivedLanguage?: 'en' | 'es';
   receivedProductId?: number | null;
+  /** §MESA-VERSION regla 9: `true` solo con la marca `manualPriceAllowed`; si ya no aplica ⇒ `409 MANUAL_PRICE_NOT_APPLICABLE`. */
+  manualPrice?: boolean;
 }
 
 /** `POST /admin/buylist/items/:itemId/revise-price` (staff) ⇒ 200 request DTO; correo C3 al vendedor. */

@@ -107,6 +107,19 @@ export function mockMesaVersionDecide(item: SellItemDTO, input: BuylistItemDecis
   return null;
 }
 
+/**
+ * §MESA-VERSION regla 9: con `localStorage['tcg.mock.mesaVersionPriceBack']='1'` (puesto después de obtener la marca) el
+ * precio «ya apareció» y el envío con `manualPrice:true` no se guarda.
+ */
+export function mockMesaVersionAssertManual(item: SellItemDTO, manualPrice: boolean | undefined): void {
+  if (!on() || !manualPrice || window.localStorage.getItem('tcg.mock.mesaVersionPriceBack') !== '1') return;
+  throw new ApiClientError(409, {
+    code: 'CONFLICT',
+    message: 'A hand-entered price no longer applies to this card',
+    details: { reason: 'MANUAL_PRICE_NOT_APPLICABLE', itemId: item.id },
+  });
+}
+
 /** «Bajar precio» de la reaparecida. `false` = no es este caso (sigue el mock de siempre). */
 export function mockMesaVersionReviseReappeared(item: SellItemDTO, cents: number, receivedLanguage: string | undefined): boolean {
   if (!on() || !isReappeared(item)) return false;

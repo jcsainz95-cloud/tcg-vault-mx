@@ -202,6 +202,7 @@ export function RevisePricePanel({
   reappeared = false,
   hideNet = false,
   onVersionNotConfirmed,
+  onManualNotApplicable,
   onClose,
   onDone,
 }: {
@@ -222,6 +223,8 @@ export function RevisePricePanel({
   reappeared?: boolean;
   /** 409 `VERSION_NOT_CONFIRMED`: el padre vacía la elección para reabrir el selector. */
   onVersionNotConfirmed?: () => void;
+  /** §MESA-VERSION regla 9 · `409 MANUAL_PRICE_NOT_APPLICABLE`: el padre quita la marca y recarga; el panel sigue abierto. */
+  onManualNotApplicable?: () => void;
   onClose: () => void;
   onDone: (message: string) => void;
 }) {
@@ -260,10 +263,17 @@ export function RevisePricePanel({
         reasonCode: ceilingNote ? 'condition_mismatch' : reasonCode,
         ...(note.trim() ? { note: note.trim() } : {}),
         ...receivedPayload(received),
+        // Regla 9: solo con la marca se declara que el monto va a mano; sin ella el cuerpo no lleva el campo.
+        ...(ceilingNote ? { manualPrice: true } : {}),
       }),
     onSuccess: () => onDone(t('sent', { card: item.card.name })),
     onError: (e) => {
       if (versionErrorCode(e) === 'VERSION_NOT_CONFIRMED') onVersionNotConfirmed?.();
+      if (e instanceof ApiClientError && e.status === 409 && e.code === 'CONFLICT' && e.details?.reason === 'MANUAL_PRICE_NOT_APPLICABLE') {
+        onManualNotApplicable?.();
+        setError(t('errors.manualNotApplicable'));
+        return;
+      }
       // §MESA-VERSION 8e: en la reaparecida, `REVISION_ALREADY_RESOLVED` con la línea aún rechazada = lo llegado no vale menos.
       if (reappeared && e instanceof ApiClientError && e.code === 'REVISION_ALREADY_RESOLVED' && e.details?.itemStatus === 'rechazada') {
         setError(t('errors.notCheaper'));

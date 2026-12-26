@@ -1945,6 +1945,10 @@ export function M5View() {
                             return rest;
                           })
                         }
+                        onManualNotApplicable={() => {
+                          setVersionIssue((v) => (v?.itemId === it.id ? null : v));
+                          refresh();
+                        }}
                         onClose={() => setReviewPanel(null)}
                         onDone={(msg) => {
                           setReviewPanel(null);

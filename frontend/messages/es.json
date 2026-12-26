@@ -4631,6 +4631,7 @@
               "invalid": "La propuesta no es válida: revisa el monto y la razón.",
               "pending": "Hay una baja pendiente de respuesta del vendedor.",
               "resolved": "Esta carta ya quedó resuelta; recarga la solicitud.",
+              "manualNotApplicable": "No se envió nada: el precio escrito a mano ya no aplica a esta carta. Cancela y usa «Aprobar al pactado» otra vez.",
               "notCheaper": "No se propuso ninguna baja. Recarga la solicitud. Si la carta sigue marcada «No llegó», lo que llegó no vale menos que lo ofrecido: usa «Aprobar al pactado». Si ya cambió, revisa cómo quedó antes de decidir.",
               "notLower": "El nuevo precio debe ser mayor que cero y menor al pactado ({offered}).",
               "notOffered": "Esta carta no entra en la oferta; no se le puede bajar el precio.",
