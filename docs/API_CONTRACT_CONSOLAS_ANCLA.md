@@ -1,7 +1,7 @@
-# §CONSOLAS-ANCLA · El panel dice lo que la tienda paga (2026-12-24; SIN migración)
-Cierra L4-P1 y L4-S7, tras §EVIDENCIA-L4, antes de «Activa» y de 2027-01-31. `P/`=`backend/src/modules/pricing/`, `I/`=`…/inventory/`, `BS`=`…/buylist/buylist.service.ts`, `A/`=`frontend/…/(admin)/admin/`.
+# §CONSOLAS-ANCLA · El panel dice lo que la tienda paga (2026-12-24, al día 2026-12-26; SIN migración)
+Cierra L4-P1 y L4-S7, tras §EVIDENCIA-L4, antes de «Activa» y de 2027-01-31. `P/`=`backend/src/modules/pricing/`, `I/`=`…/inventory/`, `BS`=`…/buylist/buylist.service.ts`, `A/`=`frontend/…/(admin)/admin/`; líneas de `ca12ca27`.
 ## Regla (`on`)
-1. **Un lector.** `evidenceBuyRef` (`BS:1059`) y `loadBuyEvidence` (`BS:1088`) se MUEVEN, mismo cuerpo, a `P/buy-reference.ts`; `buylist` y consolas los llaman (reglas 1, 2, 4, 4b de `_EVIDENCIA_L4`).
+1. **Un lector.** `evidenceBuyRef` (`BS:1078`, ya devuelve `bountyPaused`) y `loadBuyEvidence` (`BS:1107`) se MUEVEN, mismo cuerpo, a `P/buy-reference.ts`; `buylist` y consolas los llaman (reglas 1, 2, 4, 4b de `_EVIDENCIA_L4`).
 2. `composeVariantPricing` (`P/variant-pricing.ts:171`) recibe aparte la referencia de compra, **solo para la cara de compra**. En pausa calcula con el bounty apagado (el precio a mano sigue) y conserva `enabled` y `priceCents`.
 3. **Aditivos, ausentes si no aplican** (siempre en `off`/`shadow`): `buy.noVerifiedPrice` (sin ancla o ilegible) · `bounty.paused` (`payoutCents:null`) · `bounty.cappedByAnchor` (topado y ancla < mercado) · estado `en_pausa` (`P/bounty-state.ts:20`; tras `invalida`, antes de `activa`; grupo de atención) · `counts.en_pausa` (solo > 0) · `suggestion.bountyPaused`.
 4. Una lectura en lote por petición. Fallo ⇒ `200` en pausa, señal `compra`.
@@ -14,23 +14,23 @@ Cierra L4-P1 y L4-S7, tras §EVIDENCIA-L4, antes de «Activa» y de 2027-01-31. 
 | Versiones `I/inventory-versions.service.ts:216` · `A/m1/QuickAdd.tsx:170` (es, liga, patrón) | Sugiere sobre crudo | Ancla y después % de español; llave (producto, `refFinish`) o (carta, acabado); sin ancla `null` |
 | «Comprar» `A/m1/VariantDrawer.tsx:344` → `QuickAdd.tsx:170` | Prellena el bounty | Ver «Altas» |
 | Foto `…/photo/photo.service.ts:460`, `I/inventory.service.ts:2012` · `A/foto/AltaCard.tsx:89` | Costo 70 % del crudo (al operador, sin verlo) | 70 % de min(mercado, ancla); sin ancla `buy:null` |
-| Mesa `BS:5076` · `A/m5/BuylistDecisionDesk.tsx:214` | `bountyActive:true` sin precio; aconseja con su meta | `bountyActive:false`, `bountyPaused`, regla `variant_cap` |
+| Mesa `BS:5122` · `A/m5/BuylistDecisionDesk.tsx:214` | `bountyActive:true` sin precio; aconseja con su meta | `bountyActive:false`, `bountyPaused`, regla `variant_cap` |
 ## Altas
 - **«Comprar»:** prellena lo que dé el servidor: comprobado; si no, a mano; si no, **vacío** (hay que teclear, como hoy). El servidor **no rechaza ni recorta** lo tecleado.
 - **Foto sin ancla, visible para el dueño:** con «Activa», el alta por foto del operador de una carta sin precio comprobado **no guarda** (`422 PHOTO_MARKET_UNAVAILABLE`, `inventory.service.ts:2010`, `details.reason:'no_verified_price'`; rechaza el envío entero); se da de alta por «Comprar». Cuántas cartas, en producción: **NO MEDIBLE hoy**. El súper-admin teclea el costo (`AltaCard.tsx:96` lo pide también con `buy:null`).
 - **Foto, súper-admin:** `COST_ABOVE_MARKET` (`:2003`) compara contra min(mercado, ancla), no el crudo; `details.marketCents` = ese monto y, si es el ancla, `reason:'above_verified_price'`. Confirmación, no bloqueo. Sin ancla, contra el mercado como hoy.
 ## «Precios por revisar» (entra)
-Línea sin ancla, **con mercado crudo** y sin precio: no abre ni cierra entrada `no_market` (`BS:2822`; enmienda 4b), que no la desbloqueaba. Sale sola al volver la señal; antes, monto a mano en la mesa (o en la carta, solo la normal).
+Línea sin ancla, **con mercado crudo** y sin precio: no abre ni cierra entrada `no_market` (`BS:2841`; enmienda 4b), que no la desbloqueaba. Sale sola al volver la señal; antes, monto a mano en la mesa (o en la carta, solo la normal).
 ## Textos (es / en)
-- Chip (`es.json:6200`) «EN PAUSA {count}» / «PAUSED {count}»; grupo (`:6223`) «EN PAUSA · {count}»; distintivo (`:6244`) «EN PAUSA» / «PAUSED».
+- Chip (`es.json:6224`, `counts`) «EN PAUSA {count}» / «PAUSED {count}»; grupo (`:6244`) «EN PAUSA · {count}»; distintivo (`:6268`, `state`) «EN PAUSA» / «PAUSED».
 - `en_pausaAria` (ficha y Bounties): «En pausa: este bounty tiene precio, pero hoy la carta no tiene precio comprobado. No paga ni aparece en Top Bounties. Vuelve solo; mientras, puedes fijar la compra a mano.» / «Paused: this bounty has a price, but today the card has no verified price. It pays nothing and isn't in Top Bounties. It resumes by itself; meanwhile you can set a manual buy price.»
 - «Comprar» (con precio a mano, tras su ayuda): «Sin precio comprobado hoy: escribe lo que pagaste.» / «No verified price today: enter what you paid.»
 - Foto, operador: «Sin precio comprobado: usa «Comprar» en Inventario y escribe lo que pagaste.» / «No verified price: use “Buy” in Inventory and enter what you paid.»
 - Foto, súper-admin: «El costo está por encima del precio comprobado.» / «The cost is above the verified price.»
 - Mesa: «Bounty en pausa: sin precio comprobado.» / «Bounty paused: no verified price.»
 - `cappedByAnchor` (y aria): «Se pagan {amount} · topado por el precio comprobado» / «Pays {amount} · capped by the verified price».
-## Salida de la mesa (L4-Q4; entra en este lote)
-Versión recibida sin precio: se paga con «Bajar precio». Regla, textos y criterios en `API_CONTRACT_MESA_VERSION.md`.
+## Salida de la mesa (L4-Q4 y L4-Q5; entra en este lote)
+Versión recibida sin precio: se paga con «Bajar precio». «No llegó» que llega en menor: baja al vendedor. Regla, textos y criterios en `API_CONTRACT_MESA_VERSION.md`.
 ## Supuestos (medir ANTES; si fallan, PARAR)
 S1 `I/` y `P/` inyectan `PriceEvidenceService` sin ciclo. S2 `grep` de `composeVariantPricing|isBountyEffective|photoCostFromMarket|buyEffectiveCents|buySuggestedCents` sin superficies fuera de la tabla. S3 `vault_operator` puede usar «Comprar».
 ## Historia previa (declarado; sin backfill)

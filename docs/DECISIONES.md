@@ -1411,3 +1411,9 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Alcance:** `/card-show` (cabecera propia) queda sin buscador en este lote; el campo sale solo en la tienda y en `< lg`, y el de dentro de FILTROS se queda.
 - **BM-Q1, escrito antes de cargar:** en la misma página gana lo que escribió el cliente sobre el `?q=` de la URL (es su intención más reciente).
 - **Enter antes de cargar:** el envío nativo lleva solo `q`; filtros, pestaña y orden de la URL se pierden. Se acepta como límite conocido, sin deuda: la búsqueda funciona y conservarlos exige más código en la barra de todas las páginas.
+
+## §MESA-VERSION · L4-Q5: «No llegó» que llega en una versión menor abre la baja de siempre (2026-12-26; regla 8 del anexo; sin migración)
+- **Decisión:** la línea «No llegó» (ciclo de oferta, sin rebaja aceptada, solicitud viva) se trata como no vista: lo que llegó y vale menos se propone al vendedor (`version_mismatch`, su «sí», 7 días). En todos los modos, porque solo resta y el candado de hoy no mira el modo. Nunca más que la versión llegada ni que lo ofertado.
+- **Descartado:** dejar el `409` con mejor texto (la única salida seguía siendo pagar lo declarado); aprobar directo al precio menor (paga sin el «sí»); borrar la versión al marcar «No llegó» (cambia un `expect` de NL-1 y no cubre las filas ya marcadas); abrirlo a toda `rechazada` (otras causas tienen recogida y entrega).
+- **Versión ya escrita:** se reemplaza solo si paga menos; nunca sirve para subir el monto.
+- **Enmienda:** última frase de §NO-LLEGO-APROBADA regla 4, solo para esa línea; su anexo no se editó, rige el de §MESA-VERSION. Límites que aún pagan de más: regla 8 del anexo.
