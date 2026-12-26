@@ -124,11 +124,11 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-26 · §NETO-VENDEDOR NV-11 construido, **PARADO: 1 aserción previa roja** · rama `claude/neto-vendedor`, sin push · pendiente arquitecto, luego qa + seguridad-lead
+## Backend (backend) — 2026-12-26 · §NETO-VENDEDOR con NV-11 construido y medido · rama `claude/neto-vendedor`, sin push · pendiente qa + seguridad-lead
 - NV-11 (`sellerDepositOf`, sin pagar): la línea que cuenta y ya se devolvió no suma, `depositCents` 0. HTTP roja antes 2/2 (leía 62000), verde después; claves del DTO 173 = 173. Una sola carta devuelta: `current`, bruto 0, envío 18000, neto 0.
-- **ROJA (arquitecto):** `no-llego-aprobada.e2e-spec.ts:498` exige que la respuesta del vendedor sea igual con y sin `pickupDoneAt`; con NV-11 cambia (12000/`[0,…]` contra 62000/`[50000,…]`). No se tocó. No publicar ni subir a CI así.
-- Medido: 4 suites del lote 200/201 en 2 órdenes (la de arriba); `photo-stock` 23/23; unit `buylist` 1687/1687; `tsc`/eslint 0; `prisma` = `1d9df9e8`. Antes (unión): otras 46 suites 1946/1946.
-- Mutantes (`seller-deposit` + `neto-vendedor` + `no-llego`): sin exclusión, 5 rojas; excluir también en `pagada`, 0 rojas; excluir toda `pickupDoneAt`, 0 rojas (equivalente). Hueco: nada prueba la pagada con línea devuelta.
+- Aserción estrechada (decisión del arquitecto, `a9b9ff46`): `no-llego-aprobada.e2e-spec.ts:480` compara la respuesta entera salvo las tres cifras de NV-11, que afirma aparte. Es la única previa que cambia; a auditar.
+- Medido: 4 suites del lote 202/202 en 2 órdenes; `photo-stock` 23/23; unit `buylist` 1688/1688; `tsc`/eslint 0; `prisma` = `1d9df9e8`. Antes (unión): otras 46 suites 1946/1946.
+- Mutantes (`seller-deposit` + `neto-vendedor` + `no-llego`): sin exclusión, 6 rojas; excluir también en `pagada`, 2 rojas; excluir toda `pickupDoneAt`, 0 rojas (equivalente).
 - ABIERTO lote (backend, 2027-01-31): NV-S1 (candado de vencida); NV-Q1 (+arquitecto: la mesa cuenta la baja vencida sin barrer, `pay-spei` 409); fila viva con `closedAt`/`paidAt` debe dar `deposit:null`; la lista aún dice «propuesta esperando» en la vencida. Por ratificar: versión menor con baja retirada `422 OVER_VERSION_CAP`; NL-6 rechazada con baja aceptada `200` con 40000.
 - ABIERTO «No llegó» (2027-01-31): `POST /admin/inventory/items` crea pieza de una línea devuelta (NL-S3, arquitecto); NL-S2 (devuelta y convertida: ni se paga ni se quita); NL-S4, NL-S6; rechazar `other` y aprobar no sirve si es la única carta; ORDEN-CARTAS-SOLICITUD.
 - Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
