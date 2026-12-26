@@ -46,7 +46,7 @@ Con «Revert» en esta publicación en GitHub. La consulta desaparece del conect
 ## Qué revisar en la tienda después de publicar
 
 1. Pregúntale a tu asistente: «¿cuántas piezas tengo en inventario y cuánto valen a costo y a mercado?». Deben ser las mismas piezas, el mismo costo y el mismo valor a mercado que enseña tu panel para el inventario de la tienda (en pruebas cuadró al centavo; con tu inventario real, no medido).
-2. En tu panel, «Reportes» › «Ajustes» › «Acceso de lectura»: después de tu primera pregunta, la lista de accesos debe traer uno de «Inventario».
+2. En tu panel, «Reportes» › «Junta de dirección» › «Ajustes de reportes» › «Acceso de lectura» (camino dicho por calidad, que lo recorrió en navegador): después de tu primera pregunta, la lista de accesos debe traer uno de «Inventario».
 3. Pídele «las 50 cartas más vendidas del mes»: ya no debe cortarse en 10 (si en el mes se vendieron menos de 50 distintas, trae las que haya).
 
 ## Preguntas (rige la respuesta por defecto si no dices otra cosa)
