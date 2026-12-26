@@ -12,7 +12,7 @@
  *   compra para NUNCA ofertar sobre un valor que el candado detuvo (§PRE.5, §DYN.5.9). La venta NO pasa por aquí: el cuerpo de
  *   venta lee el caso en su entrada (`SaleDecisionService.loadReferences` → `PricingService.saleRetentionFor`, v1.114).
  */
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Finish, PriceAxis, PriceReviewStatus, ProductType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -27,9 +27,8 @@ import {
   isStableCapture,
   utcDayDiff,
 } from '../../common/robust-market';
-import { MAIL_PORT, MailPort } from '../mail/mail.port';
-import { appUrl, ctaRows, eyebrowRow, headingRow, mailShell, proseRow, spacerRow } from '../buylist/mail-shell';
-import { OWNER_SELECT, isOwnerAccount } from '../spend-alerts/owner';
+import { runSerializable } from '../../common/serializable-retry';
+import { AUDIT_HOLD_RELEASED, AUDIT_HOLD_STUCK } from '../spend-alerts/spend-alerts.constants';
 import { PricingService } from './pricing.service';
 import { PRICE_WRITE_INGEST_TX_TIMEOUT_MS } from './price-write-lock';
 import { ListingPriceService } from './listing-price.service';
@@ -72,7 +71,7 @@ export function representativeSourceOf(quotesSnapshot: unknown, proposedMxnCents
   return exact?.source ?? admitted[0]?.source ?? 'tcgcsv_singles';
 }
 
-/** Correo «sin asentarse» diferido al final del barrido de la variante (FRENO-16). */
+/** Aviso «sin asentarse» diferido al final del barrido de la variante (FRENO-16). */
 interface StuckNotice {
   nk: string;
   age: number;
@@ -83,7 +82,7 @@ interface StuckNotice {
 @Injectable()
 export class PriceReviewService {
   private readonly logger = new Logger(PriceReviewService.name);
-  /** Avisos «sin asentarse» ya emitidos por este proceso (el correo además lleva `Idempotency-Key` del proveedor). */
+  /** Avisos «sin asentarse» ya escritos por este proceso (§CORREOS-RESUMEN §2 C: además se busca la fila antes de escribir). */
   private readonly stuckNoticed = new Set<string>();
 
   constructor(
@@ -93,8 +92,6 @@ export class PriceReviewService {
     // v1.114 (§DYN.5.9): abrir o renovar un caso encola `review_open` (solo las piezas con fila de la variante). OBLIGATORIO
     // (TL-DYN-4, misma clase que TL-DSC-5): sin él, un caso abierto no retendría la venta hasta el siguiente `daily`, en silencio.
     private readonly listingPrices: ListingPriceService,
-    // §FRENO-CADUCA: aviso al dueño. Opcional: sin puerto de correo el freno funciona igual.
-    @Optional() @Inject(MAIL_PORT) private readonly mail?: MailPort,
   ) {}
 
   private whereKey(k: ReviewVariantKey) {
@@ -160,7 +157,7 @@ export class PriceReviewService {
 
     // Candidato que el candado detuvo (0 ⇒ sin mercado, caso de obsolescencia §PRE (f)).
     const proposed = robust.robustMarketMxnCents ?? 0;
-    let stuck: StuckNotice | undefined; // FRENO-16: el correo «sin asentarse» sale al FINAL, con el caso vigente de la cadena
+    let stuck: StuckNotice | undefined; // FRENO-16: «sin asentarse» se anota al FINAL, con el caso vigente de la cadena
 
     // §FRENO-CADUCA: el freno retiene como máximo `PRICE_HOLD_MAX_DAYS`; con candidato estable publica y avisa.
     if (existing && !evidence?.noExpire && proposed > 0 && decision.conservedMxnCents != null && decision.conservedMxnCents > 0) {
@@ -240,20 +237,37 @@ export class PriceReviewService {
     }
   }
 
-  /** FRENO-16: correo «sin asentarse», una vez por cadena+edad por proceso (y `Idempotency-Key` del proveedor), con el caso vigente. */
+  /**
+   * FRENO-16 + §CORREOS-RESUMEN §2 C: «sin asentarse» ya no manda correo; deja UNA fila por cadena+edad (`entityId` = `nk`) con el
+   * caso vigente, y el resumen de las 08:00 la cuenta. ⛔ Nunca lanza; el `Set` se marca DESPUÉS de escribir (si falla, el barrido
+   * siguiente reintenta).
+   */
   private async sendStuck(key: ReviewVariantKey, s: StuckNotice, caseId: string): Promise<void> {
     if (this.stuckNoticed.has(s.nk)) return;
-    if (this.stuckNoticed.size >= 5000) this.stuckNoticed.clear(); // tope de memoria; la `Idempotency-Key` cubre el resto
-    this.stuckNoticed.add(s.nk);
-    await this.noticeOwner(key, s.nk, 'Precio retenido sin asentarse', `lleva ${s.age} días retenido y el mercado aún no se asienta`, s.baseline, s.proposed, s.age, caseId);
+    try {
+      const done = await this.prisma.auditLog.findFirst({ where: { action: AUDIT_HOLD_STUCK, entityType: 'PriceReviewCase', entityId: s.nk }, select: { id: true } });
+      if (!done) {
+        await this.audit.log({
+          action: AUDIT_HOLD_STUCK,
+          entityType: 'PriceReviewCase',
+          entityId: s.nk,
+          after: { cardId: key.cardId, productType: key.productType, gradeKey: key.gradeKey, finish: key.finish, caseId, fromCents: s.baseline, toCents: s.proposed, days: s.age },
+        });
+      }
+      if (this.stuckNoticed.size >= 5000) this.stuckNoticed.clear(); // tope de memoria; la búsqueda previa cubre el resto
+      this.stuckNoticed.add(s.nk);
+    } catch (e) {
+      this.logger.error(`freno de precios: no se pudo anotar «sin asentarse» (${e instanceof Error ? e.name : 'error'})`);
+    }
   }
 
   /**
    * §FRENO-CADUCA (API_CONTRACT_FRENO_PRECIO) — 💰 caducidad del freno. Devuelve `closed` (caducó: caso `superseded/auto_expire`,
-   * el candidato rige y se avisó), `held` (precio a mano vigente: el caso queda intacto, sin aviso) o `continue` (sigue la lógica
+   * el candidato rige y queda anotado para el resumen), `held` (precio a mano vigente: el caso queda intacto, sin aviso) o `continue` (sigue la lógica
    * de siempre). Edad = días UTC desde `chainStartedAt`; estable = capturas diarias (una por día UTC, incluida la de hoy) ≥ 2 y
    * todas ±`PRICE_HOLD_STABLE_PCT` % de su mediana. El cierre es un `updateMany` condicionado a «vigente»: lo comparte con
-   * `resolve()` (gana quien llega primero; el otro es no-op ⇒ 0 doble publicación, 1 solo correo).
+   * `resolve()` (gana quien llega primero; el otro es no-op ⇒ 0 doble publicación, 1 sola fila). §CORREOS-RESUMEN §2 A: la fila
+   * `pricing.hold_released` va en la MISMA transacción que el cierre (si no se escribe, no se cierra); el encolado, después.
    */
   private async holdExpiry(
     key: ReviewVariantKey,
@@ -303,7 +317,7 @@ export class PriceReviewService {
     const stable = isStableCapture(inWindow, PRICE_HOLD_STABLE_PCT);
     const chainTag = `${key.cardId}:${key.productType}:${key.gradeKey}:${key.finish}:${start.toISOString()}`;
 
-    // FRENO-5: el precio a mano gana ANTES de cualquier correo.
+    // FRENO-5: el precio a mano gana ANTES de cualquier aviso.
     const manual = await this.manualPriceActive(key);
     if (!stable) {
       if (!manual && (age === PRICE_HOLD_MAX_DAYS || age === 7)) {
@@ -314,15 +328,32 @@ export class PriceReviewService {
 
     if (manual) return { outcome: 'held' };
 
-    const claim = await this.prisma.priceReviewCase.updateMany({
-      where: { id: existing.id, status: vigenteStatusWhere() },
-      data: { status: PriceReviewStatus.superseded, resolvedAction: 'auto_expire', resolvedAt: now },
-    });
+    const claim = await runSerializable(
+      this.prisma,
+      async (tx) => {
+        const closed = await tx.priceReviewCase.updateMany({
+          where: { id: existing.id, status: vigenteStatusWhere() },
+          data: { status: PriceReviewStatus.superseded, resolvedAction: 'auto_expire', resolvedAt: now },
+        });
+        if (closed.count === 1) {
+          await this.audit.log(
+            {
+              action: AUDIT_HOLD_RELEASED,
+              entityType: 'PriceReviewCase',
+              entityId: existing.id,
+              after: { cardId: key.cardId, productType: key.productType, gradeKey: key.gradeKey, finish: key.finish, fromCents: baselineMxnCents, toCents: proposed, days: age },
+            },
+            tx,
+          );
+        }
+        return closed;
+      },
+      { label: 'freno-caducidad', logger: this.logger },
+    );
     if (claim.count !== 1) return { outcome: 'closed' };// el dueño (o otro barrido) lo resolvió primero: no-op
     if (key.cardProductId == null && key.sealedProductId == null) {
       void this.listingPrices.enqueueVariant('manual_price', { cardId: key.cardId, productType: key.productType, gradeKey: key.gradeKey, finish: key.finish });
     }
-    await this.noticeOwner(key, `price-hold-expire:${chainTag}`, 'Precio retenido liberado', `se publicó el precio nuevo tras ${age} días de retención`, baselineMxnCents, proposed, age);
     return { outcome: 'closed' };
   }
 
@@ -345,34 +376,6 @@ export class PriceReviewService {
       select: { id: true },
     });
     return piece != null;
-  }
-
-  /** Correo al dueño (idempotente por `idempotencyKey`). Nunca lanza: un fallo de correo no deshace el cierre. */
-  private async noticeOwner(key: ReviewVariantKey, idempotencyKey: string, subject: string, what: string, baseCents: number, newCents: number, days: number, caseId?: string): Promise<void> {
-    try {
-      if (!this.mail) return;
-      const owners = (await this.prisma.user.findMany({ where: { isOwner: true }, select: OWNER_SELECT })).filter((u) => isOwnerAccount(u));
-      if (owners.length === 0) {
-        this.logger.error(`freno de precios: sin cuenta de dueño con correo a quién avisar (${idempotencyKey})`);
-        return;
-      }
-      const card = await this.prisma.card.findUnique({ where: { id: key.cardId }, select: { name: true, number: true, set: { select: { name: true } } } });
-      const mxn = (c: number): string => `MX$${String(Math.floor(c / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${String(c % 100).padStart(2, '0')}`;
-      const name = card ? `${card.name} ${card.number} (${card.set.name})` : key.cardId;
-      const text = `${name}, ${key.finish}: ${what}. Precio retenido: ${mxn(baseCents)}. Precio del mercado hoy: ${mxn(newCents)}. Días: ${days}.${caseId ? ` Caso: ${caseId}.` : ''} Si no estás de acuerdo, pon un «Precio a mano» en Precios por revisar.`;
-      // Enlace a la página del panel (SDX-I-8: sin consulta ni token); el ancla lleva a «Precios por revisar». Solo si hay caso vigente.
-      const url = caseId ? appUrl('admin/m10', 'es') : undefined;
-      const html = mailShell({
-        locale: 'es',
-        title: subject,
-        preheader: text.slice(0, 90),
-        blocks: [eyebrowRow('PRECIOS', null), headingRow(subject, 22), spacerRow(24), proseRow(text), ...(url ? [spacerRow(16), ctaRows(`${url}#precios-por-revisar`, 'Ver precios por revisar')] : [])],
-        footerWhy: 'Aviso interno para el dueño de la tienda.',
-      });
-      for (const o of owners) await this.mail.send({ to: o.email as string, subject, html, text, idempotencyKey });
-    } catch (e) {
-      this.logger.error(`freno de precios: aviso al dueño falló (${e instanceof Error ? e.name : 'error'})`);
-    }
   }
 
   /**
