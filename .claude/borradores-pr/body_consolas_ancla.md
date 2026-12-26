@@ -1,4 +1,4 @@
-<!-- BORRADOR. No abrir la PR sin sustituir cada «AL ABRIR» por lo medido. Construido en servidor y pantalla (contrato `docs/API_CONTRACT_CONSOLAS_ANCLA.md`, 134 líneas en `271eab82`); el criterio 20 (alta por foto con patrón) ya se midió y se corrigió, y la mesa ya está unida (`10e95142`); faltan las revisiones de calidad y seguridad. Los textos de Bounties citados abajo los vi en capturas de la tienda simulada (26-12); los demás NO se citan hasta que calidad los mida. Título previsto: «Paneles que dicen lo que la tienda paga». -->
+<!-- BORRADOR. No abrir la PR sin sustituir cada «AL ABRIR» por lo medido. Construido en servidor y pantalla (contrato `docs/API_CONTRACT_CONSOLAS_ANCLA.md`, 134 líneas en `271eab82`); el criterio 20 (alta por foto con patrón) ya se midió y se corrigió, y la mesa ya está unida (`10e95142`); seguridad ya aprobó con observaciones (`2fd36f55`); falta la revisión de calidad (con E1 y E2), volver a unir la tercera vuelta de la mesa y medir la cabeza final. Los textos de Bounties citados abajo los vi en capturas de la tienda simulada (26-12); los demás NO se citan hasta que calidad los mida. Título previsto: «Paneles que dicen lo que la tienda paga». -->
 
 ## De dónde sale esto
 
@@ -28,12 +28,12 @@ Y uno más que apareció al construir, y que pasa **también con la función apa
 - **Alta por foto:** con tu cuenta y sin precio comprobado, te pide teclear el costo. Con cuenta de operador y sin precio comprobado, no deja subir ese envío y manda a darlo de alta por «Alta por lote».
 - **Cartas en español:** primero se topa con el precio comprobado y después se aplica el porcentaje de español (antes, en una carta en español se podía anotar de más).
 - **Tu precio a mano:** ya no se pierde en «Comprar» cuando la carta no tiene precio de mercado.
-- **Alta por foto de una carta con patrón:** el costo automático sale del precio de ESE patrón. Si ese patrón no tiene precio, con cuenta de operador ya no se puede subir por foto (antes se subía con el costo de la reverse normal). Esto cambia también con «Precios con evidencia» apagada. Las que ya entraron conservan el costo que se les anotó. AL ABRIR: confirmarlo con lo que midan calidad y seguridad.
+- **Alta por foto de una carta con patrón:** el costo automático sale del precio de ESE patrón. Si ese patrón no tiene precio, con cuenta de operador ya no se puede subir por foto (antes se subía con el costo de la reverse normal). Esto cambia también con «Precios con evidencia» apagada. Las que ya entraron conservan el costo que se les anotó. Seguridad (dicho por ella): de todo lo que comparó contra lo anterior, esto es lo único que cambia con la función apagada; un patrón con código o acabado equivocado da error y no crea ninguna pieza. AL ABRIR: lo que mida calidad.
 - AL ABRIR: confirmar cada punto, y citar cada texto, con lo que mida calidad en pantalla.
 
 ## Qué no cambia
 
-Lo que la tienda cotiza, ofrece y paga a un vendedor, y los precios de venta. Con «Precios con evidencia» en «Apagada» o «Vigilando», todo se ve igual que hoy salvo el alta por foto de cartas con patrón (ver «Qué entra»). Lo que ve una cuenta de operador en «Alta por lote» (no ve mercado ni sugerido). AL ABRIR (lo comparan calidad y seguridad contra lo anterior).
+Lo que la tienda cotiza, ofrece y paga a un vendedor, y los precios de venta. Con «Precios con evidencia» en «Apagada» o «Vigilando», todo se ve igual que hoy salvo el alta por foto de cartas con patrón (ver «Qué entra»). Lo que ve una cuenta de operador en «Alta por lote» (no ve mercado ni sugerido). Seguridad lo comparó contra lo anterior (dicho por ella): 160 casos de compra en los tres modos, de la cotización al pago, y el pago es igual en 480 de 480. AL ABRIR: lo que compare calidad.
 
 ## Base de datos
 
@@ -43,8 +43,8 @@ AL ABRIR (se espera: sin cambios de estructura; el 26-12 medí que la carpeta de
 
 - Todo en centavos enteros. No cambia ningún pago a vendedores ni ningún precio de venta.
 - Cambia qué costo se propone o se anota al dar de alta: nunca sale de un precio sin comprobar. En el alta por foto sigue tu regla del 9 de diciembre (70 % del mercado), ahora sobre el menor entre el mercado y el precio comprobado.
-- El costo de las cartas con patrón por foto se anotaba de menos (punto 3 de «El problema»). AL ABRIR: lo que diga seguridad sobre si un costo anotado de menos mueve algún dinero después (reportes de margen, precio mínimo por costo).
-- AL ABRIR (lo ataca seguridad).
+- El costo de las cartas con patrón por foto se anotaba de menos (punto 3 de «El problema»). Seguridad, leyendo el código (no lo ejecutó): un costo anotado de menos no hace pagar de más a nadie; lo que hace es proteger menos el precio mínimo por costo, es decir, esa pieza podría venderse por debajo de lo que de verdad costó. No medido: si tus reportes de ganancia usan ese costo.
+- Seguridad lo atacó (dicho por ella): un bounty en pausa nunca paga más que el precio comprobado (7 de 7); el panel dice lo mismo que la cotización en 228 de 232 casos (los otros 4 son el bounty de una carta sin mercado, ya declarado); un envío por foto con una carta sin precio se rechaza entero y no crea piezas (0 de 30 a medias mandando varios a la vez); una cuenta de cliente o sin sesión no entra.
 
 ## Cómo se revierte
 
@@ -59,7 +59,11 @@ AL ABRIR (pasos con los nombres de pantalla que mida calidad; solo se nota con �
 - **Alta por foto con cuenta de operador:** si una carta del envío no tiene precio comprobado, se rechaza el envío entero y se da de alta por «Alta por lote». Cuántas cartas de tu catálogo están hoy sin precio comprobado no se puede medir desde aquí (nadie tiene lectura de la base de datos de la tienda).
 - **La «aportación»** sigue anotando el porcentaje del mercado sin comprobar. Queda anotado como pendiente aparte.
 - **La reposición en bóveda** sigue anotando el 70 % del mercado (es la pregunta 2).
-- AL ABRIR: lo que anoten calidad y seguridad.
+- **La pantalla «Proveedores» (compra a tiendas aliadas) no entra en este cambio** (lo encontró seguridad al revisarlo): con «Precios con evidencia» en «Activa» sigue proponiendo precio y midiendo su tope contra el mercado sin comprobar. En su prueba propone MX$519.00 por una carta cuyo precio comprobado es MX$148.32. Con la función apagada o vigilando funciona como siempre. Va en un cambio aparte y lo sumé a las condiciones antes de «Activa».
+- **Versiones de liga que heredan precio** (observación menor; ya era así): los paneles sugieren un costo sobre la carta normal, pero la compra a clientes contesta «sin precio». Y en cartas en español el panel puede decir unos pesos menos que la cotización (en su prueba, MX$45.84 contra MX$51.25). Anotado con fecha 31 de enero.
+- **Alta manual con cuenta de operador:** puede teclear cualquier costo (es la pregunta 1).
+- Una regla interna (cómo se busca el precio comprobado de una carta) está armada en dos sitios; hoy coinciden. Anotado con fecha 31 de enero.
+- AL ABRIR: lo que anote calidad.
 
 ## Preguntas para ti (no frenan; rige lo que está entre paréntesis)
 
@@ -75,5 +79,5 @@ Es el turno 8. Va después de la mesa de compra (AL ABRIR: los números de las a
 - **Servidor (backend):** dicho por él: los criterios de servidor en verde (17 de 17 pruebas), con su prueba que falla al quitar el arreglo en los criterios 1 a 5, 7 a 13 y 15; 4032 de 4032 unitarias; el binder con 200 cartas responde en 114 ms (percentil 95); en integración, 2 pruebas rojas que no son de este cambio (también fallan sin él). Medido por mí: 0 comprobaciones quitadas y más de 100 añadidas; el código leído entero. Lo del patrón por foto (dicho por él): lo reprodujo antes de tocar nada (MX$7.00 en los tres modos) y después del arreglo sale MX$57.54 (o MX$42.00 cuando el precio comprobado es menor); 18 de 18 pruebas del lote, 42 de 42 del alta por foto, 12106 de 12106 unitarias. El arreglo son siete líneas.
 - **Pantalla (frontend):** dicho por ellos, con la tienda simulada (español e inglés, celular y escritorio): los criterios de pantalla en navegador (6: 4 de 4; 14: 8 de 8; 16: 4 de 4; 17 a 19: 4 de 4); pruebas de las carpetas tocadas en verde (binder 223, inventario 689, Bounties 128 y después 313 con textos, foto 45, mesa 450). Medido por mí: no se quitó ninguna comprobación salvo las dos que el contrato pedía cambiar; vi las capturas de Bounties en pausa. No lo midieron ellos: contra el servidor real (lo hace calidad), lector de pantalla, Safari y Firefox.
 - **Calidad (qa):** AL ABRIR.
-- **Seguridad (seguridad-lead):** AL ABRIR.
-- **Revisiones automáticas:** AL ABRIR (las de la cabeza de la PR).
+- **Seguridad (seguridad-lead):** dicho por ella: aprobado con observaciones; «nada condiciona publicar». Además de lo de «Dinero»: 236 de 236 pruebas en 11 suites; 8 de 8 pruebas fallan cuando se quita su arreglo; la consulta de 200 cartas hace 26 lecturas y responde en 114 ms (percentil 95). No midió: navegador, pruebas de pantalla, revisiones automáticas ni la tienda real. AL ABRIR: si la tercera vuelta de la mesa cambia algo de este lote al unirla.
+- **Revisiones automáticas:** las de la unión con la mesa, 51 de 51 en verde (medido por mí). AL ABRIR: las de la cabeza de la PR.
