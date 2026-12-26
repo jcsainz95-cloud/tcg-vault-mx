@@ -34,7 +34,8 @@
 # 2026-12-26 · fusión de §EVIDENCIA-L5 (679ae8df) con lo publicado (6090228d: §M5-POR-PAGAR, §BUSCADOR-MOVIL y PR 223): unión de los techos mockOnly de ambos lados (L5 +2 en 1 fichero; lo publicado +5 en 2), cifras recontadas por este script sobre el árbol fusionado, sin elegir a mano
 # 2026-12-26 · §PATRON-COMPRA: 8 pruebas mockOnly de mesa y portal con cartas de patrón (frontend/e2e/buylist-patron.spec.ts): PATRON-19 y PATRON-18 × 390/1280 px × es/en; +3 mockOnly (201→204), 49→50 ficheros = 1 import + 2 llamadas dentro del bucle; la línea con patrón sale del servidor falso (sr-3005, sr-3001)
 # 2026-12-26 · §MESA-VERSION: 8 pruebas mockOnly de la mesa de compra (buylist-mesa-version.spec.ts); la pantalla contra servidor real la mide qa
-mockOnly 207 51
+# 2026-12-26 · §MESA-VERSION segunda vuelta: MESA-17 y MESA-18 (reglas 9 y 10 en navegador) corren solo con la tienda simulada
+mockOnly 209 51
 needsSeed 33 9
 harnessLimit 5 3
 skipIfSeedMissing 15 7
