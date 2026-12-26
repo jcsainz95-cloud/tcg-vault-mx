@@ -39,7 +39,7 @@ Sin cambios de estructura (medido: la carpeta de la base de datos de esta rama e
 
 ## Cómo se revierte
 
-Revirtiendo esta publicación vuelve la ventana chica. Las piezas que ya se subieron se quedan en tu inventario, como cualquier otra. Un lote que alguien dejó a medio armar en la página nueva ya no se podría retomar.
+Revirtiendo esta publicación vuelve la ventana chica. Las piezas que ya se subieron se quedan en tu inventario, como cualquier otra. Un lote que alguien dejó a medio armar en la página nueva ya no se podría retomar. El trabajo automático de cada 5 minutos queda anotado en la cola: la versión anterior no lo conoce y solo deja un aviso en su registro cada vez, sin hacer nada más (dicho por seguridad).
 
 ## Qué revisar en la tienda después de publicar
 
@@ -55,8 +55,12 @@ Revirtiendo esta publicación vuelve la ventana chica. Las piezas que ya se subi
 - **Navegador compartido:** el lote a medio armar, con sus costos tecleados, queda guardado en ese navegador y cerrar sesión no lo borra. Otro usuario no lo ve en su pantalla, pero quien tenga acceso a ese navegador podría leerlo.
 - **Carta sin precio de mercado:** la pieza entra al inventario y no sale a la venta hasta que haya precio. En pruebas se publicó sola al llegar el precio en cartas en inglés; en español, de liga y con patrón no se midió.
 - **Lotes grandes:** suben en tandas de 50 líneas. En pruebas (no en tu tienda), cada tanda tardó entre 12.7 y 14.7 segundos, así que un lote de 200 líneas tarda alrededor de un minuto.
+- **Lo que tu equipo puede ver del costo (anterior a este cambio):** quien no es súper-admin sí recibe el costo de una pieza de aportación cuando da de alta una sola pieza y en la lista de piezas; con ese costo se puede deducir el precio de mercado. Este cambio lo cierra en el alta por lote, no en esos otros dos lugares. Lo midió seguridad; quedó anotado con fecha (31 de enero).
+- **Sin tope de piezas por envío (anterior a este cambio):** la página nueva sube de 100 en 100 piezas, pero una petición hecha a mano por alguien de tu equipo puede crear unas 1,000 de golpe o, si se pasa, fallar sin crear ninguna y gastando números de folio. Lo midió seguridad; quedó anotado con fecha (31 de marzo).
+- **Otras observaciones bajas de seguridad**, anotadas con fecha (31 de enero): repetir el envío de un lote no comprueba quién lo mandó (hace falta su llave, que es un código largo), y el motivo «el precio quedaría frenado por el costo» le da a quien subió la pieza una pista pequeña sobre el precio.
+- AL ABRIR: qué se decidió sobre el costo sugerido de las líneas que aún no salen (hoy se guarda en el dispositivo durante la subida; el contrato decía que no).
 - **No medido:** tu tienda real, Safari y Firefox, y lector de pantalla.
-- AL ABRIR: lo que dejen anotado calidad y seguridad.
+- AL ABRIR: lo que deje anotado calidad.
 
 ## Preguntas para ti (no frenan; rige lo que está entre paréntesis)
 
@@ -74,5 +78,5 @@ Va después de la #223 y del cuarto, quinto y sexto arreglos de «Precios con ev
 - **Servidor (backend):** dicho por él: los criterios que le tocan en verde, cada uno con su prueba que falla si se quita el arreglo; 12078 de 12078 pruebas unitarias; 223 de 223 pruebas de integración de las áreas tocadas en los dos órdenes.
 - **Pantalla (frontend):** dicho por él: 8025 de 8025 pruebas de la tienda; español e inglés con las mismas 10368 claves; 25 de 25 recorridos en navegador contra un servidor de prueba. No la corrió contra el servidor real.
 - **Calidad (qa):** AL ABRIR.
-- **Seguridad (seguridad-lead):** AL ABRIR.
+- **Seguridad (seguridad-lead):** aprobado, sin hallazgos críticos, altos ni medios; seis observaciones bajas, anotadas con fecha. Dicho por ella, con su propia tienda de prueba: quien no es súper-admin no recibe precios ni costo sugerido en la consulta para revisar, ni el costo de una aportación al subir, repetir o consultar un lote; el lote de otra persona responde igual que uno que no existe; 30 de 30 dobles envíos sin duplicar piezas; una pieza retirada no vuelve a salir a la venta sola (30 de 30); el alta tipo binder, el alta rápida, el alta de una pieza, la gradeada y la de foto responden igual que en lo publicado, salvo lo que este cambio declara. No midió: tu tienda real ni el navegador.
 - **Revisiones automáticas:** AL ABRIR (las de la cabeza de la PR).
