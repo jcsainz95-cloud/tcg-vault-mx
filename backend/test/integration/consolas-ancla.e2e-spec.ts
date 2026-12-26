@@ -44,6 +44,14 @@ interface BountyList {
   counts: Record<string, number>;
   total: number;
 }
+interface Combo {
+  finish: string;
+  language: 'en' | 'es';
+  stamp: { productId: number } | null;
+  pattern: unknown;
+  buySuggestedCents?: number | null;
+  buyNoVerifiedPrice?: true;
+}
 interface World {
   cardId: string;
   number: string;
@@ -56,6 +64,7 @@ describe('E2E — §CONSOLAS-ANCLA: el panel dice lo que la tienda paga', () => 
   let evidence: PriceEvidenceService;
   let customer: string;
   let admin: string;
+  let operator: string;
   let addressId: string;
   const fixtures: Fixture[] = [];
   let fx: Fixture;
@@ -154,6 +163,45 @@ describe('E2E — §CONSOLAS-ANCLA: el panel dice lo que la tienda paga', () => 
     return r.body.sellRequestId;
   }
 
+  const versionsOf = async (w: World, token = admin): Promise<Combo[]> => {
+    const r = await h.api<{ combos: Combo[] }>('GET', `/admin/inventory/cards/${w.cardId}/versions`, { token });
+    expect([r.status, r.status === 200 ? '' : JSON.stringify(r.body)]).toEqual([200, '']);
+    return r.body.combos;
+  };
+  const previewOf = async (ws: World[], token = admin): Promise<{ cardId: string; versions: Combo[] }[]> => {
+    const r = await h.api<{ cards: { cardId: string; versions: Combo[] }[] }>('POST', '/admin/inventory/items/batch/preview', { token, json: { cardIds: ws.map((w) => w.cardId), detail: 'full' } });
+    expect([r.status, r.status === 200 ? '' : JSON.stringify(r.body)]).toEqual([200, '']);
+    return r.body.cards;
+  };
+  /** La combinación en `GET …/versions` Y en la consulta del lote (el mismo decisor): deben coincidir. */
+  async function combo(w: World, language: 'en' | 'es', productId: number | null = null, finish: Finish = 'holofoil'): Promise<Combo> {
+    const pick = (cs: Combo[]) => cs.find((c) => c.language === language && c.finish === finish && (c.stamp?.productId ?? null) === productId && (productId != null || !c.pattern))!;
+    const one = pick(await versionsOf(w));
+    const many = pick((await previewOf([w]))[0].versions);
+    expect({ cents: many.buySuggestedCents, mark: many.buyNoVerifiedPrice }).toEqual({ cents: one.buySuggestedCents, mark: one.buyNoVerifiedPrice });
+    return one;
+  }
+  const spanishPct = async () => {
+    const all = await versionsOf(await world());
+    return (all.find((c) => c.language === 'es') as unknown as { appliedMarketPct: number }).appliedMarketPct;
+  };
+  async function league(w: World, o: { anchor?: number | null; market?: number | null; inheritsBase?: boolean }): Promise<number> {
+    const cp = await h.prisma.cardProduct.create({ data: { cardId: w.cardId, tcgplayerProductId: (pid += 1), kind: 'stamped', stampType: 'league', stampLabel: 'League', name: 'League', finishes: ['holofoil'], inheritsBase: o.inheritsBase ?? false } });
+    if (o.market != null) {
+      await h.prisma.priceReference.create({ data: { cardId: w.cardId, cardProductId: cp.id, productType: 'raw', gradeKey: 'raw:NM', finish: 'holofoil', source: 'tcgcsv_singles', priceMxnCents: mxn(o.market), capturedDate: today(), refKind: 'market' } });
+    }
+    if (o.anchor !== undefined) await cut(cp.id, 'holofoil', o.anchor);
+    return cp.tcgplayerProductId;
+  }
+  /** Carta de patrón (pieza `reverse_holo`, fila de mercado y evidencia en «holofoil» de SU producto). */
+  async function patternWorld(anchor: number | null): Promise<{ w: World; productId: number }> {
+    const w = await world({ finish: 'reverse_holo' });
+    const cp = await h.prisma.cardProduct.create({ data: { cardId: w.cardId, tcgplayerProductId: (pid += 1), kind: 'variant', pattern: 'poke_ball', patternLabel: 'Poke Ball Pattern', name: 'Poke Ball', finishes: ['holofoil'] } });
+    await h.prisma.priceReference.create({ data: { cardId: w.cardId, cardProductId: cp.id, productType: 'raw', gradeKey: 'raw:NM', finish: 'holofoil', source: 'tcgcsv_singles', priceMxnCents: mxn(MARKET_USD), capturedDate: today(), refKind: 'market' } });
+    await cut(cp.id, 'holofoil', anchor);
+    return { w, productId: cp.tcgplayerProductId };
+  }
+
   /** Cuenta las lecturas de `PriceEvidence` que hace `fn`. */
   async function reads<T>(fn: () => Promise<T>): Promise<{ n: number; out: T }> {
     evidence.resetCache();
@@ -175,6 +223,7 @@ describe('E2E — §CONSOLAS-ANCLA: el panel dice lo que la tienda paga', () => 
     FX = (await pricing.fxSnapshotSafe()) ?? FX;
     customer = await h.login(E2E_USERS.customer2.email, E2E_USERS.customer2.password);
     admin = await h.login(E2E_USERS.admin.email, E2E_USERS.admin.password);
+    operator = await h.login(E2E_USERS.operator.email, E2E_USERS.operator.password);
     const u = await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.customer2.email } });
     addressId = (await h.prisma.address.findFirstOrThrow({ where: { userId: u.id } })).id;
     prev = await h.prisma.configSetting.findMany({ where: { key: { in: TOUCHED } }, select: { key: true, valueJson: true } });
@@ -270,6 +319,92 @@ describe('E2E — §CONSOLAS-ANCLA: el panel dice lo que la tienda paga', () => 
     expect(plain.buy.effectiveCents).toBe(curveOf(mxn(ANCHOR_USD)));
   });
 
+  it('3: `versions[]` y la consulta del lote parten de A — normal (en/es), liga, liga que hereda y patrón (misma llave que la cotización)', async () => {
+    const pct = await spanishPct();
+    const es = (cents: number) => Math.round((cents * pct) / 100);
+    const fromA = curveOf(mxn(ANCHOR_USD));
+    const w = await world({ anchor: ANCHOR_USD });
+    const own = await league(w, { anchor: ANCHOR_USD * 2, market: MARKET_USD });
+    const inherits = await league(w, { inheritsBase: true });
+    expect((await combo(w, 'en')).buySuggestedCents).toBe(fromA);
+    expect((await combo(w, 'es')).buySuggestedCents).toBe(es(fromA));
+    expect((await combo(w, 'en', own)).buySuggestedCents).toBe(curveOf(mxn(ANCHOR_USD * 2)));
+    expect((await combo(w, 'en', inherits)).buySuggestedCents).toBe(fromA);
+    expect((await combo(w, 'es', inherits)).buySuggestedCents).toBe(es(fromA));
+    const pat = await patternWorld(ANCHOR_USD);
+    expect((await combo(pat.w, 'en', null, 'reverse_holo')).buySuggestedCents).toBe(curveOf(mxn(MARKET_USD))); // la reverse normal no tiene corte
+    const patternCombo = (await versionsOf(pat.w)).find((c) => c.pattern && c.language === 'en')!;
+    expect(patternCombo.buySuggestedCents).toBe(fromA);
+    const q = await h.api<{ quote: { quotedPriceCents: number } }>('POST', '/buylist/quote', { json: { cardId: pat.w.cardId, productType: 'raw', rawCondition: 'NM', finish: 'reverse_holo', productId: pat.productId } });
+    expect(q.body.quote.quotedPriceCents).toBe(fromA);
+  });
+
+  // ───────────────────────────── 13 ─────────────────────────────
+  it('13: súper-admin — sin ancla y sin precio a mano `null` + `buyNoVerifiedPrice`; con a mano 55000, también sin mercado; el operador, ninguna de las dos claves', async () => {
+    const bare = await world({ anchor: null });
+    await bountied(bare);
+    const manual = await world({ anchor: null });
+    await bountied(manual, { buyOverrideCents: MANUAL });
+    const noMarket = await world({ anchor: null, market: null });
+    await bountied(noMarket, { buyOverrideCents: MANUAL });
+    const noRow = await world({ market: null });
+    await override(noRow, { buyOverrideCents: MANUAL });
+    const anchored = await world({ anchor: ANCHOR_USD });
+    await bountied(anchored);
+
+    for (const lang of ['en', 'es'] as const) expect(await combo(bare, lang)).toMatchObject({ buySuggestedCents: null, buyNoVerifiedPrice: true });
+    for (const w of [manual, noMarket]) expect(await combo(w, 'en')).toMatchObject({ buySuggestedCents: MANUAL, buyNoVerifiedPrice: true });
+    expect((await combo(manual, 'es')).buySuggestedCents).toBeNull(); // el precio a mano es solo inglés sin liga
+    const plain = await combo(noRow, 'en');
+    expect(plain.buySuggestedCents).toBe(MANUAL);
+    expect(plain).not.toHaveProperty('buyNoVerifiedPrice');
+    const ok = await combo(anchored, 'en');
+    expect(ok.buySuggestedCents).toBe(mxn(ANCHOR_USD));
+    expect(ok).not.toHaveProperty('buyNoVerifiedPrice');
+
+    for (const combos of [await versionsOf(manual, operator), (await previewOf([manual, bare], operator))[0].versions]) {
+      for (const c of combos) {
+        expect(c).not.toHaveProperty('buySuggestedCents');
+        expect(c).not.toHaveProperty('buyNoVerifiedPrice');
+      }
+    }
+    await broken(async () => {
+      expect(await combo(anchored, 'en')).toMatchObject({ buySuggestedCents: null, buyNoVerifiedPrice: true });
+    });
+  });
+
+  it('S5: la consulta del lote con 200 cartas y evidencia: las consultas no crecen por carta y p95 ≤ 2 s', async () => {
+    const set = await newFixture(h.prisma, 'ca-s5');
+    fixtures.push(set);
+    const all: World[] = [];
+    for (let i = 0; i < 200; i++) {
+      const w = await world({ anchor: i % 2 ? null : ANCHOR_USD, set });
+      await bountied(w);
+      all.push(w);
+    }
+    const count = async (ws: World[]) => {
+      evidence.resetCache();
+      const spies = [h.prisma.priceEvidence, h.prisma.cardProduct, h.prisma.priceReference, h.prisma.card].flatMap((d) => [jest.spyOn(d, 'findMany'), jest.spyOn(d, 'findUnique')]);
+      try {
+        await previewOf(ws);
+        return spies.reduce((a, s) => a + s.mock.calls.length, 0);
+      } finally {
+        spies.forEach((s) => s.mockRestore());
+      }
+    };
+    expect(await count(all)).toBe(await count(all.slice(0, 5)));
+    expect((await reads(() => previewOf(all))).n).toBe((await reads(() => previewOf(all.slice(0, 5)))).n);
+    const ms: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      const t = Date.now();
+      await previewOf(all);
+      ms.push(Date.now() - t);
+    }
+    ms.sort((a, b) => a - b);
+    console.log(`S5 ms p50=${ms[9]} p95=${ms[18]} max=${ms[19]}`);
+    expect(ms[18]).toBeLessThanOrEqual(2000);
+  });
+
   // ───────────────────────────── 4 ─────────────────────────────
   it('4: evidencia ilegible o sin tipo de cambio ⇒ 200 en pausa en las tres (como 1)', async () => {
     const w = await world({ anchor: ANCHOR_USD });
@@ -336,7 +471,14 @@ describe('E2E — §CONSOLAS-ANCLA: el panel dice lo que la tienda paga', () => 
       await bountied(w);
       await bountied(bare);
       await mode(m);
-      const { n, out } = await reads(async () => ({ a: await surfaces(w), b: await surfaces(bare) }));
+      const money = (cs: Combo[]) => cs.map((c) => ({ language: c.language, cents: c.buySuggestedCents, mark: c.buyNoVerifiedPrice }));
+      const { n, out } = await reads(async () => ({
+        a: await surfaces(w),
+        b: await surfaces(bare),
+        va: money(await versionsOf(w)),
+        vb: money(await versionsOf(bare)),
+      }));
+      expect(out.va).toEqual(out.vb);
       expect(n).toBe(0);
       expect(out.a.binder).toEqual(out.b.binder);
       expect(out.a.controls).toEqual(out.b.controls);
@@ -344,7 +486,7 @@ describe('E2E — §CONSOLAS-ANCLA: el panel dice lo que la tienda paga', () => 
       expect(out.a.bounty.state).toBe('activa');
       expect(out.a.binder.bounty!.payoutCents).toBe(mxn(MARKET_USD));
       const keys = JSON.stringify(out);
-      for (const k of ['noVerifiedPrice', 'paused', 'cappedByAnchor', 'en_pausa']) expect(keys).not.toContain(k);
+      for (const k of ['noVerifiedPrice', 'buyNoVerifiedPrice', 'paused', 'cappedByAnchor', 'en_pausa']) expect(keys).not.toContain(k);
       expect((await bounties()).counts).not.toHaveProperty('en_pausa');
     });
   }
