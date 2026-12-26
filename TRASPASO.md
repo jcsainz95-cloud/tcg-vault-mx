@@ -3097,3 +3097,4 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 12:23 UTC del 26: §MESA-ALZA: diseño inicial commiteado y subido (`dd32184e`, rama `claude/mesa-alza`); enmienda en curso (`arquitecto` a2b21ceb982d331d6). No construir hasta la enmienda.
 - 12:25 UTC del 26: §MESA-ALZA diseñado y listo para construir (`0f18d4cb`, rama `claude/mesa-alza`); fila nueva MESA-ALZA-TOTAL (INE y tope por solicitud tras un alza; lote 10, sin diseñar).
 - 12:33 UTC del 26: Mesa: seguridad APROBÓ con observaciones (tablero `5e9f4ba1` subido); bajos en la fila nueva MESA-VERSION-BAJOS; falta `qa`. Lote 8: `frontend` a52bb8d32e52fcebc lanzado ≈12:33 UTC en la misma copia que `backend`.
+- 12:37 UTC del 26: CI de la unión `78b592d5`: roja por 1 prueba de la mesa que depende del minuto (fila CI-MESA-S6-MINUTO); arreglo de `backend` escrito (`_enc_be_mesa3.md`), se lanza al terminar `qa`.
