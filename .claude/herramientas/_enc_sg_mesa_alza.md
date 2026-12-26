@@ -5,7 +5,7 @@ Rol `seguridad-lead` (tech lead + ataque + defensa). NO corriges código. Escrib
 ## Dónde
 - Copia `/home/user/tcg-vault-mx/.claude/worktrees/mesa-alza`, rama `claude/mesa-alza`. Cabeza a medir: en el mensaje de arranque.
 - Tu alcance: `git diff f4c4a553 <cabeza>` (sin `docs/STATUS.md`). «Antes» = `5c9e3bb9` (lo que estará publicado cuando este lote salga).
-- Contrato: `docs/API_CONTRACT_MESA_ALZA.md` (108 líneas: léelo ENTERO). De `docs/API_CONTRACT_MESA_VERSION.md`, solo las reglas 8, 9 y 12 (Grep).
+- Contrato: `docs/API_CONTRACT_MESA_ALZA.md` (109 líneas: léelo ENTERO; trae la ratificación hecha tras construir, commit `e1c03139`). De `docs/API_CONTRACT_MESA_VERSION.md`, solo las reglas 8, 9 y 12 (Grep).
 - Tu carpeta, datos y puertos: en el mensaje de arranque. Solo servidor (no compiles la tienda); el «antes», con una segunda instancia del servidor en `5c9e3bb9`.
 
 ## Qué es
@@ -24,10 +24,12 @@ En la mesa de compra, cuando llega una versión que vale MÁS que la pactada, el
 7. **Lo que aprende el operador:** dentro del `403`/`409` solo lo que el contrato declara (lo que vale la versión de ESA línea y el neto proyectado). ¿Puede sondear el valor de versiones o de solicitudes ajenas pidiendo alzas a propósito? ¿IDOR con `itemId` de otra solicitud o de otro estado?
 8. **Mezcla durante la publicación:** pantalla de antes con servidor nuevo y pantalla nueva con servidor de antes: ¿alguna combinación deja pagar de más o deja a la mesa sin salida?
 9. **El hueco que el contrato deja fuera** (INE y tope por solicitud sobre el total tras un alza, lote siguiente): NO es hallazgo de este lote. Di solo si este lote lo agranda, y mide S7 con el lote puesto.
-10. **Calidad (tech lead):** tamaño y claridad de `itemDecision`; duplicación entre `approve`, `adjust` y `receive`; orden de errores igual al del contrato; pruebas que dependan del reloj. 5 mutaciones tuyas (quitar el tope en `approve`; `>=` en el borde; sumar solo las líneas que hoy cuentan; evaluar `403`/`409` fuera del candado; tratar `null` como ausente) y cuántas pruebas caen.
+10. **Lo ratificado tras construir (ataca cada uno):** (a) quién atiende llega por un parámetro OPCIONAL (`ctx` en `itemDecision`, `persona` en `receive`): sin él no hay tope ni confirmación. Busca TODO llamador (otros controladores, jobs, colas, scripts) y cualquier forma de llegar sin actor o con un rol que no sea ni operador ni súper-admin. (b) El operador que repite un `receive` con un alza ya escrita sobre su tope recibe `403`: ¿deja algo a medias o bloquea a la mesa? (c) Las cartas no compradas (`skip`) quedan fuera del bruto: ¿hay forma de pagarlas o de volverlas compradas después de un alza? (d) La baja vista se comprueba ANTES que la versión recibida: ¿ese orden filtra algo o salta alguna comprobación de versión?
+11. **La espera y el barrido (LEÍDO, nadie lo ejecutó):** una carta que el operador no puede aprobar por su tope queda sin veredicto esperando al dueño. `backend/src/jobs/buylist-sweep.service.ts:427-446` (regla 6) cierra como `abandonada` a los 30 días de recibida toda solicitud que no esté lista para pagarse. Ejecútalo con el reloj movido: ¿se cierra?, ¿qué pasa con las cartas aprobadas de esa solicitud y con las que tiene la tienda?, ¿se puede reabrir? No es hallazgo de este lote si ya pasaba igual con cualquier carta sin decidir (compáralo con `5c9e3bb9`): di si el lote lo agranda y con qué gravedad.
+12. **Calidad (tech lead):** tamaño y claridad de `itemDecision`; duplicación entre `approve`, `adjust` y `receive`; orden de errores igual al del contrato; pruebas que dependan del reloj. 5 mutaciones tuyas (quitar el tope en `approve`; `>=` en el borde; sumar solo las líneas que hoy cuentan; evaluar `403`/`409` fuera del candado; tratar `null` como ausente) y cuántas pruebas caen.
 
 ## Entrega
 Tu sección del tablero: sustituye, no crezcas (tope 150 líneas; `bash scripts/check-doc-size.sh` rc=0). Commit `[skip ci]` SOLO de esa ruta, sin `push`. No pierdas los ids abiertos de tu sección. Hallazgos nuevos desde `MA-S1`, cada uno con gravedad, rol dueño y si CONDICIONA publicar. Limpieza con `ls`, `ps` y `lsof` pegados.
 
 ## Informe (≤ 14 líneas)
-VEREDICTO de SEGURIDAD y de CALIDAD, y si algo condiciona publicar; Paso 0; puntos 1 a 10 con k/N y centavos; hallazgos nuevos; lo NO MEDIDO; SHA de tu commit; limpieza.
+VEREDICTO de SEGURIDAD y de CALIDAD, y si algo condiciona publicar; Paso 0; puntos 1 a 12 con k/N y centavos; hallazgos nuevos; lo NO MEDIDO; SHA de tu commit; limpieza.

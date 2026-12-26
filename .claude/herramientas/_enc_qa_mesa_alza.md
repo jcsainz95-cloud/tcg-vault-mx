@@ -5,7 +5,7 @@ Rol `qa`. NO corriges código. Escribes SOLO tu sección `## QA` de `docs/STATUS
 ## Dónde
 - Copia `/home/user/tcg-vault-mx/.claude/worktrees/mesa-alza`, rama `claude/mesa-alza`. Cabeza a medir: en el mensaje de arranque.
 - Tu alcance: `git diff f4c4a553 <cabeza>` (sin `docs/STATUS.md`): servidor (`backend/src/modules/buylist/`, su DTO y su bitácora) y pantalla (`frontend/src/app/[locale]/(admin)/admin/m5/`, textos es/en). «Antes» = `5c9e3bb9` (lo que estará publicado cuando este lote salga).
-- Contrato: `docs/API_CONTRACT_MESA_ALZA.md` (108 líneas: léelo ENTERO). De `docs/API_CONTRACT_MESA_VERSION.md`, solo las reglas 8, 9 y 12 (Grep).
+- Contrato: `docs/API_CONTRACT_MESA_ALZA.md` (109 líneas: léelo ENTERO; trae la ratificación hecha tras construir, commit `e1c03139`). De `docs/API_CONTRACT_MESA_VERSION.md`, solo las reglas 8, 9 y 12 (Grep).
 - Tu carpeta, datos, puertos y carpeta de capturas: en el mensaje de arranque. UNA pila con la tienda compilada SIN simulación. El «antes» se mide por HTTP con una segunda instancia SOLO del servidor en `5c9e3bb9`.
 
 ## Qué es
@@ -22,10 +22,11 @@ En «Solicitudes de venta» (`/admin/m5`), cuando llega una versión que vale M�
 5. **Textos:** cada frase de la tabla «Textos» del contrato, exacta, en es y en; mismas claves en los dos idiomas; ninguna frase vieja que siga nombrando «Aprobar al pactado» donde ya no toca. ¿Se entienden sin saber de sistemas? ¿El aviso del `403` le dice al operador qué hacer?
 6. **Accesible y usable:** el aviso se anuncia, el foco va al botón nuevo, todo con teclado; sin desbordes a 390; una fila sin alza se ve idéntica a antes (captura de antes y después).
 7. **Lo que verá el dueño:** un paso de revisión que NO mande correos reales ni mueva dinero (no le pidas probar una baja: cada propuesta manda un correo al vendedor). Nombres EXACTOS de menú, pestaña y botón.
-8. **Pruebas:** 4 mutaciones tuyas en TU carpeta (quitar el tope en `approve`; no exigir la confirmación; evaluar `403`/`409` antes del candado; ignorar `expectedRevisionProposedAt`) y cuántas pruebas caen con cada una. ¿Alguna prueba nueva depende del reloj o del minuto?
+8. **Lo ratificado tras construir, en navegador:** (a) la carta cambió y, al recargar, su solicitud ya NO está en la pestaña abierta (en la otra pestaña muévela: p. ej. decide la última carta) ⇒ advertencia arriba de la lista con `errors.cardChangedGone`, exacta en es y en, anunciada, y nada en verde; con la fila aún a la vista ⇒ solo el aviso de la fila. ¿Cuándo se quita? ¿Se queda pegada al cambiar de pestaña? (b) Tras el `403` de un «Aprobar», el botón de esa fila queda apagado: ¿quien atiende entiende qué hacer y tiene salida (cambiar la elección, bajar precio, no aceptar)? (c) Versión YA escrita más cara (llega tras «Bajar precio» sobre una versión más cara): el botón sigue diciendo «al pactado» y el `409` enseña la cifra sin guardar nada. (d) ¿Cuánto vive el aviso con la cifra? Mide si la lista se recarga sola (por tiempo, al volver a la ventana) y si eso borra el aviso o cambia el botón sin que la persona toque nada; nunca debe quedar a la vista una cifra que el servidor ya no confirmaría.
+9. **Pruebas:** 4 mutaciones tuyas en TU carpeta (quitar el tope en `approve`; no exigir la confirmación; evaluar `403`/`409` antes del candado; ignorar `expectedRevisionProposedAt`) y cuántas pruebas caen con cada una. ¿Alguna prueba nueva depende del reloj o del minuto?
 
 ## Entrega
 Tu sección `## QA`: sustituye, no crezcas (tope 150 líneas; `bash scripts/check-doc-size.sh` rc=0). Commit `[skip ci]` SOLO de esa ruta, sin `push`. No pierdas los ids abiertos de tu sección. Hallazgos nuevos desde `MA-Q1`, cada uno con gravedad, rol dueño y si CONDICIONA publicar. Limpieza con `ls`, `ps` y `lsof` pegados; las capturas NO se borran.
 
 ## Informe (≤ 14 líneas)
-VEREDICTO (APROBADO / CON OBSERVACIONES / RECHAZADO) y si algo condiciona publicar; Paso 0; puntos 1 a 8 con k/N y centavos; textos exactos de 4 y 7; hallazgos nuevos; lo NO MEDIDO; SHA de tu commit; limpieza.
+VEREDICTO (APROBADO / CON OBSERVACIONES / RECHAZADO) y si algo condiciona publicar; Paso 0; puntos 1 a 9 con k/N y centavos; textos exactos de 4 y 7; hallazgos nuevos; lo NO MEDIDO; SHA de tu commit; limpieza.
