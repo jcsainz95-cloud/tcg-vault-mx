@@ -15,6 +15,7 @@ import {
   SellExpiredKind,
 } from '../modules/buylist/buylist-mail.templates';
 import { addBusinessDays, businessDaysSince } from '../common/business-days';
+import { payableUnpaidWhere, unansweredAdjustmentWhere } from '../common/sell-request-states';
 import { SELL_REQUEST_LIVE_ADJUSTMENT_STATES } from '../modules/buylist/buylist-reject.constants';
 import { closeInboundShipment, InboundCloseResult, needsGuideCancelTask } from '../modules/shipments/inbound-close';
 import { afterAutoCloseVia } from '../modules/shipments/label-auto-close';
@@ -402,7 +403,7 @@ export class BuylistSweepJobService {
   // Reglas 5 y 6 — las dos legacy (5 sin cambio, 6 RE-ANCLADA)
   // =========================================================================================
 
-  /** Regla 5 — ajuste enviado sin respuesta a los 7 días naturales. **Sin cambio**, sin correo. */
+  /** Regla 5 — ajuste sin responder (§AJUSTE-LEGADO regla 1) a los 7 días naturales, sin correo. */
   private async expireUnansweredAdjustments(now: Date): Promise<number> {
     const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 3600 * 1000);
     // ⚠️ B-1: el MISMO predicado lee y escribe. `closedAt: null` **solo** dejaba pasar la respuesta al
@@ -412,18 +413,15 @@ export class BuylistSweepJobService {
       // §4.39c: el set del ajuste vivo sale de la constante, no de un literal.
       status: { in: [...SELL_REQUEST_LIVE_ADJUSTMENT_STATES] },
       closedAt: null,
+      // §AJUSTE-LEGADO regla 5: vence SOLO el ajuste sin responder; aprobada o rechazada la línea, el sello no cierra.
+      ...unansweredAdjustmentWhere(),
       adjustmentSentAt: { not: null, lte: sevenDaysAgo },
+      // §AJUSTE-LEGADO regla 11: el vendedor responde desde la verificación; los 7 días no vencen antes de 7 desde ella.
+      OR: [{ verifiedAt: null }, { verifiedAt: { lte: sevenDaysAgo } }],
     };
-    const rows = await this.prisma.sellRequest.findMany({ where, select: { id: true } });
-    let n = 0;
-    for (const req of rows) {
-      const res = await this.prisma.sellRequest.updateMany({
-        where: { ...where, id: req.id },
-        data: { status: 'rechazada', closedAt: now },
-      });
-      n += res.count;
-    }
-    return n;
+    return this.closeEachUnderRowLock('regla 5', where, (tx, id) =>
+      tx.sellRequest.updateMany({ where: { ...where, id }, data: { status: 'rechazada', closedAt: now } }),
+    );
   }
 
   /**
@@ -442,15 +440,37 @@ export class BuylistSweepJobService {
       status: { in: ['recibida', 'verificacion', 'aprobada'] },
       closedAt: null,
       receivedAt: { not: null, lte: thirtyDaysAgo },
+      // §AJUSTE-LEGADO regla 7: lo que ya está listo para pagarse no es abandono del vendedor: le debemos nosotros.
+      NOT: payableUnpaidWhere(),
     };
+    return this.closeEachUnderRowLock('regla 6', where, (tx, id) =>
+      tx.sellRequest.updateMany({ where: { ...where, id }, data: { status: 'abandonada', closedAt: now } }),
+    );
+  }
+
+  /**
+   * **§AJUSTE-LEGADO regla 10** — cierra fila por fila, cada una en su transacción READ COMMITTED (⛔ `runSerializable`):
+   * PRIMERO la solicitud `FOR UPDATE` (nunca antes una línea) y DESPUÉS, en otra sentencia, `close`, que escribe con el
+   * MISMO `where` de la lectura (va en cada regla: ahí lo clasifica `bsd.structural`). Ese `where` mira las líneas: en una sola sentencia, una decisión que confirmara a la vez
+   * hacía re-mirar la fila pero no sus líneas, y se cerraba una solicitud que se debe. El `SELECT` no decide: `count` 0
+   * no escribe ni cuenta. El fallo de una fila se registra y sigue; la corrida siguiente la retoma.
+   */
+  private async closeEachUnderRowLock(
+    rule: string,
+    where: Prisma.SellRequestWhereInput,
+    close: (tx: Prisma.TransactionClient, id: string) => Promise<Prisma.BatchPayload>,
+  ): Promise<number> {
     const rows = await this.prisma.sellRequest.findMany({ where, select: { id: true } });
     let n = 0;
-    for (const req of rows) {
-      const res = await this.prisma.sellRequest.updateMany({
-        where: { ...where, id: req.id },
-        data: { status: 'abandonada', closedAt: now },
-      });
-      n += res.count;
+    for (const { id } of rows) {
+      try {
+        n += await this.prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT id FROM "SellRequest" WHERE id = ${id} FOR UPDATE`;
+          return (await close(tx, id)).count;
+        });
+      } catch (e) {
+        this.logger.warn(`buylist-sweep: ${rule} no pudo cerrar ${id}: ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
     return n;
   }

@@ -18,6 +18,7 @@ import {
 // no sabía leer un fragmento conjugado, y por eso el `where` de `pay-spei` sólo se podía aseverar
 // aquí por la FORMA de sus claves planas — que es exactamente por donde se coló B1.
 import { matchesCond, matchesWhere } from './helpers/prisma-where';
+import { aggregateOfApprovedLines } from './helpers/counting-lines-double';
 
 /**
  * `buylist.m5p-received-guard.spec.ts` — **INVARIANTE P (API_CONTRACT §M5-P, v1.57): «NO SE PAGA LO
@@ -80,6 +81,8 @@ function baseRow(over: Row = {}): Row {
     offerShippingFeeCents: null,
     payoutNetCents: null,
     createdAt: new Date('2026-09-01T00:00:00Z'),
+    offerSentAt: null,
+    adjustmentSentAt: null,
     items: [],
     user: null,
     ...over,
@@ -123,10 +126,7 @@ function harness(row: Row, opts: { staleFirstRead?: Row } = {}) {
     sellRequestItem: {
       updateMany: jest.fn(async () => ({ count: 0 })),
       findMany: jest.fn(async () => []),
-      aggregate: jest.fn(async () => ({
-        _sum: { approvedPriceCents: null },
-        _count: { approvedPriceCents: 0 },
-      })),
+      aggregate: aggregateOfApprovedLines(() => state.approvedTotalCents),
     },
     kycProfile: { findUnique: jest.fn(async () => null) },
   };

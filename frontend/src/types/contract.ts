@@ -3896,6 +3896,8 @@ export interface SellItemDTO {
    * (§23.4.2, decisión 3). La UI pinta «No entra en esta oferta», nunca `MX$ 0.00`.
    */
   offeredPriceCents?: number | null;
+  /** §NETO-VENDEDOR: lo que la línea suma al depósito (`0` = no se paga); solo en el detalle del vendedor. */
+  depositCents?: number | null;
   /**
    * La CONDICIÓN NM de esta línea, **ya renderizada por el backend** en el `locale` del dueño
    * y **es el mismo string que usó el correo** (criterio 161(d), §23.5a: pantalla y correo
@@ -4037,6 +4039,17 @@ export interface SellRequestDetailDTO extends SellRequestDTO {
    * veces). Existe para que el portal no contradiga al correo 5.
    */
   lastOfferCancelledAt?: string | null;
+  /** §NETO-VENDEDOR: lo que se depositará o se depositó. Ausente ⇒ servidor anterior ⇒ la pantalla de siempre. */
+  deposit?: SellDepositDTO | null;
+}
+
+/** §NETO-VENDEDOR §1 · cifras del depósito, calculadas por el servidor (la pantalla no suma ni resta). */
+export interface SellDepositDTO {
+  state: 'estimated' | 'current' | 'paid';
+  grossCents: number | null;
+  shippingFeeCents: number | null;
+  netCents: number;
+  pendingRevision: boolean;
 }
 
 /**
@@ -7631,6 +7644,11 @@ export interface PriceEvidenceStatusDTO {
   /** Precios que cambiarían (observando) o cambiaron (encendida) en la última corrida. */
   wouldChange: number;
   fuseTripped: boolean;
+}
+
+/** §EVIDENCIA-L5: `GET /admin/pricing/evidence/health` (solo dueño). `recordedAt` en ISO. */
+export interface PriceEvidenceHealthDTO {
+  readFailure: null | { now: boolean; recordedAt: string | null };
 }
 
 /** §DYN.3: `details.rule` del `422` de combinación de los diales de Destacadas. */

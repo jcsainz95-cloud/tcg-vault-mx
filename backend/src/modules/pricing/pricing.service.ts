@@ -185,6 +185,26 @@ export const BASE_CARD_REF_WHERE: Prisma.PriceReferenceWhereInput = {
   ],
 };
 
+/** Los productos que SON la carta normal; una «hermana» (`stamped`/`promo`/`deck_exclusive`/`variant`) es cualquier otro. */
+export const NORMAL_PRODUCT_KINDS: CardProductKind[] = [CardProductKind.set_base, CardProductKind.other];
+
+/**
+ * 💰 §REFERENCIA-HERMANA §1 (API_CONTRACT_REFERENCIA_HERMANA) — **las filas que pueden cotizar, frenar o abrir caso a la carta NORMAL**:
+ * `BASE_CARD_REF_WHERE` (sin producto o de producto `set_base`/`other`), más la excepción: en una carta SIN ningún producto
+ * `set_base`/`other`, sus `stamped`/`promo`/`deck_exclusive` cuentan como siempre (quitarle el precio no corrige mezcla alguna).
+ * `variant` no cuenta nunca. ÚNICA definición para el árbitro/candado, el abasto y el estimado PSA. Se compone con `AND` (lleva `OR`).
+ */
+export const NORMAL_CARD_REF_WHERE: Prisma.PriceReferenceWhereInput = {
+  OR: [
+    { cardProductId: null },
+    { cardProduct: { kind: { in: NORMAL_PRODUCT_KINDS } } },
+    {
+      cardProduct: { kind: { in: [CardProductKind.stamped, CardProductKind.promo, CardProductKind.deck_exclusive] } },
+      card: { cardProducts: { none: { kind: { in: NORMAL_PRODUCT_KINDS } } } },
+    },
+  ],
+};
+
 /**
  * v1.50.3-f (M-43, ARCHITECTURE §4.38l.4.4A, NORMATIVO, DINERO) — **PREDICADO DE LA RUTA DE DINERO.**
  *
@@ -516,6 +536,19 @@ function pendingQueueLockKey(k: { cardId: string; productType: string; gradeKey:
  */
 /** §BALL: orden de preferencia del acabado de la fila de mercado de un producto de patrón. */
 const PATTERN_REF_FINISH_ORDER: readonly Finish[] = ['holofoil', ...orderFinishes(FINISH_VALUES).filter((f) => f !== 'holofoil')]; // el rótulo de TCGCSV de un producto de patrón primero
+
+/** §BALL: el acabado de la fila de mercado de cada producto de patrón (por `CardProduct.id`). Sin fila, no hay entrada: quien llama usa `holofoil`. */
+export async function patternRefFinishes(db: Prisma.TransactionClient | PrismaService, patternIds: string[]): Promise<Map<string, Finish>> {
+  const refFinish = new Map<string, Finish>();
+  if (patternIds.length === 0) return refFinish;
+  // PPT-22-EXEMPT: lee por cardProductId de patrones (variant); PPT escribe con cardProductId nulo, no devuelve filas PPT.
+  const refs = await db.priceReference.findMany({
+    where: { cardProductId: { in: patternIds }, productType: 'raw', gradeKey: 'raw:NM', ...MONEY_REF_WHERE },
+    select: { cardProductId: true, finish: true },
+  });
+  for (const f of PATTERN_REF_FINISH_ORDER) for (const r of refs) if (r.finish === f && !refFinish.has(r.cardProductId!)) refFinish.set(r.cardProductId!, f);
+  return refFinish;
+}
 
 export function cardProductRefKey(p: {
   cardProductId: string;
@@ -1120,9 +1153,8 @@ export class PricingService {
         finish: { in: [...new Set(keys.map((k) => k.finish))] },
         isManualOverride: false,
         source: { in: dials.admittedSources as PriceSource[] },
-        ...MONEY_REF_WHERE,
-        // §PRICE-PATTERN: la cotización de una versión alterna («Master Ball Pattern»…) NO es evidencia del precio de la carta base.
-        NOT: { cardProduct: { kind: CardProductKind.variant } },
+        // §REFERENCIA-HERMANA L1 (y con él L2/L3): solo la NORMAL vota su precio; ninguna versión hermana es evidencia de ella.
+        AND: [MONEY_REF_WHERE, NORMAL_CARD_REF_WHERE],
       },
       orderBy: { capturedDate: 'desc' },
       select: PRICE_REF_SELECT,
@@ -1387,17 +1419,7 @@ export class PricingService {
       where: { tcgplayerProductId: { in: ids }, OR: [{ kind: 'stamped' }, { kind: 'variant', pattern: { not: null } }] },
       select: { id: true, tcgplayerProductId: true, kind: true, stampType: true, stampLabel: true, finishes: true, inheritsBase: true, pattern: true, patternLabel: true },
     });
-    // §BALL: el acabado de la fila de mercado de cada producto de patrón (preferencia: holofoil, el rótulo TCGCSV de un producto de un solo subtipo).
-    const patternIds = rows.filter((r) => r.kind === 'variant').map((r) => r.id);
-    const refFinish = new Map<string, Finish>();
-    if (patternIds.length > 0) {
-      // PPT-22-EXEMPT: lee por cardProductId de patrones (variant); PPT escribe con cardProductId nulo, no devuelve filas PPT.
-      const refs = await db.priceReference.findMany({
-        where: { cardProductId: { in: patternIds }, productType: 'raw', gradeKey: 'raw:NM', ...MONEY_REF_WHERE },
-        select: { cardProductId: true, finish: true },
-      });
-      for (const f of PATTERN_REF_FINISH_ORDER) for (const r of refs) if (r.finish === f && !refFinish.has(r.cardProductId!)) refFinish.set(r.cardProductId!, f);
-    }
+    const refFinish = await patternRefFinishes(db, rows.filter((r) => r.kind === 'variant').map((r) => r.id));
     const out = new Map<number, StampRef>();
     for (const r of rows) {
       if (r.kind === 'variant') {

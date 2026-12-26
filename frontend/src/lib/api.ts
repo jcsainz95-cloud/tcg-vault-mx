@@ -16,8 +16,10 @@ import {
   storeDeviceToken,
 } from './api-client';
 import { setStoredUser, patchStoredUser, getStoredUser, markIntentionalLogout } from './session';
+import { mockCardMatchesQuery } from './mock/catalog-search';
 import * as fx from './mock/fixtures';
 import * as mirrorMock from './mock/mirror';
+import { mockEvidenceModeSaved, mockEvidenceSettings } from './api/price-evidence';
 import { fetchVaultPhysicalInventory } from './api/vault-physical';
 import { MOCK_LEAGUE, mockApplyLeague } from './mock/buylist-league';
 import { mockUnlinkedPrice, mockLinkRepair, mockLinkExceptions, mockLinkConfirm, mockSetAutoLink, mockFinishReview, mockFinishDecision, mockSetCards, mockCardConfirm, mockAutoLinkRuns } from './mock/link-repair';
@@ -597,8 +599,8 @@ export async function getCatalog(
   // sobre el GRUPO (§4.9): salePriceCents del grupo = el mínimo de sus piezas.
   let pieces = [...fx.mockListings];
   if (filters.q) {
-    const q = filters.q.toLowerCase();
-    pieces = pieces.filter((l) => l.card.name.toLowerCase().includes(q));
+    const q = filters.q;
+    pieces = pieces.filter((l) => mockCardMatchesQuery(l.card, q));
   }
   if (filters.setId) pieces = pieces.filter((l) => l.card.setId === filters.setId);
   if (filters.rarity && filters.rarity.length) {
@@ -6519,6 +6521,8 @@ export async function decideBuylistItem(
   item.itemStatus = next[input.decision];
   item.approvedPriceCents =
     input.approvedPriceCents ?? (hadPendingBaja ? (item.offeredPriceCents ?? item.quotedPriceCents ?? 0) : (item.quotedPriceCents ?? 0));
+  // Espeja el recálculo del total aprobado del backend: sin él el servidor falso nunca volvía pagable lo decidido aquí.
+  req.approvedTotalCents = req.items.reduce((sum, i) => sum + (i.itemStatus === 'rechazada' ? 0 : (i.approvedPriceCents ?? 0)), 0);
   return delay({ ...item });
 }
 
@@ -8005,7 +8009,7 @@ export async function getAdminUserAudit(
 /** Todos los diales (contrato GET /admin/settings). */
 export async function getSettings(): Promise<SettingsDTO> {
   if (!(MOCKS_BUILD && config.useMocks)) return apiRequest<SettingsDTO>('/admin/settings');
-  return delay(fx.mockSettings);
+  return delay(await mockEvidenceSettings(fx.mockSettings));
 }
 
 /**
@@ -8024,6 +8028,7 @@ export async function updateSettings(patch: EditableSettingsPatch): Promise<Sett
     for (const k of OWNER_ONLY_SETTING_DTO_KEYS) delete body[k];
   }
   fx.setMockSettings(body);
+  mockEvidenceModeSaved(patch.priceEvidenceMode);
   return delay(fx.mockSettings);
 }
 

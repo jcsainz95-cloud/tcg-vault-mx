@@ -160,7 +160,7 @@ export function VaultAddressSection({
 
   return (
     <section aria-labelledby="vault-address-title" data-testid="vault-address" className="mt-8 max-w-[620px] border-t border-border-strong pt-5">
-      <h2 id="vault-address-title" ref={headingRef} tabIndex={-1} className="eyebrow scroll-mt-24 text-text">
+      <h2 id="vault-address-title" ref={headingRef} tabIndex={-1} className="eyebrow scroll-mt-[calc(var(--app-header-h,0px)+16px)] text-text">
         {t('title')}
       </h2>
       <p role="status" className={justSaved && status === 'ready' ? 'mt-3 font-mono text-[11px] text-success' : 'sr-only'}>

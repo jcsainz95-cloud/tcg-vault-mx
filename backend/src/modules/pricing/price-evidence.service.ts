@@ -33,7 +33,8 @@ import { OWNER_SELECT, isOwnerAccount } from '../spend-alerts/owner';
 import { BulkPriceRow } from './pricing.types';
 import { coverageOf, coverageStreakStart, coverageValid, watchViolations } from './price-evidence-promotion';
 import { biggestHeading, cutSubject, moneyText, previewSubject, todayCorrected, tomorrowChanges } from './price-evidence-text';
-import { MONEY_REF_WHERE } from './pricing.service';
+import { MONEY_REF_WHERE, patternRefFinishes } from './pricing.service';
+import { StampRef, refFinishOf } from '../../common/card-version';
 import { PptApiClient, PptDailyLimitError } from './providers/ppt-api.client';
 import {
   EvidenceVerdict,
@@ -84,6 +85,8 @@ export const AUDIT_PREVIEW = 'pricing.evidence_preview';
 export const AUDIT_CUT_MAIL = 'pricing.evidence_cut_mail';
 export const AUDIT_PROMOTED = 'pricing.evidence_promoted';
 export { AUDIT_ALARM };
+/** §EVIDENCIA-L5 regla 9: corta (y revierte) la transacción del encendido automático. */
+class OwnerChoseMode extends Error {}
 const REASON_TEXT: Record<string, string> = {
   suspects_over_cap: 'más cartas con precio fuera de lo normal que el tope permitido',
   non_suspect_change: 'una carta normal habría cambiado de precio',
@@ -110,7 +113,13 @@ export interface EvidenceInfo {
   frozen?: boolean;
   /** PE-22: ALGUNA fila del par es `sin_verificar` o no tiene ancla de venta ⇒ la pieza propia conserva su precio. */
   ownFrozen?: boolean;
+  /** §EVIDENCIA-L6 regla 2 (solo lado de venta): más de un producto de la normal tiene el acabado ⇒ no hay ancla de venta. */
+  severalProducts?: boolean;
 }
+
+/** §EVIDENCIA-L6 regla 4: la llave de «conservar» de una pieza; con producto, la suya (no la de la normal). */
+export const frozenKeyOf = (p: { cardId: string; finish: Finish; cardProductId?: number | null }): string =>
+  p.cardProductId == null ? `${p.cardId}|${p.finish}` : `${p.cardId}|${p.finish}|${p.cardProductId}`;
 
 /** §EVIDENCIA-L4: la evidencia de un conjunto de cartas, ya leída. Mismo veredicto que `infoForVariant` / `infoForProduct`. */
 export interface EvidenceReader {
@@ -170,6 +179,11 @@ export interface PriceEvidenceStatusDto {
   counts: { coherente: number; respaldada: number; sinRespaldo: number; sinVerificar: number; mercadoBajo: number };
   wouldChange: number;
   fuseTripped: boolean;
+}
+
+/** `GET /admin/pricing/evidence/health` (§EVIDENCIA-L5, forma EXACTA del contrato). */
+export interface PriceEvidenceHealthDto {
+  readFailure: null | { now: boolean; recordedAt: string | null };
 }
 
 interface PriorRow {
@@ -812,11 +826,20 @@ export class PriceEvidenceService {
     }
     if (await this.ownerSet()) return;
     // Por la puerta única de ajustes (valida, escribe y avisa al resto del sistema); SIN actor: la promoción del job no marca «dueño cambió el modo».
-    await this.settings.update({ priceEvidenceMode: 'on' }, undefined, async (tx) => {
-      await tx.auditLog.create({
-        data: { action: AUDIT_PROMOTED, entityType: 'PriceEvidence', entityId: day, after: { from: 'shadow', to: 'on', basedOn: prev, runs: days.length, cutRows: w.cutRows } as Prisma.InputJsonValue },
+    // §EVIDENCIA-L5 regla 9: el dueño puede guardar entre la comprobación de arriba y esta escritura. La marca se relee con el MISMO `tx`, ya
+    // escrito el modo (con la fila tomada, un guardado en vuelo ya confirmó); si está, lanzar revierte el `on` y no queda asiento.
+    try {
+      await this.settings.update({ priceEvidenceMode: 'on' }, undefined, async (tx) => {
+        if ((await this.settings.getRaw(SettingKey.PRICE_EVIDENCE_OWNER_SET, tx)) === true) throw new OwnerChoseMode();
+        await tx.auditLog.create({
+          data: { action: AUDIT_PROMOTED, entityType: 'PriceEvidence', entityId: day, after: { from: 'shadow', to: 'on', basedOn: prev, runs: days.length, cutRows: w.cutRows } as Prisma.InputJsonValue },
+        });
       });
-    });
+    } catch (e) {
+      if (!(e instanceof OwnerChoseMode)) throw e;
+      this.logger.warn('price-evidence: el dueño guardó el modo mientras se iba a encender sola; no se enciende.');
+      return;
+    }
     this.resetCache();
     this.logger.warn(`price-evidence: autopromoción shadow → on (vigilancia del ${prev}: ${w.cutRows} filas de corte, ninguna fila no sospechosa cambia).`);
   }
@@ -976,15 +999,22 @@ export class PriceEvidenceService {
   /**
    * La evidencia vigente de (carta, acabado): solo en `on` (si no ⇒ `null` y nadie cambia). Entre varios productos del mismo acabado manda el que
    * corta (el lado seguro); no cuenta la versión alterna (`kind=variant`), que tiene su propio precio.
+   *
+   * §EVIDENCIA-L6 — `sale`: la lectura del precio de VENTA de la normal (ancla, «conserva su precio» y candado). Solo cuentan sus productos
+   * (`set_base`/`other`, como `BASE_CARD_REF_WHERE`): el precio de una `promo`, `deck_exclusive` o `stamped` no es el suyo. Trae las filas de todo
+   * veredicto y cuenta PRODUCTOS con el acabado (en `CardProduct.finishes` o con fila): con más de uno, `severalProducts`. Sin `sale`, como siempre.
+   * Cada lado tiene su caché.
    */
-  async infoFor(pairs: readonly { cardId: string; finish: Finish }[]): Promise<Map<string, EvidenceInfo>> {
+  async infoFor(pairs: readonly { cardId: string; finish: Finish }[], opts: { sale?: boolean } = {}): Promise<Map<string, EvidenceInfo>> {
     const out = new Map<string, EvidenceInfo>();
     if (pairs.length === 0 || (await this.mode()) !== 'on') return out;
     const now = Date.now();
     const need: { cardId: string; finish: Finish }[] = [];
+    const sale = opts.sale === true;
+    const cacheKey = (k: string): string => (sale ? `venta|${k}` : k);
     for (const p of pairs) {
       const k = `${p.cardId}|${p.finish}`;
-      const hit = this.infoCache.get(k);
+      const hit = this.infoCache.get(cacheKey(k));
       if (hit && now - hit.at < CACHE_TTL_MS) {
         if (hit.info) out.set(k, hit.info);
       } else if (!need.some((n) => n.cardId === p.cardId && n.finish === p.finish)) need.push(p);
@@ -994,31 +1024,43 @@ export class PriceEvidenceService {
       // Postgres (600 pares ≈ 2 GB por sesión). Primero los productos (sin `variant`) y después su evidencia, por tandas y solo con columnas propias.
       const cardIds = [...new Set(need.map((n) => n.cardId))];
       const cardOf = new Map<string, string>(); // cardProductId → cardId
+      const productsPerKey = new Map<string, Set<string>>(); // carta|acabado → productos de la normal que lo tienen (solo `sale`)
+      const hasFinish = (k: string, productId: string): void => {
+        productsPerKey.set(k, (productsPerKey.get(k) ?? new Set<string>()).add(productId));
+      };
       for (let i = 0; i < cardIds.length; i += INFO_CHUNK) {
         const products = await this.prisma.cardProduct.findMany({
-          where: { cardId: { in: cardIds.slice(i, i + INFO_CHUNK) }, kind: { not: 'variant' } },
-          select: { id: true, cardId: true },
+          where: { cardId: { in: cardIds.slice(i, i + INFO_CHUNK) }, kind: sale ? { in: ['set_base', 'other'] } : { not: 'variant' } },
+          select: { id: true, cardId: true, finishes: true },
         });
-        for (const p of products) cardOf.set(p.id, p.cardId);
+        for (const p of products) {
+          cardOf.set(p.id, p.cardId);
+          if (sale) for (const f of p.finishes) hasFinish(`${p.cardId}|${f}`, p.id);
+        }
       }
       const productIds = [...cardOf.keys()];
       const finishes = [...new Set(need.map((n) => n.finish))];
       const found = new Map<string, EvidenceInfo>();
       for (let i = 0; i < productIds.length; i += INFO_CHUNK) {
         const rows = await this.prisma.priceEvidence.findMany({
-          where: { cardProductId: { in: productIds.slice(i, i + INFO_CHUNK) }, finish: { in: finishes }, verdict: { in: INFO_VERDICTS } },
+          where: { cardProductId: { in: productIds.slice(i, i + INFO_CHUNK) }, finish: { in: finishes }, ...(sale ? {} : { verdict: { in: INFO_VERDICTS } }) },
           select: INFO_SELECT,
         });
         // La lectura trae el cruce cartas × acabados pedidos; los pares que nadie pidió se quedan fuera abajo (la llave es carta|acabado).
         for (const r of rows) {
           const k = `${cardOf.get(r.cardProductId)}|${r.finish}`;
+          if (sale) {
+            hasFinish(k, r.cardProductId);
+            if (!INFO_VERDICTS.includes(r.verdict)) continue;
+          }
           found.set(k, mergeEvidence(found.get(k), r));
         }
       }
       for (const n of need) {
         const k = `${n.cardId}|${n.finish}`;
-        const info = found.get(k) ?? null;
-        this.infoCache.set(k, { at: now, info });
+        const merged = found.get(k) ?? null;
+        const info = merged && (productsPerKey.get(k)?.size ?? 0) > 1 ? { ...merged, severalProducts: true } : merged;
+        this.infoCache.set(cacheKey(k), { at: now, info });
         if (info) out.set(k, info);
       }
     }
@@ -1089,13 +1131,80 @@ export class PriceEvidenceService {
     };
   }
 
-  /** PE-6/PE-4: acabados cuya pieza PROPIA conserva su último precio (sin_verificar o sin señal creíble). Solo en `on`. */
-  async frozenOwnKeys(pairs: readonly { cardId: string; finish: Finish }[]): Promise<Set<string>> {
+  /**
+   * PE-6/PE-4: las piezas PROPIAS que conservan su último precio (sin_verificar o sin señal creíble), como `frozenKeyOf`. Solo en `on`; lado de
+   * venta. §EVIDENCIA-L6 regla 4: una pieza `stamped`, `promo`, `deck_exclusive` o `variant` con `pattern` conserva por la fila de SU producto y
+   * acabado (en patrón, el de su fila de mercado, `refFinishOf`), no por la de la normal; con `inheritsBase`, por cualquiera de las dos. El resto
+   * (incluida la `variant` sin `pattern`), por la de la normal. A lo más 3 lecturas más por tanda, solo con `cardProductId`.
+   */
+  async frozenOwnKeys(pairs: readonly { cardId: string; finish: Finish; cardProductId?: number | null }[]): Promise<Set<string>> {
     const frozen = new Set<string>();
-    for (const [k, i] of await this.infoFor(pairs)) {
-      if (i.ownFrozen) frozen.add(k);
+    if (pairs.length === 0 || (await this.mode()) !== 'on') return frozen;
+    const normal = await this.infoFor(pairs, { sale: true });
+    const ids = [...new Set(pairs.flatMap((p) => (p.cardProductId == null ? [] : [p.cardProductId])))];
+    const versions = new Map<number, { id: string; inheritsBase: boolean } & Pick<StampRef, 'pattern'>>(); // tcgplayerProductId → producto con precio propio
+    for (let i = 0; i < ids.length; i += INFO_CHUNK) {
+      const products = await this.prisma.cardProduct.findMany({
+        where: {
+          tcgplayerProductId: { in: ids.slice(i, i + INFO_CHUNK) },
+          OR: [{ kind: { in: ['stamped', 'promo', 'deck_exclusive'] } }, { kind: 'variant', pattern: { not: null } }],
+        },
+        select: { id: true, tcgplayerProductId: true, kind: true, inheritsBase: true, pattern: true },
+      });
+      const marketFinish = await patternRefFinishes(this.prisma, products.filter((p) => p.kind === 'variant').map((p) => p.id));
+      for (const p of products) {
+        const isPattern = p.kind === 'variant';
+        // Un patrón nunca hereda (como en `findStampedProducts`); sin fila de mercado, `holofoil`.
+        const pattern = isPattern ? { code: p.pattern!, label: p.pattern!, refFinish: marketFinish.get(p.id) ?? 'holofoil' } : null;
+        versions.set(p.tcgplayerProductId, { id: p.id, inheritsBase: !isPattern && p.inheritsBase, pattern });
+      }
+    }
+    const own = new Set<string>(); // cardProductId|acabado cuya fila pide conservar
+    const productIds = [...versions.values()].map((v) => v.id);
+    const finishes = [...new Set([...pairs.map((p) => p.finish), ...[...versions.values()].flatMap((v) => v.pattern?.refFinish ?? [])])];
+    for (let i = 0; i < productIds.length; i += INFO_CHUNK) {
+      const rows = await this.prisma.priceEvidence.findMany({
+        where: { cardProductId: { in: productIds.slice(i, i + INFO_CHUNK) }, finish: { in: finishes }, verdict: { in: INFO_VERDICTS } },
+        select: INFO_SELECT,
+      });
+      for (const r of rows) if (ownFrozenRow(r)) own.add(keyOf(r.cardProductId, r.finish));
+    }
+    for (const p of pairs) {
+      const v = p.cardProductId == null ? undefined : versions.get(p.cardProductId);
+      const byNormal = normal.get(frozenKeyOf({ cardId: p.cardId, finish: p.finish }))?.ownFrozen === true;
+      const keeps = v ? own.has(keyOf(v.id, refFinishOf(v, p.finish))) || (v.inheritsBase && byNormal) : byNormal;
+      if (keeps) frozen.add(frozenKeyOf(p));
     }
     return frozen;
+  }
+
+  // ─────────────────────────────── falla de lectura (§EVIDENCIA-L5) ───────────────────────────────
+
+  /**
+   * §EVIDENCIA-L5 regla 1: lo que alimenta el aviso del panel. Solo lee. Fuera de `on` no toca evidencia ni bitácora. `now` = la prueba de ahora
+   * (todas las columnas) lanza; `recordedAt` = la alarma `unreadable:` más nueva de las últimas 24 h (otras alarmas comparten la acción). Si la
+   * bitácora no se puede leer, `recordedAt: null`, nunca un error.
+   */
+  async readHealth(): Promise<PriceEvidenceHealthDto> {
+    if ((await this.mode()) !== 'on') return { readFailure: null };
+    let now = false;
+    try {
+      await this.prisma.priceEvidence.findFirst();
+    } catch {
+      now = true;
+    }
+    let recordedAt: string | null = null;
+    try {
+      const last = await this.prisma.auditLog.findFirst({
+        where: { action: AUDIT_ALARM, entityId: { startsWith: 'unreadable:' }, createdAt: { gte: new Date(Date.now() - 86_400_000) } },
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true },
+      });
+      recordedAt = last?.createdAt.toISOString() ?? null;
+    } catch (e) {
+      this.logger.warn(`price-evidence: no se pudo leer la bitácora de fallas (${e instanceof Error ? e.name : 'error'})`);
+    }
+    return { readFailure: now || recordedAt !== null ? { now, recordedAt } : null };
   }
 
   // ─────────────────────────────── estado (PE-15) ───────────────────────────────
