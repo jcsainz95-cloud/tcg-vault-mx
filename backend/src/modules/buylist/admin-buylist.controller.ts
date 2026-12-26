@@ -575,7 +575,7 @@ export class AdminBuylistController {
   @HttpCode(HttpStatus.OK)
   async receive(@Param('id') id: string, @Body() dto: ReceiveRequestDto, @CurrentUser() user: { id: string; role: Role }) {
     // §BUYLIST-ES F3 §4.1: `items[]` OPCIONAL con lo recibido por línea; sin él, la recepción de siempre.
-    const res = await this.buylist.receive(id, dto?.items, { actorId: user.id, receivedVia: dto?.receivedVia, idChecked: dto?.idChecked });
+    const res = await this.buylist.receive(id, dto?.items, { actorId: user.id, actorRole: user.role, receivedVia: dto?.receivedVia, idChecked: dto?.idChecked });
     await this.audit.log({
       actorUserId: user.id,
       actorRole: user.role,

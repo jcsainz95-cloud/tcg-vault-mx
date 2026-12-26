@@ -248,4 +248,39 @@ describe('E2E — §MESA-ALZA', () => {
     expect([...codeOf(r), r.body.error?.details?.approveCents]).toEqual([403, 'OVER_OPERATOR_CAP', 4000]);
     expect((await k.line(m.items[0])).approvedPriceCents).toBe(3000);
   });
+
+  // ═════════════════════════════ recibir con versiones (regla 4) ═════════════════════════════
+  const receive = (who: 'operator' | 'admin', id: string, items: string[]) =>
+    k.h.api<{ error?: { code: string; details?: Record<string, unknown> } }>('POST', `/admin/buylist/${id}/receive`, { token: k.tokens[who], json: { items: items.map((itemId) => ({ itemId, receivedLanguage: 'es' })) } });
+  const twoHigher = async () => {
+    const m = await k.shipped([{ p: 70_000, v: 110_000 }, { p: 80_000, v: 100_000 }]);
+    await k.cap(200_000);
+    return m;
+  };
+
+  it('9(a): un `receive` con las dos — cada una cabe sola, juntas no ⇒ 403, sin transición, versiones ni correo', async () => {
+    const m = await twoHigher();
+    const before = await k.photo(m.id);
+    const r = await receive('operator', m.id, m.items);
+    expect(refusedWith(r)).toEqual([403, 'OVER_OPERATOR_CAP', { itemId: m.items[0], grossCents: 210_000, capCents: 200_000, agreedCents: 70_000, approveCents: 110_000 }]);
+    expect(await k.photo(m.id)).toBe(before);
+    expect((await k.request(m.id)).status).toBe('en_transito');
+    // El súper-admin no tiene tope y al recibir no se le pide confirmar nada.
+    expect(codeOf(await receive('admin', m.id, m.items))).toEqual([200, null]);
+  });
+
+  it('9(b): `receive` solo de A ⇒ 200; después aprobar B con su versión ⇒ 403 (la versión escrita de A cuenta)', async () => {
+    const m = await twoHigher();
+    expect(codeOf(await receive('operator', m.id, [m.items[0]]))).toEqual([200, null]);
+    const r = await k.approve('operator', m.items[1], ES);
+    expect([...codeOf(r), r.body.error?.details?.grossCents]).toEqual([403, 'OVER_OPERATOR_CAP', 210_000]);
+    expect((await k.line(m.items[1])).approvedPriceCents).toBeNull();
+  });
+
+  it('9: recibir sin nada que suba no mira el tope, aunque la oferta ya lo pase', async () => {
+    const m = await k.shipped([{ p: 100_000, v: 90_000 }, { p: 100_000 }]);
+    await k.cap(2000);
+    expect(codeOf(await receive('operator', m.id, m.items.slice(0, 1)))).toEqual([200, null]);
+    expect((await k.line(m.items[0])).revisionState).toBe('pending');
+  });
 });

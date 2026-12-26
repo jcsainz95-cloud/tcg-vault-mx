@@ -7656,6 +7656,26 @@ export class BuylistService implements OnModuleInit {
     }
   }
 
+  /** §MESA-ALZA regla 4 — el tope al recibir: `A` = lo que vale lo recibido de cada línea en alza; todas juntas. `details` = la primera. */
+  private async assertReceiveWithinCap(tx: Prisma.TransactionClient, sellRequestId: string, plans: readonly VersionPlan[], capCents: number): Promise<void> {
+    const photo = await this.readRaisePhoto(tx, sellRequestId);
+    const raised = new Map<string, number>();
+    let first: { itemId: string; agreedCents: number; approveCents: number } | null = null;
+    for (const plan of plans) {
+      const l = photo.lines.find((x) => x.id === plan.item.id);
+      // Con la baja aceptada se paga eso; una línea rechazada o no comprada no se paga.
+      if (!l || l.revisionState === 'accepted' || l.itemStatus === 'rechazada' || (plan.inCycle && l.offerDecision === 'skip')) continue;
+      const agreedCents = (plan.inCycle ? l.offeredPriceCents : l.quotedPriceCents) ?? 0;
+      const pay = BuylistService.receivedPayCentsOf(l);
+      if (pay == null || pay <= agreedCents || pay <= (l.approvedPriceCents ?? 0)) continue;
+      raised.set(l.id, pay);
+      first ??= { itemId: l.id, agreedCents, approveCents: pay };
+    }
+    if (!first) return;
+    const grossCents = BuylistService.raisedGrossCents(photo, plans[0].inCycle, raised);
+    await this.assertPersonaCap({ role: Role.vault_operator }, grossCents, { capCents, details: { ...first } });
+  }
+
   /** §MESA-ALZA: la solicitud y sus líneas, leídas con la transacción (y el candado) de quien decide. */
   private async readRaisePhoto(tx: Prisma.TransactionClient, sellRequestId: string): Promise<RaisePhoto> {
     const request = await tx.sellRequest.findUniqueOrThrow({
@@ -8156,7 +8176,7 @@ export class BuylistService implements OnModuleInit {
   async receive(
     id: string,
     versions?: (ReceivedVersionInput & { itemId: string })[],
-    persona?: { actorId?: string; receivedVia?: 'ship' | 'in_person'; idChecked?: boolean },
+    persona?: { actorId?: string; actorRole?: Role; receivedVia?: 'ship' | 'in_person'; idChecked?: boolean },
   ) {
     await this.adminGet(id);
     // §BUYLIST-PERSONA §1.6 — la recepción de una solicitud marcada: `aceptada → recibida` directo, `idChecked` OBLIGATORIO (INE cotejada).
@@ -8192,6 +8212,13 @@ export class BuylistService implements OnModuleInit {
         plans.push(await this.planReceivedVersion(byId.get(v.itemId) as VersionItemRow, req0, v));
       }
     }
+    // §MESA-ALZA regla 4: recibir con versiones promete el monto por correo, así que el tope se mira aquí. Solo el operador tiene tope, y solo si
+    // algo de lo que llega vale más que lo pactado. El dial se lee antes de la transacción.
+    const raiseCapCents =
+      persona?.actorRole === Role.vault_operator &&
+      plans.some((p) => (p.targetCents ?? 0) > ((p.inCycle ? p.item.offeredPriceCents : p.item.quotedPriceCents) ?? 0))
+        ? await this.settings.getNumber(SettingKey.BUYLIST_OPERATOR_OFFER_CAP_CENTS)
+        : null;
     const written: { plan: VersionPlan; w: { applied: boolean; revised: boolean; now: Date } }[] = [];
     const row = await this.prisma.$transaction(async (tx) => {
       // v1.68 · §M5-S: el `where` exige el PASO CORRECTO (`en_transito`) o el destino (idempotente).
@@ -8219,6 +8246,9 @@ export class BuylistService implements OnModuleInit {
       // BES-8: la versión recibida de TODAS las líneas va en la MISMA transacción que la transición: si una falla (409/422/CAS) no se escribe NINGUNA
       // (ni la transición ni las versiones previas).
       for (const plan of plans) written.push({ plan, w: await this.writeReceivedVersion(tx, plan) });
+      // §MESA-ALZA: la solicitud sigue tomada por el `updateMany` de arriba. Con las versiones ya escritas, todas las líneas suman juntas; si pasa,
+      // el `throw` deshace transición y versiones (y no sale ningún correo).
+      if (raiseCapCents != null) await this.assertReceiveWithinCap(tx, id, plans, raiseCapCents);
       // PROJECTION-EXEMPT: fila cruda DENTRO de la tx; se proyecta abajo con la lista blanca admin.
       // `updateMany` no devuelve filas ⇒ la relectura es la única forma de responder lo ya escrito.
       return tx.sellRequest.findUnique(
