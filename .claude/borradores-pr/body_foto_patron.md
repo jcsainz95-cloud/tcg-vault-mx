@@ -1,5 +1,3 @@
-<!-- BORRADOR del orquestador. Rama `claude/foto-patron-costo` (desde lo publicado `3f9b8f89`). Código `e2c77042`; tablero `b759c504`. Seguridad y calidad ya aprobaron con observaciones (`46787bad`, `f4bd053e`). FALTA: unir `production` cuando se publique la 223 (hoy la rama parte de lo publicado y no hay nada que unir) y las revisiones automáticas de esa cabeza. Lo marcado «AL ABRIR» no está medido todavía. -->
-
 ## De dónde sale esto
 
 No es un pedido tuyo. Lo vio el arquitecto el 26 de diciembre, leyendo el código mientras se preparaban los paneles (turno 8); ese mismo día se reprodujo en pruebas y calidad midió en pantalla que también pasa con tu cuenta. El problema está en tu tienda desde el 11 de diciembre, cuando se publicaron las cartas con patrón ([PR 189](https://github.com/jcsainz95-cloud/tcg-vault-mx/pull/189)); no lo metió ningún cambio reciente.
@@ -60,13 +58,14 @@ Con «Revert» en esta publicación en GitHub; vuelve el comportamiento de antes
 
 ## Orden
 
-Va justo después de la 223 y antes de las demás. No depende de ninguna otra publicación. Los paneles (turno 8) traen este mismo cambio; cuando les toque, ya estará publicado.
+La 223 ya está publicada (26 de diciembre). Esta es la única publicación abierta y va antes de las demás. No depende de ninguna otra. Los paneles (turno 8) traen este mismo cambio; cuando les toque, ya estará publicado.
 
 ## Revisiones
 
 - **Calidad (qa):** dicho por ella: aprobado con observaciones; «nada condiciona publicar». 58 recorridos en navegador contra el servidor real, sin simulación, en español e inglés, celular y escritorio. Con tu cuenta y sin tocar el costo: antes se anotaban MX$7.00 (3 de 3), ahora MX$57.54 (5 de 5). Tecleando MX$57.54: antes salía «El costo supera el precio de mercado.» (3 de 3), ahora entra (5 de 5). Con cuenta de operador: de MX$7.00 a MX$57.54 (5 de 5). No midió: fotos y precios reales, la cámara de un teléfono ni lector de pantalla.
 - **Seguridad y calidad de código (seguridad-lead):** dicho por ella: aprobado con observaciones; «nada condiciona publicar». 30 de 30 altas por foto de cartas con patrón anotan el costo correcto (con cuenta de operador y con la tuya); 60 de 60 altas sin patrón, iguales que antes; sin el arreglo, 5 de las 7 pruebas nuevas fallan. No midió: la pantalla ni producción.
-- **Revisiones automáticas:** AL ABRIR.
+- **Unión con lo publicado:** esta rama trae unida la 223 que publicaste hoy. La 223 no tocó el módulo de inventario, y el código del arreglo y sus pruebas son idénticos a los que revisaron calidad y seguridad (medido comparando los archivos).
+- **Revisiones automáticas:** están corriendo sobre esta versión al abrir la publicación; se ven abajo en esta misma página. Te aviso cuando terminen.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
