@@ -187,7 +187,7 @@ export function ArmarStep(props: ArmarStepProps) {
           <ul className="flex max-h-[520px] flex-col gap-3 overflow-y-auto">
             {views.map((v) => (
               <li key={v.line.id} aria-label={v.line.card.name} className="flex gap-2 border-b border-border pb-3">
-                <Thumb src={v.line.card.imageSmallUrl} name={v.line.card.name} />
+                <Thumb src={v.line.card.imageSmallUrl} name={v.line.card.name} className="self-start" />
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                   <div className="flex items-start justify-between gap-2">
                     <span lang="en" className="min-w-0 truncate text-sm font-semibold text-text">

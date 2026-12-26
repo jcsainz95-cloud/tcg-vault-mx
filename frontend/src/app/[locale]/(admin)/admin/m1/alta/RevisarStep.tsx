@@ -15,7 +15,7 @@ import { useVersionLabels } from './use-labels';
 import { totals, versionChoices, hasPatterns, type Acquisition, type LineView, type LotNotice, type UploadJob } from './lot';
 
 const GRID =
-  'lot-wide:grid lot-wide:grid-cols-[3rem_minmax(7rem,1fr)_minmax(12rem,1.4fr)_8rem_8rem_6rem_4rem_2.75rem] lot-wide:items-start lot-wide:gap-2';
+  'lot-wide:grid lot-wide:grid-cols-[3rem_minmax(6rem,1fr)_minmax(14rem,1.6fr)_8rem_7.5rem_5.5rem_3.5rem_2.75rem] lot-wide:items-start lot-wide:gap-2';
 const LABEL = 'font-mono text-[11px] uppercase tracking-[0.06em] text-muted lot-wide:hidden';
 const SELECT = 'min-h-11 border-b border-border-strong bg-transparent text-sm text-text focus-visible:shadow-focus focus-visible:outline-none disabled:opacity-50';
 const LINK = 'min-h-11 text-text underline underline-offset-4 hover:text-accent focus-visible:shadow-focus focus-visible:outline-none disabled:opacity-40';
@@ -247,7 +247,7 @@ function ReviewRow({
       id={`lot-line-${line.id}`}
       tabIndex={-1}
       aria-label={line.card.name}
-      className="border-b border-border py-3 outline-none focus-visible:shadow-focus"
+      className="relative border-b border-border py-3 outline-none focus-visible:shadow-focus"
       onFocus={() => onFocusChange(true)}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onFocusChange(false);
@@ -281,7 +281,9 @@ function ReviewRow({
           <span className={LABEL}>{t('col.inStore')}</span>
           <span className="font-mono tabular-nums">{view.card?.inStore ?? '—'}</span>
         </div>
-        <RemoveButton view={view} actions={actions} disabled={busy} />
+        <div className="absolute right-0 top-3 lot-wide:static">
+          <RemoveButton view={view} actions={actions} disabled={busy} />
+        </div>
       </div>
       <div className="flex flex-col gap-1 lot-wide:pl-14">
         {notice && <p className="text-sm font-bold text-accent">{notice}</p>}
