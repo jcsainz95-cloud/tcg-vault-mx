@@ -1359,3 +1359,4 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Reposiciones suben** y lo recién dado de alta puede no estar publicado: se avisa en el texto del parámetro (`disponiblesPublicadas`), sin filtro nuevo (lote chico, `HECHOS.md:537`).
 - **Anexo propio** y versión `1.1.1`: los lotes B a F ya construidos tocan el anexo del lote A y los mismos fuentes.
 - **La llave no cambia:** quien la use ve también costos, ventas y finanzas; queda preguntado al dueño (defecto: sí).
+- **Ratificado como límite, sin cambio de código ni de texto:** la pieza «encontrada» sube como alta nueva y la repuesta a cliente, si pasa a la tienda, conserva su fecha de creación. Descartado distinguirlas: exige otra lectura o una fecha nueva, fuera de un lote chico (`HECHOS.md:537`).

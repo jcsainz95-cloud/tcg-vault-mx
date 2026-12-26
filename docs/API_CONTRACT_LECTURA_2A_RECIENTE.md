@@ -10,6 +10,8 @@ Añade un orden a `inventario` (REST y MCP). Sobre `API_CONTRACT_LECTURA_2.md` s
 - Se calcula sobre las piezas de la fila, **disponibles y apartadas** (`bucketOf`, `:224`); la lista ya viene de vieja a nueva (`:232`), así que es la última.
 - Si la pieza más nueva sale del universo (vendida y pagada), la fila baja al lugar de la siguiente; si era la única, desaparece. Con solo apartadas sí aparece, con `disponibles: 0`.
 - Reponer un artículo viejo lo sube arriba (`dias.max` sigue alto). Es alta en el sistema, no publicación.
+- **Límite:** el ajuste «encontrada» crea una pieza nueva (`inventory/inventory.service.ts:4323`), así que su artículo sube sin ser compra nueva. Es un alta en el sistema: el texto del §3 sigue siendo cierto tal cual.
+- **Límite:** la pieza repuesta a un cliente (`vault/vault-remedy.service.ts:389`) nace fuera del universo; si luego pasa a la tienda conserva la fecha de su creación, no la de su regreso, y puede no salir arriba. El texto del §3 no cambia.
 
 ## 2. Paginación
 Mismo cursor firmado `{o, f, s, k}`: `s` = epoch ms (entero) del `createdAt` más nuevo, comparado de mayor a menor. Cursor de otro orden (en cualquier sentido), de otros filtros o alterado ⇒ `400 VALIDATION_ERROR`. Los cursores de los 4 órdenes actuales siguen valiendo. Entre páginas rige lo de §4: un alta o venta puede repetir u omitir una fila.
