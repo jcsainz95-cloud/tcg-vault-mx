@@ -56,7 +56,7 @@ La `description` dice: solo lo agotado; qué es `personas`; `null` contra `0`; `
 El servicio entrega **todas** las filas ya ordenadas (sin el `limit` ni el tope 1000 del CSV); `lectura` quita las `term`, **después** corta por `limit` y proyecta por lista blanca. Ninguna fórmula copiada.
 Cuadra contra `GET /admin/reports/demand-gaps` con mismo orden y dirección: mismas filas no-`term`, mismo orden y cifras; `totalFilas` + `terminosSinCarta` = `totalRows` (con `busquedas:'ok'`).
 Diferencias legítimas: **términos sin carta**, **`covered`**, **corte** (el panel cuenta los términos dentro de su `limit`), **número de carta**, **instante de lectura**.
-**Sin tope de 300 Pokémon:** `cardsByNames` descarta sin aviso los nombres tras el 300 ⇒ `finish` lo llama en lotes de 300 (cambia panel y conector por igual). `cartasEnCatalogo` topa en 500 por nombre.
+**Sin tope de 300 Pokémon:** `cardsByNames` descarta sin aviso los nombres tras el 300 ⇒ `finish` lo llama en lotes de **≤ 100 nombres**, uno tras otro (cambia panel y conector por igual; `MATCHER_NAMES_CAP` no se toca). Si un lote falla o vence, **falla el reporte entero** (panel, REST y MCP): nunca filas parciales ni un `fuentes` inventado. `cartasEnCatalogo` topa en 500 por nombre.
 
 ## 6. Aceptación
 - C-1: `tools/list` = 6/6 `readOnlyHint` (sustituye B-1); MCP ≡ REST salvo `calculadoEn`.
@@ -69,11 +69,12 @@ Diferencias legítimas: **términos sin carta**, **`covered`**, **corte** (el pa
 - C-8: 300 cartas deseadas y 1 000 buscadas ⇒ respuesta < 10 s.
 - C-9: panel «Acceso de lectura» muestra «Demanda sin stock» / «Demand without stock».
 - C-10 (L2B-Q2): la `description` de `ventas_detalle` contiene, textual, «La venta TOTAL del periodo es `periodo.ventaNetaCents` (incluye accesorios e ignora los filtros); `totales.ventaNetaCents` solo suma las filas que pasan los filtros (todas las páginas), sin accesorios ni venta sin artículo.» Candado: `lectura-mcp-tools.json` y `lectura-mcp.spec.ts`.
+- C-11 (§5, lotes): con 301 nombres, ninguna llamada a `cardsByNames` del reporte lleva más de 100 (**Rojo:** lotes de 300). Forzando el fallo del segundo lote: panel y REST `500`, MCP error, 0 filas; la petición siguiente `200` (**Rojo:** `200` con menos filas). El «0 `5xx`» de C-7 es por concurrencia, no por este fallo.
 
 **Ataques (`seguridad-lead`):** llave marketing/JWT/revocada; argumentos extra, repetidos o forjados (`limit` 0, 201, `005`); término hostil o con datos personales buscado para que salga; personas por conteos chicos; cruce con las otras 5; acaparar el turno.
 
 ## 7. Reparto y AUTO
-- **backend:** método de `DGS` con filas completas y `readOnly`; exportarlo a `lectura`; REST, MCP, auditoría; lotes de 300 (§5); frase de §2; C-1..8 y C-10.
+- **backend:** método de `DGS` con filas completas y `readOnly`; exportarlo a `lectura`; REST, MCP, auditoría; lotes de ≤ 100 (§5); frase de §2; C-1..8, C-10 y C-11.
 - **frontend (ligero):** `'demanda'` en `ROUTE_KEYS` (`LecturaAccessSection.tsx:26`), etiqueta es/en y entradilla (C-9).
 - **devops:** nada. **Fuera:** cambiar el panel (salvo §5), precios para solo-búsqueda, fecha del mercado, `covered`, cursor.
 - **AUTO:** (a) bajo demanda; cruza el job diario `demand-match`; (b) `GET` idempotente, ante `429` se espera; (c) término sin carta: solo se cuenta; sin precio: `null`; (d) sets y cartas salen del catálogo.
