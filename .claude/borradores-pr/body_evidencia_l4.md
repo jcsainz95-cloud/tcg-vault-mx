@@ -48,14 +48,15 @@ Nada distinto a la vista. **No la pases a «Activa» todavía:** faltan las corr
 
 ## Orden
 
-AL ABRIR: confirmar el orden y los números. Va después de la #223 (lo que se le deposita al vendedor), ya publicada. Siguen, una por publicación: el quinto arreglo (aviso en el panel cuando la evidencia falla) y el sexto (precio de venta).
+Va después de la #223 (lo que se le deposita al vendedor) y de la #224 (el costo de las cartas con patrón dadas de alta por foto), las dos publicadas el 26 de diciembre. Es la única publicación abierta. Siguen, una por publicación: el quinto arreglo (aviso en el panel cuando la evidencia falla) y el sexto (precio de venta).
 
 ## Revisiones
 
 - **Servidor (backend):** construido en dos vueltas (código final `af8bdd19`; después solo documentos y la unión con lo publicado, sin choques de código). Antes del arreglo, la prueba ofrecía un bounty sin respaldo de MX$500,000.00 en las cuatro pantallas de compra y lo recibía. Cambió una comprobación de una prueba anterior (A23), porque la regla nueva dice lo contrario: con evidencia legible y sin respaldo ya no hay precio.
 - **Seguridad (seguridad-lead):** tres pasadas. La última, el 26 de diciembre, ya unido con todo lo publicado hasta la #223: seguridad APROBADO CON OBSERVACIONES y calidad del código APROBADO; nada condiciona publicar con el modo apagado o en «Vigilando». Ningún cálculo nuevo de compra se sale de la referencia única; por 9 caminos nunca se pagó más que el tope guardado; 20 rondas de 5 operaciones a la vez, sin errores ni pagos de más; 6 de 6 fallas sembradas a propósito, detectadas; permisos 10 de 10. Dejó el hallazgo de la versión promo en la compra («Límites conocidos»). En la segunda pasada (24 de diciembre): con «Activa», el bounty sin respaldo de MX$500,000.00 no se ofrece en ninguna pantalla de compra (30 de 30 por cada tipo de evidencia dudosa) y el precio a mano se respeta (30 de 30).
 - **Calidad (qa):** tres pasadas. La última, el 26 de diciembre, contra una tienda de pruebas propia con y sin este arreglo: APROBADO CON OBSERVACIONES; nada del código condiciona publicar con el modo apagado o en «Vigilando». 150 de 150 pruebas de este arreglo en los dos órdenes; 346 de 346 de lo que se publicó mientras tanto; 12,101 de 12,101 pruebas unitarias; apagado, 365 de 365 respuestas iguales y ninguna lectura de evidencia; «Vigilando», 73 de 73. Dejó dos condiciones nuevas para «Activa» («No llegó» con versión menor y la INE con el bounty en pausa, en «Límites conocidos»). No compiló la tienda ni usó navegador: este arreglo no toca pantallas.
-- **Revisiones automáticas:** AL ABRIR (las de la cabeza de la PR).
+- **Unión con lo publicado:** después de esas revisiones se unió la #224, que solo cambia el alta por foto (8 líneas del módulo de inventario y su prueba). Medido comparando archivos: la unión no tocó ningún archivo de este arreglo, y el alta por foto no usa el código que este arreglo cambia.
+- **Revisiones automáticas:** están corriendo sobre esta versión al abrir la publicación; se ven abajo en esta misma página. Te aviso cuando terminen.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
