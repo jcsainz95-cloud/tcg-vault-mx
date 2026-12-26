@@ -73,7 +73,7 @@ Va después de la rebaja aceptada ([PR 219](https://github.com/jcsainz95-cloud/t
 - **Diseño (arquitecto):** decidió el caso de la carta ya devuelta. Para eso se ajustó una sola comprobación anterior, la de «No llegó» que exigía que la página del vendedor fuera idéntica en ese caso: ahora revisa todo lo demás y, aparte, las tres cifras que cambian. Seguridad auditó ese ajuste.
 - Lo que no se volvió a recorrer hoy en pantalla (rebaja pendiente, cerrada sin pago, rebaja vencida, versión que vale más, solicitudes viejas marcadas como vivas, la frase de la nueva oferta) viene de la revisión del 24 de diciembre. Medido: el código de la página del vendedor es idéntico al de entonces.
 - Después de las dos revisiones solo se unió lo que ya publicaste (la 222). Medido: esa unión no cambió ningún archivo.
-- Revisiones automáticas: en curso sobre la versión actual. Actualizo esta línea cuando terminen.
+- Revisiones automáticas: 103 de 103 en verde sobre la versión actual (25 de diciembre, 10:33 p. m. de México), sin conflictos.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
