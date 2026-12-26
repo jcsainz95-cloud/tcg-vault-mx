@@ -3853,6 +3853,8 @@ export interface SellItemDTO {
   pattern?: BuylistPatternDTO | null;
   receivedLanguage?: CardLanguage | null;
   receivedStamp?: BuylistStampDTO | null;
+  /** §PATRON-COMPRA 9d: lo recibido cuando es un patrón (mismas condiciones que `receivedStamp`, que ahí va `null`). */
+  receivedPattern?: BuylistPatternDTO | null;
   receivedVersionSet?: boolean;
   receivedBreakdown?: BuylistBreakdownDTO | null;
   // v2.0 (P-48): snapshot INFORMATIVO del catálogo — el monto no depende de la rareza (criterio 84).

@@ -4,14 +4,15 @@ import { useLocale, useTranslations } from 'next-intl';
 import type { AppLocale } from '@/i18n/routing';
 import type { SellItemDTO, SellItemStatus } from '@/types/contract';
 import { BuylistBreakdown } from '@/components/domain/BuylistBreakdown';
-import { declaredVersion, hasVersionMismatch, receivedVersion, versionName } from '@/lib/buylist-version';
+import { usePatternLabel } from '@/components/domain/PatternText';
+import { declaredVersion, hasVersionMismatch, receivedVersion, versionNames } from '@/lib/buylist-version';
 import { formatMoneyCents } from '@/lib/format';
 
 const DECIDED: SellItemStatus[] = ['aprobada', 'convertida_inventario', 'pagada'];
 
 /**
- * §BUYLIST-ES §4.2/§4.4 · lo que ve el vendedor cuando la carta llegó en una versión distinta a la declarada (idioma o
- * liga). Tres desenlaces, TODOS con montos que manda el servidor (el front no calcula ni compara dinero):
+ * §BUYLIST-ES §4.2/§4.4 · lo que ve el vendedor cuando la carta llegó en una versión distinta a la declarada (idioma,
+ * liga o patrón, §PATRON-COMPRA). Tres desenlaces, TODOS con montos que manda el servidor (el front no calcula ni compara dinero):
  *  - baja pendiente/resuelta (`revision.proposedCents`): «llegó como … nueva oferta X (antes Y)»; los botones aceptar/rechazar
  *    son los de F2c (`SellerFlujoLines`), no se duplican aquí;
  *  - alza (sin propuesta, con `receivedBreakdown`): «Te pagamos X por tu carta (versión)» con `receivedBreakdown.finalOfferCents`;
@@ -29,13 +30,16 @@ export function SellerVersionOutcome({
 }) {
   const t = useTranslations('sellerFlujo.version');
   const locale = useLocale() as AppLocale;
+  const patternName = usePatternLabel();
+  const td = useTranslations('versionDetail');
   if (!hasVersionMismatch(line)) return null;
   const declared = declaredVersion(line);
   const received = receivedVersion(line);
-  const withStamp = declared.stamp != null || received.stamp != null;
-  const nameOf = (k: 'en' | 'es' | 'normal' | 'league') => t(`name.${k}`);
-  const dName = versionName(declared, nameOf, withStamp);
-  const rName = versionName(received, nameOf, withStamp);
+  const { declared: dName, received: rName } = versionNames(declared, received, {
+    t: (k) => t(`name.${k}`),
+    patternName,
+    stampLong: (type) => (td.has(`long.${type}`) ? td(`long.${type}`) : ''),
+  });
   const money = (c: number) => formatMoneyCents(c, locale);
   const rev = line.revision && line.revision.proposedCents != null && line.revision.previousCents != null ? line.revision : null;
   const rb = line.receivedBreakdown ?? null;
