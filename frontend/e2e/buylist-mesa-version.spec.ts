@@ -47,6 +47,9 @@ for (const width of [390, 1280]) {
       await banner.getByRole('button', { name: t(locale, 'admin.m5.flow.f2.actions.reduce'), exact: true }).click();
       const panel = row.getByTestId('f2-panel-reduce-sri-cyc-1');
       await expect(panel.getByTestId('f2-revise-ceiling-sri-cyc-1')).toHaveText(t(locale, 'admin.m5.flow.f2.revise.ceiling'));
+      await expect(panel.getByTestId('f2-revise-reason-sri-cyc-1')).toHaveCount(0);
+      await expect(panel.getByTestId('f2-revise-fixed-reason-sri-cyc-1')).toHaveText(t(locale, 'admin.m5.flow.f2.revise.reasonFixed'));
+      await expect(panel.getByRole('textbox', { name: t(locale, 'admin.m5.flow.f2.revise.noteOptional') })).toBeVisible();
       await panel.getByTestId('f2-revise-amount-sri-cyc-1').fill('30');
       await expect(panel.getByTestId('f2-revise-net-value-sri-cyc-1')).toBeVisible();
       await expect(panel.getByTestId('f2-revise-send-sri-cyc-1')).toBeEnabled();

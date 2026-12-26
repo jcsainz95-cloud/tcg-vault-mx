@@ -139,6 +139,87 @@ describe('§MESA-VERSION criterio 8 · monto tecleado', () => {
   });
 });
 
+describe('§MESA-VERSION · panel «Bajar precio» con la marca', () => {
+  const PANEL = {
+    es: { reason: 'Motivo: llegó otra versión. Así se le dirá al vendedor.', note: 'Nota para el vendedor (opcional)', why: 'Por qué baja' },
+    en: { reason: "Reason: a different version arrived. That's what the seller will be told.", note: 'Note to the seller (optional)', why: 'Why lower' },
+  } as const;
+  const send = () => screen.getByTestId('f2-revise-send-sri-cyc-1');
+  const amount = () => fireEvent.change(screen.getByTestId('f2-revise-amount-sri-cyc-1'), { target: { value: '30' } });
+
+  async function openMarked(locale: 'es' | 'en' = 'es') {
+    vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(noPrice(true));
+    const revise = vi.spyOn(api, 'reviseBuylistItemPrice').mockResolvedValue({} as never);
+    await open({}, locale);
+    await pickLang('sri-cyc-1', 'es');
+    fireEvent.click((await row('sri-cyc-1')).getByRole('button', { name: TEXT[locale].approve }));
+    fireEvent.click(await screen.findByTestId('version-lower-price-sri-cyc-1'));
+    const panel = await screen.findByTestId('f2-panel-reduce-sri-cyc-1');
+    return { revise, panel };
+  }
+
+  it.each(['es', 'en'] as const)('%s: sin desplegable; texto fijo y nota opcional a la vista', async (locale) => {
+    const { panel } = await openMarked(locale);
+    expect(screen.queryByTestId('f2-revise-reason-sri-cyc-1')).toBeNull();
+    expect(within(panel).queryByRole('combobox')).toBeNull();
+    expect(within(panel).getByTestId('f2-revise-fixed-reason-sri-cyc-1').textContent).toBe(PANEL[locale].reason);
+    expect(within(panel).getByRole('textbox', { name: PANEL[locale].note })).toBeInTheDocument();
+  });
+
+  it('envía condition_mismatch aunque antes se hubiera elegido «Otra razón» en el mismo panel', async () => {
+    vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(noPrice(true));
+    const revise = vi.spyOn(api, 'reviseBuylistItemPrice').mockResolvedValue({} as never);
+    await open({});
+    await pickLang('sri-cyc-1', 'es');
+    fireEvent.click((await row('sri-cyc-1')).getByTestId('f2-reduce-sri-cyc-1'));
+    fireEvent.change(await screen.findByTestId('f2-revise-reason-sri-cyc-1'), { target: { value: 'other' } });
+    fireEvent.click((await row('sri-cyc-1')).getByRole('button', { name: TEXT.es.approve }));
+    await screen.findByTestId('f2-revise-fixed-reason-sri-cyc-1');
+    amount();
+    fireEvent.click(send());
+    await waitFor(() => expect(revise).toHaveBeenCalled());
+    expect(revise.mock.calls[0][1]).toEqual({ revisedPriceCents: 3000, reasonCode: 'condition_mismatch', receivedLanguage: 'es' });
+  });
+
+  it('nota: vacía deja enviar; 1 o 2 caracteres no; 3 sí, y viaja', async () => {
+    const { revise, panel } = await openMarked();
+    amount();
+    const note = within(panel).getByRole('textbox', { name: PANEL.es.note });
+    expect(send()).toBeEnabled();
+    for (const short of ['a', 'ab', '  ab  ']) {
+      fireEvent.change(note, { target: { value: short } });
+      expect(send()).toBeDisabled();
+      expect(within(panel).getByText('Escribe entre 3 y 500 caracteres.')).toBeInTheDocument();
+    }
+    fireEvent.change(note, { target: { value: '' } });
+    expect(send()).toBeEnabled();
+    fireEvent.change(note, { target: { value: 'abc' } });
+    fireEvent.click(send());
+    await waitFor(() => expect(revise).toHaveBeenCalled());
+    expect(revise.mock.calls[0][1]).toEqual({ revisedPriceCents: 3000, reasonCode: 'condition_mismatch', note: 'abc', receivedLanguage: 'es' });
+  });
+
+  it('sin la marca, el panel de hoy: desplegable, nota solo con «otro» y obligatoria, y viaja el motivo elegido', async () => {
+    const revise = vi.spyOn(api, 'reviseBuylistItemPrice').mockResolvedValue({} as never);
+    await open({});
+    await pickLang('sri-cyc-1', 'es');
+    fireEvent.click((await row('sri-cyc-1')).getByTestId('f2-reduce-sri-cyc-1'));
+    const panel = await screen.findByTestId('f2-panel-reduce-sri-cyc-1');
+    const reason = within(panel).getByRole('combobox', { name: PANEL.es.why });
+    expect(within(panel).queryByTestId('f2-revise-fixed-reason-sri-cyc-1')).toBeNull();
+    expect(within(panel).queryByRole('textbox', { name: PANEL.es.note })).toBeNull();
+    expect(panel.querySelector('textarea')).toBeNull();
+    amount();
+    expect(send()).toBeEnabled();
+    fireEvent.change(reason, { target: { value: 'other' } });
+    expect(send()).toBeDisabled();
+    fireEvent.change(within(panel).getByRole('textbox', { name: 'Explica la razón (3 a 500 caracteres)' }), { target: { value: 'doblada' } });
+    fireEvent.click(send());
+    await waitFor(() => expect(revise).toHaveBeenCalled());
+    expect(revise.mock.calls[0][1]).toEqual({ revisedPriceCents: 3000, reasonCode: 'other', note: 'doblada', receivedLanguage: 'es' });
+  });
+});
+
 describe('§MESA-VERSION criterio 16 · «No llegó» que sí llega', () => {
   it.each(['es', 'en'] as const)('%s: selector aunque haya versión escrita, sin default; no aprueba sin elegir y envía lo elegido', async (locale) => {
     const decide = vi.spyOn(api, 'decideBuylistItem').mockResolvedValue({ itemStatus: 'ajustada' } as never);
@@ -168,7 +249,7 @@ describe('§MESA-VERSION criterio 16 · «No llegó» que sí llega', () => {
   });
 
   it.each([
-    [new ApiClientError(409, { code: 'REVISION_ALREADY_RESOLVED', message: 'x', details: { itemStatus: 'rechazada' } }), /lo que llegó no vale menos que lo ofrecido/],
+    [new ApiClientError(409, { code: 'REVISION_ALREADY_RESOLVED', message: 'x', details: { itemStatus: 'rechazada' } }), /^No se propuso ninguna baja\. Recarga la solicitud\./],
     [new ApiClientError(422, { code: 'OVER_VERSION_CAP', message: 'x', details: { capCents: 4000 } }), /no puede pasar de la oferta de la versión recibida \(MX\$40\.00\)/],
     [new ApiClientError(422, { code: 'REVISION_NOT_LOWER', message: 'x' }), /menor al pactado \(MX\$120\.00\)/],
   ])('panel: cada respuesta tiene su texto claro (%#)', async (error, text) => {

@@ -120,7 +120,8 @@ export function mockMesaVersionReviseReappeared(item: SellItemDTO, cents: number
 
 /** Tras el «Bajar precio» de siempre: la línea sin precio guarda lo recibido como el servidor (desglose sin mercado, `manual`). */
 export function mockMesaVersionAfterRevise(item: SellItemDTO, cents: number, receivedLanguage: 'en' | 'es' | undefined): void {
-  if (!on() || item.id !== 'sri-cyc-1' || receivedLanguage !== 'es') return;
+  // Como el servidor: al re-proponer (versión ya guardada a mano, sin `received*` en el cuerpo) sigue siendo `version_mismatch`.
+  if (!on() || item.id !== 'sri-cyc-1' || (receivedLanguage !== 'es' && !item.receivedBreakdown?.manual)) return;
   Object.assign(item, { receivedVersionSet: true, receivedLanguage: 'es', receivedBreakdown: breakdown(cents, true) });
   if (item.revision) item.revision = { ...item.revision, reasonCode: 'version_mismatch' };
 }

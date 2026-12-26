@@ -213,7 +213,10 @@ export function RevisePricePanel({
   received?: ReceivedPick | null;
   /** §MESA-VERSION: sin elección no se envía. Por defecto, mientras la versión no esté escrita. */
   receivedRequired?: boolean;
-  /** §MESA-VERSION «Señales (a)»: monto tecleado para una versión sin precio ⇒ frase del tope. */
+  /**
+   * §MESA-VERSION «Señales (a)» y «Aviso y textos»: la marca (monto tecleado para una versión sin precio) pone la frase del
+   * tope, cambia el desplegable por el motivo fijo, deja la nota siempre visible y opcional y envía `condition_mismatch`.
+   */
   ceilingNote?: boolean;
   /** §MESA-VERSION regla 8: línea «No llegó» que sí llegó. */
   reappeared?: boolean;
@@ -250,7 +253,8 @@ export function RevisePricePanel({
     mutationFn: () =>
       reviseBuylistItemPrice(item.id, {
         revisedPriceCents: cents as number,
-        reasonCode,
+        // Con la marca el motivo es relleno del cuerpo (la regla 5 no lo guarda): nunca el elegido antes en este panel.
+        reasonCode: ceilingNote ? 'condition_mismatch' : reasonCode,
         ...(note.trim() ? { note: note.trim() } : {}),
         ...receivedPayload(received),
       }),
@@ -267,7 +271,8 @@ export function RevisePricePanel({
   });
 
   const noteTrim = note.trim();
-  const noteOk = reasonCode !== 'other' || (noteTrim.length >= NOTE_MIN && noteTrim.length <= NOTE_MAX);
+  const noteRequired = !ceilingNote && reasonCode === 'other';
+  const noteOk = (!noteRequired && (!ceilingNote || noteTrim === '')) || (noteTrim.length >= NOTE_MIN && noteTrim.length <= NOTE_MAX);
   const reasons: { value: BuylistReviseReasonCode; label: string }[] = [
     { value: 'condition_mismatch', label: t('reasons.condition_mismatch') },
     { value: 'wrong_card', label: t('reasons.wrong_card') },
@@ -289,13 +294,19 @@ export function RevisePricePanel({
           hint={offered != null ? t('agreedHint', { amount: formatMoneyCents(offered, locale) }) : undefined}
           data-testid={`f2-revise-amount-${item.id}`}
         />
-        <Select
-          label={t('why')}
-          value={reasonCode}
-          onChange={(e) => setReasonCode(e.target.value as BuylistReviseReasonCode)}
-          options={reasons}
-          data-testid={`f2-revise-reason-${item.id}`}
-        />
+        {ceilingNote ? (
+          <p className="text-sm text-text" data-testid={`f2-revise-fixed-reason-${item.id}`}>
+            {t('reasonFixed')}
+          </p>
+        ) : (
+          <Select
+            label={t('why')}
+            value={reasonCode}
+            onChange={(e) => setReasonCode(e.target.value as BuylistReviseReasonCode)}
+            options={reasons}
+            data-testid={`f2-revise-reason-${item.id}`}
+          />
+        )}
         <div aria-live="polite" data-testid={`f2-revise-net-${item.id}`}>
           {!hideNet && <p className="eyebrow">{shown?.isFinal === false ? t('netLabelEstimated') : t('netLabel')}</p>}
           {hideNet ? (
@@ -328,9 +339,9 @@ export function RevisePricePanel({
           </Button>
         </div>
       </div>
-      {reasonCode === 'other' && (
+      {(ceilingNote || reasonCode === 'other') && (
         <Textarea
-          label={t('noteLabel')}
+          label={ceilingNote ? t('noteOptional') : t('noteLabel')}
           value={note}
           maxLength={NOTE_MAX}
           onChange={(e) => setNote(e.target.value)}
