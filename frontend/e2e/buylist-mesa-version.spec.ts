@@ -129,6 +129,36 @@ for (const width of [390, 1280]) {
       await expect(row.getByTestId('f2-waiting-sri-cyc-1')).toHaveCount(0);
       await expectFits(panel, width);
       await shot(panel, `vuelta2-no-aplica-${locale}-${width}`);
+
+      // Regla 11 (criterio 19): este panel ya no envía; cambiar monto, motivo o nota no lo reactiva ni borra la frase.
+      const gone = t(locale, 'admin.m5.flow.f2.revise.errors.manualNotApplicable');
+      const stillBlocked = async () => {
+        await expect(send).toBeDisabled();
+        await expect(alert).toHaveText(gone);
+      };
+      await stillBlocked();
+      await panel.getByTestId('f2-revise-amount-sri-cyc-1').fill('25');
+      await expect(panel.getByTestId('f2-revise-net-value-sri-cyc-1')).toBeVisible();
+      await stillBlocked();
+      await panel.getByTestId('f2-revise-reason-sri-cyc-1').selectOption('other');
+      await stillBlocked();
+      await panel.getByRole('textbox', { name: t(locale, 'admin.m5.flow.f2.revise.noteLabel') }).fill('nota inventada de prueba');
+      await stillBlocked();
+      await shot(panel, `vuelta3-bloqueado-${locale}-${width}`);
+
+      // «Cancelar» cierra; abierto otra vez es el panel normal y, con monto válido y la versión elegida, envía.
+      await panel.getByRole('button', { name: t(locale, 'admin.m5.flow.f2.revise.cancel'), exact: true }).click();
+      await expect(panel).toHaveCount(0);
+      await row.getByTestId('f2-reduce-sri-cyc-1').click();
+      await expect(panel.getByRole('alert')).toHaveCount(0);
+      await expect(panel.getByTestId('f2-revise-reason-sri-cyc-1')).toBeVisible();
+      await expect(row.getByTestId('received-version-sri-cyc-1').locator('button[data-lang="es"]')).toHaveAttribute('aria-pressed', 'true');
+      await panel.getByTestId('f2-revise-amount-sri-cyc-1').fill('30');
+      await expect(panel.getByTestId('f2-revise-net-value-sri-cyc-1')).toBeVisible();
+      await expect(send).toBeEnabled();
+      await shot(panel, `vuelta3-reabierto-${locale}-${width}`);
+      await send.click();
+      await expect(row.getByTestId('f2-waiting-sri-cyc-1')).toBeVisible();
     });
 
     for (const path of ['aprobar', 'panel'] as const) {

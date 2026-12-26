@@ -341,6 +341,65 @@ describe('§MESA-VERSION regla 9 · «el precio escrito a mano ya no aplica»', 
     expect(revise).toHaveBeenCalledTimes(1);
   });
 
+  /** Regla 11 (criterio 19): llega hasta el `409` de la regla 9 y deja el panel montado. */
+  async function rejected(locale: 'es' | 'en') {
+    vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(noPrice(true));
+    const revise = vi.spyOn(api, 'reviseBuylistItemPrice').mockRejectedValue(
+      new ApiClientError(409, { code: 'CONFLICT', message: 'x', details: { reason: 'MANUAL_PRICE_NOT_APPLICABLE', itemId: 'sri-cyc-1' } }),
+    );
+    await open({}, locale);
+    await pickLang('sri-cyc-1', 'es');
+    fireEvent.click((await row('sri-cyc-1')).getByRole('button', { name: TEXT[locale].approve }));
+    fireEvent.click(await screen.findByTestId('version-lower-price-sri-cyc-1'));
+    fireEvent.change(await screen.findByTestId('f2-revise-amount-sri-cyc-1'), { target: { value: '30' } });
+    fireEvent.click(screen.getByTestId('f2-revise-send-sri-cyc-1'));
+    const panel = within(screen.getByTestId('f2-panel-reduce-sri-cyc-1'));
+    await waitFor(() => expect(panel.getByRole('alert').textContent).toBe(NOT_APPLICABLE[locale]));
+    return { revise, panel };
+  }
+
+  it.each(['es', 'en'] as const)('%s: regla 11 · tras el 409 «Enviar» queda deshabilitado y un segundo toque no manda nada', async (locale) => {
+    const { revise } = await rejected(locale);
+    const send = screen.getByTestId('f2-revise-send-sri-cyc-1');
+    await waitFor(() => expect(send).not.toHaveAttribute('aria-busy', 'true'));
+    expect(send).toBeDisabled();
+    fireEvent.click(send);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(revise).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['es', 'en'] as const)('%s: regla 11 · cambiar monto, motivo, nota o versión no reactiva ni borra la frase', async (locale) => {
+    const { revise, panel } = await rejected(locale);
+    const still = () => {
+      expect(panel.getByRole('alert').textContent).toBe(NOT_APPLICABLE[locale]);
+      expect(screen.getByTestId('f2-revise-send-sri-cyc-1')).toBeDisabled();
+    };
+    fireEvent.change(screen.getByTestId('f2-revise-amount-sri-cyc-1'), { target: { value: '25' } });
+    still();
+    fireEvent.change(screen.getByTestId('f2-revise-reason-sri-cyc-1'), { target: { value: 'other' } });
+    still();
+    fireEvent.change(panel.getByRole('textbox', { name: /^(Explica la razón|Explain the reason)/ }), { target: { value: 'nota inventada de prueba' } });
+    still();
+    await pickLang('sri-cyc-1', 'en');
+    still();
+    expect(revise).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['es', 'en'] as const)('%s: regla 11 · «Cancelar» cierra y «Bajar precio» reabre el panel normal, que envía sin la marca', async (locale) => {
+    const { revise, panel } = await rejected(locale);
+    revise.mockResolvedValue({} as never);
+    fireEvent.click(panel.getByRole('button', { name: locale === 'es' ? 'Cancelar' : 'Cancel' }));
+    expect(screen.queryByTestId('f2-panel-reduce-sri-cyc-1')).toBeNull();
+    fireEvent.click((await row('sri-cyc-1')).getByTestId('f2-reduce-sri-cyc-1'));
+    const again = within(await screen.findByTestId('f2-panel-reduce-sri-cyc-1'));
+    expect(again.queryByRole('alert')).toBeNull();
+    expect(screen.getByTestId('f2-revise-reason-sri-cyc-1')).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('f2-revise-amount-sri-cyc-1'), { target: { value: '30' } });
+    fireEvent.click(screen.getByTestId('f2-revise-send-sri-cyc-1'));
+    await waitFor(() => expect(revise).toHaveBeenCalledTimes(2));
+    expect('manualPrice' in revise.mock.calls[1][1]).toBe(false);
+  });
+
   it('sin la marca el cuerpo no lleva el campo', async () => {
     const revise = vi.spyOn(api, 'reviseBuylistItemPrice').mockResolvedValue({} as never);
     await open({});

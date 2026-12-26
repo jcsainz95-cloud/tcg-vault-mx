@@ -239,6 +239,8 @@ export function RevisePricePanel({
   const [markedNote, setMarkedNote] = useState('');
   const [note, setNote] = ceilingNote ? [markedNote, setMarkedNote] : [otherNote, setOtherNote];
   const [error, setError] = useState<string | null>(null);
+  // §MESA-VERSION regla 11: tras el `409` de la regla 9 este panel ya no envía y su frase no se borra; solo se cierra.
+  const [manualGone, setManualGone] = useState(false);
   const cents = parsePesosToCents(amount);
   const debounced = useDebounced(cents, 300);
   const offered = item.offeredPriceCents ?? null;
@@ -271,7 +273,7 @@ export function RevisePricePanel({
       if (versionErrorCode(e) === 'VERSION_NOT_CONFIRMED') onVersionNotConfirmed?.();
       if (e instanceof ApiClientError && e.status === 409 && e.code === 'CONFLICT' && e.details?.reason === 'MANUAL_PRICE_NOT_APPLICABLE') {
         onManualNotApplicable?.();
-        setError(t('errors.manualNotApplicable'));
+        setManualGone(true);
         return;
       }
       // §MESA-VERSION 8e: en la reaparecida, `REVISION_ALREADY_RESOLVED` con la línea aún rechazada = lo llegado no vale menos.
@@ -355,7 +357,7 @@ export function RevisePricePanel({
           </Button>
           <Button
             variant="accent"
-            disabled={!lower || !noteOk || ((receivedRequired ?? item.receivedVersionSet !== true) && received == null)}
+            disabled={manualGone || !lower || !noteOk || ((receivedRequired ?? item.receivedVersionSet !== true) && received == null)}
             loading={send.isPending}
             onClick={() => send.mutate()}
             data-testid={`f2-revise-send-${item.id}`}
@@ -371,9 +373,9 @@ export function RevisePricePanel({
         </p>
       )}
       <p className="text-xs text-muted">{t('hint', { id: req.id })}</p>
-      {error && (
+      {(manualGone || error) && (
         <Banner variant="danger" role="alert">
-          {error}
+          {manualGone ? t('errors.manualNotApplicable') : error}
         </Banner>
       )}
     </div>
