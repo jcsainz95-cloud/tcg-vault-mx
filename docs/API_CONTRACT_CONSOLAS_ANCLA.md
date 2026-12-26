@@ -1,5 +1,5 @@
 # §CONSOLAS-ANCLA · El panel dice lo que la tienda paga (2026-12-24, al día 2026-12-26; SIN migración)
-Cierra L4-P1 y L4-S7, tras §EVIDENCIA-L4, antes de «Activa» y de 2027-01-31. `P/`=`backend/src/modules/pricing/`, `I/`=`…/inventory/`, `BS`=`…/buylist/buylist.service.ts`, `A/`=`frontend/…/(admin)/admin/`; líneas de `ca12ca27`.
+**DISEÑO: lote aún SIN construir**; va después de §MESA-VERSION (que mueve las líneas de `BS`: localizar por nombre). Cierra L4-P1 y L4-S7, tras §EVIDENCIA-L4, antes de «Activa» y de 2027-01-31. `P/`=`backend/src/modules/pricing/`, `I/`=`…/inventory/`, `BS`=`…/buylist/buylist.service.ts`, `A/`=`frontend/…/(admin)/admin/`; líneas de `ca12ca27`.
 ## Regla (`on`)
 1. **Un lector.** `evidenceBuyRef` (`BS:1078`, ya devuelve `bountyPaused`) y `loadBuyEvidence` (`BS:1107`) se MUEVEN, mismo cuerpo, a `P/buy-reference.ts`; `buylist` y consolas los llaman (reglas 1, 2, 4, 4b de `_EVIDENCIA_L4`).
 2. `composeVariantPricing` (`P/variant-pricing.ts:171`) recibe aparte la referencia de compra, **solo para la cara de compra**. En pausa calcula con el bounty apagado (el precio a mano sigue) y conserva `enabled` y `priceCents`.
@@ -29,8 +29,8 @@ Línea sin ancla, **con mercado crudo** y sin precio: no abre ni cierra entrada 
 - Foto, súper-admin: «El costo está por encima del precio comprobado.» / «The cost is above the verified price.»
 - Mesa: «Bounty en pausa: sin precio comprobado.» / «Bounty paused: no verified price.»
 - `cappedByAnchor` (y aria): «Se pagan {amount} · topado por el precio comprobado» / «Pays {amount} · capped by the verified price».
-## Salida de la mesa (L4-Q4 y L4-Q5; entra en este lote)
-Versión recibida sin precio: se paga con «Bajar precio». «No llegó» que llega en menor: baja al vendedor. Regla, textos y criterios en `API_CONTRACT_MESA_VERSION.md`.
+## Salida de la mesa (L4-Q4 y L4-Q5; lote anterior, fuera de este)
+Versión recibida sin precio y «No llegó» que llega en menor: §MESA-VERSION (`API_CONTRACT_MESA_VERSION.md`), lote propio que va antes.
 ## Supuestos (medir ANTES; si fallan, PARAR)
 S1 `I/` y `P/` inyectan `PriceEvidenceService` sin ciclo. S2 `grep` de `composeVariantPricing|isBountyEffective|photoCostFromMarket|buyEffectiveCents|buySuggestedCents` sin superficies fuera de la tabla. S3 `vault_operator` puede usar «Comprar».
 ## Historia previa (declarado; sin backfill)

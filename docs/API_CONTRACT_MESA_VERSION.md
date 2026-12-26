@@ -1,5 +1,5 @@
 # §MESA-VERSION · La mesa paga la versión que llegó (L4-Q4 sin precio, L4-Q5 «No llegó» que llega; 2026-12-26; `buylist`; SIN migración)
-Se construye en el lote §CONSOLAS-ANCLA; condición para «Activa» y antes de 2027-01-31. `BS` = `backend/src/modules/buylist/buylist.service.ts`, líneas de `ca12ca27`.
+Lote propio, se construye y publica ANTES de §CONSOLAS-ANCLA; condición para «Activa» y antes de 2027-01-31. `BS` = `backend/src/modules/buylist/buylist.service.ts`, líneas de `ca12ca27`.
 ## Regla (1 a 7: L4-Q4, solo `on`)
 1. **Salida:** «Bajar precio» (`POST /admin/buylist/items/:itemId/revise-price`, mismo cuerpo y rol) acepta el monto tecleado cuando la versión recibida da `422 VERSION_PRICE_UNAVAILABLE` `no_price`, venga de donde venga (`BS:10574,10590,10592,10596-10603,10614-10667`). Solo línea `raw`, comprada en la oferta y sin resolver (o reaparecida, regla 8). Se atrapa solo ese error, en `BS:11020` y `:11041`.
 2. **No se abre:** `wrong_card` (`:10590,10593`); aprobar, aprobar en español y recibir siguen en `422` (`:9185,8138`); ajustar, `409`; fuera del ciclo de oferta (`:10942`).

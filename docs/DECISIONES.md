@@ -1417,3 +1417,6 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Descartado:** dejar el `409` con mejor texto (la única salida seguía siendo pagar lo declarado); aprobar directo al precio menor (paga sin el «sí»); borrar la versión al marcar «No llegó» (cambia un `expect` de NL-1 y no cubre las filas ya marcadas); abrirlo a toda `rechazada` (otras causas tienen recogida y entrega).
 - **Versión ya escrita:** se reemplaza solo si paga menos; nunca sirve para subir el monto.
 - **Enmienda:** última frase de §NO-LLEGO-APROBADA regla 4, solo para esa línea; su anexo no se editó, rige el de §MESA-VERSION. Límites que aún pagan de más: regla 8 del anexo.
+
+## §MESA-VERSION · Lote propio, antes de §CONSOLAS-ANCLA (2026-12-26)
+- Dos publicaciones (lotes chicos, `HECHOS.md:537`): juntas eran demasiado para una revisión de dinero. Sustituye el «Dónde» de L4-Q4 y el «su anexo no se editó» de L4-Q5 (ya anotado en su regla 4); ninguna regla cambia.
