@@ -6,6 +6,8 @@
 import type { CardVersionsResponse, Finish } from '@/types/contract';
 
 function listed(key: string, cardId: string | undefined): boolean {
+  // Literal de compilación a propósito: en la tienda de producción el minificador borra la función entera (y las claves).
+  if (process.env.NEXT_PUBLIC_USE_MOCKS !== 'true') return false;
   if (typeof window === 'undefined' || !cardId) return false;
   const raw = window.localStorage.getItem(key);
   return !!raw && (raw === '*' || raw.split(',').includes(cardId));
