@@ -1338,3 +1338,14 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Alcance:** `/card-show` (cabecera propia) queda sin buscador en este lote; el campo sale solo en la tienda y en `< lg`, y el de dentro de FILTROS se queda.
 - **BM-Q1, escrito antes de cargar:** en la misma página gana lo que escribió el cliente sobre el `?q=` de la URL (es su intención más reciente).
 - **Enter antes de cargar:** el envío nativo lleva solo `q`; filtros, pestaña y orden de la URL se pierden. Se acepta como límite conocido, sin deuda: la búsqueda funciona y conservarlos exige más código en la barra de todas las páginas.
+
+## §ALTA-LOTE · «Alta por lote» en página completa (2026-12-26; módulo `inventory`; contrato `API_CONTRACT_ALTA_LOTE.md`)
+- **Manda la maqueta; dinero y permisos ganan:** operador sin sugerido ni precio de venta; compra sin precio entra sin publicar (HECHOS:255); cero solo como regalo; mal escrito es «falta», no cero.
+- **Una publicación, sin migración:** marca de publicación y huella van en `InventoryBatch.resultJson`.
+- **Tandas de ≤ 50 líneas y ≤ 100 piezas desde el cliente:** una transacción de 200 líneas falla a 3 ms por consulta. Descartado subir el `timeout` (alarga bloqueos y no resuelve 200 × 3).
+- **Llave congelada hasta que la APLICACIÓN conteste (502/504 no cuentan) y huella del cuerpo:** cubre respuesta perdida, despliegue a media subida y línea corregida; una línea repartida descuenta lo ya creado.
+- **Job de 5 min solo para lotes con `publishPending` y solo piezas nunca publicadas:** descartado un barrido de todo `in_stock` (re-publicaría lo retirado a mano) y publicar en la repetición (no cubre el navegador cerrado).
+- **Lote en el dispositivo, sin caducidad:** descartado guardarlo en servidor (tabla y migración sin pedido).
+- **Gradeadas fuera de la página** (certificado único por pieza); `AddGradedModal` gana ubicación y aportación para no perder nada.
+- **Versión con patrón nace sin elegir** (§BALL-9); el resto, la primera.
+- **«Posible repetida» entra** (14 días, solo avisa): la maqueta la muestra y cuesta una consulta agrupada.
