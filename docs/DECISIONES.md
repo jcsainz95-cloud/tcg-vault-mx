@@ -1451,7 +1451,10 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 ## §MESA-ALZA-TOTAL · INE y tope por solicitud sobre el total tras un alza (2026-12-26; `API_CONTRACT_MESA_ALZA_TOTAL.md`; sin migración)
 - **Mismo total que MA** (nunca resta), solo en alzas. INE para todo rol; tope por solicitud: operador no, súper-admin confirma cifra de carta y total. **Descartado:** total neto de rechazos (depende del orden); confirmar solo la carta (aprobaría sobre el tope sin haber visto el aviso).
 - **Tope por línea en el alza confirmable = mensual** (lo demás lo cubre el total). Descartado dejar el de solicitud: contradice «tú sí».
-- **Espera sin estado ni plazo:** marca en `AuditLog` e `ineRequired`; el barrido no abandona lo marcado sin veredicto. Descartado: columna/estado (migración) y caducidad automática (se quedaría con cartas ajenas por un freno nuestro).
+- **Espera sin estado ni plazo:** marca en `AuditLog`; el barrido no abandona lo marcado sin veredicto. Descartado: columna/estado (migración) y caducidad automática (se quedaría con cartas ajenas por un freno nuestro).
+- **Nada sale al vendedor sin cifra confirmada:** con INE faltante, primero el `409` del alza (también operador sobre tope y monto tecleado), y solo confirmando se enciende `ineRequired` y sale un correo (llave `buylist.ine.requested` bajo candado). Descartado: INE primero (una versión mal elegida manda un correo sin vuelta); que la confirmación vaya después del tope (el operador nunca avisaría); que el barrido avise solo tras horas (mandaría lo no confirmado). Costo: si nadie confirma, el vendedor no se entera; las cartas quedan guardadas.
+- **Cuenta del vendedor:** solo `pending` sin archivo se pinta como `none` (`verified` ya ofrece actualizar); la subida no se toca (HECHOS 2026-11-29). Descartado cambiar solo los cargadores (diría «Ya tenemos tu INE») y que la retención cambie el estado (toca datos y no cubre lo ya borrado).
+- **El botón que pide la INE lleva la cifra** («Confirmar {amount} y pedir su INE»): si la INE llegó entre los dos toques, ese toque aprueba. Descartado un campo aparte para «solo pedir».
 - **`pay-spei` fuera:** pregunta al dueño.
 
 ## §ALTA-LOTE · «Alta por lote» en página completa (2026-12-26; módulo `inventory`; contrato `API_CONTRACT_ALTA_LOTE.md`)
