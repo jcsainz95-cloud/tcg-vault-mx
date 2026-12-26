@@ -3095,3 +3095,4 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 12:12 UTC del 26: Lote 9 §MESA-ALZA en diseño (`arquitecto` aa194d1afd7a9b17d, copia `mesa-alza`, rama `claude/mesa-alza` solo local). Encargo de pantalla del lote 8 escrito, por lanzar.
 - 12:14 UTC del 26: Esqueleto de la PR de los paneles en `.claude/borradores-pr/body_consolas_ancla.md`.
 - 12:23 UTC del 26: §MESA-ALZA: diseño inicial commiteado y subido (`dd32184e`, rama `claude/mesa-alza`); enmienda en curso (`arquitecto` a2b21ceb982d331d6). No construir hasta la enmienda.
+- 12:25 UTC del 26: §MESA-ALZA diseñado y listo para construir (`0f18d4cb`, rama `claude/mesa-alza`); fila nueva MESA-ALZA-TOTAL (INE y tope por solicitud tras un alza; lote 10, sin diseñar).
