@@ -300,3 +300,75 @@ describe('§MESA-ALZA · insignia y frases que nombraban el botón', () => {
     expect(errors.manualNotApplicable + errors.notCheaper).not.toMatch(/al pactado|at agreed price/i);
   });
 });
+
+describe('§MESA-ALZA criterio 19 · la baja que la persona vio', () => {
+  const changed = () =>
+    new ApiClientError(409, { code: 'CONFLICT', message: 'modified', details: { itemId: 'sri-cyc-1', reason: 'CONCURRENT_UPDATE' } });
+  const TEXT = {
+    es: 'Esta carta cambió mientras la mirabas y no se guardó nada. Ya se actualizó: revísala antes de volver a decidir.',
+    en: 'This card changed while you were looking at it and nothing was saved. It has been refreshed: check it before deciding again.',
+  } as const;
+
+  it('todo approve dice qué baja se vio: su fecha, o null si la fila no mostraba ninguna', async () => {
+    const decide = vi.spyOn(api, 'decideBuylistItem').mockResolvedValue({ itemStatus: 'aprobada' } as never);
+    await open({ 'sri-cyc-1': { itemStatus: 'ajustada', revision: BAJA } });
+    await screen.findByTestId('f2-waiting-sri-cyc-1');
+    await pickLang('sri-cyc-1', 'en');
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(decide).toHaveBeenCalledTimes(1));
+    expect(decide.mock.calls[0][1]).toHaveProperty('expectedRevisionProposedAt', BAJA.proposedAt);
+    await pickLang('sri-cyc-2', 'en');
+    fireEvent.click(approveOf('sri-cyc-2'));
+    await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
+    expect(decide.mock.calls[1][1]).toHaveProperty('expectedRevisionProposedAt', null);
+  });
+
+  it('el toque que confirma la cifra también lo manda', async () => {
+    const decide = vi.spyOn(api, 'decideBuylistItem').mockRejectedValueOnce(rise()).mockResolvedValue({ itemStatus: 'aprobada' } as never);
+    await open({ 'sri-cyc-1': { itemStatus: 'ajustada', revision: BAJA } });
+    await pickLang('sri-cyc-1', 'es');
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(notice()).not.toBeNull());
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
+    expect(decide.mock.calls[1][1]).toMatchObject({ expectedApprovedCents: 150000, expectedRevisionProposedAt: BAJA.proposedAt });
+  });
+
+  it.each(['es', 'en'] as const)('%s: 409 CONCURRENT_UPDATE ⇒ recarga, lo dice en la fila, muestra el monto nuevo y no reenvía solo', async (locale) => {
+    const patches: Patches = { 'sri-cyc-1': { itemStatus: 'ajustada', revision: BAJA } };
+    const next = { ...BAJA, proposedCents: 35000, proposedAt: '2026-09-02T11:00:00.000Z' };
+    const decide = vi.spyOn(api, 'decideBuylistItem').mockImplementationOnce(async () => {
+      patches['sri-cyc-1'] = { itemStatus: 'ajustada', revision: next }; // lo que hizo «la otra pestaña»
+      throw changed();
+    });
+    decide.mockResolvedValue({ itemStatus: 'aprobada' } as never);
+    const read = await open(patches, locale);
+    await screen.findByTestId('f2-waiting-sri-cyc-1');
+    await pickLang('sri-cyc-1', 'en');
+    const reads = read.mock.calls.length;
+    fireEvent.click(approveOf('sri-cyc-1'));
+    const banner = await screen.findByTestId('card-changed-sri-cyc-1');
+    expect(within(banner).getByRole('alert').textContent).toBe(TEXT[locale]);
+    await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(reads));
+    await waitFor(() => expect(money(screen.getByTestId('f2-waiting-sri-cyc-1').textContent)).toContain('$350.00'));
+    expect(screen.getByTestId('card-changed-sri-cyc-1')).toBeInTheDocument();
+    expect(decide).toHaveBeenCalledTimes(1);
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
+    expect(decide.mock.calls[1][1]).toHaveProperty('expectedRevisionProposedAt', next.proposedAt);
+    await waitFor(() => expect(screen.queryByTestId('card-changed-sri-cyc-1')).toBeNull());
+  });
+
+  it('el 409 del alza y después «cambió»: se borran aviso y cifra', async () => {
+    vi.spyOn(api, 'decideBuylistItem').mockRejectedValueOnce(rise()).mockRejectedValueOnce(changed());
+    await open({});
+    await pickLang('sri-cyc-1', 'es');
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(notice()).not.toBeNull());
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await screen.findByTestId('card-changed-sri-cyc-1');
+    expect(notice()).toBeNull();
+    expect(screen.queryByTestId('increase-payout')).toBeNull();
+    expect(approveOf('sri-cyc-1').textContent).toBe(LABEL.es.arrived);
+  });
+});

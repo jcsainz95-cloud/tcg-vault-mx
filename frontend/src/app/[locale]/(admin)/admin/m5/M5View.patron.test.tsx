@@ -101,7 +101,7 @@ describe('M5 recepción · línea declarada con patrón (§PATRON-COMPRA 19)', (
     expect(approve().textContent).toBe(differs ? 'Aprobar lo que llegó' : 'Aprobar al pactado');
     fireEvent.click(approve());
     await waitFor(() => expect(spy).toHaveBeenCalled());
-    expect(spy.mock.calls[0][1]).toEqual({ decision: 'approve', receivedLanguage: 'en', receivedProductId: sent });
+    expect(spy.mock.calls[0][1]).toEqual({ decision: 'approve', receivedLanguage: 'en', receivedProductId: sent, expectedRevisionProposedAt: null });
   });
 });
 

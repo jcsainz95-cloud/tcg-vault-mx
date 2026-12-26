@@ -425,6 +425,8 @@ export function M5View() {
   const [priceRise, setPriceRise] = useState<PriceRise | null>(null);
   const rise = priceRise && priceRise.seenAt === query.dataUpdatedAt ? priceRise : null;
   const focusRiseFor = useRef<string | null>(null);
+  // §MESA-ALZA «409 CONCURRENT_UPDATE»: la línea cuya decisión no se guardó porque cambió; la frase sobrevive a la recarga.
+  const [cardChanged, setCardChanged] = useState<string | null>(null);
 
   // §BUYLIST-FLUJO F2: el panel abierto en la fila (Bajar precio / No aceptar / No llegó); uno a la vez.
   const [reviewPanel, setReviewPanel] = useState<ReviewPanelState | null>(null);
@@ -540,14 +542,18 @@ export function M5View() {
       received?: ReceivedPick;
       /** §MESA-ALZA: solo al confirmar la cifra que la fila enseña. */
       expectedApprovedCents?: number;
+      /** §MESA-ALZA regla 11: la baja viva que la persona vio al tocar (solo con `approve`, siempre). */
+      expectedRevisionProposedAt?: string | null;
     }) =>
       decideBuylistItem(vars.itemId, {
         decision: vars.decision,
         approvedPriceCents: vars.approvedPriceCents,
         ...(vars.expectedApprovedCents != null ? { expectedApprovedCents: vars.expectedApprovedCents } : {}),
+        ...(vars.decision === 'approve' ? { expectedRevisionProposedAt: vars.expectedRevisionProposedAt ?? null } : {}),
         // F4: `receivedProductId` solo si la carta tiene liga que elegir (`undefined` = no aplica; `null` = normal).
         ...receivedPayload(vars.received),
       }),
+    onMutate: () => setCardChanged(null),
     onSuccess: (d, vars) => {
       setPriceRise(null);
       if (vars.decision === 'adjust') closeAdjust();
@@ -589,6 +595,15 @@ export function M5View() {
       if (err?.status === 409 && err.code === 'PICKUP_ALREADY_DONE') {
         if (vars.decision === 'adjust') closeAdjust();
         staleNotice(vars.requestId, tf2('pickup.alreadyDone'));
+        return;
+      }
+      // §MESA-ALZA: la carta cambió mientras se miraba. Recargar y decirlo en la fila. ⛔ Nunca se reenvía solo.
+      if (err?.status === 409 && err.code === 'CONFLICT' && err.details?.reason === 'CONCURRENT_UPDATE') {
+        if (vars.decision === 'adjust') closeAdjust();
+        setVersionIssue((v) => (v?.itemId === vars.itemId ? null : v));
+        setFeedback(null);
+        setCardChanged(vars.itemId);
+        refresh();
         return;
       }
       if (err?.status === 409 && err.code === 'CONFLICT' && err.details?.reason === 'ITEM_FINAL') {
@@ -1917,6 +1932,7 @@ export function M5View() {
                                 onChange={(next) => {
                                   setVersionIssue(null);
                                   setPriceRise(null);
+                                  setCardChanged(null);
                                   setReceivedPicks((p) => ({ ...p, [it.id]: next }));
                                 }}
                                 disabled={decisionPending}
@@ -1941,6 +1957,7 @@ export function M5View() {
                                   itemId: it.id,
                                   decision: 'approve',
                                   received: shown ? shown.received : (sentPick ?? undefined),
+                                  expectedRevisionProposedAt: it.revision?.state === 'pending' ? (it.revision.proposedAt ?? null) : null,
                                   ...(shown ? { expectedApprovedCents: shown.approveCents } : {}),
                                 });
                               }}
@@ -1975,6 +1992,13 @@ export function M5View() {
                         )}
                       </div>
                     </div>
+                    {cardChanged === it.id && (
+                      <div data-testid={`card-changed-${it.id}`}>
+                        <Banner variant="warning" role="alert" className="mt-2">
+                          {tf2('revise.errors.cardChanged')}
+                        </Banner>
+                      </div>
+                    )}
                     {rise?.itemId === it.id && <PriceRiseNotice rise={rise} inlinePayout={!payBar && !hasReturned} />}
                     {versionIssue?.itemId === it.id && (
                       <div data-testid={`version-unavailable-${it.id}`}>

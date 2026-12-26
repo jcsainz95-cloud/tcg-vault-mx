@@ -6200,6 +6200,8 @@ export interface BuylistItemDecisionInput {
   approvedPriceCents?: number;
   /** §MESA-ALZA: la cifra que la persona VIO al confirmar un alza por `approve`. Ausente o distinta ⇒ `409`. */
   expectedApprovedCents?: number;
+  /** §MESA-ALZA regla 11: `revision.proposedAt` de la baja viva que la fila mostraba, o `null` si no mostraba ninguna. */
+  expectedRevisionProposedAt?: string | null;
   /** §BUYLIST-ES §4.1: idioma/versión que el operador vio (default de la UI = lo declarado). `null` = normal. */
   receivedLanguage?: CardLanguage;
   receivedProductId?: number | null;
