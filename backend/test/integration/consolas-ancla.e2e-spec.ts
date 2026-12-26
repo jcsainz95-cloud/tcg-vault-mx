@@ -271,6 +271,8 @@ describe('E2E — §CONSOLAS-ANCLA: el panel dice lo que la tienda paga', () => 
     await closeOpenSellRequests(h.prisma);
     await h.prisma.pendingPriceEntry.deleteMany({ where: { cardId: { in: cardIds } } });
     await cleanup(h.prisma, fixtures);
+    // Las confirmaciones por foto dejan auditoría del operador; `photo.e2e-spec` la cuenta en la misma base.
+    await h.prisma.auditLog.deleteMany({ where: { action: { in: ['inventory.photo_create', 'inventory.photo_cost_ignored'] } } });
     await h.prisma.configSetting.deleteMany({ where: { key: { in: TOUCHED } } });
     for (const r of prev) await h.prisma.configSetting.create({ data: { key: r.key, valueJson: r.valueJson as never } });
     await h.close();
