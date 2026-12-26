@@ -138,11 +138,11 @@
 - Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
 - NO MEDIDO: pantalla, CI (aquí Node 22, CI 24), tienda, Stripe real, resto de la integración, `on` con evidencia real de corte.
 
-## Frontend (frontend) — 2026-12-26 · §MESA-VERSION criterios 8 y 16 (`c77aad9b`; panel con marca y texto del 409 `22a90d6d`) · rama `claude/mesa-version`, sin push · pendiente qa + seguridad-lead
-- PASO 0: S1 y S7 ciertos por código (no contra servidor real); S2 cierto para el monto tecleado. Otra vía (`received` en español sin mercado) pintaba «−MX$0.00»: ya no se pinta.
-- Medido: vitest (`m5`, portal, `buylist-version`, desglose) 821/821 y paridad 51/51; rojos panel: desplegable 3/20, motivo elegido 1/20, nota sin mínimo 1/20, sin marca 4/20; tsc y lint 0; `next build` sin simulación; Playwright spec 8/8 y `admin` 18/18; censo rc=0.
-- NO MEDIDO: servidor real, lector de pantalla, Safari/Firefox. Fuera de lote: que aparezca precio para esa versión entre el aviso con la marca y el envío del panel (la pantalla no tiene señal).
-- Sigue abierto: alza en versión más cara sin aviso (fuera de lote, PC-S1/PC-Q1); §NO-LLEGO-APROBADA avisos de «Entregada» en «Piezas rechazadas» y panel «No aceptar» (por lectura); SPEI-PANTALLA, BD-Q2; §BURBUJAS pasada 2 sin gate.
+## Frontend (frontend) — 2026-12-26 · §MESA-VERSION segunda vuelta: reglas 9 y 10 y MV-Q8 en pantalla (`ad713cf7`, `0dd714ec`, `41b6c82c` + el commit de foco que le sigue) · rama `claude/mesa-version`, sin push · pendiente qa (17 y 18) + seguridad-lead
+- MV-Q6, MV-Q7 (parte de pantalla) y MV-Q8 construidos. Medido: vitest `admin/m5` 466/466, `buylist` (portal incluido) 486/486, paridad 51/51; tsc 0, lint 0; `next build` sin simulación (sin rastro del interruptor); Playwright mesa + por-pagar + transiciones 26/26; secretos rc=0.
+- ⚠️ Censo E2E rc=1: `mockOnly` 207 → 209 (pruebas MESA-17 y MESA-18 de `buylist-mesa-version.spec.ts`); lo actualiza **devops** antes de publicar.
+- NO MEDIDO: servidor real, lector de pantalla, Safari/Firefox. Para qa/seguridad: tras el `409` el panel queda con el desplegable y «Enviar» activo (un segundo toque envía como baja normal); la frase del tope sigue DEBAJO de los botones.
+- Sigue abierto: alza en versión más cara sin aviso (PC-S1/PC-Q1); avisos de «Entregada» en «Piezas rechazadas» y panel «No aceptar» (por lectura); SPEI-PANTALLA, BD-Q2; §BURBUJAS pasada 2 sin gate.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
