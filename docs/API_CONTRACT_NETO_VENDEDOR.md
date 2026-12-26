@@ -37,7 +37,7 @@ BA-Q2 y L4-Q2 · `backend` y `frontend` (`buylist`) · antes 2027-01-08 · tras 
 - **NV-6** Otro usuario `404`; lista y admin sin las claves nuevas. Rojo: ponerlas en `itemDTO` para todos.
 - **NV-7** Pantalla es/en, 390 y 1280, cada fila de §2; sin cambio de cifra, texto idéntico al de hoy (sin «estimado»); con baja aceptada no hay «320» salvo en «Lo que te ofrecimos» ni «500» salvo en «Antes ofrecimos». Rojo: bloque nuevo con cifra igual; leer `offer.netCents` con cifra distinta.
 - **NV-8** Bruto − envío = neto a la vista (salvo piso 0). Rojo: mezclar cifras de `offer` y `deposit`.
-- Pruebas: se **añaden** casos y el campo en fixtures; ninguna aserción previa cambia (tampoco `e2e/buylist-offer.spec.ts`), ni pago, mesa o §BAJA-ACEPTADA. Si una queda roja, PARAR.
+- Pruebas: se **añaden** casos y el campo en fixtures; ninguna aserción previa cambia (tampoco `e2e/buylist-offer.spec.ts`), ni pago, mesa o §BAJA-ACEPTADA. Si una queda roja, PARAR. Única excepción: `no-llego-aprobada.e2e-spec.ts:480`, que se estrecha (NV-11).
 ## 4. Compuerta, límites y reversa
 - `qa`: cada fila de §2, es/en. `seguridad-lead`: NV-2, 4, 5, 6; carreras aceptar/aprobar/pagar (tras cada una el `GET` coincide con lo sellado) y `offer` intacto.
 - Además, `qa`: la frase de versión con baja en sus 5 estados y carta `rechazada`; tras responder o elegir recogida, sin recargar, cifras = `GET`.
@@ -53,4 +53,4 @@ BA-Q2 y L4-Q2 · `backend` y `frontend` (`buylist`) · antes 2027-01-08 · tras 
 - **Paso 0** (`backend`, en `production`, EN): «No llegó»→`approve` sin `received`: mesa 12000, pago 62000; con él: `409`. Si no, PARAR.
 - **NV-9** HTTP (50000+30000, «No llegó» la de 50000): →aprobar, y aprobar→`reject-items`→aprobar: mesa = sellado = 62000 a la primera, con y sin `received`; fila vieja igual; leer no escribe. Rojo: dejar `:175`.
 - **NV-10** Ya unido aquí, con baja aceptada (40000): mesa = `deposit` = sellado = 52000.
-- **NV-11** Sin pagar, línea `isReturnedStillCounted`: fuera de `deposit` y `depositCents:0`, sin escribir. 50000+30000 `aprobada`, bruto/neto: devuelta la de 50000, 30000/12000; la de 30000, 50000/32000 (2/2; = sellado tras «Quitar de la cuenta»). Rojo: contarla (62000).
+- **NV-11** Sin pagar, línea `isReturnedStillCounted`: fuera de `deposit` y `depositCents:0`, sin escribir. 50000+30000 `aprobada`, bruto/neto: devuelta la de 50000, 30000/12000; la de 30000, 50000/32000 (2/2; = sellado tras «Quitar de la cuenta»). Rojo: contarla (62000); excluirla en `pagada` (sellada 80000/62000 sigue igual, su línea 50000). En `:480`, con/sin `pickupDoneAt` todo es igual salvo `deposit.grossCents` 30000/80000, `deposit.netCents` 12000/62000 y su `depositCents` 0/50000.
