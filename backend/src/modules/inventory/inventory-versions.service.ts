@@ -1,6 +1,6 @@
 import { COST_FLOOR_OFF } from '../pricing/cost-floor';
 import { Injectable, Logger, Optional } from '@nestjs/common';
-import { CardLanguage, Finish, Prisma, Role, StampType } from '@prisma/client';
+import { Card, CardLanguage, CardProduct, CardSet, Finish, Prisma, ProductType, Role, StampType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
 import { orderFinishes } from '../../common/card-order';
@@ -14,6 +14,9 @@ import { hypotheticalRawSaleItem, isPricePending, referenceInfoOf, SaleDecisionB
 import { composeVariantPricing } from '../pricing/variant-pricing';
 import { StampedIngestService } from '../pricing/stamped-ingest.service';
 import { SettingsService } from '../settings/settings.service';
+import { SettingKey } from '../settings/settings.constants';
+import { IvaDials } from '../../common/money';
+import { countStockGroups, STOCK_COUNT_STATUSES } from './photo-stock';
 import { ManualVersionMergeService } from '../pricing/manual-version-merge.service';
 import { ALTA_LIGA_NAMESPACE, cleanStampLabel, manualQuotaLockKey, manualVersionLockKey, normalizeStampLabel } from '../../common/stamp-label';
 import { ErrorCode } from '../../common/error-codes';
@@ -49,6 +52,22 @@ export interface VersionComboDTO {
    * la normal del mismo idioma y acabado; `null` ⇒ sin precio.
    */
   priceSource: 'own_market' | 'inherited_base' | null;
+}
+
+/** §ALTA-LOTE AL-29: «posible repetida» = comprada a un cliente en los últimos 14 días. */
+export const RECENT_PURCHASE_DAYS = 14;
+/** §ALTA-LOTE AL-18: «en tienda» no cuenta el sellado anclado a la carta. */
+const BATCH_STOCK_PRODUCT_TYPES: readonly ProductType[] = ['raw', 'graded'];
+
+type HypoCard = Card & { set: CardSet };
+type Hypo = { item: SaleItem; finish: Finish; language: CardLanguage; stamp: StampRef | null };
+
+/** §ALTA-LOTE AL-17: una versión de la consulta por lote. Los dos montos existen SOLO para `super_admin`. */
+export type BatchPreviewVersion = Omit<CardVersionsResponse['combos'][number], 'baseReferenceMxnCents' | 'appliedMarketPct'> & { recentPurchaseDaysAgo: number | null };
+export interface BatchPreviewResponse {
+  aportacionPctDefault: number;
+  cards: { cardId: string; inStore: number; versions?: BatchPreviewVersion[] }[];
+  notFound: string[];
 }
 
 /** El sello de una combinación, con la marca de versión manual (productId < 0). */
@@ -125,62 +144,11 @@ export class InventoryVersionsService {
     const stamps: StampRef[] = products
       .filter((p) => p.stampType != null)
       .map((p) => ({ productId: p.tcgplayerProductId, internalId: p.id, type: p.stampType!, label: p.stampLabel, finishes: p.finishes, inheritsBase: p.inheritsBase }));
-    // Las piezas HIPOTÉTICAS (no se persisten): raw NM, plataforma, sin precio a mano.
-    type Hypo = { item: SaleItem; finish: Finish; language: CardLanguage; stamp: StampRef | null };
-    const hypos: Hypo[] = [];
-    const mk = (finish: Finish, language: CardLanguage, stamp: StampRef | null): Hypo => ({
-      finish,
-      language,
-      stamp,
-      item: hypotheticalRawSaleItem({ id: `preview:${language}:${stamp?.productId ?? 'base'}:${finish}`, folio: 'PREVIEW', card, finish, language, cardProductId: stamp?.productId ?? null }),
-    });
-    for (const f of orderFinishes(card.availableFinishes)) for (const l of LANGUAGES) hypos.push(mk(f, l, null));
-    for (const s of stamps) for (const f of orderFinishes(s.finishes)) for (const l of LANGUAGES) hypos.push(mk(f, l, s));
-    // §BALL: cada patrón de la carta es una versión propia (acabado `reverse_holo`), con SU mercado.
-    for (const s of (await this.pricing?.findPatternStampRefs([cardId]))?.get(cardId) ?? []) for (const l of LANGUAGES) hypos.push(mk(PATTERN_FINISH, l, s));
+    const hypos = this.hyposOf(card, products, (await this.pricing?.findPatternStampRefs([cardId]))?.get(cardId) ?? []);
     const dials = await this.settings.getIvaDials();
     const batch = hypos.length > 0 ? await this.decider.loadBatch(hypos.map((h) => h.item)) : null;
     const combos: CardVersionsResponse['combos'] = [];
-    for (const h of hypos) {
-      // IDS-B20: el desglose sale del MISMO lote que el precio (la referencia de entrada sin X y el X aplicado).
-      const v = { language: h.language, stamp: h.stamp };
-      const baseRef = h.stamp == null && h.language === 'en' ? this.decider.referenceIn(batch!.refs, h.item) : undefined;
-      const baseReferenceMxnCents =
-        h.stamp == null && h.language === 'en'
-          ? baseRef?.status === 'priced'
-            ? (baseRef.referenceMxnCents ?? null)
-            : null
-          : this.decider.versionReferences(h.item, v, batch!).guard;
-      const appliedMarketPct = h.language === 'es' ? batch!.spanishPct : null;
-      // §ALTA-LIGA-2: ¿esta combinación hereda el precio de la normal? (el MISMO cálculo del decisor: `versionReferences`)
-      const inherited = h.stamp?.inheritsBase === true && this.decider.versionReferences(h.item, v, batch!).inherited;
-      // La COMPRA sugerida heredada es la de la combinación NORMAL del mismo idioma y acabado (por confirmar por el dueño).
-      const buySuggestedCents = inherited
-        ? this.buySuggestedFor(h.item, { language: h.language, stamp: null }, card, batch!, h.language === 'en' ? this.decider.referenceIn(batch!.refs, h.item) : undefined)
-        : this.buySuggestedFor(h.item, v, card, batch!, baseRef);
-      let previewPriceCents: number | null = null;
-      let unavailableReason: Reason | null = null;
-      try {
-        previewPriceCents = (await this.decider.decide(h.item, dials, { ...batch!, costFloor: COST_FLOOR_OFF })).unitPriceCents;
-      } catch (e) {
-        if (!isPricePending(e)) throw e;
-        const r = (e.details as { reason?: string } | undefined)?.reason;
-        unavailableReason = r != null && Object.prototype.hasOwnProperty.call(KNOWN_REASON, r) ? (r as Reason) : 'no_market';
-      }
-      // BALL-S1 (CB-18): sin dinero para quien no es `super_admin` (claves AUSENTES, no `null`); `priceSource`/`unavailableReason` no son monto.
-      const money = role === Role.super_admin ? { previewPriceCents, baseReferenceMxnCents, buySuggestedCents } : {};
-      combos.push({
-        finish: h.finish,
-        finishLabel: finishLabelOf(h.finish, h.stamp?.label ?? null),
-        language: h.language,
-        stamp: h.stamp && !h.stamp.pattern ? { ...stampDtoOf(h.stamp), manual: h.stamp.productId < 0 } : null,
-        pattern: patternDtoOf(h.stamp),
-        ...money,
-        unavailableReason,
-        appliedMarketPct,
-        priceSource: previewPriceCents == null ? null : inherited ? 'inherited_base' : 'own_market',
-      });
-    }
+    for (const h of hypos) combos.push(await this.comboOf(h, card, dials, batch!, role));
     const cands = await this.prisma.stampedProductCandidate.findMany({ where: { cardId }, orderBy: { tcgplayerProductId: 'asc' } });
     return {
       combos,
@@ -193,6 +161,124 @@ export class InventoryVersionsService {
       canAddManual: true,
       stampTypes: Object.values(StampType),
     };
+  }
+
+  /** Las piezas HIPOTÉTICAS (no se persisten) de una carta: raw NM, plataforma, sin precio a mano; en el ORDEN de la respuesta. */
+  private hyposOf(card: HypoCard, products: readonly CardProduct[], patterns: readonly StampRef[]): Hypo[] {
+    const stamps: StampRef[] = products
+      .filter((p) => p.stampType != null)
+      .map((p) => ({ productId: p.tcgplayerProductId, internalId: p.id, type: p.stampType!, label: p.stampLabel, finishes: p.finishes, inheritsBase: p.inheritsBase }));
+    const hypos: Hypo[] = [];
+    const mk = (finish: Finish, language: CardLanguage, stamp: StampRef | null): Hypo => ({
+      finish,
+      language,
+      stamp,
+      item: hypotheticalRawSaleItem({ id: `preview:${card.id}:${language}:${stamp?.productId ?? 'base'}:${finish}`, folio: 'PREVIEW', card, finish, language, cardProductId: stamp?.productId ?? null }),
+    });
+    for (const f of orderFinishes(card.availableFinishes)) for (const l of LANGUAGES) hypos.push(mk(f, l, null));
+    for (const s of stamps) for (const f of orderFinishes(s.finishes)) for (const l of LANGUAGES) hypos.push(mk(f, l, s));
+    // §BALL: cada patrón de la carta es una versión propia (acabado `reverse_holo`), con SU mercado.
+    for (const s of patterns) for (const l of LANGUAGES) hypos.push(mk(PATTERN_FINISH, l, s));
+    return hypos;
+  }
+
+  /** UNA combinación ya cargada en `batch`: el ÚNICO decisor de `GET …/versions` y de la consulta por lote (§ALTA-LOTE AL-17). */
+  private async comboOf(h: Hypo, card: HypoCard, dials: IvaDials, batch: SaleDecisionBatch, role?: Role): Promise<CardVersionsResponse['combos'][number]> {
+    // IDS-B20: el desglose sale del MISMO lote que el precio (la referencia de entrada sin X y el X aplicado).
+    const v = { language: h.language, stamp: h.stamp };
+    const baseRef = h.stamp == null && h.language === 'en' ? this.decider.referenceIn(batch.refs, h.item) : undefined;
+    const baseReferenceMxnCents =
+      h.stamp == null && h.language === 'en'
+        ? baseRef?.status === 'priced'
+          ? (baseRef.referenceMxnCents ?? null)
+          : null
+        : this.decider.versionReferences(h.item, v, batch).guard;
+    const appliedMarketPct = h.language === 'es' ? batch.spanishPct : null;
+    // §ALTA-LIGA-2: ¿esta combinación hereda el precio de la normal? (el MISMO cálculo del decisor: `versionReferences`)
+    const inherited = h.stamp?.inheritsBase === true && this.decider.versionReferences(h.item, v, batch).inherited;
+    // La COMPRA sugerida heredada es la de la combinación NORMAL del mismo idioma y acabado (por confirmar por el dueño).
+    const buySuggestedCents = inherited
+      ? this.buySuggestedFor(h.item, { language: h.language, stamp: null }, card, batch, h.language === 'en' ? this.decider.referenceIn(batch.refs, h.item) : undefined)
+      : this.buySuggestedFor(h.item, v, card, batch, baseRef);
+    let previewPriceCents: number | null = null;
+    let unavailableReason: Reason | null = null;
+    try {
+      previewPriceCents = (await this.decider.decide(h.item, dials, { ...batch, costFloor: COST_FLOOR_OFF })).unitPriceCents;
+    } catch (e) {
+      if (!isPricePending(e)) throw e;
+      const r = (e.details as { reason?: string } | undefined)?.reason;
+      unavailableReason = r != null && Object.prototype.hasOwnProperty.call(KNOWN_REASON, r) ? (r as Reason) : 'no_market';
+    }
+    // BALL-S1 (CB-18): sin dinero para quien no es `super_admin` (claves AUSENTES, no `null`); `priceSource`/`unavailableReason` no son monto.
+    const money = role === Role.super_admin ? { previewPriceCents, baseReferenceMxnCents, buySuggestedCents } : {};
+    return {
+      finish: h.finish,
+      finishLabel: finishLabelOf(h.finish, h.stamp?.label ?? null),
+      language: h.language,
+      stamp: h.stamp && !h.stamp.pattern ? { ...stampDtoOf(h.stamp), manual: h.stamp.productId < 0 } : null,
+      pattern: patternDtoOf(h.stamp),
+      ...money,
+      unavailableReason,
+      appliedMarketPct,
+      priceSource: previewPriceCents == null ? null : inherited ? 'inherited_base' : 'own_market',
+    };
+  }
+
+  /**
+   * §ALTA-LOTE (AL-17/18/19/29) — la consulta para REVISAR el lote: las combinaciones de `versionsFor` para N cartas con UNA carga
+   * en lote, las existencias de la tienda (`countStockGroups`, solo raw y gradeadas) y la compra reciente a cliente por versión.
+   * ⛔ Solo lectura: no escribe ni encola. Las consultas no crecen con el número de cartas.
+   */
+  async previewMany(cardIds: readonly string[], detail: 'full' | 'stock', role?: Role): Promise<BatchPreviewResponse> {
+    const found = await this.prisma.card.findMany({ where: { id: { in: [...cardIds] } }, include: { set: true } });
+    const byId = new Map(found.map((c) => [c.id, c]));
+    const ids = cardIds.filter((id) => byId.has(id));
+    const notFound = cardIds.filter((id) => !byId.has(id));
+    const aportacionPctDefault = await this.settings.getNumber(SettingKey.APORTACION_PCT);
+    const stock = await countStockGroups(this.prisma, ids, BATCH_STOCK_PRODUCT_TYPES);
+    const inStore = new Map<string, number>();
+    for (const g of stock) inStore.set(g.cardId, (inStore.get(g.cardId) ?? 0) + g.count);
+    if (detail === 'stock') return { aportacionPctDefault, cards: ids.map((cardId) => ({ cardId, inStore: inStore.get(cardId) ?? 0 })), notFound };
+
+    const products = ids.length > 0 ? await this.prisma.cardProduct.findMany({ where: { cardId: { in: ids }, kind: 'stamped' }, orderBy: { tcgplayerProductId: 'asc' } }) : [];
+    const patterns = ids.length > 0 ? await this.pricing?.findPatternStampRefs(ids) : undefined;
+    const hyposByCard = new Map(ids.map((id) => [id, this.hyposOf(byId.get(id)!, products.filter((p) => p.cardId === id), patterns?.get(id) ?? [])]));
+    const all = [...hyposByCard.values()].flat();
+    const dials = await this.settings.getIvaDials();
+    const batch = all.length > 0 ? await this.decider.loadBatch(all.map((h) => h.item), { costFloor: COST_FLOOR_OFF }) : null;
+
+    // AL-29: UNA consulta agrupada. La versión de una pieza = la de `hypos`: un producto que no es liga ni patrón de la carta es «sin versión».
+    const now = Date.now();
+    const recent = ids.length === 0 ? [] : await this.prisma.inventoryItem.groupBy({
+      by: ['cardId', 'cardProductId', 'language', 'finish'],
+      where: {
+        ownerType: 'platform',
+        status: { in: [...STOCK_COUNT_STATUSES] },
+        createdAt: { gte: new Date(now - RECENT_PURCHASE_DAYS * 86_400_000) },
+        acquisitionType: 'buylist',
+        productType: { in: [...BATCH_STOCK_PRODUCT_TYPES] },
+        cardId: { in: ids },
+      },
+      _max: { createdAt: true },
+    });
+    const lastBuy = new Map<string, number>();
+    for (const r of recent) {
+      const own = hyposByCard.get(r.cardId)!.some((h) => h.stamp != null && h.stamp.productId === r.cardProductId);
+      const key = `${r.cardId}|${own ? r.cardProductId : 'base'}|${r.language}|${r.finish}`;
+      lastBuy.set(key, Math.max(lastBuy.get(key) ?? 0, r._max.createdAt!.getTime()));
+    }
+
+    const cards: BatchPreviewResponse['cards'] = [];
+    for (const cardId of ids) {
+      const versions: BatchPreviewVersion[] = [];
+      for (const h of hyposByCard.get(cardId)!) {
+        const { baseReferenceMxnCents: _ref, appliedMarketPct: _pct, ...combo } = await this.comboOf(h, byId.get(cardId)!, dials, batch!, role);
+        const at = lastBuy.get(`${cardId}|${h.stamp?.productId ?? 'base'}|${h.language}|${h.finish}`);
+        versions.push({ ...combo, recentPurchaseDaysAgo: at == null ? null : Math.max(0, Math.floor((now - at) / 86_400_000)) });
+      }
+      cards.push({ cardId, inStore: inStore.get(cardId) ?? 0, versions });
+    }
+    return { aportacionPctDefault, cards, notFound };
   }
 
   /**
