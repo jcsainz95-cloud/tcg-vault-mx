@@ -1447,6 +1447,7 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **`receive` con `items`** también se topa: escribe la versión y promete el monto por correo.
 - **MV-Q14 y la mitad de «Bajar precio» de MV-S9 entran** (misma pantalla y acto): `approve` dice qué baja vio (`expectedRevisionProposedAt`, opcional). **Descartado:** solo recargar (no cubre la pantalla atrasada sin cruce); comparar el monto (no ve un cambio de motivo); exigir el campo (rompe pruebas y pantalla publicada sin evitar pagos de más: nunca pasa de lo pactado).
 - **INE y tope por solicitud sobre el total: fuera, lote siguiente.** Con diales de fábrica el operador ya no los cruza con un alza; el tope por solicitud no tiene salida en pantalla y necesita decisión del dueño. **Descartado:** meter solo el bloqueo (dejaría cartas recibidas sin poder pagarse).
+- **Ratificación tras construir (2026-12-26):** única regla nueva, el `409 CONCURRENT_UPDATE` cuya fila desaparece al recargar se dice arriba de la lista. **Descartado:** hacer obligatorio `ctx` ahora (el único llamador lo pasa; queda como límite escrito); rótulo del botón según la versión ya escrita (el `409` no guarda nada sin la cifra).
 
 ## §ALTA-LOTE · «Alta por lote» en página completa (2026-12-26; módulo `inventory`; contrato `API_CONTRACT_ALTA_LOTE.md`)
 - **Manda la maqueta; dinero y permisos ganan:** operador sin sugerido ni precio de venta; compra sin precio entra sin publicar (HECHOS:255); cero solo como regalo; mal escrito es «falta», no cero.
