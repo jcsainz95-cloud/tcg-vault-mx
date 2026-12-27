@@ -35,7 +35,9 @@
 # 2026-12-26 · §PATRON-COMPRA: 8 pruebas mockOnly de mesa y portal con cartas de patrón (frontend/e2e/buylist-patron.spec.ts): PATRON-19 y PATRON-18 × 390/1280 px × es/en; +3 mockOnly (201→204), 49→50 ficheros = 1 import + 2 llamadas dentro del bucle; la línea con patrón sale del servidor falso (sr-3005, sr-3001)
 # 2026-12-26 · frontend/e2e/alta-lote.spec.ts (§ALTA-LOTE «Alta por lote», fichero nuevo): mockOnly 199→201 (48→49 ficheros) = import (L2) + UNA llamada en test.beforeEach (L12) que marca las 7 pruebas del fichero como solo-mock. Legítimo: la consulta y la subida las responde un servidor de mentira en la red (e2e/utils/alta-lote-server.ts, datos inventados) que corta respuestas tras confirmar, devuelve 502 y hace fallar tandas a propósito, y cuenta las piezas creadas; esos fallos no se pueden provocar a voluntad contra la pila real. El salto es de fichero completo, así que también quedan fuera del pase real los recorridos por pantalla (1280 y 390) y las dos pestañas. La idempotencia contra base de datos tiene casos en backend/test/integration/alta-lote-subida.e2e-spec.ts (no corridos por devops). Ninguna otra clave cambia; sin test.skip/fixme nuevos en frontend/e2e desde ca770fb5 (devops, medido sobre b25cd78d).
 # 2026-12-27 · unión de §ALTA-LOTE (mockOnly 201/49) con lo publicado y §PATRON-COMPRA (mockOnly 204/50): suma de los techos de ambos lados; cifras recontadas por este script sobre el árbol fusionado, sin elegir a mano
-mockOnly 206 51
+# 2026-12-27 · BINDER-MOVIL-PRECIOS (nuevo frontend/e2e/admin-binder-precios.spec.ts): mockOnly 204→208 (50→51 ficheros) = import + comentario de cabecera + 2 llamadas dentro de un bucle es/en (4 pruebas, 390/820/1280), que dependen de la casilla «Pikachu ex» y del rol del simulador, sin equivalente contra servidor real en la suite
+# 2026-12-27 · unión de BINDER-MOVIL-PRECIOS (mockOnly 208/51) con lo publicado (PR 230, mockOnly 206/51): suma de los techos de ambos lados; cifras recontadas por este script sobre el árbol fusionado, sin elegir a mano
+mockOnly 210 52
 needsSeed 33 9
 harnessLimit 5 3
 skipIfSeedMissing 15 7
