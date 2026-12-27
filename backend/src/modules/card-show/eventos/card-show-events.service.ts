@@ -159,7 +159,7 @@ export class CardShowEventsService {
   }
 
   async patch(id: string, dto: PatchEventDto, actorUserId: string, now: number = Date.now()) {
-    this.rejectNulls(dto as unknown as Record<string, unknown>, ['name', 'shortName', 'venueName', 'timezone', 'entryName', 'maxPerOrder', 'doorCardEnabled', 'cashEnabled', 'rules']);
+    this.rejectNulls(dto as unknown as Record<string, unknown>, ['name', 'shortName', 'venueName', 'timezone', 'entryName', 'maxPerOrder', 'doorCardEnabled', 'cashEnabled', 'rules', 'onlineSalesEnabled']);
     const announceAt = this.parseDate('announceAt', dto.announceAt);
     const salesOpenAt = this.parseDate('salesOpenAt', dto.salesOpenAt);
     const salesCloseAt = this.parseDate('salesCloseAt', dto.salesCloseAt);
@@ -194,8 +194,15 @@ export class CardShowEventsService {
         if (ann) {
           await this.assertAnnounceable(tx, ev, { ...post, announceAt: ann, days: ev.days }, now);
         }
+        // §CARDSHOW-BOLETOS §11: PRENDER (apagado ⇒ prendido) exige el evento completo como para anunciarlo; apagar, nada.
+        const flipped = dto.onlineSalesEnabled !== undefined && dto.onlineSalesEnabled !== ev.onlineSalesEnabled;
+        if (flipped && dto.onlineSalesEnabled) {
+          const tournaments = await tx.cardShowTournament.findMany({ where: { eventId: id }, select: { active: true, dayId: true } });
+          const missing = this.missingForAnnounce(post, ev.days, tournaments);
+          if (missing.length) throw conflict('CS_EVENT_INCOMPLETE', { missing });
+        }
         const data: Prisma.CardShowEventUpdateManyMutationInput = { version: { increment: 1 } };
-        const copy = ['name', 'shortName', 'venueName', 'venueArea', 'venueAddress', 'timezone', 'entryName', 'entryNote', 'entryPriceCents', 'earlyPriceCents', 'passEligible', 'entryCapacity', 'maxPerOrder', 'doorCardEnabled', 'cashEnabled', 'tablePriceCents'] as const;
+        const copy = ['name', 'shortName', 'venueName', 'venueArea', 'venueAddress', 'timezone', 'entryName', 'entryNote', 'entryPriceCents', 'earlyPriceCents', 'passEligible', 'onlineSalesEnabled', 'entryCapacity', 'maxPerOrder', 'doorCardEnabled', 'cashEnabled', 'tablePriceCents'] as const;
         for (const k of copy) if ((dto as unknown as Record<string, unknown>)[k] !== undefined) (data as Record<string, unknown>)[k] = (dto as unknown as Record<string, unknown>)[k];
         if (announceAt !== undefined) data.announceAt = announceAt;
         if (salesOpenAt !== undefined) data.salesOpenAt = salesOpenAt;
@@ -218,7 +225,9 @@ export class CardShowEventsService {
             entityType: 'CardShowEvent',
             entityId: id,
             // Solo claves tocadas y montos de la entrada; ⛔ sin textos libres ni datos personales.
-            after: { keys: Object.keys(dto).filter((k) => k !== 'version'), entryPriceCents: post.entryPriceCents, announceAt: iso(post.announceAt) },
+            // Prender o apagar la venta es decisión de dinero: además, antes y después.
+            ...(flipped ? { before: { onlineSalesEnabled: ev.onlineSalesEnabled } } : {}),
+            after: { keys: Object.keys(dto).filter((k) => k !== 'version'), entryPriceCents: post.entryPriceCents, announceAt: iso(post.announceAt), ...(flipped ? { onlineSalesEnabled: dto.onlineSalesEnabled } : {}) },
           },
           tx,
         );

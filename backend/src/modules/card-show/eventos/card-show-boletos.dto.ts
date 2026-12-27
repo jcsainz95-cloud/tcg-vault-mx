@@ -1,8 +1,8 @@
 /**
  * card-show-boletos.dto.ts — §CARDSHOW-BOLETOS §5. Cuerpo ESTRICTO (`StrictBodyPipe`) de la temporada del Pase anual.
- * ⛔ `onlineSalesEnabled` NO se acepta hasta la etapa E3 (§1): propiedad extra ⇒ 400. `entries` y `earlyMinutes` no se editan.
+ * `onlineSalesEnabled` (§11): ausente ⇒ se conserva lo guardado. `entries` y `earlyMinutes` no se editan.
  */
-import { IsDateString, IsIn, IsInt, IsOptional, IsString, Matches, Max, Min } from 'class-validator';
+import { IsBoolean, IsDateString, IsIn, IsInt, IsOptional, IsString, Matches, Max, Min, ValidateIf } from 'class-validator';
 import { MAX_AMOUNT_CENTS, MIN_PRICE_CENTS } from './card-show-events.constants';
 
 export const PASS_CANCEL_RULES = ['share', 'all', 'none'] as const;
@@ -13,4 +13,5 @@ export class PutPassSeasonDto {
   @IsOptional() @IsDateString() salesOpenAt?: string | null;
   @IsOptional() @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) salesLastDay?: string | null;
   @IsIn(PASS_CANCEL_RULES) onCancel!: (typeof PASS_CANCEL_RULES)[number];
+  @ValidateIf((o: PutPassSeasonDto) => o.onlineSalesEnabled !== undefined) @IsBoolean() onlineSalesEnabled?: boolean;
 }

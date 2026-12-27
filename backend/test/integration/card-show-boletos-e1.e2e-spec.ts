@@ -300,12 +300,10 @@ describe('§CARDSHOW-BOLETOS E1 — precios, oferta, temporada del Pase anual y 
       expect(sent).toEqual([false]);
     });
 
-    it('en E1 nadie puede encender la venta ni comprar', async () => {
+    // E3 (§11) abrió los interruptores en `PATCH` y `PUT` (ver `…-e3-interruptores`); el alta sigue sin aceptarlo y nada nace prendido.
+    it('nada nace prendido, y los cuerpos incompletos de compra o consulta no escriben nada', async () => {
       const ev = await mkEvent({ onlineSalesEnabled: false });
-      const patch = await api('PATCH', `/events/${ev.id}`, { version: 1, onlineSalesEnabled: true });
-      expect(patch.status).toBe(400);
       expect((await api('POST', '/events', { name: 'x', shortName: 'x', onlineSalesEnabled: true })).status).toBe(400);
-      expect((await putSeason({ onlineSalesEnabled: true })).status).toBe(400);
       expect((await putSeason()).status).toBe(200);
       const season = await h.prisma.cardShowPassSeason.findUniqueOrThrow({ where: { year: 2027 } });
       expect(season.onlineSalesEnabled).toBe(false);

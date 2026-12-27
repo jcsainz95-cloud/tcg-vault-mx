@@ -171,6 +171,7 @@ export class CardShowBoletosService {
       salesOpenAt,
       salesLastDay: dto.salesLastDay ? new Date(`${dto.salesLastDay}T00:00:00Z`) : null,
       onCancel: dto.onCancel,
+      ...(dto.onlineSalesEnabled === undefined ? {} : { onlineSalesEnabled: dto.onlineSalesEnabled }),
     } satisfies Prisma.CardShowPassSeasonUpdateInput;
     const season = await runSerializable(
       this.prisma,
@@ -182,7 +183,14 @@ export class CardShowBoletosService {
         }
         const row = await tx.cardShowPassSeason.upsert({ where: { year }, create: { year, ...data }, update: data });
         await this.audit.log(
-          { actorUserId, action: 'card_show.pass_season_set', entityType: 'CardShowPassSeason', entityId: row.id, after: { year, priceCents: row.priceCents, capacity: row.capacity, onCancel: row.onCancel } },
+          {
+            actorUserId,
+            action: 'card_show.pass_season_set',
+            entityType: 'CardShowPassSeason',
+            entityId: row.id,
+            before: { onlineSalesEnabled: cur?.onlineSalesEnabled ?? false },
+            after: { year, priceCents: row.priceCents, capacity: row.capacity, onCancel: row.onCancel, onlineSalesEnabled: row.onlineSalesEnabled },
+          },
           tx,
         );
         return row;
