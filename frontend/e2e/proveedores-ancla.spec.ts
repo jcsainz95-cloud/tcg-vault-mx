@@ -28,7 +28,7 @@ const L = {
     marketRow: '70 % del mercado · mercado MX$741.60', createMarket: 'Mercado hoy MX$741.60 · tope MX$741.60',
     offerAboveChecked: 'Rebasa el precio comprobado (MX$148.32): no se puede aceptar. La oferta vence sola y la tienda puede volver a ofertar.',
     offerPct: '349.92 % del precio comprobado',
-    errAbove: 'Ese precio rebasa el precio comprobado de la carta. No se permite pagar más.',
+    requestAbove: 'Tu solicitud está en MX$519.00, arriba del tope (MX$148.32). Bájala en «Solicitudes» para aceptar.',
     offerPaused: 'En pausa: la solicitud va por porcentaje y la carta no tiene precio comprobado.',
     capNow: 'Hoy el tope de esta carta sería MX$148.32 por pieza. Se paga lo acordado.',
     sugChecked: 'precio comprobado MX$148.32', atPublish: 'referencia al publicar MX$741.60',
@@ -52,7 +52,7 @@ const L = {
     marketRow: '70% of market · market MX$741.60', createMarket: 'Market today MX$741.60 · cap MX$741.60',
     offerAboveChecked: 'Above the verified price (MX$148.32): it cannot be accepted. The offer expires on its own and the store can offer again.',
     offerPct: '349.92% of verified price',
-    errAbove: "That price is above the card's verified price. Paying more is not allowed.",
+    requestAbove: 'Your request is at MX$519.00, above the cap (MX$148.32). Lower it in Requests to accept.',
     offerPaused: 'On hold: the request is percent-based and the card has no verified price.',
     capNow: "Today's cap for this card would be MX$148.32 per piece. The agreed amount is paid.",
     sugChecked: 'verified price MX$148.32', atPublish: 'reference when published MX$741.60',
@@ -152,7 +152,7 @@ for (const locale of ['es', 'en'] as const) {
         await shot(page, `${tag}-market-solicitudes-alta`);
       });
 
-      test('ofertas y acuerdos: «Aceptar» apagado sobre el tope, errores nuevos y el tope de hoy', async ({ page }) => {
+      test('ofertas y acuerdos: «Aceptar» apagado sobre el tope, sobre la oferta o la solicitud, y el tope de hoy', async ({ page }) => {
         const panel = await open(page, locale, 'checked');
         await page.getByRole('tab', { name: t.tabs.offers }).click();
         const high = panel.getByRole('listitem').filter({ hasText: 'Carta de muestra A' });
@@ -161,8 +161,8 @@ for (const locale of ['es', 'en'] as const) {
         await expect(high.getByRole('button', { name: t.accept })).toBeDisabled();
         await expect(panel.getByRole('list').first()).not.toContainText(t.market);
         const low = panel.getByRole('listitem').filter({ hasText: 'Carta de muestra B' });
-        await low.getByRole('button', { name: t.accept }).click();
-        await expect(low).toContainText(t.errAbove);
+        await expect(low).toContainText(t.requestAbove);
+        await expect(low.getByRole('button', { name: t.accept })).toBeDisabled();
         await noOverflow(page);
         await shot(page, `${tag}-checked-ofertas`);
 
