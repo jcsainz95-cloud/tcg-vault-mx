@@ -227,6 +227,26 @@ describe('§MESA-ALZA criterio 12 · el 409 enseña la cifra y solo otro toque g
   });
 });
 
+/**
+ * La CI (Chromium 141) no movía la página con `scrollIntoView({ block: 'nearest' })` + `scroll-margin-bottom`: el aviso
+ * quedaba dentro de la ventana y debajo de la barra fija. jsdom no maqueta: las cajas son inventadas.
+ */
+describe('§MESA-ALZA · el aviso queda sobre la barra sin depender de scroll-margin', () => {
+  it('aviso dentro de la ventana pero bajo la barra ⇒ se desplaza justo lo que la barra tapa, más 8', async () => {
+    const boxes: Record<string, [number, number]> = { 'price-rise-sri-cyc-1': [600, 720], 'payout-bar-sr-3005': [540, 844] };
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const [top, bottom] = boxes[this.getAttribute('data-testid') ?? ''] ?? [0, 0];
+      return { top, bottom, height: bottom - top, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+    });
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(rise());
+    await open({});
+    await pickLang('sri-cyc-1', 'es');
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(scrollBy).toHaveBeenCalledWith(0, 720 + 8 - 540));
+  });
+});
+
 describe('§MESA-ALZA criterio 13 · 403 del tope del operador', () => {
   const over = () =>
     new ApiClientError(403, {

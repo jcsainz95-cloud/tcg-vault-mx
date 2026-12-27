@@ -251,12 +251,16 @@ export function isBulkRejectable(reqStatus: SellRequestStatus, it: SellItemDTO):
 /**
  * La barra «Bruto − Envío = Se deposita» es fija abajo y, con la línea del alza, crece: desplaza lo justo para que el aviso
  * (y el botón que va encima) quede entero por encima de ella. Sin barra, solo lo mete en pantalla.
+ * ⛔ No fiarlo a `scroll-margin-bottom` + `block: 'nearest'`: el Chromium 141 de la CI no movía la página cuando el aviso ya
+ * estaba dentro de la ventana (aunque debajo de la barra). Se mide y se desplaza a mano.
  */
 function revealAboveBar(notice: HTMLElement | null, requestId: string) {
   if (!notice) return;
-  const bar = document.querySelector<HTMLElement>(`[data-testid="payout-bar-${requestId}"]`);
-  notice.style.scrollMarginBottom = `${(bar?.offsetHeight ?? 0) + 8}px`;
   notice.scrollIntoView?.({ block: 'nearest' });
+  const bar = document.querySelector<HTMLElement>(`[data-testid="payout-bar-${requestId}"]`)?.getBoundingClientRect();
+  if (!bar?.height) return;
+  const covered = notice.getBoundingClientRect().bottom + 8 - bar.top;
+  if (covered > 0) window.scrollBy(0, covered);
 }
 
 export function M5View() {
