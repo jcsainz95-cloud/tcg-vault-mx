@@ -810,7 +810,6 @@ export class CardShowEventsService {
     if (early !== null && day !== null && early > day) throw BusinessException.badRequest('CS_EARLY_ABOVE_DAY', 'CS_EARLY_ABOVE_DAY', { field: 'earlyPriceCents' });
   }
 
-  /** Fechas (ISO) con boletos `reserved|valid`; un boleto sin día cuenta para todos los días del evento. */
   /**
    * §CARDSHOW-BOLETOS §3 (CSB-27): un evento ANUNCIADO con boletos vivos, o edición de un año con pases vivos (`valid`, o
    * `reserved` vigente), no puede retirar su anuncio ni cambiar de año. Solo dentro de `runSerializable`: la compra también
@@ -826,6 +825,7 @@ export class CardShowEventsService {
     if (tickets + passes > 0) throw conflict('CS_EVENT_HAS_SALES');
   }
 
+  /** Fechas (ISO) con boletos `reserved|valid`; un boleto sin día cuenta para todos los días del evento. */
   private async daysWithLiveTickets(tx: Tx, eventId: string, days: EventWithDays['days']): Promise<string[]> {
     const rows = await tx.cardShowTicket.groupBy({ by: ['dayId'], where: { eventId, status: { in: ['reserved', 'valid'] } }, _count: { _all: true } });
     const all = rows.some((r) => r.dayId === null);
