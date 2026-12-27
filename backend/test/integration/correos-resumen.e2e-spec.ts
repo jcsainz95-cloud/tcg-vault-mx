@@ -7,13 +7,16 @@
  * (`price-evidence-*`, `sdx-d2g-mail`): este lote no las toca.
  */
 import { randomUUID } from 'crypto';
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Finish, Prisma } from '@prisma/client';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { AuditService } from '../../src/modules/audit/audit.service';
 import { CardShowMailService } from '../../src/modules/card-show/card-show-mail.service';
+import { variantKey } from '../../src/common/variant-key';
 import { ENV, INTERNAL_NOTICE_CC } from '../../src/modules/card-show/card-show.constants';
 import { renderSignupInternal } from '../../src/modules/card-show/eventos/card-show-signup.templates';
+import { AutoLinkPriceGate } from '../../src/modules/pricing/auto-link-price-gate.service';
 import { PriceIngestService } from '../../src/modules/pricing/price-ingest.service';
 import { PriceReviewService } from '../../src/modules/pricing/price-review.service';
 import { SalesAnalyticsService } from '../../src/modules/sales-analytics/sales-analytics.service';
@@ -372,6 +375,40 @@ describe('CR-3 — una fila por liberación, en la MISMA transacción que el cie
     expect(rows[0]).toMatchObject({ entityType: 'PriceReviewCase', entityId: `price-hold-stuck:${k}:raw:raw:NM:normal:${start}:3` });
     expect(rows[0].after).toEqual({ cardId: k, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', caseId: open.id, fromCents: BASE, toCents: 20_000, days: 3 });
     expect(w.mail.sent).toHaveLength(0);
+  });
+});
+
+describe('CR-11 — si falla la fila de una variante, las demás reciben su freno', () => {
+  const key = (cardId: string) => ({ cardId, productType: 'raw' as const, gradeKey: 'raw:NM', finish: 'normal' as const });
+  const paths: [string, (ids: string[]) => Promise<void>][] = [
+    ['el barrido de precios (`runPriceCandado`)', (ids) => (ingest as unknown as { runPriceCandado(k: unknown[]): Promise<void> }).runPriceCandado(ids.map(key))],
+    ['lo ya escrito (`recordWritten`)', (ids) => w.h.app.get(AutoLinkPriceGate).recordWritten(ids.map((cardId) => ({ cardId, finish: 'normal' as const })))],
+  ];
+
+  it.each(paths)('%s: la primera sigue retenida (con su clave en el error) y la segunda, con salto, tiene su caso', async (_name, sweepBoth) => {
+    const first = await held({ ageDays: 3 });
+    const second = (await card()).id;
+    await quoteRow(second, BASE, daysAgo(1));
+    await quoteRow(second, CAND, today());
+    expect(await cases(second)).toHaveLength(0);
+    const audit = w.h.app.get(AuditService);
+    const real = audit.log.bind(audit);
+    const spy = jest.spyOn(audit, 'log').mockImplementation(async (e, tx) => {
+      if (e.action === RELEASED && (e.after as { cardId?: string }).cardId === first) throw new Error('CR-11: la bitácora no responde');
+      return real(e, tx);
+    });
+    const errors = jest.spyOn(Logger.prototype, 'error');
+    await expect(sweepBoth([first, second])).resolves.toBeUndefined();
+    expect(spy.mock.calls.some(([e]) => e.action === RELEASED)).toBe(true); // control: el doble sí corrió
+    expect(await openCases(first)).toHaveLength(1);
+    expect((await cases(first)).some((c) => c.resolvedAction === 'auto_expire')).toBe(false);
+    expect(await openCases(second)).toHaveLength(1);
+    expect(errors.mock.calls.some(([m]) => String(m).includes(variantKey(key(first))))).toBe(true);
+    // El barrido siguiente reintenta la primera.
+    spy.mockRestore();
+    await sweepBoth([first, second]);
+    expect(await openCases(first)).toHaveLength(0);
+    expect(await audits(RELEASED)).toHaveLength(1);
   });
 });
 

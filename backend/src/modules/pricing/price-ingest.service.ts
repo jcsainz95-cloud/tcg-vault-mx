@@ -1327,37 +1327,42 @@ export class PriceIngestService {
       }
       const evFx = evInfo.size > 0 ? await this.pricing.fxSnapshotSafe() : null;
       for (const key of keys) {
-        const d = detail.get(variantKey(key));
-        if (!d) continue; // sin fuente admitida ⇒ nada que arbitrar (lectura legada rige).
-        const info = evInfo.get(`${key.cardId}|${key.finish}`);
-        let decision = decideLock(d.result, d.baselineMxnCents, info ? EVIDENCE_JUMP_FACTOR : jump);
-        let brake: EvidenceBrakeOpts | undefined;
-        const cand = d.result.robustMarketMxnCents;
-        if (unreadable && key.productType === 'raw') {
-          if (!decision.openCase) continue; // ni cierra ni libera casos
-          brake = { noExpire: true };
-        } else if (info?.frozen) {
-          // C1 (PE-14): fila congelada (sospechosa sin veredicto vigente): hoy no se publicó nada suyo; el freno no libera ningún candidato retenido.
-          brake = { noExpire: true };
-        } else if (info && info.midUsdCents != null && evFx) {
-          // ¿el candidato de hoy ES la referencia que la regla emite (el mid, ±10 %)? Si no, es un número descartado: no se publica por bajada ni caduca.
-          const emit = usdToMxnCents(info.midUsdCents, evFx.rate, evFx.bufferPct);
-          const isToday = cand != null && Math.abs(cand - emit) * 100 <= 10 * emit;
-          const verdict = cand != null && isToday ? brakeDecision(cand, d.baselineMxnCents, d.result.consensus) : 'normal';
-          if (verdict === 'publish_cut' && cand != null) {
-            decision = { outcome: 'publish', publishMxnCents: cand, conservedMxnCents: null, jumpFactorMilli: jumpFactorMilli(cand, d.baselineMxnCents), openCase: false };
-            brake = { closeAction: 'evidence_cut', resolveStale: true };
-          } else {
-            brake = { resolveStale: true, noExpire: !isToday };
+        // §CORREOS-RESUMEN §2 «A, aislamiento»: se atrapa POR VARIANTE; la que falla sigue retenida y las demás reciben su freno.
+        try {
+          const d = detail.get(variantKey(key));
+          if (!d) continue; // sin fuente admitida ⇒ nada que arbitrar (lectura legada rige).
+          const info = evInfo.get(`${key.cardId}|${key.finish}`);
+          let decision = decideLock(d.result, d.baselineMxnCents, info ? EVIDENCE_JUMP_FACTOR : jump);
+          let brake: EvidenceBrakeOpts | undefined;
+          const cand = d.result.robustMarketMxnCents;
+          if (unreadable && key.productType === 'raw') {
+            if (!decision.openCase) continue; // ni cierra ni libera casos
+            brake = { noExpire: true };
+          } else if (info?.frozen) {
+            // C1 (PE-14): fila congelada (sospechosa sin veredicto vigente): hoy no se publicó nada suyo; el freno no libera ningún candidato retenido.
+            brake = { noExpire: true };
+          } else if (info && info.midUsdCents != null && evFx) {
+            // ¿el candidato de hoy ES la referencia que la regla emite (el mid, ±10 %)? Si no, es un número descartado: no se publica por bajada ni caduca.
+            const emit = usdToMxnCents(info.midUsdCents, evFx.rate, evFx.bufferPct);
+            const isToday = cand != null && Math.abs(cand - emit) * 100 <= 10 * emit;
+            const verdict = cand != null && isToday ? brakeDecision(cand, d.baselineMxnCents, d.result.consensus) : 'normal';
+            if (verdict === 'publish_cut' && cand != null) {
+              decision = { outcome: 'publish', publishMxnCents: cand, conservedMxnCents: null, jumpFactorMilli: jumpFactorMilli(cand, d.baselineMxnCents), openCase: false };
+              brake = { closeAction: 'evidence_cut', resolveStale: true };
+            } else {
+              brake = { resolveStale: true, noExpire: !isToday };
+            }
           }
+          await this.priceReview.recordArbiterDecision(
+            { cardId: key.cardId, productType: key.productType, gradeKey: key.gradeKey, finish: key.finish, cardProductId: null, sealedProductId: null },
+            PriceAxis.sell,
+            d.result,
+            decision,
+            brake,
+          );
+        } catch (e) {
+          this.logger.error(`price-ingest: el candado de la variante ${variantKey(key)} falló (${(e as Error).message}); sigue retenida y el barrido siguiente reintenta.`);
         }
-        await this.priceReview.recordArbiterDecision(
-          { cardId: key.cardId, productType: key.productType, gradeKey: key.gradeKey, finish: key.finish, cardProductId: null, sealedProductId: null },
-          PriceAxis.sell,
-          d.result,
-          decision,
-          brake,
-        );
       }
     } catch (e) {
       this.logger.warn(`price-ingest: el candado de precios falló (${(e as Error).message}); los precios YA se persistieron.`);
