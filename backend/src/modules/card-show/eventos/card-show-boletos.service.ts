@@ -109,15 +109,17 @@ export class CardShowBoletosService {
   }
 
   /**
-   * El Pase anual que se enseña (`offer` y `page`): la primera temporada, desde el año en curso, cuyo último día no ha
-   * pasado; sin ninguna, `null`. Fecha y sede SOLO de ediciones anunciadas (la cancelada se rotula).
+   * El Pase anual que se enseña (`offer` y `page`): la primera temporada, desde el año en curso y CON alguna edición de su
+   * año anunciada (§3, CSB-28), cuyo último día no ha pasado; sin ninguna, `null`. Fecha y sede SOLO de ediciones
+   * anunciadas (la cancelada se rotula).
    */
   async publicPass(now: number = Date.now()): Promise<PublicPass | null> {
     const today = todayInTz(now, DEFAULT_TZ);
     const seasons = await this.prisma.cardShowPassSeason.findMany({ where: { year: { gte: Number(today.slice(0, 4)) } }, orderBy: { year: 'asc' } });
     if (!seasons.length) return null;
     const events = await this.loadEditionEvents();
-    const views = seasons.map((s) => ({ s, editions: editionsOfYear(events, s.year, now) }));
+    const views = seasons.map((s) => ({ s, editions: editionsOfYear(events, s.year, now) })).filter(({ editions }) => editions.some((e) => e.announced));
+    if (!views.length) return null;
     const chosen = views.find(({ s, editions }) => {
       const last = lastSaleDay(s, editions);
       return last === null || last >= today;
@@ -209,6 +211,8 @@ export class CardShowBoletosService {
     return {
       year,
       saved: season !== null,
+      /** ¿Se ve en la página? Temporada guardada con alguna edición de su año anunciada (misma regla que `publicPass`). */
+      public: season !== null && editions.some((e) => e.announced),
       priceCents: season?.priceCents ?? null,
       capacity: season?.capacity ?? null,
       salesOpenAt: season?.salesOpenAt?.toISOString() ?? null,

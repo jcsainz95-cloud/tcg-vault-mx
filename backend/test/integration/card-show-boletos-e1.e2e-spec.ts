@@ -382,7 +382,8 @@ describe('§CARDSHOW-BOLETOS E1 — precios, oferta, temporada del Pase anual y 
     });
 
     it('capacity por debajo de lo vendido ⇒ 409 CS_CAPACITY_BELOW_SOLD; cuenta vendidos y apartados', async () => {
-      const ev = await mkEvent();
+      // Anunciado también para el reloj real: sin ninguna edición anunciada no hay `pass` público (CSB-28).
+      const ev = await mkEvent({ announceAt: new Date('2026-01-01T00:00:00Z') });
       await putSeason();
       const season = await h.prisma.cardShowPassSeason.findUniqueOrThrow({ where: { year: 2027 } });
       const o = await seedOrder(ev.id, [], { kind: 'pass', status: 'pending', reservedUntil: new Date(Date.now() + 3_600_000), totalCents: 45000 });
@@ -448,7 +449,9 @@ describe('§CARDSHOW-BOLETOS E1 — precios, oferta, temporada del Pase anual y 
       await mkEvent({ announceAt: null });
       await putSeason();
       await switchPassOn();
-      expect((await boletos.offer(mx('2027-02-01T12:00:00'))).pass).toMatchObject({ selling: false, reason: 'noEdition', editions: [] });
+      expect((await boletos.offer(mx('2027-02-01T12:00:00'))).pass).toBeNull();
+      await mkEvent({}, [{ date: '2027-08-07' }]);
+      expect((await boletos.offer(mx('2027-02-01T12:00:00'))).pass).toMatchObject({ selling: false, reason: 'noEdition' });
     });
 
     it('passEligible solo cambia antes de anunciar', async () => {
@@ -467,6 +470,7 @@ describe('§CARDSHOW-BOLETOS E1 — precios, oferta, temporada del Pase anual y 
     const NOW = mx('2027-02-01T12:00:00');
     const CANCELLED = new Date(mx('2027-01-20T00:00:00'));
     const passes = async () => [(await boletos.offer(NOW)).pass, (await page.publicPage(NOW)).pass];
+    const seasonPublic = async () => ((await api('GET', '/pass-seasons/2027')).body as { public: boolean }).public;
 
     it('abril cancelada y agosto anunciada ⇒ «1 edición más» y ya cerró; noviembre cancelada sin anunciar cuenta y no viaja', async () => {
       await mkEvent({ cancelledAt: CANCELLED });
@@ -496,6 +500,18 @@ describe('§CARDSHOW-BOLETOS E1 — precios, oferta, temporada del Pase anual y 
       await switchPassOn();
       expect((await boletos.offer(mx('2027-01-14T23:59:59'))).pass!.reason).toBe('notOpenYet');
       expect((await boletos.offer(mx('2027-01-15T00:00:00'))).pass!.reason).toBe('closed');
+    });
+
+    it('el pase solo se publica con una edición del año anunciada; el panel lo dice con `public`', async () => {
+      await mkEvent({ announceAt: null });
+      const august = await mkEvent({ announceAt: null }, [{ date: '2027-08-07' }]);
+      await mkEvent({}, [{ date: '2028-02-05' }]);
+      expect(await seasonPublic()).toBe(false); // sin guardar
+      await putSeason({ salesLastDay: '2027-04-18' });
+      expect(await passes()).toEqual([null, null]);
+      expect(await seasonPublic()).toBe(false);
+      await h.prisma.cardShowEvent.update({ where: { id: august.id }, data: { announceAt: new Date(mx('2027-01-01T00:00:00')) } });
+      for (const p of await passes()) expect(p).toMatchObject({ year: 2027 });
     });
   });
 
