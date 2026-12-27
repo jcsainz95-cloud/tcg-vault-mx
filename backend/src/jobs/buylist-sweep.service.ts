@@ -18,7 +18,6 @@ import { addBusinessDays, businessDaysSince } from '../common/business-days';
 import {
   payableUnpaidWhere,
   SELL_ITEM_VERDICT_STATES,
-  SELL_REQUEST_LIVE_STATES,
   unansweredAdjustmentWhere,
 } from '../common/sell-request-states';
 import { SELL_REQUEST_LIVE_ADJUSTMENT_STATES } from '../modules/buylist/buylist-reject.constants';
@@ -48,11 +47,8 @@ import {
   shortMailError,
 } from '../modules/buylist/buylist-persona-mail-log';
 import {
-  INE_MAIL_FAILED_ACTION,
-  INE_MAIL_MAX_ATTEMPTS,
   INE_MAIL_SENT_ACTION,
   INE_REQUESTED_ACTION,
-  ineStateOf,
   RAISE_HELD_ACTION,
   sendIneRequestMail,
 } from '../modules/buylist/buylist-ine';
@@ -845,38 +841,21 @@ export class BuylistSweepJobService {
 
   /**
    * §MESA-ALZA-TOTAL — el correo que pide la INE se reintenta, 1 por barrido, mientras la solicitud siga viva y sin INE válida (queda
-   * además la campana). Dos entradas, derivadas de la bitácora:
-   *  - `buylist.ine.mail_failed` sin `mail_sent`: 3 intentos anotados en total;
-   *  - **sin resultado anotado** (corte, correo no disponible): `requested` de más de 1 h sin `mail_sent` ni `mail_failed`. Puede
-   *    repetir: el tope de 3 solo cuenta lo que quedó anotado.
+   * además la campana). Parte de cada `buylist.ine.requested` sin `mail_sent` (haya o no resultado anotado); el tope de 3 intentos, la
+   * hora de espera y el candado viven en `sendIneRequestMail`, que anota el intento antes de enviar.
    * @returns los correos entregados en este barrido.
    */
   private async retryIneMails(now: Date): Promise<number> {
     const logs = await this.prisma.auditLog.findMany({
-      where: { action: { in: [INE_REQUESTED_ACTION, INE_MAIL_FAILED_ACTION, INE_MAIL_SENT_ACTION] }, entityType: 'SellRequest' },
-      select: { entityId: true, action: true, createdAt: true },
+      where: { action: { in: [INE_REQUESTED_ACTION, INE_MAIL_SENT_ACTION] }, entityType: 'SellRequest' },
+      select: { entityId: true, action: true },
     });
     const sent = new Set(logs.filter((l) => l.action === INE_MAIL_SENT_ACTION).map((l) => l.entityId));
-    const failed = new Map<string, number>();
-    for (const l of logs) {
-      if (l.action === INE_MAIL_FAILED_ACTION && l.entityId && !sent.has(l.entityId)) failed.set(l.entityId, (failed.get(l.entityId) ?? 0) + 1);
-    }
-    const oneHourAgo = now.getTime() - 3600 * 1000;
-    for (const l of logs) {
-      if (l.action !== INE_REQUESTED_ACTION || !l.entityId || sent.has(l.entityId) || failed.has(l.entityId)) continue;
-      if (l.createdAt.getTime() < oneHourAgo) failed.set(l.entityId, 0);
-    }
+    const oneHourAgo = new Date(now.getTime() - 3600 * 1000);
     let delivered = 0;
-    for (const [id, attempts] of failed) {
-      if (attempts >= INE_MAIL_MAX_ATTEMPTS) continue;
-      const req = await this.prisma.sellRequest.findFirst({
-        where: { id, status: { in: [...SELL_REQUEST_LIVE_STATES] }, closedAt: null },
-        select: {
-          user: { select: { name: true, email: true, locale: true, kycProfile: { select: { ineFrontKey: true, ineBackKey: true, kycStatus: true } } } },
-        },
-      });
-      if (!req || ineStateOf(req.user.kycProfile) === 'ok') continue;
-      if (await sendIneRequestMail({ db: this.prisma, mail: this.mail, logger: this.logger }, id, req.user, attempts + 1)) delivered += 1;
+    for (const l of logs) {
+      if (l.action !== INE_REQUESTED_ACTION || !l.entityId || sent.has(l.entityId)) continue;
+      if (await sendIneRequestMail({ db: this.prisma, mail: this.mail, logger: this.logger }, l.entityId, oneHourAgo)) delivered += 1;
     }
     return delivered;
   }

@@ -3,14 +3,16 @@
  * marcas que se derivan de la bitácora (sin migración). ⛔ `KycProfile` aquí solo se LEE.
  */
 import { Prisma } from '@prisma/client';
+import { SELL_REQUEST_LIVE_STATES } from '../../common/sell-request-states';
 import type { MailPort } from '../mail/mail.port';
 import { sellRequestIneRequestedTemplate } from './buylist-ine-mail.templates';
 import { shortMailError } from './buylist-persona-mail-log';
 
 /** La marca de «la espera»: la escribe quien frena el alza y la lee la regla 6 del barrido. */
 export const RAISE_HELD_ACTION = 'buylist.raise.held';
-/** El pedido de INE de una solicitud (uno) y el resultado de cada intento de su correo. Todo sobre `SellRequest`. */
+/** El pedido de INE de una solicitud (uno), cada intento de su correo (anotado ANTES de enviar) y su resultado. Todo sobre `SellRequest`. */
 export const INE_REQUESTED_ACTION = 'buylist.ine.requested';
+export const INE_MAIL_ATTEMPT_ACTION = 'buylist.ine.mail_attempt';
 export const INE_MAIL_SENT_ACTION = 'buylist.ine.mail_sent';
 export const INE_MAIL_FAILED_ACTION = 'buylist.ine.mail_failed';
 export const INE_MAIL_MAX_ATTEMPTS = 3;
@@ -54,25 +56,74 @@ export function raiseHeldOf(error: unknown): RaiseHeld | undefined {
 }
 
 type IneMailDeps = {
-  db: { auditLog: { create(args: { data: Prisma.AuditLogUncheckedCreateInput }): Promise<unknown> } };
+  db: {
+    $transaction<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T>;
+    auditLog: { create(args: { data: Prisma.AuditLogUncheckedCreateInput }): Promise<unknown> };
+  };
   mail: MailPort | undefined;
   logger: { warn(message: string): void; error(message: string): void };
 };
 
-/** UN intento del correo que pide la INE, con su resultado en la bitácora (`attempt` de {@link INE_MAIL_MAX_ATTEMPTS}). Nunca lanza. */
-export async function sendIneRequestMail(
-  { db, mail, logger }: IneMailDeps,
-  sellRequestId: string,
-  user: { name: string; email: string | null; locale: string | null },
-  attempt: number,
-): Promise<boolean> {
-  if (!mail || !user.email) {
-    logger.warn(`buylist INE mail skipped for ${sellRequestId}: ${mail ? 'no recipient email' : 'MAIL_PORT unavailable'}`);
+/**
+ * Anota el intento ANTES de enviar, con la solicitud `FOR UPDATE` («Tope», 2026-12-27). `null` = no sale: solicitud muerta o con INE
+ * válida, sin destinatario, ya enviado, {@link INE_MAIL_MAX_ATTEMPTS} intentos gastados, o (con `olderThan`) el último intento
+ * —o el `requested`, si no hay ninguno— todavía reciente. Cuenta INTENTOS, no resultados.
+ */
+async function claimIneMailAttempt({ db, logger }: IneMailDeps, sellRequestId: string, olderThan: Date | undefined) {
+  return db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "SellRequest" WHERE id = ${sellRequestId} FOR UPDATE`;
+    const row = await tx.sellRequest.findFirst({
+      where: { id: sellRequestId, status: { in: [...SELL_REQUEST_LIVE_STATES] }, closedAt: null },
+      select: {
+        user: { select: { name: true, email: true, locale: true, kycProfile: { select: { ineFrontKey: true, ineBackKey: true, kycStatus: true } } } },
+      },
+    });
+    if (!row || ineStateOf(row.user.kycProfile) === 'ok') return null;
+    if (!row.user.email) {
+      logger.warn(`buylist INE mail skipped for ${sellRequestId}: no recipient email`);
+      return null;
+    }
+    const logs = await tx.auditLog.findMany({
+      where: { entityType: 'SellRequest', entityId: sellRequestId, action: { in: [INE_REQUESTED_ACTION, INE_MAIL_ATTEMPT_ACTION, INE_MAIL_SENT_ACTION] } },
+      select: { action: true, createdAt: true },
+    });
+    if (logs.some((l) => l.action === INE_MAIL_SENT_ACTION)) return null;
+    const attempts = logs.filter((l) => l.action === INE_MAIL_ATTEMPT_ACTION);
+    if (attempts.length >= INE_MAIL_MAX_ATTEMPTS) return null;
+    if (olderThan) {
+      const last = Math.max(...(attempts.length > 0 ? attempts : logs).map((l) => l.createdAt.getTime()));
+      if (!(last < olderThan.getTime())) return null;
+    }
+    const attempt = attempts.length + 1;
+    await tx.auditLog.create({
+      data: { actorUserId: null, actorRole: null, action: INE_MAIL_ATTEMPT_ACTION, entityType: 'SellRequest', entityId: sellRequestId, after: { attempt } },
+    });
+    return { user: row.user, email: row.user.email, attempt };
+  });
+}
+
+/**
+ * UN envío del correo que pide la INE: primero el intento anotado (sin anotación o sin correo posible, no sale) y después el resultado.
+ * `olderThan` solo lo pone el barrido. Nunca lanza.
+ */
+export async function sendIneRequestMail(deps: IneMailDeps, sellRequestId: string, olderThan?: Date): Promise<boolean> {
+  const { db, mail, logger } = deps;
+  if (!mail) {
+    logger.warn(`buylist INE mail skipped for ${sellRequestId}: MAIL_PORT unavailable`);
     return false;
   }
+  let claim: Awaited<ReturnType<typeof claimIneMailAttempt>>;
+  try {
+    claim = await claimIneMailAttempt(deps, sellRequestId, olderThan);
+  } catch (e) {
+    logger.error(`buylist INE mail attempt not recorded for ${sellRequestId}: ${e instanceof Error ? e.message : String(e)}`);
+    return false;
+  }
+  if (!claim) return false;
+  const { user, email, attempt } = claim;
   let error: string | null = null;
   try {
-    await mail.send({ ...sellRequestIneRequestedTemplate({ folio: sellRequestId }, user.name, user.locale), to: user.email });
+    await mail.send({ ...sellRequestIneRequestedTemplate({ folio: sellRequestId }, user.name, user.locale), to: email });
   } catch (e) {
     error = shortMailError(e);
     logger.error(`buylist INE mail failed for ${sellRequestId}: ${error}`);

@@ -4,6 +4,7 @@
  */
 import { ES, HUGE, Made, MesaKit, Who, codeOf } from './helpers/mesa-alza-kit';
 import { BuylistSweepJobService } from '../../src/jobs/buylist-sweep.service';
+import { sendIneRequestMail } from '../../src/modules/buylist/buylist-ine';
 import { MAIL_PORT, MailPort } from '../../src/modules/mail/mail.port';
 
 jest.setTimeout(400_000);
@@ -354,6 +355,22 @@ describe('E2E — §MESA-ALZA-TOTAL', () => {
   const count = (xs: string[]) => xs.reduce<Record<string, number>>((a, x) => ({ ...a, [x]: (a[x] ?? 0) + 1 }), {});
 
   /** El siguiente envío del correo de la INE falla. */
+  /** Envejece el pedido y sus intentos: el siguiente barrido es «el de mañana». */
+  const daily = async (id: string) => {
+    await k.h.prisma.auditLog.updateMany({
+      where: { entityId: id, action: { in: ['buylist.ine.requested', 'buylist.ine.mail_attempt'] } },
+      data: { createdAt: new Date(Date.now() - 25 * 3600 * 1000) },
+    });
+    await sweep();
+  };
+  /** Cuántas anotaciones `buylist.ine.*` tiene la solicitud, por tipo. */
+  async function ineCount(id: string): Promise<Record<string, number>> {
+    const rows = await k.h.prisma.auditLog.findMany({ where: { entityId: id, action: { startsWith: 'buylist.ine.' } }, select: { action: true } });
+    const out: Record<string, number> = {};
+    for (const { action } of rows) out[action.slice('buylist.ine.'.length)] = (out[action.slice('buylist.ine.'.length)] ?? 0) + 1;
+    return out;
+  }
+
   function failMails() {
     const port = k.h.app.get<MailPort>(MAIL_PORT);
     const spy = port.send as jest.Mock;
@@ -377,13 +394,15 @@ describe('E2E — §MESA-ALZA-TOTAL', () => {
     try {
       expect(codeOf(await go('admin', m.items[1], 200_000))).toEqual([422, 'INE_REQUIRED']);
       expect(f.tries()).toBe(1);
-      for (let i = 0; i < 4; i++) await sweep();
+      await sweep(); // recién intentado: todavía no toca
+      expect(f.tries()).toBe(1);
+      for (let i = 0; i < 4; i++) await daily(m.id);
       expect(f.tries()).toBe(3);
       // Otra solicitud que falla una vez y luego sube su INE: no se reintenta.
       const n = await k.received([{ p: 200_000 }, { p: 50_000, v: 200_000 }]);
       expect(codeOf(await go('admin', n.items[1], 200_000))).toEqual([422, 'INE_REQUIRED']);
       await kyc();
-      await sweep();
+      await daily(n.id);
       expect(f.tries()).toBe(4);
     } finally {
       f.restore();
@@ -401,35 +420,31 @@ describe('E2E — §MESA-ALZA-TOTAL', () => {
       f.restore();
     }
     k.mails.length = 0;
-    await sweep();
-    await sweep();
+    await daily(m.id);
+    await daily(m.id);
     expect(ineMails()).toHaveLength(1);
-    const actions = (await k.h.prisma.auditLog.findMany({ where: { entityId: m.id, action: { startsWith: 'buylist.ine.' } }, orderBy: { createdAt: 'asc' } })).map((a) => a.action);
-    expect(actions).toEqual(['buylist.ine.requested', 'buylist.ine.mail_failed', 'buylist.ine.mail_sent']);
+    expect(await ineCount(m.id)).toEqual({ requested: 1, mail_attempt: 2, mail_failed: 1, mail_sent: 1 });
   });
 
-  /** El pedido quedó anotado hace `ageMs` y NINGÚN resultado del envío (corte, correo no disponible). */
+  /** El pedido quedó anotado hace `ageMs` y ni un intento ni un resultado (corte entre pedir y enviar). */
   async function requestedWithoutResult(ageMs: number): Promise<Made> {
     await threshold(300_000);
     await noIne();
     const m = await k.received([{ p: 200_000 }, { p: 50_000, v: 200_000 }]);
     expect(codeOf(await go('admin', m.items[1], 200_000))).toEqual([422, 'INE_REQUIRED']);
-    await k.h.prisma.auditLog.deleteMany({ where: { entityId: m.id, action: { in: ['buylist.ine.mail_sent', 'buylist.ine.mail_failed'] } } });
+    await k.h.prisma.auditLog.deleteMany({ where: { entityId: m.id, action: { in: ['buylist.ine.mail_attempt', 'buylist.ine.mail_sent', 'buylist.ine.mail_failed'] } } });
     await k.h.prisma.auditLog.updateMany({ where: { entityId: m.id, action: 'buylist.ine.requested' }, data: { createdAt: new Date(Date.now() - ageMs) } });
     k.mails.length = 0;
     return m;
   }
   const HOUR = 3600 * 1000;
   const mailsFor = (id: string) => ineMails().filter((x) => (x.text ?? '').includes(id));
-  const ineActions = async (id: string) =>
-    (await k.h.prisma.auditLog.findMany({ where: { entityId: id, action: { startsWith: 'buylist.ine.' } }, orderBy: { createdAt: 'asc' } })).map((a) => a.action);
-
   it('10: `requested` de más de 1 h sin resultado anotado ⇒ el barrido lo envía UNA vez', async () => {
     const m = await requestedWithoutResult(HOUR + 60_000);
     await sweep();
     await sweep();
     expect(mailsFor(m.id)).toHaveLength(1);
-    expect(await ineActions(m.id)).toEqual(['buylist.ine.requested', 'buylist.ine.mail_sent']);
+    expect(await ineCount(m.id)).toEqual({ requested: 1, mail_attempt: 1, mail_sent: 1 });
   });
 
   it.each<[string, number, (id: string) => Promise<unknown>]>([
@@ -441,20 +456,82 @@ describe('E2E — §MESA-ALZA-TOTAL', () => {
     await then(m.id);
     await sweep();
     expect(mailsFor(m.id)).toHaveLength(0);
-    expect(await ineActions(m.id)).toEqual(['buylist.ine.requested']);
+    expect(await ineCount(m.id)).toEqual({ requested: 1 });
   });
 
   it('10: sin resultado y el envío falla ⇒ cuenta para los 3 intentos anotados; ningún 4.º', async () => {
     const m = await requestedWithoutResult(2 * HOUR);
     const f = failMails();
     try {
-      for (let i = 0; i < 5; i++) await sweep();
+      for (let i = 0; i < 5; i++) await daily(m.id);
       expect(f.tries()).toBe(3);
     } finally {
       f.restore();
     }
-    expect(await ineActions(m.id)).toEqual(['buylist.ine.requested', 'buylist.ine.mail_failed', 'buylist.ine.mail_failed', 'buylist.ine.mail_failed']);
+    expect(await ineCount(m.id)).toEqual({ requested: 1, mail_attempt: 3, mail_failed: 3 });
   });
+
+  // ── «Tope» (2026-12-27): se anota el intento ANTES de enviar ──
+  it('10: resultado que nunca se anota, 13 barridos diarios ⇒ 3 envíos en total', async () => {
+    await threshold(300_000);
+    await noIne();
+    const m = await k.received([{ p: 200_000 }, { p: 50_000, v: 200_000 }]);
+    // Rompe solo la anotación del RESULTADO (se escribe fuera de la transacción del intento).
+    const log = k.h.prisma.auditLog as unknown as { create: (a: { data: { action: string } }) => Promise<unknown> };
+    const real = log.create;
+    log.create = async (a) => {
+      if (a.data.action === 'buylist.ine.mail_sent' || a.data.action === 'buylist.ine.mail_failed') throw new Error('sin bitácora');
+      return real.call(log, a);
+    };
+    try {
+      k.mails.length = 0;
+      expect(codeOf(await go('admin', m.items[1], 200_000))).toEqual([422, 'INE_REQUIRED']);
+      for (let i = 0; i < 13; i++) await daily(m.id);
+    } finally {
+      log.create = real;
+    }
+    expect(mailsFor(m.id)).toHaveLength(3);
+    expect(await ineCount(m.id)).toEqual({ requested: 1, mail_attempt: 3 });
+  });
+
+  it('10: si el intento no se puede anotar, no sale ningún correo', async () => {
+    await threshold(300_000);
+    await noIne();
+    const m = await k.received([{ p: 200_000 }, { p: 50_000, v: 200_000 }]);
+    const run = (sql: string) => k.h.prisma.$executeRawUnsafe(sql); // SQL fijo del andamio: sin entrada de nadie
+    await run(`CREATE FUNCTION mat_no_attempt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'sin anotacion'; END $$`);
+    try {
+      await run(`CREATE TRIGGER mat_no_attempt BEFORE INSERT ON "AuditLog" FOR EACH ROW WHEN (NEW.action = 'buylist.ine.mail_attempt') EXECUTE FUNCTION mat_no_attempt()`);
+      k.mails.length = 0;
+      expect(codeOf(await go('admin', m.items[1], 200_000))).toEqual([422, 'INE_REQUIRED']);
+      for (let i = 0; i < 3; i++) await daily(m.id);
+      expect(mailsFor(m.id)).toHaveLength(0);
+      expect(await ineCount(m.id)).toEqual({ requested: 1 });
+    } finally {
+      await run('DROP TRIGGER IF EXISTS mat_no_attempt ON "AuditLog"');
+      await run('DROP FUNCTION IF EXISTS mat_no_attempt()');
+    }
+    // Vuelve la bitácora: el barrido lo envía.
+    await daily(m.id);
+    expect(mailsFor(m.id)).toHaveLength(1);
+  });
+
+  it('10: sin correo posible no sale ni gasta intento', async () => {
+    const m = await requestedWithoutResult(2 * HOUR);
+    const logger = { warn: jest.fn(), error: jest.fn() };
+    expect(await sendIneRequestMail({ db: k.h.prisma, mail: undefined, logger }, m.id)).toBe(false);
+    expect(await ineCount(m.id)).toEqual({ requested: 1 });
+  });
+
+  it('10: dos barridos a la vez ⇒ un envío (20 rondas)', async () => {
+    const counts: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      const m = await requestedWithoutResult(2 * HOUR);
+      await Promise.all([sweep(), sweep()]);
+      counts.push(mailsFor(m.id).length);
+    }
+    expect(counts).toEqual(Array(20).fill(1));
+  }, 120_000);
 
   it.each([
     ['es', INE_SUBJECT, 'Para continuar con tu venta necesitamos tu identificación oficial (INE). Súbela desde tu cuenta, en «Verificación de identidad». Tus cartas siguen con nosotros y no tienes que enviar nada más.'],

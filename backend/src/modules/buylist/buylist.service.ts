@@ -7918,28 +7918,28 @@ export class BuylistService implements OnModuleInit {
    * no existe su `buylist.ine.requested`, la escribe. Solo quien la escribe manda el correo: uno por solicitud. Con `rejected`, nada.
    */
   private async requestIne(sellRequestId: string): Promise<void> {
-    const user = await this.prisma.$transaction(async (tx) => {
+    const first = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "SellRequest" WHERE id = ${sellRequestId} FOR UPDATE`;
       const row = await tx.sellRequest.findFirst({
         where: { id: sellRequestId, ...this.liveRequestWhere() },
         select: {
-          user: { select: { name: true, email: true, locale: true, kycProfile: { select: { ineFrontKey: true, ineBackKey: true, kycStatus: true } } } },
+          user: { select: { kycProfile: { select: { ineFrontKey: true, ineBackKey: true, kycStatus: true } } } },
         },
       });
-      if (!row || ineStateOf(row.user.kycProfile) !== 'missing') return null;
+      if (!row || ineStateOf(row.user.kycProfile) !== 'missing') return false;
       // Solo se ENCIENDE (monótona); si ya lo estaba no se reescribe la fila.
       await tx.sellRequest.updateMany({ where: { id: sellRequestId, ineRequired: false, ...this.liveRequestWhere() }, data: { ineRequired: true } });
       const asked = await tx.auditLog.findFirst({
         where: { action: INE_REQUESTED_ACTION, entityType: 'SellRequest', entityId: sellRequestId },
         select: { id: true },
       });
-      if (asked) return null;
+      if (asked) return false;
       await tx.auditLog.create({
         data: { actorUserId: null, actorRole: null, action: INE_REQUESTED_ACTION, entityType: 'SellRequest', entityId: sellRequestId },
       });
-      return row.user;
+      return true;
     });
-    if (user) await sendIneRequestMail({ db: this.prisma, mail: this.mail, logger: this.logger }, sellRequestId, user, 1);
+    if (first) await sendIneRequestMail({ db: this.prisma, mail: this.mail, logger: this.logger }, sellRequestId);
   }
 
   private async personaResponse(id: string, actor: { role: Role }, now: Date) {
