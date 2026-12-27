@@ -575,6 +575,22 @@ describe('CR-12 — tope de intentos por día resumido', () => {
   });
 });
 
+describe('COR-T2 — la reserva del día, con varias corridas a la vez', () => {
+  it('un `failed` y 5 corridas simultáneas (10 días) ⇒ 1 copia por día y 1 solo intento más', async () => {
+    for (let n = 1; n <= 10; n += 1) {
+      const day = `2035-05-${String(n).padStart(2, '0')}`;
+      await w.h.prisma.spendDigestRun.deleteMany({});
+      await w.h.prisma.spendDigestRun.create({ data: { day: new Date(`${day}T00:00:00.000Z`), status: 'failed', alertCount: 0, attempts: 1 } });
+      await vendor(day, { brand: `Puesto Reserva ${run}` });
+      w.mail.reset();
+      const results = await Promise.all(Array.from({ length: 5 }, () => cronFor(day)));
+      expect({ day, copies: mine().length }).toEqual({ day, copies: 1 });
+      expect(results.map((r) => r.status).sort()).toEqual(['sent', 'skipped', 'skipped', 'skipped', 'skipped']);
+      expect((await rowOf(day))!).toMatchObject({ status: 'sent', attempts: 2 });
+    }
+  });
+});
+
 describe('CR-13 — el resumen atrasado', () => {
   it.each([
     ['es', '2035-04-02', 'Ventas del 2 de abril: 3 pedidos · MX$123.45 · ticket MX$41.15', 'Ventas de ayer: 3 pedidos · MX$123.45 · ticket MX$41.15', 'Ventas de ayer', 'Por recoger en persona: 2'],
