@@ -37,3 +37,4 @@ Las demás siguen abiertas. Así queda cada una mientras no digas otra cosa:
 14. ¿La lista de respaldo para la puerta, por si no hay internet, llega al buzón interno de la tienda? Así queda: sí, 2 horas antes de abrir cada día.
 15. ¿El Pase anual se ve en la página antes de anunciar alguna edición de su año? Así queda: no.
 16. ¿Se queda la imagen que sale cuando alguien comparte la liga del Card Show (el logo de la tienda y «Card Show CDMX», sin fecha, sede ni precio)? Así queda: sí. La anterior decía «Entrada libre» y las fechas de diciembre.
+17. Si un QR no se lee en la puerta, ¿está bien que el correo y la página de «mis boletos» le digan al comprador «Si tu QR no se lee en la puerta, di tu nombre o tu número de compra.»? Así queda: sí; tu personal lo busca por nombre o número y lo deja pasar (la búsqueda llega con la segunda publicación, «Puerta», antes de abril).
