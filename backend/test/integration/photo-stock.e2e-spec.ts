@@ -409,8 +409,8 @@ describe('§FOTO-STOCK — existencias por carta y tope (servidor)', () => {
     // Huella congelada de f88b7af6 (commit base del anexo): sha256 de schema.prisma y de la lista
     // «ruta + sha256 del contenido» de cada archivo bajo prisma/migrations. Sirve cuando el checkout
     // es superficial (CI) y no hay historial. Una feature futura que sí migre debe actualizarla.
-    const FROZEN_SCHEMA_SHA = '5a6d3729ca5195a10e5b650d2935fe8c00190e8efcad6d986d92e5d64310a8da';
-    const FROZEN_MIGRATIONS_SHA = 'ece040425ac30bc8934fda1c88367e1eb6aa0456b43f0d11c8ea002d36528b82';
+    const FROZEN_SCHEMA_SHA = '445c0991bb10546005b2665c9ad417301c75167325d87978dfb5d516230d95a8';
+    const FROZEN_MIGRATIONS_SHA = '60951c7d49cc02c4da96e6f5d4114f2c90b39b2ff3eee0103c979a6a3ccf2cbd';
     const root = `${__dirname}/../..`;
     const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
     const walk = (d: string): string[] =>
@@ -428,7 +428,7 @@ describe('§FOTO-STOCK — existencias por carta y tope (servidor)', () => {
       expect(migrationsDigest()).toBe(FROZEN_MIGRATIONS_SHA);
     });
 
-    // (Huella al día con 20270117 (§REFERENCIA-HERMANA, solo datos; el schema no cambió); antes 20270115 (§PRECIO-EVIDENCIA: PriceEvidence + PriceEvidenceBudget) y 20270113: §BOVEDA-LAK 20270111, SPEI manual 20270112 y chainStartedAt del freno.) El `git diff` contra f88b7af6 se retiró: las migraciones posteriores (accesorios en bóveda, 20270104..08) lo vuelven rojo por
+    // (Huella al día con 20270118 (§CARDSHOW-BOLETOS, aditiva); antes 20270117 (§REFERENCIA-HERMANA, solo datos), 20270115 (§PRECIO-EVIDENCIA: PriceEvidence + PriceEvidenceBudget) y 20270113: §BOVEDA-LAK 20270111, SPEI manual 20270112 y chainStartedAt del freno.) El `git diff` contra f88b7af6 se retiró: las migraciones posteriores (accesorios en bóveda, 20270104..08) lo vuelven rojo por
     // construcción; la huella congelada de arriba es la única guardia y se actualiza cuando una feature migra.
   });
 });
