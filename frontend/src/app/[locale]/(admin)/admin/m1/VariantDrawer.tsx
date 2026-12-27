@@ -71,6 +71,12 @@ export interface VariantDrawerProps {
   pricing?: VariantPricingDTO;
   marketRefCents?: number | null;
   marketCapturedDate?: string | null;
+  /**
+   * Quien tiene que leer los precios aparte (camino del folio) dice en qué va: mientras no lleguen, el panel lo
+   * muestra en el lugar de «Precios». Ausente = no hay nada que esperar.
+   */
+  pricingStatus?: 'loading' | 'error';
+  onRetryPricing?: () => void;
   /** Solo sellado: identidad del grupo (§4.23) para el alta rápida. */
   sealedSubtype?: SealedSubtype | null;
   sealedCondition?: SealedCondition;
@@ -113,6 +119,8 @@ export function VariantDrawer(props: VariantDrawerProps) {
     pricing,
     marketRefCents,
     marketCapturedDate,
+    pricingStatus,
+    onRetryPricing,
     highlightFolio,
     locations = [],
     locationsReady = false,
@@ -371,6 +379,28 @@ export function VariantDrawer(props: VariantDrawerProps) {
                     onChanged?.();
                   }}
                 />
+              </section>
+            )}
+
+            {!pricing && pricingStatus && productType === 'raw' && (
+              <section className="flex flex-col gap-3 border-t border-border pt-4">
+                <h3 className="text-h3">
+                  {t('prices')}
+                </h3>
+                {pricingStatus === 'loading' ? (
+                  <p role="status" className="text-sm text-muted">
+                    {t('pricesLoading')}
+                  </p>
+                ) : (
+                  <>
+                    <p role="alert" className="text-sm text-accent">
+                      {t('pricesError')}
+                    </p>
+                    <Button variant="secondary" className="self-start" onClick={onRetryPricing}>
+                      {t('pricesRetry')}
+                    </Button>
+                  </>
+                )}
               </section>
             )}
 
