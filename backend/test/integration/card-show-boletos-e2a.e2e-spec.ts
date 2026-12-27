@@ -16,9 +16,15 @@ const RUN = `csb2-${randomBytes(3).toString('hex')}`;
 const mx = (local: string): number => Date.parse(`${local}-06:00`);
 const DAY_MS = 86_400_000;
 const isoDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
-/** Para las pruebas por HTTP (reloj real): un evento siempre en el futuro, con la venta ya abierta. */
-const FIRST = isoDay(Date.now() + 100 * DAY_MS);
-const SECOND = isoDay(Date.now() + 101 * DAY_MS);
+/**
+ * Para las pruebas por HTTP (reloj real): un evento siempre en el futuro, con la venta ya abierta. `LATER` es la segunda
+ * edición: cae en el MISMO año que `FIRST` corra el día que corra (si no cabe, las dos se recorren al año siguiente).
+ */
+const near = Date.now() + 100 * DAY_MS;
+const base = isoDay(near).slice(0, 4) === isoDay(near + 40 * DAY_MS).slice(0, 4) ? near : near + 40 * DAY_MS;
+const FIRST = isoDay(base);
+const SECOND = isoDay(base + DAY_MS);
+const LATER = isoDay(base + 30 * DAY_MS);
 const YEAR = Number(FIRST.slice(0, 4));
 
 interface IntentCall {
@@ -367,15 +373,13 @@ describe('§CARDSHOW-BOLETOS E2a — crear la compra: precio congelado, cupos, i
 
     it('cuelga de la primera edición (otra ⇒ 400); regla de cancelación distinta ⇒ CS_TERMS_CHANGED; 3 pases = 3 códigos', async () => {
       const first = await mkEvent();
-      const later = await mkEvent({}, [{ date: isoDay(Date.now() + 130 * DAY_MS) }]);
+      const later = await mkEvent({}, [{ date: LATER }]);
       await mkSeason({ salesLastDay: new Date(`${SECOND}T00:00:00Z`) });
       const offer = await boletos.offer();
       expect([offer.eventId, offer.pass!.eventId]).toEqual([first.id, first.id]);
-      // La segunda edición de prueba solo sirve si cae en el mismo año que la primera.
-      if (later.days[0].date.getUTCFullYear() === YEAR) {
-        const other = await post(passBody(later));
-        expect([other.status, codeOf(other)]).toEqual([400, 'VALIDATION_ERROR']);
-      }
+      expect(later.days[0].date.getUTCFullYear()).toBe(YEAR); // sin esto la comprobación siguiente no diría nada
+      const other = await post(passBody(later));
+      expect([other.status, codeOf(other)]).toEqual([400, 'VALIDATION_ERROR']);
       const terms = await post(passBody(first, { expectedOnCancel: 'all' }));
       expect([terms.status, codeOf(terms), detailsOf(terms)]).toEqual([409, 'CS_TERMS_CHANGED', { onCancel: 'share' }]);
       const three = await post(passBody(first, { attendees: [person(), person({ firstName: 'Beto' }), person({ firstName: 'Caro' })], expectedTotalCents: 45000 }));
@@ -507,11 +511,11 @@ describe('§CARDSHOW-BOLETOS E2a — crear la compra: precio congelado, cupos, i
 
     it('pase vivo ⇒ ninguna edición anunciada de ese año se retira ni cambia de año', async () => {
       const first = await mkEvent();
-      const later = await mkEvent({}, [{ date: isoDay(Date.now() + 130 * DAY_MS) }]);
+      const later = await mkEvent({}, [{ date: LATER }]);
       await mkSeason();
       expect((await post(passBody(first))).status).toBe(201);
-      const targets = later.days[0].date.getUTCFullYear() === YEAR ? [first, later] : [first];
-      for (const ev of targets) {
+      expect(later.days[0].date.getUTCFullYear()).toBe(YEAR);
+      for (const ev of [first, later]) {
         const no = await patch(ev, { announceAt: null });
         expect([no.status, codeOf(no)]).toEqual([409, 'CS_EVENT_HAS_SALES']);
         const moved = await putDays(ev, nextYear);
