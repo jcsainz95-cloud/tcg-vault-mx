@@ -164,4 +164,19 @@ describe('§CARDSHOW-BOLETOS E3 — «Ventas» del evento', () => {
     await jobs.reconcile();
     expect((await sales(ev.id)).totals).toMatchObject({ feeCents: 1234, feeMissing: 0, grossCents: 30000, netCents: 30000 });
   });
+
+  it('CSB-67: devuelta entera y después disputada ⇒ se resta UNA vez (topada por compra); 10000 devueltos y 30000 disputados ⇒ 10000 y 20000', async () => {
+    const full = await seed.event();
+    const part = await seed.event();
+    const buy = (ev: typeof full, refunded: number) =>
+      seed.order(ev.id, {
+        tickets: [0, 1, 2].map(() => ({ dayId: ev.days[0].id, cents: 10000, status: 'refunded' as const })),
+        refunds: [{ cents: refunded, source: 'manual' }, { cents: 30000, source: 'dispute' }],
+        over: { status: 'disputed' },
+      });
+    await buy(full, 30000);
+    await buy(part, 10000);
+    expect((await sales(full.id)).totals).toMatchObject({ grossCents: 30000, refundedCents: 30000, disputedCents: 0, netCents: 0 });
+    expect((await sales(part.id)).totals).toMatchObject({ grossCents: 30000, refundedCents: 10000, disputedCents: 20000, netCents: 0 });
+  });
 });

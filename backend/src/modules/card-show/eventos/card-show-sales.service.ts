@@ -11,6 +11,7 @@ import { EXPORT_PURPOSES, ExportPurpose } from './card-show-events.constants';
 import { ORDER_NO_CAPACITY_MS } from './card-show-order-lock.util';
 import { normText } from './contact.util';
 import { dayToIso } from './event-time.util';
+import { cappedReturns, ReturnRow } from './refund-cap.util';
 
 /**
  * card-show-sales.service.ts — §CARDSHOW-BOLETOS §11 (E3): «Ventas» y «Asistentes» de un evento. SOLO lectura,
@@ -41,14 +42,15 @@ const paidSelect = {
   totalCents: true,
   paymentMethod: true,
   stripeFeeCents: true,
-  refunds: { where: { reversedAt: null }, select: { source: true, amountCents: true } },
+  // Todas las filas de la compra: el tope es por acumulado (`cappedReturns` descarta las revertidas).
+  refunds: { select: { id: true, source: true, amountCents: true, refundedAt: true, reversedAt: true } },
 } satisfies Prisma.CardShowTicketOrderSelect;
 
 type PaidOrder = {
   totalCents: number;
   paymentMethod: CardShowOrderPayMethod | null;
   stripeFeeCents: number | null;
-  refunds: { source: CardShowRefundSource; amountCents: number }[];
+  refunds: (ReturnRow & { source: CardShowRefundSource })[];
 };
 
 const sum = <T>(rows: readonly T[], of: (row: T) => number): number => rows.reduce((total, row) => total + of(row), 0);
@@ -57,9 +59,10 @@ const sum = <T>(rows: readonly T[], of: (row: T) => number): number => rows.redu
 export function moneyOf(orders: readonly PaidOrder[], pendingCents: number): Money {
   const grossCents = sum(orders, (o) => o.totalCents);
   const by = (m: CardShowOrderPayMethod) => sum(orders.filter((o) => o.paymentMethod === m), (o) => o.totalCents);
-  const refunds = orders.flatMap((o) => o.refunds);
-  const refundedCents = sum(refunds.filter((r) => r.source !== 'dispute'), (r) => r.amountCents);
-  const disputedCents = sum(refunds.filter((r) => r.source === 'dispute'), (r) => r.amountCents);
+  // CSB-67: topado por compra, igual que Finanzas.
+  const refunds = orders.flatMap((o) => cappedReturns(o.totalCents, o.refunds));
+  const refundedCents = sum(refunds.filter((r) => r.row.source !== 'dispute'), (r) => r.cents);
+  const disputedCents = sum(refunds.filter((r) => r.row.source === 'dispute'), (r) => r.cents);
   return {
     grossCents,
     cardCents: by('card'),
