@@ -129,12 +129,12 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-27 · §CARDSHOW-BOLETOS E1 (`d5340799` + commit de conducta) · rama `claude/cardshow-boletos`, sin push · migración `20270118000000_card_show_boletos` (solo aditiva) · pendiente qa + seguridad-lead
-- Hecho: Early Bird/precio del día, `GET /card-show/offer`, `page` con precio vigente y Pase, `GET|PUT /admin/card-show/pass-seasons/:year`, `passEligible`, cupo por día, venta durante el evento, `CS_SALES_ENABLED` ya no se lee (devops: quitarlo de `.env.example`). Nadie puede comprar ni encender la venta (E2/E3).
-- Medido: integración `card-show*` 157/157, unitarias 12106/12106, `tsc` y lint 0; CSB-1 a CSB-4 con su rojo. `migrate diff`: solo 2 diferencias que ya estaban en lo publicado (`PriceReference`, `PriceReviewCase`).
-- POR RATIFICAR (arquitecto): valores de `reason`; campos extra `sale`, `saved`, `entries`, `shareCents`; `pass` en la raíz de `page`; `left` de la página = día con más lugares; `CardShowPass` sin `emailSentAt` (el §7 no lo pide); `CardShowTicket.dayId` `ON DELETE SET NULL`.
-- ABIERTO: `passEligible` se puede cambiar si se quita el anuncio (antes de E2); contactos (`card-show-contacts.service.ts`, listado y ficha) aún no filtran `kind=day` (E3).
-- Previos (§PATRON-COMPRA y «No llegó», ya publicados o en su rama): NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón sin ancla.
+## Backend (backend) — 2026-12-27 · §CARDSHOW-BOLETOS E2a (crear la compra) · rama `claude/cardshow-boletos`, sin push · `backend/prisma` sin cambios · pendiente qa + seguridad-lead
+- Hecho: `POST /card-show/orders` (boletos y pases, precio congelado, cupo por día y 200 pases, idempotencia, PaymentIntent solo tarjeta), `GET /card-show/orders/:id`, `CS_EVENT_HAS_SALES` (PATCH de evento y PUT de días), `lastSaleDay` sin anunciar ya no viaja. Sin webhook ni correo: nada marca una compra pagada.
+- Medido: integración `card-show*` 179/179, unitarias 12106/12106, `tsc` y lint 0; CSB-5, 7, 8, 9, 12 (compra), 15, 27, 33 con su rojo. Candado (`LOCK TABLE`) y SERIALIZABLE bastan cada uno para el cupo (sin el candado, verde 3/3; sin ambos, rojo).
+- POR RATIFICAR (arquitecto): `offer.eventId` y `pass.eventId` (sin ellos la web no puede comprar); pase con `eventId` que no es la primera edición ⇒ 400; honeypot y formulario rápido ⇒ 400; `formToken` de `purpose=leads`; `label` = nombre completo.
+- FALTA (otro backend): `moreEditions`, `closed` con primera edición cancelada, `pass:null`/`public`, limpiar caché de `page`, `auto` y `notice*` en `CardShowRefund`, todo E2b. Un aviso de Stripe de una compra hoy se marca procesado sin efecto (`payments.service.ts:301`, `:465`): E2b enruta por `metadata.kind` y concilia.
+- ABIERTO: contactos (`card-show-contacts.service.ts`, listado y ficha) aún no filtran `kind=day` (E3). Previos (§PATRON-COMPRA y «No llegó»): NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón sin ancla.
 - NO MEDIDO: CI (aquí Node 22, CI 24), resto de la integración, pantalla contra este servidor, tienda, Stripe real.
 
 ## Frontend (frontend) — 2026-12-27 · §CARDSHOW-BOLETOS E1 · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
