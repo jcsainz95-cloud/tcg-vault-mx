@@ -36,7 +36,7 @@ describe('CSV «precios por revisar»', () => {
     global.fetch = fetchDouble as unknown as typeof fetch;
     try {
       const a = brakeCsv('2036-03-02', unheld, run, 'es');
-      await new ResendMailAdapter('re_inventada', 'TCG <x@y.z>').send({ to: 't@x.test', subject: 's', html: '<p>h</p>', text: 't', attachments: [a] });
+      await new ResendMailAdapter('llave-inventada', 'TCG <x@y.z>').send({ to: 't@x.test', subject: 's', html: '<p>h</p>', text: 't', attachments: [a] });
     } finally {
       global.fetch = real;
     }
