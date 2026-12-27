@@ -12,7 +12,7 @@ import { isDefaultVersion, pieceVersionOf } from '../../common/card-version';
 import { BUY_PREMIUM_FLOOR_POLICY } from '../../common/pricing-curve';
 import { variantKey } from '../../common/variant-key';
 import { PrismaService } from '../../prisma/prisma.service';
-import { DemandGapsService } from '../demand/demand-gaps.service';
+import { DemandCardSignal, DemandCardSignalsService } from '../demand/demand-card-signals.service';
 import { suggestedBountyPriceCents } from './bounty-suggested-price';
 import { withoutListingPriceEnqueue } from './listing-price.service';
 import { PriceEvidenceService } from './price-evidence.service';
@@ -71,10 +71,10 @@ interface Variant {
   cardId: string;
   finish: Finish;
 }
-interface DemandOfCard {
-  wishlist: number;
-  search: number;
-  wishlistFinish: Finish | null;
+/** §3: filtros opcionales e independientes. */
+export interface BountySuggestionsFilter {
+  cardId?: string;
+  finish?: Finish;
 }
 interface Candidate extends Variant {
   soldPieces: number;
@@ -92,41 +92,35 @@ export class BountySuggestionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly pricing: PricingService,
-    private readonly demand: DemandGapsService,
+    private readonly demand: DemandCardSignalsService,
     private readonly evidence: PriceEvidenceService,
     private readonly review: PriceReviewService,
   ) {}
 
-  async list(now: Date, only?: Variant): Promise<BountySuggestionsResponse> {
+  /** §3: con `cardId`, ventas y demanda se leen SOLO de esa carta y sin topes; `finish` recorta las candidatas antes de preciar. */
+  async list(now: Date, only: BountySuggestionsFilter = {}): Promise<BountySuggestionsResponse> {
     const sources: BountySuggestionsResponse['sources'] = { sales: 'ok', wishlist: 'ok', search: 'ok' };
     let sold = new Map<string, Variant & { pieces: number }>();
     try {
-      sold = await this.readSales(now);
+      sold = await this.readSales(now, only.cardId);
     } catch (e) {
       sources.sales = 'error';
       this.logger.warn(`bounty-suggestions: ventas ilegibles (${errorName(e)})`);
     }
 
-    let demand = new Map<string, DemandOfCard>();
+    let demand = new Map<string, DemandCardSignal>();
     let searchWindowDays: number | null = null;
     try {
-      // El reporte de «Demanda sin stock» sin encolar precios del día (criterio 8).
-      const report = await withoutListingPriceEnqueue(() => this.demand.report({ limit: String(SUGGESTION_CANDIDATES_PER_SOURCE) }, now));
-      sources.wishlist = report.sources.wishlist;
-      sources.search = report.sources.search;
-      searchWindowDays = report.sources.search === 'ok' ? report.windowDays : null;
-      for (const r of report.rows) {
-        if (r.kind !== 'card' || r.lowSignal || r.cardId === null) continue;
-        demand.set(r.cardId, {
-          wishlist: r.signals.find((s) => s.kind === 'wishlist')?.count ?? 0,
-          search: r.signals.find((s) => s.kind === 'search')?.count ?? 0,
-          wishlistFinish: r.finish,
-        });
-      }
+      // Lector LIGERO (sin reportes ni cotizaciones), y sin encolar precios del día al mirar la existencia (criterio 8).
+      const limit = only.cardId === undefined ? SUGGESTION_CANDIDATES_PER_SOURCE : undefined;
+      const signals = await withoutListingPriceEnqueue(() => this.demand.read(now, { cardId: only.cardId, limit }));
+      sources.wishlist = signals.sources.wishlist;
+      sources.search = signals.sources.search;
+      searchWindowDays = signals.sources.search === 'ok' ? signals.searchWindowDays : null;
+      demand = new Map(signals.cards.map((c) => [c.cardId, c]));
     } catch (e) {
       sources.wishlist = 'error';
       sources.search = 'error';
-      demand = new Map();
       this.logger.warn(`bounty-suggestions: demanda ilegible (${errorName(e)})`);
     }
     // Fallan ambas (ventas, y la demanda no trajo ninguna fuente legible) ⇒ error: una lista vacía mentiría.
@@ -135,7 +129,7 @@ export class BountySuggestionsService {
     }
 
     const candidates = await this.candidatesOf(sold, demand);
-    const { rows, skipped } = await this.price(only ? candidates.filter((c) => keyOf(c) === keyOf(only)) : candidates);
+    const { rows, skipped } = await this.price(only.finish === undefined ? candidates : candidates.filter((c) => c.finish === only.finish));
     return {
       generatedAt: now.toISOString(),
       salesWindowDays: SUGGESTION_SALES_WINDOW_DAYS,
@@ -150,12 +144,12 @@ export class BountySuggestionsService {
    * §1 «Vendida»: renglones de pedidos liquidados en la ventana, `settled` o `chargeback` (`refunded` fuera). Idioma, sello y
    * patrón salen de lo CONGELADO en el renglón; acabado `OrderItem.finish ?? inventoryItem.finish`. Consulta propia.
    */
-  private async readSales(now: Date): Promise<Map<string, Variant & { pieces: number }>> {
+  private async readSales(now: Date, cardId?: string): Promise<Map<string, Variant & { pieces: number }>> {
     const since = new Date(now.getTime() - SUGGESTION_SALES_WINDOW_DAYS * DAY_MS);
     const lines = await this.prisma.orderItem.findMany({
       where: {
         order: { settledAt: { gte: since }, status: { in: ['settled', 'chargeback'] } },
-        inventoryItem: { productType: 'raw' },
+        inventoryItem: { productType: 'raw', cardId },
         language: 'en',
         stampType: null,
         patternCode: null,
@@ -177,7 +171,7 @@ export class BountySuggestionsService {
   }
 
   /** §5: hasta 200 variantes más vendidas + las cartas pedidas, cada una colgada de UN acabado (§1). */
-  private async candidatesOf(sold: Map<string, Variant & { pieces: number }>, demand: Map<string, DemandOfCard>): Promise<Candidate[]> {
+  private async candidatesOf(sold: Map<string, Variant & { pieces: number }>, demand: Map<string, DemandCardSignal>): Promise<Candidate[]> {
     const byPieces = (a: Variant & { pieces: number }, b: Variant & { pieces: number }) =>
       b.pieces - a.pieces || a.cardId.localeCompare(b.cardId) || finishRank(a.finish) - finishRank(b.finish);
     const ranked = [...sold.values()].sort(byPieces);
@@ -191,6 +185,7 @@ export class BountySuggestionsService {
       }
       return c;
     };
+    // Con `cardId` las ventas son solo las de esa carta: el tope no llega a recortar nada.
     for (const v of ranked.slice(0, SUGGESTION_CANDIDATES_PER_SOURCE)) put(v);
 
     const mostSold = new Map<string, Finish>();
@@ -205,7 +200,7 @@ export class BountySuggestionsService {
       if (!finish) continue;
       const c = put({ cardId, finish });
       c.wishlistCustomers = d.wishlist;
-      c.searchPeople = d.search;
+      c.searchPeople = d.searchPeople;
     }
     return [...out.values()];
   }

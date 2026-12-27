@@ -13,6 +13,7 @@ import { createHash } from 'crypto';
 import { E2EHarness } from '../integration/helpers/e2e-app';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { CatalogService } from '../../src/modules/catalog/catalog.service';
+import { DemandCardSignalsService } from '../../src/modules/demand/demand-card-signals.service';
 import { DemandGapsService } from '../../src/modules/demand/demand-gaps.service';
 import { BountySuggestionsService } from '../../src/modules/pricing/bounty-suggestions.service';
 import { WishlistDemandService } from '../../src/modules/wishlist/wishlist-demand.service';
@@ -199,7 +200,8 @@ it('reparto por tramo', async () => {
     });
   };
   for (const n of ['readSales', 'candidatesOf', 'price']) wrap(BountySuggestionsService, n);
-  for (const n of ['report', 'cardSignals']) wrap(DemandGapsService, n);
+  wrap(DemandCardSignalsService, 'read');
+  wrap(DemandGapsService, 'report'); // debe no aparecer (criterio 14)
   wrap(WishlistDemandService, 'report');
   wrap(WishlistDemandService, 'buylistToday');
   wrap(CatalogService, 'cardIdsWithSellable');

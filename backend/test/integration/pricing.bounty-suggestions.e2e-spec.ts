@@ -5,7 +5,9 @@
  */
 import { Finish, OrderStatus, Prisma } from '@prisma/client';
 import { createWshWorld, WshWorld } from './helpers/wishlist-db';
+import { DemandCardSignalsService } from '../../src/modules/demand/demand-card-signals.service';
 import { DemandGapsService } from '../../src/modules/demand/demand-gaps.service';
+import { WishlistDemandService } from '../../src/modules/wishlist/wishlist-demand.service';
 import { ListingPriceService } from '../../src/modules/pricing/listing-price.service';
 import { PriceEvidenceService } from '../../src/modules/pricing/price-evidence.service';
 import { PricingService } from '../../src/modules/pricing/pricing.service';
@@ -395,7 +397,7 @@ describe('criterio 10 — fallas', () => {
   });
   it('falla la demanda ⇒ 200 con lo vendido y el aviso', async () => {
     const f = await world();
-    const spy = jest.spyOn(w.h.app.get(DemandGapsService), 'report').mockImplementationOnce(boom);
+    const spy = jest.spyOn(w.h.app.get(DemandCardSignalsService), 'read').mockImplementationOnce(boom);
     const body = await list();
     spy.mockRestore();
     expect(body.sources).toEqual({ sales: 'ok', wishlist: 'error', search: 'error' });
@@ -412,7 +414,7 @@ describe('criterio 10 — fallas', () => {
   it('fallan ventas y demanda ⇒ 500', async () => {
     await world();
     const a = jest.spyOn(w.h.prisma.orderItem, 'findMany').mockImplementationOnce(boom as never);
-    const b = jest.spyOn(w.h.app.get(DemandGapsService), 'report').mockImplementationOnce(boom);
+    const b = jest.spyOn(w.h.app.get(DemandCardSignalsService), 'read').mockImplementationOnce(boom);
     const r = await get();
     a.mockRestore();
     b.mockRestore();
@@ -428,8 +430,8 @@ describe('criterio 10 — fallas', () => {
   ])('falla %s ⇒ error, sin filas', async (_n, break_) => {
     const f = await world();
     // La demanda se fija para que la falla solo pueda venir de la lectura propia.
-    const real = await w.h.app.get(DemandGapsService).report({ limit: '200' }, new Date());
-    const demand = jest.spyOn(w.h.app.get(DemandGapsService), 'report').mockResolvedValue(real);
+    const real = await w.h.app.get(DemandCardSignalsService).read(new Date(), { limit: 200 });
+    const demand = jest.spyOn(w.h.app.get(DemandCardSignalsService), 'read').mockResolvedValue(real);
     const spy = break_() as jest.SpyInstance;
     const r = await get();
     spy.mockRestore();
@@ -449,8 +451,8 @@ describe('criterio 11 — las consultas propias no crecen con las filas', () => 
     });
   });
   it('1 sugerible y 25 sugeribles ⇒ el mismo número de consultas', async () => {
-    const empty = await w.h.app.get(DemandGapsService).report({ limit: '1' }, new Date());
-    const demand = jest.spyOn(w.h.app.get(DemandGapsService), 'report').mockResolvedValue({ ...empty, rows: [] });
+    const empty = await w.h.app.get(DemandCardSignalsService).read(new Date(), { limit: 1 });
+    const demand = jest.spyOn(w.h.app.get(DemandCardSignalsService), 'read').mockResolvedValue({ ...empty, cards: [] });
     const measure = async (expected: number) => {
       await list(); // calienta las cachés de ajustes
       count = 0;
@@ -518,4 +520,111 @@ describe('criterios 4, 6 y 12 — lo que se sugiere es lo que paga el cotizador 
       expect((await quote(r.cardId, r.finish)).quote.quotedPriceCents).toBe(r.suggestedPriceCents);
     }
   });
+});
+
+const reader = () => w.h.app.get(DemandCardSignalsService);
+const today = (ago: number) => new Date(daysAgo(ago).toISOString().slice(0, 10));
+/** Un término de búsqueda ya asociado a una carta, con sus personas por día. */
+async function term(name: string, cardId: string, perDay: number[]): Promise<void> {
+  await w.h.prisma.demandTermMatch.create({ data: { termNormalized: name, cardId, status: 'matched', matchedAt: new Date() } });
+  await w.h.prisma.searchNoResultDaily.createMany({ data: perDay.map((people, i) => ({ termNormalized: name, day: today(i + 1), people })) });
+}
+
+describe('criterio 14 — ni la lista ni la fila ejecutan los reportes', () => {
+  it('0 llamadas a «Demanda sin stock» y a la lista de compra de deseos', async () => {
+    const c = await card();
+    await want(c);
+    const gaps = jest.spyOn(w.h.app.get(DemandGapsService), 'report');
+    const wishes = jest.spyOn(w.h.app.get(WishlistDemandService), 'report');
+    const all = await list();
+    const single = await one(c);
+    expect([all.rows.length, single.rows.length]).toEqual([1, 1]);
+    expect([gaps.mock.calls.length, wishes.mock.calls.length]).toEqual([0, 0]);
+    gaps.mockRestore();
+    wishes.mockRestore();
+  });
+});
+
+describe('criterio 15 — el lector ligero dice lo mismo que el reporte', () => {
+  it('mismas cartas, conteos y acabado deseado que las filas `card` sin `lowSignal` de `report`', async () => {
+    const [tie, most, inactive, onSale, searched, low, byTerm, both] = [await card(), await card(), await card(), await card(), await card(), await card(), await card(), await card()];
+    // Empate de acabados (gana por nombre), mayoría, y una cuenta en los dos acabados (cuenta una vez).
+    await want(tie, 'reverse_holo');
+    await want(tie, 'normal');
+    const u = await want(most, 'reverse_holo');
+    await w.h.prisma.wishlistItem.create({ data: { userId: u.id, cardId: most, finish: 'normal', maxPct: 10 } });
+    await want(most, 'reverse_holo');
+    const blocked = await want(inactive);
+    await w.h.prisma.user.update({ where: { id: blocked.id }, data: { status: 'blocked' } });
+    await want(onSale, 'reverse_holo');
+    await w.piece(onSale, { status: 'listed' });
+    await search(searched, [3, 2]);
+    await search(low, [4]);
+    await term('termino inventado uno', byTerm, [2, 3]);
+    await want(both);
+    await search(both, [1]);
+
+    const report = await w.h.app.get(DemandGapsService).report({ limit: '200' }, NOW);
+    const fromReport = report.rows
+      .filter((r) => r.kind === 'card' && !r.lowSignal)
+      .map((r) => [r.cardId, r.signals.find((x) => x.kind === 'wishlist')?.count ?? 0, r.signals.find((x) => x.kind === 'search')?.count ?? 0, r.finish])
+      .sort();
+    const light = await reader().read(NOW);
+    expect(light.cards.map((c) => [c.cardId, c.wishlist, c.searchPeople, c.wishlistFinish]).sort()).toEqual(fromReport);
+    expect(fromReport.map((r) => r[0]).sort()).toEqual([tie, most, searched, byTerm, both].sort());
+    expect(light.sources).toEqual({ wishlist: 'ok', search: 'ok' });
+  });
+  it('200 términos con más score no desplazan a una carta', async () => {
+    const c = await card();
+    await want(c);
+    await w.h.prisma.searchNoResultDaily.createMany({
+      data: Array.from({ length: 200 }, (_, i) => `zzz inventado ${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))}`).flatMap((t) => [
+        { termNormalized: t, day: today(1), people: 30 },
+        { termNormalized: t, day: today(2), people: 30 },
+      ]),
+    });
+    expect((await list()).rows.map((r: any) => r.cardId)).toEqual([c]);
+  });
+  it('el tope va DESPUÉS de filtrar: una carta con pieza a la venta o con señal baja no ocupa lugar', async () => {
+    const [stocked, low, free] = [await card(), await card(), await card()];
+    for (let i = 0; i < 3; i++) await want(stocked);
+    await w.piece(stocked, { status: 'listed' });
+    await search(low, [50]);
+    await want(free);
+    expect((await reader().read(NOW, { limit: 1 })).cards.map((c) => c.cardId)).toEqual([free]);
+  });
+});
+
+describe('criterio 16 — la fila se lee solo de su carta', () => {
+  it('misma fila que la lista, y ventas y demanda leídas SOLO de esa carta', async () => {
+    const [sold, asked] = [await card(), await card()];
+    await sale(sold);
+    await want(sold, 'reverse_holo');
+    await sale(asked, { finish: 'reverse_holo' });
+    await want(asked);
+    await search(asked, [3, 2]);
+    await term('termino inventado dos', asked, [2, 2]);
+    const all = await list();
+    const sales = jest.spyOn(w.h.prisma.orderItem, 'findMany');
+    const demand = jest.spyOn(reader(), 'read');
+    const single = await one(asked, 'reverse_holo');
+    expect(single.rows).toEqual(all.rows.filter((r: any) => r.cardId === asked));
+    expect(single.rows[0]).toMatchObject({ soldPieces: 1, wishlistCustomers: 1, searchPeople: 9 });
+    expect((sales.mock.calls[0][0] as any).where.inventoryItem.cardId).toBe(asked);
+    expect(demand.mock.calls[0][1]).toEqual({ cardId: asked, limit: undefined });
+    sales.mockRestore();
+    demand.mockRestore();
+    expect((await reader().read(NOW, { cardId: asked })).cards).toEqual((await reader().read(NOW)).cards.filter((c) => c.cardId === asked));
+  });
+  it('sin topes: la variante 201 en ventas no sale en la lista y sí al pedir su carta', async () => {
+    const last = await card();
+    await sale(last);
+    for (let i = 0; i < 200; i++) {
+      const c = await card();
+      await sale(c);
+      await sale(c);
+    }
+    expect((await list()).rows.map((r: any) => r.cardId)).not.toContain(last);
+    expect((await one(last)).rows).toMatchObject([{ cardId: last, soldPieces: 1 }]);
+  }, 120_000);
 });
