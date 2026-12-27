@@ -75,7 +75,7 @@ Revirtiendo esta publicación vuelve la ventana chica. Las piezas que ya se subi
 
 Es el turno 6. Va después de la #223, del cuarto, quinto y sexto arreglos de «Precios con evidencia» (#225, #227 y #228) y del arreglo de cartas con patrón en la mesa de compra (#229), todas ya publicadas (AL ABRIR: confirmar que la #229 quedó publicada).
 
-Esta versión ya trae dentro todo lo publicado hasta la #229. Un solo cruce: la #224 (el costo sugerido de una carta con patrón en el alta con foto) y este cambio tocan el mismo archivo del servidor. Se unieron sin conflicto y, comparado por huella, lo que la unión le añade a este cambio es exactamente lo que cambió lo publicado. AL ABRIR: las pruebas de las dos partes pasando juntas en las revisiones automáticas de esta versión.
+Esta versión ya trae dentro todo lo publicado hasta la #229. Un solo cruce: la #224 (el costo sugerido de una carta con patrón en el alta con foto) y este cambio tocan el mismo archivo del servidor. Se unieron sin conflicto y, comparado por huella, lo que la unión le añade a este cambio es exactamente lo que cambió lo publicado. Medido el 27-dic en la unión de ensayo (ya trae dentro la #229 completa): sus 52 revisiones automáticas terminaron, 51 en verde y 1 omitida (una de formato que no corre en el primer envío de una rama), y en sus registros se ven pasar juntas las seis baterías de pruebas de las dos partes: foto, foto con existencias, costo de carta con patrón, las dos del alta por lote y la de lotes de inventario. AL ABRIR: comprobar que esta versión tiene el mismo contenido que esa unión.
 
 ## Revisiones
 
