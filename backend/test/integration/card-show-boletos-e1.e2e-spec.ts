@@ -314,8 +314,10 @@ describe('§CARDSHOW-BOLETOS E1 — precios, oferta, temporada del Pase anual y 
       const before = await counts();
       // E2a abrió `POST /card-show/orders`: un cuerpo como este ya no es 404 sino 400, y sigue sin escribir nada.
       expect((await h.api('POST', '/card-show/orders', { json: { kind: 'day', eventId: ev.id } })).status).toBe(400);
-      for (const [method, path] of [['GET', '/card-show/orders/x'], ['POST', '/card-show/tickets/check'], ['POST', '/card-show/tickets/resend']] as const) {
-        expect([path, (await h.api(method, path, method === 'POST' ? { json: { kind: 'day', eventId: ev.id } } : {})).status]).toEqual([path, 404]);
+      expect((await h.api('GET', '/card-show/orders/x')).status).toBe(404);
+      // E2b abrió `tickets/check` y `tickets/resend`: con este cuerpo ya no son 404 sino 400, y siguen sin escribir nada.
+      for (const path of ['/card-show/tickets/check', '/card-show/tickets/resend']) {
+        expect([path, (await h.api('POST', path, { json: { kind: 'day', eventId: ev.id } })).status]).toEqual([path, 400]);
       }
       expect(await counts()).toEqual(before);
     });
