@@ -353,7 +353,8 @@ export class SupplySuggestService {
       if (r.status === 'published') return { unitCents: r.unitCents, marketCents: r.marketCents, priceBasis: null };
       const price = prices?.get(`${r.cardId}|${r.finish}`);
       if (!price) return { unitCents: r.unitCents, marketCents: r.marketCents, priceBasis: 'market' as const };
-      return { unitCents: price.ref == null ? null : suggestedUnitCents(price.ref, st.defaultPctBps), marketCents: price.ref, priceBasis: price.basis };
+      const unitCents = r.skipReason === 'market_jump' || price.ref == null ? null : suggestedUnitCents(price.ref, st.defaultPctBps);
+      return { unitCents, marketCents: price.ref, priceBasis: price.basis };
     };
     return {
       data: rows.map((r) => ({
