@@ -3,7 +3,7 @@ import { t, LOCALES, type Locale } from './utils/i18n';
 import { loginAs, mockOnly } from './utils/auth';
 
 /**
- * # M2 › Bounties › «Sugerencias» en un navegador (§BOUNTY-SUGERENCIAS §6, criterios 6, 7, 8 y 13)
+ * # M2 › Bounties › «Sugerencias» en un navegador (§BOUNTY-SUGERENCIAS §6, criterios 6, 7, 8, 13 y 18)
  *
  * Contra la tienda simulada (datos inventados). En mocks no hay peticiones HTTP que interceptar, así
  * que «se escribió» se mide donde el dueño lo vería: la LISTA de bounties releída (cambiar el orden
@@ -30,12 +30,13 @@ async function switches(page: Page, value: unknown) {
   await page.evaluate((v) => window.localStorage.setItem('tcg.mock.bountySuggestions', JSON.stringify(v)), value);
 }
 
-/** Fuerza una relectura de la lista (otra `queryKey`): así un `PUT` indebido se vería. */
+/**
+ * Fuerza una relectura de la lista (otra `queryKey`): así un `PUT` indebido se vería. Sin datos en
+ * caché para ese orden, la tabla solo vuelve cuando la simulación ya contestó.
+ */
 async function rereadList(page: Page, locale: Locale, sort: 'price_desc' | 'updated_desc') {
   await page.getByLabel(t(locale, 'admin.m2.bounties.sort.label')).selectOption(sort);
-  await expect(page.locator('tbody tr').first()).toBeVisible();
-  // La simulación tarda ~120-200 ms en contestar.
-  await page.waitForTimeout(600);
+  await expect(page.getByRole('table', { name: t(locale, 'admin.m2.bounties.table.caption') })).toBeVisible();
 }
 
 const listRow = (page: Page, card: string) => page.locator('tbody tr', { hasText: card });
@@ -53,17 +54,46 @@ for (const locale of LOCALES) {
     test.describe(`admin · Bounties · Sugerencias · ${locale} · ${width}px`, () => {
       test.use({ viewport: { width, height: 900 } });
 
-      test(`[${locale} ${width}] criterio 13 · 20 a la vista y «Ver más (5)» sin volver a pedir`, async ({ page }) => {
+      test(`[${locale} ${width}] criterio 13 · 5 a la vista y «Ver más (20)» sin volver a pedir`, async ({ page }) => {
         mockOnly(REASON);
         await open(page, locale);
-        await expect(page.getByTestId('bounty-suggestion')).toHaveCount(20);
+        await expect(page.getByTestId('bounty-suggestion')).toHaveCount(5);
         await noOverflow(page);
-        // Si «Ver más» volviera a pedir, ahora llegaría una lista vacía.
+        // Si «Ver más» volviera a pedir, llegaría una lista vacía.
         await switches(page, { scenario: 'empty' });
-        await page.getByRole('button', { name: S(locale, 'showMore', { count: 5 }) }).click();
-        await page.waitForTimeout(600);
+        await page.getByRole('button', { name: S(locale, 'showMore', { count: 20 }) }).click();
+        await expect(page.getByTestId('bounty-suggestion')).toHaveCount(25);
+        // La relectura de la lista se pide después y tarda lo mismo: cuando llega, una petición de
+        // sugerencias lanzada por el clic ya habría contestado.
+        await rereadList(page, locale, 'price_desc');
         await expect(page.getByTestId('bounty-suggestion')).toHaveCount(25);
         await noOverflow(page);
+      });
+
+      test(`[${locale} ${width}] criterio 18 · el precio escrito se conserva y el toque siguiente lo manda`, async ({
+        page,
+      }) => {
+        mockOnly(REASON);
+        await open(page, locale);
+        await page.getByRole('button', { name: createName(locale, 'Eevee', '51', 'normal') }).click();
+        const price = page.getByRole('form').getByRole('textbox', { name: t(locale, 'admin.m2.bounties.edit.price') });
+        await price.fill('999');
+        await switches(page, {
+          patch: { 'c-eevee|normal': { onHandQty: 1, marketCents: 150_000, suggestedPriceCents: 80_000 } },
+        });
+        const confirm = page.getByRole('button', { name: S(locale, 'confirm') });
+        await confirm.click();
+        await expect(
+          page.getByText(S(locale, 'changedKept', { price: 'MX$999.00', suggested: 'MX$800.00' })),
+        ).toBeVisible();
+        await expect(price).toHaveValue('999');
+        await noOverflow(page);
+        await rereadList(page, locale, 'price_desc');
+        await expect(listRow(page, 'Eevee')).toHaveCount(0);
+
+        await confirm.click();
+        await expect(page.getByText(t(locale, 'admin.m2.bounties.saved'))).toBeVisible();
+        await expect(listRow(page, 'Eevee').getByText('MX$999.00').first()).toBeVisible();
       });
 
       test(`[${locale} ${width}] criterios 8 y 7 · el primer toque no guarda; si cambió algo, tampoco`, async ({
