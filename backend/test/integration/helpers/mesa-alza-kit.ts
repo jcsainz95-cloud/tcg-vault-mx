@@ -214,7 +214,9 @@ export class MesaKit {
   async photo(id: string): Promise<string> {
     const items = (await this.rows(id)).sort((a, b) => a.id.localeCompare(b.id));
     const req = await this.request(id);
-    const audit = await this.h.prisma.auditLog.count({ where: { entityId: { in: [id, ...items.map((i) => i.id)] } } });
+    // §MESA-ALZA-TOTAL «La espera» cambia «un 403/409 no escribe»: un alza frenada deja SU marca (`buylist.raise.held`, con prueba
+    // propia en `mesa-alza-total`); la foto mira todo lo demás.
+    const audit = await this.h.prisma.auditLog.count({ where: { entityId: { in: [id, ...items.map((i) => i.id)] }, action: { not: 'buylist.raise.held' } } });
     return JSON.stringify([items, req.status, req.approvedTotalCents, req.closedAt, this.mails.length, audit]);
   }
 }
