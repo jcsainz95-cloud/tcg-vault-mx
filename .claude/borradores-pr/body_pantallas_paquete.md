@@ -1,4 +1,4 @@
-<!-- BORRADOR DEL PAQUETE 3 «Pantallas de precios» (27-dic). Funde `body_bounty_sugerencias.md` y `body_proveedores_ancla.md` y añade el arreglo del folio. Rama `claude/pantallas-precios`; cabeza de código `30c70322` (unión de `claude/binder-folio` `869d581a`, `claude/bounty-sugerencias` `013ac7db` y `claude/proveedores-ancla` `0c9462bd` sobre lo publicado hasta la 231). Las frases entre «» están leídas en el archivo de textos de esa cabeza (27-dic). Compuertas al escribirlo: seguridad de proveedores y seguridad de bounties (2.ª pasada) entregadas y aprobadas; FALTAN seguridad del folio y las tres de calidad. ANTES DE ABRIR: unir lo que se haya publicado, sustituir cada «AL ABRIR» por lo medido y quitar este comentario. Título: «Inventario, Bounties y Proveedores: «Precios» al llegar por folio, sugerencias de bounties y tope comprobado con tiendas aliadas (3 trabajos en una publicación)». -->
+<!-- BORRADOR DEL PAQUETE 3 «Pantallas de precios» (27-dic). Funde `body_bounty_sugerencias.md` y `body_proveedores_ancla.md` y añade el arreglo del folio. Rama `claude/pantallas-precios`; cabeza de código `71c5c9d0` (= `30c70322` más la ronda de «Ofertas» de Proveedores: `ce3e1188` servidor, `522c4475` y `71c5c9d0` pantalla, `343020a9` contrato; `30c70322` es la unión de `claude/binder-folio` `869d581a`, `claude/bounty-sugerencias` `013ac7db` y `claude/proveedores-ancla` `0c9462bd` sobre lo publicado hasta la 231). Las frases entre «» están leídas en el archivo de textos de esa cabeza (27-dic). Compuertas al escribirlo: seguridad de proveedores, seguridad de bounties (2.ª pasada) y calidad de proveedores entregadas sobre `30c70322`; de esa calidad salió la ronda de «Ofertas». FALTAN, sobre `71c5c9d0` (ronda 2 de `_enc_paquete3_compuertas.md`): seguridad del folio + arreglo de proveedores, calidad del folio y calidad de bounties + arreglo de proveedores. ANTES DE ABRIR: unir lo que se haya publicado, sustituir cada «AL ABRIR» por lo medido y quitar este comentario. Título: «Inventario, Bounties y Proveedores: «Precios» al llegar por folio, sugerencias de bounties y tope comprobado con tiendas aliadas (3 trabajos en una publicación)». -->
 
 ## De dónde sale esto
 
@@ -49,13 +49,16 @@ Sobre tu pregunta de cómo se da de alta un bounty: desde el panel de la carta, 
 
 **Qué cambia, solo con «Precios con evidencia» en «Activa».**
 - **Si el precio comprobado de una carta es menor que el mercado del día, ese número manda:** el porcentaje se calcula sobre él y nadie puede pasar de él, tampoco tú escribiendo un precio fijo («No puede pasar del precio comprobado (el tope). Es un tope que nadie puede saltar.»). Si el comprobado no es menor, manda el mercado, como hoy. Este cambio solo puede bajar lo que pagas; nunca lo sube.
-- **Carta sin precio comprobado:** lo automático espera (las sugeridas quedan con «Sin precio comprobado; se revisa solo mañana» y se levantan solas cuando aparece el precio). Tú sí puedes publicarla a mano con un precio fijo en pesos, hasta el mercado del día; la pantalla lo avisa: «Esta carta no tiene precio comprobado: solo se puede publicar con un precio fijo en pesos.» (pregunta 6).
+- **Carta sin precio comprobado:** lo automático espera: las sugeridas quedan con «Sin precio comprobado; se revisa solo mañana», sin botón «Publicar», y se levantan solas cuando aparece el precio. Tú sí puedes abrir una solicitud a mano con un precio fijo en pesos, hasta el mercado del día; el formulario lo avisa: «Esta carta no tiene precio comprobado: solo se puede publicar con un precio fijo en pesos. Tope: mercado sin comprobar (el tope).» (pregunta 6).
 - **Si la evidencia no se puede leer** (o falta el tipo de cambio), se trata como «sin precio comprobado»: nada automático sale.
-- **Al aceptar una oferta** se revisan las dos cifras, la que ofreció la tienda y la que resulta hoy: si alguna pasa del tope, no se acepta y no se guarda nada.
+- **Al aceptar una oferta** se paga el precio que tenga la solicitud en ese momento (ya era así) y se revisan las dos cifras, la que ofreció la tienda y la que resulta hoy: si alguna pasa del tope, no se acepta y no se guarda nada.
+- **Oferta de una tienda sobre una carta sin precio comprobado:**
+  - Si tu solicitud va por porcentaje, la oferta queda en pausa: «Aceptar» apagado, «Rechazar» encendido y el motivo a la vista: «En pausa: la solicitud va por porcentaje y la carta no tiene precio comprobado. Si no aparece, la oferta vence sola. Para comprar ya, pon un precio fijo en «Solicitudes»: al aceptar se paga ese, no el de la oferta.» Lo mismo si la carta no tiene precio de mercado.
+  - Si tu solicitud tiene precio fijo, «Aceptar» sigue encendido y la oferta lo avisa: «Carta sin precio comprobado: tu tope es el mercado sin comprobar (el tope).»
 - **Lo que ya estaba en curso cuando el número cambia:**
   - Solicitudes por porcentaje: se recalculan solas cada vez que se leen.
-  - Solicitudes con precio fijo por encima del nuevo tope: quedan ocultas a las tiendas, con el aviso «Este precio rebasa el precio comprobado (el tope). No se pueden aceptar ofertas hasta que lo bajes.»
-  - Ofertas ya hechas por encima del tope: «Rebasa el precio comprobado: no se puede aceptar. La oferta vence sola y la tienda puede volver a ofertar.» (pregunta 8).
+  - Solicitudes con precio fijo por encima del nuevo tope: quedan ocultas a las tiendas y la fila enseña «Tu precio» en vez de «Pagamos», con el aviso «Este precio rebasa el precio comprobado (el tope). Las tiendas ya no la ven ni se aceptan ofertas hasta que lo bajes.» El aviso solo sale en solicitudes abiertas.
+  - Ofertas ya hechas por encima del tope: «Rebasa el precio comprobado (el tope): no se puede aceptar. La oferta vence sola y la tienda puede volver a ofertar.» (pregunta 8).
   - Compras ya acordadas y sin pagar: se paga lo acordado, con el aviso «Hoy el tope de esta carta sería (el tope) por pieza. Se paga lo acordado.» (pregunta 7).
 - **Sugeridas:** si el acabado más barato de una carta está en pausa, la sugerencia no salta a otro acabado que cueste más; espera.
 - **La pantalla dice «precio comprobado» cuando lo es** y ya no le llama «mercado». El encabezado de «Proveedores» ahora lo explica: «Nunca se paga más del mercado del día; si «Precios con evidencia» está en «Activa» y el precio comprobado es menor, ese es el tope.»
@@ -109,7 +112,7 @@ Sugerencias de bounties:
 Observaciones menores de las revisiones; ninguna condiciona publicar y todas quedan anotadas con fecha 31 de enero:
 
 - **Bounty recién creado y una pestaña vieja del inventario.** Si creas un bounty desde «Sugerencias» y enseguida guardas «Precios» de esa misma carta en una pestaña de «Inventario (editar)» que ya tenías abierta, esa pestaña puede no haberse enterado del bounty y apagarlo al guardar. Seguridad lo leyó en el código; no lo midió en pantalla. Mientras se arregla: recarga el inventario antes de guardar precios de una carta a la que le acabas de crear un bounty.
-- **«Proveedores», sin precio comprobado:** una oferta a precio fijo hasta el mercado se puede aceptar (es lo que dice la pregunta 6) y la pestaña «Ofertas» no avisa que esa carta no tiene precio comprobado.
+- **«Proveedores», sin precio comprobado:** una oferta sobre una solicitud a precio fijo se puede aceptar hasta el mercado del día, que no está comprobado (es lo que dice la pregunta 6); la oferta lo avisa.
 - **«Proveedores», cambio en el mismo instante:** si el modo de «Precios con evidencia» o el precio comprobado cambian justo mientras aceptas una oferta, el acuerdo puede nacer con la cifra leída un instante antes (seguridad lo forzó 6 y 7 veces de 30; ventana de milisegundos). Después la compra enseña el aviso de «Hoy el tope de esta carta sería…».
 - **«Proveedores», solicitud oculta:** una tienda aliada que ya había ofertado puede seguir viendo su propia oferta vieja por una ruta que la pantalla no usa; no puede ofertar ni aceptar nada ahí.
 - **Si al arrancar el servidor no se puede leer el modo de «Precios con evidencia»,** durante 30 segundos se toma como apagado; ya era así y ahora alcanza también a «Proveedores».
@@ -126,10 +129,11 @@ AL ABRIR.
 
 ## Revisiones
 
-- **Seguridad y calidad de código, «Proveedores»:** seguridad aprobada con observaciones y calidad de código aprobada; nada condiciona publicar (dicho por seguridad, 27 de diciembre).
+- **Seguridad y calidad de código, «Proveedores»:** seguridad aprobada con observaciones y calidad de código aprobada; nada condiciona publicar (dicho por seguridad, 27 de diciembre, sobre la primera versión).
+- **Calidad, «Proveedores» (primera pasada):** aprobada con observaciones (dicho por calidad, 27 de diciembre). Encontró que una oferta sobre una solicitud por porcentaje de una carta sin precio comprobado salía con «Aceptar» encendido y sin explicar qué hacer; no movía dinero. Se arregló antes de publicar (las ofertas en pausa de arriba), junto con cuatro observaciones menores. AL ABRIR: confirmación de calidad y seguridad de que el arreglo quedó cerrado.
 - **Seguridad y calidad de código, sugerencias de bounties (segunda pasada) y su cruce con el folio:** seguridad aprobada y calidad de código aprobada con observaciones; nada condiciona publicar (dicho por seguridad, 27 de diciembre).
 - **Seguridad y calidad de código, folio:** AL ABRIR.
-- **Calidad (los tres trabajos):** AL ABRIR.
+- **Calidad, folio y sugerencias de bounties:** AL ABRIR.
 - **Unión con lo publicado:** AL ABRIR.
 - **Revisiones automáticas de la cabeza:** AL ABRIR.
 
