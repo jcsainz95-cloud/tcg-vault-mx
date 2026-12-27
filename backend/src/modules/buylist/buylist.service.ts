@@ -198,7 +198,7 @@ import {
   statusClockOf,
 } from './buylist-payout';
 import type { ProjectionLine } from './buylist-payout';
-import { ineStateOf } from './buylist-ine';
+import { ineStateOf, raiseHeld, RaiseHeld, raiseHeldOf } from './buylist-ine';
 import { publishedSellRequest } from './buylist-published';
 import {
   INBOUND_SHIPMENT_SELECT,
@@ -872,13 +872,21 @@ type DecisionSnapshot = Pick<VersionItemRow, 'revisionState' | 'revisedPriceCent
 
 /** §MESA-ALZA: quién decide una línea y lo que su pantalla dice haber visto. */
 export interface DecisionContext {
-  actor: { role: Role };
+  actor: { id?: string; role: Role };
   expectedApprovedCents?: number | null;
+  /** §MESA-ALZA-TOTAL regla 5: el total que el súper-admin vio al autorizar pasar del tope por solicitud. */
+  expectedRequestGrossCents?: number | null;
   /** `undefined` = la pantalla no lo manda (como antes); `null` = no mostraba ninguna baja. */
   expectedRevisionProposedAt?: string | null;
   /** Lo rellena el servicio en todo `approve`/`adjust` con éxito: lo GUARDADO, para la bitácora. */
   after?: DecisionAudit;
 }
+
+/** La línea en alza: `P` y `A` de §MESA-ALZA. */
+type RaiseLine = { itemId: string; agreedCents: number; approveCents: number };
+/** Quién atiende y contra qué se compara el total. */
+type RaiseDials = { actor: { id?: string; role: Role }; capCents: number; requestCapCents: number; ineThresholdCents: number };
+type RaiseGate = { grossCents: number; capCents: number; requestCapCents: number; overRequestCap: boolean };
 
 /** §MESA-ALZA «Bitácora»: sin nombre, correo ni CLABE. */
 export interface DecisionAudit {
@@ -893,11 +901,14 @@ export interface DecisionAudit {
   increaseCents: number;
   requestGrossCents: number | null;
   operatorCapCents: number | null;
+  /** §MESA-ALZA-TOTAL: el tope por solicitud del vendedor y si el total lo pasó; `null` fuera de un alza. */
+  requestCapCents: number | null;
+  overRequestCap: boolean | null;
 }
 
 /** §MESA-ALZA: lo que se relee con el candado cuando una decisión quiere guardar más que lo pactado. */
 interface RaisePhoto {
-  request: { offerGrossCents: number | null; quotedTotalCents: number | null; offerShippingFeeCents: number | null };
+  request: { offerGrossCents: number | null; quotedTotalCents: number | null; offerShippingFeeCents: number | null; ineRequired: boolean; userId: string };
   lines: Prisma.SellRequestItemGetPayload<Record<string, never>>[];
 }
 
@@ -7691,11 +7702,19 @@ export class BuylistService implements OnModuleInit {
     }
   }
 
-  /** §MESA-ALZA regla 4 — el tope al recibir: `A` = lo que vale lo recibido de cada línea en alza; todas juntas. `details` = la primera. */
-  private async assertReceiveWithinCap(tx: Prisma.TransactionClient, sellRequestId: string, plans: readonly VersionPlan[], capCents: number): Promise<void> {
+  /**
+   * §MESA-ALZA regla 4 y §MESA-ALZA-TOTAL regla 7 — los frenos al recibir: `A` = lo que vale lo recibido de cada línea en alza; todas
+   * juntas. `details` = la primera. La INE se exige a todo rol (sin pedirla); los topes, al operador.
+   */
+  private async assertReceiveRaise(
+    tx: Prisma.TransactionClient,
+    sellRequestId: string,
+    plans: readonly VersionPlan[],
+    raise: RaiseDials,
+  ): Promise<void> {
     const photo = await this.readRaisePhoto(tx, sellRequestId);
     const raised = new Map<string, number>();
-    let first: { itemId: string; agreedCents: number; approveCents: number } | null = null;
+    let first: RaiseLine | null = null;
     for (const plan of plans) {
       const l = photo.lines.find((x) => x.id === plan.item.id);
       // Con la baja aceptada se paga eso; una línea rechazada o no comprada no se paga.
@@ -7708,14 +7727,94 @@ export class BuylistService implements OnModuleInit {
     }
     if (!first) return;
     const grossCents = BuylistService.raisedGrossCents(photo, plans[0].inCycle, raised);
-    await this.assertPersonaCap({ role: Role.vault_operator }, grossCents, { capCents, details: { ...first } });
+    await this.assertRaiseBrakes(tx, photo, raise, { sellRequestId, grossCents, ...first }, null);
+  }
+
+  /**
+   * §MESA-ALZA-TOTAL — los frenos de un alza sobre el TOTAL `G`, en su orden: INE → tope del operador → tope por solicitud → `409` de
+   * confirmación. `decision` = `approve`/`adjust` (lo que la pantalla dijo haber visto); `null` = `receive`. Todo `throw` deshace la
+   * transacción de quien llama; lo frenado queda anotado en el propio error (`raiseHeld`).
+   */
+  private async assertRaiseBrakes(
+    tx: Prisma.TransactionClient,
+    photo: RaisePhoto,
+    raise: RaiseDials,
+    o: RaiseLine & { sellRequestId: string; grossCents: number },
+    decision: {
+      /** `false` = lo guardado ES lo tecleado (o `adjust`): la regla 6 de MA no pide la cifra. */
+      confirmable: boolean;
+      expectedCents: number | null | undefined;
+      expectedGrossCents: number | null | undefined;
+      payout: () => { grossCents: number; shippingFeeCents: number; netCents: number } | null;
+    } | null,
+  ): Promise<void> {
+    const { itemId, agreedCents, approveCents, grossCents } = o;
+    const line = { itemId, agreedCents, approveCents };
+    const isAdmin = raise.actor.role === Role.super_admin;
+    const overRequest = grossCents > raise.requestCapCents;
+    // Regla 5: la segunda cifra solo se le pide al súper-admin, y solo donde ya se le pide la primera.
+    const needsGross = isAdmin && overRequest && decision?.confirmable === true;
+    const overRequestCap = needsGross ? { grossCents, capCents: raise.requestCapCents } : null;
+    const held = (e: BusinessException, reason: RaiseHeld['reason'], requestIne = false) =>
+      raiseHeld(e, { sellRequestId: o.sellRequestId, itemId, grossCents, reason, requestIne });
+    const notConfirmed = (ineMissing: { grossCents: number } | null) =>
+      BusinessException.conflict('PRICE_INCREASE_NOT_CONFIRMED', 'This card would be paid above the agreed price: confirm the exact amount', {
+        ...line,
+        payout: decision?.payout() ?? null,
+        ineMissing,
+        overRequestCap,
+      });
+
+    // Reglas 3 y 4: la INE, para TODO rol.
+    if (grossCents >= raise.ineThresholdCents || photo.request.ineRequired) {
+      const kyc = await tx.kycProfile.findUnique({
+        where: { userId: photo.request.userId },
+        select: { ineFrontKey: true, ineBackKey: true, kycStatus: true },
+      });
+      const state = ineStateOf(kyc);
+      if (state !== 'ok') {
+        // Regla 9: sin archivo, nada sale hacia el vendedor sin que alguien confirme la cifra (aquí no exime el monto tecleado).
+        if (state === 'missing' && decision && decision.expectedCents !== approveCents) throw held(notConfirmed({ grossCents }), 'ine_missing');
+        throw held(
+          BusinessException.validation('INE_REQUIRED', 'INE on file is required for the request total', {
+            sellRequestId: o.sellRequestId,
+            grossCents,
+            ...line,
+            reason: state,
+          }),
+          state === 'rejected' ? 'ine_rejected' : 'ine_missing',
+          state === 'missing' && decision != null,
+        );
+      }
+    }
+    try {
+      await this.assertPersonaCap(raise.actor, grossCents, { capCents: raise.capCents, details: line });
+    } catch (e) {
+      throw e instanceof BusinessException ? held(e, 'operator_cap') : e;
+    }
+    // Regla 5: la cifra exacta NO pasa del tope.
+    if (overRequest && !isAdmin) {
+      throw held(
+        BusinessException.validation('BUYLIST_LIMIT_EXCEEDED', 'Per-request cap exceeded by the raised total', {
+          scope: 'per_request_raise',
+          capCents: raise.requestCapCents,
+          wouldBeCents: grossCents,
+          ...line,
+        }),
+        'request_cap',
+      );
+    }
+    // MA regla 6: los topes van ANTES: a quien no puede aprobarlo no se le pide confirmar.
+    if (decision?.confirmable && (decision.expectedCents !== approveCents || (needsGross && decision.expectedGrossCents !== grossCents))) {
+      throw notConfirmed(null);
+    }
   }
 
   /** §MESA-ALZA: la solicitud y sus líneas, leídas con la transacción (y el candado) de quien decide. */
   private async readRaisePhoto(tx: Prisma.TransactionClient, sellRequestId: string): Promise<RaisePhoto> {
     const request = await tx.sellRequest.findUniqueOrThrow({
       where: { id: sellRequestId },
-      select: { offerGrossCents: true, quotedTotalCents: true, offerShippingFeeCents: true },
+      select: { offerGrossCents: true, quotedTotalCents: true, offerShippingFeeCents: true, ineRequired: true, userId: true },
     });
     const lines = await tx.sellRequestItem.findMany({ where: { sellRequestId } });
     return { request, lines };
@@ -7741,36 +7840,40 @@ export class BuylistService implements OnModuleInit {
 
   /** §MESA-ALZA reglas 1 a 5 — los frenos de UNA decisión que sube un pago. `null` = no es un alza (repetir un monto ya aprobado no se mira). */
   private async assertRaise(
+    tx: Prisma.TransactionClient,
     photo: RaisePhoto,
     inOfferCycle: boolean,
-    raise: { actor: { role: Role }; capCents: number },
-    o: { itemId: string; agreedCents: number; amountCents: number; previousCents: number | null },
-    confirm: { expectedCents: number | null | undefined } | null,
-  ): Promise<{ grossCents: number; capCents: number } | null> {
-    if (o.amountCents <= (o.previousCents ?? 0)) return null;
-    const grossCents = BuylistService.raisedGrossCents(photo, inOfferCycle, new Map([[o.itemId, o.amountCents]]));
-    await this.assertPersonaCap(raise.actor, grossCents, {
+    raise: RaiseDials,
+    o: RaiseLine & { sellRequestId: string; previousCents: number | null },
+    seen: { confirmable: boolean; expectedCents: number | null | undefined; expectedGrossCents: number | null | undefined },
+  ): Promise<RaiseGate | null> {
+    if (o.approveCents <= (o.previousCents ?? 0)) return null;
+    const grossCents = BuylistService.raisedGrossCents(photo, inOfferCycle, new Map([[o.itemId, o.approveCents]]));
+    const payout = () => {
+      if (!inOfferCycle) return null;
+      const p = projectPayoutNetCents(
+        { lines: photo.lines, offerShippingFeeCents: photo.request.offerShippingFeeCents },
+        { itemId: o.itemId, priceCents: o.approveCents },
+      );
+      return { grossCents: p.grossCents, shippingFeeCents: p.shippingFeeCents, netCents: p.netCents };
+    };
+    await this.assertRaiseBrakes(tx, photo, raise, { ...o, grossCents }, { ...seen, payout });
+    return {
+      grossCents,
       capCents: raise.capCents,
-      details: { itemId: o.itemId, agreedCents: o.agreedCents, approveCents: o.amountCents },
-    });
-    // El tope va ANTES: a quien no puede aprobarlo no se le pide confirmar.
-    if (confirm && confirm.expectedCents !== o.amountCents) {
-      let payout: { grossCents: number; shippingFeeCents: number; netCents: number } | null = null;
-      if (inOfferCycle) {
-        const p = projectPayoutNetCents(
-          { lines: photo.lines, offerShippingFeeCents: photo.request.offerShippingFeeCents },
-          { itemId: o.itemId, priceCents: o.amountCents },
-        );
-        payout = { grossCents: p.grossCents, shippingFeeCents: p.shippingFeeCents, netCents: p.netCents };
-      }
-      throw BusinessException.conflict('PRICE_INCREASE_NOT_CONFIRMED', 'This card would be paid above the agreed price: confirm the exact amount', {
-        itemId: o.itemId,
-        agreedCents: o.agreedCents,
-        approveCents: o.amountCents,
-        payout,
-      });
-    }
-    return { grossCents, capCents: raise.capCents };
+      requestCapCents: raise.requestCapCents,
+      overRequestCap: grossCents > raise.requestCapCents,
+    };
+  }
+
+  /** Los diales de un alza, leídos ANTES de la transacción (MA regla 5); la INE y `ineRequired`, dentro. */
+  private async raiseDials(actor: { id?: string; role: Role }, requestCapCents: number): Promise<RaiseDials> {
+    return {
+      actor,
+      requestCapCents,
+      capCents: await this.settings.getNumber(SettingKey.BUYLIST_OPERATOR_OFFER_CAP_CENTS),
+      ineThresholdCents: await this.settings.getNumber(SettingKey.INE_THRESHOLD_CENTS),
+    };
   }
 
   private async personaResponse(id: string, actor: { role: Role }, now: Date) {
@@ -8247,13 +8350,20 @@ export class BuylistService implements OnModuleInit {
         plans.push(await this.planReceivedVersion(byId.get(v.itemId) as VersionItemRow, req0, v));
       }
     }
-    // §MESA-ALZA regla 4: recibir con versiones promete el monto por correo, así que el tope se mira aquí. Solo el operador tiene tope, y solo si
-    // algo de lo que llega vale más que lo pactado. El dial se lee antes de la transacción.
-    const raiseCapCents =
-      persona?.actorRole === Role.vault_operator &&
-      plans.some((p) => (p.targetCents ?? 0) > ((p.inCycle ? p.item.offeredPriceCents : p.item.quotedPriceCents) ?? 0))
-        ? await this.settings.getNumber(SettingKey.BUYLIST_OPERATOR_OFFER_CAP_CENTS)
-        : null;
+    // §MESA-ALZA regla 4: recibir con versiones promete el monto por correo, así que los frenos se miran aquí, para TODO rol
+    // (§MESA-ALZA-TOTAL: la INE también se le exige al súper-admin), y solo si algo de lo que llega vale más que lo pactado.
+    // Los diales y el override se leen antes de la transacción.
+    let raise: RaiseDials | null = null;
+    if (persona?.actorRole && plans.some((p) => (p.targetCents ?? 0) > ((p.inCycle ? p.item.offeredPriceCents : p.item.quotedPriceCents) ?? 0))) {
+      const owner = await this.prisma.sellRequest.findUniqueOrThrow({
+        where: { id },
+        select: { user: { select: { kycProfile: { select: { capPerRequestCentsOverride: true } } } } },
+      });
+      raise = await this.raiseDials(
+        { id: persona.actorId, role: persona.actorRole },
+        owner.user.kycProfile?.capPerRequestCentsOverride ?? (await this.settings.getNumber(SettingKey.BUYLIST_CAP_PER_REQUEST_CENTS)),
+      );
+    }
     const written: { plan: VersionPlan; w: { applied: boolean; revised: boolean; now: Date } }[] = [];
     const row = await this.prisma.$transaction(async (tx) => {
       // v1.68 · §M5-S: el `where` exige el PASO CORRECTO (`en_transito`) o el destino (idempotente).
@@ -8283,7 +8393,7 @@ export class BuylistService implements OnModuleInit {
       for (const plan of plans) written.push({ plan, w: await this.writeReceivedVersion(tx, plan) });
       // §MESA-ALZA: la solicitud sigue tomada por el `updateMany` de arriba. Con las versiones ya escritas, todas las líneas suman juntas; si pasa,
       // el `throw` deshace transición y versiones (y no sale ningún correo).
-      if (raiseCapCents != null) await this.assertReceiveWithinCap(tx, id, plans, raiseCapCents);
+      if (raise) await this.assertReceiveRaise(tx, id, plans, raise);
       // PROJECTION-EXEMPT: fila cruda DENTRO de la tx; se proyecta abajo con la lista blanca admin.
       // `updateMany` no devuelve filas ⇒ la relectura es la única forma de responder lo ya escrito.
       return tx.sellRequest.findUnique(
@@ -9504,13 +9614,16 @@ export class BuylistService implements OnModuleInit {
     // usuario con tope elevado).
     const kyc = await this.prisma.kycProfile.findUnique({
       where: { userId: item.sellRequest.userId },
-      select: { capPerRequestCentsOverride: true },
+      select: { capPerRequestCentsOverride: true, capPerMonthCentsOverride: true },
     });
     const amlCap =
       kyc?.capPerRequestCentsOverride ??
       (await this.settings.getNumber(SettingKey.BUYLIST_CAP_PER_REQUEST_CENTS));
     let itemStatus: 'aprobada' | 'ajustada';
     const data: Prisma.SellRequestItemUpdateInput = {};
+    const agreedCents = (inOfferCycle ? item.offeredPriceCents : item.quotedPriceCents) ?? 0;
+    // MA regla 6: fuera del ciclo y sin baja aceptada, lo tecleado ES lo que se guarda (no se pide confirmarlo).
+    const confirmable = decision === 'approve' && !(!inOfferCycle && item.revisionState !== 'accepted' && approvedPriceCents != null);
     if (decision === 'approve') {
       itemStatus = 'aprobada';
       // ⚠️ v1.51.20 · BL-27 — EN EL CICLO EL MONTO ES SERVER-SIDE Y ES **EL OFERTADO**: es la cifra
@@ -9549,7 +9662,13 @@ export class BuylistService implements OnModuleInit {
       // cotización) convertía **el caso que D26 existe para atender** —un override motivado por encima
       // del doble— en una oferta VINCULANTE **imposible de aprobar y por tanto de pagar**, sin ningún
       // remedio para el vendedor, que ya mandó la carta. La norma completa está en el helper.
-      await this.assertApprovedPriceWithinCap(effective, item.quotedPriceCents, amlCap, {
+      // §MESA-ALZA-TOTAL regla 6: en un `approve` confirmable que sube lo pactado, el tope de línea es el MENSUAL (también al repetirlo);
+      // el tope por solicitud lo mira la regla 5 sobre el total.
+      const lineCap =
+        ctx && confirmable && effective > agreedCents
+          ? (kyc?.capPerMonthCentsOverride ?? (await this.settings.getNumber(SettingKey.BUYLIST_CAP_PER_MONTH_CENTS)))
+          : amlCap;
+      await this.assertApprovedPriceWithinCap(effective, item.quotedPriceCents, lineCap, {
         relativeCapApplies: !inOfferCycle,
       });
       data.approvedPriceCents = effective;
@@ -9593,13 +9712,9 @@ export class BuylistService implements OnModuleInit {
     const vw: { w: { applied: boolean; revised: boolean; now: Date } | null } = { w: null };
     // §MESA-ALZA: `P` = pactado (lo ofertado; sin oferta, lo cotizado), `A` = lo que esta decisión guardaría. Sin `A > P` no se lee nada
     // nuevo. El dial se lee ANTES de la transacción (dentro pediría una segunda conexión).
-    const agreedCents = (inOfferCycle ? item.offeredPriceCents : item.quotedPriceCents) ?? 0;
     const amountCents = data.approvedPriceCents as number;
-    const raise =
-      ctx && amountCents > agreedCents
-        ? { actor: ctx.actor, capCents: await this.settings.getNumber(SettingKey.BUYLIST_OPERATOR_OFFER_CAP_CENTS) }
-        : null;
-    let gate: { grossCents: number; capCents: number } | null = null;
+    const raise = ctx && amountCents > agreedCents ? await this.raiseDials(ctx.actor, amlCap) : null;
+    let gate: RaiseGate | null = null;
     // §AJUSTE-LEGADO regla 9: línea, plazo del ajuste y total aprobado en UNA transacción con la solicitud `FOR UPDATE`.
     const updated = await this.runWithSellRequestLocked(item.sellRequestId, 'itemDecision', async (tx) => {
       // §MESA-ALZA regla 10 (i): con `A > P`, la solicitud y sus líneas se leen AQUÍ (con el candado), antes de escribir.
@@ -9657,11 +9772,14 @@ export class BuylistService implements OnModuleInit {
           throw BusinessException.conflict('CONFLICT', 'This card was modified by another operation; nothing was changed. Please retry.', { itemId, reason: 'CONCURRENT_UPDATE' });
         }
         // Regla 6: la confirmación es para TODO rol y solo por `approve`. Única excepción: lo que se guarda ES lo tecleado.
-        const confirm =
-          decision === 'approve' && !(!inOfferCycle && item.revisionState !== 'accepted' && approvedPriceCents != null)
-            ? { expectedCents: ctx?.expectedApprovedCents }
-            : null;
-        gate = await this.assertRaise(before, inOfferCycle, raise, { itemId, agreedCents, amountCents, previousCents: line.approvedPriceCents }, confirm);
+        gate = await this.assertRaise(
+          tx,
+          before,
+          inOfferCycle,
+          raise,
+          { sellRequestId: item.sellRequestId, itemId, agreedCents, approveCents: amountCents, previousCents: line.approvedPriceCents },
+          { confirmable, expectedCents: ctx?.expectedApprovedCents, expectedGrossCents: ctx?.expectedRequestGrossCents },
+        );
       }
       // PROJECTION-EXEMPT: fila cruda DENTRO de la tx; el caller la proyecta con
       // `toAdminSellItemRow` antes de devolverla (abajo). `updateMany` no devuelve filas, así que la
@@ -9685,7 +9803,7 @@ export class BuylistService implements OnModuleInit {
     ctx: DecisionContext | undefined,
     row: Prisma.SellRequestItemGetPayload<Record<string, never>>,
     inOfferCycle: boolean,
-    gate: { grossCents: number; capCents: number } | null = null,
+    gate: RaiseGate | null = null,
   ): void {
     if (!ctx) return;
     const agreed = (inOfferCycle ? row.offeredPriceCents : row.quotedPriceCents) ?? 0;
@@ -9703,6 +9821,8 @@ export class BuylistService implements OnModuleInit {
       increaseCents: row.approvedPriceCents == null ? 0 : Math.max(0, row.approvedPriceCents - agreed),
       requestGrossCents: gate?.grossCents ?? null,
       operatorCapCents: gate?.capCents ?? null,
+      requestCapCents: gate?.requestCapCents ?? null,
+      overRequestCap: gate?.overRequestCap ?? null,
     };
   }
 

@@ -3,7 +3,7 @@
  * (API_CONTRACT_MESA_ALZA), por HTTP contra Postgres REAL. Propiedad: backend.
  */
 import { Prisma } from '@prisma/client';
-import { ES, MesaKit, codeOf } from './helpers/mesa-alza-kit';
+import { ES, HUGE, MesaKit, codeOf } from './helpers/mesa-alza-kit';
 
 jest.setTimeout(240_000);
 
@@ -151,7 +151,7 @@ describe('E2E — §MESA-ALZA', () => {
     await k.h.prisma.sellRequest.update({ where: { id: m.id }, data: { offerShippingFeeCents: 100 } });
     await k.dial('price_evidence_mode', mode);
     const before = await k.photo(m.id);
-    const details = { itemId: m.items[0], agreedCents: 1667, approveCents: 450_000, payout: { grossCents: 450_333, shippingFeeCents: 100, netCents: 450_233 } };
+    const details = { itemId: m.items[0], agreedCents: 1667, approveCents: 450_000, payout: { grossCents: 450_333, shippingFeeCents: 100, netCents: 450_233 }, ineMissing: null, overRequestCap: null };
     // Ausente, otro número y `null`. (Con oferta, mandar `approvedPriceCents` es `422 OFFER_PRICE_IMMUTABLE`: no hay forma de eximirse.)
     for (const extra of [{}, { expectedApprovedCents: 449_999 }, { expectedApprovedCents: null }]) {
       expect(refusedWith(await k.approve('admin', m.items[0], { ...ES, ...extra }))).toEqual([409, 'PRICE_INCREASE_NOT_CONFIRMED', details]);
@@ -312,7 +312,7 @@ describe('E2E — §MESA-ALZA', () => {
     (await k.h.prisma.auditLog.findFirstOrThrow({ where: { entityId: itemId, action }, orderBy: { createdAt: 'desc' } })).after;
   const base = (m: { id: string }, over: Record<string, unknown>) => ({
     sellRequestId: m.id, itemStatus: 'aprobada', declaredKey: 'en', receivedKey: null, offeredPriceCents: 1667, quotedPriceCents: 1667,
-    approvedPriceCents: 1667, revisedPriceCents: null, increaseCents: 0, requestGrossCents: null, operatorCapCents: null, ...over,
+    approvedPriceCents: 1667, revisedPriceCents: null, increaseCents: 0, requestGrossCents: null, operatorCapCents: null, requestCapCents: null, overRequestCap: null, ...over,
   });
 
   it('11: al pactado y en alza, `after` lleva lo GUARDADO', async () => {
@@ -322,7 +322,7 @@ describe('E2E — §MESA-ALZA', () => {
     expect(await lastAudit(m.items[0], 'buylist.item.approve')).toEqual(base(m, { receivedKey: 'en' }));
     expect(codeOf(await k.approve('admin', m.items[1], { ...ES, expectedApprovedCents: 450_000 }))).toEqual([200, null]);
     expect(await lastAudit(m.items[1], 'buylist.item.approve')).toEqual(
-      base(m, { receivedKey: 'es', approvedPriceCents: 450_000, increaseCents: 448_333, requestGrossCents: 451_667, operatorCapCents: 600_000 }),
+      base(m, { receivedKey: 'es', approvedPriceCents: 450_000, increaseCents: 448_333, requestGrossCents: 451_667, operatorCapCents: 600_000, requestCapCents: HUGE, overRequestCap: false }),
     );
   });
 
@@ -331,7 +331,7 @@ describe('E2E — §MESA-ALZA', () => {
     const m = await k.unoffered([{ p: 2000 }, { p: 500 }]);
     expect(codeOf(await k.decide('operator', m.items[0], { decision: 'adjust', approvedPriceCents: 3000, receivedLanguage: 'en' }))).toEqual([200, null]);
     expect(await lastAudit(m.items[0], 'buylist.item.adjust')).toEqual(
-      base(m, { itemStatus: 'ajustada', receivedKey: 'en', offeredPriceCents: null, quotedPriceCents: 2000, approvedPriceCents: 3000, increaseCents: 1000, requestGrossCents: 3500, operatorCapCents: 600_000 }),
+      base(m, { itemStatus: 'ajustada', receivedKey: 'en', offeredPriceCents: null, quotedPriceCents: 2000, approvedPriceCents: 3000, increaseCents: 1000, requestGrossCents: 3500, operatorCapCents: 600_000, requestCapCents: HUGE, overRequestCap: false }),
     );
   });
 

@@ -673,7 +673,7 @@ export class AdminBuylistController {
         field: 'reasonCode',
       });
     }
-    const ctx: DecisionContext = { actor: user, expectedApprovedCents: dto.expectedApprovedCents, expectedRevisionProposedAt: dto.expectedRevisionProposedAt };
+    const ctx: DecisionContext = { actor: user, expectedApprovedCents: dto.expectedApprovedCents, expectedRequestGrossCents: dto.expectedRequestGrossCents, expectedRevisionProposedAt: dto.expectedRevisionProposedAt };
     const res = await this.buylist.itemDecision(
       itemId,
       dto.decision,

@@ -327,6 +327,8 @@ export class ItemDecisionDto {
   @IsOptional() @IsInt() @Min(1) @Max(2147483647) receivedProductId?: number | null;
   /** §MESA-ALZA regla 6: la cifra que la persona vio y confirma. Obligatoria cuando `approve` guardaría más que lo pactado (la exige el servicio). */
   @IsOptional() @IsInt() @Min(0) @Max(2147483647) expectedApprovedCents?: number;
+  /** §MESA-ALZA-TOTAL regla 5: el total de la solicitud que el súper-admin confirma cuando pasa del tope por solicitud. */
+  @IsOptional() @IsInt() @Min(0) @Max(2147483647) expectedRequestGrossCents?: number;
   /** §MESA-ALZA regla 11: el `revision.proposedAt` de la baja viva que la pantalla mostraba; `null` = no mostraba ninguna; ausente = como antes. */
   @IsOptional() @IsISO8601({ strict: true }) expectedRevisionProposedAt?: string | null;
 }
