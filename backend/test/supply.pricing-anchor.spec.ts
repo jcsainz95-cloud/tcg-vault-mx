@@ -1,4 +1,5 @@
 import { SupplyPricingService } from '../src/modules/supply/supply-pricing.service';
+import { purchaseView } from '../src/modules/supply/supply-views';
 
 /**
  * §PROVEEDORES-ANCLA §1 — la tabla de «un número y un tope» de `SupplyPricingService`, con dobles de pricing y evidencia.
@@ -98,5 +99,15 @@ describe('§PROVEEDORES-ANCLA §1 — ref, cap y basis', () => {
     expect(JSON.stringify(codeOf(() => svc.assertWithinCap(74161, { cap: RAW, basis: 'unchecked' })))).toContain('ABOVE_MARKET_CAP');
     expect(codeOf(() => svc.assertWithinCap(14832, { cap: 14832, basis: 'checked' }))).toBeNull();
     expect(codeOf(() => svc.assertWithinCap(99999, { cap: null, basis: 'market' }))).toBeNull();
+  });
+});
+
+describe('§PROVEEDORES-ANCLA §2 — el acuerdo de la tienda no lleva el tope de hoy', () => {
+  it('`capNowCents` solo en la vista de admin, aunque se le pase a la de proveedor', () => {
+    const p = { id: 'p1', offerId: 'o1', finish: 'holofoil', qty: 1, agreedUnitCents: 51900, status: 'agreed', units: [], supplier: { id: 's', businessName: 'Tienda' } };
+    const card = { id: 'c1', name: 'Carta', number: '1', setId: 's1', set: { name: 'Set' } };
+    expect(purchaseView(p as never, card as never, 'admin', 14832)).toMatchObject({ capNowCents: 14832, agreedUnitCents: 51900 });
+    expect(purchaseView(p as never, card as never, 'admin')).toMatchObject({ capNowCents: null });
+    expect(Object.keys(purchaseView(p as never, card as never, 'supplier', 14832))).not.toContain('capNowCents');
   });
 });
