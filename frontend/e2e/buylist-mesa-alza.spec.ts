@@ -128,6 +128,10 @@ for (const width of [390, 1280]) {
       await expect(notice).toBeFocused();
       await expect(approve).toBeDisabled();
       await expect(readBox(notice)).not.toBeChecked();
+      // Criterio 20: el segundo toque de un doble toque cae en el botón apagado y no guarda.
+      await approve.click({ force: true });
+      await expect(row.getByTestId('f2-approved-sri-cyc-1')).toHaveCount(0);
+      await expect(notice).toBeVisible();
       const line = bar.getByTestId('increase-payout');
       await expect(line).toContainText('1,501.00');
       await expect(bar.getByTestId('payout-net')).toHaveText(net!);
