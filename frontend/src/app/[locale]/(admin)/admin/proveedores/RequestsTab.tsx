@@ -242,7 +242,7 @@ function RequestRow({ r, canEdit }: { r: SupplyRequestAdmin; canEdit: boolean })
       <CardLine card={r.card} />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <Badge tone={REQUEST_TONE[r.status]}>{ts(r.status)}</Badge>
-        <span className="font-mono text-sm text-text">{t('price', { price: formatMoneyCents(r.unitCents, locale) })}</span>
+        <span className="font-mono text-sm text-text">{t('price', { price: formatMoneyCents(r.unitCents ?? 0, locale) })}</span>
         <span className="font-mono text-sm text-muted">
           {r.fixedPrice ? t('fixedLabel') : r.pctBps != null ? t('pctLabel', { pct: r.pctBps / 100 }) : ''}
           {r.marketCents != null ? ` · ${t('marketLabel', { market: formatMoneyCents(r.marketCents, locale) })}` : ` · ${t('noMarketLabel')}`}

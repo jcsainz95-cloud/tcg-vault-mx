@@ -20,7 +20,7 @@ afterEach(() => {
 
 const card = { id: 'c1', name: 'Charizard ex', number: '125', setName: 'Obsidian', imageUrl: null, rarity: null, finish: 'normal' } as never;
 const sug = (i: number, over: Partial<api.SupplySuggestion> = {}): api.SupplySuggestion => ({
-  id: `s${i}`, card, finish: 'normal', suggestedQty: i === 1 ? 1 : 2, pctBps: 7000, unitCents: 1500, marketCents: 2000,
+  id: `s${i}`, card, finish: 'normal', suggestedQty: i === 1 ? 1 : 2, pctBps: 7000, unitCents: 1500, marketCents: 2000, priceBasis: 'market',
   reasons: [{ kind: 'metadeck', ref: null, rank: 1, copies: 4, mult: 2 }], status: 'draft', skipReason: null, requestId: null, createdAt: '2026-11-20T00:00:00Z', ...over,
 });
 const apiErr = (status: number, code: string) => new ApiClientError(status, { code, message: 'x' } as never);
