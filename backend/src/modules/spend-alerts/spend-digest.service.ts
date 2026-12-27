@@ -48,6 +48,7 @@ import {
   salesUnreadableLine,
 } from './spend-digest-sections';
 import { isYmd, mxDaysRange, prevYmd, yesterdayMx } from './mx-day';
+import { capBrakeLists } from './spend-digest-cap';
 import { summarizeSpendAlerts } from './spend-summary';
 import { ownerRecipients } from './spend-mail.service';
 import { ALERT_ROW_SELECT, loadAlertRefs, toMailView } from './spend-alert.view';
@@ -255,6 +256,8 @@ export class SpendDigestService {
       marks.push({ action: AUDIT_DIGEST_BLOCK_MISSING, entityId: `${day}:${id}` });
     }
     if (recover) await this.recoverMissing(day, sections, marks);
+    // §FRENO-RETENCION «Tope»: se recorta aquí, con TODOS los bloques C del correo ya juntos.
+    capBrakeLists(sections);
     return { sections, marks };
   }
 

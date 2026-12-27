@@ -7,12 +7,14 @@
  */
 import { Finish, ProductType } from '@prisma/client';
 import { variantKey } from '../../common/variant-key';
+import type { MailAttachment } from '../mail/mail.port';
 import { PrismaService } from '../../prisma/prisma.service';
 import { appUrl } from '../buylist/mail-shell';
 import { GAME_LABEL } from '../card-show/eventos/card-show-signup.templates';
 import { finishLabel } from '../pricing/price-evidence.service';
 import type { PricingService } from '../pricing/pricing.service';
 import { mxDaysRange } from './mx-day';
+import type { BrakeCard, BrakeLists } from './spend-digest-cap';
 import { AUDIT_BRAKE_FAILED, AUDIT_HOLD_RELEASED, AUDIT_HOLD_STUCK } from './spend-alerts.constants';
 import { mailDay, mailMoney, MailLocale } from './spend-alert-text';
 
@@ -24,12 +26,16 @@ export interface DigestBlock {
   id: DigestBlockId;
   title: string;
   rows: DigestRow[];
+  /** Solo el C con cartas sin retener o sin revisar: dónde están sus renglones, para el tope por correo (`capBrakeLists`). */
+  brake?: BrakeLists;
 }
 /** Lo que el correo pinta además de lo de siempre: «Falta una parte», «Lo que faltaba» y los bloques en orden. */
 export interface DigestSections {
   missing: string[];
   closing: string[];
   blocks: DigestBlock[];
+  /** Los CSV de los bloques C recortados (§FRENO-RETENCION «Tope»). */
+  attachments?: MailAttachment[];
 }
 export type Localized<T> = Record<MailLocale, T>;
 
@@ -101,7 +107,7 @@ export function readDigestBlock(prisma: PrismaService, id: DigestBlockId, day: s
   if (id === 'B') return vendorsBlock(prisma, createdAt);
   // Las filas del freno cortan a las 08:00 (por su hora de ESCRITURA: una fila que entra tarde sale en la ventana en que entró).
   const late = BRAKE_WINDOW_HOUR * 3_600_000;
-  return stuckBlock(prisma, createdAt, { gte: new Date(range.gte.getTime() + late), lt: new Date(range.lt.getTime() + late) }, pricing);
+  return stuckBlock(prisma, day, createdAt, { gte: new Date(range.gte.getTime() + late), lt: new Date(range.lt.getTime() + late) }, pricing);
 }
 
 type Range = { gte: Date; lt: Date };
@@ -121,11 +127,16 @@ async function cardNames(prisma: PrismaService, ids: string[]): Promise<Map<stri
   return new Map(cards.map((c) => [c.id, `${c.name} ${c.number} (${c.set.name})`]));
 }
 
+/** El rótulo de un renglón: «nombre número (set) · acabado · grado». */
+function cardLabel(byId: Map<string, string>, r: { cardId: string; productType: string; gradeKey: string; finish: string }): string {
+  const grade = r.productType === 'graded' ? ` · ${r.gradeKey.replace(/:/g, '').toUpperCase()}` : '';
+  return `${byId.get(r.cardId) ?? r.cardId} · ${finishLabel(r.finish)}${grade}`;
+}
+
 /** El renglón «carta · acabado · mercado X → Y» (bloques A y C). Sin base conocida (`fromCents=null`) solo dice el mercado nuevo; sin mercado, «—». */
 function changeLine(byId: Map<string, string>, r: { cardId: string; productType: string; gradeKey: string; finish: string; fromCents: number | null; toCents: number | null }, l: MailLocale): string {
-  const grade = r.productType === 'graded' ? ` · ${r.gradeKey.replace(/:/g, '').toUpperCase()}` : '';
   const from = r.fromCents == null ? '' : `${mailMoney(r.fromCents, l)} `;
-  return `${byId.get(r.cardId) ?? r.cardId} · ${finishLabel(r.finish)}${grade} · ${l === 'en' ? 'market' : 'mercado'} ${from}→ ${r.toCents == null ? '—' : mailMoney(r.toCents, l)}`;
+  return `${cardLabel(byId, r)} · ${l === 'en' ? 'market' : 'mercado'} ${from}→ ${r.toCents == null ? '—' : mailMoney(r.toCents, l)}`;
 }
 
 async function releasedBlock(prisma: PrismaService, createdAt: Range): Promise<Localized<DigestBlock> | null> {
@@ -361,7 +372,7 @@ async function runMoves(run: Unchecked[], pricing: () => BrakePricing): Promise<
     .sort((x, y) => changeRatio(y) - changeRatio(x) || byEntity(x, y));
 }
 
-async function stuckBlock(prisma: PrismaService, createdAt: Range, brakeAt: Range, pricing: () => BrakePricing): Promise<Localized<DigestBlock> | null> {
+async function stuckBlock(prisma: PrismaService, day: string, createdAt: Range, brakeAt: Range, pricing: () => BrakePricing): Promise<Localized<DigestBlock> | null> {
   const audit = await prisma.auditLog.findMany({ where: { action: AUDIT_HOLD_STUCK, createdAt }, select: { entityId: true } });
   const n = new Set(audit.map((a) => a.entityId)).size;
   const failed = await brakeFailures(prisma, brakeAt, pricing);
@@ -374,9 +385,13 @@ async function stuckBlock(prisma: PrismaService, createdAt: Range, brakeAt: Rang
   const unheld = [...failed.unheld].sort((x, y) => delta(y) - delta(x) || y.toCents - x.toCents || byEntity(x, y));
   const run = v === 0 ? [] : await runMoves(failed.run, pricing);
   const byId = await cardNames(prisma, [...unheld, ...run].map((u) => u.cardId));
+  const card = (u: Unheld | Move): BrakeCard => ({ label: cardLabel(byId, u), fromCents: u.fromCents, toCents: u.toCents });
+  const lists = { unheld: unheld.map(card), run: run.map(card) };
   return localized((l) => {
     const en = l === 'en';
     const rows: DigestRow[] = [];
+    let unheldStart = 0;
+    let runStart = 0;
     const prose = (text: string) => rows.push({ kind: 'prose', text });
     if (n > 0) prose(en ? `Held prices not settling yet: ${n}. The new price is still held.` : `Precios retenidos sin asentarse: ${n}. El precio nuevo sigue retenido.`);
     if (k === 1) {
@@ -420,6 +435,7 @@ async function stuckBlock(prisma: PrismaService, createdAt: Range, brakeAt: Rang
           ? `What to do: check each price on the list. If it is right, nothing; if not: ${OVERRIDE_PATH.en} (Sell is before VAT and the payment fee; it stays until you remove it). Do not count on it being held automatically.`
           : `Qué hacer: mira cada precio de la lista. Si está bien, nada; si no: ${OVERRIDE_PATH.es} (en Venta es antes de IVA y comisión; queda fijo hasta que lo quites). No cuentes con que se retenga solo.`,
       );
+      unheldStart = rows.length;
       for (const u of unheld) rows.push({ kind: 'mono', text: changeLine(byId, u, l) });
     }
     if (v === 1) {
@@ -437,12 +453,14 @@ async function stuckBlock(prisma: PrismaService, createdAt: Range, brakeAt: Rang
           ? `What to do: not all will have changed. Check the top ones first: they changed the most. If one looks wrong: ${OVERRIDE_PATH.en}.`
           : `Qué hacer: no todos habrán cambiado. Mira primero los de arriba: son los que más cambiaron. Si uno no te cuadra: ${OVERRIDE_PATH.es}.`,
       );
+      runStart = rows.length;
       for (const u of run) rows.push({ kind: 'mono', text: changeLine(byId, u, l) });
     }
     const base = appUrl('admin/m10', l);
     if (base) rows.push({ kind: 'link', label: en ? 'View prices to review' : 'Ver precios por revisar', url: `${base}#precios-por-revisar` });
     const inventory = m > 0 || v > 0 ? appUrl('admin/m1', l) : null;
     if (inventory) rows.push({ kind: 'link', label: en ? 'Open Inventory' : 'Abrir Inventario', url: inventory });
-    return { id: 'C' as const, title: en ? 'Price review' : 'Revisión de precios', rows };
+    const brake = m > 0 || v > 0 ? { day, unheld: { start: unheldStart, cards: lists.unheld }, run: { start: runStart, cards: lists.run } } : undefined;
+    return { id: 'C' as const, title: en ? 'Price review' : 'Revisión de precios', rows, ...(brake ? { brake } : {}) };
   });
 }

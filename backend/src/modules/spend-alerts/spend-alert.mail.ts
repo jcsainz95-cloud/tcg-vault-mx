@@ -387,8 +387,10 @@ export function spendDigestMail(
   const url = spendAlertsListUrl(l);
   const cta = en ? 'SEE THE DAY IN THE PANEL' : 'VER EL DÍA EN EL PANEL';
   const blocks = [headingRow(title, 22), spacerRow(24), proseRow(greeting(r, l)), spacerRow(16), ...sec, smallPrintRow(note), spacerRow(32), ...(url ? [ctaRows(url, cta, 'ink')] : [])];
+  const attachments = extra?.attachments ?? [];
   return {
     subject,
+    ...(attachments.length > 0 ? { attachments } : {}),
     html: mailShell({ locale: l, audience: 'staff', title, preheader: subject, blocks, footerWhy: footerWhy(l) }),
     text: [title, '', greeting(r, l), '', ...txt, note, ...(url ? ['', `${cta}: ${url}`] : []), '', footerWhy(l)].join('\n'),
   };
