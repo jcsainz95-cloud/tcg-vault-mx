@@ -1,20 +1,22 @@
 'use client';
 
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { getBountySuggestions } from '@/lib/api/bounty-suggestions';
-// `lib/api` cablea la simulación de `getBountySuggestions`: sin este import no hay mock.
-import '@/lib/api';
+// ⚠️ `lib/api` además cablea la simulación de `getBountySuggestions`.
+import { putVariantControls } from '@/lib/api';
+import { ApiClientError } from '@/lib/api-client';
 import { formatDate, formatMoneyCents } from '@/lib/format';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useErrorMessage } from '@/components/ui/QueryState';
 import { FinishMark } from '@/components/domain/FinishMark';
 import type { BountySuggestionRowDTO, BountySuggestionsResponse } from '@/types/contract';
 import type { AppLocale } from '@/i18n/routing';
-import { bountyRowKey } from './bounty-view-model';
+import { bountyRowKey, parsePesos, parseQty } from './bounty-view-model';
 
 /**
  * # Bloque «Sugerencias» de M2 › Bounties (§BOUNTY-SUGERENCIAS §4)
@@ -22,15 +24,56 @@ import { bountyRowKey } from './bounty-view-model';
  * Solo sugiere. Tiene su propia petición (la lista de abajo no lo espera) y trae TODAS las filas:
  * se pintan 20 y «Ver más» enseña otras 20 sin volver a pedir (criterio 13).
  * ⛔ Ninguna cifra de dinero se calcula aquí; ⛔ ningún dato de clientes, solo los conteos del servidor.
+ *
+ * ## De sugerencia a bounty: DOS toques (§4 pasos 1-4)
+ * «Crear bounty» re-lee ESA fila y abre el formulario; «Confirmar bounty» la re-lee otra vez y solo
+ * guarda si tarifa, mercado, inventario e historial siguen igual que lo que el dueño está viendo.
+ * ⛔ Nunca se guarda al primer toque ni se reenvía solo.
  */
 export const BOUNTY_SUGGESTIONS_KEY = ['admin-bounty-suggestions'] as const;
 export const SUGGESTIONS_STEP = 20;
+
+/** Lo que, si cambia entre abrir y confirmar, obliga a otro toque (§4 paso 2). */
+const WATCHED = ['curveQuoteCents', 'marketCents', 'onHandQty', 'priorAcquiredQty'] as const;
+
+interface OpenForm {
+  key: string;
+  /** La fila tal como el dueño la está viendo: contra ella se compara al confirmar. */
+  shown: BountySuggestionRowDTO;
+  price: string;
+  qty: string;
+  changed: boolean;
+  error?: unknown;
+}
+
+type Notice = { kind: 'gone' } | { kind: 'saved' } | { kind: 'error'; error: unknown; rowKey?: string };
 
 export function BountySuggestions() {
   const t = useTranslations('admin.m2.bounties.suggestions');
   const tRoot = useTranslations();
   const getError = useErrorMessage('operator');
+  const locale = useLocale() as AppLocale;
+  const tBounties = useTranslations('admin.m2.bounties');
+  const queryClient = useQueryClient();
   const [visible, setVisible] = useState(SUGGESTIONS_STEP);
+  const [open, setOpen] = useState<OpenForm | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  /** Guarda síncrona contra el doble toque: el estado tarda un render en apagar el botón. */
+  const inFlight = useRef(false);
+  const createButtons = useRef(new Map<string, HTMLButtonElement | null>());
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const [focusCreate, setFocusCreate] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (notice) noticeRef.current?.focus();
+  }, [notice]);
+
+  useEffect(() => {
+    if (!focusCreate) return;
+    createButtons.current.get(focusCreate)?.focus();
+    setFocusCreate(null);
+  }, [focusCreate]);
 
   const query = useQuery<BountySuggestionsResponse>({
     queryKey: BOUNTY_SUGGESTIONS_KEY,
@@ -45,6 +88,132 @@ export function BountySuggestions() {
   const hidden = Math.max(0, rows.length - visible);
   const skipped = data?.skipped;
   const anySkipped = !!skipped && skipped.noMarket + skipped.ruleAboveMarket + skipped.manualBuyPrice > 0;
+
+  /** Re-lee ESA fila y la deja pintada en la lista; `null` = ya no se sugiere. */
+  async function reread(row: BountySuggestionRowDTO): Promise<BountySuggestionRowDTO | null> {
+    const res = await getBountySuggestions({ cardId: row.cardId, finish: row.finish });
+    const key = bountyRowKey(row);
+    const fresh = res.rows.find((r) => bountyRowKey(r) === key) ?? null;
+    if (fresh) {
+      queryClient.setQueryData<BountySuggestionsResponse>(BOUNTY_SUGGESTIONS_KEY, (old) =>
+        old ? { ...old, rows: old.rows.map((r) => (bountyRowKey(r) === key ? fresh : r)) } : old,
+      );
+    }
+    return fresh;
+  }
+
+  /** Ya no viene la fila: no se guarda, se avisa y se recarga. */
+  function gone() {
+    setOpen(null);
+    setNotice({ kind: 'gone' });
+    void query.refetch();
+  }
+
+  async function exclusively(key: string, work: () => Promise<void>) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusyKey(key);
+    try {
+      await work();
+    } finally {
+      inFlight.current = false;
+      setBusyKey(null);
+    }
+  }
+
+  /** Primer toque: abre el formulario. No escribe nada. */
+  function openForm(row: BountySuggestionRowDTO) {
+    const key = bountyRowKey(row);
+    void exclusively(key, async () => {
+      setNotice(null);
+      setOpen(null);
+      try {
+        const fresh = await reread(row);
+        if (!fresh) return gone();
+        setOpen({
+          key,
+          shown: fresh,
+          price: String(fresh.suggestedPriceCents / 100),
+          qty: String(fresh.wantedQty),
+          changed: false,
+        });
+      } catch (error) {
+        setNotice({ kind: 'error', error, rowKey: key });
+      }
+    });
+  }
+
+  /** Segundo toque: re-lee, compara y solo entonces guarda. */
+  function confirm(form: OpenForm) {
+    void exclusively(form.key, async () => {
+      setNotice(null);
+      setOpen({ ...form, changed: false, error: undefined });
+      const priceCents = parsePesos(form.price);
+      const qty = parseQty(form.qty);
+      if (priceCents == null || qty == null) return;
+
+      let fresh: BountySuggestionRowDTO | null;
+      try {
+        fresh = await reread(form.shown);
+      } catch (error) {
+        setOpen({ ...form, changed: false, error });
+        return;
+      }
+      if (!fresh) return gone();
+      if (WATCHED.some((f) => fresh[f] !== form.shown[f])) {
+        setOpen({
+          ...form,
+          shown: fresh,
+          price: String(fresh.suggestedPriceCents / 100),
+          changed: true,
+          error: undefined,
+        });
+        return;
+      }
+
+      try {
+        // ⛔ SOLO `bounty`: los precios puestos a mano no se tocan (§4 paso 3). `targetQty` suma lo ya
+        // comprado porque el contador del servidor no se reinicia (§2).
+        await putVariantControls(fresh.cardId, fresh.finish, {
+          bounty: { enabled: true, priceCents, targetQty: fresh.priorAcquiredQty + qty },
+        });
+      } catch (error) {
+        if (error instanceof ApiClientError && error.code === 'BOUNTY_BELOW_RULE') {
+          // La tarifa se movió: se avisa y se recarga; ⛔ no se reenvía.
+          void queryClient.invalidateQueries({ queryKey: ['admin-bounties'] });
+          const again = await reread(fresh).catch(() => null);
+          if (again) {
+            setOpen({ ...form, shown: again, price: String(again.suggestedPriceCents / 100), changed: false, error });
+          } else {
+            setOpen(null);
+            setNotice({ kind: 'error', error });
+            void query.refetch();
+          }
+          return;
+        }
+        setOpen({ ...form, shown: fresh, changed: false, error });
+        return;
+      }
+      setOpen(null);
+      setNotice({ kind: 'saved' });
+      await Promise.all([query.refetch(), queryClient.invalidateQueries({ queryKey: ['admin-bounties'] })]);
+    });
+  }
+
+  function cancel(key: string) {
+    setOpen(null);
+    setFocusCreate(key);
+  }
+
+  function errorText(error: unknown): string {
+    if (error instanceof ApiClientError && error.code === 'BOUNTY_BELOW_RULE') {
+      const rate = error.details?.curveQuoteCents;
+      return tRoot('error.BOUNTY_BELOW_RULE', {
+        suggested: typeof rate === 'number' ? formatMoneyCents(rate, locale) : '—',
+      });
+    }
+    return getError(error);
+  }
 
   return (
     <section aria-labelledby="bounty-suggestions-title" className="flex flex-col gap-4 border-y border-border-strong py-6">
@@ -80,6 +249,18 @@ export function BountySuggestions() {
         </Banner>
       )}
 
+      {notice && (
+        <div ref={noticeRef} tabIndex={-1} className="outline-none">
+          <Banner variant={notice.kind === 'saved' ? 'info' : 'warning'} role="status">
+            {notice.kind === 'gone'
+              ? t('gone')
+              : notice.kind === 'saved'
+                ? tBounties('saved')
+                : errorText(notice.error)}
+          </Banner>
+        </div>
+      )}
+
       {query.isLoading && (
         <div className="flex flex-col gap-2" aria-busy data-testid="suggestions-loading">
           {Array.from({ length: 3 }, (_, i) => (
@@ -92,14 +273,45 @@ export function BountySuggestions() {
 
       {rows.length > 0 && (
         <ul aria-labelledby="bounty-suggestions-title" className="flex flex-col">
-          {rows.slice(0, visible).map((row) => (
-            <SuggestionRow
-              key={bountyRowKey(row)}
-              row={row}
-              salesDays={data!.salesWindowDays}
-              searchDays={data!.searchWindowDays}
-            />
-          ))}
+          {rows.slice(0, visible).map((row) => {
+            const key = bountyRowKey(row);
+            const form = open?.key === key ? open : null;
+            return (
+              <SuggestionRow
+                key={key}
+                row={row}
+                salesDays={data!.salesWindowDays}
+                searchDays={data!.searchWindowDays}
+              >
+                {form ? (
+                  <SuggestionForm
+                    form={form}
+                    saving={busyKey === key}
+                    errorText={form.error ? errorText(form.error) : null}
+                    onChange={(patch) => setOpen({ ...form, ...patch })}
+                    onCancel={() => cancel(key)}
+                    onConfirm={() => confirm(form)}
+                  />
+                ) : (
+                  <div>
+                    <Button
+                      ref={(el) => {
+                        createButtons.current.set(key, el);
+                      }}
+                      size="sm"
+                      variant="secondary"
+                      loading={busyKey === key}
+                      disabled={busyKey !== null}
+                      aria-label={`${t('create')} · ${row.name} #${row.number}`}
+                      onClick={() => openForm(row)}
+                    >
+                      {t('create')}
+                    </Button>
+                  </div>
+                )}
+              </SuggestionRow>
+            );
+          })}
         </ul>
       )}
 
@@ -120,9 +332,10 @@ interface SuggestionRowProps {
   row: BountySuggestionRowDTO;
   salesDays: number;
   searchDays: number | null;
+  children: React.ReactNode;
 }
 
-function SuggestionRow({ row, salesDays, searchDays }: SuggestionRowProps) {
+function SuggestionRow({ row, salesDays, searchDays, children }: SuggestionRowProps) {
   const t = useTranslations('admin.m2.bounties.suggestions');
   const locale = useLocale() as AppLocale;
   const money = (cents: number) => formatMoneyCents(cents, locale);
@@ -156,6 +369,120 @@ function SuggestionRow({ row, salesDays, searchDays }: SuggestionRowProps) {
           }).replace(' ()', '')}
         </p>
       </div>
+      {children}
     </li>
+  );
+}
+
+interface SuggestionFormProps {
+  form: OpenForm;
+  saving: boolean;
+  errorText: string | null;
+  onChange: (patch: Partial<OpenForm>) => void;
+  onCancel: () => void;
+  onConfirm: () => void;
+}
+
+function SuggestionForm({ form, saving, errorText, onChange, onCancel, onConfirm }: SuggestionFormProps) {
+  const t = useTranslations('admin.m2.bounties.suggestions');
+  const tEdit = useTranslations('admin.m2.bounties.edit');
+  const tBounty = useTranslations('admin.bounty');
+  const tRoot = useTranslations();
+  const locale = useLocale() as AppLocale;
+  const money = (cents: number) => formatMoneyCents(cents, locale);
+  const priceRef = useRef<HTMLInputElement>(null);
+  const messageRef = useRef<HTMLDivElement>(null);
+  const row = form.shown;
+
+  // Al abrir, el foco entra en el precio. Espera a que el campo esté habilitado (la re-lectura de la
+  // fila puede seguir marcando `saving` en el primer pintado, y un campo apagado no recibe foco).
+  const focused = useRef(false);
+  useEffect(() => {
+    if (focused.current || saving) return;
+    focused.current = true;
+    priceRef.current?.focus();
+  }, [saving]);
+
+  useEffect(() => {
+    if (form.changed || form.error) messageRef.current?.focus();
+  }, [form.changed, form.error, form.shown, saving]);
+
+  const priceCents = parsePesos(form.price);
+  const qty = parseQty(form.qty);
+  const rateHint = tBounty('mustBeHigherHint', { amount: money(row.curveQuoteCents) });
+  const priceError =
+    priceCents == null || priceCents <= 0
+      ? tRoot('error.BOUNTY_PRICE_REQUIRED')
+      : priceCents <= row.curveQuoteCents
+        ? rateHint
+        : undefined;
+  const qtyError = qty == null ? tRoot('error.BOUNTY_TARGET_REQUIRED') : undefined;
+  const canConfirm = !priceError && !qtyError && !saving;
+
+  return (
+    <form
+      noValidate
+      aria-label={`${t('create')} · ${row.name} #${row.number}`}
+      className="flex flex-col gap-4 border-l-2 border-accent bg-surface-2/40 p-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (canConfirm) onConfirm();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !saving) onCancel();
+      }}
+    >
+      {form.changed && (
+        <div ref={messageRef} tabIndex={-1} className="outline-none">
+          <Banner variant="warning" role="alert">{t('changed')}</Banner>
+        </div>
+      )}
+      {errorText && (
+        <div ref={messageRef} tabIndex={-1} className="outline-none">
+          <Banner variant="danger" role="alert">{errorText}</Banner>
+        </div>
+      )}
+      <div className="grid gap-5 sm:grid-cols-2">
+        <div>
+          <Input
+            ref={priceRef}
+            label={tEdit('price')}
+            prefix="MX$"
+            inputMode="decimal"
+            className="font-mono tabular-nums text-base"
+            value={form.price}
+            disabled={saving}
+            onChange={(e) => onChange({ price: e.target.value })}
+            error={priceError}
+            hint={rateHint}
+          />
+          {!priceError && priceCents != null && priceCents > row.marketCents && (
+            <p role="status" className="mt-2 text-xs text-text">
+              {t('capHint', { market: money(row.marketCents) })}
+            </p>
+          )}
+        </div>
+        <Input
+          label={t('qty')}
+          inputMode="numeric"
+          className="font-mono tabular-nums text-base"
+          value={form.qty}
+          disabled={saving}
+          onChange={(e) => onChange({ qty: e.target.value })}
+          error={qtyError}
+        />
+      </div>
+      {row.priorAcquiredQty > 0 && (
+        <p className="text-xs text-text">{t('history', { count: row.priorAcquiredQty })}</p>
+      )}
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={saving}>
+          {tRoot('common.cancel')}
+        </Button>
+        <Button type="submit" size="sm" disabled={!canConfirm} loading={saving}>
+          {t('confirm')}
+        </Button>
+      </div>
+    </form>
   );
 }

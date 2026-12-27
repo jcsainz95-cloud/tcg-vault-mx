@@ -380,3 +380,24 @@ export function bountyDeleteOutcome(bounty: VariantBountyDTO | null | undefined)
   if (bounty && (bounty.acquiredQty > 0 || bounty.completedAt != null)) return 'unpublished';
   return 'deleted';
 }
+
+// ---------------------------------------------------------------------------
+// Lectura de los campos del formulario: la MISMA regla en el editor de fila y en «Sugerencias».
+// ---------------------------------------------------------------------------
+
+/** `'' ⇒ null` (vacío), texto no numérico ⇒ `undefined` (inválido). */
+export function parsePesos(v: string): number | null | undefined {
+  const s = v.trim();
+  if (s === '') return null;
+  const n = Number(s);
+  if (!Number.isFinite(n)) return undefined;
+  return Math.round(n * 100);
+}
+
+export function parseQty(v: string): number | null | undefined {
+  const s = v.trim();
+  if (s === '') return null;
+  const n = Number(s);
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n < 1) return undefined;
+  return n;
+}

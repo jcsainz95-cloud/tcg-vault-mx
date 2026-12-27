@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ReactNode } from 'react';
-import { screen, fireEvent, within } from '@testing-library/react';
+import { screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '@/test/render';
 import * as api from '@/lib/api';
 import * as sug from '@/lib/api/bounty-suggestions';
@@ -156,5 +156,190 @@ describe('el bloque: lo que se ve', () => {
 
   it('paridad es/en de las claves del bloque', () => {
     expect(Object.keys(en.admin.m2.bounties.suggestions).sort()).toEqual(Object.keys(T).sort());
+  });
+});
+
+// ===========================================================================
+// De sugerencia a bounty (§4 pasos 1-4)
+// ===========================================================================
+function spies(state: BountySuggestionsResponse) {
+  const get = serve(state);
+  const put = vi.spyOn(api, 'putVariantControls').mockResolvedValue({} as never);
+  return { get, put };
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 30));
+
+async function openFirst() {
+  fireEvent.click(await screen.findByRole('button', { name: /Crear bounty · Carta Uno/ }));
+  return screen.findByRole('form', { name: /Carta Uno/ });
+}
+const confirmButton = () => screen.getByRole('button', { name: T.confirm });
+const price = () => screen.getByLabelText(es.admin.m2.bounties.edit.price);
+const qty = () => screen.getByLabelText(T.qty);
+
+describe('criterio 8: nada se guarda sin «Confirmar bounty»', () => {
+  it('el primer toque re-lee la fila, llena precio y cantidad, pone el foco y NO escribe', async () => {
+    const { get, put } = spies(res());
+    renderWithProviders(<BountySuggestions />, 'es');
+    await openFirst();
+    expect(get).toHaveBeenLastCalledWith({ cardId: 'x1', finish: 'holofoil' });
+    expect(price()).toHaveValue('80');
+    expect(price()).toHaveFocus();
+    expect(qty()).toHaveValue('2');
+    await tick();
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('«Cancelar» y Escape cierran sin escribir y devuelven el foco a «Crear bounty»', async () => {
+    const { put } = spies(res());
+    renderWithProviders(<BountySuggestions />, 'es');
+    await openFirst();
+    fireEvent.click(screen.getByRole('button', { name: es.common.cancel }));
+    expect(screen.queryByRole('form')).toBeNull();
+    expect(screen.getByRole('button', { name: /Crear bounty · Carta Uno/ })).toHaveFocus();
+    await openFirst();
+    fireEvent.keyDown(price(), { key: 'Escape' });
+    expect(screen.queryByRole('form')).toBeNull();
+    expect(put).not.toHaveBeenCalled();
+  });
+});
+
+describe('criterio 6: el `PUT` lleva SOLO `bounty`, con `targetQty = historial + cantidad`', () => {
+  it('historial de 3 y cantidad 2 ⇒ 5, con la nota del historial', async () => {
+    const { get, put } = spies(res({ rows: [row({ priorAcquiredQty: 3 })] }));
+    renderWithProviders(<BountySuggestions />, 'es');
+    await openFirst();
+    expect(screen.getByText(/Ya compraste 3 con un bounty anterior/)).toBeInTheDocument();
+    const before = get.mock.calls.length;
+    fireEvent.click(confirmButton());
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect(put.mock.calls[0]).toEqual(['x1', 'holofoil', { bounty: { enabled: true, priceCents: 8_000, targetQty: 5 } }]);
+    expect(await screen.findByText(es.admin.m2.bounties.saved)).toBeInTheDocument();
+    // una relectura de ESA fila antes de guardar y la lista completa después
+    expect(get.mock.calls.slice(before)).toEqual([[{ cardId: 'x1', finish: 'holofoil' }], []]);
+  });
+
+  it('precio y cantidad editados viajan en centavos; doble toque = un solo `PUT`', async () => {
+    const { put } = spies(res());
+    renderWithProviders(<BountySuggestions />, 'es');
+    await openFirst();
+    fireEvent.change(price(), { target: { value: '90.5' } });
+    fireEvent.change(qty(), { target: { value: '4' } });
+    const button = confirmButton();
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    await tick();
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(put.mock.calls[0][2]).toEqual({ bounty: { enabled: true, priceCents: 9_050, targetQty: 4 } });
+  });
+});
+
+describe('§4 paso 4: el precio frente a la tarifa y al mercado', () => {
+  it('menor o igual a la tarifa apaga el botón; mayor que el mercado se permite con su aviso', async () => {
+    spies(res());
+    renderWithProviders(<BountySuggestions />, 'es');
+    await openFirst();
+    fireEvent.change(price(), { target: { value: '60' } });
+    expect(confirmButton()).toBeDisabled();
+    expect(price()).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.change(price(), { target: { value: '60.01' } });
+    expect(confirmButton()).toBeEnabled();
+    fireEvent.change(price(), { target: { value: '120' } });
+    expect(confirmButton()).toBeEnabled();
+    expect(screen.getByText('Pagarás como máximo MX$100.00, el precio de mercado.')).toBeInTheDocument();
+    fireEvent.change(qty(), { target: { value: '0' } });
+    expect(confirmButton()).toBeDisabled();
+  });
+});
+
+describe('criterio 7: cambió algo entre abrir y confirmar ⇒ cero `PUT` y aviso', () => {
+  it.each(['curveQuoteCents', 'marketCents', 'onHandQty', 'priorAcquiredQty'] as const)(
+    '%s',
+    async (field) => {
+      const state = res();
+      const { put } = spies(state);
+      renderWithProviders(<BountySuggestions />, 'es');
+      await openFirst();
+      fireEvent.change(price(), { target: { value: '95' } });
+      fireEvent.change(qty(), { target: { value: '4' } });
+      state.rows = [{ ...state.rows[0], [field]: state.rows[0][field] + 1, suggestedPriceCents: 8_100 }];
+      fireEvent.click(confirmButton());
+      expect(await screen.findByText(T.changed)).toBeInTheDocument();
+      expect(put).not.toHaveBeenCalled();
+      expect(price()).toHaveValue('81');
+      expect(qty()).toHaveValue('4');
+      // Otro toque, sobre lo nuevo, sí guarda: nunca solo.
+      await tick();
+      expect(put).not.toHaveBeenCalled();
+      fireEvent.click(confirmButton());
+      await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    },
+  );
+
+  it('pinta lo nuevo en la fila', async () => {
+    const state = res();
+    spies(state);
+    renderWithProviders(<BountySuggestions />, 'es');
+    await openFirst();
+    state.rows = [row({ onHandQty: 0, marketCents: 11_000 })];
+    fireEvent.click(confirmButton());
+    await screen.findByText(T.changed);
+    const li = screen.getByTestId('bounty-suggestion');
+    expect(li).toHaveTextContent('No te queda ninguna');
+    expect(li).toHaveTextContent('Mercado MX$110.00');
+  });
+
+  it('la fila ya no viene al confirmar: no guarda, avisa y recarga', async () => {
+    const state = res();
+    const { get, put } = spies(state);
+    renderWithProviders(<BountySuggestions />, 'es');
+    await openFirst();
+    state.rows = [];
+    fireEvent.click(confirmButton());
+    expect(await screen.findByText(T.gone)).toBeInTheDocument();
+    expect(await screen.findByText(T.empty)).toBeInTheDocument();
+    expect(get).toHaveBeenLastCalledWith();
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('la fila ya no viene al abrir: avisa y no hay formulario', async () => {
+    const state = res();
+    const { put } = spies(state);
+    renderWithProviders(<BountySuggestions />, 'es');
+    await screen.findByTestId('bounty-suggestion');
+    state.rows = [];
+    fireEvent.click(screen.getByRole('button', { name: /Crear bounty/ }));
+    expect(await screen.findByText(T.gone)).toBeInTheDocument();
+    expect(screen.queryByRole('form')).toBeNull();
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('si la relectura al confirmar falla, no guarda', async () => {
+    const state = res();
+    const { get, put } = spies(state);
+    renderWithProviders(<BountySuggestions />, 'es');
+    await openFirst();
+    get.mockRejectedValueOnce(new ApiClientError(500, { code: 'INTERNAL', message: 'boom' }));
+    fireEvent.click(confirmButton());
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('`422 BOUNTY_BELOW_RULE`: avisa, recarga y no reenvía', async () => {
+    const state = res();
+    const { put } = spies(state);
+    put.mockRejectedValue(
+      new ApiClientError(422, { code: 'BOUNTY_BELOW_RULE', message: 'x', details: { curveQuoteCents: 8_500 } }),
+    );
+    renderWithProviders(<BountySuggestions />, 'es');
+    await openFirst();
+    fireEvent.click(confirmButton());
+    expect(
+      await screen.findByText(es.error.BOUNTY_BELOW_RULE.replace('{suggested}', 'MX$85.00')),
+    ).toBeInTheDocument();
+    await tick();
+    expect(put).toHaveBeenCalledTimes(1);
   });
 });
