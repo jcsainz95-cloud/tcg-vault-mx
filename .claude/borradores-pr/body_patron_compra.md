@@ -1,5 +1,3 @@
-<!-- BORRADOR. No abrir la PR sin sustituir cada «AL ABRIR» por lo medido. -->
-
 ## De dónde sale esto
 
 No es un pedido tuyo. Salió el 26 de diciembre, al preparar el arreglo de la mesa de compra: antes de construirlo se midió un supuesto del diseño y falló. Es un problema que ya está en tu tienda; no lo metió ningún cambio reciente.
@@ -24,6 +22,7 @@ En la compra de cartas a clientes, una carta puede venir en versión con patrón
 - La página del vendedor, cuando llega otra versión, dice cuál llegó y cuál declaró, por su nombre: «Llegó como Inglés · Master Ball; declaraste Inglés · Poké Ball». Medido por calidad en navegador contra un servidor real, en español y en inglés, en celular y en computadora; el correo dice lo mismo.
 - Servidor y tienda se publican juntos con tu botón. Si uno queda arriba unos minutos antes que el otro, la mesa se comporta como hoy (medido por calidad con la tienda nueva y el servidor de antes; el caso contrario, solo leído en el código).
 - En la mesa de recepción ahora siempre puedes elegir la versión de liga que se valuó al cotizar (antes a veces no aparecía); marca la que de verdad llegó, porque de eso depende cuánto se paga. Medido por calidad: con el servidor recién arrancado, antes dos versiones de liga llegaban a la mesa sin nombre; ahora llegan con su nombre.
+- Dos documentos de diseño de lotes que vienen después (consolas y la versión en la mesa). Son solo texto: no cambian nada en la tienda.
 
 ## Qué no cambia
 
@@ -70,7 +69,7 @@ El cambio solo se ve en solicitudes que traigan una carta declarada con patrón.
 
 ## Orden
 
-Va después de las tres de «Precios con evidencia» (L4, L5 y L6) y antes de «Alta por lote», porque es un arreglo de dinero de algo que ya está en tu tienda. AL ABRIR: números de PR.
+Va después de las tres de «Precios con evidencia», que ya publicaste ([PR 225](https://github.com/jcsainz95-cloud/tcg-vault-mx/pull/225), [PR 227](https://github.com/jcsainz95-cloud/tcg-vault-mx/pull/227) y [PR 228](https://github.com/jcsainz95-cloud/tcg-vault-mx/pull/228)), y antes de «Alta por lote», porque es un arreglo de dinero de algo que ya está en tu tienda.
 
 ## Revisiones
 
@@ -78,7 +77,8 @@ Va después de las tres de «Precios con evidencia» (L4, L5 y L6) y antes de «
 - **Pantalla (frontend):** dicho por él: 1218 de 1218 pruebas de las áreas tocadas; sus dos criterios con prueba que se pone roja si se quita el arreglo; 8 de 8 recorridos en navegador (español e inglés, celular y computadora) con la tienda simulada. No la corrió contra el servidor real. Sin textos nuevos.
 - **Calidad (qa):** aprobado con observaciones; nada frena publicar. Dicho por ella, todo en navegador contra un servidor real suyo (español e inglés, celular y computadora): la venta declarando Poké Ball hecha en pantalla; 13 decisiones en la mesa; 5 pagos con la suma exacta; sus tres criterios conformes; el interruptor de pruebas no aparece en la tienda compilada; 4 de 4 sabotajes los detectan las pruebas. Una observación media (regla que ya existía) y tres bajas, en «Límites conocidos». No midió: lector de pantalla, Safari ni Firefox, teléfono real.
 - **Seguridad (seguridad-lead):** aprobado con observaciones, en seguridad y en calidad del código; nada frena publicar. Dicho por ella, con su propia tienda de prueba: un producto ajeno a la carta o inexistente se rechaza; no queda ningún camino en que una carta con patrón se apruebe como «Normal» sin que alguien lo elija; el vendedor no recibe ofertas de otras versiones ni puede leer solicitudes ajenas; los textos que vienen del catálogo salen escapados en el correo; dos personas aprobando la misma carta a la vez no pagan dos veces (0 de 150 resultados incoherentes); 5 de 5 sabotajes los detectan las pruebas. Dos observaciones (una media que ya existía y una baja), en «Límites conocidos». No midió: navegador ni la tienda compilada.
-- **Revisiones automáticas:** AL ABRIR (las de la cabeza de la PR).
+- **Unión con lo publicado:** esta versión ya trae unida tu última publicación (la 228). El código del arreglo quedó idéntico al que aprobaron calidad y seguridad (0 diferencias) y la base de datos no cambia.
+- **Revisiones automáticas de esta publicación:** en curso sobre esta versión; te aviso cuando terminen. Las de la rama antes de unir lo publicado: 51 de 51 en verde.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
