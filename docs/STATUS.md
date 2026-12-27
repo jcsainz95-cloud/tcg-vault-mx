@@ -120,7 +120,7 @@
 
 ## Frontend (frontend) — 2026-12-27 · §CARDSHOW-FECHAS-2027 (`1759c3ca`) · rama `claude/cardshow-fechas-2027`, sin push · pendiente qa + seguridad-lead
 - `/card-show` (`before` y `after`), etiquetas de compartir e imagen con las fechas vigentes (lista en `content/card-show-page.ts`, hora de CDMX); imágenes: `scripts/card-show-og.mjs`. `card-show-cdmx.ics` sigue con diciembre 2026 (correos viejos; la página `before` no lo enlaza).
-- Medido: vitest 8151/8151 (13 omitidas previas), tsc y lint rc 0; tienda compilada con sustituto local: 4 imágenes `200` `image/png` 1200×630, sin desplazamiento a 390. NO MEDIDO: producción, Playwright, WhatsApp/redes reales, Safari.
+- Medido: vitest completo 8151/8151 en `1759c3ca` (13 omitidas previas; no repetido tras unir y enmendar), tsc y lint rc 0; tienda compilada con sustituto local: 4 imágenes `200` `image/png` 1200×630, sin desplazamiento a 390. NO MEDIDO: producción, Playwright, WhatsApp/redes reales, Safari.
 - BINDER-MOVIL-PRECIOS (`901dfac5`, publicado): observado sin construir, a 390 y 820 «Alta rápida» queda encima de «Precios» con 0 piezas; 4 `mockOnly` sin censo (devops). NO MEDIDO: servidor real, Safari/iPhone, lector de pantalla.
 - Venían abiertos: §PATRON-COMPRA sin insignia del patrón en la línea del portal; avisos de «Entregada» en «Piezas rechazadas» y panel «No aceptar» (por lectura); SPEI-PANTALLA, BD-Q2; §BURBUJAS pasada 2 sin gate.
 
