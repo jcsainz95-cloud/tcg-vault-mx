@@ -236,6 +236,14 @@ export interface CsContactEventHistory {
 
 export interface CsNote { text: string; followUpOn: string | null; author: string; createdAt: string }
 
+/** Un Pase anual comprado por el contacto (§CARDSHOW-BOLETOS §11): no es de ningún evento. */
+export interface CsContactPass {
+  number: string;
+  date: string;
+  totalCents: number;
+  paymentMethod: string | null;
+  holders: { name: string; used: number; entries: number }[];
+}
 export interface CsContactDetail {
   id: string;
   firstName: string;
@@ -250,6 +258,7 @@ export interface CsContactDetail {
   events: CsContactEventHistory[];
   /** Registros fuera de toda ventana de evento (interesado en el próximo); vacío si no hay. */
   interestedInNext: CsLegacyEntry[];
+  passes?: CsContactPass[];
 }
 
 export interface CsNewContact { firstName: string; lastName?: string; brand?: string; email?: string; phone?: string; isMerchant?: boolean; isSponsor?: boolean }

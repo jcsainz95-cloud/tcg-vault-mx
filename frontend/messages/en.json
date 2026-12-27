@@ -2400,6 +2400,8 @@
         "rNewA": "Answer"
       },
       "ct": {
+        "passes": "Annual passes",
+        "passPurchase": "Order {number} · {date} · {method} · {total}",
         "title": "Contacts",
         "lede": "Vendors, sponsors and attendees from every event. Each person appears once.",
         "csv": "Download CSV",

@@ -450,6 +450,28 @@ describe('contactos (CSE-1.19)', () => {
     expect(screen.getByTestId('cs-hist-e1')).not.toHaveTextContent(/undefined|lead|signup/);
   });
 
+  it('CSB-47: la ficha enseña los Pases anuales comprados (compra, total, pago y entradas usadas)', async () => {
+    const u = userEvent.setup();
+    m.getCsContact.mockResolvedValue({ ...ANA_DETAIL, events: [], passes: [{ number: 'CS-000200', date: '2027-01-20', totalCents: 30000, paymentMethod: 'card', holders: [{ name: 'Ana López Ruiz', used: 1, entries: 3 }, { name: 'Diego López Ruiz', used: 0, entries: 3 }] }] });
+    await openContacts(u);
+    await u.click(await screen.findByRole('button', { name: 'Ana López Ruiz' }));
+    const blk = await screen.findByTestId('cs-passes');
+    expect(blk).toHaveTextContent('Pases anuales');
+    expect(blk).toHaveTextContent('Compra CS-000200 · 20 ene 2027 · Tarjeta · MX$300.00');
+    expect(blk).toHaveTextContent('Ana López Ruiz · 1 de 3 entradas usadas');
+    expect(blk).toHaveTextContent('Diego López Ruiz · 0 de 3 entradas usadas');
+  });
+
+  it.each([[undefined], [[]]])('ficha sin pases (%j): no se pinta el bloque vacío', async (passes) => {
+    const u = userEvent.setup();
+    m.getCsContact.mockResolvedValue({ ...ANA_DETAIL, passes });
+    await openContacts(u);
+    await u.click(await screen.findByRole('button', { name: 'Ana López Ruiz' }));
+    await screen.findByTestId('cs-hist-e2');
+    expect(screen.queryByTestId('cs-passes')).toBeNull();
+    expect(screen.queryByText('Pases anuales')).toBeNull();
+  });
+
   it('ficha: registro fuera de ventana se muestra en «Interesado en el próximo Card Show»', async () => {
     const u = userEvent.setup();
     await openContacts(u);
