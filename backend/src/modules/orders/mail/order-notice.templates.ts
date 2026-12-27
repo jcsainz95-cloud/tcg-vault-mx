@@ -36,6 +36,15 @@ const MAIL_PATTERN_TEXT: Record<'es' | 'en', Record<string, string>> = {
 };
 
 /**
+ * §PATRON-COMPRA 9b: el rótulo del patrón en CUALQUIER correo (pedidos y compra): la fila de la tabla; sin fila, el `label` del catálogo; sin él, el `code`.
+ * BALL-S3 (CB-19): `hasOwnProperty`, nunca el prototipo: `constructor`/`toString` imprimirían el texto de una función.
+ */
+export function mailPatternLabelOf(code: string, label: string | null | undefined, locale: 'es' | 'en'): string {
+  const known = Object.prototype.hasOwnProperty.call(MAIL_PATTERN_TEXT[locale], code) ? MAIL_PATTERN_TEXT[locale][code] : null;
+  return known ?? label ?? code;
+}
+
+/**
  * v1.116⟨ids⟩ (API_CONTRACT §IDS.5 «correo», DESIGN_SYSTEM IDS-UX.1, HECHOS 2026-11-02 D-6 v3): el texto de la versión de una
  * línea de pedido en el correo, con los MISMOS literales que la tienda (`frontend/messages/{es,en}.json` `version.*`):
  * idioma (solo español), tipo de liga en texto largo y el acabado como lo nombra el cliente. «Español · De liga (Prize Pack) ·
@@ -50,16 +59,12 @@ export function orderMailVersionTextOf(v: OrderMailVersion, locale: 'es' | 'en')
   if (language === 'es') parts.push(t.language.es);
   if (v.stampType) parts.push(t.stampLong[v.stampType]);
   // §BALL: el patrón se nombra con su rótulo es/en (sin código crudo; sin fila ⇒ el `label` congelado).
-  // BALL-S3 (CB-19): `hasOwnProperty`, nunca el prototipo: `constructor`/`toString` imprimirían el texto de una función.
-  if (v.patternCode != null) {
-    const known = Object.prototype.hasOwnProperty.call(MAIL_PATTERN_TEXT[locale], v.patternCode) ? MAIL_PATTERN_TEXT[locale][v.patternCode] : null;
-    parts.push(known ?? v.patternLabel ?? v.patternCode);
-  }
+  if (v.patternCode != null) parts.push(mailPatternLabelOf(v.patternCode, v.patternLabel, locale));
   parts.push(t.finishLabel[finishLabelOf(v.finish ?? 'normal', v.stampType ? v.stampLabel : null)]);
   return parts.join(' · ');
 }
 
-const MAIL_VERSION_TEXT: Record<'es' | 'en', { language: Record<CardLanguage, string>; stampLong: Record<StampType, string>; finishLabel: Record<FinishLabel, string> }> = {
+export const MAIL_VERSION_TEXT: Record<'es' | 'en', { language: Record<CardLanguage, string>; stampLong: Record<StampType, string>; finishLabel: Record<FinishLabel, string> }> = {
   es: {
     language: { en: 'Inglés', es: 'Español' },
     stampLong: {
