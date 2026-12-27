@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import { NONCE_HEADER } from '@/security/csp';
 import { JsonLd } from '@/components/seo/JsonLd';
 import { CARD_SHOW } from '@/content/card-show';
+import { cardShowShare } from '@/content/card-show-page';
 import { CS_EMPTY_PAGE, fetchCardShowPage, type CsPublicPage } from '@/lib/api/card-show-page';
 import { PublicPage } from './_page/PublicPage';
 import { cardShowEventJsonLd } from './_page/event-jsonld';
@@ -28,7 +29,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const when = rangeLabel(e.days);
   const description = [when, e.venue.name].filter(Boolean).join(' · ') || 'Card Show de TCG HUNT.';
   const title = `${e.name} — TCG HUNT`;
-  const image = e.heroImageUrl ?? `${CARD_SHOW.homeUrl}/card-show/og.png`;
+  const image = e.heroImageUrl ?? `${CARD_SHOW.homeUrl}/card-show/${cardShowShare('TCG HUNT').image}`;
   return {
     title,
     description,

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { LogoTcgHunt } from '@/components/domain/LogoTcgHunt';
 import { cn } from '@/lib/cn';
 import { CARD_SHOW } from '@/content/card-show';
-import { PAGE_COPY as C } from '@/content/card-show-page';
+import { PAGE_COPY as C, afterNextLede, beforeDates } from '@/content/card-show-page';
 import {
   whatsappLabel,
   whatsappUrl,
@@ -57,7 +57,7 @@ function Ticket({ facts, access }: { facts: readonly (readonly [string, string])
       {facts.map(([k, v]) => (
         <div key={k} className="flex items-baseline justify-between gap-4 border-b border-on-ink-rule px-5 py-4">
           <dt className="eyebrow">{k}</dt>
-          <dd className="text-right font-mono text-sm text-on-ink">{v}</dd>
+          <dd className="whitespace-pre-line text-right font-mono text-sm text-on-ink">{v}</dd>
         </div>
       ))}
       <div className="flex items-baseline justify-between gap-4 px-5 py-4">
@@ -497,6 +497,7 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
   /* ───── antes del anuncio (sin evento vigente) ───── */
   if (stage === 'before' || (!event && stage !== 'after')) {
     const c = C.before;
+    const dates = beforeDates(now);
     return root(
       <>
         {top({ label: C.notify.cta, href: '#avisame' })}
@@ -507,8 +508,8 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
             eyebrow={c.eyebrow}
             title={c.title}
             accent={c.accent}
-            lede={c.lede}
-            facts={c.facts}
+            lede={dates?.lede ?? c.lede}
+            facts={dates?.facts ?? c.facts}
             access={c.access}
             actions={<a href="#avisame" className={btn}>{C.notify.cta}</a>}
           />
@@ -552,7 +553,7 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
               </ul>
             </section>
           )}
-          <NotifyBlock preview={embedded} eyebrow={c.next} title={c.nextTitle} lede={c.nextLede} />
+          <NotifyBlock preview={embedded} eyebrow={c.next} title={c.nextTitle} lede={afterNextLede(now) ?? c.nextLede} />
         </Main>
       </>,
     );
