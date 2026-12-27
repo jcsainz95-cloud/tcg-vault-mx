@@ -8,7 +8,7 @@ Eres un agente nuevo. Mides y dictas veredicto; no corriges. Lee primero ENTERO 
 - Contrato (manda sobre el código): `docs/API_CONTRACT_CARDSHOW_BOLETOS.md` (167 renglones: §1 a §7 reglas, §9 criterios CSB, §11 «ver ventas»), `docs/API_CONTRACT_CARDSHOW_E4_FINANZAS.md` (70 renglones, CSB-55 a CSB-67), `docs/API_CONTRACT_CARDSHOW_EVENTOS.md` y `…_EVENTOS_CRITERIOS.md` (tablas C-EQ-1), y `docs/DECISIONES.md` desde «§CARDSHOW-BOLETOS» (≈:1268) hasta el final.
 - **Qué entra en esta publicación:** comprar en línea el boleto del día y el Pase anual, cobrar, entregar los QR por correo y en «mis boletos», ver ventas y asistentes en el panel, y el Card Show en Finanzas. **Qué NO entra (no lo cuentes como falta):** cancelar un evento con devoluciones (E5), escanear en la puerta (E6), cobrar en la puerta (E7) y el resto de finanzas (E8).
 - En producción Stripe cobra DE VERDAD y la venta abre el 15 de enero: un fallo aquí es dinero o datos de personas.
-- Mis apuntes al leer los commits (ninguno medido, sin severidad): `/home/user/tcg-vault-mx/.claude/herramientas/_apuntes_compuertas_p1.md` (43 renglones). Toma los de tu mitad y mídelos.
+- Mis apuntes al leer los commits (ninguno medido, sin severidad): `/home/user/tcg-vault-mx/.claude/herramientas/_apuntes_compuertas_p1.md` (48 renglones). Toma los de tu mitad y mídelos.
 - Lo que dijeron los constructores está en sus secciones de `docs/STATUS.md`: no es medida tuya.
 
 ## Lo que nadie puede medir aquí (dilo como NO MEDIDO, no lo inventes)
