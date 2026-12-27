@@ -210,6 +210,7 @@ export function KycSection() {
           <div className="mt-8">
             <KycStateBlock
               kycStatus={status}
+              fileGone={fileGone}
               rejectionReason={data.rejectionReason}
               focusable
               blockRef={blockRef}

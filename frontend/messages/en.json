@@ -187,6 +187,7 @@
       "ineFront": "ID (INE) — front",
       "ineBack": "ID (INE) — back",
       "noneBody": "We only ask for it when a sale goes over our limit. Upload it now and we won't ask again.",
+      "noFileBody": "Your ID photos are not on file. Some sales require them: you can upload them here.",
       "uploadTitle": "Upload your ID (INE)",
       "uploadAgain": "Upload my ID again",
       "ineReceived": "ID (INE) received",

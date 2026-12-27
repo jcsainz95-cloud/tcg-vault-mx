@@ -187,6 +187,7 @@
       "ineFront": "INE — frente",
       "ineBack": "INE — reverso",
       "noneBody": "Solo te la pedimos si una venta supera nuestro límite. Si la subes ahora, no volvemos a pedírtela.",
+      "noFileBody": "Tu expediente no tiene las fotos de tu INE. Algunas ventas la requieren: puedes subirlas aquí.",
       "uploadTitle": "Sube tu INE",
       "uploadAgain": "Volver a subir mi INE",
       "ineReceived": "INE recibida",
