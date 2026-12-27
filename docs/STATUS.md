@@ -131,10 +131,10 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-27 · §MESA-ALZA-TOTAL criterios 1 a 12 (`c0829e2e`, `fb5b483d`, `88fdf352`, `20fad412`, `bed56acf`) sobre §MESA-ALZA · rama `claude/mesa-alza-total`, sin push, sin migración · pendiente frontend (13-14), qa y seguridad-lead
-- `mesa-alza` + `mesa-alza-total` 74/74; 33 suites e2e (mesa, KYC, avisos) 770/775, las 5 rojas = la foto de `mesa-alza` contaba la marca nueva, corregida en su kit; unitarias de lo tocado 103/103 suites (2481/2481); `tsc` y lint 0. Mutaciones 20/20 caen; carrera del criterio 10: 40 rondas, `422+422+422`, 1 correo siempre.
-- Pruebas previas cambiadas: `mesa-alza` :154, :315, :325, :334 (claves nuevas) y su kit (`photo` excluye `buylist.raise.held`); `avisos.pendings` :73; `buylist.m5a` :416 (siembra INE); `sweep.closedat` (doble con `auditLog`); `privacy-footer` (render nuevo).
-- Por ratificar (arquitecto): la oferta con `ineRequired` ya encendida exige INE también bajo el umbral; `overRequestCap` es `null` al súper-admin con monto tecleado; título y botón del correo; una marca fallida solo se anota en log.
+## Backend (backend) — 2026-12-27 · §MESA-ALZA-TOTAL criterios 1 a 12 + ronda 2 (`64c1ed56`, `b9d703e6`, `5f99a333`) · rama `claude/mesa-alza-total`, sin push, sin migración · pendiente frontend (13-14), qa y seguridad-lead
+- Ronda 2: censo de plantillas +2 −0 (la CI roja); criterio 11 con lo listo para pagarse VERDE sobre el código previo (mutación 1/2 casos rojos; con relectura global 2/2); el barrido envía el `requested` de más de 1 h sin resultado (mutaciones 6/6). Unitarias 697/697 suites (12110/12110); 12 suites e2e (mesa, barrido, avisos) 297/297; `tsc`, lint y secretos 0.
+- Correos de INE por solicitud: normal 1; envío sin anotar (corte) +1; fallos anotados, 3. Sin cota si anotar el resultado falla siempre: 1 por barrido (13/13 barridos, 31 días). Disparo manual a la vez que otro barrido: doble 20/20.
+- Por ratificar (arquitecto): tope para el caso sin anotar (el contrato dice «puede repetir»). Sin correo del vendedor o sin servicio: 0 envíos y un aviso en log por barrido.
 - MA-Q5 («Bajar precio» con `receivedLanguage` contra un alza, simultáneos): `503` en la cabeza previa 33/120, con el lote 15/120; sigue abierto. Previos abiertos: L3-S-2, L3-S-5, QA-L3-2, NV-S1, NV-Q1, `deposit:null`, NL-S2..S6, ORDEN-CARTAS-SOLICITUD (2027-01-31).
 - NO MEDIDO: pantalla contra este servidor, CI (aquí Node 22 local), tienda, Stripe real, subida real de INE (sin almacén de archivos), resto de la integración.
 
