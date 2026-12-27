@@ -3,7 +3,7 @@
  * en el estado de resultados (`GET /admin/finance/pnl`), contra Postgres real y la app armada. Las filas se escriben tal como
  * las dejan E2a/E2b. Cada caso usa meses de un año propio (2041 en adelante) para afirmar cifras exactas. Datos inventados.
  */
-import { randomBytes } from 'crypto';
+import { randomBytes, randomUUID } from 'crypto';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { E2EHarness } from './helpers/e2e-app';
 
@@ -328,5 +328,69 @@ describe('§CARDSHOW-BOLETOS E4 — el Card Show en Finanzas', () => {
     expect((await line('2049-01-01', '2049-01-31')).refundsCents).toBe(30000);
     const sales = await h.api('GET', `/admin/card-show/events/${ev.id}/sales`, { token: admin });
     expect(sales.body.totals).toMatchObject({ refundedCents: 30000, disputedCents: 0, netCents: 0 });
+  });
+
+  type Iva = { ivaCollectedCents: number; ivaRefundedCents: number; ivaNetCents: number; cardShow: { ivaCollectedCents: number; ivaRefundedCents: number; ivaNetCents: number }; byOrder: { orderId: string }[] };
+  const iva = async (from: string, to: string) => (await h.api('GET', `/admin/finance/iva?from=${from}&to=${to}`, { token: admin })).body as Iva;
+  const csv = async (from: string, to: string) => (await h.api('GET', `/admin/finance/export.csv?report=iva&from=${from}&to=${to}`, { token: admin })).text;
+
+  it('CSB-63: `/finance/iva` es del negocio entero con su desglose `cardShow`; `statement.iva` igual; la descarga gana sus renglones y suman', async () => {
+    const [from, to] = ['2050-03-01', '2050-03-31'];
+    const march = '2050-03-10T18:00:00Z';
+    // Tienda: un pedido liquidado con 1600 de IVA.
+    const storeId = randomUUID();
+    const user = await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.customer.email }, select: { id: true } });
+    await h.prisma.order.create({
+      data: { id: storeId, userId: user.id, orderNumber: `${RUN}-tienda`, status: 'settled', settledAt: at(march), createdAt: at(march), priceConvention: 'IVA_INCLUSIVE', feeConvention: 'FEE_ON_TOP', fulfillmentMode: 'vault', subtotalCents: 11600, shippingFeeCents: 0, ivaCents: 1600, processingFeeCents: 0, totalCents: 11600, ivaRatePct: 16 },
+    });
+    try {
+      const before = await iva(from, to);
+      expect(before).toMatchObject({ ivaCollectedCents: 1600, ivaRefundedCents: 0, ivaNetCents: 1600, cardShow: { ivaCollectedCents: 0, ivaRefundedCents: 0, ivaNetCents: 0 } });
+      const storeCsv = `orderId,ivaCents,status\n${storeId},1600,settled\n`;
+      expect(await csv(from, to)).toBe(storeCsv);
+
+      const ev = await mkEvent();
+      const pass = await mkOrder(ev, { total: 15000, paidAt: march, over: { kind: 'pass' }, refunds: [{ cents: 5000, at: '2050-03-12T18:00:00Z' }] });
+      // Sin IVA congelado: se deriva a 16 %.
+      const bare = await mkOrder(ev, { total: 11600, paidAt: march, over: { ivaCents: null } });
+      const table = await mkTable(ev, 116000, march);
+      const sponsor = await mkSponsor(ev, 58000, march);
+      await mkExpense(ev, 30000, march);
+
+      const after = await iva(from, to);
+      expect(Object.keys(after)).toEqual(['ivaCollectedCents', 'ivaRefundedCents', 'ivaNetCents', 'cardShow', 'byOrder']);
+      expect(after.cardShow).toEqual({ ivaCollectedCents: 2069 + 1600 + 16000 + 8000, ivaRefundedCents: 690, ivaNetCents: 26979 });
+      expect([after.ivaCollectedCents, after.ivaRefundedCents, after.ivaNetCents]).toEqual([1600 + 27669, 690, 1600 + 26979]);
+      expect(after.byOrder.map((o) => o.orderId)).toEqual([storeId]);
+
+      const p = (await h.api('GET', `/admin/finance/pnl?from=${from}&to=${to}`, { token: admin })).body;
+      expect(p.statement.iva).toEqual({ ivaCollectedCents: after.ivaCollectedCents, ivaRefundedCents: after.ivaRefundedCents, ivaNetCents: after.ivaNetCents });
+      expect(p.cardShow.ivaCents).toBe(after.cardShow.ivaNetCents);
+      const memo = (await h.api('GET', `/admin/reports/finance/pnl?from=${from}&to=${to}`, { token: admin })).body.memo.iva;
+      expect(memo).toEqual({ collectedCents: after.ivaCollectedCents, refundedCents: after.ivaRefundedCents, netCents: after.ivaNetCents });
+      // `previous` hereda el total del negocio en su `statement.iva`.
+      const april = (await h.api('GET', '/admin/finance/pnl?from=2050-04-01&to=2050-04-30&kind=month', { token: admin })).body;
+      expect(april.previous.statement.iva).toEqual(p.statement.iva);
+      expect(april.previous).not.toHaveProperty('cardShow');
+      expect(april.previous).not.toHaveProperty('withCardShow');
+
+      const rows = (await csv(from, to)).split('\n');
+      expect(rows.slice(0, 2)).toEqual(['orderId,ivaCents,status', `${storeId},1600,settled`]);
+      expect(rows.slice(2)).toEqual([
+        `${pass.number},2069,card_show`,
+        `${pass.number},-690,card_show_refund`,
+        `${bare.number},1600,card_show`,
+        `mesa:${ev.slug}:${table.number},16000,card_show_table`,
+        `patrocinio:${sponsor.id},8000,card_show_sponsorship`,
+        '',
+      ]);
+      expect(rows.slice(2, -1).reduce((s, r) => s + Number(r.split(',')[1]), 0)).toBe(after.cardShow.ivaNetCents);
+
+      // Solo Card Show en el periodo: sin renglón en blanco en medio.
+      await h.prisma.order.delete({ where: { id: storeId } });
+      expect((await csv(from, to)).split('\n').slice(0, 2)).toEqual(['orderId,ivaCents,status', `${pass.number},2069,card_show`]);
+    } finally {
+      await h.prisma.order.deleteMany({ where: { id: storeId } });
+    }
   });
 });

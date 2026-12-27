@@ -2048,13 +2048,19 @@ export class AdminService {
     return { totalCustodyValueCents };
   }
 
+  /** `GET /admin/finance/iva`: los totales son del NEGOCIO entero (tienda + Card Show, §CARDSHOW-BOLETOS E4 §3); `byOrder`, solo tienda. */
   async ivaReport(from?: string, to?: string) {
+    return (await this.ivaData(from, to)).report;
+  }
+
+  /** El informe y, para la descarga, los renglones del Card Show (misma lectura: la suma cuadra con `cardShow`). */
+  private async ivaData(from?: string, to?: string) {
     const settledAt = range(from, to);
     const orders = await this.prisma.order.findMany({
       where: { status: { in: ['settled', 'refunded', 'chargeback'] }, ...(settledAt ? { settledAt } : {}) },
       select: { id: true, ivaCents: true, settledAt: true, status: true },
     });
-    const ivaCollectedCents = orders
+    const storeCollectedCents = orders
       .filter((o) => o.status === 'settled')
       .reduce((s, o) => s + o.ivaCents, 0);
     // ⭐ `R-1` — enumerado, no por resto. Aquí el spread era inofensivo (el `select` de arriba ya
@@ -2068,8 +2074,11 @@ export class AdminService {
       status: o.status,
     }));
     // ⭐ v1.80 (§M4-SHIP): el IVA que iba DENTRO de lo devuelto (libro por `submittedAt`, SPEI `paid` por `paidAt`).
-    const { ivaRefundedCents } = await refundsInPeriod(this.prisma, settledAt);
-    return { ivaCollectedCents, ivaRefundedCents, ivaNetCents: ivaCollectedCents - ivaRefundedCents, byOrder };
+    const [store, cardShow] = await Promise.all([refundsInPeriod(this.prisma, settledAt), cardShowFinance(this.prisma, settledAt)]);
+    const ivaCollectedCents = storeCollectedCents + cardShow.iva.ivaCollectedCents;
+    const ivaRefundedCents = store.ivaRefundedCents + cardShow.iva.ivaRefundedCents;
+    const report = { ivaCollectedCents, ivaRefundedCents, ivaNetCents: ivaCollectedCents - ivaRefundedCents, cardShow: cardShow.iva, byOrder };
+    return { report, cardShowRows: cardShow.ivaRows };
   }
 
   async exportCsv(report: string, from?: string, to?: string): Promise<string> {
@@ -2090,8 +2099,12 @@ export class AdminService {
       );
     }
     if (report === 'iva') {
-      const iva = await this.ivaReport(from, to);
-      const rows = iva.byOrder.map((o) => `${o.orderId},${o.ivaCents},${o.status}`).join('\n');
+      const { report: iva, cardShowRows } = await this.ivaData(from, to);
+      // §CARDSHOW-BOLETOS E4 §3: los renglones del Card Show van al final, mismas 3 columnas. Sin ellos, el archivo de siempre.
+      const rows = [
+        ...iva.byOrder.map((o) => `${o.orderId},${o.ivaCents},${o.status}`),
+        ...cardShowRows.map((r) => `${r.ref},${r.ivaCents},${r.status}`),
+      ].join('\n');
       return `orderId,ivaCents,status\n${rows}\n`;
     }
     // inventory — v1.28 (P-24): columnas espejo del breakdown, ADITIVAS AL FINAL de la cabecera
