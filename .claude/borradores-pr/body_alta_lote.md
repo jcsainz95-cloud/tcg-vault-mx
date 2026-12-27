@@ -1,5 +1,3 @@
-<!-- BORRADOR. No abrir la PR sin sustituir cada «AL ABRIR» por lo medido (quedan tres: que la #229 quedó publicada, las pruebas del cruce con la #224 en la CI de la unión y las revisiones automáticas de la cabeza de la PR). -->
-
 ## De dónde sale esto
 
 El 26 de diciembre, por otro chat, te propusieron cambiar el botón «Alta por lote» de Inventario: hoy abre una ventana chica y la propuesta era una página completa, para agregar varias cartas y revisarlas todas antes de subirlas. Contestaste «Sí, pásalo». Esto es ese cambio.
@@ -73,9 +71,9 @@ Revirtiendo esta publicación vuelve la ventana chica. Las piezas que ya se subi
 
 ## Orden
 
-Es el turno 6. Va después de la #223, del cuarto, quinto y sexto arreglos de «Precios con evidencia» (#225, #227 y #228) y del arreglo de cartas con patrón en la mesa de compra (#229), todas ya publicadas (AL ABRIR: confirmar que la #229 quedó publicada).
+Es el turno 6. Va después de la #223, del cuarto, quinto y sexto arreglos de «Precios con evidencia» (#225, #227 y #228) y del arreglo de cartas con patrón en la mesa de compra (#229), todas ya publicadas (la #229 la publicaste el 26 de diciembre a las 10:14 p. m. de México).
 
-Esta versión ya trae dentro todo lo publicado hasta la #229. Un solo cruce: la #224 (el costo sugerido de una carta con patrón en el alta con foto) y este cambio tocan el mismo archivo del servidor. Se unieron sin conflicto y, comparado por huella, lo que la unión le añade a este cambio es exactamente lo que cambió lo publicado. Medido el 27-dic en la unión de ensayo (ya trae dentro la #229 completa): sus 52 revisiones automáticas terminaron, 51 en verde y 1 omitida (una de formato que no corre en el primer envío de una rama), y en sus registros se ven pasar juntas las seis baterías de pruebas de las dos partes: foto, foto con existencias, costo de carta con patrón, las dos del alta por lote y la de lotes de inventario. AL ABRIR: comprobar que esta versión tiene el mismo contenido que esa unión.
+Esta versión ya trae dentro todo lo publicado hasta la #229. Un solo cruce: la #224 (el costo sugerido de una carta con patrón en el alta con foto) y este cambio tocan el mismo archivo del servidor. Se unieron sin conflicto y, comparado por huella, lo que la unión le añade a este cambio es exactamente lo que cambió lo publicado. Medido el 27-dic en la unión de ensayo (ya trae dentro la #229 completa): sus 52 revisiones automáticas terminaron, 51 en verde y 1 omitida (una de formato que no corre en el primer envío de una rama), y en sus registros se ven pasar juntas las seis baterías de pruebas de las dos partes: foto, foto con existencias, costo de carta con patrón, las dos del alta por lote y la de lotes de inventario. Esta versión tiene exactamente el mismo contenido que esa unión (comparado por huella): solo se le sumó tu publicación real de la #229, que no cambia ningún archivo.
 
 ## Revisiones
 
@@ -83,4 +81,8 @@ Esta versión ya trae dentro todo lo publicado hasta la #229. Un solo cruce: la 
 - **Pantalla (frontend):** dicho por él: 8025 de 8025 pruebas de la tienda; español e inglés con las mismas 10368 claves; 25 de 25 recorridos en navegador contra un servidor de prueba. No la corrió contra el servidor real.
 - **Calidad (qa):** aprobado con observaciones; nada frena publicar. Dicho por ella, contra una tienda de prueba completa suya (servidor real, español e inglés, celular y computadora, súper-admin y operador): los 22 criterios conformes; sin piezas duplicadas con dos pestañas a la vez (10 de 10), con respuesta perdida y recarga (4 de 4), con error del servidor sin cuerpo (8 de 8) y con recarga o cierre a media subida (8 de 8); lotes de 200 líneas, 2 de 2; «Listo» dice la verdad de lo que quedó «A la venta» (comprobado en la ficha pública); 4 de 4 fallas sembradas a propósito las detectaron las pruebas. Una observación media (la pieza frenada por costo) y seis bajas. No midió: tu tienda real, las revisiones automáticas, Safari y Firefox, lector de pantalla ni un teléfono de verdad.
 - **Seguridad (seguridad-lead):** aprobado, sin hallazgos críticos, altos ni medios; seis observaciones bajas, anotadas con fecha. Tras las dos revisiones se decidió que nada de lo anotado cambia el código antes de publicar. Dicho por ella, con su propia tienda de prueba: quien no es súper-admin no recibe precios ni costo sugerido en la consulta para revisar, ni el costo de una aportación al subir, repetir o consultar un lote; el lote de otra persona responde igual que uno que no existe; 30 de 30 dobles envíos sin duplicar piezas; una pieza retirada no vuelve a salir a la venta sola (30 de 30); el alta tipo binder, el alta rápida, el alta de una pieza, la gradeada y la de foto responden igual que en lo publicado, salvo lo que este cambio declara. No midió: tu tienda real ni el navegador.
-- **Revisiones automáticas:** AL ABRIR (las de la cabeza de la PR).
+- **Revisiones automáticas:** las de esta publicación empiezan a correr al abrirla; te aviso en el chat cuando terminen. Las de la unión de ensayo, que tiene el mismo contenido, ya salieron completas (51 en verde y 1 omitida, como se explica arriba).
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01S6V7FxVDCBhLduwdp4Jv4R
