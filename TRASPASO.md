@@ -3167,3 +3167,4 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 01:13 UTC del 27: PR 228 PUBLICADA por el dueño (01:05:39 UTC del 27; `production` = `79358b57`; tienda arriba). Turno 5 (§PATRON-COMPRA): unión local `6e735ccd` verificada, falta secretos, subir y abrir PR. Diseño de sugerencias de bounties entregado por el arquitecto: falta mi revisión y commit.
 - 01:14 UTC del 27: PR 229 (§PATRON-COMPRA, turno 5) ABIERTA 01:13:51 UTC, cabeza `6e735ccd`, suscrita, aviso `trig_01V2WtnZGyKwZRAEKf48n6de` a las 02:04 UTC. CI en curso.
 - 01:17 UTC del 27: Sugerencias de bounties: diseño revisado (cuadra con el código) y devuelto al arquitecto con dos puntos; sin commit todavía.
+- 01:19 UTC del 27: Sugerencias de bounties: diseño commiteado y subido (`claude/bounty-sugerencias` = `6c561660`); espera turno 13. PR 229: CI en curso (21 de 93 en verde a las 01:18 UTC).
