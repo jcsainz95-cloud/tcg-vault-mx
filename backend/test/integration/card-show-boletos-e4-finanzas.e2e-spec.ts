@@ -393,4 +393,97 @@ describe('§CARDSHOW-BOLETOS E4 — el Card Show en Finanzas', () => {
       await h.prisma.order.deleteMany({ where: { id: storeId } });
     }
   });
+
+  /** Un pedido de la tienda con utilidad: sin él, «lo que no cambia» compararía ceros. */
+  const mkStoreOrder = async (id: string, iso: string) => {
+    const user = await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.customer.email }, select: { id: true } });
+    await h.prisma.order.create({
+      data: { id, userId: user.id, orderNumber: `${RUN}-${id.slice(0, 8)}`, status: 'settled', settledAt: at(iso), createdAt: at(iso), priceConvention: 'IVA_INCLUSIVE', feeConvention: 'FEE_ON_TOP', fulfillmentMode: 'vault', subtotalCents: 11600, shippingFeeCents: 0, ivaCents: 1600, processingFeeCents: 0, totalCents: 11600, ivaRatePct: 16 },
+    });
+  };
+  /** Todas las fuentes del Card Show en un mismo día. */
+  const everySource = async (iso: string) => {
+    const ev = await mkEvent();
+    await mkOrder(ev, { total: 15000, paidAt: iso, over: { kind: 'pass', stripeFeeCents: null }, refunds: [{ cents: 5000, at: iso }] });
+    await mkOrder(ev, { total: 12000, paidAt: iso, over: { stripeFeeCents: 600 } });
+    await mkTable(ev, 116000, iso);
+    await mkSponsor(ev, 58000, iso);
+    await mkExpense(ev, 30000, iso);
+    await mkCut(ev, 1000, 0, iso);
+  };
+  const get = async (path: string, token = admin) => {
+    const res = await h.api('GET', path, { token });
+    expect([path, res.status, res.status === 200 ? '' : res.text]).toEqual([path, 200, '']);
+    return res;
+  };
+
+  it('CSB-56: con y sin Card Show, lo que §4 marca «igual» es idéntico', async () => {
+    const q = 'from=2023-03-01&to=2023-03-31';
+    const ids = [randomUUID(), randomUUID()];
+    await mkStoreOrder(ids[0], '2023-03-10T18:00:00Z');
+    await mkStoreOrder(ids[1], '2023-02-10T18:00:00Z');
+    try {
+      const same = async () => {
+        const { statement, previous, cardShow, withCardShow, ...flat } = (await get(`/admin/finance/pnl?${q}&kind=month`)).body;
+        const { iva: _a, ...statementSinIva } = statement;
+        const { statement: prevStatement, ...prevFlat } = previous;
+        const { iva: _b, ...prevSinIva } = prevStatement;
+        const { memo, ...lines } = (await get(`/admin/reports/finance/pnl?${q}&kind=month`)).body;
+        const { iva: _c, ...memoSinIva } = memo;
+        return {
+          pnl: { ...flat, statement: statementSinIva, previous: { ...prevFlat, statement: prevSinIva } },
+          csv: (await get(`/admin/finance/export.csv?report=pnl&${q}`)).text,
+          dashboard: (await get(`/admin/dashboard?${q}`)).body,
+          lines: { ...lines, memo: memoSinIva },
+          series: (await get('/admin/reports/finance/pnl/series?from=2023-02-01&to=2023-03-31&groupBy=week')).body,
+          sales: (await get(`/admin/reports/sales?${q}`)).body,
+        };
+      };
+      const before = await same();
+      expect(before.pnl.profitCents).not.toBe(0);
+      expect((await pnl('2023-03-01', '2023-03-31')).cardShow).toEqual(ZERO);
+      await everySource('2023-03-15T18:00:00Z');
+      await everySource('2023-02-15T18:00:00Z');
+      // Que de verdad haya datos al comparar.
+      expect((await pnl('2023-03-01', '2023-03-31')).cardShow.resultCents).not.toBe(0);
+      expect(await same()).toEqual(before);
+    } finally {
+      await h.prisma.order.deleteMany({ where: { id: { in: ids } } });
+    }
+  });
+
+  it('CSB-64: el conector (REST y MCP) da lo mismo que el panel; `cardShow` solo números; operador 403', async () => {
+    const q = 'from=2052-03-01&to=2052-03-31';
+    await everySource('2052-03-15T18:00:00Z');
+    await h.prisma.marketingApiToken.updateMany({ where: { scope: 'finance-reader', revokedAt: null }, data: { revokedAt: new Date() } });
+    const issued = await h.api('POST', '/admin/lectura/tokens', { token: admin, json: { label: 'e2e card show e4' } });
+    expect(issued.status).toBe(201);
+    try {
+      const ip = { 'x-forwarded-for': '198.51.100.231' };
+      const panel = (await get(`/admin/finance/pnl?${q}`)).body;
+      expect(panel.cardShow.resultCents).not.toBe(0);
+      const rest = await h.api('GET', `/lectura/finanzas?${q}`, { token: issued.body.token, headers: ip });
+      expect(rest.status).toBe(200);
+      expect(rest.body.pnl).toEqual(panel);
+      const mcp = await h.api('POST', '/lectura/mcp', { token: issued.body.token, headers: ip, json: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'finanzas', arguments: { from: '2052-03-01', to: '2052-03-31' } } } });
+      expect(JSON.parse(mcp.body.result.content[0].text)).toEqual(rest.body);
+      for (const body of [rest.body.pnl, JSON.parse(mcp.body.result.content[0].text).pnl]) {
+        expect(Object.keys(body.cardShow)).toEqual([...KEYS]);
+        expect(Object.values(body.cardShow).every(Number.isInteger)).toBe(true);
+        expect(Object.keys(body.withCardShow)).toEqual(['contributionCents']);
+        expect(Number.isInteger(body.withCardShow.contributionCents)).toBe(true);
+      }
+      const tools = await h.api('POST', '/lectura/mcp', { token: issued.body.token, headers: ip, json: { jsonrpc: '2.0', id: 2, method: 'tools/list' } });
+      const finanzas = (tools.body.result.tools as { name: string; description: string }[]).find((t) => t.name === 'finanzas')!;
+      expect(finanzas.description).toContain(
+        'El Card Show va aparte en `cardShow` (sin IVA) y no está dentro de ventas ni de utilidad; `withCardShow` es tienda más Card Show. El IVA informativo sí lo incluye.',
+      );
+    } finally {
+      await h.prisma.marketingApiToken.updateMany({ where: { id: issued.body.id }, data: { revokedAt: new Date() } });
+    }
+    const operator = await h.login(E2E_USERS.operator.email, E2E_USERS.operator.password);
+    for (const path of [`/admin/finance/pnl?${q}`, `/admin/finance/iva?${q}`, `/admin/finance/export.csv?report=iva&${q}`]) {
+      expect([path, (await h.api('GET', path, { token: operator })).status]).toEqual([path, 403]);
+    }
+  });
 });
