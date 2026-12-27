@@ -417,7 +417,7 @@ describe('E2E — §MESA-ALZA-TOTAL', () => {
     await noIne();
     const m = await k.received([{ p: 200_000 }, { p: 50_000, v: 200_000 }]);
     const user = await k.h.prisma.user.findUniqueOrThrow({ where: { id: k.userId } });
-    await k.h.prisma.user.update({ where: { id: k.userId }, data: { locale } });
+    await k.h.prisma.user.update({ where: { id: k.userId }, data: { locale: locale as never } });
     try {
       k.mails.length = 0;
       await go('admin', m.items[1], 200_000);

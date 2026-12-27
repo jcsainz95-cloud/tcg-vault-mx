@@ -198,6 +198,7 @@ import {
   statusClockOf,
 } from './buylist-payout';
 import type { ProjectionLine } from './buylist-payout';
+import { ineStateOf } from './buylist-ine';
 import { publishedSellRequest } from './buylist-published';
 import {
   INBOUND_SHIPMENT_SELECT,
@@ -5490,6 +5491,7 @@ export class BuylistService implements OnModuleInit {
         capPerMonthCentsOverride: true,
         ineFrontKey: true,
         ineBackKey: true,
+        kycStatus: true,
       },
     });
     const [capPerRequest, capPerMonth, ineThreshold] = [
@@ -5528,13 +5530,14 @@ export class BuylistService implements OnModuleInit {
     // ⚠️ `ineProvided` NO se lee de la columna `SellRequest.ineProvided`: es un snapshot del intake y
     // el vendedor pudo subir su INE **después**. *Negarle la oferta por leer un snapshot rancio sería
     // rechazarle un documento que ya nos dio.*
-    const ineOnFile = kycAml?.ineFrontKey != null && kycAml?.ineBackKey != null;
+    // §MESA-ALZA-TOTAL reglas 3 y 4: también se pide si la solicitud ya la exige, y una INE rechazada no vale.
+    const ineState = ineStateOf(kycAml);
     // ⚠️ **`ineRequired` es MONÓTONA (`false → true`, jamás al revés)** (§M5-A.4): una oferta que cruza
     // el umbral la ENCIENDE; una que queda por debajo **no la apaga**. Apagarla revertiría en silencio
     // una decisión de cumplimiento ya tomada (el intake la enciende también por una línea en
     // `precio_pendiente`) y no gana nada: si estaba encendida, el INE ya está en archivo.
     const offerCrossesIneThreshold = offerGrossCents >= ineThreshold;
-    if (offerCrossesIneThreshold && !ineOnFile) {
+    if ((offerCrossesIneThreshold || req.ineRequired) && ineState !== 'ok') {
       throw BusinessException.validation(
         'INE_REQUIRED',
         'INE on file is required for the offered gross',
@@ -5546,6 +5549,7 @@ export class BuylistService implements OnModuleInit {
           // sujeto y tiene que saber por qué le pedimos su identificación.
           sellRequestId: id,
           grossCents: offerGrossCents,
+          reason: ineState,
         },
       );
     }
@@ -5800,12 +5804,14 @@ export class BuylistService implements OnModuleInit {
       SettingKey.BUYLIST_OFFER_ACCEPT_DEADLINE_BUSINESS_DAYS,
     );
     const now = new Date();
+    // §MESA-ALZA-TOTAL: el dial se lee antes; la INE y `ineRequired`, dentro y bajo el candado.
+    const ineThreshold = await this.settings.getNumber(SettingKey.INE_THRESHOLD_CENTS);
     const updated = await this.prisma.$transaction(async (tx) => {
       // §BUYLIST-PERSONA PB-1: el neto se SELLA aquí desde el `deliveryMode` vigente (la marca puede haberse puesto/quitado en la espera).
       await tx.$queryRaw`SELECT id FROM "SellRequest" WHERE id = ${id} FOR UPDATE`;
       const cur = await tx.sellRequest.findUnique({
         where: { id },
-        select: { deliveryMode: true, offerGrossCents: true, offerShippingFeeCents: true, offerNetCents: true },
+        select: { deliveryMode: true, offerGrossCents: true, offerShippingFeeCents: true, offerNetCents: true, ineRequired: true, userId: true },
       });
       const personaSeal =
         cur?.deliveryMode === 'in_person' && cur.offerGrossCents != null
@@ -5837,6 +5843,16 @@ export class BuylistService implements OnModuleInit {
           'There is no offer pending authorization on this sell request',
           { offerState: current.offerState, status: current.status },
         );
+      }
+      // §MESA-ALZA-TOTAL «Ofertar y autorizar»: va DESPUÉS de la guarda (una oferta que ya no está pendiente responde eso); el `throw` la deshace.
+      const grossCents = cur?.offerGrossCents ?? 0;
+      if (cur && (grossCents >= ineThreshold || cur.ineRequired)) {
+        const state = ineStateOf(
+          await tx.kycProfile.findUnique({ where: { userId: cur.userId }, select: { ineFrontKey: true, ineBackKey: true, kycStatus: true } }),
+        );
+        if (state !== 'ok') {
+          throw BusinessException.validation('INE_REQUIRED', 'INE on file is required for the offered gross', { sellRequestId: id, grossCents, reason: state });
+        }
       }
       // PROJECTION-EXEMPT: ídem — se proyecta con `offerResponseShape` antes de salir.
       return tx.sellRequest.findUnique({
