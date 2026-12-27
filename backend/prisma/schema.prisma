@@ -4167,6 +4167,7 @@ enum CardShowRefundSource {
   yearend
   manual
   dispute
+  auto
 }
 
 model CardShowEvent {
@@ -4605,6 +4606,10 @@ model CardShowRefund {
   stripeRefundId String               @unique
   refundedAt     DateTime
   reversedAt     DateTime?
+  // §7 (enmienda 3): marca del aviso (cliente o alerta) de esta fila; la cola de cada minuto lo reintenta.
+  noticeSentAt        DateTime?
+  noticeAttempts      Int       @default(0)
+  noticeNextAttemptAt DateTime?
 
   order CardShowTicketOrder @relation(fields: [orderId], references: [id])
   pass  CardShowPass?       @relation(fields: [passId], references: [id], onDelete: Restrict)

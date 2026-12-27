@@ -13,7 +13,7 @@ CREATE TYPE "CardShowOrderKind" AS ENUM ('day', 'pass');
 CREATE TYPE "CardShowPassCancelRule" AS ENUM ('share', 'all', 'none');
 
 -- CreateEnum
-CREATE TYPE "CardShowRefundSource" AS ENUM ('cancel', 'yearend', 'manual', 'dispute');
+CREATE TYPE "CardShowRefundSource" AS ENUM ('cancel', 'yearend', 'manual', 'dispute', 'auto');
 
 -- AlterTable
 ALTER TABLE "CardShowEvent" ADD COLUMN     "earlyLastDay" DATE,
@@ -93,6 +93,9 @@ CREATE TABLE "CardShowRefund" (
     "stripeRefundId" TEXT NOT NULL,
     "refundedAt" TIMESTAMP(3) NOT NULL,
     "reversedAt" TIMESTAMP(3),
+    "noticeSentAt" TIMESTAMP(3),
+    "noticeAttempts" INTEGER NOT NULL DEFAULT 0,
+    "noticeNextAttemptAt" TIMESTAMP(3),
 
     CONSTRAINT "CardShowRefund_pkey" PRIMARY KEY ("id")
 );
@@ -180,4 +183,5 @@ ALTER TABLE "CardShowPass"
   ADD CONSTRAINT "CardShowPass_minor_chk" CHECK (("guardianConsentAt" IS NOT NULL) = "isMinor"),
   ADD CONSTRAINT "CardShowPass_price_chk" CHECK ("priceCents" >= 0);
 ALTER TABLE "CardShowRefund"
-  ADD CONSTRAINT "CardShowRefund_amount_chk" CHECK ("amountCents" > 0);
+  ADD CONSTRAINT "CardShowRefund_amount_chk" CHECK ("amountCents" > 0),
+  ADD CONSTRAINT "CardShowRefund_notice_attempts_chk" CHECK ("noticeAttempts" >= 0);

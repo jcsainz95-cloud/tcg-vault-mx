@@ -34,6 +34,21 @@ describe('CSB-4 — migración de boletos: solo aditiva, sin reescribir filas', 
     expect(added.filter((l) => /NOT NULL/i.test(l) && !/DEFAULT/i.test(l))).toEqual([]);
   });
 
+  it('§7: el reembolso trae el origen `auto` y la marca de su aviso (sin enviar, 0 intentos, sin próximo intento)', async () => {
+    const values = await h.prisma.$queryRaw<{ v: string }[]>`SELECT unnest(enum_range(NULL::"CardShowRefundSource"))::text AS v`;
+    expect(values.map((r) => r.v)).toEqual(['cancel', 'yearend', 'manual', 'dispute', 'auto']);
+    const cols = await h.prisma.$queryRaw<{ name: string; nullable: string; type: string; dflt: string | null }[]>`
+      SELECT column_name AS name, is_nullable AS nullable, data_type AS type, column_default AS dflt FROM information_schema.columns
+       WHERE table_schema = current_schema() AND table_name = 'CardShowRefund' AND column_name LIKE 'notice%' ORDER BY column_name`;
+    expect(cols).toEqual([
+      { name: 'noticeAttempts', nullable: 'NO', type: 'integer', dflt: '0' },
+      { name: 'noticeNextAttemptAt', nullable: 'YES', type: 'timestamp without time zone', dflt: null },
+      { name: 'noticeSentAt', nullable: 'YES', type: 'timestamp without time zone', dflt: null },
+    ]);
+    const [chk] = await h.prisma.$queryRaw<{ def: string }[]>`SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'CardShowRefund_notice_attempts_chk'`;
+    expect(chk?.def).toContain('"noticeAttempts" >= 0');
+  });
+
   it('con 2 compras y 3 boletos previos: conteos, sumas y columnas previas idénticos; el siguiente number no choca', async () => {
     const tables = [...SQL.matchAll(/^CREATE TABLE "(\w+)"/gm)].map((m) => m[1]);
     const enums = [...SQL.matchAll(/^CREATE TYPE "(\w+)"/gm)].map((m) => m[1]);
