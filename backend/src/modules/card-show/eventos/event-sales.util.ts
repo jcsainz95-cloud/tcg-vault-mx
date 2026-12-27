@@ -155,11 +155,11 @@ export function passSaleState(
   nowMs: number,
 ): SaleState {
   const first = editions[0];
-  if (!first || !first.announced) return no('noEdition');
+  // Primera edición cancelada ⇒ `noEdition`, aun sin abrir (§3, enmienda 4-bis).
+  if (!first || !first.announced || first.cancelled) return no('noEdition');
   if (!season.salesOpenAt) return no('noDates');
   if (nowMs < season.salesOpenAt.getTime()) return no('notOpenYet');
-  // Primera edición cancelada ⇒ la venta ya cerró (§3), con la prioridad de motivos de §5.
-  if (first.cancelled || !withinLastDay(season, first, nowMs)) return no('closed');
+  if (!withinLastDay(season, first, nowMs)) return no('closed');
   if (taken >= season.capacity) return no('soldOut');
   if (!season.onlineSalesEnabled) return no('switchOff');
   return { selling: true };
