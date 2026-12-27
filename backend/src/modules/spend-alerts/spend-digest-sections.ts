@@ -13,9 +13,9 @@ import { appUrl } from '../buylist/mail-shell';
 import { GAME_LABEL } from '../card-show/eventos/card-show-signup.templates';
 import { finishLabel } from '../pricing/price-evidence.service';
 import type { PricingService } from '../pricing/pricing.service';
-import { mxDaysRange } from './mx-day';
+import { mxDaysRange, nextYmd, prevYmd } from './mx-day';
 import type { BrakeCard, BrakeLists } from './spend-digest-cap';
-import { AUDIT_BRAKE_FAILED, AUDIT_HOLD_RELEASED, AUDIT_HOLD_STUCK } from './spend-alerts.constants';
+import { AUDIT_BRAKE_FAILED, AUDIT_DIGEST_BLOCK_MISSING, AUDIT_HOLD_RELEASED, AUDIT_HOLD_STUCK } from './spend-alerts.constants';
 import { mailDay, mailMoney, MailLocale } from './spend-alert-text';
 
 export const DIGEST_BLOCK_IDS = ['A', 'B', 'C'] as const;
@@ -105,9 +105,25 @@ export function readDigestBlock(prisma: PrismaService, id: DigestBlockId, day: s
   const createdAt = { gte: range.gte, lt: range.lt };
   if (id === 'A') return releasedBlock(prisma, createdAt);
   if (id === 'B') return vendorsBlock(prisma, createdAt);
-  // Las filas del freno cortan a las 08:00 (por su hora de ESCRITURA: una fila que entra tarde sale en la ventana en que entró).
-  const late = BRAKE_WINDOW_HOUR * 3_600_000;
-  return stuckBlock(prisma, day, createdAt, { gte: new Date(range.gte.getTime() + late), lt: new Date(range.lt.getTime() + late) }, pricing);
+  return stuckBlock(prisma, day, createdAt, pricing);
+}
+
+/** Las 08:00 de México del día `day`. */
+const brakeHourOf = (day: string): Date => new Date(mxDaysRange(day, day).gte.getTime() + BRAKE_WINDOW_HOUR * 3_600_000);
+
+/**
+ * §FRENO-RETENCION «Inicio» (FR-19): desde dónde lee el bloque C del día `day` las filas del freno, según la corrida de D−1.
+ * Salió (`sent`/`empty`) y con C leído ⇒ lo que ocurrió después de esa corrida aunque fuera antes de las 08:00 de D. Falló, sigue
+ * enviando o salió sin C ⇒ D 08:00: su reintento o su recuperación releen la ventana entera de D−1. Nunca corrió ⇒ D−1 08:00.
+ */
+async function brakeWindowStart(prisma: PrismaService, day: string): Promise<Date> {
+  const previous = prevYmd(day);
+  const run = await prisma.spendDigestRun.findUnique({ where: { day: new Date(`${previous}T00:00:00.000Z`) }, select: { status: true, sentAt: true } });
+  if (!run) return brakeHourOf(previous);
+  const eight = brakeHourOf(day);
+  if ((run.status !== 'sent' && run.status !== 'empty') || !run.sentAt || run.sentAt >= eight) return eight;
+  const missed = await prisma.auditLog.count({ where: { action: AUDIT_DIGEST_BLOCK_MISSING, entityId: `${previous}:C` } });
+  return missed > 0 ? eight : run.sentAt;
 }
 
 type Range = { gte: Date; lt: Date };
@@ -372,9 +388,11 @@ async function runMoves(run: Unchecked[], pricing: () => BrakePricing): Promise<
     .sort((x, y) => changeRatio(y) - changeRatio(x) || byEntity(x, y));
 }
 
-async function stuckBlock(prisma: PrismaService, day: string, createdAt: Range, brakeAt: Range, pricing: () => BrakePricing): Promise<Localized<DigestBlock> | null> {
+async function stuckBlock(prisma: PrismaService, day: string, createdAt: Range, pricing: () => BrakePricing): Promise<Localized<DigestBlock> | null> {
   const audit = await prisma.auditLog.findMany({ where: { action: AUDIT_HOLD_STUCK, createdAt }, select: { entityId: true } });
   const n = new Set(audit.map((a) => a.entityId)).size;
+  // Las filas del freno cortan a las 08:00 (por su hora de ESCRITURA: una fila que entra tarde sale en la ventana en que entró).
+  const brakeAt = { gte: await brakeWindowStart(prisma, day), lt: brakeHourOf(nextYmd(day)) };
   const failed = await brakeFailures(prisma, brakeAt, pricing);
   const k = failed.held;
   const r = failed.ready;
