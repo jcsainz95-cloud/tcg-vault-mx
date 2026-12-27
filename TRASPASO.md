@@ -3163,3 +3163,4 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 00:38 UTC del 27: PR 228 (L6) EN VERDE 105 de 105, `clean`; cuerpo al día; aviso programado borrado; dueño avisado. Pregunta abierta: «¿Publicas ya la 228?».
 - 00:57 UTC del 27: Correos: seguridad APROBÓ con observaciones (`9db3957d` subido). COR-S1 MEDIO se arregla antes de publicar (a `backend` cuando termine `qa`); BAJOS en fila nueva CORREOS-RESUMEN-BAJOS.
 - 01:02 UTC del 27: Turno 10 (§MESA-ALZA-TOTAL): unión local `e133211c` (sin subir) y `backend` a47ef186ca69a81a1 construyendo el servidor (62000-62499). Pantalla después del turno 9.
+- 01:09 UTC del 27: Pedido nuevo del dueño (HECHOS:677): sugerencias de bounties con base en lo vendido y los huecos ⇒ lote BOUNTY-SUGERENCIAS, turno 13; `arquitecto` a132144853c37d330 diseñando en `.claude/worktrees/bounty-sugerencias`. CI de correos `1ab3db56`: 52 de 52.
