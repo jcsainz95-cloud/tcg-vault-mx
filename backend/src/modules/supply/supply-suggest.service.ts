@@ -6,7 +6,7 @@ import { BusinessException } from '../../common/business.exception';
 import { parseEnumFilter } from '../../common/enum-filter';
 import { runSerializable } from '../../common/serializable-retry';
 import { MONEY_REF_WHERE, NORMAL_CARD_REF_WHERE, pptStaleOrUnlinkedWhere, pptUnlinkedCardIds } from '../pricing/pricing.service';
-import { SupplyPricingService } from './supply-pricing.service';
+import { SupplyPrice, SupplyPricingService } from './supply-pricing.service';
 import { DEFAULT_PCT_BPS, REQUEST_TTL_MS, SUPPLY_SETTINGS_ID, effectiveUnitCents } from './supply.constants';
 import { pageOf } from './supply.dto';
 import { CardWithSet, cardView } from './supply-views';
@@ -60,7 +60,7 @@ export class SupplySuggestService {
    * Exposición ABIERTA a la vez (centavos; DECISIONES §PROV-F4.6): Σ precio unitario × cantidad PENDIENTE (pedido − reservado − recibido) de TODAS las
    * solicitudes `open` no vencidas, de cualquier `source` (las manuales cuentan). Los aumentos de `qtyWanted` ya van dentro al leer tras el cambio.
    */
-  async openExposure(now: Date, db: Tx | PrismaService = this.prisma, pre?: Map<string, number | null>, strict = false): Promise<number> {
+  async openExposure(now: Date, db: Tx | PrismaService = this.prisma, pre?: Map<string, SupplyPrice>, strict = false): Promise<number> {
     const reqs = await db.supplyRequest.findMany({
       where: { status: 'open', expiresAt: { gt: now } },
       select: { id: true, cardId: true, finish: true, qtyWanted: true, qtyReserved: true, qtyReceived: true, pctBps: true, fixedCents: true },
@@ -70,12 +70,14 @@ export class SupplySuggestService {
     // Mercado: lo precargado FUERA de la transacción (`prefetchMarkets`); solo lo que falte se lee aquí (raro: solicitud nacida entre la precarga y el candado).
     const needMarket = live.filter((r) => r.fixedCents == null && !pre?.has(`${r.cardId}|${r.finish}`));
     if (strict && needMarket.length) throw new MissingMarket(needMarket.map((r) => ({ cardId: r.cardId, finish: r.finish })));
-    const fetched = needMarket.length ? await this.pricing.marketCentsBatch(needMarket.map((r) => ({ cardId: r.cardId, finish: r.finish }))) : new Map<string, number | null>();
-    const markets = new Map<string, number | null>([...(pre ?? []), ...fetched]);
+    const fetched = needMarket.length ? await this.pricing.quoteBatch(needMarket.map((r) => ({ cardId: r.cardId, finish: r.finish }))) : new Map<string, SupplyPrice>();
+    const markets = new Map<string, SupplyPrice>([...(pre ?? []), ...fetched]);
     const snaps = await db.supplySuggestion.findMany({ where: { requestId: { in: live.map((r) => r.id) } }, select: { requestId: true, unitCents: true } });
     let total = 0;
     for (const r of live) {
-      const unit = effectiveUnitCents(r, markets.get(`${r.cardId}|${r.finish}`) ?? null) ?? snaps.find((x) => x.requestId === r.id)?.unitCents ?? 0;
+      // §PROVEEDORES-ANCLA: `ref ?? cap` — una solicitud por % en pausa ocupa cupo al tope, nunca 0.
+      const price = markets.get(`${r.cardId}|${r.finish}`);
+      const unit = effectiveUnitCents(r, price?.ref ?? price?.cap ?? null) ?? snaps.find((x) => x.requestId === r.id)?.unitCents ?? 0;
       total += unit * pendingOf(r);
     }
     return total;
@@ -85,10 +87,10 @@ export class SupplySuggestService {
    * Precarga el mercado de las solicitudes abiertas (+ `extra`) ANTES de abrir la transacción con candado: el pricing usa el pool, y una
    * transacción que espera el candado no debe pedir una segunda conexión (con el pool lleno, el que tiene el candado no podría avanzar).
    */
-  private async prefetchMarkets(now: Date, extra: { cardId: string; finish: Finish }[] = []): Promise<Map<string, number | null>> {
+  private async prefetchMarkets(now: Date, extra: { cardId: string; finish: Finish }[] = []): Promise<Map<string, SupplyPrice>> {
     const open = await this.prisma.supplyRequest.findMany({ where: { status: 'open', expiresAt: { gt: now }, fixedCents: null }, select: { cardId: true, finish: true } });
     const uniq = new Map([...open, ...extra].map((i) => [`${i.cardId}|${i.finish}`, { cardId: i.cardId, finish: i.finish }]));
-    return this.pricing.marketCentsBatch([...uniq.values()]);
+    return this.pricing.quoteBatch([...uniq.values()]);
   }
 
   async settingsReadout(now = new Date()) {
@@ -148,20 +150,37 @@ export class SupplySuggestService {
     const deckNeeds = needsFromDecks(lines.map((l) => ({ cardId: l.matchedCardId as string, quantity: l.quantity, deckSlug: slugByList.get(l.listId) as string, rank: rankByList.get(l.listId) ?? null })), await this.suggestMult(this.prisma));
     const needs = deckNeeds;
 
-    // [2] Cartas (sin energías básicas) y mercado del día por acabado.
+    // [2] Cartas (sin energías básicas) y precio del día por acabado (§PROVEEDORES-ANCLA: `ref`, con UNA lectura de evidencia).
     const cards = needs.size
       ? await this.prisma.card.findMany({ where: { id: { in: [...needs.keys()] } }, select: { id: true, name: true, supertype: true, subtypes: true, availableFinishes: true } })
       : [];
     const eligible = cards.filter((c) => !isBasicEnergy(c));
-    const markets = await this.pricing.marketCentsBatch(eligible.flatMap((c) => c.availableFinishes.map((f) => ({ cardId: c.id, finish: f }))));
+    const prices = await this.pricing.quoteBatch(eligible.flatMap((c) => c.availableFinishes.map((f) => ({ cardId: c.id, finish: f }))));
 
-    interface Cand { cardId: string; finish: Finish; need: number; priorityRank: number; reasons: SuggestReason[]; marketCents: number | null; quarantined: boolean }
+    interface Cand { cardId: string; finish: Finish; need: number; priorityRank: number; reasons: SuggestReason[]; marketCents: number | null; quarantined: boolean; unverified: boolean }
     const cands: Cand[] = [];
     for (const c of eligible) {
       const n = needs.get(c.id) as Need;
-      const pick = pickFinish(c.availableFinishes, (f) => markets.get(`${c.id}|${f}`) ?? null);
+      const pickBy = (k: 'ref' | 'cap' | 'raw') => pickFinish(c.availableFinishes, (f) => prices.get(`${c.id}|${f}`)?.[k] ?? null);
+      let pick = pickBy('ref');
+      let unverified = false;
+      if (pick.marketCents == null) {
+        // Ningún acabado con `ref` pero alguno con tope ⇒ en pausa (`unverified`), no `no_market`.
+        const byCap = pickBy('cap');
+        if (byCap.marketCents != null) {
+          pick = byCap;
+          unverified = true;
+        }
+      } else {
+        // Si el acabado que se elegiría con el mercado de hoy está en pausa, no se salta a OTRO que cueste más que él: este cambio solo baja.
+        const today = pickBy('raw');
+        if (today.marketCents != null && pick.marketCents > today.marketCents) {
+          pick = today;
+          unverified = true;
+        }
+      }
       if (pick.marketCents != null && pick.marketCents < SUGGEST_MIN_MARKET_CENTS) continue; // no vale la pena recogerla
-      cands.push({ cardId: c.id, finish: pick.finish as Finish, need: n.need, priorityRank: n.priorityRank, reasons: n.reasons, marketCents: pick.marketCents, quarantined: false });
+      cands.push({ cardId: c.id, finish: pick.finish as Finish, need: n.need, priorityRank: n.priorityRank, reasons: n.reasons, marketCents: unverified ? null : pick.marketCents, quarantined: false, unverified });
     }
     // Dato dudoso: salto de mercado > 30 % contra la captura anterior ⇒ cuarentena (no se publica; mañana se reevalúa).
     const jumps = await this.marketJumps(cands.filter((c) => c.marketCents != null).map((c) => ({ cardId: c.cardId, finish: c.finish })), now);
@@ -184,11 +203,11 @@ export class SupplySuggestService {
 
   private async apply(
     tx: Tx,
-    cands: { cardId: string; finish: Finish; need: number; priorityRank: number; reasons: SuggestReason[]; marketCents: number | null; quarantined: boolean }[],
+    cands: { cardId: string; finish: Finish; need: number; priorityRank: number; reasons: SuggestReason[]; marketCents: number | null; quarantined: boolean; unverified: boolean }[],
     st: { autoPublish: boolean; defaultPctBps: number; openBudgetCents: number },
     now: Date,
     weekStart: Date,
-    pre: Map<string, number | null>,
+    pre: Map<string, SupplyPrice>,
   ): Promise<SuggestRunResult> {
     const cardIds = [...new Set(cands.map((c) => c.cardId))];
     const stockRows = cardIds.length
@@ -253,7 +272,7 @@ export class SupplySuggestService {
         continue;
       }
       if (c.marketCents == null || c.quarantined) {
-        await upsertLive(key, c, { ...base, suggestedQty: qty, unitCents: null, status: 'skipped', skipReason: c.marketCents != null && c.quarantined ? 'market_jump' : 'no_market' });
+        await upsertLive(key, c, { ...base, suggestedQty: qty, unitCents: null, status: 'skipped', skipReason: c.unverified ? 'unverified' : c.marketCents != null && c.quarantined ? 'market_jump' : 'no_market' });
         res.skipped++;
         continue;
       }
@@ -328,6 +347,14 @@ export class SupplySuggestService {
       this.settings(),
     ]);
     const reasonsOf = await this.readReasons(rows);
+    // §PROVEEDORES-ANCLA: en «Activa», `draft`/`skipped` se calculan AL LEER; `published` enseña lo guardado (`priceBasis: null`). Fuera: lo guardado.
+    const prices = await this.pricing.quoteIfActive(rows.filter((r) => r.status !== 'published').map((r) => ({ cardId: r.cardId, finish: r.finish })));
+    const shown = (r: (typeof rows)[number]) => {
+      if (r.status === 'published') return { unitCents: r.unitCents, marketCents: r.marketCents, priceBasis: null };
+      const price = prices?.get(`${r.cardId}|${r.finish}`);
+      if (!price) return { unitCents: r.unitCents, marketCents: r.marketCents, priceBasis: 'market' as const };
+      return { unitCents: price.ref == null ? null : suggestedUnitCents(price.ref, st.defaultPctBps), marketCents: price.ref, priceBasis: price.basis };
+    };
     return {
       data: rows.map((r) => ({
         id: r.id,
@@ -335,11 +362,10 @@ export class SupplySuggestService {
         finish: r.finish,
         suggestedQty: r.suggestedQty,
         pctBps: st.defaultPctBps,
-        unitCents: r.unitCents,
-        marketCents: r.marketCents,
+        ...shown(r),
         reasons: reasonsOf.get(r.id) ?? [],
         status: r.status,
-        skipReason: r.skipReason as 'no_market' | 'budget' | 'covered' | 'market_jump' | null,
+        skipReason: r.skipReason as 'no_market' | 'budget' | 'covered' | 'market_jump' | 'unverified' | null,
         requestId: r.requestId,
         createdAt: r.createdAt,
       })),
@@ -421,7 +447,7 @@ export class SupplySuggestService {
     return { net: Math.max(0, netTarget(need, stock, reqs.reduce((a, r) => a + pendingOf(r), 0) + unpaid)), reasons };
   }
 
-  private publishTx(id: string, dto: { qty?: number; pctBps?: number }, key: string, actorId: string, now: Date, hash: string, pre: Map<string, number | null>) {
+  private publishTx(id: string, dto: { qty?: number; pctBps?: number }, key: string, actorId: string, now: Date, hash: string, pre: Map<string, SupplyPrice>) {
     return runSerializable(this.prisma, async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SUPPLY_SUGGEST_LOCK_KEY})`;
       const prior = await tx.supplySuggestion.findUnique({ where: { publishKey: key } });
@@ -432,8 +458,10 @@ export class SupplySuggestService {
       const row = await tx.supplySuggestion.findUnique({ where: { id } });
       if (!row) throw BusinessException.notFound();
       if (row.status === 'published') throw BusinessException.conflict('ALREADY_PUBLISHED', 'Suggestion already published');
-      const market = pre.get(`${row.cardId}|${row.finish}`) ?? null;
-      if (market == null) throw BusinessException.conflict('QUARANTINED', 'No market price today', { skipReason: 'no_market' });
+      const price = pre.get(`${row.cardId}|${row.finish}`);
+      if (price?.cap == null) throw BusinessException.conflict('QUARANTINED', 'No market price today', { skipReason: 'no_market' });
+      const market = price.ref;
+      if (market == null) throw BusinessException.conflict('QUARANTINED', 'No verified price for this card', { skipReason: 'unverified' });
       if ((await this.marketJumps([{ cardId: row.cardId, finish: row.finish }], now, tx)).has(`${row.cardId}|${row.finish}`)) {
         throw BusinessException.conflict('QUARANTINED', 'Market moved more than 30% since yesterday', { skipReason: 'market_jump' });
       }
@@ -445,7 +473,7 @@ export class SupplySuggestService {
       const pct = dto.pctBps ?? st.defaultPctBps;
       const unit = effectiveUnitCents({ pctBps: pct, fixedCents: null }, market);
       if (unit == null) throw BusinessException.validation('FIXED_PRICE_REQUIRED', 'Price resolves to zero: use a fixed unit price');
-      this.pricing.assertWithinCap(unit, market);
+      this.pricing.assertWithinCap(unit, price);
       const maxQty = Math.min(row.suggestedQty, live);
       const qty = dto.qty ?? maxQty;
       if (qty > maxQty) throw BusinessException.badRequest('VALIDATION_ERROR', 'qty above the suggested quantity');

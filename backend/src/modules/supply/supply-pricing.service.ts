@@ -119,14 +119,22 @@ export class SupplyPricingService {
 
   /** Muchas (carta, acabado) con el crudo en lote y UNA lectura de evidencia (sugeridas y cupo abierto). */
   async quoteBatch(items: Item[]): Promise<Map<string, SupplyPrice>> {
-    const raws = await this.marketCentsBatch(items);
+    return this.priced(await this.lensFor(items), items);
+  }
+
+  /** Como `quoteBatch`, pero `null` fuera de «Activa» sin leer ni el crudo (quien guarda un número enseña el guardado). */
+  async quoteIfActive(items: Item[]): Promise<Map<string, SupplyPrice> | null> {
     const lens = await this.lensFor(items);
+    return lens.active ? this.priced(lens, items) : null;
+  }
+
+  private async priced(lens: SupplyLens, items: Item[]): Promise<Map<string, SupplyPrice>> {
+    const raws = await this.marketCentsBatch(items);
     return new Map(items.map((i) => [`${i.cardId}|${i.finish}`, lens.apply(i.cardId, i.finish, raws.get(`${i.cardId}|${i.finish}`) ?? null)]));
   }
 
   /** Tope duro (HECHOS 2026-11-12): nadie, ningún rol, paga arriba del tope. Sin tope no hay qué medir. */
-  assertWithinCap(unitCents: number, limit: number | null | Pick<SupplyPrice, 'cap' | 'basis'>): void {
-    const price = typeof limit === 'number' || limit == null ? { cap: limit, basis: 'market' as const } : limit;
+  assertWithinCap(unitCents: number, price: Pick<SupplyPrice, 'cap' | 'basis'>): void {
     if (price.cap == null || unitCents <= price.cap) return;
     if (price.basis === 'checked') {
       throw BusinessException.validation('ABOVE_CHECKED_CAP', 'Price above the verified price of the card is not allowed');
