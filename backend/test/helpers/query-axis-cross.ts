@@ -155,6 +155,10 @@ export const NO_ENUM_POR_RUTA: readonly string[] = [
   'GET /admin/card-show/contacts/export.csv::eventId',
   'GET /admin/card-show/contacts/export.csv::inAll',
   'GET /admin/card-show/contacts/export.csv::purposeNote',
+  // §CARDSHOW-BOLETOS §11 (E3): `dayId` = id de un día de ese evento (otro ⇒ 400 {field}); `purposeNote` = texto libre. Ninguno es un conjunto de tokens.
+  'GET /admin/card-show/events/:id/attendees::dayId',
+  'GET /admin/card-show/events/:id/attendees/export.csv::dayId',
+  'GET /admin/card-show/events/:id/attendees/export.csv::purposeNote',
   'GET /admin/catalog/auto-link-runs::days',
   'GET /admin/catalog/finish-review::cursor',
   'GET /admin/catalog/finish-review::limit',

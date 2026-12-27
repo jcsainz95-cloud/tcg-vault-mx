@@ -178,7 +178,7 @@ describe('§CARDSHOW-BOLETOS E3 — «Asistentes» y su descarga', () => {
 
   it('CSB-50: sin `purpose` ⇒ 400; la bitácora guarda finalidad, tipo y filas, sin nombres ni `q`; 10 por hora', async () => {
     const { ev } = await scene();
-    for (const [query, field] of [['', 'purpose'], ['?purpose=', 'purpose'], ['?purpose=marketing', 'purpose'], ['?purpose=other', 'purposeNote'], ['?purpose=event_logistics&tier=vip', 'tier']]) {
+    for (const [query, field] of [['', 'purpose'], ['?purpose=', 'purpose'], ['?purpose=marketing', 'purpose'], ['?purpose=other', 'purposeNote'], ['?purpose=notices&purposeNote=a&purposeNote=b', 'purposeNote'], ['?purpose=event_logistics&tier=vip', 'tier']]) {
       const r = await csv(ev.id, query);
       expect([query, r.status, (r.body as ApiError).error.details?.field]).toEqual([query, 400, field]);
     }

@@ -145,8 +145,21 @@ export class CardShowEventosController {
 
   // ── «Asistentes» y su descarga (§CARDSHOW-BOLETOS §11) ──
   @Get('events/:id/attendees/export.csv')
-  async exportAttendees(@Param('id') id: string, @CurrentUser('id') userId: string, @Query() query: Record<string, unknown>, @Res() res: Response): Promise<void> {
-    const csv = await this.salesService.exportAttendees(id, query, userId);
+  async exportAttendees(
+    @Param('id') id: string,
+    @CurrentUser('id') userId: string,
+    @Res() res: Response,
+    // `unknown`, no `string`: así un parámetro repetido llega como lista y es `400`, no `a,b`.
+    @Query('kind') kind?: unknown,
+    @Query('dayId') dayId?: unknown,
+    @Query('tier') tier?: unknown,
+    @Query('origin') origin?: unknown,
+    @Query('arrived') arrived?: unknown,
+    @Query('q') q?: unknown,
+    @Query('purpose') purpose?: unknown,
+    @Query('purposeNote') purposeNote?: unknown,
+  ): Promise<void> {
+    const csv = await this.salesService.exportAttendees(id, { kind, dayId, tier, origin, arrived, q, purpose, purposeNote }, userId);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="card-show-asistentes.csv"');
     res.setHeader('Cache-Control', 'no-store');
@@ -154,9 +167,19 @@ export class CardShowEventosController {
   }
 
   @Get('events/:id/attendees')
-  attendees(@Param('id') id: string, @Query() query: Record<string, unknown>, @Res({ passthrough: true }) res: Response) {
+  attendees(
+    @Param('id') id: string,
+    @Res({ passthrough: true }) res: Response,
+    @Query('kind') kind?: unknown,
+    @Query('dayId') dayId?: unknown,
+    @Query('tier') tier?: unknown,
+    @Query('origin') origin?: unknown,
+    @Query('arrived') arrived?: unknown,
+    @Query('q') q?: unknown,
+    @Query('page') page?: unknown,
+  ) {
     res.setHeader('Cache-Control', 'no-store');
-    return this.salesService.attendees(id, query);
+    return this.salesService.attendees(id, { kind, dayId, tier, origin, arrived, q, page });
   }
 
   @Get('events/:id/summary')

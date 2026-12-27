@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { CardShowOrderPayMethod, CardShowRefundSource, Prisma } from '@prisma/client';
+import { CardShowOrderChannel, CardShowOrderKind, CardShowOrderPayMethod, CardShowPriceTier, CardShowRefundSource, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { BusinessException } from '../../../common/business.exception';
 import { assertEnumFilter, parseEnumFilter } from '../../../common/enum-filter';
@@ -84,10 +84,11 @@ const livePending = (now: number): Prisma.CardShowTicketOrderWhereInput => ({
 // ───────────────────────────── asistentes ─────────────────────────────
 
 export const ATTENDEES_PAGE_SIZE = 50;
-const KINDS = ['day', 'pass'] as const;
-const TIERS = ['early', 'day'] as const;
-const ORIGINS = ['online', 'door'] as const;
-const ARRIVED = ['yes', 'no'] as const;
+// Clase E de §0-Q: el dominio es el enum de Prisma, sin transcribirlo.
+export const ATTENDEE_KINDS = Object.values(CardShowOrderKind);
+export const ATTENDEE_TIERS = Object.values(CardShowPriceTier);
+export const ATTENDEE_ORIGINS = Object.values(CardShowOrderChannel);
+export const ATTENDEE_ARRIVED = ['yes', 'no'] as const;
 
 /** Parámetros crudos de la consulta. */
 export interface AttendeeQuery {
@@ -101,11 +102,11 @@ export interface AttendeeQuery {
 }
 
 interface AttendeeFilters {
-  kind: (typeof KINDS)[number];
+  kind: (typeof ATTENDEE_KINDS)[number];
   dayId?: string;
-  tier?: (typeof TIERS)[number];
-  origin?: (typeof ORIGINS)[number];
-  arrived?: (typeof ARRIVED)[number];
+  tier?: (typeof ATTENDEE_TIERS)[number];
+  origin?: (typeof ATTENDEE_ORIGINS)[number];
+  arrived?: (typeof ATTENDEE_ARRIVED)[number];
   q?: string;
 }
 
@@ -175,7 +176,8 @@ export class CardShowSalesService {
     // `purpose` es un SELECTOR: ausente, vacío o en blanco ⇒ 400 {field, allowed}. No filtra (igual que en contactos).
     const blank = raw.purpose === undefined || (typeof raw.purpose === 'string' && raw.purpose.trim() === '');
     const purpose = assertEnumFilter('purpose', (blank ? '' : raw.purpose) as string, EXPORT_PURPOSES as readonly ExportPurpose[]);
-    const note = typeof raw.purposeNote === 'string' ? raw.purposeNote.trim() : '';
+    if (raw.purposeNote !== undefined && typeof raw.purposeNote !== 'string') throw bad('purposeNote');
+    const note = (raw.purposeNote as string | undefined)?.trim() ?? '';
     if (purpose === 'other' && note === '') throw bad('purposeNote');
     if (note.length > 300 || note.includes('\u0000')) throw bad('purposeNote');
     const ev = await this.eventOf(eventId);
@@ -212,10 +214,10 @@ export class CardShowSalesService {
   }
 
   private parseFilters(raw: AttendeeQuery, ev: { days: { id: string }[] }): AttendeeFilters {
-    const kind = parseEnumFilter('kind', raw.kind, KINDS) ?? 'day';
-    const tier = parseEnumFilter('tier', raw.tier, TIERS);
-    const origin = parseEnumFilter('origin', raw.origin, ORIGINS);
-    const arrived = parseEnumFilter('arrived', raw.arrived, ARRIVED);
+    const kind = parseEnumFilter('kind', raw.kind, ATTENDEE_KINDS) ?? 'day';
+    const tier = parseEnumFilter('tier', raw.tier, ATTENDEE_TIERS);
+    const origin = parseEnumFilter('origin', raw.origin, ATTENDEE_ORIGINS);
+    const arrived = parseEnumFilter('arrived', raw.arrived, ATTENDEE_ARRIVED);
     let dayId: string | undefined;
     if (raw.dayId !== undefined && raw.dayId !== '') {
       if (typeof raw.dayId !== 'string' || !ev.days.some((d) => d.id === raw.dayId)) throw bad('dayId');
