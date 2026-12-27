@@ -84,6 +84,8 @@ export const AUDIT_PREVIEW = 'pricing.evidence_preview';
 export const AUDIT_CUT_MAIL = 'pricing.evidence_cut_mail';
 export const AUDIT_PROMOTED = 'pricing.evidence_promoted';
 export { AUDIT_ALARM };
+/** §EVIDENCIA-L5 regla 9: corta (y revierte) la transacción del encendido automático. */
+class OwnerChoseMode extends Error {}
 const REASON_TEXT: Record<string, string> = {
   suspects_over_cap: 'más cartas con precio fuera de lo normal que el tope permitido',
   non_suspect_change: 'una carta normal habría cambiado de precio',
@@ -170,6 +172,11 @@ export interface PriceEvidenceStatusDto {
   counts: { coherente: number; respaldada: number; sinRespaldo: number; sinVerificar: number; mercadoBajo: number };
   wouldChange: number;
   fuseTripped: boolean;
+}
+
+/** `GET /admin/pricing/evidence/health` (§EVIDENCIA-L5, forma EXACTA del contrato). */
+export interface PriceEvidenceHealthDto {
+  readFailure: null | { now: boolean; recordedAt: string | null };
 }
 
 interface PriorRow {
@@ -812,11 +819,20 @@ export class PriceEvidenceService {
     }
     if (await this.ownerSet()) return;
     // Por la puerta única de ajustes (valida, escribe y avisa al resto del sistema); SIN actor: la promoción del job no marca «dueño cambió el modo».
-    await this.settings.update({ priceEvidenceMode: 'on' }, undefined, async (tx) => {
-      await tx.auditLog.create({
-        data: { action: AUDIT_PROMOTED, entityType: 'PriceEvidence', entityId: day, after: { from: 'shadow', to: 'on', basedOn: prev, runs: days.length, cutRows: w.cutRows } as Prisma.InputJsonValue },
+    // §EVIDENCIA-L5 regla 9: el dueño puede guardar entre la comprobación de arriba y esta escritura. La marca se relee con el MISMO `tx`, ya
+    // escrito el modo (con la fila tomada, un guardado en vuelo ya confirmó); si está, lanzar revierte el `on` y no queda asiento.
+    try {
+      await this.settings.update({ priceEvidenceMode: 'on' }, undefined, async (tx) => {
+        if ((await this.settings.getRaw(SettingKey.PRICE_EVIDENCE_OWNER_SET, tx)) === true) throw new OwnerChoseMode();
+        await tx.auditLog.create({
+          data: { action: AUDIT_PROMOTED, entityType: 'PriceEvidence', entityId: day, after: { from: 'shadow', to: 'on', basedOn: prev, runs: days.length, cutRows: w.cutRows } as Prisma.InputJsonValue },
+        });
       });
-    });
+    } catch (e) {
+      if (!(e instanceof OwnerChoseMode)) throw e;
+      this.logger.warn('price-evidence: el dueño guardó el modo mientras se iba a encender sola; no se enciende.');
+      return;
+    }
     this.resetCache();
     this.logger.warn(`price-evidence: autopromoción shadow → on (vigilancia del ${prev}: ${w.cutRows} filas de corte, ninguna fila no sospechosa cambia).`);
   }
@@ -1096,6 +1112,35 @@ export class PriceEvidenceService {
       if (i.ownFrozen) frozen.add(k);
     }
     return frozen;
+  }
+
+  // ─────────────────────────────── falla de lectura (§EVIDENCIA-L5) ───────────────────────────────
+
+  /**
+   * §EVIDENCIA-L5 regla 1: lo que alimenta el aviso del panel. Solo lee. Fuera de `on` no toca evidencia ni bitácora. `now` = la prueba de ahora
+   * (todas las columnas) lanza; `recordedAt` = la alarma `unreadable:` más nueva de las últimas 24 h (otras alarmas comparten la acción). Si la
+   * bitácora no se puede leer, `recordedAt: null`, nunca un error.
+   */
+  async readHealth(): Promise<PriceEvidenceHealthDto> {
+    if ((await this.mode()) !== 'on') return { readFailure: null };
+    let now = false;
+    try {
+      await this.prisma.priceEvidence.findFirst();
+    } catch {
+      now = true;
+    }
+    let recordedAt: string | null = null;
+    try {
+      const last = await this.prisma.auditLog.findFirst({
+        where: { action: AUDIT_ALARM, entityId: { startsWith: 'unreadable:' }, createdAt: { gte: new Date(Date.now() - 86_400_000) } },
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true },
+      });
+      recordedAt = last?.createdAt.toISOString() ?? null;
+    } catch (e) {
+      this.logger.warn(`price-evidence: no se pudo leer la bitácora de fallas (${e instanceof Error ? e.name : 'error'})`);
+    }
+    return { readFailure: now || recordedAt !== null ? { now, recordedAt } : null };
   }
 
   // ─────────────────────────────── estado (PE-15) ───────────────────────────────
