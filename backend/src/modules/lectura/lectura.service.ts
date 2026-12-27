@@ -1,6 +1,7 @@
 /**
  * lectura.service.ts — 🔒 §LECTURA (API_CONTRACT_LECTURA §2). Solo LLAMA a los servicios del panel (⛔ ninguna fórmula nueva):
- * `SalesAnalyticsService.report` (ventas y más vendido), `AdminService.pnlReport` + `FixedCostsService.breakdown` (finanzas).
+ * `SalesAnalyticsService.report` (ventas y más vendido), `AdminService.pnlReport` + `FixedCostsService.breakdown` (finanzas),
+ * `LecturaInventarioService` (inventario, §LECTURA-2).
  * Cada lectura exitosa deja `lectura.read` en `AuditLog` (tokenId, ruta, periodo, filas, ip); ⛔ nunca el claro, el hash ni la cabecera.
  */
 import { Injectable } from '@nestjs/common';
@@ -13,6 +14,8 @@ import { parseEnumFilter } from '../../common/enum-filter';
 import { PERIOD_KIND_VALUES } from '../sales-analytics/sales-period';
 import { assertRangeCap, parseTopLimit, projectFixedCosts, projectTop } from './lectura-projection';
 import { BusinessException } from '../../common/business.exception';
+import { LecturaInventarioService } from './lectura-inventario.service';
+import { parseInventarioQuery, type InventarioRawQuery } from './lectura-inventario';
 
 export interface LecturaReadCtx {
   tokenId: string;
@@ -28,6 +31,7 @@ export class LecturaService {
     private readonly admin: AdminService,
     private readonly fixedCosts: FixedCostsService,
     private readonly audit: AuditService,
+    private readonly stock: LecturaInventarioService,
   ) {}
 
   private async record(ctx: LecturaReadCtx, route: string, period: string, rows: number): Promise<void> {
@@ -65,9 +69,16 @@ export class LecturaService {
     assertRangeCap(q.from, q.to);
     const limit = parseTopLimit(q.limit);
     if (limit === null) throw BusinessException.badRequest('VALIDATION_ERROR', 'limit must be an integer between 1 and 50', { field: 'limit' });
-    const report = await this.sales.report({ preset: q.preset, from: q.from, to: q.to, topSort: q.topSort }, now);
+    const report = await this.sales.report({ preset: q.preset, from: q.from, to: q.to, topSort: q.topSort }, now, { topLimit: limit });
     const out = projectTop(report.period, report.top, limit);
     await this.record(ctx, 'mas-vendido', `${report.period.from}..${report.period.to}`, out.cards.length + out.sets.length + out.sealed.length);
+    return out;
+  }
+
+  /** `GET /lectura/inventario` (§LECTURA-2 lote A): solo inventario de la tienda; `period` = día de México, `rows` = filas devueltas. */
+  async inventario(q: InventarioRawQuery, ctx: LecturaReadCtx, now = new Date()) {
+    const out = await this.stock.build(parseInventarioQuery(q), now);
+    await this.record(ctx, 'inventario', out.dia, out.filas.length);
     return out;
   }
 }

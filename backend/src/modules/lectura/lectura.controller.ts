@@ -4,11 +4,14 @@
  *   GET /lectura/ventas       → `SalesReportDTO` (el de `GET /admin/reports/sales`)
  *   GET /lectura/finanzas     → `{ pnl, fixedCosts }` (`GET /admin/finance/pnl` + desglose de gastos fijos, sin notas ni ids)
  *   GET /lectura/mas-vendido  → `{ period, sort, cards, sets, sealed }` (el bloque `top` de ventas, recortado a `limit`)
+ *   GET /lectura/inventario   → §LECTURA-2 lote A: solo inventario de la tienda (filas agrupadas y totales)
  *
  * `@Public()` (salta `JwtAuthGuard`) + `FinanceReaderTokenGuard` (token `finance-reader`; ni JWT ni marketing). ⛔ Ningún verbo de
  * escritura. Cada query se declara con `@Query('<nombre>')` (candado `C-EQ-1`). `no-store` + `noindex`.
  */
-import { Controller, Get, Header, Query, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Header, Query, Req, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
+import { BusinessException } from '../../common/business.exception';
 import { Public } from '../../common/decorators/public.decorator';
 import { FinanceReaderTokenGuard, type LecturaTokenRequest } from './finance-reader-token.guard';
 import { LecturaService, type LecturaReadCtx } from './lectura.service';
@@ -59,5 +62,30 @@ export class LecturaController {
   ) {
     singleQuery(req.query);
     return this.lectura.masVendido({ preset, from, to, topSort, limit }, ctxOf(req));
+  }
+
+  @Get('inventario')
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Robots-Tag', 'noindex')
+  async inventario(
+    @Req() req: LecturaTokenRequest,
+    @Res({ passthrough: true }) res: Response,
+    @Query('tipo') tipo?: string,
+    @Query('texto') texto?: string,
+    @Query('sinCosto') sinCosto?: string,
+    @Query('diasMin') diasMin?: string,
+    @Query('disponiblesMax') disponiblesMax?: string,
+    @Query('orden') orden?: string,
+    @Query('limit') limit?: string,
+    @Query('cursor') cursor?: string,
+  ) {
+    singleQuery(req.query);
+    try {
+      return await this.lectura.inventario({ tipo, texto, sinCosto, diasMin, disponiblesMax, orden, limit, cursor }, ctxOf(req));
+    } catch (e) {
+      // §6: el `429` del turno lleva `Retry-After`, igual que el del guard.
+      if (e instanceof BusinessException && e.code === 'RATE_LIMITED') res.setHeader('Retry-After', String(e.details.retryAfterSeconds));
+      throw e;
+    }
   }
 }
