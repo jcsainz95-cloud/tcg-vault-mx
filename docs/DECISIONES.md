@@ -1383,3 +1383,9 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Alcance:** `/card-show` (cabecera propia) queda sin buscador en este lote; el campo sale solo en la tienda y en `< lg`, y el de dentro de FILTROS se queda.
 - **BM-Q1, escrito antes de cargar:** en la misma página gana lo que escribió el cliente sobre el `?q=` de la URL (es su intención más reciente).
 - **Enter antes de cargar:** el envío nativo lleva solo `q`; filtros, pestaña y orden de la URL se pierden. Se acepta como límite conocido, sin deuda: la búsqueda funciona y conservarlos exige más código en la barra de todas las páginas.
+
+## §BOUNTY-SUGERENCIAS · «Bounties» sugiere qué pedir (2026-12-27; pedido del dueño 2026-12-26; contrato `API_CONTRACT_BOUNTY_SUGERENCIAS.md`; `pricing` ⇒ gates qa + seguridad-lead; sin migración)
+- **Elegido (defectos, sin respuesta aún del dueño):** señales = ventas de 90 días y demanda publicada; hueco = menos de 2 en inventario; precio = mitad entre tarifa y mercado; 2 piezas; todas las sugeribles, 20 a la vista y «Ver más» (no hay descartar).
+- **Evidencia en `on`:** una variante con evidencia de compra no se sugiere (el alta valida contra el mercado crudo y el cotizador ancla o pausa); descartado repetir el ancla en la sugerencia.
+- **Sin escritura nueva:** se confirma con el `PUT` de variante; el navegador vuelve a pedir la fila antes de guardar. Descartado un alta propia con candado de versión: el pago ya está topado al mercado y la tarifa la valida el `PUT`.
+- **Fuera:** sin mercado confiable, tarifa ≥ mercado o precio de compra a mano (se cuentan); ocultar sugerencias (pediría tabla); huecos de álbum sin venta ni demanda.
