@@ -138,11 +138,11 @@
 - NO MEDIDO: pantalla, CI (aquí Node 22, CI 24), tienda real, resto de la integración fuera de `supply`, evidencia, `pricing`, `enum-query` y `ppt-filas-viejas`.
 - Reversa §PROVEEDORES-ANCLA: revertir la PR; las filas `unverified` las reescribe la siguiente corrida de `supply-suggest`.
 
-## Frontend (frontend) — 2026-12-26 · §PATRON-COMPRA criterios 18 y 19 (`1dd481e7` + interruptor de mock y `e2e/buylist-patron.spec.ts`) · rama `claude/patron-compra`, sin push · pendiente qa + seguridad-lead
-- PASO 0 (S8b, servidor anterior): mesa con 2 botones, «Normal» (declarado) y «Poké Ball», solo «Normal» completaba y viajaba `receivedProductId:null`; portal sin aviso. Ahora: portal y selector de la mesa usan `pattern.productId`/`receivedPattern` y el desempate 9c.
-- Medido: vitest (`admin/m5`, portal, `buylist-version`, i18n) 1218/1218; rojo 18 7/11 (solo `stamp`) y 9/11 (código anterior), 19 5/5 (sin `productId`), 9c selector 3/3; tsc y lint 0; `next build` 1/1; Playwright 8/8 `mockOnly` (es/en, 390/1280; falta el censo, devops).
-- Visto: el portal no nombra el patrón declarado fuera del aviso de diferencia (sin insignia en la línea). NO MEDIDO: servidor real, lector de pantalla, Safari/Firefox.
-- Sigue abierto de §NO-LLEGO-APROBADA (`claude/no-llego-aprobada`): avisos de «Entregada» en «Piezas rechazadas» y panel «No aceptar» (por lectura); SPEI-PANTALLA, BD-Q2; §BURBUJAS pasada 2 sin gate.
+## Frontend (frontend) — 2026-12-27 · §PROVEEDORES-ANCLA criterio 13 (`c5c23b01`…`6c63fe06` + `e2e/proveedores-ancla.spec.ts`) · rama `claude/proveedores-ancla`, sin push · pendiente qa + seguridad-lead
+- Medido: vitest entero 8145/8145 (13 saltadas, ninguna nueva); tsc y lint 0; textos §4 46/46 exactos, claves es/en 10329=10329; mutaciones 11/11 en rojo; `next build` 1/1; Playwright 24/24 `mockOnly` (es/en, 390/1280, `--retries 0`; falta el censo, devops). Simulado: `localStorage['tcg.mock.supply']`.
+- POR RATIFICAR (arquitecto): (a) solicitud por % en `unchecked`: §4 no trae etiqueta; se lee «% del precio comprobado · sin precio comprobado» y se omite «Pagamos…»; (b) «referencia al publicar {monto}» sale en toda publicada, también en «Apagada» (llega `priceBasis:null`); (c) 409 `QUARANTINED`/`unverified` usa el texto genérico de cuarentena.
+- Visto (por lectura, ya pasaba): solicitud por % sin mercado (`market`) pinta «Pagamos MX$0.00». NO MEDIDO: servidor real, lector de pantalla, Safari/Firefox, CI.
+- Sigue abierto de antes: §PATRON-COMPRA sin insignia del patrón en el portal; §NO-LLEGO-APROBADA avisos de «Entregada» y panel «No aceptar»; SPEI-PANTALLA, BD-Q2, §BURBUJAS pasada 2.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
