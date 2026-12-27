@@ -47,7 +47,7 @@ Orden: «Falta una parte», «Lo que faltaba», Ventas, operativas, **A, B, C**,
 - `Los cambios más grandes:` (1: `El cambio:`) / `Biggest changes:` (`The change:`)
 - Hasta 5: `{carta} {número} ({set}) · {acabado} · mercado {antes} → {ahora}` / `… · market {antes} → {ahora}`. Orden: `|toCents − fromCents|` desc, luego `toCents` desc, luego `entityId`. `{acabado}`=`finishLabel`; gradeada añade ` · {gradeKey}` en mayúsculas sin `:`. Carta no hallada ⇒ su id.
 - Si N>6: `Los otros {N−5} también quedaron publicados.` / `The other {N−5} were published too.` Si N=6: `El otro también quedó publicado.` / `The other one was published too.`
-- `Son precios de mercado; el de venta se calcula a partir de ellos. Si alguno no te parece: Inventario (editar) → Master Set → la carta → Precios → Venta → «Override» → «Guardar precios».` / `These are market prices; the selling price is worked out from them. If you disagree with one: Inventory (edit) → Master Set → the card → Prices → Sell → “Override” → “Save prices”.`
+- `Son precios de mercado; el de venta se calcula a partir de ellos. Si alguno no te parece: Inventario (editar) → Master Set → la carta → Precios → Venta → «Override» → «Guardar precios». Ojo: lo que escribes en «Override» es antes de IVA y comisión de cobro; según tus ajustes, el cliente puede pagar más. «Efectivo» tampoco los incluye.` / `These are market prices; the selling price is worked out from them. If you disagree with one: Inventory (edit) → Master Set → the card → Prices → Sell → “Override” → “Save prices”. Note: what you type in “Override” is before VAT and the payment fee; depending on your settings, the customer may pay more. “Effective” does not include them either.`
 - Enlace `Abrir Inventario` / `Open Inventory` ⇒ `appUrl('admin/m1')`. Traza: `VariantDrawer.tsx:383-401`, `VariantPriceConsole.tsx:480,662`.
 
 **B**, título `Vendedores del Card Show` / `Card Show vendors`:
@@ -87,10 +87,11 @@ Lo que tiene hora límite no espera: «Mañana cambian N precios», gasto inmedi
 - **CR-11** Dos variantes en un barrido y falla la fila de liberación de la primera ⇒ esa sigue retenida y la segunda, con salto, tiene su caso (rojo: 0 casos).
 - **CR-12** El proveedor acepta y `sent` nunca se anota, un tick por hora 8 días ⇒ 6 copias de ese día (rojo: una por tick). Proveedor caído 3 intentos y sano al día siguiente ⇒ 1 copia.
 - **CR-13** Atrasado con ventas y pedidos por recoger ⇒ `Ventas del {fecha}:` y sin línea operativa (rojo: «Ventas de ayer» o «Por recoger»). El de ayer, como hoy.
+- **CR-14** El cierre de A, ES y EN, lleva el «Ojo»/«Note» de §5 (rojo: termina en «Guardar precios»).
 
 **`expect` existentes que pueden cambiar (lista CERRADA, en `backend/test/integration/` salvo la primera; fuera de ella, se informa y no se toca):**
 - `backend/test/sealed-display-guard.spec.ts:295-300`: solo se borra esa entrada de `ALLOWLIST`, sin añadir otra.
-- Enmienda 4: `correos-resumen.e2e-spec.ts:252,305` (texto de cierre de A, ES y EN) y `sales-analytics.e2e-spec.ts:427` (reenvío manual de un día viejo ⇒ `Ventas del {fecha}:`).
+- Enmiendas 4 y 5: `correos-resumen.e2e-spec.ts:267,324` (cierre de A, ES y EN) y `sales-analytics.e2e-spec.ts:427` (reenvío manual de un día viejo ⇒ `Ventas del {fecha}:`).
 - `freno-precio.e2e-spec.ts` `:219-221, 269-277, 280, 295-296, 311-312, 373, 394, 422`: de contar correos a contar filas de auditoría y sus cifras.
 - `card-show-recupera.e2e-spec.ts` `:258`: el «Para» de vendedor es `INTERNAL_NOTICE_CC`; se AÑADE en ese caso un patrocinador que conserve la comprobación de hoy (variable sin `@jakomi.mx`).
 
@@ -100,6 +101,6 @@ Lo que tiene hora límite no espera: «Mañana cambian N precios», gasto inmedi
 - **Límite:** el resumen sale a las 8:00. Si la hora configurada (`SPEND_DIGEST_CRON`) se cambiara a después de las 9:00, saldría a las 9:00 (el reintento, fijo, se adelanta).
 - Reversa: revertir el commit; las filas nuevas de `AuditLog` son inocuas. Lo no resumido aún no se reenvía suelto.
 - **Límite:** servidor caído de 08:00 a 23:00 ⇒ ese día no sale; un `failed` se abandona a los 7 días o al sexto intento (§3).
-- **Fuera:** bandeja o panel; cambiar asunto o título; juntar otros correos; lista de todos los liberados; arreglar `?tab=contacts` (`card-show-signup.service.ts:225`).
-- **Preguntas al dueño (defecto):** ¿la otra dirección sigue recibiendo un correo por vendedor, y la lees tú? (sí sigue); cuando se encienda la revisión automática, ¿«Precios corregidos» se junta al resumen? (no); ¿«Mañana cambian N precios» sigue suelto? (sí).
+- **Fuera:** bandeja o panel; cambiar asunto o título; juntar otros correos; lista de todos los liberados; arreglar `?tab=contacts` (`card-show-signup.service.ts:225`); COR-Q7, rotular «Override» y «Efectivo» en la consola.
+- **Preguntas al dueño (defecto):** ¿la otra dirección sigue recibiendo un correo por vendedor, y la lees tú? (sí sigue); cuando se encienda la revisión automática, ¿«Precios corregidos» se junta al resumen? (no); ¿«Mañana cambian N precios» sigue suelto? (sí); ¿quieres escribir en «Override» el precio final? (no).
 - **NO COMPROBADO:** variable en producción; buzón que lee el dueño; modo actual de la revisión de precios (puede pasar solo a `on`); altas por el formulario viejo; la ruta a «Override», leída en código y no probada en pantalla.
