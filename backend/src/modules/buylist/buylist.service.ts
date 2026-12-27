@@ -198,7 +198,15 @@ import {
   statusClockOf,
 } from './buylist-payout';
 import type { ProjectionLine } from './buylist-payout';
-import { ineStateOf, raiseHeld, RaiseHeld, raiseHeldOf } from './buylist-ine';
+import {
+  INE_REQUESTED_ACTION,
+  ineStateOf,
+  raiseHeld,
+  RaiseHeld,
+  raiseHeldOf,
+  RAISE_HELD_ACTION,
+  sendIneRequestMail,
+} from './buylist-ine';
 import { publishedSellRequest } from './buylist-published';
 import {
   INBOUND_SHIPMENT_SELECT,
@@ -7876,6 +7884,64 @@ export class BuylistService implements OnModuleInit {
     };
   }
 
+  /**
+   * §MESA-ALZA-TOTAL «La espera» — se llama DESPUÉS del rollback de un alza frenada: anota la marca (en su propia transacción) y, si
+   * alguien había confirmado la cifra y falta el archivo, pide la INE antes de responder. No hace nada con cualquier otro error.
+   */
+  private async afterRaiseHeld(error: unknown, actor: { id?: string; role: Role }): Promise<void> {
+    const held = raiseHeldOf(error);
+    if (!held) return;
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        // Con la solicitud tomada: el barrido (regla 6) cierra bajo el mismo candado, así que ve la marca o ya cerró antes.
+        await tx.$queryRaw`SELECT id FROM "SellRequest" WHERE id = ${held.sellRequestId} FOR UPDATE`;
+        await tx.auditLog.create({
+          data: {
+            actorUserId: actor.id ?? null,
+            actorRole: actor.role,
+            action: RAISE_HELD_ACTION,
+            entityType: 'SellRequest',
+            entityId: held.sellRequestId,
+            after: { reason: held.reason, itemId: held.itemId, grossCents: held.grossCents },
+          },
+        });
+      });
+    } catch (e) {
+      // El freno ya se aplicó: que no se pierda su respuesta por no poder anotarlo.
+      this.logger.error(`buylist raise.held log failed for ${held.sellRequestId}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    if (held.requestIne) await this.requestIne(held.sellRequestId);
+  }
+
+  /**
+   * §MESA-ALZA-TOTAL «Pedir la INE» (AUTO) — con la solicitud `FOR UPDATE` y solo si sigue viva y sin INE: enciende `ineRequired` y, si
+   * no existe su `buylist.ine.requested`, la escribe. Solo quien la escribe manda el correo: uno por solicitud. Con `rejected`, nada.
+   */
+  private async requestIne(sellRequestId: string): Promise<void> {
+    const user = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "SellRequest" WHERE id = ${sellRequestId} FOR UPDATE`;
+      const row = await tx.sellRequest.findFirst({
+        where: { id: sellRequestId, ...this.liveRequestWhere() },
+        select: {
+          user: { select: { name: true, email: true, locale: true, kycProfile: { select: { ineFrontKey: true, ineBackKey: true, kycStatus: true } } } },
+        },
+      });
+      if (!row || ineStateOf(row.user.kycProfile) !== 'missing') return null;
+      // Solo se ENCIENDE (monótona); si ya lo estaba no se reescribe la fila.
+      await tx.sellRequest.updateMany({ where: { id: sellRequestId, ineRequired: false, ...this.liveRequestWhere() }, data: { ineRequired: true } });
+      const asked = await tx.auditLog.findFirst({
+        where: { action: INE_REQUESTED_ACTION, entityType: 'SellRequest', entityId: sellRequestId },
+        select: { id: true },
+      });
+      if (asked) return null;
+      await tx.auditLog.create({
+        data: { actorUserId: null, actorRole: null, action: INE_REQUESTED_ACTION, entityType: 'SellRequest', entityId: sellRequestId },
+      });
+      return row.user;
+    });
+    if (user) await sendIneRequestMail({ db: this.prisma, mail: this.mail, logger: this.logger }, sellRequestId, user, 1);
+  }
+
   private async personaResponse(id: string, actor: { role: Role }, now: Date) {
     // PROJECTION-EXEMPT: fila cruda; se proyecta con la lista blanca admin.
     const after = await this.prisma.sellRequest.findUnique({ where: { id }, include: ADMIN_DTO_INCLUDE });
@@ -8399,6 +8465,9 @@ export class BuylistService implements OnModuleInit {
       return tx.sellRequest.findUnique(
         { where: { id }, include: ADMIN_DTO_INCLUDE },
       );
+    }).catch(async (e: unknown) => {
+      if (raise) await this.afterRaiseHeld(e, raise.actor);
+      throw e;
     });
     if (!row) throw BusinessException.notFound();
     for (const { plan, w } of written) await this.mailReceivedVersion(plan, w, null); // best-effort, post-commit
@@ -9789,6 +9858,10 @@ export class BuylistService implements OnModuleInit {
       // por ítem, en el punto donde esos montos cambian. Lo lee el P&L / la tarjeta "buylist del periodo".
       await this.recomputeApprovedTotal(item.sellRequestId, tx);
       return row;
+    }).catch(async (e: unknown) => {
+      // La transacción ya se deshizo: ahora, la marca y (si toca) el pedido de INE.
+      if (ctx) await this.afterRaiseHeld(e, ctx.actor);
+      throw e;
     });
     if (!updated) throw BusinessException.notFound();
     if (pendingVersion && vw.w) await this.mailReceivedVersion(pendingVersion, vw.w, item.sellRequest.user);
