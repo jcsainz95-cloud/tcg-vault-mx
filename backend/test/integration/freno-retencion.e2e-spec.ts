@@ -8,6 +8,8 @@ import { PriceAxis } from '@prisma/client';
 import { E2EHarness } from './helpers/e2e-app';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { seedE2E } from '../../prisma/seed-e2e';
+import { TcgcsvCatalogClient } from '../../src/modules/pricing/providers/tcgcsv-singles.provider';
+import { FxService } from '../../src/modules/pricing/fx.service';
 import { PriceIngestService } from '../../src/modules/pricing/price-ingest.service';
 import { PricingService } from '../../src/modules/pricing/pricing.service';
 import { PriceReviewService } from '../../src/modules/pricing/price-review.service';
@@ -25,6 +27,7 @@ const RACES = 30;
 
 describe('E2E — §FRENO-RETENCION: una escritura fallida no suelta una retención', () => {
   let h: E2EHarness;
+  let admin: string;
   let adminId: string;
   let ingest: PriceIngestService;
   let review: PriceReviewService;
@@ -35,12 +38,12 @@ describe('E2E — §FRENO-RETENCION: una escritura fallida no suelta una retenci
   const ymd = (d: Date) => d.toISOString().slice(0, 10);
   const daysAgo = (n: number) => new Date(new Date(`${ymd(new Date())}T00:00:00.000Z`).getTime() - n * 86_400_000);
 
-  async function card(): Promise<string> {
+  async function card(set = setId): Promise<string> {
     seq += 1;
     const c = await h.prisma.card.create({
       data: {
         externalId: `frr-${run}-${seq}`,
-        setId,
+        setId: set,
         name: `Carta Retencion ${run} ${seq}`,
         number: String(seq),
         rarity: 'Common',
@@ -57,8 +60,8 @@ describe('E2E — §FRENO-RETENCION: una escritura fallida no suelta una retenci
       data: { cardId, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', source: 'tcgcsv_singles', priceMxnCents: cents, capturedDate: day, refKind: 'market' },
     });
   /** Variante con la base ayer y el candidato `today` hoy. */
-  async function variant(today = NEW): Promise<string> {
-    const k = await card();
+  async function variant(today = NEW, set = setId): Promise<string> {
+    const k = await card(set);
     await quote(k, BASE, daysAgo(1));
     await quote(k, today, daysAgo(0));
     return k;
@@ -81,8 +84,13 @@ describe('E2E — §FRENO-RETENCION: una escritura fallida no suelta una retenci
     }
   }
   const keyOf = (cardId: string) => ({ cardId, productType: 'raw' as const, gradeKey: 'raw:NM', finish: 'normal' as const });
-  const sweep = (...ids: string[]) =>
-    (ingest as unknown as { runPriceCandado(k: ReturnType<typeof keyOf>[]): Promise<void> }).runPriceCandado(ids.map(keyOf));
+  type Candado = { runPriceCandado(k: ReturnType<typeof keyOf>[], o?: { rounds?: boolean }): Promise<void> };
+  const sweep = (...ids: string[]) => (ingest as unknown as Candado).runPriceCandado(ids.map(keyOf));
+  /** La corrida sin nadie esperando (barrido y tanda por set): con rondas. */
+  const sweepRounds = (...ids: string[]) => (ingest as unknown as Candado).runPriceCandado(ids.map(keyOf), { rounds: true });
+  /** Las pruebas no duermen: la espera entre rondas se sustituye y se anota. `between` corre durante la espera. */
+  const waits: number[] = [];
+  let between: (() => Promise<unknown>) | null = null;
   const cases = (cardId: string) => h.prisma.priceReviewCase.findMany({ where: { cardId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
   const vigentes = async (cardId: string) => (await cases(cardId)).filter((c) => c.status === 'open' || c.status === 'kept');
   const openCase = (cardId: string, status: 'open' | 'kept' = 'open', proposed = OLD) => {
@@ -99,30 +107,70 @@ describe('E2E — §FRENO-RETENCION: una escritura fallida no suelta una retenci
     return review.recordArbiterDecision(keyOf(cardId), PriceAxis.sell, d.result, decideLock(d.result, d.baselineMxnCents, 5), { resolveStale: true });
   }
 
-  /** Toda alta de caso de las cartas de esta suite la rechaza la BASE. */
-  async function rejectInserts(): Promise<void> {
+  /**
+   * La BASE rechaza las escrituras de caso: por omisión, toda alta de las cartas de esta suite. `cards` acota; `updates` rechaza también
+   * los cierres; `times` = solo las N primeras (una secuencia no se deshace con el ROLLBACK).
+   */
+  async function rejectWrites(opts: { cards?: string[]; updates?: boolean; times?: number } = {}): Promise<void> {
+    await dropTriggers();
+    const who = opts.cards
+      ? `NEW."cardId" IN (${opts.cards.map((c) => `'${c}'`).join(',')})`
+      : `EXISTS (SELECT 1 FROM "Card" c JOIN "CardSet" s ON s.id = c."setId" WHERE c.id = NEW."cardId" AND s."externalId" LIKE 'frr-%${run}%')`;
+    const limit = opts.times ? `AND nextval('frr_seq') <= ${opts.times}` : '';
+    await h.prisma.$executeRawUnsafe('DROP SEQUENCE IF EXISTS frr_seq');
+    await h.prisma.$executeRawUnsafe('CREATE SEQUENCE frr_seq');
     await h.prisma.$executeRawUnsafe(
       `CREATE OR REPLACE FUNCTION frr_reject() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
-         IF EXISTS (SELECT 1 FROM "Card" WHERE id = NEW."cardId" AND "setId" = '${setId}') THEN RAISE EXCEPTION 'frr: alta rechazada'; END IF;
+         IF ${who} THEN IF true ${limit} THEN RAISE EXCEPTION 'frr: escritura rechazada'; END IF; END IF;
          RETURN NEW; END $$`,
     );
-    await h.prisma.$executeRawUnsafe(`CREATE TRIGGER frr_reject BEFORE INSERT ON "PriceReviewCase" FOR EACH ROW EXECUTE FUNCTION frr_reject()`);
+    await h.prisma.$executeRawUnsafe(
+      `CREATE TRIGGER frr_reject BEFORE INSERT${opts.updates ? ' OR UPDATE' : ''} ON "PriceReviewCase" FOR EACH ROW EXECUTE FUNCTION frr_reject()`,
+    );
   }
   const dropTriggers = async () => {
     await h.prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS frr_reject ON "PriceReviewCase"');
   };
 
+  /** Otro set (la corrida «por set» juzga todas sus piezas publicadas). */
+  const sets: string[] = [];
+  async function mkSet(tag: string): Promise<string> {
+    const s = await h.prisma.cardSet.create({ data: { externalId: `frr-${tag}-${run}`, name: `Set ${tag} ${run}` } });
+    sets.push(s.id);
+    return s.id;
+  }
+  /** El proveedor de la corrida por set, sin red: responde bien y no trae nada que escribir; el candado juzga las piezas publicadas. */
+  function fakeProvider(): void {
+    jest.spyOn(ingest, 'providerFor').mockResolvedValue({
+      source: 'tcgcsv_singles',
+      fetchPricesForSet: async () => ({ rows: [{ marketCents: 0 }], skipped: 0, requestOk: true }),
+    } as never);
+    jest.spyOn(ingest as unknown as { ingestArbiterSourcesForSet(): Promise<void> }, 'ingestArbiterSourcesForSet').mockResolvedValue(undefined);
+  }
+  const fx = { rate: 18, bufferPct: 0 } as never;
+
   beforeAll(async () => {
     h = await E2EHarness.create();
     await seedE2E(h.prisma);
+    admin = await h.login(E2E_USERS.admin.email, E2E_USERS.admin.password);
     adminId = (await h.prisma.user.findFirstOrThrow({ where: { email: E2E_USERS.admin.email }, select: { id: true } })).id;
     ingest = h.app.get(PriceIngestService);
     review = h.app.get(PriceReviewService);
     setId = (await h.prisma.cardSet.create({ data: { externalId: `frr-${run}`, name: `Set Retencion ${run}` } })).id;
   }, 180_000);
 
+  beforeEach(() => {
+    waits.length = 0;
+    between = null;
+    jest.spyOn(review, 'brakePause').mockImplementation(async (ms: number) => {
+      waits.push(ms);
+      await between?.();
+    });
+  });
+
   afterEach(async () => {
     await dropTriggers();
+    jest.restoreAllMocks();
   });
 
   afterAll(async () => {
@@ -134,7 +182,7 @@ describe('E2E — §FRENO-RETENCION: una escritura fallida no suelta una retenci
     await h.prisma.priceReference.deleteMany({ where: { cardId: { in: cardIds } } });
     await h.prisma.pendingPriceEntry.deleteMany({ where: { cardId: { in: cardIds } } });
     await h.prisma.card.deleteMany({ where: { id: { in: cardIds } } }).catch(() => undefined);
-    await h.prisma.cardSet.deleteMany({ where: { id: setId } }).catch(() => undefined);
+    await h.prisma.cardSet.deleteMany({ where: { id: { in: [setId, ...sets] } } }).catch(() => undefined);
     await h.close();
   });
 
@@ -147,7 +195,7 @@ describe('E2E — §FRENO-RETENCION: una escritura fallida no suelta una retenci
       const old = await openCase(k, status);
       const piece = await item(k);
       const atBase = await live(piece);
-      await rejectInserts();
+      await rejectWrites();
       await attempt(k);
       await dropTriggers();
       const all = await cases(k);
@@ -251,5 +299,132 @@ describe('E2E — §FRENO-RETENCION: una escritura fallida no suelta una retenci
       }
       expect(bad).toEqual([]);
     }, 120_000);
+  });
+
+  describe('FR-5 y R3: rondas', () => {
+    it.each([
+      [1, [5_000]],
+      [2, [5_000, 30_000]],
+    ])('el alta falla %i vez(es) y luego entra ⇒ 1 caso con la base correcta', async (times, expected) => {
+      const k = await variant();
+      await rejectWrites({ cards: [k], times });
+      await sweepRounds(k);
+      expect(waits).toEqual(expected);
+      expect(await cases(k)).toHaveLength(1);
+      expect((await vigentes(k))[0]).toMatchObject({ status: 'open', baselineMxnCents: BASE, proposedMxnCents: NEW });
+    });
+
+    it('por omisión: UN intento y ninguna espera', async () => {
+      const k = await variant();
+      await rejectWrites({ cards: [k], times: 1 });
+      await sweep(k);
+      expect(waits).toEqual([]);
+      expect(await cases(k)).toHaveLength(0);
+    });
+
+    it('si falla la lectura común, las rondas la repiten; sin rondas no', async () => {
+      const k = await variant();
+      const pricing = h.app.get(PricingService);
+      jest.spyOn(pricing, 'arbiterDetailForKeys').mockRejectedValueOnce(new Error('lectura caída'));
+      await sweep(k);
+      expect(await cases(k)).toHaveLength(0);
+      jest.spyOn(pricing, 'arbiterDetailForKeys').mockRejectedValueOnce(new Error('lectura caída'));
+      await sweepRounds(k);
+      expect(waits).toEqual([5_000]);
+      expect(await vigentes(k)).toHaveLength(1);
+    });
+
+    it(`FR-4: una ronda que coincide con otra corrida (N=${RACES}) ⇒ 1 solo vigente`, async () => {
+      const bad: number[] = [];
+      for (let n = 0; n < RACES; n += 1) {
+        const k = await variant();
+        await rejectWrites({ cards: [k], times: 1 });
+        between = () => sweep(k); // otra corrida entra mientras la ronda espera
+        await sweepRounds(k);
+        const v = (await vigentes(k)).length;
+        if (v !== 1) bad.push(v);
+      }
+      expect(bad).toEqual([]);
+    }, 120_000);
+
+    it('R1: si durante la espera nace un caso con un candidato MÁS NUEVO, la ronda no lo sustituye con lo viejo', async () => {
+      const k = await variant();
+      await openCase(k);
+      await rejectWrites({ cards: [k], times: 1 });
+      between = async () => {
+        await h.prisma.priceReference.updateMany({ where: { cardId: k, capturedDate: daysAgo(0) }, data: { priceMxnCents: 3 * NEW } });
+        await sweep(k);
+      };
+      await sweepRounds(k);
+      const v = await vigentes(k);
+      expect(v).toHaveLength(1);
+      expect(v[0]).toMatchObject({ proposedMxnCents: 3 * NEW, baselineMxnCents: BASE });
+    });
+
+    it('FR-7: 100 variantes con caso y toda escritura rechazada ⇒ 100 siguen vigentes, 2 esperas en total', async () => {
+      const ids: string[] = [];
+      for (let n = 0; n < 100; n += 1) {
+        const k = await variant();
+        await openCase(k);
+        ids.push(k);
+      }
+      await rejectWrites({ cards: ids, updates: true });
+      await sweepRounds(...ids);
+      await dropTriggers();
+      expect(waits).toEqual([5_000, 30_000]);
+      expect(await h.prisma.priceReviewCase.count({ where: { cardId: { in: ids }, status: 'open', proposedMxnCents: OLD } })).toBe(100);
+    }, 120_000);
+  });
+
+  describe('FR-10: quién pide rondas', () => {
+    it('la corrida por set automática (`ingestSet`) espera 5 s y 30 s; «un set» desde el panel no espera', async () => {
+      const set = await mkSet('panel');
+      const k = await variant(NEW, set);
+      await item(k);
+      fakeProvider();
+      await rejectWrites({ cards: [k] });
+      const panel = await ingest.ingestSetByExternalId(set, fx);
+      expect(waits).toEqual([]);
+      const sweepResult = await ingest.ingestSet(set, fx);
+      expect(waits).toEqual([5_000, 30_000]);
+      await dropTriggers();
+      const healthy = await ingest.ingestSetByExternalId(set, fx);
+      expect(panel).toEqual(healthy); // misma respuesta que sin fallo
+      expect(sweepResult).toEqual(healthy);
+      expect(await vigentes(k)).toHaveLength(1);
+    });
+
+    it('confirmar el enlace de una carta (auto-enlace) con los casos rechazados ⇒ 0 esperas y la misma respuesta que sin fallo', async () => {
+      const group = 940_000 + (parseInt(run.slice(0, 4), 16) % 5_000) * 10;
+      const products = [1, 2].map((n) => ({ productId: group * 100 + n, name: `Remota ${n}`, number: String(n) }));
+      const client = h.app.get(TcgcsvCatalogClient);
+      jest.spyOn(client, 'listGroups').mockResolvedValue([{ groupId: group, name: `Grupo ${group}` }] as never);
+      jest.spyOn(client, 'getProducts').mockResolvedValue(products as never);
+      jest.spyOn(client, 'getPrices').mockResolvedValue(products.map((p) => ({ productId: p.productId, subTypeName: 'Normal', marketPrice: 2 })) as never);
+      jest.spyOn(h.app.get(FxService), 'getCurrent').mockResolvedValue({ rate: 18, bufferPct: 0, source: 'banxico', effectiveDate: '2026-11-25' } as never);
+      const set = await mkSet('enlace');
+      await h.prisma.cardSet.update({ where: { id: set }, data: { name: `Grupo ${group}`, pptSetId: String(group), releaseDate: '2020/01/01' } });
+      const ids: string[] = [];
+      for (const n of [1, 2]) {
+        const id = await card(set);
+        await h.prisma.card.update({ where: { id }, data: { number: String(n), name: `Local Distinta ${n}` } });
+        ids.push(id);
+      }
+      const confirm = (n: number) =>
+        h.api<Record<string, unknown>>('POST', `/admin/catalog/link-exceptions/${set}/cards/${ids[n]}/confirm`, { token: admin, json: { productId: products[n].productId } });
+      const healthy = await confirm(0);
+      expect(healthy.status).toBe(200);
+      await rejectWrites({ cards: ids });
+      const broken = await confirm(1);
+      expect(broken.status).toBe(200);
+      expect(waits).toEqual([]);
+      expect(Object.keys(broken.body).sort()).toEqual(Object.keys(healthy.body).sort());
+      expect(await cases(ids[0])).toHaveLength(1); // control: sin fallo, la confirmación abre su caso
+      expect(await cases(ids[1])).toHaveLength(0);
+      await h.prisma.auditLog.deleteMany({ where: { action: { in: ['catalog.card_confirm_claim', 'catalog.auto_link_claim'] } } });
+      const cps = await h.prisma.cardProduct.findMany({ where: { cardId: { in: ids } }, select: { id: true } });
+      await h.prisma.priceReference.deleteMany({ where: { OR: [{ cardId: { in: ids } }, { cardProductId: { in: cps.map((c) => c.id) } }] } });
+      await h.prisma.cardProduct.deleteMany({ where: { cardId: { in: ids } } });
+    });
   });
 });

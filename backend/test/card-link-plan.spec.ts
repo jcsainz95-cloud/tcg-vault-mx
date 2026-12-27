@@ -11,6 +11,7 @@ import fixture from './fixtures/tcgcsv/group-24837-classic-collection.json';
 import { AutoLinkPriceGate } from '../src/modules/pricing/auto-link-price-gate.service';
 import { resolveRobustMarket, DEFAULT_PRICE_ARBITER_SOURCES } from '../src/common/robust-market';
 import { variantKey } from '../src/common/variant-key';
+import { PriceReviewService } from '../src/modules/pricing/price-review.service';
 
 /**
  * §PRECIO-SIN-ENLACE (fase 1) — CA-1, CA-2, CA-5, CA-8 con el grupo REAL 24837 («ME: 30th Celebration Classic
@@ -465,7 +466,7 @@ describe('grupo REAL 24837 (CA-1, CA-2)', () => {
         }),
         arbiterDetailForKeys: jest.fn(async () => new Map()),
       };
-      const review = { recordArbiterDecision: jest.fn(async (...a: any[]) => (recorded.push(a), 'case')) };
+      const review = { recordArbiterDecision: jest.fn(async (...a: any[]) => (recorded.push(a), 'case')), judgeVariants: PriceReviewService.prototype.judgeVariants };
       const settings = { getRaw: jest.fn(async () => 5) };
       return { gate: new AutoLinkPriceGate(pricing as never, review as never, settings as never), recorded, review, pricing };
     };

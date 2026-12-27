@@ -255,17 +255,14 @@ export class AutoLinkPriceGate {
     try {
       const jump = await this.jumpFactor();
       const ks = [...new Map(keys.map((k) => [variantKey(KEY(k)), KEY(k)])).values()];
-      const detail = await this.pricing.arbiterDetailForKeys(ks);
-      for (const key of ks) {
-        // §CORREOS-RESUMEN §2 «A, aislamiento»: se atrapa POR VARIANTE; la que falla sigue retenida y las demás reciben su freno.
-        try {
+      // §FRENO-RETENCION R3: sin rondas en sus tres llamadores (hay quien espera la respuesta).
+      await this.review.judgeVariants('auto-link', ks, async () => {
+        const detail = await this.pricing.arbiterDetailForKeys(ks);
+        return (key) => {
           const d = detail.get(variantKey(key));
-          if (!d) continue;
-          await this.review.recordArbiterDecision({ ...key, cardProductId: null, sealedProductId: null }, PriceAxis.sell, d.result, decideLock(d.result, d.baselineMxnCents, jump));
-        } catch (e) {
-          this.logger.error(`auto-link: el candado de la variante ${variantKey(key)} falló (${(e as Error).message}); sigue retenida y el barrido siguiente reintenta.`);
-        }
-      }
+          return d ? { result: d.result, decision: decideLock(d.result, d.baselineMxnCents, jump) } : null;
+        };
+      });
     } catch (e) {
       this.logger.warn(`auto-link: el candado posterior a la escritura falló (${(e as Error).message}); los precios YA se escribieron.`);
     }

@@ -54,6 +54,24 @@ export interface EvidenceBrakeOpts {
   resolveStale?: boolean;
 }
 
+/** §FRENO-RETENCION R3: la variante (eje `sell`, set base) que juzgan los barridos. */
+export interface BrakeKey {
+  cardId: string;
+  productType: ProductType;
+  gradeKey: string;
+  finish: Finish;
+}
+
+/** Lo que la lectura común decidió para una variante; las rondas repiten la escritura con ESTO mismo. */
+export interface BrakeVerdict {
+  result: RobustResult;
+  decision: LockDecision;
+  evidence?: EvidenceBrakeOpts;
+}
+
+/** §FRENO-RETENCION R3: esperas POR RONDA (no por variante) de las corridas sin nadie esperando. */
+export const BRAKE_ROUND_WAITS_MS: readonly number[] = [5_000, 30_000];
+
 export type ReviewAction = 'accept' | 'keep' | 'manual';
 const REVIEW_ACTIONS: readonly ReviewAction[] = ['accept', 'keep', 'manual'];
 
@@ -101,6 +119,72 @@ export class PriceReviewService {
     private readonly listingPrices: ListingPriceService,
   ) {}
 
+  /** Espera entre rondas. Inyectable: las pruebas la sustituyen (ninguna duerme de verdad). */
+  brakePause(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  /**
+   * §FRENO-RETENCION R3 — el ÚNICO sitio que juzga una tanda de variantes (`runPriceCandado` y `recordWritten`). `load` es la lectura
+   * común y devuelve el veredicto de cada variante. Aislamiento por variante; por omisión UN intento y NINGUNA espera; con `rounds`,
+   * lo que falló se repite 2 veces (5 s y 30 s por ronda) con la misma base y decisión, y si falló la lectura común se repite ella.
+   * ⛔ Nunca lanza.
+   */
+  async judgeVariants(
+    origin: 'price-ingest' | 'auto-link',
+    keys: readonly BrakeKey[],
+    load: () => Promise<(key: BrakeKey) => BrakeVerdict | null>,
+    opts: { rounds?: boolean } = {},
+  ): Promise<void> {
+    const attempts = opts.rounds ? 1 + BRAKE_ROUND_WAITS_MS.length : 1;
+    let judge: ((key: BrakeKey) => BrakeVerdict | null) | undefined;
+    let judgedAt = new Date();
+    let loadError: unknown;
+    let pending = [...keys];
+    const errors = new Map<BrakeKey, unknown>();
+    for (let n = 0; n < attempts && pending.length > 0; n += 1) {
+      if (n > 0) await this.brakePause(BRAKE_ROUND_WAITS_MS[n - 1]);
+      if (!judge) {
+        try {
+          judgedAt = new Date();
+          judge = await load();
+        } catch (e) {
+          loadError = e;
+          continue;
+        }
+      }
+      const failed: BrakeKey[] = [];
+      for (const key of pending) {
+        // §CORREOS-RESUMEN §2 «A, aislamiento»: se atrapa POR VARIANTE; las demás reciben su freno.
+        try {
+          const v = judge(key);
+          if (!v) continue; // sin fuente admitida o sin nada que hacer
+          await this.recordArbiterDecision(
+            { cardId: key.cardId, productType: key.productType, gradeKey: key.gradeKey, finish: key.finish, cardProductId: null, sealedProductId: null },
+            PriceAxis.sell,
+            v.result,
+            v.decision,
+            v.evidence,
+            n > 0 ? judgedAt : undefined,
+          );
+        } catch (e) {
+          failed.push(key);
+          errors.set(key, e);
+        }
+      }
+      pending = failed;
+    }
+
+    const message = (e: unknown) => (e instanceof Error ? e.message : 'error');
+    if (!judge) {
+      if (pending.length > 0) this.logger.warn(`${origin}: el candado de precios falló (${message(loadError)}); los precios YA se persistieron.`);
+      return;
+    }
+    for (const key of pending) {
+      this.logger.error(`${origin}: el candado de la variante ${variantKey(key)} falló (${message(errors.get(key))}); sigue retenida y el barrido siguiente reintenta.`);
+    }
+  }
+
   private whereKey(k: ReviewVariantKey) {
     return {
       cardId: k.cardId,
@@ -135,11 +219,16 @@ export class PriceReviewService {
     robust: RobustResult,
     decision: LockDecision,
     evidence?: EvidenceBrakeOpts,
+    /** §FRENO-RETENCION R3: en una ronda de reintento, cuándo se tomó la decisión. */
+    retryOf?: Date,
   ): Promise<string | null> {
     let existing = await this.prisma.priceReviewCase.findFirst({
       where: { ...this.whereKey(key), axis, status: vigenteStatusWhere() },
       orderBy: { createdAt: 'desc' },
     });
+    // §FRENO-RETENCION R1: un reintento usa una decisión de hace segundos; un caso que NACIÓ después (otra corrida vio algo más nuevo)
+    // no se toca: ni se cierra ni se sustituye con lo viejo.
+    if (retryOf && existing && existing.createdAt > retryOf) return existing.id;
     // §PRECIO-EVIDENCIA PE-8 (c): un caso vigente cuyo candidato ya no es la referencia de hoy (±10 %) se cierra solo, sin correo por carta.
     // §FRENO-RETENCION R1: ese cierre NO va solo: se aplaza a la transacción del alta del nuevo.
     let stale: { id: string } | null = null;
