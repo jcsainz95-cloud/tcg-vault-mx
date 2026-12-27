@@ -19,6 +19,8 @@
  *  - §CORREOS-RESUMEN (docs/API_CONTRACT_CORREOS_RESUMEN.md): el correo lleva además precios liberados, vendedores del Card Show y
  *    precios sin asentarse (cada bloque con su `try`); `run()` sin `day` reintenta los `failed`/atascados de los 7 días previos a ayer,
  *    con tope de intentos (§3 «Tope»).
+ *  - §FRENO-RETENCION (docs/API_CONTRACT_FRENO_RETENCION.md): el tope de cartas del bloque C es por CORREO y se aplica al juntar los
+ *    bloques (`spend-digest-cap.ts`); los CSV se rearman en cada intento. Las filas del freno empiezan según la corrida de D−1.
  */
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
