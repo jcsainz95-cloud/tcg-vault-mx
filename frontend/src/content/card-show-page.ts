@@ -47,7 +47,7 @@ export function beforeDates(now: Date = new Date()) {
   if (labels.length === 0) return null;
   return {
     facts: [[labels.length === 1 ? 'Fecha 2027' : 'Fechas 2027', labels.join('\n')]] as const,
-    lede: 'Ya hay fechas para 2027. Deja tu correo y te avisamos antes que a nadie.',
+    lede: `Ya hay ${labels.length === 1 ? 'fecha' : 'fechas'} para 2027. Deja tu correo y te avisamos antes que a nadie.`,
   };
 }
 
@@ -101,7 +101,7 @@ export const PAGE_COPY = {
     consentLink: 'aviso de privacidad',
     consentPost: 'Usaremos tu correo solo para avisarte de los próximos Card Show; te puedes dar de baja con un clic en cada correo.',
     submit: 'Avísame',
-    done: 'Listo. Te avisaremos al correo cuando se anuncie.',
+    done: 'Listo. Te avisaremos al correo sobre el próximo Card Show.',
     doneBiz: 'Recibimos tus datos. Te contactamos pronto.',
   },
   before: {

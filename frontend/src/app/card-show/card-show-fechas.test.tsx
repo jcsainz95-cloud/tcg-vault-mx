@@ -2,6 +2,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 // §CARDSHOW-FECHAS-2027 (CSF-1 a CSF-6). El reloj se inyecta con `now` (página) y con la hora del sistema (etiquetas).
 const api = vi.hoisted(() => ({ page: null as unknown }));
@@ -11,11 +12,14 @@ vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string
 vi.mock('@/lib/api/card-show-page', async (orig) => ({
   ...(await orig<typeof import('@/lib/api/card-show-page')>()),
   fetchCardShowPage: async () => api.page,
+  postNotify: async () => undefined,
 }));
+vi.mock('@/lib/card-show-api', async (orig) => ({ ...(await orig<typeof import('@/lib/card-show-api')>()), getFormToken: async () => 'tok' }));
 
 import { parseCardShowPage } from '@/lib/api/card-show-page';
 import { RAW_AFTER, RAW_BEFORE, RAW_ON_SALE_OPEN } from '@/lib/api/card-show-page.fixtures';
 import { CARD_SHOW_EDITIONS, cardShowShare, currentEditions } from '@/content/card-show-page';
+import { formTokenTiming } from './_components/form-shared';
 import { PublicPage } from './_page/PublicPage';
 import { generateMetadata as layoutMetadata } from './layout';
 import { generateMetadata as pageMetadata } from './page';
@@ -57,6 +61,19 @@ describe('CSF-1 y CSF-2 · etapa `before`', () => {
     expect(screen.getByText('Ya hay fechas para 2027. Deja tu correo y te avisamos antes que a nadie.')).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/Por anunciar|se anuncia pronto/);
     for (const kept of ['Próximo Card Show', 'Muy pronto', 'Próximamente']) expect(container.textContent).toContain(kept);
+  });
+
+  it('CSF-2: al enviar, la confirmación junto a las fechas no dice «cuando se anuncie»', async () => {
+    formTokenTiming.minAgeMs = 0;
+    formTokenTiming.slackMs = 0;
+    const u = userEvent.setup();
+    const { container } = before(TODAY);
+    await u.click(screen.getByLabelText('Asistente'));
+    await u.type(screen.getByLabelText(/Correo/), 'persona@ejemplo.invalid');
+    await u.click(screen.getByRole('checkbox'));
+    await u.click(screen.getByRole('button', { name: 'Avísame' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Listo. Te avisaremos al correo sobre el próximo Card Show.');
+    expect(container.textContent).not.toMatch(/cuando se anuncie|se anuncia pronto/);
   });
 
   it('CSF-6: ningún vetado en el texto visible', () => {
@@ -105,6 +122,9 @@ describe('CSF-5 · caducidad sola (reloj de CDMX)', () => {
         expect(container.textContent).toContain('El próximo Card Show se anuncia pronto.');
       } else {
         expect(fact(c.labels.length === 1 ? 'Fecha 2027' : 'Fechas 2027').textContent).toBe(c.labels.join('\n'));
+        // CSF-2: con una sola fecha la entradilla va en singular.
+        const lede = c.labels.length === 1 ? 'Ya hay fecha para 2027.' : 'Ya hay fechas para 2027.';
+        expect(screen.getByText(`${lede} Deja tu correo y te avisamos antes que a nadie.`)).toBeInTheDocument();
       }
       cleanup();
 
