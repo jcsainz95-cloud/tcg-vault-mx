@@ -3180,3 +3180,4 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 03:08 UTC del 27: Turno 10: tope del correo de INE en el contrato (`e748b982`) y `backend` reanudado para la ronda 3 mínima. Correos: `qa` corta a3ced961203220034 lanzada.
 - 03:18 UTC del 27: Turno 9 COMPLETO: `qa` y `seguridad-lead` aprobaron `e9a80dbb` (tableros `33fcee72` y `68d9674f` subidos), CI 51 de 51; espera su turno. Falta unir esa cabeza en el turno 10 cuando termine la ronda 3 del servidor.
 - 03:22 UTC del 27: Turno 13 (sugerencias de bounties): rama unida con lo publicado (`c93d4bce`, subida) y `backend` a9a94538ea20942df construyendo; falta lanzar `frontend` cuando haya hueco.
+- 03:25 UTC del 27: Turno 11 («Proveedores» con precio comprobado): `arquitecto` ad0e5d8ae49dfc90c diseñando en la copia nueva `proveedores-ancla` (rama local sin subir).
