@@ -79,7 +79,7 @@ Las claves actuales rigen con `market` y sus avisos de tope también con `unchec
 13. En `checked`, ninguna fila, formulario, oferta o sugerida llama «mercado» a 14832. Rojo: usar siempre `marketLabel`/`pctLabel`.
 14. Solicitud por % sin `unitCents` (sin mercado, y `unchecked`): ni «Pagamos»/«We pay» ni MX$0.00; con fijo sí se pinta. Rojo: `unitCents ?? 0`.
 15. Oferta `open` sin `marketCents` y `requestFixedPrice === false`: «Aceptar» apagado, «Rechazar» encendido y `offers.pausedUnchecked` (`unchecked`) o `pausedNoMarket`; con fijo, «Aceptar» encendido. Con `aboveCap` manda su aviso. Rojo: apagar solo por `aboveCap`.
-16. Avisos de «Ofertas» solo en `open`; `unchecked` con fijo: `uncheckedNote`. Solicitud `open` con `aboveCap`: `priceAbove`, no «Pagamos». Sugerida no publicada `unchecked` (salvo `covered`): sin «Publicar» y con `suggest.skip.unverified`. Rojo: la pantalla de `30c70322`.
+16. Avisos de tope («Ofertas» y «Solicitudes») solo en `open`; `unchecked` con fijo: `uncheckedNote`. Solicitud `open` con `aboveCap`: `priceAbove`, no «Pagamos». Sugerida no publicada `unchecked` (salvo `covered`): sin «Publicar» y con `suggest.skip.unverified`. Rojo: la pantalla de `30c70322`.
 ## 6. Reparto, medición, límites
 - **backend:** §1-§3, criterios 1-12, `requestFixedPrice`. **frontend:** las cuatro pestañas, `lib/api/suppliers.ts`, textos, criterios 13-16. **qa** y **seguridad-lead:** obligatorios (dinero).
 - **NO MEDIDO (producción):** solicitudes, ofertas y acuerdos vivos; cartas que quedarían sin comprobar.

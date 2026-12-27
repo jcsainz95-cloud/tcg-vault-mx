@@ -1434,7 +1434,7 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **En curso:** la oferta arriba del tope no se acepta ni se abarata sola (vence a 72 h); lo ya acordado se paga y se avisa.
 - **Descartado:** bloquear toda compra sin ancla (la compra a clientes deja el precio a mano); quitar el tope sin ancla (rompe el 100 % del dueño); re-topar acuerdos (cambia un trato ya hecho); guardar el precio comprobado en la solicitud (envejece; migración).
 - **Ratificado de la pantalla:** publicadas enseñan «referencia al publicar» en todo modo; el 409 `unverified` usa el texto de cuarentena que ya había; entra el «MX$0.00» anterior al lote (criterio 14: sin precio por pieza no se pinta «Pagamos»).
-- **Ofertas en pausa (PA-Q1, con PA-S3 y Q2-Q4; criterios 15-16):** «Aceptar» apagado con la salida escrita; campo nuevo `requestFixedPrice`. **Descartado:** adivinarlo en pantalla cruzando la lista paginada de solicitudes; solo cambiar el mensaje de error (deja el botón); poner un precio fijo automático (la pausa existe para no pagar sin respaldo).
+- **Ofertas en pausa (PA-Q1, con PA-S3 y Q2-Q4; criterios 15-16):** «Aceptar» apagado con la salida escrita; campo nuevo `requestFixedPrice`; los avisos de tope, solo en ofertas y solicitudes abiertas (cerrada, cumplida o vencida no tiene «Editar»). **Descartado:** adivinarlo en pantalla cruzando la lista paginada de solicitudes; solo cambiar el mensaje de error (deja el botón); poner un precio fijo automático (la pausa existe para no pagar sin respaldo).
 
 
 ## §MESA-VERSION · L4-Q5: «No llegó» que llega en una versión menor abre la baja de siempre (2026-12-26; regla 8 del anexo; sin migración)
