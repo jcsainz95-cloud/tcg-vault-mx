@@ -127,15 +127,12 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-26 · §NETO-VENDEDOR con NV-11 construido y medido · rama `claude/neto-vendedor`, sin push · pendiente qa + seguridad-lead
-- NV-11 (`sellerDepositOf`, sin pagar): la línea que cuenta y ya se devolvió no suma, `depositCents` 0. HTTP roja antes 2/2 (leía 62000), verde después; claves del DTO 173 = 173. Una sola carta devuelta: `current`, bruto 0, envío 18000, neto 0.
-- Aserción estrechada (decisión del arquitecto, `a9b9ff46`): `no-llego-aprobada.e2e-spec.ts:480` compara la respuesta entera salvo las tres cifras de NV-11, que afirma aparte. Es la única previa que cambia; a auditar.
-- Medido: 4 suites del lote 202/202 en 2 órdenes; `photo-stock` 23/23; unit `buylist` 1688/1688; `tsc`/eslint 0; `prisma` = `1d9df9e8`. Antes (unión): otras 46 suites 1946/1946.
-- Mutantes (`seller-deposit` + `neto-vendedor` + `no-llego`): sin exclusión, 6 rojas; excluir también en `pagada`, 2 rojas; excluir toda `pickupDoneAt`, 0 rojas (equivalente).
-- ABIERTO lote (backend, 2027-01-31): NV-S1 (candado de vencida); NV-Q1 (+arquitecto: la mesa cuenta la baja vencida sin barrer, `pay-spei` 409); fila viva con `closedAt`/`paidAt` debe dar `deposit:null`; la lista aún dice «propuesta esperando» en la vencida. Por ratificar: versión menor con baja retirada `422 OVER_VERSION_CAP`; NL-6 rechazada con baja aceptada `200` con 40000.
-- ABIERTO «No llegó» (2027-01-31): `POST /admin/inventory/items` crea pieza de una línea devuelta (NL-S3, arquitecto); NL-S2 (devuelta y convertida: ni se paga ni se quita); NL-S4, NL-S6; rechazar `other` y aprobar no sirve si es la única carta; ORDEN-CARTAS-SOLICITUD.
-- Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
-- NO MEDIDO: pantalla, CI, tienda, Stripe real, resto de la integración, MinIO, diales ES encendidos con estos casos. `node_modules` copiado del árbol principal (su lock difiere del de la rama).
+## Backend (backend) — 2026-12-27 · §BOUNTY-SUGERENCIAS construido, **NO LISTO** · rama `claude/bounty-sugerencias`, sin push
+- `GET /admin/pricing/bounty-suggestions` (`modules/pricing/bounty-suggestions.*`, precio en `bounty-suggested-price.ts`): suite 39/39, 26/26 mutaciones rojas; unitarias 696/696; `tsc`, lint y secretos 0; `prisma` = `79358b57`.
+- **BLOQUEO 1 (S4, parar y avisar):** 20,000 cartas, 200,021 referencias, 10,003 renglones, 3,000 deseos ⇒ p50 9.1 s y p95 11.2 s (antes del reinicio 11.9/12.7). Sin deseos 0.42 s: el tiempo es del reporte publicado de lista de deseos (8.0 s solo; `demand-gaps` 8.7 s). Tienda real NO MEDIDA.
+- **BLOQUEO 2 (arquitecto, CI roja):** `enum-query-axes.e2e-spec.ts` C-EQ-1 pide clase para `bounty-suggestions?finish=`; no cabe añadiendo líneas (tope 14 en `SIN_CLASE_DECLARADA`, `REGISTRO` fijo en 139). Otras 18 suites de integración del lote: verdes (1453/1454 en total).
+- Por ratificar: no sugiere variante con revisión de precio vigente ni producto `promo`/`deck_exclusive`; la demanda se lee sin encolar precios (`withoutListingPriceEnqueue`); tres censos con solo líneas añadidas.
+- Previos abiertos (2027-01-31): §NETO-VENDEDOR NV-S1, NV-Q1; «No llegó» NL-S2, NL-S3, NL-S4, NL-S6; L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
 
 ## Frontend (frontend) — 2026-12-27 · §BOUNTY-SUGERENCIAS: bloque «Sugerencias» en «Bounties» · rama `claude/bounty-sugerencias` · pendiente qa + seguridad-lead
 - Construido (criterios 6, 7, 8, 13): `BountySuggestions.tsx` (lo compone `page.tsx`), `lib/api/bounty-suggestions.ts`, mock, es/en; `empty.body` pasó a `suggestions.emptyBody` (`02eff0a2`, `2bf52337`, `66951d43`, `4991f339`). La prueba «ni alta» (184(f)) sigue verde porque mide la LISTA: la pantalla ya da de alta desde el bloque.
