@@ -1304,6 +1304,18 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Descartado:** dejar la fila intacta y no contarla (con la versión escrita se cobraría con la fórmula vieja, contra D9-6); arreglar solo el escritor (entre el cambio y el tic la pieza se vendería en vivo al mid: 22,400 en vez de su precio conservado); escribir la versión con `partial` (haría vigentes filas viejas de piezas bloqueadas).
 - **Defecto a confirmar por el dueño:** al cambiar IVA o comisión, las piezas que conservan precio también se actualizan.
 
+## §EVIDENCIA-L4 · La compra anuncia lo que paga (2026-12-23; contrato `API_CONTRACT_EVIDENCIA_L4.md`; sin migración)
+- **Elegido:** un solo lector de evidencia para todo número de compra, con la llave de la fila de mercado (el patrón usa la suya, no la de la reverse normal). La marca en `versionMarkets` significa «congelado con ancla» (solo en `on`); sin ella (previa al lote, o creada en `off`/`shadow`), recibir otra versión con evidencia de corte paga el menor entre lo congelado y la cotización de hoy.
+- **Descartado:** suponer que el modo nunca estuvo activo (se enciende solo, HECHOS:620); recalcular todo lo congelado (cambia montos ya prometidos); backfill o columna nueva (no hace falta); marcar en todo modo (lo congelado en `shadow` se pagaría sin ancla al activar).
+- **Residual (EVF-S2), defecto a confirmar por el dueño:** sin poder comprobar precios, el precio a mano se ofrece aunque la carta tenga bounty.
+- **Elegido (segunda pasada):** el tope R7 alcanza la versión «superior» sin oferta congelada y la versión ya escrita topa con lo guardado (reglas 8 y 9). Descartado: pagar lo declarado sin tope (un congelado inflado se pagaría por encima de la cotización de hoy) y recalcular el tope al reenviar (ignora R7).
+- **Marca dentro de `versionMarkets`, se mantiene:** la roja de `buylist-es-f3` es estado de modo compartido entre suites; se arregla fijando y restaurando el modo. Descartado: aflojar la aserción, o mover la marca a otra columna (esquema) o a `offerBreakdown` (no siempre existe).
+- **Fuera:** candado de revisión en solicitud, vitrina, `versions[]` y R7 (previo, todo modo) y DT-A28 (medianoche UTC): `backend`, 2027-01-15. Lo decidido antes de publicar no se recotiza, aunque no tenga marca.
+- **NO MEDIDO:** reglas 8 y 9 salen de leer `buylist.service.ts`, sin ejecutar; comparación HTTP en `off`/`shadow`, carga y producción.
+- **L4-S1 (2026-12-24, regla 4b):** sin ancla de compra el bounty queda en pausa. Descartado: topar con el mercado crudo (es el dato sin respaldo, PE-6) y pagar entero (50,000,000 sobre un mercado de 74160). Enmienda PE-16 «Legible: sin cambio». Defecto a confirmar por el dueño. L4-S4: la marca sale del lector usado. L4-Q3: la regla 9 vale en todo modo; limitarla a `on` dejaría, al apagar, proponer 5000 sobre 2711 guardados.
+- **Ratificado sobre lo construido:** con marca, la «superior» sin oferta paga lo declarado aunque hoy cotice menos (nunca más que lo ofertado; recotizarlo rompería la promesa anclada). La evidencia de una liga que ancla la normal es PE-22, solo baja el número de compra y el barrido no la produce para ligas (H4; filas en producción NO MEDIDO): sin lote ni condición nueva para «Activa».
+- **L4-P1 (consolas del panel, leído sin ejecutar):** binder, drawer y consola de bounties (`composeVariantPricing`) usan el mercado crudo; con 4b un bounty en pausa se ve «activa», y «Comprar» del alta rápida prellena `buy.effectiveCents`, o sea sirve para decidir un pago a mano (editable; el servidor no paga con ello). Elegido: límite declarado y deuda `backend`+`frontend` 2027-01-31, condición para «Activa». Descartado: arreglarlo aquí (cambia forma HTTP y pantallas; lote solo `backend/`) y dejarlo como informativo. Criterios 10 y 14: cifras relativas a lo guardado (depende del tipo de cambio del entorno).
+
 ## §EVIDENCIA-L3 · Precio fijo retirado en una conservada (2026-12-23; EVF-S6; dentro de L3, R7)
 - **Elegido:** una fila raw `priced` con `priceBasis='override'`, sin `fixedDisplayCents` y sin precio fijo vigente no es vigente: ni se sirve ni se conserva. Sin esquema; la carta toma el precio de «sin fila» (PE-4).
 - **Descartado:** borrar la fila al retirar el precio (obliga a cada ruta a acordarse y no cubre la corrida en vuelo); arreglar solo el escritor (durante la falla seguiría el precio retirado); columna nueva o guardar el precio anterior (esquema, sin necesidad).
@@ -1334,6 +1346,52 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **DYN-B22:** protege que una variante no reencole piezas ajenas a la tienda; la protección queda en el `where` exacto (`toEqual`) y en A46 (`in_custody` no se encola).
 - **Ratificado:** `asStorePiece` (R10), `409` sin `cost_floor_held` (R9), A24 enmendada por R5 y `pricedCount` (R2).
 
+## §CONSOLAS-ANCLA · El panel dice lo que la tienda paga (2026-12-24; contrato `API_CONTRACT_CONSOLAS_ANCLA.md`; sin migración)
+- **Un solo lector, movido a `pricing`:** `evidenceBuyRef` vive privado en `buylist` y `pricing`/`inventory` no pueden depender de él. Descartado: copiarlo en las consolas (segundo cálculo) y pasar la referencia anclada como si fuera el mercado (mentiría la columna de mercado y movería la venta). Precisa B-14(c): `market` alimenta la venta; la compra usa una referencia ≤ mercado.
+- **Estado `en_pausa`, no una marca sobre `activa`/`rebasada`:** «activa» era el defecto y «rebasada» culpa a la tarifa. Claves ausentes si no aplican, para que `off`/`shadow` respondan igual.
+- **Entran dos superficies fuera de L4-P1:** versiones del alta (es/liga/patrón) y foto. La foto guarda costo sin que nadie vea el monto; «70 % del mercado» pasa a ser sobre el mercado comprobado. Sin ancla, el operador usa «Comprar» (no depende del dueño).
+- **Sin tope nuevo al costo tecleado:** el costo registra lo pagado; recortarlo lo falsearía y frenaría el mostrador. Pregunta al dueño con defecto «no».
+- **«Precios por revisar», dentro:** la entrada pedía algo que no desbloqueaba (regla AUTO). Se deja de abrir; la pausa se levanta sola.
+- **Fuera:** «Aportación» a mercado (valuación, no pago; 2027-01-31).
+- **Foto del súper-admin:** la confirmación `COST_ABOVE_MARKET` compara contra min(mercado, ancla); contra el crudo dejaba pasar sin aviso un costo por encima de lo comprobado. No es tope nuevo.
+- **Sin supuesto sobre el modo pasado:** nadie lee producción; lo que pudo quedar si estuvo en `on` se declara y no se hace backfill (no se sabe qué número estaba comprobado).
+
+## §MESA-VERSION · L4-Q4: la versión recibida sin precio se paga con «Bajar precio» (2026-12-24; contrato `API_CONTRACT_MESA_VERSION.md`)
+- **Elegido:** monto tecleado, siempre menor que lo ofertado, con el «sí» del vendedor y registrado como la versión que llegó. Reusa la baja que ya existe, como la mesa ya oferta «con precio y motivo» una línea sin precio.
+- **Descartado:** aprobar al pactado (registra algo falso y paga la versión que no llegó); tope por el mercado crudo (es justo el número sin respaldo); permitir igual o más que lo ofertado sin precio comprobado; endpoint nuevo.
+- **Motivo forzado a `version_mismatch`:** garantiza que el correo diga la versión y que no se pueda «retirar la baja» aprobando al pactado. El desperfecto, si lo hay, va en la nota.
+- **Tope = lo enviado (un dedazo a la baja no se corrige al alza):** romperlo abriría el criterio 14 de §EVIDENCIA-L4; el vendedor puede rechazar.
+- **Dónde:** lote §CONSOLAS-ANCLA (pide pantalla; §EVIDENCIA-L4 es solo servidor y ya está medido), en anexo propio porque el de consolas no tiene espacio.
+
+## §EVIDENCIA-L5 · La falla de evidencia se ve en el panel (2026-12-23; contrato `API_CONTRACT_EVIDENCIA_L5.md`; sin migración)
+- **Elegido:** el selector lee el modo de los ajustes (lo que el `PUT` escribe) y ya no depende del informe; un `health` aparte, solo dueño, alimenta el aviso de Inicio (`AdminDashboard.tsx`) y de la sección (prueba de lectura de ahora más la alarma PE-21 de 24 h).
+- **Descartado:** `status` degradado con `200` (cifras en cero mentirían y con `null` cambia su tipo); deducir la falla de cualquier `500` (culparía a la evidencia de una falla de red); apagar la comprobación sola al fallar (contradice «compra cerrada» de L2); correo (L2, pregunta 3: No).
+- **Límite aceptado:** el dueño se entera al abrir el panel.
+- **Llegada desde Inicio (regla 6; el salto nativo falló al medirlo):** se repite el desplazamiento mientras la página crece y se suelta al primer gesto o a los 10 s (4/4 en simulado; servidor real NO MEDIDO). Descartado: un solo `scrollIntoView` al montar (2/4); enlace sin `#` con el aviso arriba de «Configuración» (deja el selector a un toque y ese segundo salto sufre el mismo empuje); mover la sección arriba mientras haya falla (salta de sitio al guardar).
+- **Prueba previa (permiso 2026-12-24):** en «salir de Encendida avisa…» se añade solo `vi.spyOn(api, 'getSettings').mockResolvedValue({ ...mockSettings, priceEvidenceMode: 'on' });`; ningún `expect` ni otro `it` cambia. Los que simulan `on` solo en el informe (`:55`, `:125`) miran líneas del informe y pasan por la razón correcta.
+- **Ratificado:** el informe espera a los ajustes; aviso bajo el título; ajustes sin modo ⇒ error con reintento; interruptor `tcg.mock.evidenceMode`. Si informe y ajustes difieren (sin refresco al volver a la ventana, `Providers.tsx:12`) mandan los ajustes; con dato viejo en `shadow` se puede apagar sin el aviso de salida de «Activa», y con dato viejo en `off` hay que recargar.
+- **Descartado:** un botón de apagado sin ajustes (el `PUT` los lee antes de escribir, `settings.controller.ts:105`: fallaría igual; leído, no ejecutado). Fuera de EVIDENCIA-L5 (2026-12-24), sin lote programado.
+- **Criterio 9 escrito después del código:** bastan sus mutaciones más su repetición independiente por `qa` (k/N). NO MEDIDO: servidor real, compilación sin simulados.
+- **Apagar con la evidencia rota se fija en servidor (criterio 10, `backend`):** por lectura, el `PUT` del modo solo toca ajustes y bitácora en una transacción, y al terminar solo vacía una caché (`price-evidence.service.ts:209`); la prueba aún no existe (NO MEDIDO).
+
+- **Tras las compuertas (2026-12-24, sobre `d0647847`):** se arreglan en el lote L5-Q1 a Q5 y L5-S1, S2 y S4 (reglas 7-9, criterios 11-15); S2 aunque sea previo, porque pisa el apagado del dueño. Las cartas sin producto TCGplayer quedan cubiertas por el texto («que necesitan esa comprobación»; cuántas son, NO MEDIDO).
+- **Fuera, L5-S3 (pregunta al dueño, por defecto No; deuda 2027-01-31 si dice que sí):** guardar el mismo modo sigue sin contar; el encendido del estreno es el diseño aprobado en PE y la pantalla lo avisa.
+- **Fuera, apagar con la bitácora rota:** no se separan cambio y registro; sería un camino sin rastro para un dial del dueño, y esa rotura no es la falla que cubre el lote. Límite declarado en el contrato.
+- **Parpadeo del selector de política** tras guardar: no observado por las compuertas; NO MEDIDO.
+- **Textos del aviso (L5-Q6, 2026-12-24):** se dice qué cartas (sueltas sin gradear, «pueden»: `buylist.service.ts:1068`), que `off`/`shadow` devuelven la compra sin revisar ventas (`price-evidence.service.ts:1050`), y en `recorded` que no hay que cambiar el modo, con enlace «Ver el modo». Descartado: «no tienes que hacer nada» (una solicitud enviada durante la falla puede quedar con líneas `precio_pendiente`, `buylist.service.ts:2849`); «falla desde {when}» (la alarma es la primera señal de cada día UTC, `price-evidence-signal.ts:36`; el inicio pediría cambiar el servidor).
+- **Ratificado tras la 2.ª vuelta (`ed5d953c`, `2c47f9cb`):** `errorTitle?` opcional en `QueryState` (sin él, el título de siempre); bajo el título propio sigue la causa del servidor; tras guardar, el foco queda en la opción guardada. «Releer sin `tx`» sobrevive (según `backend`): se conserva el `tx` de la regla 9, verificable solo por lectura.
+- **Cruce «mismo modo» con el encendido automático: no deja marca (por lectura, sin ejecutar).** Con fila, el `PUT` no escribe nada (`settings.service.ts:728`); sin fila, escribe el modo pero no la marca (`:739-742`). No puede quedar «Activa» con la marca puesta por haber elegido «Vigilando»; es L5-S3.
+
+## §EVIDENCIA-L6 · Un hermano no mueve el precio de venta (2026-12-24; L4-S2; contrato `API_CONTRACT_EVIDENCIA_L6.md`; sin migración)
+- **Elegido:** venta, «conserva su precio» y candado leen solo `set_base`/`other`; el ancla exige un único producto con fila. La compra no cambia (ratificado «solo baja», L4).
+- **Descartado:** quitar PE-22 también en compra (subiría pagos); elegir producto por preferencia de nombre (la referencia sin combo de patrón se decide por frescura, no garantiza el mismo); reparar filas escritas (la `daily` en `off` ya las reescribe).
+- **Freno técnico para «Activa», fuera del lote:** se propone no construirlo; decide el dueño.
+- **Corregido tras las compuertas (L6-S2):** `stamped` SÍ recibe fila (el importador la cuelga del grupo del set y el barrido no filtra `kind`). Cae también esa premisa en la ratificación de §EVIDENCIA-L4; allí la compra sigue igual porque solo puede bajar. **Elegido, en este lote** (HECHOS:305): cada `stamped`/`promo`/`deck_exclusive` conserva por la fila de su producto. **Descartado:** dejarlo como límite (medido: 260300 → 7300 en guardado y cobro, 8/8); que también la congele la fila de la normal (es evidencia de otra versión).
+- **Regla 2 cuenta productos, no filas (L6-Q1, L6-S3):** nada prueba que dos `set_base`/`other` sean el mismo artículo, así que con dos no hay ancla y rige la referencia. Entra aquí (sin lectura extra). Límite: en `alto` esas cartas pierden el ancla. Descartado: elegir uno por nombre o por frescura.
+- **L6-Q2:** sin acción; la `daily` fuera de `on` reescribe sola. **«Activa»:** L3, L4, L6 y L4-P1 publicados; §REFERENCIA-HERMANA no es condición (ocurre en todo modo), es urgente aparte.
+- **Ratificación tras la 2.ª vuelta:** los «Rojo» de 1 y 2 muerden solo con la normal sin fila y sin el acabado en su producto. **El patrón (`variant` con `pattern`) entra en la regla 4:** se precia con su propia referencia y la fila de la normal lo dejaba fijo (misma forma que L6-S2; previo, no lo introduce el lote). Entra porque es dinero, el lote aún no pasó la segunda compuerta y cierra también su deuda de 2027-01-15. Descartado: declararlo límite con lote aparte.
+- **Ratificado tras la 3.ª vuelta:** el patrón nunca hereda (la venta le fija `inheritsBase: false`, `pricing.service.ts:1413`) y sin fila de mercado se mira `holofoil`, como la venta (`:1414`); sin referencia no se vende salvo precio a mano.
+
 ## §NO-LLEGO-APROBADA · Aprobar es decir que la carta sí está; la ya devuelta no se aprueba (2026-12-24; `API_CONTRACT_NO_LLEGO_APROBADA.md`; sin migración)
 - **La causa de rechazo solo vale mientras la línea está `rechazada`:** se quita la exclusión al leer (arregla filas viejas sin migración). Descartado exigir «desmarcar»: no existe ese botón.
 - **Devuelta (`pickupDoneAt`): `409`.** Pagarla sería pagar una carta que la tienda ya no tiene. Entra en este lote porque admitir `received` en una rechazada lo haría más fácil; sustituye la deuda anotada en §NETO-VENDEDOR. Costo aceptado: un «Entregada» por error no tiene vuelta.
@@ -1361,3 +1419,39 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **La llave no cambia:** quien la use ve también costos, ventas y finanzas; queda preguntado al dueño (defecto: sí).
 - **Ratificado como límite, sin cambio de código ni de texto:** la pieza «encontrada» sube como alta nueva y la repuesta a cliente, si pasa a la tienda, conserva su fecha de creación. Descartado distinguirlas: exige otra lectura o una fecha nueva, fuera de un lote chico (`HECHOS.md:537`).
 - **L2R-S1 aceptado:** el cursor de `recientes` deja leer el alta al ms (firmado, sin cifrar). Descartado cifrarlo: la única llave que lo usa ya ve el día, costos y finanzas, y obligaría a otra pasada de `backend` y seguridad. Se revisa si una llave con menos acceso llega a usar el orden.
+
+## §ALTA-LOTE · «Alta por lote» en página completa (2026-12-26; módulo `inventory`; contrato `API_CONTRACT_ALTA_LOTE.md`)
+- **Manda la maqueta; dinero y permisos ganan:** operador sin sugerido ni precio de venta; compra sin precio entra sin publicar (HECHOS:255); cero solo como regalo; mal escrito es «falta», no cero.
+- **Una publicación, sin migración:** marca de publicación y huella van en `InventoryBatch.resultJson`.
+- **Tandas de ≤ 50 líneas y ≤ 100 piezas desde el cliente:** una transacción de 200 líneas falla a 3 ms por consulta. Descartado subir el `timeout` (alarga bloqueos y no resuelve 200 × 3).
+- **Llave congelada hasta que la APLICACIÓN conteste (502/504 no cuentan) y huella del cuerpo:** cubre respuesta perdida, despliegue a media subida y línea corregida; una línea repartida descuenta lo ya creado.
+- **Job de 5 min solo para lotes con `publishPending` y solo piezas nunca publicadas:** descartado un barrido de todo `in_stock` (re-publicaría lo retirado a mano) y publicar en la repetición (no cubre el navegador cerrado).
+- **Lote en el dispositivo, sin caducidad:** descartado guardarlo en servidor (tabla y migración sin pedido).
+- **Gradeadas fuera de la página** (certificado único por pieza); `AddGradedModal` gana ubicación y aportación para no perder nada.
+- **Versión con patrón nace sin elegir** (§BALL-9); el resto, la primera.
+- **«Posible repetida» entra** (14 días, solo avisa): la maqueta la muestra y cuesta una consulta agrupada.
+- **El 409 por cuerpo distinto lo pide cada cliente** (`onBodyMismatch:"reject"`, AL-30): solo la página nueva. Descartado ampliar este lote al alta tipo binder y al alta rápida (lotes chicos); sin manejo del 409 se atascan y empujan a duplicar. Deuda ALTA-LLAVE-1.
+- **Foto conserva FOTO FT-23** (repetición y `GET` sin estado de publicación, AL-31).
+- **Motivo nuevo `removed`** (AL-32): «no se puede publicar» era falso para una pieza retirada a mano. Lo vendido sigue contando como «salió a la venta».
+- **El dispositivo guarda solo costos confirmados** (tecleados o copiados con el botón) y la tanda en vuelo; el sugerido sin tocar no (AL-27). Descartado borrar los copiados: se perdería lo que el usuario puso.
+- **Tras compuertas (`6830a4fd`), sin cambio de código antes de la PR.** AL-S1: AL-27 admite la subida en curso; descartado no guardarla (tras recargar, el resto subiría con un costo que nadie vio). ALTA-Q1/AL-S4: motivo `held` para el operador en lote posterior (AL-33); descartado hacerlo ya (no mueve dinero, el freno funciona y obliga a repetir ambas compuertas). AL-S2/S3/S5/Q1 y ALTA-Q2..Q7: repartidos en el anexo §11. «La alta rápida enseña el mercado al operador»: ninguna regla de `PROJECT.md` lo prohíbe (las que hay son de `versions`, foto y la consulta del lote); cerrado.
+
+## §MESA-VERSION · L4-Q5: «No llegó» que llega en una versión menor abre la baja de siempre (2026-12-26; regla 8 del anexo; sin migración)
+- **Decisión:** la línea «No llegó» (ciclo de oferta, sin rebaja aceptada, solicitud viva) se trata como no vista: lo que llegó y vale menos se propone al vendedor (`version_mismatch`, su «sí», 7 días). En todos los modos, porque solo resta y el candado de hoy no mira el modo. Nunca más que la versión llegada ni que lo ofertado.
+- **Descartado:** dejar el `409` con mejor texto (la única salida seguía siendo pagar lo declarado); aprobar directo al precio menor (paga sin el «sí»); borrar la versión al marcar «No llegó» (cambia un `expect` de NL-1 y no cubre las filas ya marcadas); abrirlo a toda `rechazada` (otras causas tienen recogida y entrega).
+- **Versión ya escrita:** se reemplaza solo si paga menos; nunca sirve para subir el monto.
+- **Enmienda:** última frase de §NO-LLEGO-APROBADA regla 4, solo para esa línea; su anexo no se editó, rige el de §MESA-VERSION. Límites que aún pagan de más: regla 8 del anexo.
+
+## §MESA-VERSION · Lote propio, antes de §CONSOLAS-ANCLA (2026-12-26)
+- Dos publicaciones (lotes chicos, `HECHOS.md:537`): juntas eran demasiado para una revisión de dinero. Sustituye el «Dónde» de L4-Q4 y el «su anexo no se editó» de L4-Q5 (ya anotado en su regla 4); ninguna regla cambia.
+
+## §MESA-VERSION · Nombre de versión con patrón, dentro del lote (2026-12-26; regla 9 del anexo; sin migración)
+- **Decisión:** S3 medido falso (arreglo de algo ya publicado, `3f9b8f89`). Correo, portal y mesa nombran el patrón con su rótulo y desempatan para no repetir nombre; DTO aditivo. Entra aquí porque el «sí» del vendedor es el candado del dinero y la mesa tiene que poder elegir lo que llegó.
+- **Descartado:** lote aparte (publicaría más bajas con nombre ambiguo); cambiar solo el correo (el «sí» se da en el portal); renombrar las ligas siempre (cambia textos que hoy no confunden).
+
+## §PATRON-COMPRA · La regla 9 pasa a lote propio, antes de §MESA-VERSION (2026-12-26; `API_CONTRACT_PATRON_COMPRA.md`)
+- Sustituye el «Entra aquí» de la entrada anterior: con DTO, portal y mesa ya no es un arreglo chico y son lotes chicos (`HECHOS.md:537`). Ninguno necesita código del otro; al publicarse ANTES no hay bajas nuevas con nombre ambiguo. El diseño no cambia.
+
+## §PATRON-COMPRA · Ratificados el desempate 9c y el catálogo completo en `versions[]` (2026-12-26)
+- **9c:** como lo construyó `backend`; la pantalla usa el mismo texto en el empate (anexo, 9c). Sin empate, la pantalla sigue pintando el rótulo de la liga y el correo «De liga». **Descartado:** igualar también ese caso (cambia textos publicados que no confunden y quita detalle en pantalla).
+- **9d:** nombrar toda versión congelada se ratifica. Sin ello el selector de la mesa dependía de la caché y podía no ofrecer la liga que llegó, y la carta se aprobaba como otra. **Descartado:** nombrar solo declarada y recibida.

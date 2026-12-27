@@ -6,14 +6,15 @@ import * as api from '@/lib/api';
 import type { BatchCreateInventoryResponse, CardDTO, InventoryStatus, Paginated } from '@/types/contract';
 import es from '../../../../../../messages/es.json';
 import en from '../../../../../../messages/en.json';
-import { AddItemModal } from './AddItemModal';
 import { AddGradedModal } from './AddGradedModal';
 import { QuickAddSection } from './QuickAdd';
 import { M1View } from './M1View';
 
 /**
  * ⭐ **SU.8 — el alta dispara la publicación: candados SU-UX-7…11** (`DESIGN_SYSTEM §SU-UX.6–7` vSU-2,
- * `API_CONTRACT §M1-SU` SU.8.3–SU.8.5; SU-UX-7 es el SU-F2 del contrato). El aviso tras el alta dice si la pieza
+ * `API_CONTRACT §M1-SU` SU.8.3–SU.8.5; SU-UX-7 es el SU-F2 del contrato). §ALTA-LOTE retiró la ventana: SU-UX-7 (aviso de una
+ * pieza) y SU-UX-9 del lote pasan al paso «Listo» (`alta/AltaRevisar.test.tsx`: «A la venta» / «sin publicar: motivo»), y
+ * SU-UX-10 del lote a «el alta por lote refresca «Listas para publicar»» del mismo archivo. El aviso tras el alta dice si la pieza
  * **ya está a la venta** según el `status` del `201` (no según el precio del formulario), el lote añade la nota
  * condicional sin tocar el texto de hoy, y toda alta correcta refresca «Listas para publicar».
  */
@@ -89,40 +90,6 @@ function batchResult(failed: number): BatchCreateInventoryResponse {
   } as BatchCreateInventoryResponse;
 }
 
-async function searchIn(dialog: HTMLElement) {
-  fireEvent.change(within(dialog).getByLabelText('Buscar carta'), { target: { value: 'Fake' } });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Buscar' }));
-}
-
-/** Alta de UNA pieza por `AddItemModal` con el `status` dado; devuelve el `onToast` espiado. */
-async function altaUna(status: InventoryStatus) {
-  vi.spyOn(api, 'searchBuylistCards').mockResolvedValue(page([fakeCard(1)]));
-  vi.spyOn(api, 'createInventoryItem').mockResolvedValue(created(status));
-  const onToast = vi.fn();
-  renderWithProviders(<AddItemModal onClose={() => {}} onToast={onToast} />, 'es');
-  const dialog = await screen.findByRole('dialog', { name: 'Alta de carta en bóveda' });
-  await searchIn(dialog);
-  fireEvent.click(await within(dialog).findByRole('option', { name: /Fake Card 1/ }));
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Crear item' }));
-  await waitFor(() => expect(onToast).toHaveBeenCalledTimes(1));
-  return onToast.mock.calls[0][0] as { variant: string; title: string; message: string; duration?: number };
-}
-
-async function altaLote(failed: number) {
-  vi.spyOn(api, 'searchBuylistCards').mockResolvedValue(page([fakeCard(1), fakeCard(2)]));
-  vi.spyOn(api, 'batchCreateItems').mockResolvedValue(batchResult(failed));
-  const onToast = vi.fn();
-  renderWithProviders(<AddItemModal onClose={() => {}} onToast={onToast} />, 'es');
-  const dialog = await screen.findByRole('dialog', { name: 'Alta de carta en bóveda' });
-  await searchIn(dialog);
-  fireEvent.click(within(dialog).getByRole('checkbox', { name: /Seleccionar varias/ }));
-  fireEvent.click(await within(dialog).findByRole('option', { name: /Fake Card 1/ }));
-  fireEvent.click(within(dialog).getByRole('option', { name: /Fake Card 2/ }));
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Dar de alta 2 cartas' }));
-  await waitFor(() => expect(onToast).toHaveBeenCalledTimes(1));
-  return onToast.mock.calls[0][0] as { variant: string; message: string; duration?: number };
-}
-
 async function altaGradeada(status: InventoryStatus) {
   vi.spyOn(api, 'createInventoryItem').mockResolvedValue(created(status, 'INV-000888'));
   const onToast = vi.fn();
@@ -141,30 +108,6 @@ async function altaGradeada(status: InventoryStatus) {
   return onToast.mock.calls[0][0] as { variant: string; message: string; duration?: number };
 }
 
-describe('SU-UX-7 (SU-F2) · AddItemModal: el aviso de una pieza sigue el `status` del 201', () => {
-  it('`listed` ⇒ success con folio y «a la venta», sin «Aún no»; `in_stock` ⇒ info 9 s con «Aún no está a la venta» y «Listas para publicar»', async () => {
-    const listed = await altaUna('listed');
-    expect(listed.variant).toBe('success');
-    expect(listed.message).toContain('INV-000777');
-    expect(listed.message).toContain('a la venta');
-    expect(listed.message).not.toContain('Aún no');
-    expect(listed.title).toBe(es.admin.m1.createToastTitle);
-
-    document.body.innerHTML = '';
-    vi.restoreAllMocks();
-
-    const notListed = await altaUna('in_stock');
-    expect(notListed.variant).toBe('info');
-    expect(notListed.duration).toBe(9000);
-    expect(notListed.message).toContain('INV-000777');
-    expect(notListed.message).toContain('Aún no está a la venta');
-    expect(notListed.message).toContain('Listas para publicar');
-    expect(notListed.title).toBe(es.admin.m1.createToastTitle);
-
-    expect(notListed.message).not.toBe(listed.message);
-  });
-});
-
 describe('SU-UX-8 · AddGradedModal avisa con `onToast` y sigue llamando a `onCreated`', () => {
   it('`listed` ⇒ success «a la venta»', async () => {
     const t = await altaGradeada('listed');
@@ -182,19 +125,6 @@ describe('SU-UX-8 · AddGradedModal avisa con `onToast` y sigue llamando a `onCr
 });
 
 describe('SU-UX-9 · Lote: la nota se AÑADE detrás del texto de hoy', () => {
-  it('AddItemModal lote sin fallos: success 9 s con `batchToastAllOk` + `batchPublishNote`', async () => {
-    const t = await altaLote(0);
-    expect(t.variant).toBe('success');
-    expect(t.duration).toBe(9000);
-    expect(t.message).toContain('1 cartas dadas de alta.');
-    expect(t.message).toContain(NOTE_ES);
-  });
-  it('AddItemModal lote con fallos: danger con `batchToastPartial` + `batchPublishNote`', async () => {
-    const t = await altaLote(1);
-    expect(t.variant).toBe('danger');
-    expect(t.message).toContain('1 creadas, 1 con error. Revisa el detalle.');
-    expect(t.message).toContain(NOTE_ES);
-  });
   it('QuickAdd: el toast trae `successOne` + `batchPublishNote`; el resultado del panel no cambia', async () => {
     vi.spyOn(api, 'batchCreateItems').mockResolvedValue(batchResult(0));
     const onToast = vi.fn();
@@ -220,16 +150,6 @@ describe('SU-UX-9 · Lote: la nota se AÑADE detrás del texto de hoy', () => {
 describe('SU-UX-10 · Toda alta correcta refresca «Listas para publicar» (`[\'pending-publish\']`)', () => {
   const PENDING = { queryKey: ['pending-publish'] };
 
-  it('AddItemModal, una pieza', async () => {
-    const spy = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
-    await altaUna('in_stock');
-    expect(spy).toHaveBeenCalledWith(PENDING);
-  });
-  it('AddItemModal, lote', async () => {
-    const spy = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
-    await altaLote(0);
-    expect(spy).toHaveBeenCalledWith(PENDING);
-  });
   it('QuickAdd', async () => {
     const spy = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
     vi.spyOn(api, 'batchCreateItems').mockResolvedValue(batchResult(0));

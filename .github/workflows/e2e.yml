@@ -93,19 +93,16 @@ jobs:
     needs: detect
     if: needs.detect.outputs.backend_e2e != 'false'
     runs-on: ubuntu-24.04
-    # ⚖️ PARTES EN PARALELO (2026-12-09, DEVOPS_NOTES §102.3, pendiente E2E-PRESUPUESTO). La suite
-    # corre `--runInBand` en UN proceso: su tiempo y su heap crecen lineales con cada spec (261 hoy).
-    # MEDIDO en el paso de tests: verdes de `production` 19-27 min (23-30 nov) → 24-33 min (1-8 dic); en la
-    # rama de la PR #182, 2 de 5 intentos cortados por el presupuesto de 35 min (48203366920 intento 1 y
-    # 48215236863: 248 y 253 specs PASS, 0 FAIL, specs terminando hasta el último segundo): lento, no
-    # colgado. El runner lento hace CADA spec ~1,4× más lento (no es GC: pasa igual con 400 MB de heap
-    # en los primeros 25 specs) y el heap acaba en 5,8 GB de los 6,3 que aplica V8 (~25 specs del OOM).
-    # Repartir en N partes con `jest --shard=i/N`: cada parte es su PROPIO proceso en banda, en su
-    # PROPIO runner con su Postgres/Redis/s3-local, migración y seed; `open-handles.teardown.ts` sigue
-    # contando los handles del proceso principal de cada parte, así que el candado de cuelgue y el
-    # presupuesto de 35 min NO cambian, por parte. Ningún spec se salta: jest reparte el conjunto
-    # entero y `e2e-ok` exige el veredicto de las N partes (falta una ⇒ rojo). Con N=2, sobre los
-    # tiempos por spec medidos en 5 runs: 12,4/13,2 min (runner rápido) y 16-19 min (lento).
+    # ⚖️ PARTES EN PARALELO (2026-12-09, DEVOPS_NOTES §102.3). La suite corre `--runInBand` en UN
+    # proceso: su tiempo y su heap crecen lineales con cada spec. Repartirla en N partes con
+    # `jest --shard=i/N` da a cada parte su PROPIO proceso, runner, Postgres/Redis/s3-local, migración
+    # y seed; `open-handles.teardown.ts` y el presupuesto de 35 min van por parte. Ningún spec se
+    # salta: jest reparte el conjunto entero y `e2e-ok` exige el veredicto de las N partes.
+    # ⚖️ N=3 (2026-12-26): con N=2 la parte 2/2 llegó a 1888 s de 2100 (325 specs) y dos corridas se
+    # cortaron a los 35 min con 0 FAIL. Con N=3, reparto calculado sobre los tiempos por spec de 4
+    # registros de CI (cabeza d622610f), la parte más larga queda en ~1250 s aun tomando el peor
+    # tiempo de cada spec (×1,37 ≈ 1710 s). El reparto es por hash de la ruta: al añadir specs, los
+    # pesados cambian de parte. Si la parte más larga vuelve a pasar de ~25 min, subir N.
     # Subir N = añadir una entrada al `include` y cambiar `of` en todas (nada más lo lee).
     name: backend-e2e (${{ matrix.shard }}/${{ matrix.of }})
     strategy:
@@ -113,8 +110,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { shard: 1, of: 2 }
-          - { shard: 2, of: 2 }
+          - { shard: 1, of: 3 }
+          - { shard: 2, of: 3 }
+          - { shard: 3, of: 3 }
     # Respaldo del presupuesto del paso de tests (35 min propios + 40 del paso). DEVOPS_NOTES §102.
     timeout-minutes: 55
     # `fase` la fija el paso «Veredicto de fase» (always) de CADA parte y viaja a `e2e-ok` en el
@@ -382,9 +380,8 @@ jobs:
       # 35 min (`timeout` de coreutils, ~2,2× el máximo medido) para que el cuelgue
       # se detecte AQUÍ y se nombre (`colgada=1`); `timeout-minutes: 40` del paso y
       # 55 del job son solo respaldo para que el veredicto de fase llegue a correr.
-      # Desde 2026-12-09 (§102.3) el presupuesto es POR PARTE: con 2 partes, 13-19 min
-      # estimados sobre tiempos por spec medidos ⇒ 35 min vuelve a ser ~1,8-2,8× y un
-      # cuelgue real se sigue cortando y nombrando a los 35 min, en la parte donde ocurra.
+      # Desde 2026-12-09 (§102.3) el presupuesto es POR PARTE (nº de partes y holgura medida: comentario
+      # de la matriz, arriba). Un cuelgue real se corta y se nombra a los 35 min, en la parte donde ocurra.
       # 🧠 SIN MEMORIA ≠ ROJO (2026-10-26, DEVOPS_NOTES §102). Run 40283150245 (sha 9f1a2124): exit 134 a los
       # ~17 min, «JavaScript heap out of memory» con el heap por defecto (4095 MB), 236 PASS y 0 FAIL, y el
       # job lo llamó «LA SUITE CORRIÓ y falló · dueño backend». Ahora: (1) el heap lo fija

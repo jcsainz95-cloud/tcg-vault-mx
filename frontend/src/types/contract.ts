@@ -3853,6 +3853,8 @@ export interface SellItemDTO {
   pattern?: BuylistPatternDTO | null;
   receivedLanguage?: CardLanguage | null;
   receivedStamp?: BuylistStampDTO | null;
+  /** §PATRON-COMPRA 9d: lo recibido cuando es un patrón (mismas condiciones que `receivedStamp`, que ahí va `null`). */
+  receivedPattern?: BuylistPatternDTO | null;
   receivedVersionSet?: boolean;
   receivedBreakdown?: BuylistBreakdownDTO | null;
   // v2.0 (P-48): snapshot INFORMATIVO del catálogo — el monto no depende de la rareza (criterio 84).
@@ -7644,6 +7646,11 @@ export interface PriceEvidenceStatusDTO {
   /** Precios que cambiarían (observando) o cambiaron (encendida) en la última corrida. */
   wouldChange: number;
   fuseTripped: boolean;
+}
+
+/** §EVIDENCIA-L5: `GET /admin/pricing/evidence/health` (solo dueño). `recordedAt` en ISO. */
+export interface PriceEvidenceHealthDTO {
+  readFailure: null | { now: boolean; recordedAt: string | null };
 }
 
 /** §DYN.3: `details.rule` del `422` de combinación de los diales de Destacadas. */

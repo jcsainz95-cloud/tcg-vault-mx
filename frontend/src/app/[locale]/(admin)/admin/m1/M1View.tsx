@@ -29,7 +29,9 @@ import { useRole } from '@/lib/role';
 // v1.20 (§4.20f): el binder Master Set es COMPARTIDO; M1 lo monta en modo `platform` y
 // v1.28 (P-17) le pasa `onOpenVariant` para abrir el drill-down POR VARIANTE.
 import { MasterSetPanel } from '@/components/master-set/MasterSetPanel';
-import { AddItemModal } from './AddItemModal';
+import { Link } from '@/i18n/navigation';
+import { buttonClassName } from '@/components/ui/button-classes';
+import { AddQRedirect } from './alta/AddQRedirect';
 import { LocationsModal } from './LocationsModal';
 import { InventoryValueCards } from './InventoryValueCards';
 import { PendingPublishQueue } from './PendingPublishQueue';
@@ -128,9 +130,6 @@ export function M1View() {
     }
   }
 
-  const [addOpen, setAddOpen] = useState(false);
-  // Enlace «Buscar en inventario» (detalle de pedido): `?addQ=<carta>` abre el alta con esa búsqueda ya hecha.
-  const [addQuery, setAddQuery] = useState<string | undefined>(undefined);
   const [locationsOpen, setLocationsOpen] = useState(false);
   /**
    * §SU-UX.3 (b): `?locations=open` (enlace «Ir a Ubicaciones» de la ficha sin destino) abre «Ubicaciones» y se quita
@@ -206,28 +205,20 @@ export function M1View() {
     },
   });
 
-  // Enlaces entrantes: `?folio=INV-…` abre directo el «Detalle de pieza» (o «No existe…») y `?addQ=` el alta con búsqueda.
+  // Enlaces entrantes: `?folio=INV-…` abre directo el «Detalle de pieza» (o «No existe…») y `?addQ=` lleva a «Alta por lote».
   // Reacciona al CAMBIO de la URL (no solo al montar): el enlace «Abrir INV-… en Inventario» también se pulsa desde un
-  // buscador de carta dentro de M1 (alta por lote, alta gradeada), y entonces esa alta se cierra para dejar ver el detalle.
+  // buscador de carta dentro de M1 (alta gradeada), y entonces esa alta se cierra para dejar ver el detalle.
   const urlFolio = searchParams?.get('folio')?.trim() || null;
   const urlAddQ = searchParams?.get('addQ')?.trim() || null;
   const handled = useRef<string | null>(null);
   useEffect(() => {
-    const key = `${urlFolio ?? ''}|${urlAddQ ?? ''}`;
-    if (key === '|' || handled.current === key) return;
-    handled.current = key;
-    if (urlFolio) {
-      setAddOpen(false);
-      setAddQuery(undefined);
-      setAddGraded({ open: false, card: null });
-      setFolioInput(urlFolio);
-      folioSearch.mutate(urlFolio);
-    } else if (urlAddQ) {
-      setAddQuery(urlAddQ.slice(0, 60));
-      setAddOpen(true);
-    }
+    if (!urlFolio || handled.current === urlFolio) return;
+    handled.current = urlFolio;
+    setAddGraded({ open: false, card: null });
+    setFolioInput(urlFolio);
+    folioSearch.mutate(urlFolio);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [urlFolio, urlAddQ]);
+  }, [urlFolio]);
 
   function submitFolio() {
     const folio = folioInput.trim();
@@ -415,9 +406,9 @@ export function M1View() {
             <FileSpreadsheet size={16} />{' '}
             {exportXlsx.isPending ? tInv('exportXlsx.loading') : tInv('exportXlsx.cta')}
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => setAddOpen(true)}>
+          <Link href="/admin/m1/alta" className={buttonClassName({ variant: 'secondary', size: 'sm' })}>
             <Plus size={16} /> {tInv('batchAddCta')}
-          </Button>
+          </Link>
         </div>
       </div>
 
@@ -463,9 +454,8 @@ export function M1View() {
         onDone={invalidateAggregates}
       />
 
-      {/* «Alta por lote» — modal de alta masiva existente (P-5), sin cambios. */}
       <PieceByFolioDialog piece={folioPiece} onClose={() => setFolioPiece(null)} />
-      {addOpen && <AddItemModal initialQuery={addQuery} onClose={() => { setAddOpen(false); setAddQuery(undefined); }} onToast={pushToast} />}
+      {urlAddQ && !urlFolio && <AddQRedirect q={urlAddQ} />}
 
       {/* «Agregar gradeada» (P-20). */}
       {addGraded.open && (
