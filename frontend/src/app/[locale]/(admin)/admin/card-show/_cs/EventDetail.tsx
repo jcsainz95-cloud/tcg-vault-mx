@@ -12,11 +12,12 @@ import { Checklist } from './Checklist';
 import { EventEditor } from './EventEditor';
 import { PageBuilder } from './PageBuilder';
 import { SalesTab } from './SalesTab';
+import { AttendeesTab } from './AttendeesTab';
 import { Eyebrow, H3, StageTag, TabBar, Td, Th } from './shared';
 
-type Sub = 'summary' | 'edit' | 'page' | 'sales';
+type Sub = 'summary' | 'edit' | 'page' | 'sales' | 'attendees';
 
-/** Dentro de un evento: «Resumen · Editar · Página pública · Ventas». Los eventos anteriores solo tienen las dos primeras. */
+/** Dentro de un evento: «Resumen · Editar · Página pública · Ventas · Asistentes». Los eventos anteriores solo tienen las dos primeras. */
 export function EventDetail({ eventId, onBack, onSeeContacts }: { eventId: string; onBack: () => void; onSeeContacts: () => void }) {
   const t = useTranslations('admin.csx.ev');
   const [sub, setSub] = useState<Sub>('summary');
@@ -34,7 +35,7 @@ export function EventDetail({ eventId, onBack, onSeeContacts }: { eventId: strin
         label={t('tabsLabel')}
         items={(ev.data?.isLegacy
           ? [['summary', t('summary')], ['edit', t('edit')]]
-          : [['summary', t('summary')], ['edit', t('edit')], ['page', t('page')], ['sales', t('sales')]]) as readonly (readonly [Sub, string])[]}
+          : [['summary', t('summary')], ['edit', t('edit')], ['page', t('page')], ['sales', t('sales')], ['attendees', t('attendees')]]) as readonly (readonly [Sub, string])[]}
         active={sub}
         onSelect={setSub}
       />
@@ -42,6 +43,7 @@ export function EventDetail({ eventId, onBack, onSeeContacts }: { eventId: strin
       {sub === 'edit' && <EventEditor eventId={eventId} />}
       {sub === 'page' && !ev.data?.isLegacy && <PageBuilder eventId={eventId} />}
       {sub === 'sales' && !ev.data?.isLegacy && <SalesTab eventId={eventId} />}
+      {sub === 'attendees' && ev.data && !ev.data.isLegacy && <AttendeesTab eventId={eventId} days={ev.data.days} />}
     </div>
   );
 }

@@ -1868,6 +1868,63 @@
       "stillInLot": "{count, plural, one {# línea sigue en tu lote: no se subió.} other {# líneas siguen en tu lote: no se subieron.}}"
     },
     "csx": {
+      "att": {
+        "lede": "Quién tiene boleto pagado y válido. Por privacidad no se muestran correos ni celulares. Los niños menores de 12 años no se registran.",
+        "loading": "Cargando la lista…",
+        "all": "Todos",
+        "fKind": "Qué ver",
+        "kind": {
+          "day": "Boletos del día",
+          "pass": "Pase anual"
+        },
+        "fDay": "Día",
+        "fTier": "Tarifa",
+        "tier": {
+          "early": "Early Bird",
+          "day": "Del día"
+        },
+        "fOrigin": "Dónde compró",
+        "origin": {
+          "online": "En línea",
+          "door": "En puerta"
+        },
+        "fArrived": "¿Ya llegó?",
+        "arrived": {
+          "yes": "Sí",
+          "no": "No"
+        },
+        "fSearch": "Nombre o número de compra",
+        "search": "Buscar",
+        "csv": "Descargar lista (CSV)",
+        "empty": "No hay nadie con esos filtros.",
+        "count": "En la lista: {n}",
+        "tableLabel": "Lista de asistentes",
+        "col": {
+          "attendee": "Asistente",
+          "date": "Fecha",
+          "tier": "Tarifa",
+          "price": "Precio",
+          "bought": "Cómo compró",
+          "arrivals": "Llegadas",
+          "order": "Compra"
+        },
+        "minor": "Menor",
+        "season": "Temporada",
+        "payment": {
+          "card": "Tarjeta",
+          "cash": "Efectivo",
+          "transfer": "Transferencia",
+          "other": "Otro"
+        },
+        "used": "{used} de {entries} entradas usadas",
+        "notArrived": "Aún no llega",
+        "prev": "Anterior",
+        "next": "Siguiente",
+        "page": "Página {p} de {n}",
+        "csvTitle": "Descargar asistentes",
+        "csvLede": "El archivo lleva la lista con los filtros de ahora (todas las páginas), sin correos ni celulares. Indica para qué la quieres; queda registrado.",
+        "csvGo": "Descargar"
+      },
       "sales": {
         "loading": "Cargando las ventas…",
         "eventTitle": "Boletos de este evento",
@@ -1990,6 +2047,7 @@
         "retry": "Reintentar"
       },
       "ev": {
+        "attendees": "Asistentes",
         "sales": "Ventas",
         "back": "← Todos los eventos",
         "summary": "Resumen",

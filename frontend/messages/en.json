@@ -1868,6 +1868,63 @@
       "stillInLot": "{count, plural, one {# line is still in your batch: it wasn't uploaded.} other {# lines are still in your batch: they weren't uploaded.}}"
     },
     "csx": {
+      "att": {
+        "lede": "Who holds a paid, valid ticket. For privacy, emails and phones are not shown. Children under 12 are not registered.",
+        "loading": "Loading the list…",
+        "all": "All",
+        "fKind": "Show",
+        "kind": {
+          "day": "Day tickets",
+          "pass": "Annual Pass"
+        },
+        "fDay": "Day",
+        "fTier": "Price tier",
+        "tier": {
+          "early": "Early Bird",
+          "day": "Day price"
+        },
+        "fOrigin": "Where they bought",
+        "origin": {
+          "online": "Online",
+          "door": "At the door"
+        },
+        "fArrived": "Arrived?",
+        "arrived": {
+          "yes": "Yes",
+          "no": "No"
+        },
+        "fSearch": "Name or order number",
+        "search": "Search",
+        "csv": "Download list (CSV)",
+        "empty": "No one matches those filters.",
+        "count": "On the list: {n}",
+        "tableLabel": "Attendee list",
+        "col": {
+          "attendee": "Attendee",
+          "date": "Date",
+          "tier": "Tier",
+          "price": "Price",
+          "bought": "How they bought",
+          "arrivals": "Arrivals",
+          "order": "Order"
+        },
+        "minor": "Minor",
+        "season": "Season",
+        "payment": {
+          "card": "Card",
+          "cash": "Cash",
+          "transfer": "Transfer",
+          "other": "Other"
+        },
+        "used": "{used} of {entries} entries used",
+        "notArrived": "Not arrived yet",
+        "prev": "Previous",
+        "next": "Next",
+        "page": "Page {p} of {n}",
+        "csvTitle": "Download attendees",
+        "csvLede": "The file has the list with the current filters (all pages), without emails or phones. Say what you need it for; it is recorded.",
+        "csvGo": "Download"
+      },
       "sales": {
         "loading": "Loading sales…",
         "eventTitle": "Tickets for this event",
@@ -1990,6 +2047,7 @@
         "retry": "Retry"
       },
       "ev": {
+        "attendees": "Attendees",
         "sales": "Sales",
         "back": "← All events",
         "summary": "Summary",
