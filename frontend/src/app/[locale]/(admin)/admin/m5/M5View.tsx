@@ -1,7 +1,7 @@
 'use client';
 
 import { ReceivedVersionSelector, completePick, isReappearedLine, pickDiffers, receivedPayload, type PartialPick, type ReceivedPick } from './ReceivedVersion';
-import { IncreasePayoutLine, PriceRiseNotice, priceRiseFrom, readCheckId, riseBlocksApprove, type PriceRise } from './price-increase';
+import { IncreasePayoutLine, PriceRiseNotice, priceRiseFrom, readCheckId, riseBlocksApprove, usePressMemory, type PriceRise } from './price-increase';
 import { versionErrorCode, versionErrorText } from './version-errors';
 import { LanguageChip } from '@/components/domain/VersionChip';
 import { useEffect, useRef, useState } from 'react';
@@ -440,6 +440,10 @@ export function M5View() {
   const [priceRise, setPriceRise] = useState<PriceRise | null>(null);
   const rise = priceRise && priceRise.seenAt === query.dataUpdatedAt ? priceRise : null;
   const focusRiseFor = useRef<string | null>(null);
+  usePressMemory();
+  // §MESA-ALZA-TOTAL criterio 13: tras un toque que CONFIRMÓ, «Aprobar» sigue apagado hasta que llegue la lista nueva. Si no,
+  // el segundo toque de un doble toque cae en «Aprobar al pactado» con la fila vieja (tras un `adjust`, pisaría su monto).
+  const [settling, setSettling] = useState<{ itemId: string; seenAt: number } | null>(null);
   // Criterio 20: se guarda el AVISO cuya casilla se marcó, no la carta: otro `409` es otro aviso y llega sin marcar.
   const [riseRead, setRiseRead] = useState<PriceRise | null>(null);
   const riseNoticeRef = useRef<HTMLDivElement>(null);
@@ -596,6 +600,7 @@ export function M5View() {
     },
     onSuccess: (d, vars) => {
       setPriceRise(null);
+      holdAfterConfirm(vars);
       if (vars.decision === 'adjust') closeAdjust();
       setVersionIssue((v) => (v?.itemId === vars.itemId ? null : v));
       // §4.1 (baja): la decisión devuelve la fila `ajustada` y NO aprueba: decide el vendedor en 7 días. Alza o igual ⇒ aprobada.
@@ -626,6 +631,8 @@ export function M5View() {
         approvedPriceCents: vars.approvedPriceCents,
         received: vars.received,
       });
+      // Con aviso nuevo manda el aviso; sin él (cambió la carta u otro error), la fila espera a la lista.
+      if (!next) holdAfterConfirm(vars);
       if (next) {
         if (vars.decision === 'adjust') closeAdjust();
         setVersionIssue((v) => (v?.itemId === vars.itemId ? null : v));
@@ -692,6 +699,12 @@ export function M5View() {
       else fail(vars.requestId, e);
     },
   });
+
+  function holdAfterConfirm(vars: { itemId: string; expectedApprovedCents?: number }) {
+    if (vars.expectedApprovedCents == null) return;
+    setSettling({ itemId: vars.itemId, seenAt: query.dataUpdatedAt });
+    void query.refetch();
+  }
 
   // §MESA-ALZA: con la respuesta ya puesta el foco va al aviso (el botón queda apagado: por el tope, o hasta marcar la
   // casilla). Y el aviso queda por encima de la barra, que acaba de crecer (`revealAboveBar`).
@@ -2060,7 +2073,9 @@ export function M5View() {
                               // BES-1: hay que confirmar lo recibido (un toque, aunque coincida con lo declarado) antes de aprobar.
                               // §MESA-ALZA: sobre el tope no hay forma de insistir con la misma elección.
                               approveDisabled={
-                                (needsPick && !sentPick) || (rise?.itemId === it.id && riseBlocksApprove(rise, riseRead === rise))
+                                (needsPick && !sentPick) ||
+                                (settling?.itemId === it.id && settling.seenAt === query.dataUpdatedAt) ||
+                                (rise?.itemId === it.id && riseBlocksApprove(rise, riseRead === rise))
                               }
                               approveDescribedBy={rise?.kind === 'confirm' && rise.itemId === it.id && riseRead !== rise ? readCheckId(it.id) : undefined}
                               confirmCents={rise?.kind === 'confirm' && rise.itemId === it.id ? rise.approveCents : null}

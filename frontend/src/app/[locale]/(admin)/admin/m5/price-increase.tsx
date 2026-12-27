@@ -1,6 +1,6 @@
 'use client';
 
-import { forwardRef } from 'react';
+import { forwardRef, useEffect } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { ApiClientError } from '@/lib/api-client';
 import { formatMoneyCents } from '@/lib/format';
@@ -138,6 +138,37 @@ export function IncreasePayoutLine({ payout }: { payout: BuylistIncreasePayout }
   );
 }
 
+/** El último botón tocado con puntero (el teclado no cuenta): dónde y cuándo. */
+let lastPress: { x: number; y: number; at: number } | null = null;
+const SECOND_TAP_MS = 600;
+const SECOND_TAP_PX = 24;
+
+/**
+ * Criterio 20: al aparecer el aviso la pantalla se desplaza y el segundo toque de un doble toque puede caer en la casilla, que
+ * quedaría marcada sin que nadie leyera la cifra. Un clic en el mismo sitio de un botón recién tocado no marca.
+ */
+function isSecondTap(e: Event): boolean {
+  const m = e as MouseEvent;
+  return (
+    m.detail > 0 &&
+    lastPress != null &&
+    Date.now() - lastPress.at < SECOND_TAP_MS &&
+    Math.abs(m.clientX - lastPress.x) <= SECOND_TAP_PX &&
+    Math.abs(m.clientY - lastPress.y) <= SECOND_TAP_PX
+  );
+}
+
+/** Se monta con la mesa: anota los toques en botones antes de que exista ningún aviso. */
+export function usePressMemory() {
+  useEffect(() => {
+    const remember = (e: MouseEvent) => {
+      if (e.detail > 0 && (e.target as Element | null)?.closest?.('button')) lastPress = { x: e.clientX, y: e.clientY, at: Date.now() };
+    };
+    document.addEventListener('click', remember, true);
+    return () => document.removeEventListener('click', remember, true);
+  }, []);
+}
+
 /** `id` de la frase de la casilla: el botón apagado la señala como su descripción. */
 export const readCheckId = (itemId: string) => `price-rise-read-${itemId}`;
 
@@ -179,8 +210,19 @@ export const PriceRiseNotice = forwardRef<
         {rise.kind === 'confirm' && inlinePayout && rise.payout && <IncreasePayoutLine payout={rise.payout} />}
       </Banner>
       {readKey && (
-        <label className="mt-1 flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-text focus-within:shadow-focus">
-          <input type="checkbox" className="h-5 w-5 shrink-0 accent-text" checked={read} onChange={(e) => onRead(e.target.checked)} />
+        <label className="mt-1 flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-text focus-within:shadow-focus"
+          onClick={(e) => {
+            if (!(e.target instanceof HTMLInputElement) && isSecondTap(e.nativeEvent)) e.preventDefault();
+          }}
+        >
+          <input
+            type="checkbox"
+            className="h-5 w-5 shrink-0 accent-text"
+            checked={read}
+            onChange={(e) => {
+              if (!isSecondTap(e.nativeEvent)) onRead(e.target.checked);
+            }}
+          />
           <span className="tabular" id={readCheckId(rise.itemId)}>
             {t(readKey, { amount: amounts.amount })}
           </span>

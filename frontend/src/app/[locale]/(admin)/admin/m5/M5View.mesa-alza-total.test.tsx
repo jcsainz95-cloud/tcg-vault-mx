@@ -264,6 +264,44 @@ describe('422 y tope del operador · se explica, sin botón de confirmar', () =>
   });
 });
 
+describe('tras confirmar, «Aprobar» espera a la lista nueva', () => {
+  it('con la recarga en el aire, un segundo toque no manda nada', async () => {
+    const decide = server().mockRejectedValueOnce(e409(INE)).mockResolvedValue({ itemStatus: 'aprobada' } as never);
+    await open(PRE_CYCLE);
+    pickEs();
+    await adjustTo('es', '1500');
+    await shown();
+    let reloads = 0;
+    vi.mocked(api.getAdminBuylist).mockImplementation(() => {
+      reloads += 1;
+      return new Promise(() => {});
+    });
+    fireEvent.click(box()!);
+    fireEvent.click(approve());
+    await waitFor(() => expect(reloads).toBeGreaterThan(0));
+    await waitFor(() => expect(notice()).toBeNull());
+    expect(approve()).toBeDisabled();
+    fireEvent.click(approve());
+    expect(decide).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('el segundo toque de un doble toque no marca la casilla', () => {
+  it('en el sitio del botón recién tocado no marca; en otro sitio sí', async () => {
+    server().mockRejectedValue(e409(INE));
+    await open();
+    pickEs();
+    fireEvent.click(approve(), { detail: 1, clientX: 200, clientY: 400 });
+    await shown();
+    fireEvent.click(notice()!.querySelector('label span')!, { detail: 1, clientX: 204, clientY: 398 });
+    expect(box()).not.toBeChecked();
+    fireEvent.click(box()!, { detail: 1, clientX: 204, clientY: 398 });
+    expect(box()).not.toBeChecked();
+    fireEvent.click(box()!, { detail: 1, clientX: 40, clientY: 460 });
+    expect(box()).toBeChecked();
+  });
+});
+
 describe('textos al vendedor y de oferta', () => {
   it.each(['es', 'en'] as const)('%s: la campana y la oferta dicen lo del contrato, sin cifras', (l) => {
     const body = M[l].nav.pendings.codes.identity_action_required.body;
