@@ -137,12 +137,12 @@
 - ABIERTO: contactos (`card-show-contacts.service.ts`, listado y ficha) aún no filtran `kind=day` (E3). Previos (§PATRON-COMPRA y «No llegó»): NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón sin ancla.
 - NO MEDIDO: CI (aquí Node 22, CI 24), resto de la integración, pantalla contra este servidor, tienda, Stripe real.
 
-## Frontend (frontend) — 2026-12-27 · §CARDSHOW-BOLETOS E1 · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
-- Hecho: panel (Early Bird, precio del día, «hasta», cupo por día, casilla del pase, propuestas sin guardar, estado de venta, Pase anual) y `/card-show` (precio vigente y el otro, menores de 12, Pase anual). Sin interruptores ni compra.
-- Medido: vitest 8167 (13 saltadas), tsc 0, lint 0 errores, Playwright `card-show*` 13/13, mutaciones 7/7 rojas. `mockOnly` nuevas en `e2e/card-show-boletos.spec.ts`: 6 casos (falta el censo, devops).
-- ABIERTO (backend): `lastSaleDay` del pase público (`card-show-boletos.service.ts`, `publicPass`) sale de la primera edición aunque NO esté anunciada: su fecha viaja en `page`/`offer` (por lectura, CSE-2.14).
-- ABIERTO (frontend, previo): la descripción para compartir de `app/card-show/layout.tsx` sigue diciendo «5 y 6 de diciembre… Entrada libre» cuando no hay evento vigente (por lectura).
-- POR RATIFICAR (arquitecto): textos nuevos; `/card-show` es solo español (`content/card-show-page.ts`). NO MEDIDO: pantalla contra el servidor real, lector de pantalla, Safari/iPhone.
+## Frontend (frontend) — 2026-12-27 · §CARDSHOW-BOLETOS E2a (ajustes de la enmienda 3 a lo de E1) · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
+- Hecho: `moreEditions` del servidor, boleto agotado sin «abre pronto», «Aún no se ve en la página», «Último día de venta», apertura propuesta (hoy o 15-ene), `/card-show/page` con `no-store`, aviso `CS_EVENT_HAS_SALES`, descripción para compartir sin fechas. Sin compra ni interruptores.
+- Medido: vitest 715 archivos en verde (3 saltados; 29 que leen `docs/`/`backend/` se corrieron aparte con el repo entero), tsc 0, lint 0 errores, Playwright `card-show*` 13/13, rutas `/card-show*` dinámicas antes y después. `mockOnly` nuevas: 0.
+- ABIERTO (frontend/marketing): la imagen `public/card-show/og.png` (la que se comparte sin foto del evento) sigue diciendo «CDMX 2026 · 5 y 6 de diciembre · Entrada libre · PLACEHOLDER».
+- ABIERTO (arquitecto): `/card-show/page` no manda el motivo de venta del boleto del día; con la ventana cerrada antes del evento la página dice «La venta abre pronto». Pase con `switchOff` tras haber abierto: igual (lo fija una prueba de E1).
+- POR RATIFICAR (arquitecto): textos nuevos; «Vacío = …» se conserva tras «Último día de venta»; «hoy» = zona fija del panel (CDMX). NO MEDIDO: pantalla contra el servidor real, lector de pantalla, Safari/iPhone.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
