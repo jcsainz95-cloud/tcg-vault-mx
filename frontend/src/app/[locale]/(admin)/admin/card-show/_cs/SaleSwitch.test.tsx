@@ -144,3 +144,11 @@ describe('«Venta del Pase anual»', () => {
     expect(m.putCsPassSeason.mock.calls[0][1]).toMatchObject({ onlineSalesEnabled: false });
   });
 });
+
+describe('«Comprar antes de abrir» en el evento', () => {
+  it('el botón está junto al interruptor', async () => {
+    editor();
+    await sw('Venta en línea');
+    expect(screen.getByRole('button', { name: 'Comprar antes de abrir' })).toBeInTheDocument();
+  });
+});

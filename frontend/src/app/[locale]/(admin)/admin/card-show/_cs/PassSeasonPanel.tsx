@@ -16,6 +16,7 @@ import { formatMoneyCents } from '@/lib/format';
 import type { AppLocale } from '@/i18n/routing';
 import { SaleStatusLine } from './SaleStatusLine';
 import { SaleSwitch } from './SaleSwitch';
+import { PreviewLink } from './PreviewLink';
 import { passSaleStatus, proposedOpenAt } from './sale-status';
 import { H3, isoToLocalInput, localInputToIso, shortDate } from './shared';
 
@@ -142,6 +143,7 @@ function PassForm({ season }: { season: CsPassSeason }) {
         {!ready && <p className="text-sm text-muted">{tSale('savePassFirst')}</p>}
         {toggle.isError && <Banner variant="danger" role="alert">{tSale('failed')}</Banner>}
         <SaleStatusLine testId="cs-pass-status" status={passSaleStatus(season, new Date())} />
+        <PreviewLink kind="pass" />
       </div>
       {!season.saved && <p className="text-sm text-muted">{t('proposal')}</p>}
       <form className="flex flex-col gap-5" onSubmit={submit} noValidate>

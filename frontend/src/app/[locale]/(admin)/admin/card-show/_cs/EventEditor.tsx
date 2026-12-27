@@ -17,6 +17,7 @@ import { ExpensesTab } from './ExpensesTab';
 import { RulesTab } from './RulesTab';
 import { SaleStatusLine } from './SaleStatusLine';
 import { SaleSwitch } from './SaleSwitch';
+import { PreviewLink } from './PreviewLink';
 import { eventSaleStatus, proposedSalesWindow } from './sale-status';
 
 export interface EditorApi {
@@ -116,6 +117,7 @@ function EditorBody({ event, initialTab }: { event: CsEvent; initialTab: EdTab }
             onChange={(v) => void setSales(v)}
           />
           <SaleStatusLine testId="cs-sale-status" status={eventSaleStatus(event, new Date())} />
+          <PreviewLink kind="day" />
         </div>
       )}
       {state === 'conflict' && (

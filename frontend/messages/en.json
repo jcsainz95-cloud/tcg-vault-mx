@@ -2056,6 +2056,18 @@
         "legacy": "The December 2026 event has no page of its own."
       },
       "sale": {
+        "preview": {
+          "button": "Buy before opening",
+          "ledeDay": "Gives you a link to buy a ticket even while sales are off. Use it to try with 1 ticket before turning sales on.",
+          "ledePass": "Gives you a link to buy a pass even while sales are off. Use it to try before turning sales on.",
+          "label": "Test link",
+          "open": "Open the link",
+          "copy": "Copy",
+          "copied": "Copied",
+          "until": "Works until {date} (Mexico City time).",
+          "real": "The purchase is really charged. Do not share this link: whoever has it can buy ahead of time.",
+          "failed": "The link could not be generated. Check that the event is announced and try again."
+        },
         "switch": {
           "event": "Online sales",
           "pass": "Annual Pass sales",

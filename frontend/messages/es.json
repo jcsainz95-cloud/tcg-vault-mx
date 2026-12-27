@@ -2056,6 +2056,18 @@
         "legacy": "El evento de diciembre 2026 no tiene página propia."
       },
       "sale": {
+        "preview": {
+          "button": "Comprar antes de abrir",
+          "ledeDay": "Te da una liga para comprar un boleto aunque la venta esté apagada. Úsala para probar con 1 boleto antes de prenderla.",
+          "ledePass": "Te da una liga para comprar un pase aunque la venta esté apagada. Úsala para probar antes de prenderla.",
+          "label": "Liga de prueba",
+          "open": "Abrir la liga",
+          "copy": "Copiar",
+          "copied": "Copiada",
+          "until": "Sirve hasta el {date} (hora de Ciudad de México).",
+          "real": "La compra se cobra de verdad. No compartas esta liga: quien la tenga puede comprar antes de tiempo.",
+          "failed": "No se pudo generar la liga. Revisa que el evento esté anunciado e intenta de nuevo."
+        },
         "switch": {
           "event": "Venta en línea",
           "pass": "Venta del Pase anual",
