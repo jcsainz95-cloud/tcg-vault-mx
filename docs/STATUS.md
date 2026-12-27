@@ -131,7 +131,7 @@
 - `GET /admin/pricing/bounty-suggestions` (`modules/pricing/bounty-suggestions.*`, precio en `bounty-suggested-price.ts`): suite 39/39, 26/26 mutaciones rojas; unitarias 696/696; `tsc`, lint y secretos 0; `prisma` = `79358b57`.
 - **BLOQUEO 1 (S4, parar y avisar):** 20,000 cartas, 200,021 referencias, 10,003 renglones, 3,000 deseos ⇒ p50 9.1 s y p95 11.2 s (antes del reinicio 11.9/12.7). Sin deseos 0.42 s: el tiempo es del reporte publicado de lista de deseos (8.0 s solo; `demand-gaps` 8.7 s). Tienda real NO MEDIDA.
 - **BLOQUEO 2 (arquitecto, CI roja):** `enum-query-axes.e2e-spec.ts` C-EQ-1 pide clase para `bounty-suggestions?finish=`; no cabe añadiendo líneas (tope 14 en `SIN_CLASE_DECLARADA`, `REGISTRO` fijo en 139). Otras 18 suites de integración del lote: verdes (1453/1454 en total).
-- Por ratificar: no sugiere variante con revisión de precio vigente ni producto `promo`/`deck_exclusive`; la demanda se lee sin encolar precios (`withoutListingPriceEnqueue`); tres censos con solo líneas añadidas.
+- Por ratificar: no sugiere variante con revisión de precio vigente ni producto `promo`/`deck_exclusive`; la demanda se lee sin encolar precios (`withoutListingPriceEnqueue`); dos censos con solo líneas añadidas (`single-engine-census`, `sealed-display-guard`); PF-11 se cumple por código, sin excepción.
 - Previos abiertos (2027-01-31): §NETO-VENDEDOR NV-S1, NV-Q1; «No llegó» NL-S2, NL-S3, NL-S4, NL-S6; L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
 
 ## Frontend (frontend) — 2026-12-27 · §BOUNTY-SUGERENCIAS: bloque «Sugerencias» en «Bounties» · rama `claude/bounty-sugerencias` · pendiente qa + seguridad-lead
