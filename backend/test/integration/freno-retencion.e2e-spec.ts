@@ -4,6 +4,7 @@
  * El trigger solo toca las cartas del set de esta suite. La suite corre en banda (como toda la integración).
  */
 import { randomUUID } from 'crypto';
+import { Logger } from '@nestjs/common';
 import { PriceAxis } from '@prisma/client';
 import { E2EHarness } from './helpers/e2e-app';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
@@ -128,9 +129,24 @@ describe('E2E — §FRENO-RETENCION: una escritura fallida no suelta una retenci
       `CREATE TRIGGER frr_reject BEFORE INSERT${opts.updates ? ' OR UPDATE' : ''} ON "PriceReviewCase" FOR EACH ROW EXECUTE FUNCTION frr_reject()`,
     );
   }
+  /** La bitácora rechaza las filas `pricing.brake_failed`. */
+  async function rejectFailureRows(): Promise<void> {
+    await h.prisma.$executeRawUnsafe(
+      `CREATE OR REPLACE FUNCTION frr_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+         IF NEW."action" = 'pricing.brake_failed' THEN RAISE EXCEPTION 'frr: bitácora rechazada'; END IF;
+         RETURN NEW; END $$`,
+    );
+    await h.prisma.$executeRawUnsafe('CREATE TRIGGER frr_audit BEFORE INSERT ON "AuditLog" FOR EACH ROW EXECUTE FUNCTION frr_audit()');
+  }
   const dropTriggers = async () => {
     await h.prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS frr_reject ON "PriceReviewCase"');
+    await h.prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS frr_audit ON "AuditLog"');
   };
+  const failureRows = async (...ids: string[]) =>
+    (await h.prisma.auditLog.findMany({ where: { action: 'pricing.brake_failed' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })).filter((r) =>
+      ids.some((id) => r.entityId?.startsWith(`${id}|`)),
+    );
+  const errorsOf = (spy: jest.SpyInstance, cardId: string) => spy.mock.calls.map(([m]) => String(m)).filter((m) => m.includes(cardId));
 
   /** Otro set (la corrida «por set» juzga todas sus piezas publicadas). */
   const sets: string[] = [];
@@ -373,6 +389,9 @@ describe('E2E — §FRENO-RETENCION: una escritura fallida no suelta una retenci
       await dropTriggers();
       expect(waits).toEqual([5_000, 30_000]);
       expect(await h.prisma.priceReviewCase.count({ where: { cardId: { in: ids }, status: 'open', proposedMxnCents: OLD } })).toBe(100);
+      const rows = await failureRows(...ids);
+      expect(rows).toHaveLength(100);
+      expect(rows.every((r) => (r.after as { state: string }).state === 'held')).toBe(true);
     }, 120_000);
   });
 
@@ -391,6 +410,7 @@ describe('E2E — §FRENO-RETENCION: una escritura fallida no suelta una retenci
       const healthy = await ingest.ingestSetByExternalId(set, fx);
       expect(panel).toEqual(healthy); // misma respuesta que sin fallo
       expect(sweepResult).toEqual(healthy);
+      expect(await failureRows(k)).toHaveLength(2); // la del panel y la de la corrida automática
       expect(await vigentes(k)).toHaveLength(1);
     });
 
@@ -421,10 +441,88 @@ describe('E2E — §FRENO-RETENCION: una escritura fallida no suelta una retenci
       expect(Object.keys(broken.body).sort()).toEqual(Object.keys(healthy.body).sort());
       expect(await cases(ids[0])).toHaveLength(1); // control: sin fallo, la confirmación abre su caso
       expect(await cases(ids[1])).toHaveLength(0);
+      const rows = await failureRows(ids[1]);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].after).toMatchObject({ state: 'unheld', cardId: ids[1] });
       await h.prisma.auditLog.deleteMany({ where: { action: { in: ['catalog.card_confirm_claim', 'catalog.auto_link_claim'] } } });
       const cps = await h.prisma.cardProduct.findMany({ where: { cardId: { in: ids } }, select: { id: true } });
       await h.prisma.priceReference.deleteMany({ where: { OR: [{ cardId: { in: ids } }, { cardProductId: { in: cps.map((c) => c.id) } }] } });
       await h.prisma.cardProduct.deleteMany({ where: { cardId: { in: ids } } });
+    });
+  });
+
+  describe('FR-6, FR-8 y §2: quién se entera', () => {
+    it('FR-6: un salto nuevo que nunca entra, junto a una variante sana en `ingestSet` ⇒ 3 intentos, fila `unheld`, error «SIN retención»; la sana tiene su caso', async () => {
+      const set = await mkSet('fr6');
+      const bad = await variant(NEW, set);
+      const good = await variant(NEW, set);
+      await item(bad);
+      await item(good);
+      fakeProvider();
+      await rejectWrites({ cards: [bad] });
+      const attempts = jest.spyOn(review, 'recordArbiterDecision');
+      const errors = jest.spyOn(Logger.prototype, 'error');
+      await ingest.ingestSet(set, fx);
+      expect(attempts.mock.calls.filter(([k]) => k.cardId === bad)).toHaveLength(3);
+      expect(await cases(bad)).toHaveLength(0);
+      expect(await vigentes(good)).toHaveLength(1);
+      const rows = await failureRows(bad, good);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ entityType: 'PriceBrake', entityId: variantKey(keyOf(bad)) });
+      expect(rows[0].after).toEqual({ state: 'unheld', cardId: bad, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', fromCents: BASE, toCents: NEW });
+      expect(errorsOf(errors, bad)).toEqual([expect.stringContaining('falló tras 3 intento(s); SIN retención: puede leerse el precio nuevo')]);
+      expect(errorsOf(errors, bad)[0]).not.toContain('sigue retenida');
+    });
+
+    it('con caso vigente ⇒ fila `held` y «conserva su caso»; sin poder consultarlo ⇒ `unheld`', async () => {
+      const k = await variant();
+      await openCase(k);
+      await rejectWrites({ cards: [k], updates: true });
+      const errors = jest.spyOn(Logger.prototype, 'error');
+      await sweep(k);
+      expect((await failureRows(k)).map((r) => (r.after as { state: string }).state)).toEqual(['held']);
+      expect(errorsOf(errors, k)).toEqual([expect.stringContaining('falló tras 1 intento(s); conserva su caso y sigue retenida')]);
+      const pricing = h.app.get(PricingService);
+      const real = pricing.vigenteReviewCases.bind(pricing);
+      let calls = 0;
+      jest.spyOn(pricing, 'vigenteReviewCases').mockImplementation((keys) => ((calls += 1) === 1 ? real(keys) : Promise.reject(new Error('consulta caída'))));
+      await sweep(k);
+      expect((await failureRows(k)).map((r) => (r.after as { state: string }).state)).toEqual(['held', 'unheld']);
+    });
+
+    it('falla sin caso y sin nada que abrir ⇒ sin fila', async () => {
+      const k = await variant(BASE + 1); // movimiento normal: publica
+      jest.spyOn(review, 'recordArbiterDecision').mockRejectedValue(new Error('caída'));
+      await sweep(k);
+      expect(await failureRows(k)).toHaveLength(0);
+    });
+
+    it('la lectura común no sale ⇒ una sola fila `run` con cuántas variantes', async () => {
+      const a = await variant();
+      const b = await variant();
+      jest.spyOn(h.app.get(PricingService), 'arbiterDetailForKeys').mockRejectedValue(new Error('lectura caída'));
+      const before = await h.prisma.auditLog.findMany({ where: { action: 'pricing.brake_failed', entityId: { startsWith: 'run:' } }, select: { id: true } });
+      await sweepRounds(a, b);
+      expect(waits).toEqual([5_000, 30_000]);
+      const rows = await h.prisma.auditLog.findMany({ where: { action: 'pricing.brake_failed', entityId: { startsWith: 'run:' }, id: { notIn: before.map((r) => r.id) } } });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ entityType: 'PriceBrake', after: { state: 'run', variants: 2 } });
+    });
+
+    it('FR-8: con la bitácora también rechazada el barrido termina y las filas salen en la corrida siguiente, una sola vez', async () => {
+      const k = await variant();
+      const j = await variant();
+      await rejectWrites({ cards: [k, j] });
+      await rejectFailureRows();
+      await expect(sweep(k, j)).resolves.toBeUndefined();
+      expect(await failureRows(k, j)).toHaveLength(0);
+      await dropTriggers();
+      const other = await variant(BASE + 1);
+      await sweep(other);
+      await sweep(other);
+      const rows = await failureRows(k, j);
+      expect(rows.map((r) => r.entityId).sort()).toEqual([variantKey(keyOf(k)), variantKey(keyOf(j))].sort());
+      expect(rows[0].after).toMatchObject({ state: 'unheld', toCents: NEW });
     });
   });
 });

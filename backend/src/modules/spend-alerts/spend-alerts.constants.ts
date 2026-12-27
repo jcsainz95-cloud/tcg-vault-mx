@@ -19,6 +19,8 @@ export const SPEND_DIGEST_LOCK_KEY = 65_310_711;
  */
 export const AUDIT_HOLD_RELEASED = 'pricing.hold_released';
 export const AUDIT_HOLD_STUCK = 'pricing.hold_stuck';
+/** §FRENO-RETENCION §2: el freno no pudo escribir tras sus intentos (bloque C del resumen). */
+export const AUDIT_BRAKE_FAILED = 'pricing.brake_failed';
 export const AUDIT_DIGEST_BLOCK_MISSING = 'spend_digest.block_missing';
 export const AUDIT_DIGEST_BLOCK_RECOVERED = 'spend_digest.block_recovered';
 export const AUDIT_DIGEST_BLOCK_ABANDONED = 'spend_digest.block_abandoned';

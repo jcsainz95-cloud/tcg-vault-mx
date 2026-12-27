@@ -12,6 +12,7 @@
  *   compra para NUNCA ofertar sobre un valor que el candado detuvo (§PRE.5, §DYN.5.9). La venta NO pasa por aquí: el cuerpo de
  *   venta lee el caso en su entrada (`SaleDecisionService.loadReferences` → `PricingService.saleRetentionFor`, v1.114).
  */
+import { randomUUID } from 'crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { Finish, PriceAxis, PriceReviewStatus, ProductType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -27,7 +28,7 @@ import {
   isStableCapture,
   utcDayDiff,
 } from '../../common/robust-market';
-import { AUDIT_HOLD_RELEASED, AUDIT_HOLD_STUCK } from '../spend-alerts/spend-alerts.constants';
+import { AUDIT_BRAKE_FAILED, AUDIT_HOLD_RELEASED, AUDIT_HOLD_STUCK } from '../spend-alerts/spend-alerts.constants';
 import { PricingService } from './pricing.service';
 import { PRICE_WRITE_INGEST_TX_TIMEOUT_MS } from './price-write-lock';
 import { ListingPriceService } from './listing-price.service';
@@ -72,6 +73,23 @@ export interface BrakeVerdict {
 /** §FRENO-RETENCION R3: esperas POR RONDA (no por variante) de las corridas sin nadie esperando. */
 export const BRAKE_ROUND_WAITS_MS: readonly number[] = [5_000, 30_000];
 
+/** §FRENO-RETENCION §2: la fila `pricing.brake_failed` (`held`: conserva su caso; `unheld`: sin retención; `run`: no se leyó la tanda). */
+interface BrakeFailure {
+  entityId: string;
+  after: {
+    state: 'held' | 'unheld' | 'run';
+    cardId?: string;
+    productType?: ProductType;
+    gradeKey?: string;
+    finish?: Finish;
+    fromCents?: number | null;
+    toCents?: number;
+    variants?: number;
+  };
+}
+/** Tope de filas de fallo en memoria mientras la bitácora no responde. */
+const PENDING_FAILURES_MAX = 5_000;
+
 export type ReviewAction = 'accept' | 'keep' | 'manual';
 const REVIEW_ACTIONS: readonly ReviewAction[] = ['accept', 'keep', 'manual'];
 
@@ -110,6 +128,9 @@ export class PriceReviewService {
   /** Avisos «sin asentarse» ya escritos por este proceso (§CORREOS-RESUMEN §2 C: además se busca la fila antes de escribir). */
   private readonly stuckNoticed = new Set<string>();
 
+  /** §FRENO-RETENCION §2: filas de fallo que la bitácora rechazó; se escriben en la corrida siguiente. */
+  private pendingFailures: BrakeFailure[] = [];
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
@@ -136,6 +157,7 @@ export class PriceReviewService {
     load: () => Promise<(key: BrakeKey) => BrakeVerdict | null>,
     opts: { rounds?: boolean } = {},
   ): Promise<void> {
+    await this.flushBrakeFailures();
     const attempts = opts.rounds ? 1 + BRAKE_ROUND_WAITS_MS.length : 1;
     let judge: ((key: BrakeKey) => BrakeVerdict | null) | undefined;
     let judgedAt = new Date();
@@ -175,14 +197,67 @@ export class PriceReviewService {
       pending = failed;
     }
 
+    if (pending.length > 0) await this.reportBrakeFailures(origin, attempts, pending, judge, judge ? errors : loadError);
+  }
+
+  /**
+   * §FRENO-RETENCION §2: agotados los intentos, un error en el servidor y una fila por variante (o una por tanda si no se pudo leer).
+   * Estado: `held` si la variante tiene caso vigente; `unheld` si no (o no se pudo consultar) y había que abrirlo; si no, sin fila.
+   */
+  private async reportBrakeFailures(
+    origin: string,
+    attempts: number,
+    failed: BrakeKey[],
+    judge: ((key: BrakeKey) => BrakeVerdict | null) | undefined,
+    errors: unknown,
+  ): Promise<void> {
     const message = (e: unknown) => (e instanceof Error ? e.message : 'error');
     if (!judge) {
-      if (pending.length > 0) this.logger.warn(`${origin}: el candado de precios falló (${message(loadError)}); los precios YA se persistieron.`);
+      this.logger.warn(`${origin}: el candado de precios falló tras ${attempts} intento(s) (${message(errors)}); los precios YA se persistieron.`);
+      await this.writeBrakeFailure({ entityId: `run:${randomUUID()}`, after: { state: 'run', variants: failed.length } });
       return;
     }
-    for (const key of pending) {
-      this.logger.error(`${origin}: el candado de la variante ${variantKey(key)} falló (${message(errors.get(key))}); sigue retenida y el barrido siguiente reintenta.`);
+    let held: ReadonlyMap<string, unknown> | null = null;
+    try {
+      held = await this.pricing.vigenteReviewCases(failed);
+    } catch (e) {
+      this.logger.error(`${origin}: no se pudo consultar qué variantes conservan su caso (${message(e)}).`);
     }
+    for (const key of failed) {
+      const vk = variantKey(key);
+      const v = judge(key);
+      const state = held?.has(vk) ? 'held' : v?.decision.openCase ? 'unheld' : null;
+      const tail = state === 'held' ? 'conserva su caso y sigue retenida' : state === 'unheld' ? 'SIN retención: puede leerse el precio nuevo' : 'no había retención que poner';
+      this.logger.error(`${origin}: el candado de la variante ${vk} (${message((errors as Map<BrakeKey, unknown>).get(key))}) falló tras ${attempts} intento(s); ${tail}`);
+      if (!state || !v) continue;
+      await this.writeBrakeFailure({
+        entityId: vk,
+        after: {
+          state,
+          cardId: key.cardId,
+          productType: key.productType,
+          gradeKey: key.gradeKey,
+          finish: key.finish,
+          fromCents: v.decision.conservedMxnCents,
+          toCents: v.result.robustMarketMxnCents ?? 0,
+        },
+      });
+    }
+  }
+
+  /** ⛔ Nunca lanza: si la bitácora no responde, la fila queda en memoria. */
+  private async writeBrakeFailure(row: BrakeFailure): Promise<void> {
+    try {
+      await this.audit.log({ action: AUDIT_BRAKE_FAILED, entityType: 'PriceBrake', entityId: row.entityId, after: row.after });
+    } catch (e) {
+      if (this.pendingFailures.length < PENDING_FAILURES_MAX) this.pendingFailures.push(row);
+      this.logger.error(`freno de precios: no se pudo anotar el fallo de ${row.entityId} (${e instanceof Error ? e.name : 'error'})`);
+    }
+  }
+
+  private async flushBrakeFailures(): Promise<void> {
+    const rows = this.pendingFailures.splice(0);
+    for (const row of rows) await this.writeBrakeFailure(row);
   }
 
   private whereKey(k: ReviewVariantKey) {

@@ -10,7 +10,7 @@ import { appUrl } from '../buylist/mail-shell';
 import { GAME_LABEL } from '../card-show/eventos/card-show-signup.templates';
 import { finishLabel } from '../pricing/price-evidence.service';
 import { mxDaysRange } from './mx-day';
-import { AUDIT_HOLD_RELEASED, AUDIT_HOLD_STUCK } from './spend-alerts.constants';
+import { AUDIT_BRAKE_FAILED, AUDIT_HOLD_RELEASED, AUDIT_HOLD_STUCK } from './spend-alerts.constants';
 import { mailDay, mailMoney, MailLocale } from './spend-alert-text';
 
 export const DIGEST_BLOCK_IDS = ['A', 'B', 'C'] as const;
@@ -105,6 +105,18 @@ interface Release {
   toCents: number;
 }
 
+async function cardNames(prisma: PrismaService, ids: string[]): Promise<Map<string, string>> {
+  const cards = await prisma.card.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, number: true, set: { select: { name: true } } } });
+  return new Map(cards.map((c) => [c.id, `${c.name} ${c.number} (${c.set.name})`]));
+}
+
+/** El renglón «carta · acabado · mercado X → Y» (bloques A y C). Sin base conocida (`fromCents=null`) solo dice el mercado nuevo. */
+function changeLine(byId: Map<string, string>, r: { cardId: string; productType: string; gradeKey: string; finish: string; fromCents: number | null; toCents: number }, l: MailLocale): string {
+  const grade = r.productType === 'graded' ? ` · ${r.gradeKey.replace(/:/g, '').toUpperCase()}` : '';
+  const from = r.fromCents == null ? '' : `${mailMoney(r.fromCents, l)} `;
+  return `${byId.get(r.cardId) ?? r.cardId} · ${finishLabel(r.finish)}${grade} · ${l === 'en' ? 'market' : 'mercado'} ${from}→ ${mailMoney(r.toCents, l)}`;
+}
+
 async function releasedBlock(prisma: PrismaService, createdAt: Range): Promise<Localized<DigestBlock> | null> {
   const audit = await prisma.auditLog.findMany({
     where: { action: AUDIT_HOLD_RELEASED, createdAt },
@@ -122,11 +134,7 @@ async function releasedBlock(prisma: PrismaService, createdAt: Range): Promise<L
     (x, y) => Math.abs(y.toCents - y.fromCents) - Math.abs(x.toCents - x.fromCents) || y.toCents - x.toCents || (x.entityId < y.entityId ? -1 : x.entityId > y.entityId ? 1 : 0),
   );
   const top = releases.slice(0, TOP_CHANGES);
-  const cards = await prisma.card.findMany({
-    where: { id: { in: top.map((r) => r.cardId) } },
-    select: { id: true, name: true, number: true, set: { select: { name: true } } },
-  });
-  const byId = new Map(cards.map((c) => [c.id, `${c.name} ${c.number} (${c.set.name})`]));
+  const byId = await cardNames(prisma, top.map((r) => r.cardId));
   const n = releases.length;
   return localized((l) => {
     const en = l === 'en';
@@ -142,13 +150,7 @@ async function releasedBlock(prisma: PrismaService, createdAt: Range): Promise<L
             : `Se publicaron ${n} precios que estaban retenidos.`,
       },
       { kind: 'prose', text: en ? (n === 1 ? 'The change:' : 'Biggest changes:') : n === 1 ? 'El cambio:' : 'Los cambios más grandes:' },
-      ...top.map((r): DigestRow => {
-        const grade = r.productType === 'graded' ? ` · ${r.gradeKey.replace(/:/g, '').toUpperCase()}` : '';
-        return {
-          kind: 'mono',
-          text: `${byId.get(r.cardId) ?? r.cardId} · ${finishLabel(r.finish)}${grade} · ${en ? 'market' : 'mercado'} ${mailMoney(r.fromCents, l)} → ${mailMoney(r.toCents, l)}`,
-        };
-      }),
+      ...top.map((r): DigestRow => ({ kind: 'mono', text: changeLine(byId, r, l) })),
     ];
     const rest = n - TOP_CHANGES;
     if (rest === 1) {
@@ -211,20 +213,90 @@ async function vendorsBlock(prisma: PrismaService, createdAt: Range): Promise<Lo
   });
 }
 
+interface Unheld {
+  entityId: string;
+  cardId: string;
+  productType: string;
+  gradeKey: string;
+  finish: string;
+  fromCents: number | null;
+  toCents: number;
+}
+
+/** §FRENO-RETENCION §2: las filas `pricing.brake_failed` del día, por `entityId` distinto (`unheld` gana a `held`). */
+async function brakeFailures(prisma: PrismaService, createdAt: Range): Promise<{ held: number; unheld: Unheld[]; run: number }> {
+  const audit = await prisma.auditLog.findMany({
+    where: { action: AUDIT_BRAKE_FAILED, createdAt },
+    select: { entityId: true, after: true },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  });
+  const held = new Set<string>();
+  const unheld = new Map<string, Unheld>();
+  const run = new Map<string, number>();
+  for (const a of audit) {
+    const id = a.entityId ?? '';
+    const f = a.after as (Partial<Unheld> & { state?: string; variants?: number }) | null;
+    if (f?.state === 'run' && Number.isSafeInteger(f.variants)) run.set(id, f.variants as number);
+    else if (f?.state === 'held') held.add(id);
+    else if (f?.state === 'unheld' && typeof f.cardId === 'string' && Number.isSafeInteger(f.toCents)) unheld.set(id, { ...(f as Unheld), entityId: id });
+    else throw new Error(`fallo del freno ${id || '?'} sin datos legibles`);
+  }
+  for (const id of unheld.keys()) held.delete(id);
+  return { held: held.size, unheld: [...unheld.values()], run: [...run.values()].reduce((s, v) => s + v, 0) };
+}
+
 async function stuckBlock(prisma: PrismaService, createdAt: Range): Promise<Localized<DigestBlock> | null> {
   const audit = await prisma.auditLog.findMany({ where: { action: AUDIT_HOLD_STUCK, createdAt }, select: { entityId: true } });
   const n = new Set(audit.map((a) => a.entityId)).size;
-  if (n === 0) return null;
+  const failed = await brakeFailures(prisma, createdAt);
+  const k = failed.held;
+  const m = failed.unheld.length;
+  const v = failed.run;
+  if (n === 0 && k === 0 && m === 0 && v === 0) return null;
+  const delta = (u: Unheld) => Math.abs(u.toCents - (u.fromCents ?? 0));
+  const top = [...failed.unheld]
+    .sort((x, y) => delta(y) - delta(x) || y.toCents - x.toCents || (x.entityId < y.entityId ? -1 : x.entityId > y.entityId ? 1 : 0))
+    .slice(0, TOP_CHANGES);
+  const byId = top.length > 0 ? await cardNames(prisma, top.map((u) => u.cardId)) : new Map<string, string>();
   return localized((l) => {
     const en = l === 'en';
-    const rows: DigestRow[] = [
-      {
-        kind: 'prose',
-        text: en ? `Held prices not settling yet: ${n}. The new price is still held.` : `Precios retenidos sin asentarse: ${n}. El precio nuevo sigue retenido.`,
-      },
-    ];
+    const rows: DigestRow[] = [];
+    const prose = (text: string) => rows.push({ kind: 'prose', text });
+    if (n > 0) prose(en ? `Held prices not settling yet: ${n}. The new price is still held.` : `Precios retenidos sin asentarse: ${n}. El precio nuevo sigue retenido.`);
+    if (k === 1) prose(en ? 'The review of 1 held price could not be updated. It is still held.' : 'No se pudo actualizar la revisión de 1 precio retenido. Sigue retenido.');
+    else if (k > 1) {
+      prose(en ? `The review of ${k} held prices could not be updated. They are still held.` : `No se pudo actualizar la revisión de ${k} precios retenidos. Siguen retenidos.`);
+    }
+    if (m > 0) {
+      if (m === 1) {
+        prose(
+          en
+            ? '1 price with a big change could not be held; it may be published at the new price:'
+            : 'No se pudo retener 1 precio con un cambio grande; puede estar publicado con el precio nuevo:',
+        );
+      } else {
+        prose(
+          en
+            ? `${m} prices with a big change could not be held; they may be published at the new price:`
+            : `No se pudieron retener ${m} precios con un cambio grande; pueden estar publicados con el precio nuevo:`,
+        );
+      }
+      for (const u of top) rows.push({ kind: 'mono', text: changeLine(byId, u, l) });
+      if (m > TOP_CHANGES) prose(en ? `And ${m - TOP_CHANGES} more.` : `Y ${m - TOP_CHANGES} más.`);
+    }
+    if (v === 1) {
+      prose(en ? 'The big-change check could not run for 1 price; it may be published unchecked.' : 'La revisión de cambios grandes no pudo correr para 1 precio; puede estar publicado sin revisar.');
+    } else if (v > 1) {
+      prose(
+        en
+          ? `The big-change check could not run for ${v} prices; some may be published unchecked.`
+          : `La revisión de cambios grandes no pudo correr para ${v} precios; alguno puede estar publicado sin revisar.`,
+      );
+    }
     const base = appUrl('admin/m10', l);
     if (base) rows.push({ kind: 'link', label: en ? 'View prices to review' : 'Ver precios por revisar', url: `${base}#precios-por-revisar` });
+    const inventory = m > 0 ? appUrl('admin/m1', l) : null;
+    if (inventory) rows.push({ kind: 'link', label: en ? 'Open Inventory' : 'Abrir Inventario', url: inventory });
     return { id: 'C' as const, title: en ? 'Price review' : 'Revisión de precios', rows };
   });
 }

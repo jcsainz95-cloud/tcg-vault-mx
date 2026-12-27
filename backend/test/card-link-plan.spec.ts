@@ -466,7 +466,11 @@ describe('grupo REAL 24837 (CA-1, CA-2)', () => {
         }),
         arbiterDetailForKeys: jest.fn(async () => new Map()),
       };
-      const review = { recordArbiterDecision: jest.fn(async (...a: any[]) => (recorded.push(a), 'case')), judgeVariants: PriceReviewService.prototype.judgeVariants };
+      // §FRENO-RETENCION R3: `recordWritten` juzga con `judgeVariants` (real); solo la escritura del caso es doble.
+      const review = Object.assign(Object.create(PriceReviewService.prototype) as PriceReviewService, {
+        pendingFailures: [],
+        recordArbiterDecision: jest.fn(async (...a: any[]) => (recorded.push(a), 'case')),
+      });
       const settings = { getRaw: jest.fn(async () => 5) };
       return { gate: new AutoLinkPriceGate(pricing as never, review as never, settings as never), recorded, review, pricing };
     };
