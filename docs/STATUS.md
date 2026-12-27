@@ -137,12 +137,12 @@
 - ABIERTO: contactos (`card-show-contacts.service.ts`) aún no filtran `kind=day` (E3). Previos (§PATRON-COMPRA y «No llegó»): NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón sin ancla.
 - NO MEDIDO: CI (aquí Node 22, CI 24), S3 real, pantalla contra este servidor, tienda, Stripe real.
 
-## Frontend (frontend) — 2026-12-27 · §CARDSHOW-BOLETOS E2, pantalla 1 de 2 (comprar, pagar, «mis boletos») · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
-- Hecho: «sin venta» por `reason` (y 4-bis en página y panel), `/card-show/comprar`, pago con el modal de la tienda, `/card-show/boletos` con QR, boletos fuera de la medición. E2a sigue en pie. Falta la pantalla 2: `/card-show/boleto`, reenvío, aviso de ventas vivas, interruptores.
-- Medido: vitest 8259 en verde (13 saltados), tsc 0, lint 0 errores, Playwright `card-show*` 16/16 con API servida por el recorrido y pago simulado. `mockOnly` nuevas: 5 (`e2e/card-show-comprar.spec.ts`).
-- **BLOQUEA LA VENTA DEL PASE (backend/arquitecto):** `offer.pass` no manda `shareCents`; con la regla `share` la pantalla NO vende el pase (no calcula el monto que se acepta). Falta también `entry.reason` en `/card-show/page`: sin él la página dice «La venta en línea no está disponible por ahora».
-- POR RATIFICAR (arquitecto): textos nuevos (`content/card-show-buy.ts`), botón «Comprar Pase anual», sin boleto a la venta con `left` 0 aunque `onSale`. ABIERTO (marketing): `public/card-show/og.png` sigue diciendo «CDMX 2026 … Entrada libre · PLACEHOLDER».
-- NO MEDIDO: navegador contra el servidor real, Stripe real (ni 3-D Secure), correo con QR, lector de pantalla, Safari/iPhone, CI.
+## Frontend (frontend) — 2026-12-27 · §CARDSHOW-BOLETOS E2, pantallas 1 y 2 y enmienda 4-ter · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
+- Hecho: comprar, pago, «mis boletos» con «Qué sigue», `/card-show/boleto` (lo que abre el QR), `/card-show/reenviar`, `?pase`, casilla atada al texto visto e imagen al compartir neutra. Falta E3: interruptores, ventas, asistentes, liga de prueba.
+- Medido: vitest 8295 en verde (13 saltados) antes del último ajuste de color (después, `boleto` en verde), tsc 0, lint sin errores, Playwright `card-show*` 16/16 con API servida por el recorrido. `mockOnly` nuevas: 0.
+- **BLOQUEA LA VENTA (backend):** en `06d85f29`, `tickets/check` y `tickets/resend` responden 404 (no existen) y `offer.pass` no manda `shareCents` (con la regla `share` el pase no se vende).
+- POR RATIFICAR (arquitecto, lo sigue backend): campos de `check` que lee la pantalla: `status` (`paid|pending|void`), `kind`, `attendee` abreviado, `event`, `venue`, `date`, `arrivedAt`, `used`, `entries`. Textos en `content/card-show-ticket.ts` y «Qué sigue». Dueño: `public/card-show/og.png`.
+- NO MEDIDO: pantallas contra el servidor real, Stripe real, escaneo del QR con un teléfono, lector de pantalla, Safari/iPhone, CI.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
