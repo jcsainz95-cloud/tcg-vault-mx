@@ -127,11 +127,11 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-27 · §CORREOS-RESUMEN construido y medido · rama `claude/correos-resumen`, sin push · pendiente qa + seguridad-lead
+## Backend (backend) — 2026-12-27 · §CORREOS-RESUMEN ronda 2 (enmienda 3) construida y medida · rama `claude/correos-resumen`, sin push · pendiente qa + seguridad-lead
 - «Liberado», «sin asentarse» y vendedores del Card Show van en el resumen de las 08:00; reintento cada hora (09-23 MX); el aviso suelto de vendedor, solo a `INTERNAL_NOTICE_CC`. `prisma` = `279efabb`.
-- Medido: integración del lote 119/119 (10 suites), `correos-resumen`+`freno-precio` 36/36 en 5/5; unit 12101/12102; `tsc` y lint 0; mutaciones CR-1…CR-9 18/18 caen.
-- HALLAZGO (condiciona CI): `test/sealed-display-guard.spec.ts:295-300` permite una línea de `price-review.service.ts` que se borró con el correo; 1 roja. Falta quitar esa entrada (fuera de la lista cerrada, no se tocó).
-- Por ratificar: `entityType=PriceReviewCase` en `pricing.hold_stuck`; «(for {date})» en inglés; «Lo que faltaba» va tras «Falta una parte»; el cierre usa transacción normal (no `SERIALIZABLE`: censo de 37); `SPEND_DIGEST_CRON` > 09:00 ⇒ el reintento lo manda antes.
+- Ronda 2: candado de sellados al día; 6 liberados dicen «El otro…»; ventas ilegibles sin avisos salen con aviso desde el 3.er intento (CR-10).
+- Medido: unit 12102/12102 (696 suites); integración del encargo 92/92 (8 suites); `tsc`, lint y secretos 0; mutaciones de la ronda 7/7 caen.
+- Por ratificar: dentro de «Falta una parte», el renglón de ventas va después de los de bloques (§5 no fija ese orden).
 - ABIERTO §NETO-VENDEDOR (backend, 2027-01-31): NV-S1 (candado de vencida); NV-Q1 (+arquitecto: la mesa cuenta la baja vencida sin barrer, `pay-spei` 409); fila viva con `closedAt`/`paidAt` debe dar `deposit:null`; la lista aún dice «propuesta esperando» en la vencida. Por ratificar: versión menor con baja retirada `422 OVER_VERSION_CAP`; NL-6 rechazada con baja aceptada `200` con 40000.
 - ABIERTO «No llegó» (2027-01-31): `POST /admin/inventory/items` crea pieza de una línea devuelta (NL-S3, arquitecto); NL-S2 (devuelta y convertida: ni se paga ni se quita); NL-S4, NL-S6; rechazar `other` y aprobar no sirve si es la única carta; ORDEN-CARTAS-SOLICITUD.
 - Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
