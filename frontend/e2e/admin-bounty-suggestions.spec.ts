@@ -236,6 +236,8 @@ for (const locale of LOCALES) {
           await expect(listRow(page, 'Eevee')).toHaveCount(1);
           await expect(create).toHaveCount(0);
           await expect(page.getByText(S(locale, 'gone'))).toHaveCount(0);
+          // El bloque queda usable: las demás sugerencias vuelven a poder abrirse.
+          await expect(page.getByRole('button', { name: createName(locale, 'Blastoise', '2', 'holofoil') })).toBeEnabled();
           await noOverflow(page);
         });
       }
