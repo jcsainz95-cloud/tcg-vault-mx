@@ -8,6 +8,12 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar o tras `/c
 `claude/notas-179796294425957` (**ojo**: una sesión nueva arranca desde `production` y ve un TRASPASO viejo; hay
 que traer esta rama). Este archivo es bitácora (≈400 KB): solo `tail -30`; lo de arriba de «## 5» es historia.
 
+## 0 · TRASPASO AL PROYECTO «TCG HUNT Tienda» (2026-12-27)
+- El dueño decidió el 27-dic (HECHOS:697) que el desarrollo pasa al proyecto «TCG HUNT Tienda». La sesión saliente (`session_01S6V7FxVDCBhLduwdp4Jv4R`) solo termina las fechas 2027 del Card Show; todo lo demás queda guardado y subido.
+- **Empieza por `.claude/PUNTO_DE_CONTROL.md`**, reescrito corto para el traspaso: qué está publicado, la cola en orden (rama, cabeza y qué falta en cada trabajo), lo abierto con el dueño, las reglas operativas y la tabla de ramas.
+- Las notas (este archivo, `HECHOS.md`, `PENDIENTES.md`, `HISTORIAL.md` y `.claude/`) viven en la rama `claude/notas-179796294425957`, NO en `production`: `git fetch origin claude/notas-179796294425957`.
+- De aquí hacia abajo este archivo es bitácora histórica (0.5 MB): solo `grep`.
+
 ## 1 · Abierto ahora
 - **`M5-VIVAS`, 19:14 UTC: CONSTRUIDO por `frontend` (`14db568b` + `7d1d16d9` sobre `1fddabf3`; copia `.claude/worktrees/agent-ab6781cd8764b7b0b`):
   6 archivos de `frontend/` + STATUS; rojo previo 12/14, ahora `vivas` 16/16, vitest `admin/m5`+`buylist-flujo`+`i18n` 1052/1052, tsc 0, paridad
