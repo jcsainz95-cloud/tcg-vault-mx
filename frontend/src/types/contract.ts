@@ -6198,8 +6198,10 @@ export interface RevealClabeResponse {
 export interface BuylistItemDecisionInput {
   decision: 'approve' | 'adjust' | 'reject';
   approvedPriceCents?: number;
-  /** §MESA-ALZA: la cifra que la persona VIO al confirmar un alza por `approve`. Ausente o distinta ⇒ `409`. */
+  /** §MESA-ALZA: la cifra que la persona VIO al confirmar el alza. Ausente o distinta ⇒ `409`. */
   expectedApprovedCents?: number;
+  /** §MESA-ALZA-TOTAL regla 5: el total que la persona VIO en `overRequestCap` (súper-admin). Ausente o distinto ⇒ `409`. */
+  expectedRequestGrossCents?: number;
   /** §MESA-ALZA regla 11: `revision.proposedAt` de la baja viva que la fila mostraba, o `null` si no mostraba ninguna. */
   expectedRevisionProposedAt?: string | null;
   /** §BUYLIST-ES §4.1: idioma/versión que el operador vio (default de la UI = lo declarado). `null` = normal. */
@@ -6216,6 +6218,17 @@ export interface BuylistIncreasePayout {
   shippingFeeCents: number;
   netCents: number;
 }
+
+/** §MESA-ALZA-TOTAL: `409 PRICE_INCREASE_NOT_CONFIRMED` · `details.ineMissing` / `details.overRequestCap` (`null` si no aplica). */
+export interface BuylistIneMissing {
+  grossCents: number;
+}
+export interface BuylistOverRequestCap {
+  grossCents: number;
+  capCents: number;
+}
+/** §MESA-ALZA-TOTAL: `422 INE_REQUIRED` · `details.reason` (alza, oferta y autorización). */
+export type BuylistIneReason = 'missing' | 'rejected';
 
 // POST /admin/buylist/items/:itemId/convert-to-inventory. `alreadyConverted` cuando el
 // item ya tenía InventoryItem (idempotencia backend); `folio` solo en la conversión nueva.
