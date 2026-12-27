@@ -138,11 +138,11 @@
 - MA-Q5 («Bajar precio» con `receivedLanguage` contra un alza, simultáneos): `503` en la cabeza previa 33/120, con el lote 15/120; sigue abierto. Previos abiertos: L3-S-2, L3-S-5, QA-L3-2, NV-S1, NV-Q1, `deposit:null`, NL-S2..S6, ORDEN-CARTAS-SOLICITUD (2027-01-31).
 - NO MEDIDO: pantalla contra este servidor, CI (aquí Node 22 local), tienda, Stripe real, subida real de INE (sin almacén de archivos), resto de la integración.
 
-## Frontend (frontend) — 2026-12-27 · §MESA-ALZA-TOTAL criterios 13 y 14 (la pantalla) · rama `claude/mesa-alza-total`, sin push · pendiente qa y seguridad-lead
-- Hecho: fila con `ineMissing` / `overRequestCap` (casilla y botón que reenvía `approve` o `adjust` con su monto, también en línea ya aprobada), `422` y tope explicados sin botón, textos es/en, cuenta sin archivo de INE («Sin INE», se puede subir).
-- Medido: vitest entero 8277 (13 saltadas), `tsc` y lint 0; navegador de la mesa 56/56 en 4/4 corridas (tienda simulada, `--retries 0`). Mutaciones: botón encendido sin marcar 12/12 rojas; `approve` tras `adjust` 4/4 rojas.
-- Corregido al medir: el segundo toque de un doble toque mandaba otra decisión tras confirmar, o marcaba la casilla (cierra el abierto de §MESA-ALZA). 20 pruebas `mockOnly` nuevas (`buylist-mesa-alza-total.spec.ts`): falta censo (`devops`).
-- POR RATIFICAR: botón extra en línea aprobada; «Aprobar» apagado tras un `422` de la fila hasta recargar la lista. NO MEDIDO: servidor real, CI, lector, teléfono. Previos: §CONSOLAS-ANCLA, `revise.errors.notCheaper`, §NO-LLEGO, SPEI-PANTALLA, BD-Q2, §BURBUJAS p2; desborde previo a 390 px («Colas del ciclo»).
+## Frontend (frontend) — 2026-12-27 · §MESA-ALZA-TOTAL criterios 13 y 14, ajuste tras la ratificación · rama `claude/mesa-alza-total`, sin push · pendiente qa y seguridad-lead
+- Hecho: la pantalla del lote y, tras ratificar, «Aprobar» apagado también cuando el tope contesta al `adjust` reenviado desde la fila (antes el segundo toque mandaba `approve`) y la cuenta sin archivo de INE lee `account.kyc.noFileBody`. Los cuatro POR RATIFICAR, ratificados.
+- Medido: vitest de `admin/m5`, `account`, `kyc`, `lib`, `i18n` 2807/2807; `tsc` y lint 0; es/en 10426 claves sin diferencias; navegador `buylist-mesa*` 60/60 en 4/4 corridas (tienda simulada, `--retries 0`). Con el arreglo quitado, el caso nuevo de navegador 4/4 rojo.
+- Simulado corregido: tras «Ajustar» en solicitud sin oferta el total omitía la propia carta y ningún tope frenaba. Censo E2E rc=1 (`mockOnly` 218 → 225, ficheros 54 → 55): lo actualiza `devops`.
+- POR RATIFICAR: nada. NO MEDIDO: servidor real, CI, lector, teléfono. Previos: §CONSOLAS-ANCLA, `revise.errors.notCheaper`, §NO-LLEGO, SPEI-PANTALLA, BD-Q2, §BURBUJAS p2; desborde previo a 390 px («Colas del ciclo»).
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
