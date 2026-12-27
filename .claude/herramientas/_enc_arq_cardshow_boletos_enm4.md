@@ -1,0 +1,32 @@
+# Encargo: `arquitecto`, §CARDSHOW-BOLETOS — enmienda 4 (ratificar E2a y cerrar lo que E2b necesita)
+
+Rol `arquitecto`. DINERO y DATOS PERSONALES. La venta abre el 15-ene-2027 (HECHOS:687). Tú decides; aquí solo van hechos medidos y huecos. No construyes código.
+
+## Dónde y cuánto
+- Copia `/home/user/tcg-vault-mx/.claude/worktrees/cardshow-boletos` (rama `claude/cardshow-boletos`). No escribas en la copia principal. Hay un `backend` y un `frontend` vivos en esa copia: no toques `backend/` ni `frontend/`.
+- Escribes SOLO `docs/API_CONTRACT_CARDSHOW_BOLETOS.md` y, si hace falta, `docs/DECISIONES.md` (solo Grep + Edit; hoy NO tiene sección de boletos: si la necesitas, un encabezado nuevo `## §CARDSHOW-BOLETOS` al final). `PROJECT.md` y `docs/API_CONTRACT.md` no se tocan (sin margen).
+- El anexo está en 150 líneas y 27,227 B. **Tope de esta ronda: 156 líneas y 28,500 B.** Cambia el texto donde ya está (no añadas una sección de «enmienda»); lo que solo confirma lo construido y ningún constructor necesita leer va en una línea de DECISIONES. No tienes Bash: el tamaño lo mido yo y el commit lo hago yo.
+- Lee el anexo ENTERO, y de `docs/API_CONTRACT_CARDSHOW_EVENTOS.md` solo §5 (líneas 239-256). El código de E2a está en `ae7881b4` (ya en el árbol de la copia): `backend/src/modules/card-show/eventos/card-show-orders.service.ts` (339 líneas), `card-show-payments.service.ts` (41), `card-show-orders.dto.ts` (51), `card-show-boletos.service.ts`. Comprueba con Grep/Read cada `fichero:línea` que cites.
+
+## A. Ratifica o corrige lo que E2a construyó sin que el contrato lo dijera
+1. **`offer.eventId` y `pass.eventId`** (`card-show-boletos.service.ts:26`, `:32`, `:98`, `:137`; el del pase es el de la primera edición solo si está anunciada, si no `null`). Sin ellos la web no sabe qué `eventId` mandar. URGE: la pantalla de comprar es el encargo siguiente y lee §5.
+2. Pase pedido con un `eventId` que no es la primera edición ⇒ `400` (`card-show-orders.service.ts:304`).
+3. Antibot: honeypot ⇒ `400` (`:73`); formulario vencido ⇒ `400 FORM_EXPIRED` y enviado demasiado rápido ⇒ `400` (`:89-90`), y estas dos solo se miran en una compra NUEVA (repetir la misma con su `clientKey` pasa aunque el formulario haya vencido). El `formToken` es el de los formularios de contacto (`purpose` `leads`, `:74`), no uno propio de compras.
+4. `label` de `GET /card-show/orders/:id` = nombre completo (la vista pública del QR abrevia, §4; esta ruta exige el token de la compra).
+5. Compra sin cupo (`reservedUntil` nulo) cuenta como viva 60 min desde que se creó: para el cupo si luego se le pone cupo al día, para las 5 pendientes por buzón (`:97`) y para `CS_EVENT_HAS_SALES` (`ORDER_NO_CAPACITY_MS`, `card-show-orders.service.ts:38`; `liveAt`, `card-show-boletos.service.ts:48`).
+6. Candado: toda compra nueva toma `LOCK TABLE "CardShowTicketOrder" IN SHARE ROW EXCLUSIVE MODE` dentro de una transacción serializable (las compras entran de una en una; Stripe se llama después del commit). Dicho por el constructor: cada uno de los dos basta solo para el cupo (sin el candado, verde 3/3; sin ambos, 5 rojas).
+7. Dos detalles: el `429` de «5 pendientes por buzón» no trae `Retry-After` (el de IP sí); y `clientSecret` sale `''` si Stripe no lo devolviera (`card-show-payments.service.ts:23`, `:28`).
+8. **Limpieza de la base (hallazgo CSB-F6).** La CI de la rama está roja desde E1: 58 pruebas de `backend/test/integration/pdb-limpieza.e2e-spec.ts`, porque el guion `backend/prisma/data-repair/20261006_pdblimpieza_2_limpieza.sql` no clasifica las cuatro tablas nuevas (`CardShowPass`, `CardShowPassEntry`, `CardShowPassSeason`, `CardShowRefund`) y su guarda G-8 aborta. Las otras 14 tablas del Card Show están como CONSERVAR, con su porqué (`:344-347`). El `backend` lo está arreglando con ese mismo criterio: ratifica la clasificación o corrígela.
+
+## B. Lo que E2b necesita y el contrato no dice
+9. **Avisos de Stripe.** EV §5 (`API_CONTRACT_CARDSHOW_EVENTOS.md:242`) dice que el webhook existente enruta por `metadata.kind`. Medido por el constructor: hoy un pago `card_show` cae en el manejo de la tienda, que lo da por procesado y no toca nada (`backend/src/modules/payments/payments.service.ts:211`, `:303`, `:465`); en `backend/src/modules/payments/` no hay ninguna mención a `card_show`. Los avisos de reembolso y de disputa no son PaymentIntents. Falta decir: cómo se reconoce que un aviso es del Card Show en cada tipo que §6 usa (pago, pago rechazado, reembolso, disputa y su cierre); qué hace el manejo de la tienda con los que no son suyos (y con los del Card Show cuando la compra no existe); y dónde queda el corte entre los dos módulos (`payments/` es módulo de dinero de la tienda: lo que cambie ahí lo revisan `qa` y `seguridad-lead`).
+10. **El QR.** §6 pide «un QR rotulado por boleto o pase» en el correo y la pantalla lo enseña al pagar. Medido: ni `backend/package.json` ni `frontend/package.json` traen librería de QR; el puerto de correo ya admite adjuntos (`backend/src/modules/mail/mail.port.ts:23`) y `CardShowMailService` no los usa. Decide cómo se genera y cómo viaja (correo y pantalla) sin que el código salga a un tercero ni quede en una URL que se registre (§4: va en el fragmento). Si entra una dependencia nueva, dila con nombre y versión exacta para que `seguridad-lead` la revise (precedente §PARSE5 en DECISIONES).
+11. **Comisión de un pago que no se honra (CSB-F5, para E4).** Stripe cobra su comisión por un pago tardío que luego se reembolsa `auto`; §6 dice que ese reembolso «no entra en finanzas». Di dónde queda esa comisión (es dinero que sí sale) o que queda fuera a propósito, como límite escrito.
+
+## Reglas
+- Ningún caso de dinero sin regla, ningún supuesto que nadie pueda medir, ningún texto que le mienta al cliente o al dueño. Lo que solo se pueda saber midiendo, mándalo como «Paso 0» del constructor, con qué medir.
+- Criterios nuevos desde CSB-34, cada uno con su **rojo**. Si un cambio tuyo obliga a `backend` a rehacer algo de E2a, dilo en lista aparte (qué archivo, qué conducta).
+- Preguntas al dueño: solo si cambia lo que él ve, paga o decide; con valor por defecto; no se re-pregunta HECHOS:684 a :692. Sin nombres ni correos de personas.
+
+## Informe (≤ 12 líneas)
+Qué ratificaste tal cual (por número); qué corregiste (con línea del anexo); criterios nuevos o cambiados; lista de lo que `backend` debe rehacer de E2a (o «nada»); qué le toca a E2b por tus decisiones 9 y 10; preguntas nuevas al dueño (o «ninguna»); NO MEDIDO.
