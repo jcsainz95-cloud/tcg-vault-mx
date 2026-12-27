@@ -6376,6 +6376,7 @@
           "confirm": "Confirmar bounty",
           "changed": "Cambió el precio o tu inventario. El campo ya tiene el sugerido nuevo: revísalo y confirma otra vez.",
           "changedKept": "Cambió el precio o tu inventario. Se conserva tu precio ({price}); el sugerido ahora es {suggested}. Confirma otra vez.",
+          "changedKeptLow": "Cambió el precio o tu inventario. Se conserva tu precio ({price}), pero no supera la tarifa ({rate}). Sugerido: {suggested}. Para confirmar, escribe uno mayor que la tarifa.",
           "gone": "Esta carta ya no se sugiere. No se creó nada.",
           "empty": "Por ahora no hay cartas que sugerir.",
           "skipped": "No se sugieren: {noMarket} sin precio de mercado confiable, {ruleAboveMarket} donde tu tarifa ya paga el mercado o más y {manualBuyPrice} con precio de compra puesto por ti.",

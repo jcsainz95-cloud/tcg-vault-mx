@@ -431,4 +431,82 @@ describe('criterios 7 y 18: cambió algo entre abrir y confirmar ⇒ cero `PUT` 
     expect(put).toHaveBeenCalledTimes(1);
   });
 
+  const keptLow = (typed: string, rate: string, suggested: string) =>
+    T.changedKeptLow.replace('{price}', typed).replace('{rate}', rate).replace('{suggested}', suggested);
+  const anyNotice = () => screen.queryAllByRole('alert');
+
+  it.each([
+    ['65', 'MX$65.00'],
+    ['70', 'MX$70.00'],
+  ])('criterio 18: precio escrito %s que no supera la nueva tarifa ⇒ `changedKeptLow` y botón apagado', async (typed, shown) => {
+    const state = res();
+    const { put } = spies(state);
+    renderWithProviders(<BountySuggestions />, 'es');
+    await openFirst();
+    fireEvent.change(price(), { target: { value: typed } });
+    state.rows = [row({ curveQuoteCents: 7_000, suggestedPriceCents: 8_500 })];
+    fireEvent.click(confirmButton());
+    expect(await screen.findByText(keptLow(shown, 'MX$70.00', 'MX$85.00'))).toBeInTheDocument();
+    expect(anyNotice()).toHaveLength(1);
+    expect(price()).toHaveValue(typed);
+    expect(confirmButton()).toBeDisabled();
+    await tick();
+    expect(put).not.toHaveBeenCalled();
+    // Con uno mayor que la tarifa, el botón vuelve y el toque siguiente manda ese.
+    fireEvent.change(price(), { target: { value: '75' } });
+    expect(anyNotice()).toHaveLength(0);
+    expect(confirmButton()).toBeEnabled();
+    fireEvent.click(confirmButton());
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect(put.mock.calls[0][2].bounty).toMatchObject({ priceCents: 7_500 });
+  });
+
+  it('criterio 18: tras el rechazo, si el precio escrito no supera la tarifa: rechazo + `changedKeptLow`', async () => {
+    const put = rejectOnceMovingRate(res());
+    renderWithProviders(<BountySuggestions />, 'es');
+    await openFirst();
+    fireEvent.change(price(), { target: { value: '82' } });
+    fireEvent.click(confirmButton());
+    expect(await screen.findByText(keptLow('MX$82.00', 'MX$85.00', 'MX$93.00'))).toBeInTheDocument();
+    expect(screen.getByText(belowRule)).toBeInTheDocument();
+    expect(anyNotice()).toHaveLength(2);
+    expect(price()).toHaveValue('82');
+    expect(confirmButton()).toBeDisabled();
+    await tick();
+    expect(put).toHaveBeenCalledTimes(1);
+  });
+
+  it('criterio 18: escribir la cantidad NO quita los avisos; escribir el precio quita los dos', async () => {
+    rejectOnceMovingRate(res());
+    renderWithProviders(<BountySuggestions />, 'es');
+    await openFirst();
+    fireEvent.change(price(), { target: { value: '90' } });
+    fireEvent.click(confirmButton());
+    await screen.findByText(belowRule);
+    fireEvent.change(qty(), { target: { value: '4' } });
+    expect(anyNotice()).toHaveLength(2);
+    price().focus();
+    fireEvent.change(price(), { target: { value: '91' } });
+    expect(anyNotice()).toHaveLength(0);
+    expect(price()).toHaveFocus();
+  });
+
+  it.each([
+    ['sin tocar (`changed`)', null],
+    ['escrito (`changedKept`)', '95'],
+  ])('criterio 18: con el precio %s, escribirlo quita el aviso de cambio', async (_name, typed) => {
+    const state = res();
+    spies(state);
+    renderWithProviders(<BountySuggestions />, 'es');
+    await openFirst();
+    if (typed) fireEvent.change(price(), { target: { value: typed } });
+    state.rows = [row({ onHandQty: 0 })];
+    fireEvent.click(confirmButton());
+    await screen.findByRole('alert');
+    fireEvent.change(qty(), { target: { value: '4' } });
+    expect(anyNotice()).toHaveLength(1);
+    fireEvent.change(price(), { target: { value: '99' } });
+    expect(anyNotice()).toHaveLength(0);
+  });
+
 });

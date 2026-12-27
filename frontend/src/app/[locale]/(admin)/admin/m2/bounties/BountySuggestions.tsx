@@ -31,7 +31,8 @@ import { bountyRowKey, parsePesos, parseQty } from './bounty-view-model';
  * guarda si tarifa, mercado, inventario e historial siguen igual que lo que el dueño está viendo.
  * ⛔ Nunca se guarda al primer toque ni se reenvía solo.
  * Si algo cambió (o el servidor rechaza con `BOUNTY_BELOW_RULE`), el precio que el dueño escribió SE
- * CONSERVA; solo el que no tocó pasa al sugerido nuevo (criterio 18).
+ * CONSERVA; solo el que no tocó pasa al sugerido nuevo (criterio 18). Si el conservado no supera la
+ * tarifa nueva, el aviso no pide otro toque (`changedKeptLow`). Escribir en el precio quita los avisos.
  */
 export const BOUNTY_SUGGESTIONS_KEY = ['admin-bounty-suggestions'] as const;
 export const SUGGESTIONS_INITIAL = 5;
@@ -53,16 +54,29 @@ interface OpenForm {
 }
 
 /** Qué pasó con el precio al cambiar las cifras. `kept` guarda las del momento del aviso. */
-type PriceChange = { kind: 'changed' } | { kind: 'kept'; priceCents: number; suggestedCents: number };
+type PriceChange =
+  | { kind: 'changed' }
+  | { kind: 'kept'; priceCents: number; rateCents: number; suggestedCents: number };
 
 /** El precio del formulario tras ver cifras nuevas (§4 paso 2). */
 function repriced(form: OpenForm, fresh: BountySuggestionRowDTO, priceCents: number): Pick<OpenForm, 'price' | 'change'> {
   return form.priceTouched
-    ? { price: form.price, change: { kind: 'kept', priceCents, suggestedCents: fresh.suggestedPriceCents } }
+    ? {
+        price: form.price,
+        change: {
+          kind: 'kept',
+          priceCents,
+          rateCents: fresh.curveQuoteCents,
+          suggestedCents: fresh.suggestedPriceCents,
+        },
+      }
     : { price: String(fresh.suggestedPriceCents / 100), change: { kind: 'changed' } };
 }
 
 type Notice = { kind: 'gone' } | { kind: 'saved' } | { kind: 'error'; error: unknown; rowKey?: string };
+
+const isBelowRule = (error: unknown): error is ApiClientError =>
+  error instanceof ApiClientError && error.code === 'BOUNTY_BELOW_RULE';
 
 export function BountySuggestions() {
   const t = useTranslations('admin.m2.bounties.suggestions');
@@ -189,7 +203,7 @@ export function BountySuggestions() {
           bounty: { enabled: true, priceCents, targetQty: fresh.priorAcquiredQty + qty },
         });
       } catch (error) {
-        if (error instanceof ApiClientError && error.code === 'BOUNTY_BELOW_RULE') {
+        if (isBelowRule(error)) {
           // La tarifa se movió: se avisa y se recarga; ⛔ no se reenvía.
           void queryClient.invalidateQueries({ queryKey: ['admin-bounties'] });
           const again = await reread(fresh).catch(() => null);
@@ -217,7 +231,7 @@ export function BountySuggestions() {
   }
 
   function errorText(error: unknown): string {
-    if (error instanceof ApiClientError && error.code === 'BOUNTY_BELOW_RULE') {
+    if (isBelowRule(error)) {
       const rate = error.details?.curveQuoteCents;
       return tRoot('error.BOUNTY_BELOW_RULE', {
         suggested: typeof rate === 'number' ? formatMoneyCents(rate, locale) : '—',
@@ -421,6 +435,17 @@ function SuggestionForm({ form, saving, errorText, onChange, onCancel, onConfirm
 
   const priceCents = parsePesos(form.price);
   const qty = parseQty(form.qty);
+  const change = form.change;
+  const changeText = !change
+    ? null
+    : change.kind === 'changed'
+      ? t('changed')
+      : // No supera la tarifa nueva: el botón queda apagado, así que no se pide otro toque.
+        t(change.priceCents <= change.rateCents ? 'changedKeptLow' : 'changedKept', {
+          price: money(change.priceCents),
+          rate: money(change.rateCents),
+          suggested: money(change.suggestedCents),
+        });
   const rateHint = tBounty('mustBeHigherHint', { amount: money(row.curveQuoteCents) });
   const priceError =
     priceCents == null || priceCents <= 0
@@ -447,16 +472,7 @@ function SuggestionForm({ form, saving, errorText, onChange, onCancel, onConfirm
       {(form.change || errorText) && (
         <div ref={messageRef} tabIndex={-1} className="flex flex-col gap-2 outline-none">
           {errorText && <Banner variant="danger" role="alert">{errorText}</Banner>}
-          {form.change && (
-            <Banner variant="warning" role="alert">
-              {form.change.kind === 'kept'
-                ? t('changedKept', {
-                    price: money(form.change.priceCents),
-                    suggested: money(form.change.suggestedCents),
-                  })
-                : t('changed')}
-            </Banner>
-          )}
+          {changeText && <Banner variant="warning" role="alert">{changeText}</Banner>}
         </div>
       )}
       <div className="grid gap-5 sm:grid-cols-2">
@@ -469,7 +485,15 @@ function SuggestionForm({ form, saving, errorText, onChange, onCancel, onConfirm
             className="font-mono tabular-nums text-base"
             value={form.price}
             disabled={saving}
-            onChange={(e) => onChange({ price: e.target.value, priceTouched: true })}
+            onChange={(e) =>
+              // Escribir el precio quita el aviso de cambio y el del rechazo (§4 paso 2); otras fallas quedan.
+              onChange({
+                price: e.target.value,
+                priceTouched: true,
+                change: undefined,
+                ...(isBelowRule(form.error) && { error: undefined }),
+              })
+            }
             error={priceError}
             hint={rateHint}
           />

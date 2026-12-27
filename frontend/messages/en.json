@@ -6376,6 +6376,7 @@
           "confirm": "Confirm bounty",
           "changed": "The price or your stock changed. The new suggestion is filled in: check it and confirm again.",
           "changedKept": "The price or your stock changed. Your price ({price}) is kept; the suggestion is now {suggested}. Confirm again.",
+          "changedKeptLow": "The price or your stock changed. Your price ({price}) is kept but is not above the rate ({rate}). Suggested: {suggested}. To confirm, enter one above the rate.",
           "gone": "This card is no longer suggested. Nothing was created.",
           "empty": "No cards to suggest right now.",
           "skipped": "Not suggested: {noMarket} without a reliable market price, {ruleAboveMarket} where your rate already pays market or more, and {manualBuyPrice} with a buy price you set.",
