@@ -1412,6 +1412,22 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **BM-Q1, escrito antes de cargar:** en la misma página gana lo que escribió el cliente sobre el `?q=` de la URL (es su intención más reciente).
 - **Enter antes de cargar:** el envío nativo lleva solo `q`; filtros, pestaña y orden de la URL se pierden. Se acepta como límite conocido, sin deuda: la búsqueda funciona y conservarlos exige más código en la barra de todas las páginas.
 
+## §ALTA-LOTE · «Alta por lote» en página completa (2026-12-26; módulo `inventory`; contrato `API_CONTRACT_ALTA_LOTE.md`)
+- **Manda la maqueta; dinero y permisos ganan:** operador sin sugerido ni precio de venta; compra sin precio entra sin publicar (HECHOS:255); cero solo como regalo; mal escrito es «falta», no cero.
+- **Una publicación, sin migración:** marca de publicación y huella van en `InventoryBatch.resultJson`.
+- **Tandas de ≤ 50 líneas y ≤ 100 piezas desde el cliente:** una transacción de 200 líneas falla a 3 ms por consulta. Descartado subir el `timeout` (alarga bloqueos y no resuelve 200 × 3).
+- **Llave congelada hasta que la APLICACIÓN conteste (502/504 no cuentan) y huella del cuerpo:** cubre respuesta perdida, despliegue a media subida y línea corregida; una línea repartida descuenta lo ya creado.
+- **Job de 5 min solo para lotes con `publishPending` y solo piezas nunca publicadas:** descartado un barrido de todo `in_stock` (re-publicaría lo retirado a mano) y publicar en la repetición (no cubre el navegador cerrado).
+- **Lote en el dispositivo, sin caducidad:** descartado guardarlo en servidor (tabla y migración sin pedido).
+- **Gradeadas fuera de la página** (certificado único por pieza); `AddGradedModal` gana ubicación y aportación para no perder nada.
+- **Versión con patrón nace sin elegir** (§BALL-9); el resto, la primera.
+- **«Posible repetida» entra** (14 días, solo avisa): la maqueta la muestra y cuesta una consulta agrupada.
+- **El 409 por cuerpo distinto lo pide cada cliente** (`onBodyMismatch:"reject"`, AL-30): solo la página nueva. Descartado ampliar este lote al alta tipo binder y al alta rápida (lotes chicos); sin manejo del 409 se atascan y empujan a duplicar. Deuda ALTA-LLAVE-1.
+- **Foto conserva FOTO FT-23** (repetición y `GET` sin estado de publicación, AL-31).
+- **Motivo nuevo `removed`** (AL-32): «no se puede publicar» era falso para una pieza retirada a mano. Lo vendido sigue contando como «salió a la venta».
+- **El dispositivo guarda solo costos confirmados** (tecleados o copiados con el botón) y la tanda en vuelo; el sugerido sin tocar no (AL-27). Descartado borrar los copiados: se perdería lo que el usuario puso.
+- **Tras compuertas (`6830a4fd`), sin cambio de código antes de la PR.** AL-S1: AL-27 admite la subida en curso; descartado no guardarla (tras recargar, el resto subiría con un costo que nadie vio). ALTA-Q1/AL-S4: motivo `held` para el operador en lote posterior (AL-33); descartado hacerlo ya (no mueve dinero, el freno funciona y obliga a repetir ambas compuertas). AL-S2/S3/S5/Q1 y ALTA-Q2..Q7: repartidos en el anexo §11. «La alta rápida enseña el mercado al operador»: ninguna regla de `PROJECT.md` lo prohíbe (las que hay son de `versions`, foto y la consulta del lote); cerrado.
+
 ## §MESA-VERSION · L4-Q5: «No llegó» que llega en una versión menor abre la baja de siempre (2026-12-26; regla 8 del anexo; sin migración)
 - **Decisión:** la línea «No llegó» (ciclo de oferta, sin rebaja aceptada, solicitud viva) se trata como no vista: lo que llegó y vale menos se propone al vendedor (`version_mismatch`, su «sí», 7 días). En todos los modos, porque solo resta y el candado de hoy no mira el modo. Nunca más que la versión llegada ni que lo ofertado.
 - **Descartado:** dejar el `409` con mejor texto (la única salida seguía siendo pagar lo declarado); aprobar directo al precio menor (paga sin el «sí»); borrar la versión al marcar «No llegó» (cambia un `expect` de NL-1 y no cubre las filas ya marcadas); abrirlo a toda `rechazada` (otras causas tienen recogida y entrega).

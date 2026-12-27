@@ -1,4 +1,6 @@
 import type { Config } from 'tailwindcss';
+import plugin from 'tailwindcss/plugin';
+import { LOT_WIDE_PX } from './src/lib/breakpoints';
 
 const config: Config = {
   content: ['./src/**/*.{ts,tsx}'],
@@ -86,7 +88,10 @@ const config: Config = {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    // §ALTA-LOTE: «Alta por lote» cambia a dos columnas/tabla según el ancho que OCUPA (no el de la ventana).
+    plugin(({ addVariant }) => addVariant('lot-wide', `@container (min-width: ${LOT_WIDE_PX}px)`)),
+  ],
 };
 
 export default config;

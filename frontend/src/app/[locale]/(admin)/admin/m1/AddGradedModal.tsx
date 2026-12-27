@@ -5,10 +5,12 @@ import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { Search } from 'lucide-react';
-import { createInventoryItem, searchBuylistCards } from '@/lib/api';
+import { createInventoryItem, getLocations, searchBuylistCards } from '@/lib/api';
+import { previewBatch } from '@/lib/api/inventory-alta';
 import { CARD_SEARCH_MAX } from '@/lib/card-search';
 
-import type { GradingCompany } from '@/types/contract';
+import type { AcquisitionType, GradingCompany } from '@/types/contract';
+import { parsePct } from './alta/lot';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -19,6 +21,8 @@ import { CostCaptureField } from '@/components/admin/CostCaptureField';
 import { acquisitionCostFor } from '@/lib/api/inventory-cost';
 
 const GRADING_COMPANIES: GradingCompany[] = ['PSA', 'CGC'];
+// Alta MANUAL: `buylist` no es una vía (es la conversión automática de M5).
+const ACQ: AcquisitionType[] = ['compra', 'aportacion_en_especie'];
 
 /**
  * «Agregar gradeada» — P-20 (DESIGN_SYSTEM §16.9): formulario corto (empresa + grado +
@@ -33,7 +37,7 @@ export interface AddGradedModalProps {
   card?: { id: string; name: string } | null;
   onCreated?: () => void;
   /**
-   * §SU-UX.6: aviso tras el alta, misma forma que `AddItemModal.onToast` (M1View le pasa `pushToast`). Lo decide el
+   * §SU-UX.6: aviso tras el alta, misma forma que el aviso del alta por lote (M1View le pasa `pushToast`). Lo decide el
    * `status` del 201 (SU.8.3): `listed` ⇒ a la venta; cualquier otro ⇒ «aún no».
    */
   onToast?: (t: { variant: 'success' | 'danger' | 'info'; title: string; message: string; duration?: number }) => void;
@@ -55,9 +59,23 @@ export function AddGradedModal({ open, onClose, card, onCreated, onToast }: AddG
   const [price, setPrice] = useState('');
   // §PISO-COSTO F0b: costo obligatorio; «regalo» = 0 explícito.
   const [gift, setGift] = useState(false);
-  const cost = acquisitionCostFor(price, gift);
+  const [acq, setAcq] = useState<AcquisitionType>('compra');
+  // `null` = sin tocar: vale el % del ajuste del servidor (`aportacionPctDefault`, AL-14).
+  const [pctInput, setPctInput] = useState<string | null>(null);
+  const [locationId, setLocationId] = useState('');
+  const contribution = acq === 'aportacion_en_especie';
+  const cost = contribution ? null : acquisitionCostFor(price, gift);
 
   const target = card ?? picked;
+  const locations = useQuery({ queryKey: ['locations'], queryFn: getLocations });
+  const pctDefault = useQuery({
+    queryKey: ['aportacion-pct-default', target?.id],
+    queryFn: () => previewBatch([target!.id], 'stock'),
+    enabled: contribution && !!target,
+  });
+  const pctText = pctInput ?? (pctDefault.data ? String(pctDefault.data.aportacionPctDefault) : '');
+  const pct = parsePct(pctText);
+  const moneyMissing = contribution ? pct == null : cost == null;
 
   const results = useQuery({
     queryKey: ['graded-card-search', search],
@@ -73,8 +91,10 @@ export function AddGradedModal({ open, onClose, card, onCreated, onToast }: AddG
         gradingCompany: company,
         gradeValue: grade,
         certNumber: cert.trim(),
-        acquisitionType: 'compra',
-        acquisitionCostCents: cost?.cents,
+        ...(locationId ? { locationId } : {}),
+        acquisitionType: acq,
+        // En aportación viaja el % y NO el costo (lo pone la tienda).
+        ...(contribution ? { acquisitionPct: pct! } : { acquisitionCostCents: cost?.cents }),
       }),
     onSuccess: (data) => {
       onCreated?.();
@@ -109,7 +129,7 @@ export function AddGradedModal({ open, onClose, card, onCreated, onToast }: AddG
           </Button>
           <Button
             onClick={() => create.mutate()}
-            disabled={!target || certMissing || cost == null || create.isPending}
+            disabled={!target || certMissing || moneyMissing || create.isPending}
             loading={create.isPending}
           >
             {t('cta')}
@@ -201,14 +221,37 @@ export function AddGradedModal({ open, onClose, card, onCreated, onToast }: AddG
           error={certMissing && (create.isError || create.isPending) ? t('certRequired') : undefined}
           hint={t('certHint')}
         />
-        <CostCaptureField
-          label={t('price')}
-          value={price}
-          onChange={setPrice}
-          gift={gift}
-          onGiftChange={setGift}
-          showError={price.trim() !== '' || create.isError}
+        <Select
+          label={tM1('location')}
+          placeholder={tM1('locationNone')}
+          options={(locations.data ?? []).map((l) => ({ value: l.id, label: l.label }))}
+          value={locationId}
+          onChange={(e) => setLocationId(e.target.value)}
         />
+        <Select
+          label={tM1('acquisitionType')}
+          options={ACQ.map((a) => ({ value: a, label: tM1(`acquisitionLabel.${a}`) }))}
+          value={acq}
+          onChange={(e) => setAcq(e.target.value as AcquisitionType)}
+        />
+        {contribution ? (
+          <Input
+            label={tM1('acquisitionPct')}
+            inputMode="numeric"
+            value={pctText}
+            onChange={(e) => setPctInput(e.target.value)}
+            hint={pct == null ? undefined : tM1('costHint', { pct })}
+          />
+        ) : (
+          <CostCaptureField
+            label={t('price')}
+            value={price}
+            onChange={setPrice}
+            gift={gift}
+            onGiftChange={setGift}
+            showError={price.trim() !== '' || create.isError}
+          />
+        )}
       </div>
     </Modal>
   );

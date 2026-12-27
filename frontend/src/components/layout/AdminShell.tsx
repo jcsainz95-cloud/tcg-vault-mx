@@ -134,7 +134,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 function DesktopOnlyNotice({ pathname }: { pathname: string }) {
   const t = useTranslations('admin.mobile');
   // §FOTO (`API_CONTRACT_FOTO.md` §1): `/admin/foto` nace «celular primero» (cámara); tampoco lleva el aviso.
-  if (pathname === '/admin/m4' || pathname === '/admin/foto' || pathname === '/admin/foto/uso') return null;
+  // §ALTA-LOTE (AL-5): «Alta por lote» tiene su propia versión de celular.
+  if (pathname === '/admin/m4' || pathname === '/admin/foto' || pathname === '/admin/foto/uso' || pathname === '/admin/m1/alta') return null;
   return (
     <div className="mb-6 lg:hidden print:hidden" data-testid="admin-desktop-only">
       <Banner variant="info">

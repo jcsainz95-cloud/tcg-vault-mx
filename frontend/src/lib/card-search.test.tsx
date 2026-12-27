@@ -12,7 +12,7 @@ import type { CatalogFacetsDTO } from '@/types/contract';
 import { CatalogView } from '@/app/[locale]/(storefront)/catalog/CatalogView';
 import { WishlistSearch } from '@/app/[locale]/(storefront)/account/wishlist/WishlistSearch';
 import { useHomeQuoter, HomeQuoterPanel } from '@/app/[locale]/(storefront)/_home/HomeQuoter';
-import { AddItemModal } from '@/app/[locale]/(admin)/admin/m1/AddItemModal';
+import { ArmarStep } from '@/app/[locale]/(admin)/admin/m1/alta/ArmarStep';
 import { AddGradedModal } from '@/app/[locale]/(admin)/admin/m1/AddGradedModal';
 import { GradedEstimateCaptureSection } from '@/app/[locale]/(admin)/admin/m2/sections/GradedEstimateCaptureSection';
 
@@ -118,15 +118,19 @@ describe('Cotizador del inicio', () => {
   });
 });
 
-describe('Alta M1 (AddItemModal) y alta gradeada', () => {
-  it('AddItemModal: marcador, tope y sin resultados; el filtro por set sigue ahí', async () => {
+describe('Alta M1 (paso «Armar» del alta por lote) y alta gradeada', () => {
+  it('«Armar»: marcador, tope y sin resultados; el filtro por set sigue ahí', async () => {
     vi.spyOn(api, 'searchBuylistCards').mockResolvedValue({ data: [], page: 1, pageSize: 50, total: 0 });
-    renderWithProviders(<AddItemModal onClose={() => {}} onToast={() => {}} />, 'es');
-    const field = await screen.findByPlaceholderText(PLACEHOLDER_ES);
+    const noop = () => {};
+    renderWithProviders(
+      <ArmarStep query="" setId="" onQuery={noop} onSet={noop} views={[]} contribution={false} busy={false} limitHit={false} actions={{} as never} onTap={noop} onCopyFirst={noop} onReview={noop} onAddGraded={noop} onVersionsChanged={noop} />,
+      'es',
+    );
+    const field = await screen.findByPlaceholderText('Nombre, número o código: PRE 078');
     expect(field).toHaveAttribute('maxLength', '60');
     expect(screen.getByRole('combobox', { name: /set/i })).toBeInTheDocument();
+    // AL-5: filtra al escribir, sin botón ni Enter.
     fireEvent.change(field, { target: { value: 'PRE 078' } });
-    fireEvent.keyDown(field, { key: 'Enter' });
     expect(await screen.findByText(NO_RESULTS_ES)).toBeInTheDocument();
   });
 
