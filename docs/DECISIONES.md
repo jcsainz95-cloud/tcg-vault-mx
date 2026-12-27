@@ -1458,6 +1458,7 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Campana:** un solo código para INE rechazada (con o sin venta) y solicitud que la pide; el texto es cierto en ambos («Si rechazamos la anterior, ahí ves por qué»). Descartado un código nuevo.
 - **El botón que pide la INE lleva la cifra** («Confirmar {amount} y pedir su INE»): si la INE llegó entre los dos toques, ese toque aprueba. Descartado un campo aparte para «solo pedir».
 - **`pay-spei` fuera:** pregunta al dueño.
+- **Ratificación tras construir (2026-12-27):** cambian dos cosas. El barrido envía también el pedido de INE sin resultado anotado de más de 1 h (un despliegue a medio envío lo perdía para siempre); y los avisos de oferta ya no dicen «por este monto» (falso si la solicitud la exige bajo el umbral). **Límite aceptado:** la marca que no se pudo escribir. **Descartado:** dejar el correo perdido como límite (sin plazo, las cartas esperan a alguien que no se enteró) y pedir la segunda cifra con monto tecleado (contra la excepción de MA regla 6). Falta prueba, no regla: lo listo para pagarse con marcas en la base.
 
 ## §ALTA-LOTE · «Alta por lote» en página completa (2026-12-26; módulo `inventory`; contrato `API_CONTRACT_ALTA_LOTE.md`)
 - **Manda la maqueta; dinero y permisos ganan:** operador sin sugerido ni precio de venta; compra sin precio entra sin publicar (HECHOS:255); cero solo como regalo; mal escrito es «falta», no cero.
