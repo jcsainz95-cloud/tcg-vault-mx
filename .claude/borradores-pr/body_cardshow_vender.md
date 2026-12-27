@@ -5,6 +5,11 @@ FALTA TODO LO DEMÁS: De dónde sale / Lo que te toca / Qué entra / Base de dat
 Límites conocidos / Revisiones. Antes de usarlo: comprobar cada texto de pantalla contra la cabeza que se publica.
 Apuntes para «Qué revisar» y «Límites conocidos» (por confirmar con lo que se construya):
 - La compra de prueba del dueño y su reembolso desde Stripe comprueban de punta a punta que los avisos de Stripe llegan a la tienda.
+  Paso exacto que fijó el contrato (apartado 8, enmienda 4-bis, commit 903efd3b): antes del 15 de enero, con «Comprar antes de abrir»,
+  pagar 1 boleto, leer su QR con otro teléfono y reembolsarlo en el panel de Stripe; a los 5 minutos el boleto debe decir «No válido».
+  Si no lo dice: avisar y NO prender la venta. Decirle que eso prueba los reembolsos, no las disputas, y que la comisión de ese cobro
+  puede no volver. Nadie aquí puede ver si su panel de Stripe tiene encendidos los avisos: es lo único que lo comprueba.
+- Si la primera edición del año se cancela, el Pase anual deja de venderse y la página dice «La venta en línea no está disponible por ahora».
 - La imagen que sale al compartir la liga del Card Show se cambia por una neutra (CSB-F7).
 - Hasta «Puerta» no hay botón de cancelar un evento: se apaga la venta y se reembolsa en Stripe.
 - Un reembolso que Stripe rechace se devuelve a mano (llega una alerta con el monto).
