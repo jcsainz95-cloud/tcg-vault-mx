@@ -126,15 +126,17 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-27 · §CORREOS-RESUMEN ronda 4 (enmienda 5, CR-14) construida y medida · rama `claude/correos-resumen`, sin push de backend · pendiente veredicto de qa sobre la ronda
-- Ronda 4: el cierre de «Precios liberados» lleva «Ojo»/«Note» (antes de IVA y comisión; COR-Q7 `37935910`, la consola sigue sin rotular); CR-1 vuelve a ver una liberación mal fechada (COR-Q8 `2a62fef1`); prueba de conducta del candado de la reserva (COR-T2, último commit; sin candado roja 5/5). Sigue lo de la ronda 3. `backend/prisma` sin cambio.
-- Medido (red solo loopback): unit 12102/12102 (696 suites); integración del lote 112/112 (9 suites: correos-resumen, ag24-digest, sales-analytics×2, sdx-d2g×4, sdx-c1-jobs); `tsc`, lint y secretos 0.
-- ABIERTO (previo): `ids-stamped-ingest.e2e-spec.ts:89` roja local en la ronda 3 (causa NO MEDIDA; no corrida en esta ronda).
-- Por ratificar: el renglón de ventas va después de los de bloques en «Falta una parte»; un `sending` sin `sentAt` no se toca («Atascado» sobre «Tope»).
-- ABIERTO §NETO-VENDEDOR (backend, 2027-01-31): NV-S1 (candado de vencida); NV-Q1 (+arquitecto: la mesa cuenta la baja vencida sin barrer, `pay-spei` 409); fila viva con `closedAt`/`paidAt` debe dar `deposit:null`; la lista aún dice «propuesta esperando» en la vencida. Por ratificar: versión menor con baja retirada `422 OVER_VERSION_CAP`; NL-6 rechazada con baja aceptada `200` con 40000.
+## Backend (backend) — 2026-12-27 · §FRENO-RETENCION (COR-S6) construido y medido · rama `claude/freno-retencion`, sin push · pendiente qa + seguridad-lead
+- Hecho: cierre+alta del caso en una transacción con candado por variante (R1/R4); un solo método `judgeVariants` con rondas 5 s/30 s solo en barrido y tanda por set (R2/R3); filas `pricing.brake_failed` y bloque C del resumen 08:00. Sin migración.
+- PASO 0 (`c5a822f7`, fallo puesto en la base): (a)(b) el viejo quedaba `superseded`, 0 vigentes, la venta leía el pico y el día siguiente no se reabría; (c) salto nuevo no se reabre; (d) 2 vigentes en 35/40 (ahora 0/30).
+- Medido (red solo local): unit 12102/12102 (696 suites, sin `STRIPE_SECRET_KEY`: con ella `health.stripe-mode` falla 1); integración del freno, evidencia, resumen, auto-enlace y pricing 616/616 (39 suites); `tsc`, lint y secretos 0. FR-1…FR-10 rojas por mutación.
+- Por ratificar: un reintento no toca un caso nacido después de su decisión; texto singular de `run`; fila `unheld` sin base dice «mercado → Y»; dobles de `card-link-plan` y censo de candados ampliados.
+- Hueco (seguridad): en una ronda, un cierre por «mercado asentado» puede cerrar un caso ANTERIOR que otra corrida acababa de confirmar con el mismo candidato (ventana ≤ 35 s, exige fallo de base). Límite FRENO-D3 sigue.
+- ABIERTO (previo): `ids-stamped-ingest.e2e-spec.ts:89` roja local en §CORREOS ronda 3 (causa NO MEDIDA). §CORREOS por ratificar: renglón de ventas tras los de bloques en «Falta una parte»; `sending` sin `sentAt` no se toca.
+- ABIERTO §NETO-VENDEDOR (2027-01-31): NV-S1 (candado de vencida); NV-Q1 (+arquitecto: la mesa cuenta la baja vencida sin barrer, `pay-spei` 409); fila viva con `closedAt`/`paidAt` debe dar `deposit:null`; la lista aún dice «propuesta esperando» en la vencida. Por ratificar: versión menor con baja retirada `422 OVER_VERSION_CAP`; NL-6 rechazada con baja aceptada `200` con 40000.
 - ABIERTO «No llegó» (2027-01-31): `POST /admin/inventory/items` crea pieza de una línea devuelta (NL-S3, arquitecto); NL-S2 (devuelta y convertida: ni se paga ni se quita); NL-S4, NL-S6; rechazar `other` y aprobar no sirve si es la única carta; ORDEN-CARTAS-SOLICITUD.
-- Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
-- NO MEDIDO: CI, tienda, correo real, BullMQ con Redis real para `spend-digest-retry`, resto de la integración, pantalla.
+- Previos abiertos: L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
+- NO MEDIDO: CI, tienda, correo real, BullMQ con Redis real para `spend-digest-retry`, resto de la integración, varias instancias de la API, pantalla.
 
 ## Frontend (frontend) — 2026-12-24 · §NO-LLEGO-APROBADA reglas 5, 7 y 8 (NL-7, NL-8, NL-9) · rama `claude/no-llego-aprobada`, sin push · pendiente qa + seguridad-lead
 - Reglas 5 y 7: fila entregada sin selector ni decisión; `409 PICKUP_ALREADY_DONE` y `409/422` de «Entregada» con aviso y recarga. Regla 8 (fila vieja): sin barra `PayoutBar`, botón de pagar, `netIf` ni vista previa de bajar precio; aviso «No transfieras…»; el diálogo SPEI se bloquea (también tras `409` de `pay-spei`); «Entregada el …» y «Quitar de la cuenta» (`decision` `reject`, `reasonCode:other`) en `recibida`/`verificacion`/`aprobada`.
