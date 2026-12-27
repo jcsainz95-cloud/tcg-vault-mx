@@ -395,6 +395,21 @@ describe('criterio 9 — permisos, forma y lista blanca', () => {
     expect((await get('?cardId=&finish=')).status).toBe(200);
     expect((await get('?cardId=no-existe&finish=normal')).body.rows).toEqual([]);
   });
+  it('criterio 21 — `cardId` con carácter de control (antes de recortar) o de más de 200 ⇒ 400; `x` ⇒ 200 vacío', async () => {
+    // Incluye los controles que además son espacio (%09, %0A): el control se mira antes de recortar.
+    const bad = ['%00', 'a%01', '%7F', '%1F', '%09', '%0A', 'x%0D', '%20%0Cx', 'a'.repeat(201), '%20'.repeat(201)];
+    const got: unknown[] = [];
+    for (const v of bad) {
+      const r = await get(`?cardId=${v}`);
+      got.push([v, r.status, r.body.error?.code ?? r.body.code]);
+    }
+    expect(got).toEqual(bad.map((v) => [v, 400, 'VALIDATION_ERROR']));
+    for (const v of ['x', 'a'.repeat(200)]) {
+      const r = await get(`?cardId=${v}`);
+      expect([v, r.status, r.body.rows]).toEqual([v, 200, []]);
+    }
+    expect((await get('?cardId=%20%20')).status).toBe(200);
+  });
   it('criterio 17 — `cardId` y `finish`, cada uno solo ⇒ 200 filtrado', async () => {
     const [both, other] = [await card(), await card()];
     await sale(both);
