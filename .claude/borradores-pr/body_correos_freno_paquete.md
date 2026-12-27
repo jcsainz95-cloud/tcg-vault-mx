@@ -88,7 +88,9 @@ Con «Revert» en esta publicación en GitHub: los tres avisos vuelven a llegar 
 
 - **Un hueco que esta publicación no cierra:** si un salto nuevo falla todos sus intentos, el precio nuevo queda publicado sin retención y te llega el renglón «No se pudieron retener…». Y si el servidor se apaga justo entre guardar un precio y revisarlo, ese precio queda sin retención y sin aviso. Cerrarlo pide revisar el precio antes de guardarlo: es la pregunta 6.
 - **Con la base de datos caída por completo,** el resumen no sale hasta que vuelva, y los avisos del freno que estuvieran esperando se pierden si el servidor se reinicia.
-- AL ABRIR: las observaciones de calidad y de seguridad del freno.
+- **Otro hueco del mismo tipo, que ya existe hoy y esta publicación tampoco cierra** (lo halló seguridad): si al actualizar los precios de un set falla ANTES otra escritura (la de un «precio pendiente» de otra pieza del mismo set), la revisión de cambios grandes no corre para ese set ese día: un salto puede quedar publicado sin retención y SIN renglón en el resumen. Se cierra con el mismo trabajo de la pregunta 6.
+- **Observaciones menores de seguridad sobre el freno** (en fila, con fecha 31-ene-2027): un caso raro en que la base de datos falla justo al confirmar y un salto nuevo queda sin retención ni aviso (lo ya retenido no se pierde); y si aceptas un precio retenido y un reintento atrasado llega más de 5 minutos después, puede volver a retenerlo con la base anterior.
+- AL ABRIR: las observaciones de calidad del freno.
 - **Un precio liberado lo verás hasta 32 horas después** (hoy te llega al momento). Cuando lo lees, el precio ya está publicado; si alguno no te parece, se corrige en la ruta que el propio resumen te dice.
 - Solo los 5 cambios más grandes llevan detalle; de los demás, el resumen dice cuántos fueron. Lo que se muestra es el precio de mercado, no el de venta; por eso el cierre de esa parte lo aclara.
 - La primera mañana después de publicar puede repetir vendedores que ya te habían llegado sueltos (una sola vez).
@@ -122,7 +124,7 @@ AL ABRIR.
 
 **Trabajo 2 (freno):**
 - **Calidad (qa):** AL ABRIR.
-- **Seguridad y calidad de código (seguridad-lead):** AL ABRIR.
+- **Seguridad y calidad de código (seguridad-lead):** aprobó la versión construida (`01ee2fe2`): seguridad con observaciones, calidad técnica aprobada, nada condiciona publicar. Dicho por ella: rompiendo la escritura antes, durante y después, la retención anterior siguió viva 8 de 8 veces; en 40 carreras con fallos al azar, 0 retenciones perdidas y 0 dobles; y al quitar a propósito cada protección (6), las pruebas se pusieron rojas las 6 veces. AL ABRIR: confirmar que su veredicto cubre la cabeza final.
 
 **Del paquete:** AL ABRIR: unión con lo publicado y revisiones automáticas de la cabeza final.
 
