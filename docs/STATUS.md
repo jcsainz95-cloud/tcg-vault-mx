@@ -19,9 +19,9 @@
   ~30 candados en `scripts/check-*.sh`, cada uno con su canario. `doc-size` excluye `docs/archive/` y (DOC-SIZE-PNG,
   2026-12-10) las imágenes binarias: extensión de imagen **y** byte NUL en los primeros 8000 B; un texto renombrado o un
   .md con NUL se sigue midiendo. Medido: `--against-ref 456da3d3` y `97b58c90` rc=0; .md a tope+1 rc=1; canario 54/54 (N=2).
-- **`backend-e2e` en 2 partes** (E2E-PRESUPUESTO, 2026-12-09, DEVOPS_NOTES §102.3): los cortes a 35 min eran runner lento
-  (×1,4 uniforme, 0 FAIL, specs saliendo hasta el final), no cuelgues; suite en un proceso al ≤5 % de sus techos de tiempo
-  y heap. Matriz `jest --shard=i/2`, 35 min por parte, `e2e-ok` exige las 2 partes. Estimado 12-19 min/parte; NO MEDIDO en Actions.
+- **`backend-e2e` en 3 partes** (CI-E2E-PRESUPUESTO, 2026-12-26; antes 2): con 2, la parte 2/2 midió 1888 y 1659 s de 2100 y dos corridas se
+  cortaron a 35 min con 0 FAIL. Con 3, calculado sobre 4 registros de d622610f (325 specs): parte más larga ~1250 s con el peor tiempo por spec (×1,37 ≈ 1710).
+  35 min por parte y `e2e-ok` exige las 3; canario de cuelgue 44/44. NO MEDIDO en Actions. Si la parte más larga pasa de ~25 min, subir N (`e2e.yml`, matriz).
 - **Chromium en CI** (CI-APT-LOCK, 2026-11-06): los 5 pasos que lo instalan llaman a `scripts/ci-install-chromium.sh`
   (espera el candado de apt del runner, `DPkg::Lock::Timeout` 300 s, backoff 30/60 s); candado `check-chromium-install.sh`.
 - **Worktrees de agentes** (2026-12-02): enlazar dependencias SOLO con `scripts/link-worktree-deps.sh <wt>` (relativo, `ln -sfn`,
