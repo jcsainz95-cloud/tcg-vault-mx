@@ -2477,7 +2477,7 @@
         "qtys": "Buscas {wanted} · apartadas {reserved} · recibidas {received} · faltan {open}",
         "offersCount": "{count} oferta(s)",
         "best": "mejor {price}",
-        "aboveCapWarn": "El mercado bajó: este precio rebasa el mercado de hoy ({cap}). No se pueden aceptar ofertas hasta que lo bajes.",
+        "aboveCapWarn": "El mercado bajó: este precio rebasa el mercado de hoy ({cap}). Las tiendas ya no la ven ni se aceptan ofertas hasta que lo bajes.",
         "edit": "Editar",
         "close": "Cerrar solicitud",
         "qtyWanted": "Cantidad buscada",
@@ -2491,10 +2491,11 @@
         "pctCheckedLabel": "{pct} % del precio comprobado",
         "checkedLabel": "precio comprobado {price}",
         "uncheckedLabel": "sin precio comprobado",
-        "aboveCheckedWarn": "Este precio rebasa el precio comprobado ({cap}). No se pueden aceptar ofertas hasta que lo bajes.",
+        "aboveCheckedWarn": "Este precio rebasa el precio comprobado ({cap}). Las tiendas ya no la ven ni se aceptan ofertas hasta que lo bajes.",
         "pctChecked": "Porcentaje del precio comprobado",
         "backToPctChecked": "Si escribes un porcentaje, la solicitud vuelve a calcularse sobre el precio comprobado en vez del precio fijo.",
-        "aboveCheckedCap": "No puede pasar del precio comprobado ({cap})."
+        "aboveCheckedCap": "No puede pasar del precio comprobado ({cap}).",
+        "priceAbove": "Tu precio {price} c/u"
       },
       "create": {
         "title": "Nueva solicitud",
@@ -2533,11 +2534,14 @@
         "line": "{qty} pieza(s) · {condition} · {unit} c/u",
         "total": "Total {total}",
         "pctOfMarket": "{pct} % del mercado",
-        "aboveCapWarn": "Rebasa el mercado de hoy: no se puede aceptar.",
+        "aboveCapWarn": "Rebasa el mercado de hoy ({cap}): no se puede aceptar.",
         "accept": "Aceptar",
         "reject": "Rechazar",
         "pctOfChecked": "{pct} % del precio comprobado",
-        "aboveCheckedWarn": "Rebasa el precio comprobado: no se puede aceptar. La oferta vence sola y la tienda puede volver a ofertar."
+        "aboveCheckedWarn": "Rebasa el precio comprobado ({cap}): no se puede aceptar. La oferta vence sola y la tienda puede volver a ofertar.",
+        "pausedUnchecked": "En pausa: la solicitud va por porcentaje y la carta no tiene precio comprobado. Si no aparece, la oferta vence sola. Para comprar ya, pon un precio fijo en «Solicitudes»: al aceptar se paga ese, no el de la oferta.",
+        "pausedNoMarket": "En pausa: la solicitud va por porcentaje y la carta no tiene precio de mercado. Si no aparece, la oferta vence sola. Para comprar ya, pon un precio fijo en «Solicitudes»: al aceptar se paga ese, no el de la oferta.",
+        "uncheckedNote": "Carta sin precio comprobado: tu tope es el mercado sin comprobar ({cap})."
       },
       "purchases": {
         "status": "Estado",

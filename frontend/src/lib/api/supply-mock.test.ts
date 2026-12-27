@@ -59,6 +59,7 @@ describe('§PROVEEDORES-ANCLA · simulado', () => {
     set('checked');
     const offers = (await listSupplyOffers()).data;
     expect(offers.map((o) => [o.unitCents, o.capCents, o.aboveCap, o.priceBasis])).toEqual([[51900, 14832, true, 'checked'], [10300, 14832, false, 'checked']]);
+    expect(offers.map((o) => o.requestFixedPrice)).toEqual([false, true]);
     await expect(respondSupplyOffer(offers[1].id, 'accept')).rejects.toMatchObject({ status: 422, code: 'ABOVE_CHECKED_CAP' });
     expect((await listSupplyPurchases()).data[0].capNowCents).toBe(14832);
     set('unchecked');

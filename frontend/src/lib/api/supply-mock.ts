@@ -114,10 +114,12 @@ export function mockPatchRequest(id: string, body: { pctBps?: number; fixedUnitC
 }
 
 function offer(s: PriceBasis, id: string, requestId: string, c: SupplyCard, unitCents: number, pct: number | null): SupplyOfferAdmin {
+  // Como en `requests()`: A va por porcentaje y B con precio fijo.
+  const requestFixedPrice = requestId === 'mock-req-b';
   const p = PRICE[s];
   return {
     id, requestId, supplier: STORE, card: c, qty: 1, condition: 'NM', unitCents, totalCents: unitCents,
-    pctOfMarketBps: pct, marketCents: p.ref, capCents: p.cap, priceBasis: s, aboveCap: unitCents > p.cap,
+    pctOfMarketBps: pct, marketCents: p.ref, capCents: p.cap, priceBasis: s, aboveCap: unitCents > p.cap, requestFixedPrice,
     status: 'open', expiresAt: FUTURE, createdAt: CREATED, isBest: id === 'mock-offer-low',
   };
 }

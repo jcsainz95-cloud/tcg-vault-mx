@@ -104,6 +104,8 @@ export interface SupplyOfferAdmin {
   capCents: number | null;
   priceBasis: PriceBasis;
   aboveCap: boolean;
+  /** La solicitud de la oferta tiene precio fijo. Opcional (el servidor puede llegar después): solo `false` pausa «Aceptar». */
+  requestFixedPrice?: boolean;
   status: OfferStatus;
   expiresAt: string;
   createdAt: string;

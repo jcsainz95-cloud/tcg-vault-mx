@@ -17,7 +17,7 @@ const L = {
     publishRequest: 'Publicar solicitud', accept: 'Aceptar', publish: 'Publicar', status: 'Estado',
     market: /mercado/i,
     pctChecked: '70 % del precio comprobado', checkedLabel: 'precio comprobado MX$148.32',
-    aboveChecked: 'Este precio rebasa el precio comprobado (MX$148.32). No se pueden aceptar ofertas hasta que lo bajes.',
+    aboveChecked: 'Este precio rebasa el precio comprobado (MX$148.32). Las tiendas ya no la ven ni se aceptan ofertas hasta que lo bajes.',
     createChecked: 'Precio comprobado MX$148.32 · tope MX$148.32',
     modePctChecked: 'Porcentaje del precio comprobado (normal 70 %)',
     createAboveChecked: 'No puede pasar del precio comprobado (MX$148.32). Es un tope que nadie puede saltar.',
@@ -26,13 +26,13 @@ const L = {
     unchecked: 'sin precio comprobado',
     aboveMarket: 'El mercado bajó: este precio rebasa el mercado de hoy (MX$741.60).',
     marketRow: '70 % del mercado · mercado MX$741.60', createMarket: 'Mercado hoy MX$741.60 · tope MX$741.60',
-    offerAboveChecked: 'Rebasa el precio comprobado: no se puede aceptar. La oferta vence sola y la tienda puede volver a ofertar.',
+    offerAboveChecked: 'Rebasa el precio comprobado (MX$148.32): no se puede aceptar. La oferta vence sola y la tienda puede volver a ofertar.',
     offerPct: '349.92 % del precio comprobado',
     errAbove: 'Ese precio rebasa el precio comprobado de la carta. No se permite pagar más.',
-    errNoChecked: 'Esta carta no tiene precio comprobado: solo vale un precio fijo en pesos.',
+    offerPaused: 'En pausa: la solicitud va por porcentaje y la carta no tiene precio comprobado.',
     capNow: 'Hoy el tope de esta carta sería MX$148.32 por pieza. Se paga lo acordado.',
     sugChecked: 'precio comprobado MX$148.32', atPublish: 'referencia al publicar MX$741.60',
-    skipUnverified: 'Sin precio comprobado; se revisa solo mañana', quarantined: /en cuarentena/,
+    skipUnverified: 'Sin precio comprobado; se revisa solo mañana',
     all: '',
   },
   en: {
@@ -41,7 +41,7 @@ const L = {
     publishRequest: 'Publish request', accept: 'Accept', publish: 'Publish', status: 'Status',
     market: /market/i,
     pctChecked: '70% of verified price', checkedLabel: 'verified price MX$148.32',
-    aboveChecked: 'This price is above the verified price (MX$148.32). Offers cannot be accepted until you lower it.',
+    aboveChecked: 'This price is above the verified price (MX$148.32). Stores no longer see it and offers cannot be accepted until you lower it.',
     createChecked: 'Verified price MX$148.32 · cap MX$148.32',
     modePctChecked: 'Percent of verified price (default 70%)',
     createAboveChecked: 'It cannot exceed the verified price (MX$148.32). This cap cannot be overridden.',
@@ -50,13 +50,13 @@ const L = {
     unchecked: 'no verified price',
     aboveMarket: 'The market dropped: this price is above today market (MX$741.60).',
     marketRow: '70% of market · market MX$741.60', createMarket: 'Market today MX$741.60 · cap MX$741.60',
-    offerAboveChecked: 'Above the verified price: it cannot be accepted. The offer expires on its own and the store can offer again.',
+    offerAboveChecked: 'Above the verified price (MX$148.32): it cannot be accepted. The offer expires on its own and the store can offer again.',
     offerPct: '349.92% of verified price',
     errAbove: "That price is above the card's verified price. Paying more is not allowed.",
-    errNoChecked: 'This card has no verified price: only a fixed peso price applies.',
+    offerPaused: 'On hold: the request is percent-based and the card has no verified price.',
     capNow: "Today's cap for this card would be MX$148.32 per piece. The agreed amount is paid.",
     sugChecked: 'verified price MX$148.32', atPublish: 'reference when published MX$741.60',
-    skipUnverified: 'No verified price; reviewed again tomorrow', quarantined: /quarantined/,
+    skipUnverified: 'No verified price; reviewed again tomorrow',
     all: '',
   },
 } as const;
@@ -172,12 +172,12 @@ for (const locale of ['es', 'en'] as const) {
         await shot(page, `${tag}-checked-acuerdos`);
       });
 
-      test('unchecked: aceptar una oferta de solicitud por % explica que falta el precio comprobado', async ({ page }) => {
+      test('unchecked: la oferta de una solicitud por % está en pausa y «Aceptar» apagado', async ({ page }) => {
         const panel = await open(page, locale, 'unchecked');
         await page.getByRole('tab', { name: t.tabs.offers }).click();
         const low = panel.getByRole('listitem').filter({ hasText: 'Carta de muestra B' });
-        await low.getByRole('button', { name: t.accept }).click();
-        await expect(low).toContainText(t.errNoChecked);
+        await expect(low).toContainText(t.offerPaused);
+        await expect(low.getByRole('button', { name: t.accept })).toBeDisabled();
         await noOverflow(page);
         await shot(page, `${tag}-unchecked-ofertas`);
       });
@@ -193,8 +193,7 @@ for (const locale of ['es', 'en'] as const) {
         await expect(published).toContainText(t.atPublish);
         const unverified = panel.getByRole('listitem').filter({ hasText: 'Carta de muestra B' });
         await expect(unverified).toContainText(t.skipUnverified);
-        await unverified.getByRole('button', { name: t.publish, exact: true }).click();
-        await expect(unverified.getByRole('alert')).toContainText(t.quarantined);
+        await expect(unverified.getByRole('button', { name: t.publish, exact: true })).toHaveCount(0);
         await noOverflow(page);
         await shot(page, `${tag}-checked-sugeridas`);
       });

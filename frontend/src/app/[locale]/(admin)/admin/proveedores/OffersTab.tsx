@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/Badge';
@@ -57,6 +57,14 @@ function OfferRow({ o, canAct }: { o: SupplyOfferAdmin; canAct: boolean }) {
     mutationFn: (action: 'accept' | 'reject') => respondSupplyOffer(o.id, action),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin'] }),
   });
+  // §PROVEEDORES-ANCLA §4: avisos solo en abiertas; sobre el tope manda su aviso. Solo se lee lo que manda el servidor.
+  const open = o.status === 'open';
+  const overCap = open && o.aboveCap;
+  const noRef = o.marketCents == null;
+  const paused = open && !o.aboveCap && noRef && o.requestFixedPrice === false;
+  const note = open && !o.aboveCap && o.priceBasis === 'unchecked' && o.requestFixedPrice === true && o.capCents != null;
+  const cap = o.capCents != null ? formatMoneyCents(o.capCents, locale) : '';
+  const whyId = useId();
   return (
     <div className="flex flex-col gap-3">
       <CardLine card={o.card} />
@@ -68,12 +76,21 @@ function OfferRow({ o, canAct }: { o: SupplyOfferAdmin; canAct: boolean }) {
         <span className="font-mono text-sm text-text">{t('total', { total: formatMoneyCents(o.totalCents, locale) })}</span>
         {o.pctOfMarketBps != null && <span className="font-mono text-sm text-muted">{t(o.priceBasis === 'checked' ? 'pctOfChecked' : 'pctOfMarket', { pct: o.pctOfMarketBps / 100 })}</span>}
       </div>
-      {o.aboveCap && <Banner variant="danger">{t(o.priceBasis === 'checked' ? 'aboveCheckedWarn' : 'aboveCapWarn')}</Banner>}
+      {(overCap || paused) && (
+        <div id={whyId}>
+          <Banner variant={overCap ? 'danger' : 'warning'}>
+            {overCap
+              ? t(o.priceBasis === 'checked' ? 'aboveCheckedWarn' : 'aboveCapWarn', { cap })
+              : t(o.priceBasis === 'unchecked' ? 'pausedUnchecked' : 'pausedNoMarket')}
+          </Banner>
+        </div>
+      )}
+      {note && <Banner variant="info">{t('uncheckedNote', { cap })}</Banner>}
       {o.status === 'open' && <Expiry iso={o.expiresAt} />}
       <ApiErrorBanner error={m.error} />
       {canAct && o.status === 'open' && (
         <div className="flex flex-wrap gap-3">
-          <Button size="sm" loading={m.isPending} disabled={o.aboveCap} onClick={() => m.mutate('accept')}>{t('accept')}</Button>
+          <Button size="sm" loading={m.isPending} disabled={o.aboveCap || paused} aria-describedby={overCap || paused ? whyId : undefined} onClick={() => m.mutate('accept')}>{t('accept')}</Button>
           <Button size="sm" variant="secondary" loading={m.isPending} onClick={() => m.mutate('reject')}>{t('reject')}</Button>
         </div>
       )}

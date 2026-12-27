@@ -49,7 +49,7 @@ describe('§PROVEEDORES-ANCLA · solicitudes', () => {
     vi.spyOn(api, 'listSupplyRequests').mockResolvedValue(paged([fixedAbove('checked', 51900)]));
     mount(<RequestsTab />);
     const li = await row();
-    expect(li.textContent).toContain('Este precio rebasa el precio comprobado (MX$148.32). No se pueden aceptar ofertas hasta que lo bajes.');
+    expect(li.textContent).toContain('Este precio rebasa el precio comprobado (MX$148.32). Las tiendas ya no la ven ni se aceptan ofertas hasta que lo bajes.');
     await userEvent.click(within(li).getByRole('button', { name: 'Editar' }));
     expect(within(li).getByLabelText('Porcentaje del precio comprobado')).toBeTruthy();
     expect(li.textContent).toContain('Si escribes un porcentaje, la solicitud vuelve a calcularse sobre el precio comprobado en vez del precio fijo.');
@@ -72,7 +72,7 @@ describe('§PROVEEDORES-ANCLA · solicitudes', () => {
     vi.spyOn(api, 'listSupplyRequests').mockResolvedValue(paged([fixedAbove('unchecked', 80000)]));
     mount(<RequestsTab />);
     const li = await row();
-    expect(li.textContent).toContain('El mercado bajó: este precio rebasa el mercado de hoy (MX$741.60).');
+    expect(li.textContent).toContain('El mercado bajó: este precio rebasa el mercado de hoy (MX$741.60). Las tiendas ya no la ven ni se aceptan ofertas hasta que lo bajes.');
     await userEvent.click(within(li).getByRole('button', { name: 'Editar' }));
     expect(within(li).queryByLabelText(/porcentaje/i)).toBeNull();
     await userEvent.type(within(li).getByLabelText(/precio fijo en pesos/i), '800');
@@ -201,7 +201,7 @@ describe('§PROVEEDORES-ANCLA · ofertas y acuerdos', () => {
     mount(<OffersTab />);
     const li = await row();
     expect(li.textContent).toContain('349.92 % del precio comprobado');
-    expect(li.textContent).toContain('Rebasa el precio comprobado: no se puede aceptar. La oferta vence sola y la tienda puede volver a ofertar.');
+    expect(li.textContent).toContain('Rebasa el precio comprobado (MX$148.32): no se puede aceptar. La oferta vence sola y la tienda puede volver a ofertar.');
     expect((within(li).getByRole('button', { name: 'Aceptar' }) as HTMLButtonElement).disabled).toBe(true);
     expect(li.textContent).not.toMatch(/mercado/i);
   });
@@ -221,7 +221,7 @@ describe('§PROVEEDORES-ANCLA · ofertas y acuerdos', () => {
     vi.spyOn(api, 'listSupplyOffers').mockResolvedValue(paged([offer('unchecked', 80000, null)]));
     mount(<OffersTab />);
     const li = await row();
-    expect(li.textContent).toContain('Rebasa el mercado de hoy: no se puede aceptar.');
+    expect(li.textContent).toContain('Rebasa el mercado de hoy (MX$741.60): no se puede aceptar.');
     expect(li.textContent).not.toContain('% del');
   });
 
@@ -300,5 +300,112 @@ describe('§PROVEEDORES-ANCLA · sugeridas, ajustes y cabecera', () => {
     expect(screen.queryByText('% por defecto del mercado')).toBeNull();
     mount(<SuppliersAdminView />);
     expect(screen.getByText(/y el precio comprobado es menor, ese es el tope\./)).toBeTruthy();
+  });
+});
+
+const paused = (what: string) =>
+  `En pausa: la solicitud va por porcentaje y la carta no tiene ${what}. Si no aparece, la oferta vence sola. Para comprar ya, pon un precio fijo en «Solicitudes»: al aceptar se paga ese, no el de la oferta.`;
+const pausedEn = (what: string) =>
+  `On hold: the request is percent-based and the card has no ${what}. If none appears, the offer expires on its own. To buy now, set a fixed price in Requests: accepting pays that, not the offer price.`;
+const NOTE = 'Carta sin precio comprobado: tu tope es el mercado sin comprobar (MX$741.60).';
+const noRef = (basis: 'unchecked' | 'market', over: Partial<api.SupplyOfferAdmin>) =>
+  offer('unchecked', 10300, null, { priceBasis: basis, ...(basis === 'market' ? { capCents: null } : {}), ...over });
+async function offerRow(o: api.SupplyOfferAdmin, locale: 'es' | 'en' = 'es') {
+  vi.spyOn(api, 'listSupplyOffers').mockResolvedValue(paged([o]));
+  mount(<OffersTab />, locale);
+  return row();
+}
+const button = (li: HTMLElement, name: string) => within(li).getByRole('button', { name }) as HTMLButtonElement;
+
+describe('§PROVEEDORES-ANCLA · criterio 15: «Ofertas» en pausa', () => {
+  it.each([
+    ['es', 'unchecked', paused('precio comprobado'), 'Aceptar', 'Rechazar'],
+    ['es', 'market', paused('precio de mercado'), 'Aceptar', 'Rechazar'],
+    ['en', 'unchecked', pausedEn('verified price'), 'Accept', 'Reject'],
+    ['en', 'market', pausedEn('market price'), 'Accept', 'Reject'],
+  ] as const)('%s · %s por porcentaje: «Aceptar» apagado y dice por qué, «Rechazar» encendido', async (locale, basis, text, yes, no) => {
+    const li = await offerRow(noRef(basis, { requestFixedPrice: false }), locale);
+    expect(li.textContent).toContain(text);
+    expect(button(li, yes).disabled).toBe(true);
+    expect(button(li, no).disabled).toBe(false);
+    const why = button(li, yes).getAttribute('aria-describedby') as string;
+    expect(document.getElementById(why)?.textContent).toContain(text);
+    expect(li.textContent).not.toContain('MX$0.00');
+  });
+
+  it.each([
+    ['unchecked', true],
+    ['market', true],
+    ['unchecked', undefined],
+    ['market', undefined],
+  ] as const)('%s con requestFixedPrice=%s: «Aceptar» encendido y sin aviso de pausa', async (basis, fixed) => {
+    const li = await offerRow(noRef(basis, { requestFixedPrice: fixed }));
+    expect(button(li, 'Aceptar').disabled).toBe(false);
+    expect(li.textContent).not.toContain('En pausa');
+    if (basis === 'unchecked' && fixed) expect(li.textContent).toContain(NOTE);
+    else expect(li.textContent).not.toContain('tu tope es');
+  });
+
+  it('con precio de referencia y por porcentaje no hay pausa', async () => {
+    const li = await offerRow(offer('checked', 10300, 6944, { requestFixedPrice: false }));
+    expect(button(li, 'Aceptar').disabled).toBe(false);
+    expect(li.textContent).not.toContain('En pausa');
+    expect(li.textContent).not.toContain('tu tope es');
+  });
+
+  it('nota en inglés', async () => {
+    const li = await offerRow(noRef('unchecked', { requestFixedPrice: true }), 'en');
+    expect(li.textContent).toContain('No verified price for this card: your cap is the unverified market price (MX$741.60).');
+  });
+
+  it.each([false, true])('sobre el tope manda su aviso, con la cifra (requestFixedPrice=%s)', async (fixed) => {
+    const li = await offerRow(offer('unchecked', 80000, null, { requestFixedPrice: fixed }));
+    const text = 'Rebasa el mercado de hoy (MX$741.60): no se puede aceptar.';
+    expect(li.textContent).toContain(text);
+    expect(li.textContent).not.toContain('En pausa');
+    expect(li.textContent).not.toContain('tu tope es');
+    expect(button(li, 'Aceptar').disabled).toBe(true);
+    expect(document.getElementById(button(li, 'Aceptar').getAttribute('aria-describedby') as string)?.textContent).toContain(text);
+  });
+
+  it.each([
+    ['pausa', noRef('unchecked', { requestFixedPrice: false, status: 'expired' })],
+    ['nota', noRef('unchecked', { requestFixedPrice: true, status: 'rejected' })],
+    ['tope', offer('unchecked', 80000, null, { status: 'withdrawn' })],
+  ])('solo en abiertas: sin aviso de %s', async (_n, o) => {
+    const li = await offerRow(o);
+    expect(li.textContent).not.toMatch(/En pausa|tu tope es|Rebasa/);
+  });
+});
+
+describe('§PROVEEDORES-ANCLA · criterio 16', () => {
+  it.each([
+    ['es', 'Tu precio MX$800.00 c/u', 'Pagamos'],
+    ['en', 'Your price MX$800.00 each', 'We pay'],
+  ] as const)('solicitud abierta sobre el tope (%s): «Tu precio», no «Pagamos»', async (locale, text, banned) => {
+    vi.spyOn(api, 'listSupplyRequests').mockResolvedValue(paged([fixedAbove('unchecked', 80000)]));
+    mount(<RequestsTab />, locale);
+    const li = await row();
+    expect(li.textContent).toContain(text);
+    expect(li.textContent).not.toContain(banned);
+  });
+
+  it.each([null, 'market_jump', 'unverified'] as const)('sugerida unchecked (motivo %s): sin «Publicar» y con «Sin precio comprobado»', async (skipReason) => {
+    sugs(sug({ status: skipReason ? 'skipped' : 'draft', skipReason, priceBasis: 'unchecked', unitCents: null, marketCents: null }));
+    const li = await row();
+    expect(within(li).queryByRole('button', { name: 'Publicar' })).toBeNull();
+    expect(li.textContent).toContain('Sin precio comprobado; se revisa solo mañana');
+  });
+
+  it('cubierta: conserva su motivo', async () => {
+    sugs(sug({ status: 'skipped', skipReason: 'covered', priceBasis: 'unchecked', unitCents: null, marketCents: null }));
+    const li = await row();
+    expect(li.textContent).not.toContain('Sin precio comprobado');
+    expect(within(li).queryByRole('button', { name: 'Publicar' })).toBeNull();
+  });
+
+  it('con precio comprobado sigue «Publicar»', async () => {
+    sugs(sug({}));
+    expect(within(await row()).getByRole('button', { name: 'Publicar' })).toBeTruthy();
   });
 });

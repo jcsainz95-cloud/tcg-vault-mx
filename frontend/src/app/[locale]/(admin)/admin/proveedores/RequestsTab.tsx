@@ -251,9 +251,10 @@ function RequestRow({ r, canEdit }: { r: SupplyRequestAdmin; canEdit: boolean })
       <CardLine card={r.card} />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <Badge tone={REQUEST_TONE[r.status]}>{ts(r.status)}</Badge>
-        {/* Sin precio por pieza (por %, `unchecked` o sin mercado) no se pinta «Pagamos»: la línea gris dice por qué. */}
+        {/* Sin precio por pieza (por %, `unchecked` o sin mercado) no se pinta «Pagamos»: la línea gris dice por qué.
+            Abierta sobre el tope las tiendas no la ven: es «tu precio», no lo que pagamos. */}
         {r.unitCents != null && (
-          <span className="font-mono text-sm text-text">{t('price', { price: formatMoneyCents(r.unitCents, locale) })}</span>
+          <span className="font-mono text-sm text-text">{t(active && r.aboveCap ? 'priceAbove' : 'price', { price: formatMoneyCents(r.unitCents, locale) })}</span>
         )}
         <span className="font-mono text-sm text-muted">
           {r.fixedPrice ? t('fixedLabel') : r.pctBps != null ? t(r.priceBasis === 'market' ? 'pctLabel' : 'pctCheckedLabel', { pct: r.pctBps / 100 }) : ''}

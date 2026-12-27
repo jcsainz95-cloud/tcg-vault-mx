@@ -10,7 +10,7 @@ const TEXTS: [key: string, es: string, en: string][] = [
   ["admin.suppliers.offers.pctOfChecked", "{pct} % del precio comprobado", "{pct}% of verified price"],
   ["admin.suppliers.requests.checkedLabel", "precio comprobado {price}", "verified price {price}"],
   ["admin.suppliers.requests.uncheckedLabel", "sin precio comprobado", "no verified price"],
-  ["admin.suppliers.requests.aboveCheckedWarn", "Este precio rebasa el precio comprobado ({cap}). No se pueden aceptar ofertas hasta que lo bajes.", "This price is above the verified price ({cap}). Offers cannot be accepted until you lower it."],
+  ["admin.suppliers.requests.aboveCheckedWarn", "Este precio rebasa el precio comprobado ({cap}). Las tiendas ya no la ven ni se aceptan ofertas hasta que lo bajes.", "This price is above the verified price ({cap}). Stores no longer see it and offers cannot be accepted until you lower it."],
   ["admin.suppliers.requests.pctChecked", "Porcentaje del precio comprobado", "Percent of verified price"],
   ["admin.suppliers.create.pctChecked", "Porcentaje del precio comprobado", "Percent of verified price"],
   ["admin.suppliers.requests.backToPctChecked", "Si escribes un porcentaje, la solicitud vuelve a calcularse sobre el precio comprobado en vez del precio fijo.", "If you enter a percent, the request is priced on the verified price again instead of the fixed price."],
@@ -19,7 +19,7 @@ const TEXTS: [key: string, es: string, en: string][] = [
   ["admin.suppliers.create.unchecked", "Esta carta no tiene precio comprobado: solo se puede publicar con un precio fijo en pesos. Tope: mercado sin comprobar {cap}.", "This card has no verified price: it can only be published with a fixed peso price. Cap: unverified market {cap}."],
   ["admin.suppliers.create.modePctChecked", "Porcentaje del precio comprobado (normal {pct} %)", "Percent of verified price (default {pct}%)"],
   ["admin.suppliers.create.aboveCheckedCap", "No puede pasar del precio comprobado ({cap}). Es un tope que nadie puede saltar.", "It cannot exceed the verified price ({cap}). This cap cannot be overridden."],
-  ["admin.suppliers.offers.aboveCheckedWarn", "Rebasa el precio comprobado: no se puede aceptar. La oferta vence sola y la tienda puede volver a ofertar.", "Above the verified price: it cannot be accepted. The offer expires on its own and the store can offer again."],
+  ["admin.suppliers.offers.aboveCheckedWarn", "Rebasa el precio comprobado ({cap}): no se puede aceptar. La oferta vence sola y la tienda puede volver a ofertar.", "Above the verified price ({cap}): it cannot be accepted. The offer expires on its own and the store can offer again."],
   ["admin.suppliers.purchases.capNow", "Hoy el tope de esta carta sería {cap} por pieza. Se paga lo acordado.", "Today's cap for this card would be {cap} per piece. The agreed amount is paid."],
   ["admin.suppliers.suggest.list.checked", "precio comprobado", "verified price"],
   ["admin.suppliers.suggest.list.atPublish", "referencia al publicar", "reference when published"],
@@ -27,6 +27,12 @@ const TEXTS: [key: string, es: string, en: string][] = [
   ["supplier.errors.ABOVE_CHECKED_CAP", "Ese precio rebasa el precio comprobado de la carta. No se permite pagar más.", "That price is above the card's verified price. Paying more is not allowed."],
   ["admin.suppliers.suggest.errors.ABOVE_CHECKED_CAP", "Ese precio rebasa el precio comprobado de la carta. No se permite pagar más.", "That price is above the card's verified price. Paying more is not allowed."],
   ["supplier.errors.NO_CHECKED_PRICE", "Esta carta no tiene precio comprobado: solo vale un precio fijo en pesos.", "This card has no verified price: only a fixed peso price applies."],
+  ["admin.suppliers.requests.aboveCapWarn", "El mercado bajó: este precio rebasa el mercado de hoy ({cap}). Las tiendas ya no la ven ni se aceptan ofertas hasta que lo bajes.", "The market dropped: this price is above today market ({cap}). Stores no longer see it and offers cannot be accepted until you lower it."],
+  ["admin.suppliers.requests.priceAbove", "Tu precio {price} c/u", "Your price {price} each"],
+  ["admin.suppliers.offers.aboveCapWarn", "Rebasa el mercado de hoy ({cap}): no se puede aceptar.", "Above today market ({cap}): it cannot be accepted."],
+  ["admin.suppliers.offers.pausedUnchecked", "En pausa: la solicitud va por porcentaje y la carta no tiene precio comprobado. Si no aparece, la oferta vence sola. Para comprar ya, pon un precio fijo en «Solicitudes»: al aceptar se paga ese, no el de la oferta.", "On hold: the request is percent-based and the card has no verified price. If none appears, the offer expires on its own. To buy now, set a fixed price in Requests: accepting pays that, not the offer price."],
+  ["admin.suppliers.offers.pausedNoMarket", "En pausa: la solicitud va por porcentaje y la carta no tiene precio de mercado. Si no aparece, la oferta vence sola. Para comprar ya, pon un precio fijo en «Solicitudes»: al aceptar se paga ese, no el de la oferta.", "On hold: the request is percent-based and the card has no market price. If none appears, the offer expires on its own. To buy now, set a fixed price in Requests: accepting pays that, not the offer price."],
+  ["admin.suppliers.offers.uncheckedNote", "Carta sin precio comprobado: tu tope es el mercado sin comprobar ({cap}).", "No verified price for this card: your cap is the unverified market price ({cap})."],
 ];
 
 const at = (messages: unknown, key: string) => key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], messages);
