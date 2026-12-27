@@ -138,10 +138,10 @@
 - **PERF-DEMANDA (BAJA, solo admin, abierto):** lista de deseos 8.0 s y «Demanda sin stock» 8.7 s con 3,000 deseos sembrados (`DECISIONES.md`, enmienda 1); sube a MEDIA si en la tienda pasa de 3 s. No se tocó `report`.
 - Previos abiertos (2027-01-31): §NETO-VENDEDOR NV-S1, NV-Q1; «No llegó» NL-S2, NL-S3, NL-S4, NL-S6; L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
 
-## Frontend (frontend) — 2026-12-27 · §BOUNTY-SUGERENCIAS enmienda 2, **LISTO** · rama `claude/bounty-sugerencias`, sin push · pendiente qa + seguridad-lead
-- Construido: 5 filas y «Ver más»; el precio escrito se conserva (`changedKept`, o `changedKeptLow` si no supera la tarifa, botón apagado); escribir el precio quita los avisos; 24/24 textos = anexo (`1a4ee1b4`). El mock de `BOUNTY_BELOW_RULE` manda `curveQuoteCents`, como el servidor (antes la pantalla pintaba «—»).
-- Medido: rojo previo 6/39; mutaciones 6/6 en rojo; vitest `admin/m2`+mock+master-set+mensajes 1769/1769; `tsc` y lint 0; paridad 10331/10331; Playwright mocks sugerencias + bounties 27/27.
-- Para `devops`: censo E2E rc 1 (`mockOnly` 206→207, 50 ficheros).
+## Frontend (frontend) — 2026-12-27 · §BOUNTY-SUGERENCIAS enmienda 3, **LISTO** · rama `claude/bounty-sugerencias`, sin push · pendiente qa + seguridad-lead
+- Cerrados BS-Q1=BS-T2 (guardado sin respuesta, `5xx` o `2xx` sin cuerpo ⇒ `saveUnknown`, recarga ambas), BS-Q2 («Ir a tus bounties»), BS-Q4 (textos), BS-Q5 (un anuncio por aviso), BS-T3 (simulación) (`699b91a9`, `cc2c3da8`).
+- Medido: rojo previo 19/62; mutaciones 13/13 en vitest y 8/8 + 4/4 en navegador; textos 62/62 = anexo; paridad 10338/10338; `tsc` y lint 0; Playwright mocks sugerencias + bounties 43/43; vitest completo sin fallos propios.
+- Para `devops`: censo E2E rc 1 (`mockOnly` 207→210, 50 ficheros). POR RATIFICAR (`arquitecto`): clave nueva `bounties.filters.regionLabel`; `2xx` sin `pricing` = resultado desconocido.
 - NO MEDIDO: servidor real, build sin mocks, lector de pantalla, Safari/Firefox. Previos abiertos: SPEI-PANTALLA, BD-Q2, §BOVEDA-DIRECCION sin lector de pantalla, §BURBUJAS pasada 2; §NO-LLEGO-APROBADA sin navegador ni servidor real.
 
 ## Cierre de stream / release (devops)
