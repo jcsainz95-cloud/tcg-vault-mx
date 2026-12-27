@@ -137,11 +137,12 @@
 - Previos (§PATRON-COMPRA y «No llegó», ya publicados o en su rama): NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón sin ancla.
 - NO MEDIDO: CI (aquí Node 22, CI 24), resto de la integración, pantalla contra este servidor, tienda, Stripe real.
 
-## Frontend (frontend) — 2026-12-27 · BINDER-MOVIL-PRECIOS (`901dfac5`, texto exacto + `e2e/admin-binder-precios.spec.ts`) · rama `claude/binder-movil`, sin push · pendiente qa + seguridad-lead
-- «Precios» del panel de la carta: abierta para `super_admin` aunque el rol llegue tarde (el toque a mano manda); plegada, renglón ≥ 44 px con borde y galón; a otra cuenta, línea `admin.drawer.pricesOwnerOnly`. Sin cambios de peticiones ni permisos.
-- Medido: vitest (`admin/m1`, `master-set`, `m11`, i18n) 1534/1534; mutaciones 9/9 rojas; tsc y lint 0; Playwright 4/4 `mockOnly` nuevas (es/en, 390/820/1280; falta el censo, devops).
-- Observado, sin construir: el refresco de token no guarda el usuario, pero `AdminShell.tsx:119` vuelve a pedir el perfil (`getMe`) en cada carga del panel (por lectura); en 390 px cabecera y botones ocupan ≈ 260 px y con 0 piezas «Alta rápida» (con su propio «Comprar») queda encima de «Precios», también a 820. NO MEDIDO: servidor real, Safari/iPhone, lector de pantalla.
-- Venían abiertos: §PATRON-COMPRA sin insignia del patrón en la línea del portal; avisos de «Entregada» en «Piezas rechazadas» y panel «No aceptar» (por lectura); SPEI-PANTALLA, BD-Q2; §BURBUJAS pasada 2 sin gate.
+## Frontend (frontend) — 2026-12-27 · §CARDSHOW-BOLETOS E1 · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
+- Hecho: panel (Early Bird, precio del día, «hasta», cupo por día, casilla del pase, propuestas sin guardar, estado de venta, Pase anual) y `/card-show` (precio vigente y el otro, menores de 12, Pase anual). Sin interruptores ni compra.
+- Medido: vitest 8167 (13 saltadas), tsc 0, lint 0 errores, Playwright `card-show*` 13/13, mutaciones 7/7 rojas. `mockOnly` nuevas en `e2e/card-show-boletos.spec.ts`: 6 casos (falta el censo, devops).
+- ABIERTO (backend): `lastSaleDay` del pase público (`card-show-boletos.service.ts`, `publicPass`) sale de la primera edición aunque NO esté anunciada: su fecha viaja en `page`/`offer` (por lectura, CSE-2.14).
+- ABIERTO (frontend, previo): la descripción para compartir de `app/card-show/layout.tsx` sigue diciendo «5 y 6 de diciembre… Entrada libre» cuando no hay evento vigente (por lectura).
+- POR RATIFICAR (arquitecto): textos nuevos; `/card-show` es solo español (`content/card-show-page.ts`). NO MEDIDO: pantalla contra el servidor real, lector de pantalla, Safari/iPhone.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
