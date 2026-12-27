@@ -133,6 +133,11 @@ export class CardShowThrottleService {
     return this.single(`t:cs-check:m:${ipKey}`, MIN_MS, THROTTLE.TICKET_CHECK_PER_MIN);
   }
 
+  /** §CARDSHOW-BOLETOS §5 `POST /card-show/tickets/resend`: 10/h por IP. El de buzón (3/h) no responde `429`. */
+  async hitTicketResend(ipKey: string): Promise<ThrottleDecision> {
+    return this.single(`t:cs-resend:h:${ipKey}`, HOUR_MS, THROTTLE.TICKET_RESEND_PER_HOUR);
+  }
+
   private async single(key: string, ttlMs: number, limit: number): Promise<ThrottleDecision> {
     try {
       const n = await this.store.hit(key, ttlMs);

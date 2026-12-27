@@ -4,12 +4,15 @@
  * `check` solo LEE. La lista de campos es cerrada y `status` se decide con el boleto Y su compra: cualquier combinación no
  * nombrada es `void`. ⛔ Nunca correo, celular, monto ni apellido completo; el código no se escribe en ningún sitio.
  */
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { CardShowOrderStatus, CardShowTicketStatus } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { BusinessException } from '../../../common/business.exception';
 import { CardShowTokensService } from '../card-show-tokens.service';
-import { yearIn } from './card-show-delivery.util';
+import { CardShowMailboxCapsService } from '../card-show-mailbox-caps.service';
+import { CardShowService } from '../card-show.service';
+import { normalizeEmail } from '../mailbox.util';
+import { DELIVERY_INCLUDE, deliverableOf, yearIn } from './card-show-delivery.util';
 import { dayToIso } from './event-time.util';
 
 export type TicketState = 'paid' | 'pending' | 'void';
@@ -42,7 +45,51 @@ export function ticketState(row: CardShowTicketStatus, order: CardShowOrderStatu
 
 @Injectable()
 export class CardShowTicketsService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(CardShowTicketsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly tokens: CardShowTokensService,
+    private readonly cardShow: CardShowService,
+    private readonly caps: CardShowMailboxCapsService,
+  ) {}
+
+  /**
+   * «Reenviar mis boletos», lo que se decide ANTES de responder: la forma, el `formToken` y el tope del buzón (cuenta haya o no
+   * compra). ⛔ Aquí no se busca ninguna compra. Devuelve el buzón a buscar DESPUÉS, o `null` si no hay nada que hacer.
+   */
+  async acceptResend(email: string, formToken: string, nowMs: number = Date.now()): Promise<string | null> {
+    const form = this.tokens.verifyFormToken(formToken, 'leads', nowMs);
+    if (form.status === 'invalid') throw BusinessException.badRequest('VALIDATION_ERROR', 'invalid form token', { field: 'formToken' });
+    if (form.status === 'expired') throw BusinessException.badRequest('FORM_EXPIRED', 'form token expired');
+    if (form.status === 'too_fast') return null;
+    const mailbox = this.cardShow.mailboxHmac(normalizeEmail(email));
+    try {
+      return (await this.caps.reserveTicketResend(mailbox)) ? mailbox : null;
+    } catch (e) {
+      this.logger.warn(`Reenvío de boletos sin contador (${(e as Error).name}): se descarta.`);
+      return null;
+    }
+  }
+
+  /** La búsqueda, sin que nadie la espere. */
+  resendLater(mailboxHmac: string): void {
+    void this.enqueueResend(mailboxHmac).catch((e: Error) => this.logger.warn(`Reenvío de boletos falló (${e.name}).`));
+  }
+
+  /** Encola, solo si no lo está, cada compra pagada del buzón con algo que entregar. Sale a su correo guardado. */
+  async enqueueResend(mailboxHmac: string, nowMs: number = Date.now()): Promise<void> {
+    const orders = await this.prisma.cardShowTicketOrder.findMany({
+      where: { mailboxHmac, status: 'paid', mailNextAttemptAt: null },
+      include: DELIVERY_INCLUDE,
+    });
+    const ids = orders.filter((o) => deliverableOf(o, nowMs).count > 0).map((o) => o.id);
+    if (!ids.length) return;
+    await this.prisma.cardShowTicketOrder.updateMany({
+      where: { id: { in: ids }, status: 'paid', mailNextAttemptAt: null },
+      data: { mailNextAttemptAt: new Date(nowMs), mailAttempts: 0 },
+    });
+  }
 
   async check(code: string, nowMs: number = Date.now()): Promise<TicketCheck> {
     const codeHash = CardShowTokensService.hash(code);

@@ -61,6 +61,7 @@ export const LINK_TTL_SIGNUP_MS = 72 * 60 * 60 * 1000; // 72 h (torneo)
 
 // ── Throttle por IP en Redis (C7, §CARDSHOW.4) ──
 export const THROTTLE = {
+  TICKET_RESEND_PER_HOUR: 10, // §CARDSHOW-BOLETOS §5: `tickets/resend`, 10/h por IP (y 3/h por buzón)
   TICKET_CHECK_PER_MIN: 60, // §CARDSHOW-BOLETOS §5: `tickets/check`, 60/min por IP
   ORDERS_PER_10MIN: 30, // §CARDSHOW-BOLETOS §5: compras, 30/10 min por IP (⇒ 429 en la 31.ª)
   POST_PER_MIN: 5, // 5/min por IP en cada endpoint de POST
@@ -83,6 +84,7 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 
 // ── Tope por buzón (C2, §CARDSHOW.8) ──
 export const MAILBOX = {
+  TICKET_RESEND_PER_HOUR: 3, // §CARDSHOW-BOLETOS §5: «Reenviar mis boletos», 3/h por buzón (haya o no compra)
   UNCONFIRMED_MAX: 2, // buzón NO confirmado: máx 2 confirmaciones en toda la campaña
   UNCONFIRMED_GAP_MS: 24 * 60 * 60 * 1000, // separadas ≥ 24 h
   CONFIRMED_MAX_PER_DAY: 4, // buzón confirmado: máx 4 correos / 24 h (el 5.º no sale)

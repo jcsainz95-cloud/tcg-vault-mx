@@ -15,7 +15,7 @@ import { CardShowNoticesService } from './eventos/card-show-notices.service';
 import { CardShowOrdersService } from './eventos/card-show-orders.service';
 import { CreateCardShowOrderDto } from './eventos/card-show-orders.dto';
 import { CardShowTicketsService } from './eventos/card-show-tickets.service';
-import { CheckTicketDto } from './eventos/card-show-tickets.dto';
+import { CheckTicketDto, ResendTicketsDto } from './eventos/card-show-tickets.dto';
 
 /**
  * card-show-public.controller.ts — §CARDSHOW-EVENTOS entrega 2 (docs/API_CONTRACT_CARDSHOW_EVENTOS.md §3.4). Rutas PÚBLICAS nuevas:
@@ -41,6 +41,22 @@ export class CardShowPublicController {
     res.setHeader('Cache-Control', 'no-store');
     this.limit(await this.throttle.hitTicketCheck(ipThrottleKey(req.ip)), res);
     return this.tickets.check((dto as unknown as CheckTicketDto).code);
+  }
+
+  /**
+   * §CARDSHOW-BOLETOS §5: SIEMPRE `202`, exista o no el correo y también pasado el tope del buzón. Responde antes de buscar
+   * compras. El único `429` es el de IP (10/h).
+   */
+  @UseGuards(CardShowBodySizeGuard)
+  @HttpCode(NEUTRAL_STATUS)
+  @Post('tickets/resend')
+  async resendTickets(@Body(new StrictBodyPipe(ResendTicketsDto)) dto: Record<string, unknown>, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<typeof NEUTRAL_BODY> {
+    res.setHeader('Cache-Control', 'no-store');
+    this.limit(await this.throttle.hitTicketResend(ipThrottleKey(req.ip)), res);
+    const { email, formToken } = dto as unknown as ResendTicketsDto;
+    const mailbox = await this.tickets.acceptResend(email, formToken);
+    if (mailbox) this.tickets.resendLater(mailbox);
+    return NEUTRAL_BODY;
   }
 
   private limit(d: ThrottleDecision, res: Response): void {

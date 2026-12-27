@@ -27,6 +27,8 @@ const base = isoDay(near).slice(0, 4) === isoDay(near + 40 * DAY_MS).slice(0, 4)
 const FIRST = isoDay(base);
 const SECOND = isoDay(base + DAY_MS);
 const YEAR = Number(FIRST.slice(0, 4));
+/** Un año que ninguna otra suite usa, para «pase de año pasado». */
+const PAST_YEAR = 2019;
 
 async function decodeQr(png: Buffer): Promise<string> {
   const { data, info } = await sharp(png).greyscale().raw().toBuffer({ resolveWithObject: true });
@@ -120,7 +122,7 @@ describe('§CARDSHOW-BOLETOS E2b — entregar: correo con QR, avisos, consulta d
     await p.cardShowPass.deleteMany({ where });
     await p.cardShowTicket.deleteMany({ where });
     await p.cardShowTicketOrder.deleteMany({ where: { eventId: { in: eventIds } } });
-    await p.cardShowPassSeason.deleteMany({ where: { year: { in: [YEAR - 1, YEAR, YEAR + 1] } } });
+    await p.cardShowPassSeason.deleteMany({ where: { year: { in: [PAST_YEAR, YEAR, YEAR + 1] } } });
     await p.cardShowEvent.deleteMany({ where: { id: { in: eventIds } } });
     await p.cardShowContact.deleteMany({ where: { email: { startsWith: RUN } } });
     await p.auditLog.deleteMany({ where: { entityId: { in: orphanIds } } });
@@ -503,7 +505,7 @@ describe('§CARDSHOW-BOLETOS E2b — entregar: correo con QR, avisos, consulta d
       expect((await check(code)).body).toMatchObject({ status: 'paid', used: 1, entries: 2 });
       await h.prisma.cardShowRefund.update({ where: { stripeRefundId: `re_a_${o.id}` }, data: { reversedAt: new Date() } });
       expect((await check(code)).body).toMatchObject({ entries: 3 });
-      await h.prisma.cardShowPassSeason.update({ where: { id: season.id }, data: { year: new Date().getUTCFullYear() - 1 } });
+      await h.prisma.cardShowPassSeason.update({ where: { id: season.id }, data: { year: PAST_YEAR } });
       expect((await check(code)).body.status).toBe('void');
     });
 
@@ -511,6 +513,130 @@ describe('§CARDSHOW-BOLETOS E2b — entregar: correo con QR, avisos, consulta d
       limit.mockRestore();
       let last = await check('nada');
       for (let i = 0; i < 70 && last.status !== 429; i++) last = await check('nada');
+      expect([last.status, Number(last.headers['retry-after']) >= 1]).toEqual([429, true]);
+    });
+  });
+
+  describe('«Reenviar mis boletos» (CSB-42, CSB-11)', () => {
+    let ip: jest.SpyInstance;
+    beforeEach(() => {
+      ip = jest.spyOn(h.app.get(CardShowThrottleService), 'hitTicketResend').mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
+    });
+    const resend = (email: string, ageMs = 5000, token?: string) =>
+      h.api<Record<string, unknown>>('POST', '/card-show/tickets/resend', { json: { email, formToken: token ?? tokens.issueFormToken('leads', Date.now() - ageMs) } });
+    /** La búsqueda corre después de la respuesta: se espera a que no quede nada pendiente. */
+    const settle = () => new Promise((r) => setTimeout(r, 300));
+    const queued = async (id: string) => (await row(id)).mailNextAttemptAt !== null;
+
+    it('siempre 202 con el mismo cuerpo; va al correo guardado, con el mismo código que la primera vez', async () => {
+      const ev = await mkEvent();
+      const o = await charge(await dayOrder(ev));
+      await queue();
+      const first = await codeInQr(sent[0].attachments![0].content);
+      sent = [];
+      const [with_, without] = [await resend(o.buyerEmail.toUpperCase()), await resend(`${RUN}-nadie@csb.local`)];
+      expect([with_.status, without.status]).toEqual([202, 202]);
+      expect(with_.body).toEqual(without.body);
+      await settle();
+      await queue();
+      expect(sent.map((m) => m.to)).toEqual([o.buyerEmail]);
+      expect(await codeInQr(sent[0].attachments![0].content)).toBe(first);
+    });
+
+    it('4.º reenvío del buzón, con o sin compra ⇒ igual 202 y 0 correos', async () => {
+      const ev = await mkEvent();
+      const o = await charge(await dayOrder(ev));
+      await queue();
+      for (const email of [o.buyerEmail, `${RUN}-sincompra@csb.local`]) {
+        sent = [];
+        const statuses: number[] = [];
+        for (let i = 0; i < 3; i++) {
+          statuses.push((await resend(email)).status);
+          await settle();
+          await queue();
+        }
+        const before = sent.length;
+        const fourth = await resend(email);
+        await settle();
+        await queue();
+        expect([...statuses, fourth.status, fourth.body, sent.length - before]).toEqual([202, 202, 202, 202, { ok: true }, 0]);
+        expect(before).toBe(email === o.buyerEmail ? 3 : 0);
+      }
+    });
+
+    it('responde con la búsqueda bloqueada, y la compra se encola cuando se libera', async () => {
+      const ev = await mkEvent();
+      const o = await charge(await dayOrder(ev));
+      await queue();
+      let release!: () => void;
+      let locked!: () => void;
+      const isLocked = new Promise<void>((r) => (locked = r));
+      const holding = h.prisma.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`LOCK TABLE "CardShowTicketOrder" IN ACCESS EXCLUSIVE MODE`;
+          locked();
+          await new Promise<void>((r) => (release = r));
+        },
+        { timeout: 20_000 },
+      );
+      await isLocked;
+      const request = resend(o.buyerEmail);
+      const answer = await Promise.race([request.then((r) => r.status), new Promise((r) => setTimeout(() => r('sin respuesta'), 4000))]);
+      release();
+      await holding;
+      await request;
+      expect(answer).toBe(202);
+      await settle();
+      expect(await queued(o.id)).toBe(true);
+    });
+
+    it('solo encola compras pagadas con algo que entregar, y no toca la que ya está en cola', async () => {
+      await mkSeason();
+      const email = `${RUN}-varias@csb.local`;
+      const ev = await mkEvent();
+      const good = await charge(await dayOrder(ev, 1, { email }));
+      const inQueue = await charge(await dayOrder(ev, 1, { email }));
+      const pass = await charge(await passOrder(ev, { email }));
+      const unpaid = await dayOrder(ev, 1, { email });
+      const gone = await mkEvent();
+      const cancelled = await charge(await dayOrder(gone, 1, { email }));
+      await h.prisma.cardShowEvent.update({ where: { id: gone.id }, data: { cancelledAt: new Date() } });
+      const past = await mkEvent({}, [FIRST]);
+      const ended = await charge(await dayOrder(past, 1, { email }));
+      await h.prisma.cardShowEventDay.updateMany({ where: { eventId: past.id }, data: { date: new Date('2026-01-10T00:00:00Z') } });
+      await h.prisma.cardShowTicketOrder.updateMany({ where: { id: { in: [good.id, pass.id, cancelled.id, ended.id] } }, data: { mailNextAttemptAt: null } });
+      const later = new Date(Date.now() + 5 * HOUR);
+      await h.prisma.cardShowTicketOrder.update({ where: { id: inQueue.id }, data: { mailNextAttemptAt: later, mailAttempts: 3 } });
+      expect((await resend(email)).status).toBe(202);
+      await settle();
+      expect(await Promise.all([good, pass, unpaid, cancelled, ended].map((o) => queued(o.id)))).toEqual([true, true, false, false, false]);
+      const kept = await row(inQueue.id);
+      expect([kept.mailNextAttemptAt?.getTime(), kept.mailAttempts]).toEqual([later.getTime(), 3]);
+      // Un pase de año pasado ya no se reenvía.
+      await h.prisma.cardShowTicketOrder.update({ where: { id: pass.id }, data: { mailNextAttemptAt: null } });
+      await h.prisma.cardShowPassSeason.updateMany({ where: { year: YEAR }, data: { year: PAST_YEAR } });
+      await resend(email);
+      await settle();
+      expect(await queued(pass.id)).toBe(false);
+    });
+
+    it('formToken: malo o vencido ⇒ 400; demasiado rápido ⇒ 202 sin efecto; cuerpo estricto', async () => {
+      const ev = await mkEvent();
+      const o = await charge(await dayOrder(ev));
+      await queue();
+      expect((await resend(o.buyerEmail, 0, 'x.y')).status).toBe(400);
+      expect((await resend(o.buyerEmail, 3 * HOUR)).body).toMatchObject({ error: { code: 'FORM_EXPIRED' } });
+      expect((await resend(o.buyerEmail, 100)).status).toBe(202);
+      await settle();
+      expect(await queued(o.id)).toBe(false);
+      expect((await resend('no-es-correo')).status).toBe(400);
+      expect((await h.api('POST', '/card-show/tickets/resend', { json: { email: o.buyerEmail, formToken: 'x', orderId: o.id } })).status).toBe(400);
+    });
+
+    it('10 por hora por IP: la 11.ª ⇒ 429 con Retry-After', async () => {
+      ip.mockRestore();
+      let last = await resend(`${RUN}-ip@csb.local`);
+      for (let i = 0; i < 12 && last.status !== 429; i++) last = await resend(`${RUN}-ip${i}@csb.local`);
       expect([last.status, Number(last.headers['retry-after']) >= 1]).toEqual([429, true]);
     });
   });
