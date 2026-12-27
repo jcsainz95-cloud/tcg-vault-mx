@@ -1314,3 +1314,38 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **E2b-2 · Alertas internas de dinero.** Ratificado: `internalTo()` sin copia y sin buzones del dominio del tercero (M-89); si no queda ninguno, el buzón por defecto.
 - **E2b-2 · `check` (§5).** Manda el código: boleto sin día, de evento cancelado o de año pasado se lee «No válido» aun apartado (§4 ya lo decía; «Pago pendiente» invitaría a esperar un boleto que no va a servir).
 - **E2b-2 · Correo de boletos sin llave de idempotencia: límite aceptado.** Peor caso: el mismo correo con los mismos QR dos veces; no mueve dinero. Una llave por compra se tragaría «Reenviar mis boletos»; una por envío pediría un contador nuevo (migración), y si el contenido cambia entre reintentos (se anuncia una edición) el proveedor rechazaría la llave repetida y atrasaría la entrega.
+
+## §CARDSHOW-E4 · El Card Show en Finanzas (2026-12-27; anexo `API_CONTRACT_CARDSHOW_E4_FINANZAS.md`, CSB-55..66)
+
+- **La línea va sin IVA.** EV §F sumaba el resultado del evento (cobrado, con IVA) a la utilidad de la tienda, que es sin IVA: inflaba el total. **Descartado:** sumar pesos cobrados.
+- **P1 incluye mesas, patrocinios y gastos:** ya se capturan y fechan; sin ellos la línea se vería mejor de lo que es. **Descartado:** solo boletos hasta E8.
+- **El conector lleva la línea** (agregados, sin datos de personas): conserva `finanzas.pnl` ≡ panel. **Descartado:** recortarla (dos cifras distintas para el mismo periodo).
+- **Mesas y patrocinios, 16 % fijo:** sin columna de IVA y sin migración. Si la tasa cambia, E8 la congela por fila antes.
+- **`/admin/finance/iva` suma el Card Show en sus totales:** es el IVA que debe el negocio. **Descartado:** dejarlo solo en `cardShow` (el contador leería de menos).
+- **Visto al leer, fuera de E4, NO MEDIDO con prueba:** `ivaReport` cuenta como cobrado solo pedidos `settled` y además resta el IVA de lo reembolsado; un pedido ya `refunded` parecería restarse dos veces.
+- **Preguntas al dueño (rige el defecto):** 18 «En Finanzas, ¿el Card Show se muestra sin IVA, como las cartas?» Así queda: sí; el resumen de cada evento sigue en pesos cobrados, por eso las dos cifras difieren. 19 «¿Lo que cobras por mesas y patrocinios ya incluye IVA?» Así queda: sí.
+
+Literales bajo `admin.m7.cardShow.` en `frontend/messages/{es,en}.json` (es | en); montos con el formateador de la tienda:
+- `title`: «Card Show» | «Card Show»
+- `intro`: «Boletos, pases, mesas y patrocinios, sin IVA, menos gastos del evento y comisiones. Va aparte de las ventas de la tienda.» | «Tickets, passes, tables and sponsorships, without VAT, minus event expenses and fees. Kept apart from store sales.»
+- `empty`: «Sin movimientos del Card Show en este periodo.» | «No Card Show activity in this period.»
+- `rows.tickets` (`ticketsCardCents` y `ticketsCashCents` en dos renglones; el segundo, `rows.ticketsCash`, solo si no es 0): «Boletos del día» | «Day tickets»
+- `rows.ticketsCash`: «Boletos del día en efectivo» | «Day tickets paid in cash»
+- `rows.pass`: «Pase anual» | «Annual pass»
+- `rows.tables`: «Mesas» | «Tables»
+- `rows.sponsorships`: «Patrocinios» | «Sponsorships»
+- `rows.refunds` (resta): «Devuelto o reclamado al banco» | «Refunded or disputed»
+- `rows.shortfall` (resta; solo si no es 0): «Faltante de caja» | «Cash shortfall»
+- `rows.gross`: «Cobrado (con IVA)» | «Charged (VAT included)»
+- `rows.iva` (resta): «IVA incluido en lo cobrado» | «VAT included in charges»
+- `rows.income`: «Ingreso sin IVA» | «Revenue without VAT»
+- `rows.expenses` (resta): «Gastos del evento pagados» | «Event expenses paid»
+- `rows.fee` (resta; con `~` si hay estimadas): «Comisiones Stripe» | «Stripe fees»
+- `rows.result`: «Resultado del Card Show» | «Card Show result»
+- `feeEstimated` (comisión que aún no llega): «{count, plural, one {Incluye # compra con comisión estimada ({amount}): Stripe aún no entrega la cifra real.} other {Incluye # compras con comisión estimada ({amount}): Stripe aún no entrega la cifra real.}}» | «{count, plural, one {Includes # purchase with an estimated fee ({amount}): Stripe has not sent the actual figure yet.} other {Includes # purchases with an estimated fee ({amount}): Stripe has not sent the actual figure yet.}}»
+- `negative` (si `resultCents < 0`, con el monto con signo «−»): «El Card Show va en negativo en este periodo: entre devoluciones, gastos y comisiones salió más de lo que entró.» | «Card Show is negative for this period: refunds, expenses and fees exceeded what came in.»
+- `statementResult`: «Resultado del Card Show» | «Card Show result»
+- `statementTotal`: «Tienda + Card Show» | «Store + Card Show»
+- `statementHelp`: «Antes de gastos fijos.» | «Before fixed costs.»
+- `ivaNote` (bajo el IVA informativo, si `ivaCents` no es 0): «Incluye {amount} de IVA del Card Show.» | «Includes {amount} of Card Show VAT.»
+- `scope` (al pie de la sección): «El resultado por línea, los consolidados y el archivo descargado del estado de resultados son solo de la tienda.» | «Results by line, consolidated periods and the downloaded P&L file cover the store only.»
