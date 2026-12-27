@@ -264,7 +264,7 @@ describe('CR-2 — los 5 cambios más grandes', () => {
       ln('Quinta', 'MX$900.00', 'MX$1,300.00'),
       'Los otros 2 también quedaron publicados.',
     ]);
-    expect(text).toContain('Son precios de mercado; el de venta se calcula a partir de ellos. Si alguno no te parece: Inventario (editar) → Master Set → la carta → Precios → Venta → «Override» → «Guardar precios».');
+    expect(text).toContain('Son precios de mercado; el de venta se calcula a partir de ellos. Si alguno no te parece: Inventario (editar) → Master Set → la carta → Precios → Venta → «Override» → «Guardar precios». Ojo: lo que escribes en «Override» es antes de IVA y comisión de cobro; según tus ajustes, el cliente puede pagar más. «Efectivo» tampoco los incluye.');
     const link = text.split('\n').find((s) => s.startsWith('Abrir Inventario: '))!;
     expect(link).toMatch(/\/es\/admin\/m1$/);
     expect(mine()[0].html).toContain('Abrir Inventario');
@@ -321,7 +321,7 @@ describe('CR-2 — los 5 cambios más grandes', () => {
     expect(text).toContain('Released prices');
     expect(text).toContain('4 held prices were published.');
     expect(text).toContain('Biggest changes:');
-    expect(text).toContain('These are market prices; the selling price is worked out from them. If you disagree with one: Inventory (edit) → Master Set → the card → Prices → Sell → “Override” → “Save prices”.');
+    expect(text).toContain('These are market prices; the selling price is worked out from them. If you disagree with one: Inventory (edit) → Master Set → the card → Prices → Sell → “Override” → “Save prices”. Note: what you type in “Override” is before VAT and the payment fee; depending on your settings, the customer may pay more. “Effective” does not include them either.');
     const link = text.split('\n').find((s) => s.startsWith('Open Inventory: '))!;
     expect(link).toMatch(/\/en\/admin\/m1$/);
     expect(mine()[0].html).toContain('Open Inventory');

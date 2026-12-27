@@ -159,8 +159,8 @@ async function releasedBlock(prisma: PrismaService, createdAt: Range): Promise<L
     rows.push({
       kind: 'prose',
       text: en
-        ? 'These are market prices; the selling price is worked out from them. If you disagree with one: Inventory (edit) → Master Set → the card → Prices → Sell → “Override” → “Save prices”.'
-        : 'Son precios de mercado; el de venta se calcula a partir de ellos. Si alguno no te parece: Inventario (editar) → Master Set → la carta → Precios → Venta → «Override» → «Guardar precios».',
+        ? 'These are market prices; the selling price is worked out from them. If you disagree with one: Inventory (edit) → Master Set → the card → Prices → Sell → “Override” → “Save prices”. Note: what you type in “Override” is before VAT and the payment fee; depending on your settings, the customer may pay more. “Effective” does not include them either.'
+        : 'Son precios de mercado; el de venta se calcula a partir de ellos. Si alguno no te parece: Inventario (editar) → Master Set → la carta → Precios → Venta → «Override» → «Guardar precios». Ojo: lo que escribes en «Override» es antes de IVA y comisión de cobro; según tus ajustes, el cliente puede pagar más. «Efectivo» tampoco los incluye.',
     });
     const url = appUrl('admin/m1', l);
     if (url) rows.push({ kind: 'link', label: en ? 'Open Inventory' : 'Abrir Inventario', url });
