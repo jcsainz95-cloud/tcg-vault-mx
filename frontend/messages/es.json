@@ -2125,7 +2125,7 @@
         "saveDates": "Guardar fechas propuestas",
         "earlyAboveDay": "El Early Bird no puede ser mayor que el precio del día.",
         "hasPasses": "La casilla del Pase anual solo se cambia antes de anunciar el evento.",
-        "hasSales": "Hay boletos o pases vendidos o apartados: no se puede quitar el anuncio ni mover la edición a otro año. El cambio no se guardó. Al reembolsarlos se libera.",
+        "hasSales": "Hay boletos o pases vendidos o apartados: no se puede quitar el anuncio ni mover la edición a otro año. El cambio no se guardó. Se libera al reembolsar lo vendido; lo apartado vence solo en 1 hora como máximo.",
         "tabsLabel": "Secciones del editor",
         "saved": "✓ Guardado",
         "saving": "Guardando…",

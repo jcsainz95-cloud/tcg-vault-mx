@@ -91,9 +91,9 @@ describe('«Mis boletos»', () => {
   });
 
   it.each([
-    ['expired', 'Esta compra venció sin pago. No tiene boletos.'],
+    ['expired', 'Esta compra venció y no tiene boletos.'],
     ['refunded', 'Esta compra se reembolsó. Sus boletos ya no sirven.'],
-    ['disputed', 'Esta compra está en aclaración con el banco. Sus boletos no sirven por ahora.'],
+    ['disputed', 'Esta compra está en aclaración con el banco. Sus boletos no sirven.'],
     ['cancelled', 'Esta compra se canceló. No tiene boletos.'],
   ])('%s: lo dice sin QR', async (status, text) => {
     answers = [() => json({ ...ORDER, status })];

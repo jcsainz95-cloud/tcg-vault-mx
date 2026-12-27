@@ -330,7 +330,7 @@ function Pass({ pass, today, canBuy }: { pass: CsPubPass; today: string; canBuy:
       </div>
       {state && <p className="mt-6 font-mono text-sm uppercase tracking-label text-text">{state}</p>}
       {selling && canBuy && (
-        <Link href="/card-show/comprar" className={cn(btnLight, 'mt-6')}>
+        <Link href="/card-show/comprar?pase" className={cn(btnLight, 'mt-6')}>
           {C.pass.buy}
         </Link>
       )}

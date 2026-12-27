@@ -43,6 +43,13 @@ type Notice = { text: string; action?: 'confirm' | 'retry' | 'startOver' };
 
 const money = (c: number) => formatMoneyCents(c, 'es');
 
+/** El texto que acepta quien compra. El monto es el `shareCents` del servidor; aquí no se calcula. */
+function termsFor(kind: Kind, offer: CsOffer): string {
+  const pass = kind === 'pass' ? offer.pass : null;
+  if (!pass) return C.dayRefunds;
+  return pass.onCancel === 'share' ? PASS_TERMS.share(money(pass.shareCents as number)) : PASS_TERMS[pass.onCancel];
+}
+
 /** `offer` ya cargada: se quitan los días que dejaron de venderse, se elige producto y, si solo hay un día, se marca. */
 function fit(draft: Draft, offer: CsOffer, wanted?: Kind): Draft {
   const day = dayAvailable(offer);
@@ -85,7 +92,8 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
         const saved = readSaved();
         if (saved) attempt.current = { clientKey: saved.clientKey, fingerprint: saved.fingerprint };
         const wanted = new URLSearchParams(window.location.search).has('pase') ? 'pass' : undefined;
-        return fit(saved?.draft ?? emptyDraft(), next, saved ? undefined : wanted);
+        // `?pase` (el botón «Comprar Pase anual») gana también a un borrador guardado.
+        return fit(saved?.draft ?? emptyDraft(), next, wanted);
       });
     } catch {
       setLoadFailed(true);
@@ -99,6 +107,12 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
   useEffect(() => {
     if (draft) writeSaved({ draft, ...attempt.current });
   }, [draft]);
+
+  // La casilla vale para el texto VISTO: si cambia (precio, regla, producto; también al recargar), se desmarca.
+  useEffect(() => {
+    if (!offer || !draft?.consent || draft.consentText === termsFor(draft.kind, offer)) return;
+    setDraft({ ...draft, consent: false });
+  }, [draft, offer]);
 
   const set = (patch: Partial<Draft>) => setDraft((d) => (d ? { ...d, ...patch } : d));
   const setPerson = (id: string, patch: Partial<Person>) =>
@@ -286,7 +300,7 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
   const count = units(draft, offer);
   const full = count >= offer.maxPerOrder || draft.people.length >= offer.maxPerOrder;
   const payer = payerId(draft);
-  const terms = isPass && pass ? (pass.onCancel === 'share' ? PASS_TERMS.share(money(pass.shareCents as number)) : PASS_TERMS[pass.onCancel]) : C.dayRefunds;
+  const terms = termsFor(draft.kind, offer);
 
   const product = (kind: Kind, label: string, hint: string, why: string | null) => (
     <label className={`flex min-h-[56px] items-start gap-3 border p-4 ${draft.kind === kind ? 'border-2 border-text' : 'border-border'} ${why ? 'opacity-70' : 'cursor-pointer'}`}>
@@ -440,7 +454,7 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
       </section>
 
       <div className="flex flex-col gap-5">
-        <PrivacyCheckbox checked={draft.consent} onChange={(consent) => set({ consent })} error={errors.consent}>
+        <PrivacyCheckbox checked={draft.consent} onChange={(consent) => set({ consent, consentText: terms })} error={errors.consent}>
           {C.consentLead}{' '}
           <a href={CARD_SHOW.footer.privacidadUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
             {C.privacy}

@@ -19,7 +19,7 @@ const EVENT: CsEvent = {
   days: [{ id: 'd1', date: '2027-04-17', opensAt: '10:00', closesAt: '19:00' }],
   tournaments: [], tables: [], sponsorships: [], expenses: [],
 };
-const ES = 'Hay boletos o pases vendidos o apartados: no se puede quitar el anuncio ni mover la edición a otro año. El cambio no se guardó. Al reembolsarlos se libera.';
+const ES = 'Hay boletos o pases vendidos o apartados: no se puede quitar el anuncio ni mover la edición a otro año. El cambio no se guardó. Se libera al reembolsar lo vendido; lo apartado vence solo en 1 hora como máximo.';
 const sold = () => new ApiClientError(409, { code: 'CS_EVENT_HAS_SALES', message: 'x' });
 
 beforeEach(() => {

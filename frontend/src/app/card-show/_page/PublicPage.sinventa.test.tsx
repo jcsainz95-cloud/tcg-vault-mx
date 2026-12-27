@@ -72,6 +72,6 @@ describe('Pase anual: el texto sigue a `pass.reason`', () => {
 
   it('con el pase a la venta hay botón propio, aunque los días no se vendan', () => {
     const { container } = show({ reason: 'soldOut', left: 0 }, { ...RAW_PASS, selling: true, reason: undefined });
-    expect((container.querySelector('#pase a') as HTMLAnchorElement).getAttribute('href')).toBe('/card-show/comprar');
+    expect((container.querySelector('#pase a') as HTMLAnchorElement).getAttribute('href')).toBe('/card-show/comprar?pase');
   });
 });

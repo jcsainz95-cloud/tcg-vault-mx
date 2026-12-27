@@ -18,13 +18,15 @@ export interface Draft {
   phone: string;
   email: string;
   consent: boolean;
+  /** El texto de devoluciones que se veía al marcar: la casilla vale solo para ese (§3, CSB-25). */
+  consentText: string;
 }
 export type Errors = Record<string, string>;
 
 export const newPerson = (dayIds: string[] = []): Person => ({ id: globalThis.crypto.randomUUID(), firstName: '', lastName: '', isMinor: false, guardian: false, dayIds });
 export const emptyDraft = (kind: Kind = 'day'): Draft => {
   const p = newPerson();
-  return { kind, people: [p], payer: p.id, payerFirst: '', payerLast: '', phone: '', email: '', consent: false };
+  return { kind, people: [p], payer: p.id, payerFirst: '', payerLast: '', phone: '', email: '', consent: false, consentText: '' };
 };
 
 export const dayOpen = (d: CsOfferDay): boolean => d.buyable && d.left !== 0 && d.unitCents !== null;

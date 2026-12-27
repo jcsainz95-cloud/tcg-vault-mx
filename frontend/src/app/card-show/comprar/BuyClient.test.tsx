@@ -201,6 +201,74 @@ describe('elegir boletos', () => {
   });
 });
 
+describe('«Comprar Pase anual» y la casilla del texto visto (enmienda 4-ter)', () => {
+  const box = () => screen.getByRole('checkbox', { name: /Acepto el/ });
+  const passRadio = () => screen.getByRole('radio', { name: /Pase anual 2027/ });
+  const PRICIER = { ...OFFER, pass: { ...PASS, unitCents: 16000, shareCents: 5333 } };
+  async function accept() {
+    show();
+    fireEvent.click(await screen.findByRole('radio', { name: /Pase anual 2027/ }));
+    name(0, 'Ana', 'Prueba');
+    contact();
+    expect(box()).toBeChecked();
+  }
+
+  it('`?pase` abre con el pase elegido, también sobre un borrador guardado de boleto del día', async () => {
+    show();
+    await screen.findByText('A los niños menores de 12 años no se les cobra');
+    name(0, 'Ana', 'Prueba');
+    expect(passRadio()).not.toBeChecked();
+    cleanup();
+    window.history.replaceState(null, '', '/card-show/comprar?pase');
+    show();
+    await waitFor(() => expect(passRadio()).toBeChecked());
+    expect(within(people()[0]).getByLabelText('Nombre')).toHaveValue('Ana');
+  });
+
+  it('CSB-25: el precio cambia tras marcar (15000 → 16000) ⇒ casilla vacía y el monto nuevo del servidor', async () => {
+    offers = [OFFER, PRICIER];
+    posts = [fail(409, 'CS_TOTAL_CHANGED', { totalCents: 16000 })];
+    await accept();
+    submit();
+    await screen.findByText('El precio cambió. El total ahora es MX$160.00. Revísalo y confirma.');
+    expect(screen.getByTestId('cs-terms')).toHaveTextContent('te devolvemos MX$53.33 por esa entrada.');
+    expect(box()).not.toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar y pagar MX$160.00' }));
+    expect(await screen.findByText('Marca la casilla para continuar.')).toBeInTheDocument();
+    expect(orderPosts()).toHaveLength(1);
+    fireEvent.click(box());
+    expect(box()).toBeChecked();
+  });
+
+  it.each([
+    ['otro monto', PRICIER],
+    ['otra regla', { ...OFFER, pass: { ...PASS, onCancel: 'none' } }],
+  ])('CSB-25: al recargar un borrador marcado, con %s se desmarca', async (_n, next) => {
+    await accept();
+    cleanup();
+    offers = [next];
+    show();
+    await screen.findByTestId('cs-terms');
+    await waitFor(() => expect(box()).not.toBeChecked());
+  });
+
+  it('CSB-25: al recargar con el mismo texto, sigue marcada', async () => {
+    await accept();
+    cleanup();
+    show();
+    await screen.findByTestId('cs-terms');
+    expect(box()).toBeChecked();
+  });
+
+  it('cambiar de producto cambia el texto ⇒ se desmarca, y volver no la marca sola', async () => {
+    await accept();
+    fireEvent.click(screen.getByRole('radio', { name: /Boleto del día/ }));
+    expect(box()).not.toBeChecked();
+    fireEvent.click(passRadio());
+    expect(box()).not.toBeChecked();
+  });
+});
+
 describe('respuestas del servidor: cada una con su salida y sin perder lo escrito', () => {
   const kept = () => {
     expect(within(people()[1]).getByLabelText('Nombre')).toHaveValue('Beto');
@@ -345,7 +413,8 @@ describe('pagar con tarjeta', () => {
     posts = [() => json({ ...CREATED, reservedUntil: new Date(Date.now() - 1000).toISOString() }, 201)];
     await fill();
     submit();
-    expect(await screen.findByText(/Se acabó el tiempo del apartado/)).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Se acabó el tiempo del apartado\. Toca «Empezar otra compra»\.$/);
+    expect(document.body.textContent).not.toMatch(/te devolvemos el dinero/);
   });
 
   it('recargar después de pagar: la compra ya no está pendiente ⇒ no se cobra otra vez, se enseña', async () => {

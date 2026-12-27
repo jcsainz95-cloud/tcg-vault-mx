@@ -2125,7 +2125,7 @@
         "saveDates": "Save suggested dates",
         "earlyAboveDay": "Early Bird cannot be higher than the day price.",
         "hasPasses": "The Annual Pass box can only be changed before the event is announced.",
-        "hasSales": "Tickets or passes are sold or on hold: the announcement cannot be removed and the edition cannot move to another year. The change was not saved. Refunding them unlocks it.",
+        "hasSales": "Tickets or passes are sold or on hold: the announcement cannot be removed and the edition cannot move to another year. The change was not saved. Refunding sold ones unlocks it; held ones expire on their own within an hour.",
         "tabsLabel": "Editor sections",
         "saved": "✓ Saved",
         "saving": "Saving…",
