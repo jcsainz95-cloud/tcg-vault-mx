@@ -16,7 +16,8 @@ import { PricingService } from '../../src/modules/pricing/pricing.service';
 import { PriceReviewService } from '../../src/modules/pricing/price-review.service';
 import { SaleDecisionService, SaleItem, isPricePending } from '../../src/modules/pricing/sale-decision.service';
 import { SettingsService } from '../../src/modules/settings/settings.service';
-import { decideLock } from '../../src/common/robust-market';
+import * as robustMarket from '../../src/common/robust-market';
+import { PRICE_HOLD_MAX_DAYS, decideLock } from '../../src/common/robust-market';
 import { variantKey } from '../../src/common/variant-key';
 import { SEALED_SALE_PRICE_INCLUDE } from '../../src/common/money';
 
@@ -192,6 +193,7 @@ describe('E2E — §FRENO-RETENCION: una escritura fallida no suelta una retenci
   afterAll(async () => {
     if (!h) return;
     await dropTriggers();
+    for (const sql of ['DROP FUNCTION IF EXISTS frr_reject()', 'DROP FUNCTION IF EXISTS frr_audit()', 'DROP SEQUENCE IF EXISTS frr_seq']) await h.prisma.$executeRawUnsafe(sql);
     await h.app.get((await import('../../src/modules/pricing/listing-price.service')).ListingPriceService).idle();
     await h.prisma.inventoryItem.deleteMany({ where: { folio: { startsWith: `FRR-${run}-` } } }).catch(() => undefined);
     await h.prisma.priceReviewCase.deleteMany({ where: { cardId: { in: cardIds } } });
@@ -525,4 +527,114 @@ describe('E2E — §FRENO-RETENCION: una escritura fallida no suelta una retenci
       expect(rows[0].after).toMatchObject({ state: 'unheld', toCents: NEW });
     });
   });
+
+  /** Caso vigente cuya cadena empezó hace `days` días UTC (mismo candidato `OLD`). */
+  const agedCase = (cardId: string, days: number) =>
+    h.prisma.priceReviewCase.create({
+      data: { ...keyOf(cardId), axis: 'sell', proposedMxnCents: OLD, baselineMxnCents: BASE, jumpFactorMilli: 10_000, sourceCount: 1, familyCount: 1, consensus: false, quotesSnapshot: [], status: 'open', createdAt: daysAgo(days), chainStartedAt: daysAgo(days) },
+    });
+  const todayQuote = (cardId: string, cents: number) =>
+    h.prisma.priceReference.updateMany({ where: { cardId, capturedDate: daysAgo(0) }, data: { priceMxnCents: cents } });
+  /** `between` una sola vez (en la primera espera). */
+  const once = (fn: () => Promise<unknown>) => {
+    between = async () => {
+      between = null;
+      await fn();
+    };
+  };
+  const releasedRows = (caseId: string) => h.prisma.auditLog.count({ where: { action: 'pricing.hold_released', entityId: caseId } });
+  const statesOf = async (cardId: string) => (await failureRows(cardId)).map((r) => (r.after as { state: string }).state);
+
+  describe('R5: una decisión de una ronda anterior no suelta una retención', () => {
+    it('FR-11 «asentado»: A no puede cerrar, en la espera otra corrida confirma el mismo candidato ⇒ sigue vigente, 1 fila `held`; la corrida siguiente sí cierra', async () => {
+      const k = await variant(BASE + 1); // lo que ve A: mercado asentado
+      const old = await openCase(k);
+      const piece = await item(k);
+      const atBase = await live(piece);
+      await rejectWrites({ cards: [k], updates: true });
+      once(async () => {
+        await dropTriggers();
+        await todayQuote(k, OLD);
+        await sweep(k); // B: mismo candidato que el caso ⇒ lo confirma sin escribir
+      });
+      await sweepRounds(k);
+      expect(await cases(k)).toHaveLength(1);
+      expect((await cases(k))[0]).toMatchObject({ id: old.id, status: 'open', resolvedAt: null, baselineMxnCents: BASE, proposedMxnCents: OLD });
+      expect(waits).toEqual([5_000, 30_000]);
+      expect(await live(piece)).toBe(atBase);
+      expect(await statesOf(k)).toEqual(['held']);
+      await todayQuote(k, BASE + 1);
+      await sweep(k);
+      expect(await vigentes(k)).toHaveLength(0);
+    });
+
+    it('FR-11 caducidad: la liberación falla y luego podría entrar ⇒ la ronda no suelta, 1 fila `held`; la corrida siguiente sí libera', async () => {
+      const k = await variant(OLD);
+      const old = await agedCase(k, PRICE_HOLD_MAX_DAYS + 1);
+      await rejectWrites({ cards: [k], updates: true });
+      once(dropTriggers);
+      await sweepRounds(k);
+      expect((await vigentes(k)).map((c) => c.id)).toEqual([old.id]);
+      expect(await releasedRows(old.id)).toBe(0);
+      expect(waits).toEqual([5_000, 30_000]);
+      expect(await statesOf(k)).toEqual(['held']);
+      await sweep(k);
+      expect(await vigentes(k)).toHaveLength(0);
+      expect((await cases(k))[0]).toMatchObject({ status: 'superseded', resolvedAction: 'auto_expire' });
+      expect(await releasedRows(old.id)).toBe(1);
+    });
+
+    it('R5 guarda de 5 min: con una decisión vieja el cierre NO va solo (no escribe y cuenta como fallo)', async () => {
+      const k = await variant();
+      const old = await openCase(k);
+      await h.prisma.priceReviewCase.create({
+        data: { ...keyOf(k), axis: 'sell', proposedMxnCents: OLD, baselineMxnCents: BASE, jumpFactorMilli: 10_000, sourceCount: 1, familyCount: 1, consensus: false, quotesSnapshot: [], status: 'accepted', resolvedAction: 'accept', resolvedAt: new Date(), createdAt: daysAgo(2) },
+      });
+      const d = (await h.app.get(PricingService).arbiterDetailForKeys([keyOf(k)])).get(variantKey(keyOf(k)))!;
+      await expect(
+        review.recordArbiterDecision(keyOf(k), PriceAxis.sell, d.result, decideLock(d.result, d.baselineMxnCents, 5), { resolveStale: true }, new Date()),
+      ).rejects.toThrow('R5');
+      expect((await vigentes(k)).map((c) => c.id)).toEqual([old.id]);
+    });
+
+    it.each([
+      ['caducidad en edad, con `noExpire`', PRICE_HOLD_MAX_DAYS + 1, { noExpire: true }],
+      ['un día antes de la edad de caducar', PRICE_HOLD_MAX_DAYS - 1, undefined],
+    ])('R5 control (%s): cerrar + alta con decisión vieja sí se escribe', async (_n, days, evidence) => {
+      const k = await variant();
+      const old = await agedCase(k, days);
+      const d = (await h.app.get(PricingService).arbiterDetailForKeys([keyOf(k)])).get(variantKey(keyOf(k)))!;
+      await review.recordArbiterDecision(keyOf(k), PriceAxis.sell, d.result, decideLock(d.result, d.baselineMxnCents, 5), evidence, new Date());
+      const v = await vigentes(k);
+      expect(v).toHaveLength(1);
+      expect(v[0].id).not.toBe(old.id);
+      expect(v[0]).toMatchObject({ proposedMxnCents: NEW, baselineMxnCents: BASE });
+    });
+
+    it('R5: «posterior a la que la leyó» — leída en la ronda 1 y repetida en la 2, ya es vieja', async () => {
+      const k = await variant(BASE + 1);
+      const old = await openCase(k);
+      await rejectWrites({ cards: [k], updates: true, times: 1 });
+      jest.spyOn(h.app.get(PricingService), 'arbiterDetailForKeys').mockRejectedValueOnce(new Error('lectura caída'));
+      await sweepRounds(k);
+      expect(waits).toEqual([5_000, 30_000]);
+      expect((await vigentes(k)).map((c) => c.id)).toEqual([old.id]);
+      expect(await statesOf(k)).toEqual(['held']);
+    });
+
+    it.each([
+      ['mercado asentado', () => variant(BASE + 1), (k: string) => openCase(k), null],
+      ['caso en edad de caducar', () => variant(OLD), (k: string) => agedCase(k, PRICE_HOLD_MAX_DAYS + 1), 'auto_expire'],
+    ])('FR-12 (%s): la lectura común falla una vez y luego sale ⇒ lo leído es nuevo, el caso se cierra en esa ronda y 0 filas', async (_n, mk, seed, action) => {
+      const k = await mk();
+      const old = await seed(k);
+      jest.spyOn(h.app.get(PricingService), 'arbiterDetailForKeys').mockRejectedValueOnce(new Error('lectura caída'));
+      await sweepRounds(k);
+      expect(waits).toEqual([5_000]);
+      expect(await cases(k)).toHaveLength(1);
+      expect((await cases(k))[0]).toMatchObject({ id: old.id, status: 'superseded', resolvedAction: action });
+      expect(await failureRows(k)).toHaveLength(0);
+    });
+  });
+
 });

@@ -87,6 +87,9 @@ interface BrakeFailure {
     variants?: number;
   };
 }
+/** §FRENO-RETENCION R5: con una decisión vieja solo se escribe «cerrar + alta»; lo demás no escribe y cuenta como intento fallido. */
+const staleDecision = (why: string) => new Error(`decisión de una ronda anterior (R5: ${why}); no se suelta`);
+
 /** Tope de filas de fallo en memoria mientras la bitácora no responde. */
 const PENDING_FAILURES_MAX = 5_000;
 
@@ -161,6 +164,7 @@ export class PriceReviewService {
     const attempts = opts.rounds ? 1 + BRAKE_ROUND_WAITS_MS.length : 1;
     let judge: ((key: BrakeKey) => BrakeVerdict | null) | undefined;
     let judgedAt = new Date();
+    let loadedAt = 0; // ronda en la que salió la lectura común
     let loadError: unknown;
     let pending = [...keys];
     const errors = new Map<BrakeKey, unknown>();
@@ -170,6 +174,7 @@ export class PriceReviewService {
         try {
           judgedAt = new Date();
           judge = await load();
+          loadedAt = n;
         } catch (e) {
           loadError = e;
           continue;
@@ -187,7 +192,8 @@ export class PriceReviewService {
             v.result,
             v.decision,
             v.evidence,
-            n > 0 ? judgedAt : undefined,
+            // R5: vieja = usada en una ronda POSTERIOR a la que la leyó (si la lectura común se repitió, lo leído ahí es nuevo).
+            n > loadedAt ? judgedAt : undefined,
           );
         } catch (e) {
           failed.push(key);
@@ -299,7 +305,7 @@ export class PriceReviewService {
     robust: RobustResult,
     decision: LockDecision,
     evidence?: EvidenceBrakeOpts,
-    /** §FRENO-RETENCION R3: en una ronda de reintento, cuándo se tomó la decisión. */
+    /** §FRENO-RETENCION R3/R5: solo si la decisión es VIEJA (la leyó una ronda anterior): cuándo se tomó. */
     retryOf?: Date,
   ): Promise<string | null> {
     let existing = await this.prisma.priceReviewCase.findFirst({
@@ -322,6 +328,7 @@ export class PriceReviewService {
 
     if (!decision.openCase) {
       // Mercado asentado para este eje ⇒ cierra el caso vigente, si lo hay.
+      if (existing && retryOf) throw staleDecision('mercado asentado'); // R5
       if (existing) {
         await this.prisma.priceReviewCase.updateMany({
           where: { id: existing.id, status: vigenteStatusWhere() },
@@ -337,6 +344,9 @@ export class PriceReviewService {
 
     // §FRENO-CADUCA: el freno retiene como máximo `PRICE_HOLD_MAX_DAYS`; con candidato estable publica y avisa.
     if (existing && !evidence?.noExpire && proposed > 0 && decision.conservedMxnCents != null && decision.conservedMxnCents > 0) {
+      // R5: en edad de caducar, una decisión vieja ni libera ni renueva (⛔ no se llama a `holdExpiry`).
+      const since = existing.chainStartedAt ?? existing.createdAt;
+      if (retryOf && since instanceof Date && utcDayDiff(since, new Date()) >= PRICE_HOLD_MAX_DAYS) throw staleDecision('caso en edad de caducar');
       const expired = await this.holdExpiry(key, axis, existing, proposed, decision.conservedMxnCents);
       if (expired.outcome === 'closed') return null;
       if (expired.outcome === 'held') return existing.id;
@@ -386,6 +396,7 @@ export class PriceReviewService {
           select: { id: true },
         });
         if (justClosed) {
+          if (stale && retryOf) throw staleDecision('guarda de 5 min'); // R5: cerraría sin alta
           if (stale) await closePrior(); // referencia vieja: el cierre va solo, como siempre
           return null;
         }
