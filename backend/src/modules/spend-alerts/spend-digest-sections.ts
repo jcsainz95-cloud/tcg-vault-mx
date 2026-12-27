@@ -235,8 +235,8 @@ async function brakeFailures(prisma: PrismaService, createdAt: Range): Promise<{
   const run = new Map<string, number>();
   for (const a of audit) {
     const id = a.entityId ?? '';
-    const f = a.after as (Partial<Unheld> & { state?: string; variants?: number }) | null;
-    if (f?.state === 'run' && Number.isSafeInteger(f.variants)) run.set(id, f.variants as number);
+    const f = a.after as (Partial<Unheld> & { state?: string; keys?: unknown }) | null;
+    if (f?.state === 'run') run.set(id, Array.isArray(f.keys) ? f.keys.length : Number.isSafeInteger((f as { variants?: unknown }).variants) ? ((f as { variants: number }).variants) : 1);
     else if (f?.state === 'held') held.add(id);
     else if (f?.state === 'unheld' && typeof f.cardId === 'string' && Number.isSafeInteger(f.toCents)) unheld.set(id, { ...(f as Unheld), entityId: id });
     else throw new Error(`fallo del freno ${id || '?'} sin datos legibles`);

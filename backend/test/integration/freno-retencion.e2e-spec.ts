@@ -471,7 +471,7 @@ describe('E2E — §FRENO-RETENCION: una escritura fallida no suelta una retenci
       const rows = await failureRows(bad, good);
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({ entityType: 'PriceBrake', entityId: variantKey(keyOf(bad)) });
-      expect(rows[0].after).toEqual({ state: 'unheld', cardId: bad, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', fromCents: BASE, toCents: NEW });
+      expect(rows[0].after).toEqual({ state: 'unheld', cardId: bad, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', fromCents: BASE, toCents: NEW, at: expect.any(String) });
       expect(errorsOf(errors, bad)).toEqual([expect.stringContaining('falló tras 3 intento(s); SIN retención: puede leerse el precio nuevo')]);
       expect(errorsOf(errors, bad)[0]).not.toContain('sigue retenida');
     });
@@ -508,7 +508,8 @@ describe('E2E — §FRENO-RETENCION: una escritura fallida no suelta una retenci
       expect(waits).toEqual([5_000, 30_000]);
       const rows = await h.prisma.auditLog.findMany({ where: { action: 'pricing.brake_failed', entityId: { startsWith: 'run:' }, id: { notIn: before.map((r) => r.id) } } });
       expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({ entityType: 'PriceBrake', after: { state: 'run', variants: 2 } });
+      expect(rows[0]).toMatchObject({ entityType: 'PriceBrake' });
+      expect(rows[0].after).toEqual({ state: 'run', keys: [variantKey(keyOf(a)), variantKey(keyOf(b))], at: expect.any(String) });
     });
 
     it('FR-8: con la bitácora también rechazada el barrido termina y las filas salen en la corrida siguiente, una sola vez', async () => {
@@ -516,7 +517,9 @@ describe('E2E — §FRENO-RETENCION: una escritura fallida no suelta una retenci
       const j = await variant();
       await rejectWrites({ cards: [k, j] });
       await rejectFailureRows();
+      const t0 = Date.now();
       await expect(sweep(k, j)).resolves.toBeUndefined();
+      const t1 = Date.now();
       expect(await failureRows(k, j)).toHaveLength(0);
       await dropTriggers();
       const other = await variant(BASE + 1);
@@ -525,6 +528,13 @@ describe('E2E — §FRENO-RETENCION: una escritura fallida no suelta una retenci
       const rows = await failureRows(k, j);
       expect(rows.map((r) => r.entityId).sort()).toEqual([variantKey(keyOf(k)), variantKey(keyOf(j))].sort());
       expect(rows[0].after).toMatchObject({ state: 'unheld', toCents: NEW });
+      // §2 `at`: la hora del FALLO, no la de la escritura tardía.
+      for (const r of rows) {
+        const at = Date.parse((r.after as { at: string }).at);
+        expect(at).toBeGreaterThanOrEqual(t0);
+        expect(at).toBeLessThanOrEqual(t1);
+        expect(r.createdAt.getTime()).toBeGreaterThanOrEqual(t1);
+      }
     });
   });
 
@@ -657,9 +667,9 @@ describe('E2E — §FRENO-RETENCION: una escritura fallida no suelta una retenci
     const [runRow, ...restRun] = await failureRows(without);
     expect([...restHeld, ...restRun]).toEqual([]);
     expect(heldRow).toMatchObject({ entityType: 'PriceBrake', entityId: variantKey(keyOf(withCase)) });
-    expect(heldRow.after).toEqual({ state: 'held', cardId: withCase, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal' });
+    expect(heldRow.after).toEqual({ state: 'held', cardId: withCase, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', at: expect.any(String) });
     expect(runRow).toMatchObject({ entityType: 'PriceBrake', entityId: variantKey(keyOf(without)) });
-    expect(runRow.after).toEqual({ state: 'run', cardId: without, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', variants: 1 });
+    expect(runRow.after).toEqual({ state: 'run', cardId: without, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', at: expect.any(String) });
     expect(errorsOf(errors, withCase)).toEqual([expect.stringContaining('falló tras 3 intento(s); conserva su caso y sigue retenida')]);
     expect(errorsOf(errors, without)).toEqual([expect.stringContaining('falló tras 3 intento(s); no se pudo revisar: puede estar publicado sin revisar')]);
   });

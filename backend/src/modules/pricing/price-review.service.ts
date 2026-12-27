@@ -84,7 +84,10 @@ interface BrakeFailure {
     finish?: Finish;
     fromCents?: number | null;
     toCents?: number;
-    variants?: number;
+    /** Solo la fila `run` de la lectura común: las `variantKey` de la tanda. */
+    keys?: string[];
+    /** Hora del FALLO (ISO), no la de escritura: una fila rechazada por la bitácora entra tarde con este mismo `at`. */
+    at: string;
   };
 }
 /** §FRENO-RETENCION R5: con una decisión vieja solo se escribe «cerrar + alta»; lo demás no escribe y cuenta como intento fallido. */
@@ -219,9 +222,10 @@ export class PriceReviewService {
     errors: unknown,
   ): Promise<void> {
     const message = (e: unknown) => (e instanceof Error ? e.message : 'error');
+    const at = new Date().toISOString();
     if (!judge) {
       this.logger.warn(`${origin}: el candado de precios falló tras ${attempts} intento(s) (${message(errors)}); los precios YA se persistieron.`);
-      await this.writeBrakeFailure({ entityId: `run:${randomUUID()}`, after: { state: 'run', variants: failed.length } });
+      await this.writeBrakeFailure({ entityId: `run:${randomUUID()}`, after: { state: 'run', keys: failed.map(variantKey), at } });
       return;
     }
     let held: ReadonlyMap<string, unknown> | null = null;
@@ -259,7 +263,7 @@ export class PriceReviewService {
           gradeKey: key.gradeKey,
           finish: key.finish,
           ...(v ? { fromCents: v.decision.conservedMxnCents, toCents: v.result.robustMarketMxnCents ?? 0 } : {}),
-          ...(state === 'run' ? { variants: 1 } : {}),
+          at,
         },
       });
     }
