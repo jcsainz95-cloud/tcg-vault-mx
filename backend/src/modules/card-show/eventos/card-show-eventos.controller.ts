@@ -143,6 +143,22 @@ export class CardShowEventosController {
     return this.salesService.sales(id);
   }
 
+  // ── «Asistentes» y su descarga (§CARDSHOW-BOLETOS §11) ──
+  @Get('events/:id/attendees/export.csv')
+  async exportAttendees(@Param('id') id: string, @CurrentUser('id') userId: string, @Query() query: Record<string, unknown>, @Res() res: Response): Promise<void> {
+    const csv = await this.salesService.exportAttendees(id, query, userId);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="card-show-asistentes.csv"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).send(withBom(csv));
+  }
+
+  @Get('events/:id/attendees')
+  attendees(@Param('id') id: string, @Query() query: Record<string, unknown>, @Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'no-store');
+    return this.salesService.attendees(id, query);
+  }
+
   @Get('events/:id/summary')
   summary(@Param('id') id: string) {
     return this.events.summary(id);

@@ -4,6 +4,7 @@
  */
 import { randomBytes } from 'crypto';
 import { E2EHarness } from './e2e-app';
+import { nameNormOf } from '../../../src/modules/card-show/eventos/contact.util';
 
 export interface TicketSpec {
   dayId: string | null;
@@ -98,8 +99,9 @@ export function cardShowSeed(h: E2EHarness, run: string) {
           status: t.status ?? 'valid',
           firstName: first,
           lastName: last,
-          nameNorm: `${first} ${last}`.toLowerCase(),
+          nameNorm: nameNormOf(first, last),
           isMinor: t.minor ?? false,
+          guardianConsentAt: t.minor ? new Date('2027-02-01T12:00:00Z') : null,
           codeHash: `${run}-c-${n}-${i}-${randomBytes(4).toString('hex')}`,
           arrivals: { create: (t.arrivals ?? []).map((at) => ({ dayId: t.dayId as string, arrivedAt: new Date(at) })) },
         },
@@ -117,8 +119,9 @@ export function cardShowSeed(h: E2EHarness, run: string) {
           status: p.status ?? 'valid',
           firstName: first,
           lastName: last,
-          nameNorm: `${first} ${last}`.toLowerCase(),
+          nameNorm: nameNormOf(first, last),
           isMinor: p.minor ?? false,
+          guardianConsentAt: p.minor ? new Date('2027-02-01T12:00:00Z') : null,
           codeHash: `${run}-p-${n}-${i}-${randomBytes(4).toString('hex')}`,
           entries: { create: (p.entries ?? []).map((e) => ({ eventId: e.eventId, dayId: e.dayId, arrivedAt: new Date(e.arrivedAt) })) },
         },

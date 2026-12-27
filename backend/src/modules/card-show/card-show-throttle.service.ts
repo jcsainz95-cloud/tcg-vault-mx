@@ -81,15 +81,23 @@ export class CardShowThrottleService {
   }
 
   async hitContactsExport(userId: string): Promise<ThrottleDecision> {
-    const key = `t:contacts-export:h:${userId}`;
+    return this.hitExport('hitContactsExport', `t:contacts-export:h:${userId}`, CardShowThrottleService.contactsExportLimit());
+  }
+
+  /** §CARDSHOW-BOLETOS §11: la descarga de asistentes (PII), 10/h por usuario del panel, en su propio cubo. Falla cerrado. */
+  async hitAttendeesExport(userId: string): Promise<ThrottleDecision> {
+    return this.hitExport('hitAttendeesExport', `t:attendees-export:h:${userId}`, THROTTLE.ATTENDEES_EXPORT_PER_HOUR);
+  }
+
+  private async hitExport(who: string, key: string, limit: number): Promise<ThrottleDecision> {
     let n: number;
     try {
       n = await this.store.hit(key, HOUR_MS);
     } catch (e) {
-      this.logger.warn(`Redis no respondió en hitContactsExport (${e instanceof Error ? e.message : String(e)}): exportación denegada (falla cerrado).`);
+      this.logger.warn(`Redis no respondió en ${who} (${e instanceof Error ? e.message : String(e)}): exportación denegada (falla cerrado).`);
       throw BusinessException.retriable('BUSY_TRY_AGAIN', 'try again');
     }
-    if (n > CardShowThrottleService.contactsExportLimit()) return this.deny(key);
+    if (n > limit) return this.deny(key);
     return ALLOW;
   }
 

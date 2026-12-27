@@ -77,6 +77,7 @@ export const THROTTLE = {
   NOTIFY_PER_HOUR: 5, // §CARDSHOW-EVENTOS E2: «Avísame del próximo» 5/h por IP (⇒ 429 en la 6.ª)
   NOTIFY_GLOBAL_PER_HOUR: 600, // y tope global por hora (todas las IP)
   CONTACTS_EXPORT_PER_HOUR: 10, // §CARDSHOW-EVENTOS: 10 descargas de contactos/h por usuario del panel (⇒ 429 en la 11.ª)
+  ATTENDEES_EXPORT_PER_HOUR: 10, // §CARDSHOW-BOLETOS §11: 10 descargas de asistentes/h por usuario del panel
 } as const;
 export const MIN_MS = 60_000;
 export const HOUR_MS = 60 * 60 * 1000;
