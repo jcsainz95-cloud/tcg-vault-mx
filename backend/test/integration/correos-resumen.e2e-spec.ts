@@ -1,5 +1,5 @@
 /**
- * correos-resumen.e2e-spec.ts — 💰 §CORREOS-RESUMEN (docs/API_CONTRACT_CORREOS_RESUMEN.md), criterios CR-1…CR-7 y CR-9 contra
+ * correos-resumen.e2e-spec.ts — 💰 §CORREOS-RESUMEN (docs/API_CONTRACT_CORREOS_RESUMEN.md), criterios CR-1…CR-7, CR-9 y CR-10 contra
  * Postgres REAL y la app entera: los avisos internos del dueño van DENTRO del resumen de las 08:00 de México. Correo que captura
  * (⛔ ninguno real). Datos inventados. Propiedad: backend.
  *
@@ -16,6 +16,7 @@ import { ENV, INTERNAL_NOTICE_CC } from '../../src/modules/card-show/card-show.c
 import { renderSignupInternal } from '../../src/modules/card-show/eventos/card-show-signup.templates';
 import { PriceIngestService } from '../../src/modules/pricing/price-ingest.service';
 import { PriceReviewService } from '../../src/modules/pricing/price-review.service';
+import { SalesAnalyticsService } from '../../src/modules/sales-analytics/sales-analytics.service';
 import { SpendDigestService } from '../../src/modules/spend-alerts/spend-digest.service';
 import { createSpendWorld, SpendWorld } from './helpers/spend-db';
 
@@ -696,5 +697,74 @@ describe('CR-9 — un bloque que no se puede leer', () => {
     expect(text).toContain('Card Show vendors');
     jest.restoreAllMocks();
     expect((await audits(MISSING)).map((a) => a.entityId).sort()).toEqual([`${day}:A`, `${day}:C`]);
+  });
+});
+
+describe('CR-10 — las ventas no se pueden leer y no hay avisos', () => {
+  /** `dayFigures` lanza SIEMPRE (el MISMO singleton que inyecta el resumen). */
+  const breakSales = () => jest.spyOn(w.h.app.get(SalesAnalyticsService), 'dayFigures').mockRejectedValue(new Error('CR-10: ventas ilegibles'));
+  const lines = () => mine()[0].text!.split('\n').map((s) => s.trim());
+
+  async function failsTwiceThenSends(day: string) {
+    for (const h of [8, 9]) {
+      expect(await cronFor(day, h)).toEqual({ day, status: 'failed', alertCount: 0 });
+    }
+    expect(w.mail.sent).toHaveLength(0);
+    expect(await cronFor(day, 10)).toEqual({ day, status: 'sent', alertCount: 0 });
+    expect((await rowOf(day))!).toMatchObject({ status: 'sent', attempts: 3 });
+    expect(mine()).toHaveLength(1);
+  }
+
+  it('intentos 1 y 2 ⇒ `failed`; el 3 ⇒ 1 correo con los vendedores y el aviso de ventas, `sent`; sin marca ni recuperación', async () => {
+    const day = '2034-10-02';
+    await vendor(day, { brand: `Puesto Sin Ventas ${run}` });
+    const spy = breakSales();
+    await failsTwiceThenSends(day);
+    const text = mine()[0].text!;
+    const warning = 'No pude leer las ventas del 2 de octubre; este resumen va sin ellas.';
+    expect(lines()).toContain('Falta una parte');
+    expect(lines()).toContain(warning);
+    expect(mine()[0].html).toContain(warning);
+    expect(lines()).toContain(`Puesto Sin Ventas ${run} · Pokémon`);
+    expect(text.indexOf(warning)).toBeLessThan(text.indexOf('Vendedores del Card Show'));
+    expect(text).not.toContain('Ventas de ayer');
+    expect(text).not.toContain('Lo vuelvo a intentar');
+    expect(await audits(MISSING)).toHaveLength(0);
+
+    spy.mockRestore();
+    w.mail.reset();
+    expect((await cronFor(plus(day, 1))).status).toBe('empty'); // nada que recuperar
+    expect(w.mail.sent).toHaveLength(0);
+  });
+
+  it('sin nada más que decir ⇒ al 3.er intento sale solo con el aviso (inglés)', async () => {
+    const day = '2034-10-06';
+    breakSales();
+    await ownerLocale('en');
+    try {
+      await failsTwiceThenSends(day);
+    } finally {
+      await ownerLocale('es');
+    }
+    expect(lines()).toContain('Something is missing');
+    expect(lines()).toContain('I could not read sales for October 6; this summary goes without them.');
+    expect(mine()[0].text).not.toContain("Yesterday's sales");
+  });
+
+  it('CONTROL: con un aviso de gasto sale al primer intento, sin la línea y sin el aviso de ventas (como antes)', async () => {
+    const day = '2034-10-10';
+    const dedupKey = `cr10-${run}`;
+    await w.h.prisma.spendAlert.create({
+      data: { kind: 'label_cap_warning', severity: 'digest', dedupKey, facts: {}, mailStatus: 'not_applicable', firstOccurredAt: mx(day, 12), lastOccurredAt: mx(day, 12) },
+    });
+    try {
+      breakSales();
+      expect(await cronFor(day, 8)).toEqual({ day, status: 'sent', alertCount: 1 });
+      expect(mine()[0].text).not.toContain('Falta una parte');
+      expect(mine()[0].text).not.toContain('No pude leer las ventas');
+      expect(mine()[0].text).not.toContain('Ventas de ayer');
+    } finally {
+      await w.h.prisma.spendAlert.deleteMany({ where: { dedupKey } });
+    }
   });
 });

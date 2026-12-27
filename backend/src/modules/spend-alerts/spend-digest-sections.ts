@@ -55,6 +55,14 @@ export function missingLines(id: DigestBlockId, day: string): Localized<string> 
   });
 }
 
+/** §3 «Ventas ilegibles»: el renglón de «Falta una parte» cuando el resumen sale sin las ventas (sin marca ni recuperación). */
+export const salesUnreadableLine = (day: string): Localized<string> =>
+  localized((l) =>
+    l === 'en'
+      ? `I could not read sales for ${mailDay(day, l)}; this summary goes without them.`
+      : `No pude leer las ventas del ${mailDay(day, l)}; este resumen va sin ellas.`,
+  );
+
 export const recoveredEmptyLine = (id: DigestBlockId, day: string): Localized<string> =>
   localized((l) =>
     l === 'en'

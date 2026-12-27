@@ -13,7 +13,9 @@
  *    día SIN avisos pero CON pedidos (P-AN-1, default); sin avisos y sin pedidos ⇒ `empty`, como antes.
  *  - `run({ day })` explícito (el re-envío manual de C1) solo re-manda un día `failed`.
  *  - Sin dueño, o el puerto de correo falla ⇒ `status='failed'` (se puede re-mandar).
- *  - La línea de ventas falla ⇒ con avisos sale sin ella; sin avisos ⇒ `failed` (re-enviable). ⛔ Nada deja la fila en `sending`.
+ *  - La línea de ventas falla ⇒ con avisos sale sin ella; sin avisos ⇒ `failed` en los intentos 1 y 2, y desde el 3.º sale con
+ *    lo demás (o solo con el aviso) y «No pude leer las ventas…» en «Falta una parte» (§CORREOS-RESUMEN §3; sin marca ni
+ *    recuperación). ⛔ Nada deja la fila en `sending`.
  *  - §CORREOS-RESUMEN (docs/API_CONTRACT_CORREOS_RESUMEN.md): el correo lleva además precios liberados, vendedores del Card Show y
  *    precios sin asentarse (cada bloque con su `try`); `run()` sin `day` reintenta los `failed`/atascados de los 7 días previos a ayer.
  */
@@ -39,6 +41,7 @@ import {
   missingLines,
   readDigestBlock,
   recoveredEmptyLine,
+  salesUnreadableLine,
 } from './spend-digest-sections';
 import { isYmd, mxDaysRange, prevYmd, yesterdayMx } from './mx-day';
 import { summarizeSpendAlerts } from './spend-summary';
@@ -59,7 +62,7 @@ export type SpendDigestStatus = 'sent' | 'empty' | 'failed' | 'skipped';
 const STUCK_SENDING_MS = 30 * 60 * 1000;
 /** Días que se reintenta un día atrasado y un bloque ilegible. */
 const RETRY_DAYS = 7;
-/** Hasta este intento (excluido) un bloque ilegible deja el día en `failed`; desde él sale sin el bloque y con aviso. */
+/** Hasta este intento (excluido) un bloque (o las ventas sin avisos) ilegible deja el día en `failed`; desde él sale sin eso y con aviso. */
 const SEND_WITHOUT_BLOCK_ATTEMPT = 3;
 
 type DigestResult = { day: string; status: SpendDigestStatus; alertCount: number };
@@ -156,12 +159,15 @@ export class SpendDigestService {
       // 💰 §AN 624 (API_CONTRACT §15.8, P-AN-1 default): la fila del día de la tabla de «Ventas» (la MISMA `dayFigures`). Regla
       // de envío: se manda si hubo avisos O pedidos; ni uno ni otro ⇒ `empty`, sin correo (como antes).
       // La línea de ventas es un EXTRA: si su lectura falla, ⛔ no tumba el resumen de gasto. Con avisos ⇒ sale SIN la línea;
-      // sin avisos ⇒ no se sabe si hubo pedidos ⇒ `failed` (re-enviable), ⛔ nunca `empty` (que cerraría el día en silencio).
+      // sin avisos ⇒ no se sabe si hubo pedidos ⇒ `failed` (re-enviable) y, desde el 3.er intento, sale avisando que va sin
+      // ellas; ⛔ nunca `empty` (que cerraría el día en silencio).
       const sales = await this.salesLine(day);
-      if (alertCount === 0 && sales === 'failed') throw new Error('sin avisos y la línea de ventas no se pudo leer');
+      const salesMissing = alertCount === 0 && sales === 'failed';
+      if (salesMissing && claim.attempts < SEND_WITHOUT_BLOCK_ATTEMPT) throw new Error('sin avisos y la línea de ventas no se pudo leer');
       const line = sales === 'failed' ? null : sales;
       const ops = await this.opsLine(now);
       const { sections, marks } = await this.internalSections(day, claim.attempts, opts.recover);
+      if (salesMissing) pushLine(sections, 'missing', salesUnreadableLine(day));
       const extra = sections.es.blocks.length + sections.es.missing.length + sections.es.closing.length;
       if (alertCount === 0 && (line?.orders ?? 0) === 0 && !ops && extra === 0) {
         await this.prisma.spendDigestRun.update({ where: { day: dayDate }, data: { status: 'empty', alertCount: 0 } });
