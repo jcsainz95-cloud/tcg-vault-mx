@@ -225,7 +225,12 @@ export class PriceReviewService {
     }
     for (const key of failed) {
       const vk = variantKey(key);
-      const v = judge(key);
+      let v: BrakeVerdict | null = null;
+      try {
+        v = judge(key);
+      } catch {
+        /* lo que falló fue el propio juicio: no hay cifras que anotar; el error de abajo lo dice */
+      }
       const state = held?.has(vk) ? 'held' : v?.decision.openCase ? 'unheld' : null;
       const tail = state === 'held' ? 'conserva su caso y sigue retenida' : state === 'unheld' ? 'SIN retención: puede leerse el precio nuevo' : 'no había retención que poner';
       this.logger.error(`${origin}: el candado de la variante ${vk} (${message((errors as Map<BrakeKey, unknown>).get(key))}) falló tras ${attempts} intento(s); ${tail}`);

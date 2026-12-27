@@ -1300,7 +1300,7 @@ export class PriceIngestService {
   /**
    * v1.91⟨precios⟩ (M-75, §PRE.C/6) — corre el CANDADO sobre un conjunto de variantes RAW publicadas:
    * árbitro + `decideLock` + abre/cierra `PriceReviewCase` (eje `sell`). Best-effort (no tumba el
-   * barrido). El `jumpFactor` es el dial `price_jump_factor` (seed ×5), con fallback seguro al seed.
+   * barrido). El aislamiento, los reintentos y el aviso de lo que no entra viven en `PriceReviewService.judgeVariants`. El `jumpFactor` es el dial `price_jump_factor` (seed ×5), con fallback seguro al seed.
    */
   private async runPriceCandado(
     keys: { cardId: string; productType: ProductType; gradeKey: string; finish: Finish }[],

@@ -306,3 +306,16 @@ describe('💰 v1.114 (§DYN.5.9) — el caso VIGENTE es `open` o `kept`', () =>
     expect(prisma.priceReviewCase.updateMany.mock.calls[0][0].where).toEqual({ id: 'id1', status: 'open' });
   });
 });
+
+describe('§FRENO-RETENCION — `judgeVariants` nunca lanza', () => {
+  it('el juicio de una variante lanza ⇒ la tanda termina, se registra el error y las demás reciben su freno', async () => {
+    const { svc, prisma } = makeService();
+    const keys = ['c1', 'c2'].map((cardId) => ({ cardId, productType: 'raw' as const, gradeKey: 'raw:NM', finish: 'normal' as const }));
+    const load = async () => (key: { cardId: string }) => {
+      if (key.cardId === 'c1') throw new Error('juicio roto');
+      return { result: ROBUST_SINGLE, decision: DECISION_REVIEW };
+    };
+    await expect(svc.judgeVariants('price-ingest', keys, load)).resolves.toBeUndefined();
+    expect(prisma.priceReviewCase.create).toHaveBeenCalledTimes(1);
+  });
+});
