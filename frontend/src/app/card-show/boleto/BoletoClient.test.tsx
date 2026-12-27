@@ -69,6 +69,16 @@ describe('el boleto abierto', () => {
     expect(document.body.textContent).not.toContain('Pagado');
   });
 
+  it.each([
+    ['paid', 'text-on-ink'],
+    ['pending', 'text-text'],
+    ['void', 'text-on-ink'],
+  ])('estado `%s`: el título lleva su propio color (la regla global de h1 es tinta)', async (status, cls) => {
+    answers = [() => json({ ...DAY, status })];
+    open();
+    expect(await screen.findByTestId('cs-state')).toHaveClass(cls);
+  });
+
   it.each(['quien-sabe', undefined])('estado que no se entiende (%s): ni «Pagado» ni «No válido», se puede reintentar', async (status) => {
     answers = [() => json({ ...DAY, status })];
     open();

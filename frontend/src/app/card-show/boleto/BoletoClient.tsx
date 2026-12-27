@@ -32,17 +32,17 @@ function arrival(iso: string): string | null {
   return C.arrived(dayLong(day).toLowerCase(), time);
 }
 
-const LOOK: Record<CsTicketState, { box: string; sign: string }> = {
-  paid: { box: 'border-success bg-success text-on-ink', sign: '✓' },
-  pending: { box: 'border-text bg-surface-2 text-text', sign: '…' },
-  void: { box: 'border-accent bg-accent text-on-ink', sign: '✕' },
+const LOOK: Record<CsTicketState, { box: string; ink: string; sign: string }> = {
+  paid: { box: 'border-success bg-success', ink: 'text-on-ink', sign: '✓' },
+  pending: { box: 'border-text bg-surface-2', ink: 'text-text', sign: '…' },
+  void: { box: 'border-accent bg-accent', ink: 'text-on-ink', sign: '✕' },
 };
 
 function Verdict({ status }: { status: CsTicketState }) {
   return (
     <div role="status" className={`flex flex-col items-center gap-2 border-4 px-4 py-8 text-center ${LOOK[status].box}`}>
-      <span aria-hidden="true" className="text-6xl leading-none">{LOOK[status].sign}</span>
-      <h1 data-testid="cs-state" className="font-serif text-6xl font-semibold leading-none">{C.state[status]}</h1>
+      <span aria-hidden="true" className={`text-6xl leading-none ${LOOK[status].ink}`}>{LOOK[status].sign}</span>
+      <h1 data-testid="cs-state" className={`font-serif text-6xl font-semibold leading-none ${LOOK[status].ink}`}>{C.state[status]}</h1>
     </div>
   );
 }
