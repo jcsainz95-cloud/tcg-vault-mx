@@ -1,9 +1,10 @@
 import type { Metadata } from 'next';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { NONCE_HEADER } from '@/security/csp';
 import { JsonLd } from '@/components/seo/JsonLd';
 import { CARD_SHOW } from '@/content/card-show';
-import { CS_EMPTY_PAGE, fetchCardShowPage, type CsPublicPage } from '@/lib/api/card-show-page';
+import { CS_EMPTY_PAGE, fetchCardShowPage, parseCardShowPage, type CsPublicPage } from '@/lib/api/card-show-page';
+import { config } from '@/lib/config';
 import { PublicPage } from './_page/PublicPage';
 import { cardShowEventJsonLd } from './_page/event-jsonld';
 import { rangeLabel } from './_page/format';
@@ -37,10 +38,20 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
+/**
+ * SOLO en modo MOCKS (`NEXT_PUBLIC_USE_MOCKS`, que se hornea en el build y nunca está en producción): la cookie
+ * `cs-mock-page=boletos` pinta un escenario de prueba. Sin cookie, la página de mocks sigue neutra.
+ */
+async function mockScenario(): Promise<CsPublicPage | null> {
+  if (!config.useMocks || (await cookies()).get('cs-mock-page')?.value !== 'boletos') return null;
+  const { RAW_BOLETOS } = await import('@/lib/api/card-show-page.fixtures');
+  return parseCardShowPage(RAW_BOLETOS);
+}
+
 export default async function CardShowPage() {
   // Leer la petición fuerza render por petición con el nonce de la CSP (igual que el layout).
   const nonce = (await headers()).get(NONCE_HEADER) ?? undefined;
-  const page = (await fetchCardShowPage()) ?? CS_EMPTY_PAGE;
+  const page = (await mockScenario()) ?? (await fetchCardShowPage()) ?? CS_EMPTY_PAGE;
   const ld = cardShowEventJsonLd(page);
   return (
     <>

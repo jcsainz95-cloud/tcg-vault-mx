@@ -56,3 +56,29 @@ export const RAW_AFTER = {
   notifyOpen: true,
   recap: { name: 'Card Show Vol. 2', dates: ['2027-02-13', '2027-02-14'], attendees: 470, tournaments: 4, tables: 18, winners: [{ tournamentName: 'Pokémon TCG', place: 1, name: 'Ana <b>López</b>' }] },
 };
+/** `pass` de `/card-show/page` y `/card-show/offer` (API_CONTRACT_CARDSHOW_BOLETOS §5). */
+export const RAW_PASS = {
+  year: 2027,
+  selling: false,
+  unitCents: 15000,
+  left: 200,
+  entries: 3,
+  earlyMinutes: 30,
+  lastSaleDay: '2027-04-18',
+  onCancel: 'share',
+  editions: [{ dates: ['2027-04-17', '2027-04-18'], venueName: 'Sede de prueba', cancelled: false }],
+};
+
+/** Modo MOCKS (Playwright): en venta pronto, con Early Bird y Pase anual con una sola edición anunciada. */
+export const RAW_BOLETOS = {
+  ...RAW_ON_SALE_SOON,
+  event: {
+    ...RAW_EVENT,
+    days: [{ date: '2027-04-17', opensAt: '10:00', closesAt: '19:00' }, { date: '2027-04-18', opensAt: '10:00', closesAt: '18:00' }],
+    entry: { name: 'Entrada general', note: null, priceCents: 6000, left: null, tier: 'early', dayPriceCents: 10000, earlyLastDay: null },
+    heroImageUrl: null,
+    partners: [],
+    tournaments: [],
+  },
+  pass: RAW_PASS,
+};

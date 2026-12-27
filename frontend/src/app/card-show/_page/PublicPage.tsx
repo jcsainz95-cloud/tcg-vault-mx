@@ -9,6 +9,7 @@ import {
   whatsappUrl,
   type CsLeft,
   type CsPubEvent,
+  type CsPubPass,
   type CsPubSection,
   type CsPubTournament,
   type CsPublicPage,
@@ -17,7 +18,7 @@ import { formatMoneyCents } from '@/lib/format';
 import { Countdown } from '../_components/Countdown';
 import { MapFocusRing } from '../_components/MapFocusRing';
 import { NotifyForm } from './NotifyForm';
-import { dayLong, dayShort, rangeLabel, rangeShort, startIso, todayMx } from './format';
+import { dayLong, dayMonth, dayShort, rangeLabel, rangeShort, startIso, todayMx } from './format';
 
 /**
  * Página pública del Card Show (CRITERIOS §B, prototipo aprobado): cuatro etapas — `before`, `on_sale`, `live`, `after` —
@@ -240,21 +241,34 @@ function Entry({ event, live, embedded }: { event: CsPubEvent; live: boolean; em
   const e = event.entry;
   const price = money(e.priceCents);
   const left = leftLabel(e.left);
+  const early = e.tier === 'early';
+  const other = early && price !== null ? money(e.dayPriceCents) : null;
+  const priceLabel = early ? C.entry.early : e.tier === 'day' ? C.entry.dayPrice : C.entry.price;
   return (
     <section id="entradas" className="gutter py-16">
       <Eyebrow>{C.entry.eyebrow}</Eyebrow>
       <h2 className="font-serif text-3xl text-text">{C.entry.title}</h2>
       <div className="mt-8 max-w-xl border border-border p-5">
-        <p className="eyebrow text-accent">{event.days.length > 1 ? `Vale ${event.days.length} días` : 'Un día'}</p>
+        <p className="eyebrow text-accent">{C.entry.perDay}</p>
         <h3 className="mt-2 font-brand text-xl font-bold [overflow-wrap:anywhere]">{e.name}</h3>
         {e.note ? <p className="mt-2 text-sm text-muted">{e.note}</p> : null}
         {price !== null && (
-          <p className="mt-4 flex items-baseline justify-between border-t border-border pt-3">
-            <span className="font-mono text-sm">{C.entry.price}</span>
+          <p data-testid="cs-price-current" className="mt-4 flex items-baseline justify-between gap-4 border-t border-border pt-3">
+            <span className="font-mono text-sm">{priceLabel}</span>
             <span className="font-brand text-xl font-bold text-accent tabular">{e.left === 0 ? C.entry.soldOut : price}</span>
           </p>
         )}
+        {other !== null && (
+          <p data-testid="cs-price-other" className="mt-2 flex items-baseline justify-between gap-4">
+            <span className="font-mono text-xs text-muted">{C.entry.dayPrice}</span>
+            <span className="font-mono text-sm text-muted tabular">{other}</span>
+          </p>
+        )}
+        {early && price !== null && (
+          <p className="mt-2 text-sm text-muted">{e.earlyLastDay ? C.entry.earlyUntil(dayMonth(e.earlyLastDay)) : C.entry.earlyUntilEve}</p>
+        )}
         {left && e.left !== 0 && <p className="mt-2 font-mono text-xs text-muted">{left}</p>}
+        <p className="mt-3 border-t border-border pt-3 text-sm">{C.entry.minors}</p>
       </div>
       <div className="mt-6 flex flex-wrap items-center gap-4">
         {!live && event.onSale && !embedded ? (
@@ -269,6 +283,49 @@ function Entry({ event, live, embedded }: { event: CsPubEvent; live: boolean; em
           </a>
         ) : null}
       </div>
+    </section>
+  );
+}
+
+/**
+ * §CARDSHOW-BOLETOS §3. Sin compra en esta etapa. Fecha y sede SOLO de las ediciones que manda el servidor (anunciadas);
+ * lo que falta hasta `entries` se dice «por confirmar» sin escribir ningún mes.
+ */
+function Pass({ pass, today }: { pass: CsPubPass; today: string }) {
+  const price = money(pass.unitCents);
+  const missing = Math.max(0, pass.entries - pass.editions.filter((x) => !x.cancelled).length);
+  const closed = pass.reason === 'closed' || (pass.lastSaleDay !== null && today > pass.lastSaleDay);
+  const soldOut = pass.reason === 'soldOut' || pass.left === 0;
+  const state = closed ? C.pass.closed : soldOut ? C.pass.soldOut : pass.selling ? null : C.soon;
+  return (
+    <section id="pase" className="gutter py-16">
+      <Eyebrow>{C.pass.eyebrow}</Eyebrow>
+      <h2 className="font-serif text-3xl text-text">{C.pass.title(pass.year)}</h2>
+      <div className="mt-8 max-w-xl border border-border p-5">
+        <p className="text-sm">{C.pass.entries(pass.entries, pass.year)}</p>
+        {pass.earlyMinutes !== null && pass.earlyMinutes > 0 && <p className="mt-2 text-sm">{C.pass.early(pass.earlyMinutes)}</p>}
+        <p className="mt-2 text-sm">{C.pass.oneQr}</p>
+        {price !== null && (
+          <p className="mt-4 flex items-baseline justify-between gap-4 border-t border-border pt-3">
+            <span className="font-mono text-sm">{C.pass.price}</span>
+            <span className="font-brand text-xl font-bold text-accent tabular">{price}</span>
+          </p>
+        )}
+        <p className="eyebrow mt-6">{C.pass.editions}</p>
+        <ul className="mt-2 border-t border-border">
+          {pass.editions.map((x) => (
+            <li key={x.dates.join()} className="border-b border-border py-3 text-sm">
+              <span className={cn('block font-medium', x.cancelled && 'line-through')}>
+                {rangeLabel(x.dates.map((date) => ({ date, opensAt: '', closesAt: '' })))}
+              </span>
+              <span className="block text-muted [overflow-wrap:anywhere]">{x.venueName ?? C.pass.venueTbc}</span>
+              {x.cancelled && <span className="mt-1 block font-mono text-[11px] uppercase tracking-label text-accent">{C.pass.cancelled}</span>}
+            </li>
+          ))}
+          {missing > 0 && <li className="border-b border-border py-3 text-sm text-muted">{C.pass.more(missing, pass.year)}</li>}
+        </ul>
+      </div>
+      {state && <p className="mt-6 font-mono text-sm uppercase tracking-label text-text">{state}</p>}
     </section>
   );
 }
@@ -494,6 +551,8 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
     </div>
   );
 
+  const passNode = page.pass ? <Pass key="pass" pass={page.pass} today={todayMx(now)} /> : null;
+
   /* ───── antes del anuncio (sin evento vigente) ───── */
   if (stage === 'before' || (!event && stage !== 'after')) {
     const c = C.before;
@@ -512,6 +571,7 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
             access={c.access}
             actions={<a href="#avisame" className={btn}>{C.notify.cta}</a>}
           />
+          {passNode}
           <NotifyBlock preview={embedded} eyebrow={C.notify.eyebrow} title={C.notify.title} lede={C.notify.lede} />
         </Main>
       </>,
@@ -552,6 +612,7 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
               </ul>
             </section>
           )}
+          {passNode}
           <NotifyBlock preview={embedded} eyebrow={c.next} title={c.nextTitle} lede={c.nextLede} />
         </Main>
       </>,
@@ -625,6 +686,7 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
         break;
       case 'entry':
         nodes.push(<Entry key={id} event={ev} live={live} embedded={embedded} />);
+        if (passNode) nodes.push(passNode);
         break;
       case 'tournaments':
         nodes.push(<Tournaments key={id} event={ev} live={live} embedded={embedded} />);
@@ -637,6 +699,9 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
         break;
     }
   }
+
+  // El pase no es una sección editable: va tras «Entradas» y, si el dueño la oculta, al final.
+  if (passNode && !ids.includes('entry')) nodes.push(passNode);
 
   return root(
     <>
