@@ -1,4 +1,4 @@
-# PUNTO DE CONTROL — 2026-12-27, 18:32 UTC · TRASPASO AL PROYECTO «TCG HUNT Tienda»
+# PUNTO DE CONTROL — 2026-12-27, 19:38 UTC · TRASPASO AL PROYECTO «TCG HUNT Tienda»
 
 > Fotografía COMPACTA, reescrita para el traspaso: el dueño decidió que el desarrollo pasa al proyecto «TCG HUNT Tienda» (HECHOS:697). Léela ENTERA antes de nada; es corta a propósito.
 > Estas notas NO están en `production`: viven en la rama `claude/notas-179796294425957`. Una sesión nueva ve en `production` una versión VIEJA de HECHOS, PENDIENTES y TRASPASO. Antes de leer nada: `git fetch origin claude/notas-179796294425957` y trabaja las notas en esa rama (por ejemplo `git worktree add <carpeta> claude/notas-179796294425957`).
