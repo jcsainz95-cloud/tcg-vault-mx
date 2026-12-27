@@ -65,7 +65,7 @@ function renderDrawer(props: Partial<React.ComponentProps<typeof VariantDrawer>>
 }
 
 const toggle = () => screen.getByRole('button', { name: /^(Precios|Prices)\b/ });
-const bountySwitch = () => screen.queryByRole('switch', { name: new RegExp(es.admin.bounty.toggle) });
+const bountySwitch = () => screen.queryByRole('switch', { name: (name) => name.startsWith(es.admin.bounty.toggle) });
 const ownerOnly = (l: 'es' | 'en' = 'es') => screen.queryByText((l === 'es' ? es : en).admin.drawer.pricesOwnerOnly);
 
 describe('«Precios» del panel · criterio 1: abierta para la cuenta del dueño', () => {
