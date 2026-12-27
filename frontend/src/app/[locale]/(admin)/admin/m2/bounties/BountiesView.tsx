@@ -1,7 +1,7 @@
 'use client';
 
 import { FolioHint } from '@/components/domain/FolioHint';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
@@ -76,7 +76,8 @@ import {
  *    nadie tomó una por una.* Candado: **B-13(b)** de §M2-B.6.
  *
  * ## Lo que esta pantalla NO hace (§28.1, §M2-B.5, criterio 184(f))
- * ⛔ No da de alta bounties (el alta vive en el binder) · ⛔ no hay tablero, KPIs ni gráficas ·
+ * ⛔ La LISTA no da de alta bounties: el alta vive en el binder y en el bloque «Sugerencias»
+ * (§BOUNTY-SUGERENCIAS), que entra por `suggestions` y lo compone `page.tsx` · ⛔ no hay tablero, KPIs ni gráficas ·
  * ⛔ no hay reportes de avance contra objetivo · ⛔ no manda correo, push ni tarjeta de dashboard ·
  * ⛔ no muestra posición de inventario · ⛔ no muestra ninguna antigüedad del rebasado (el dato no
  * existe y **no se aproxima con `updatedAt`**) · ⛔ no aplica la escalera de redondeo (es del eje de
@@ -91,7 +92,12 @@ interface EditingState {
   turnOnIntent: boolean;
 }
 
-export function BountiesView() {
+export function BountiesView({
+  suggestions,
+}: {
+  /** §BOUNTY-SUGERENCIAS: el bloque «Sugerencias», arriba de la lista. Trae su propia petición. */
+  suggestions?: ReactNode;
+} = {}) {
   const t = useTranslations('admin.m2.bounties');
   const tModules = useTranslations('admin.modules'); // §37.2: h1 = rótulo del menú
   const tcs = useTranslations('common.cardSearch');
@@ -382,6 +388,8 @@ export function BountiesView() {
         <h1 className="font-serif text-h1">{tModules('m2Bounties')}</h1>
         <p className="max-w-3xl text-sm leading-relaxed text-muted">{t('lead')}</p>
       </header>
+
+      {suggestions}
 
       {/* ── Los CINCO chips (§28.2a). Son el filtro `state` (repetible) y su número viene de
           `counts`, que IGNORA el filtro de estado y RESPETA los de identidad ⇒ el número NO cambia

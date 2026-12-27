@@ -25,6 +25,8 @@ import { MOCK_LEAGUE, mockApplyLeague } from './mock/buylist-league';
 import { mockUnlinkedPrice, mockLinkRepair, mockLinkExceptions, mockLinkConfirm, mockSetAutoLink, mockFinishReview, mockFinishDecision, mockSetCards, mockCardConfirm, mockAutoLinkRuns } from './mock/link-repair';
 import { registerLinkRepairMock } from './api/catalog-link-repair';
 import { registerLinkExceptionsMock, registerAutoLinkDialMock } from './api/catalog-link-exceptions';
+import { registerBountySuggestionsMock } from './api/bounty-suggestions';
+import { mockBountySuggestions } from './mock/bounty-suggestions';
 import { registerFinishReviewMock } from './api/catalog-finish-review';
 import { registerLinkReviewMock } from './api/catalog-link-review';
 import * as flujoMock from './mock/buylist-flujo';
@@ -436,7 +438,11 @@ import type {
  */
 const MOCKS_BUILD = process.env.NEXT_PUBLIC_USE_MOCKS === 'true';
 
-// §AUTO-ENLACE: `lib/api/catalog-link-repair.ts` no importa `lib/mock`; el mock se cablea aquí.
+// §BOUNTY-SUGERENCIAS y §AUTO-ENLACE: sus `lib/api/*` no importan `lib/mock`; el mock se cablea aquí.
+registerBountySuggestionsMock((one) =>
+  MOCKS_BUILD && config.useMocks
+    ? new Promise((res, rej) => setTimeout(() => { try { res(mockBountySuggestions(one)); } catch (e) { rej(e); } }, 120))
+    : null);
 registerLinkExceptionsMock({
   list: () => (MOCKS_BUILD && config.useMocks ? new Promise((res) => setTimeout(() => res(mockLinkExceptions()), 200)) : null),
   confirm: (setId, groupId) =>
