@@ -249,12 +249,16 @@ export interface SpendDigestSalesLine {
   avgTicketCents: number | null;
 }
 
-/** `Ventas de ayer: {orders} pedidos · {cobrado} · ticket {ticket|—}` (API_CONTRACT §15.8). */
-export function salesDigestLine(s: SpendDigestSalesLine, l: MailLocale): string {
+/**
+ * `Ventas de ayer: {orders} pedidos · {cobrado} · ticket {ticket|—}` (API_CONTRACT §15.8). `lateDay` = el resumen es de un día
+ * distinto de ayer (§CORREOS-RESUMEN §3 «Atrasado») ⇒ `Ventas del {fecha}:`.
+ */
+export function salesDigestLine(s: SpendDigestSalesLine, l: MailLocale, lateDay?: string): string {
+  const label = l === 'en' ? (lateDay ? `Sales for ${mailDay(lateDay, l)}` : "Yesterday's sales") : lateDay ? `Ventas del ${mailDay(lateDay, l)}` : 'Ventas de ayer';
   const ticket = s.avgTicketCents === null ? '—' : mailMoney(s.avgTicketCents, l);
   return l === 'en'
-    ? `Yesterday's sales: ${s.orders} ${s.orders === 1 ? 'order' : 'orders'} · ${mailMoney(s.chargedCents, l)} · ticket ${ticket}`
-    : `Ventas de ayer: ${s.orders} ${s.orders === 1 ? 'pedido' : 'pedidos'} · ${mailMoney(s.chargedCents, l)} · ticket ${ticket}`;
+    ? `${label}: ${s.orders} ${s.orders === 1 ? 'order' : 'orders'} · ${mailMoney(s.chargedCents, l)} · ticket ${ticket}`
+    : `${label}: ${s.orders} ${s.orders === 1 ? 'pedido' : 'pedidos'} · ${mailMoney(s.chargedCents, l)} · ticket ${ticket}`;
 }
 
 /** §LAK A.4 / §SPEI regla 9 — las líneas operativas del informe diario: pedidos por recoger (y el más antiguo) y devoluciones en cuarentena. */
@@ -294,6 +298,8 @@ export function spendDigestMail(
   ops?: SpendDigestOpsLine | null,
   // §CORREOS-RESUMEN: los avisos internos, ya armados en los dos idiomas (`spend-digest-sections.ts`).
   sections?: Record<MailLocale, DigestSections>,
+  // §CORREOS-RESUMEN §3 «Atrasado»: el día del resumen no es ayer.
+  late = false,
 ): Omit<MailMessage, 'to'> {
   const l = normalizeMailLocale(r.locale);
   const en = l === 'en';
@@ -312,7 +318,7 @@ export function spendDigestMail(
   // 💰 §AN 624 (API_CONTRACT §15.8): la línea de ventas del día, de `SalesAnalyticsService.dayFigures` (la MISMA fila de la
   // tabla de «Ventas»). Ticket `null` (0 pedidos) ⇒ «—», ⛔ nunca MX$0.
   if (sales) {
-    const t = salesDigestLine(sales, l);
+    const t = salesDigestLine(sales, l, late ? day : undefined);
     sec.push(monoRow(t), spacerRow(16));
     txt.push(t, '');
   }

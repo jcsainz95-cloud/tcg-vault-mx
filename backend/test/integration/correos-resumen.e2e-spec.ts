@@ -16,6 +16,7 @@ import { CardShowMailService } from '../../src/modules/card-show/card-show-mail.
 import { variantKey } from '../../src/common/variant-key';
 import { ENV, INTERNAL_NOTICE_CC } from '../../src/modules/card-show/card-show.constants';
 import { renderSignupInternal } from '../../src/modules/card-show/eventos/card-show-signup.templates';
+import { PickupService } from '../../src/modules/payments/spei/pickup.service';
 import { AutoLinkPriceGate } from '../../src/modules/pricing/auto-link-price-gate.service';
 import { PriceIngestService } from '../../src/modules/pricing/price-ingest.service';
 import { PriceReviewService } from '../../src/modules/pricing/price-review.service';
@@ -545,6 +546,33 @@ describe('CR-12 — tope de intentos por día resumido', () => {
     expect((await cronFor(day)).status).toBe('skipped');
     await w.h.prisma.spendDigestRun.update({ where: { day: date }, data: { attempts: 5 } });
     expect((await cronFor(day)).status).toBe('sent');
+  });
+});
+
+describe('CR-13 — el resumen atrasado', () => {
+  it.each([
+    ['es', '2035-04-02', 'Ventas del 2 de abril: 3 pedidos · MX$123.45 · ticket MX$41.15', 'Ventas de ayer: 3 pedidos · MX$123.45 · ticket MX$41.15', 'Ventas de ayer', 'Por recoger en persona: 2'],
+    ['en', '2035-04-12', 'Sales for April 12: 3 orders · MX$123.45 · ticket MX$41.15', "Yesterday's sales: 3 orders · MX$123.45 · ticket MX$41.15", "Yesterday's sales", 'To pick up in person: 2'],
+  ] as const)('dice «Ventas del {fecha}» y va sin línea operativa; el de ayer, como hoy (%s)', async (locale, day, late, fresh, freshLabel, ops) => {
+    jest.spyOn(w.h.app.get(SalesAnalyticsService), 'dayFigures').mockResolvedValue({ orders: 3, chargedCents: 12_345, avgTicketCents: 4_115 } as never);
+    jest.spyOn(w.h.app.get(PickupService), 'dailySummary').mockResolvedValue({ toPickUp: 2, oldestSettledAt: null, overdue: 0 } as never);
+    await w.h.prisma.spendDigestRun.create({ data: { day: new Date(`${day}T00:00:00.000Z`), status: 'failed', alertCount: 0, attempts: 1 } });
+    await ownerLocale(locale);
+    try {
+      expect((await cronFor(plus(day, 2))).status).toBe('sent');
+    } finally {
+      await ownerLocale('es');
+    }
+    expect((await rowOf(day))!.status).toBe('sent');
+    expect(mine()).toHaveLength(2);
+    const [current, old] = mine(); // primero ayer, después el atrasado
+    const lines = (m: { text?: string }) => m.text!.split('\n').map((s) => s.trim());
+    expect(lines(old)).toContain(late);
+    expect(old.html).toContain(late.split(':')[0]);
+    expect(old.text).not.toContain(freshLabel);
+    expect(old.text).not.toContain(ops);
+    expect(lines(current)).toContain(fresh);
+    expect(lines(current)).toContain(ops);
   });
 });
 

@@ -109,8 +109,8 @@ export class SpendDigestService {
     const explicit = opts.day !== undefined;
     if (explicit && !isYmd(opts.day)) throw new Error(`spend-digest: day '${String(opts.day)}' no es YYYY-MM-DD`);
     const yesterday = yesterdayMx(now);
-    if (explicit) return this.runDay(opts.day as string, now, { insert: false, recover: opts.day === yesterday, capped: false });
-    const result = await this.runDay(yesterday, now, { insert: true, recover: true, capped: true });
+    if (explicit) return this.runDay(opts.day as string, now, { insert: false, late: opts.day !== yesterday, capped: false });
+    const result = await this.runDay(yesterday, now, { insert: true, late: false, capped: true });
     await this.retryOlderDays(yesterday, now);
     return result;
   }
@@ -125,13 +125,13 @@ export class SpendDigestService {
         orderBy: { day: 'asc' },
         select: { day: true },
       });
-      for (const r of rows) await this.runDay(r.day.toISOString().slice(0, 10), now, { insert: false, recover: false, capped: true });
+      for (const r of rows) await this.runDay(r.day.toISOString().slice(0, 10), now, { insert: false, late: true, capped: true });
     } catch (e) {
       this.logger.error(`spend-digest: el reintento de días atrasados falló: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 
-  private async runDay(day: string, now: Date, opts: { insert: boolean; recover: boolean; capped: boolean }): Promise<DigestResult> {
+  private async runDay(day: string, now: Date, opts: { insert: boolean; late: boolean; capped: boolean }): Promise<DigestResult> {
     const dayDate = new Date(`${day}T00:00:00.000Z`); // columna @db.Date: solo la fecha civil
     const range = mxDaysRange(day, day);
 
@@ -174,8 +174,9 @@ export class SpendDigestService {
       const salesMissing = alertCount === 0 && sales === 'failed';
       if (salesMissing && claim.attempts < SEND_WITHOUT_BLOCK_ATTEMPT) throw new Error('sin avisos y la línea de ventas no se pudo leer');
       const line = sales === 'failed' ? null : sales;
-      const ops = await this.opsLine(now);
-      const { sections, marks } = await this.internalSections(day, claim.attempts, opts.recover);
+      // §3 «Atrasado»: por recoger y devoluciones son de HOY y van en el resumen de ayer; uno atrasado no lleva línea operativa.
+      const ops = opts.late ? null : await this.opsLine(now);
+      const { sections, marks } = await this.internalSections(day, claim.attempts, !opts.late);
       if (salesMissing) pushLine(sections, 'missing', salesUnreadableLine(day));
       const extra = sections.es.blocks.length + sections.es.missing.length + sections.es.closing.length;
       if (alertCount === 0 && (line?.orders ?? 0) === 0 && !ops && extra === 0) {
@@ -197,7 +198,7 @@ export class SpendDigestService {
         const kind = KIND_OF_CODE.get(code);
         return kind ? spendAlertTitle({ kind, facts: {} }, l) : code;
       };
-      for (const r of recipients) await this.mail.send({ to: r.email, ...spendDigestMail(day, summary, immediates, r, titleOfCode, line, ops, sections) });
+      for (const r of recipients) await this.mail.send({ to: r.email, ...spendDigestMail(day, summary, immediates, r, titleOfCode, line, ops, sections, opts.late) });
       // Lo que faltó / se recuperó / se abandona queda anotado solo si el correo salió, en la MISMA transacción que el `sent`.
       await this.prisma.$transaction(async (tx) => {
         await tx.spendDigestRun.update({ where: { day: dayDate }, data: { status: 'sent', alertCount, sentAt: now } });
