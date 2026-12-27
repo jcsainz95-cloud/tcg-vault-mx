@@ -1,0 +1,33 @@
+<!-- BORRADOR INCOMPLETO de la PR «Vender» de boletos del Card Show (P1 = etapas E1 a E4).
+Hoy solo trae la sección de preguntas, para que la lista no se pierda: el anexo del contrato dejó de listarlas en la enmienda 4
+(commit 623e6236; la lista original está en `6fb10834:docs/API_CONTRACT_CARDSHOW_BOLETOS.md`, apartado 10).
+FALTA TODO LO DEMÁS: De dónde sale / Lo que te toca / Qué entra / Base de datos / Dinero / Cómo se revierte / Qué revisar /
+Límites conocidos / Revisiones. Antes de usarlo: comprobar cada texto de pantalla contra la cabeza que se publica.
+Apuntes para «Qué revisar» y «Límites conocidos» (por confirmar con lo que se construya):
+- La compra de prueba del dueño y su reembolso desde Stripe comprueban de punta a punta que los avisos de Stripe llegan a la tienda.
+- La imagen que sale al compartir la liga del Card Show se cambia por una neutra (CSB-F7).
+- Hasta «Puerta» no hay botón de cancelar un evento: se apaga la venta y se reembolsa en Stripe.
+- Un reembolso que Stripe rechace se devuelve a mano (llega una alerta con el monto).
+- La comisión de Stripe de un pago que llegó tarde y se devolvió sí sale en resultados; el cargo por una disputa no. -->
+
+## Preguntas para ti (si no contestas, queda lo que dice «Así queda»)
+
+Ya contestaste dos el 27 de diciembre: si se cancela una edición, a quien tiene Pase anual y se queda sin fecha para una de sus entradas se le devuelven $50 por esa entrada; y la venta del Pase anual cierra al terminar el último día de la edición de abril.
+
+Las demás siguen abiertas. Así queda cada una mientras no digas otra cosa:
+
+1. ¿Hasta cuándo dura el precio Early Bird? Así queda: hasta la víspera del evento; desde las 00:00 del primer día todo se cobra a precio del día. Puedes poner una fecha anterior desde el panel.
+2. ¿El boleto cuesta lo mismo el sábado que el domingo? Así queda: sí, el mismo precio los dos días.
+3. ¿Quien sale puede volver a entrar el mismo día? Así queda: sí, con sello o pulsera que pone tu personal (el QR solo registra la primera entrada).
+4. ¿Los torneos se venden aquí? Así queda: no en esta publicación; después.
+5. Si en 2027 acabas haciendo menos de 3 ediciones sin cancelar ninguna formalmente, ¿qué pasa con los pases? Así queda: lo mismo que si se cancela una: el 1 de enero de 2028 se devuelve sola la parte de cada entrada que se quedó sin fecha. Eso se construye antes de diciembre de 2027; no viene en esta publicación.
+6. ¿Puedes mover el precio del Pase anual? Así queda: sí, desde el panel; lo ya vendido conserva su precio.
+7. ¿El pase es personal? Así queda: sí, va a nombre de quien entra; no se pide identificación.
+8. ¿Se pueden comprar pases y boletos en la misma compra? Así queda: no, son compras separadas (varios pases en una compra, sí).
+9. ¿El pase ocupa lugar del cupo de cada día? Así queda: no.
+10. ¿El pase se vende en el mostrador? Así queda: no, solo en línea.
+11. ¿El boleto del día puede entrar antes de la hora de apertura? Así queda: no; solo el pase entra 30 minutos antes.
+12. ¿Los reembolsos y las comisiones se llevan como en las demás ventas de la tienda? Así queda: sí.
+13. ¿Antes de abril quieres poder cobrar en la puerta con tarjeta y efectivo? Así queda: sí; llega con la segunda publicación («Puerta»).
+14. ¿La lista de respaldo para la puerta, por si no hay internet, llega al buzón interno de la tienda? Así queda: sí, 2 horas antes de abrir cada día.
+15. ¿El Pase anual se ve en la página antes de anunciar alguna edición de su año? Así queda: no.
