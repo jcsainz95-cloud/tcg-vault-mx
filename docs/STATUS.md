@@ -131,10 +131,10 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-27 · §MESA-ALZA-TOTAL criterios 1 a 12 + ronda 2 (`64c1ed56`, `b9d703e6`, `5f99a333`) · rama `claude/mesa-alza-total`, sin push, sin migración · pendiente frontend (13-14), qa y seguridad-lead
-- Ronda 2: censo de plantillas +2 −0 (la CI roja); criterio 11 con lo listo para pagarse VERDE sobre el código previo (mutación 1/2 casos rojos; con relectura global 2/2); el barrido envía el `requested` de más de 1 h sin resultado (mutaciones 6/6). Unitarias 697/697 suites (12110/12110); 12 suites e2e (mesa, barrido, avisos) 297/297; `tsc`, lint y secretos 0.
-- Correos de INE por solicitud: normal 1; envío sin anotar (corte) +1; fallos anotados, 3. Sin cota si anotar el resultado falla siempre: 1 por barrido (13/13 barridos, 31 días). Disparo manual a la vez que otro barrido: doble 20/20.
-- Por ratificar (arquitecto): tope para el caso sin anotar (el contrato dice «puede repetir»). Sin correo del vendedor o sin servicio: 0 envíos y un aviso en log por barrido.
+## Backend (backend) — 2026-12-27 · §MESA-ALZA-TOTAL criterios 1 a 12 + rondas 2 y 3 (tope del correo de INE) · rama `claude/mesa-alza-total`, sin push, sin migración · pendiente frontend (13-14), qa y seguridad-lead
+- Ronda 3: unitarias 697/697 suites (12110/12110); 12 suites e2e (mesa, barrido, avisos) 301/301; `tsc`, lint y secretos 0. Mutaciones: partir de `mail_failed`, contar resultados, sin tope, sin hora y sin anotar caen; sin candado cae 3/3. Criterio 11 sigue verde.
+- Correos de INE por solicitud: máximo 3 (intento anotado antes de enviar, con la solicitud `FOR UPDATE`); normal 1. Sin anotación o sin correo posible no sale. Un corte entre anotar y enviar gasta un intento (aceptado en DECISIONES).
+- Sin «por ratificar» abierto. NO MEDIDO: proveedor de correo real; dos procesos distintos a la vez (se midió dentro de uno).
 - MA-Q5 («Bajar precio» con `receivedLanguage` contra un alza, simultáneos): `503` en la cabeza previa 33/120, con el lote 15/120; sigue abierto. Previos abiertos: L3-S-2, L3-S-5, QA-L3-2, NV-S1, NV-Q1, `deposit:null`, NL-S2..S6, ORDEN-CARTAS-SOLICITUD (2027-01-31).
 - NO MEDIDO: pantalla contra este servidor, CI (aquí Node 22 local), tienda, Stripe real, subida real de INE (sin almacén de archivos), resto de la integración.
 
