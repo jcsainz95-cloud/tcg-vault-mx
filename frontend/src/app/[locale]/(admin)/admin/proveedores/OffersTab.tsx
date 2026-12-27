@@ -21,7 +21,7 @@ import { listSupplyOffers, respondSupplyOffer, type OfferStatus, type SupplyOffe
 
 const STATUSES: OfferStatus[] = ['open', 'accepted', 'rejected', 'withdrawn', 'expired'];
 
-/** Ofertas recibidas: aceptar o rechazar (super_admin). El servidor aplica el tope duro del 100 % (422). */
+/** Ofertas recibidas: aceptar o rechazar (super_admin). El servidor aplica el tope duro (422): mercado, o precio comprobado. */
 export function OffersTab() {
   const t = useTranslations('admin.suppliers.offers');
   const to = useTranslations('supplier.offerStatus');
@@ -66,9 +66,9 @@ function OfferRow({ o, canAct }: { o: SupplyOfferAdmin; canAct: boolean }) {
         {o.isBest && <Badge tone="accent">{t('best')}</Badge>}
         <span className="font-mono text-sm text-text">{t('line', { qty: o.qty, condition: o.condition, unit: formatMoneyCents(o.unitCents, locale) })}</span>
         <span className="font-mono text-sm text-text">{t('total', { total: formatMoneyCents(o.totalCents, locale) })}</span>
-        {o.pctOfMarketBps != null && <span className="font-mono text-sm text-muted">{t('pctOfMarket', { pct: o.pctOfMarketBps / 100 })}</span>}
+        {o.pctOfMarketBps != null && <span className="font-mono text-sm text-muted">{t(o.priceBasis === 'checked' ? 'pctOfChecked' : 'pctOfMarket', { pct: o.pctOfMarketBps / 100 })}</span>}
       </div>
-      {o.aboveCap && <Banner variant="danger">{t('aboveCapWarn')}</Banner>}
+      {o.aboveCap && <Banner variant="danger">{t(o.priceBasis === 'checked' ? 'aboveCheckedWarn' : 'aboveCapWarn')}</Banner>}
       {o.status === 'open' && <Expiry iso={o.expiresAt} />}
       <ApiErrorBanner error={m.error} />
       {canAct && o.status === 'open' && (

@@ -2427,7 +2427,9 @@
         "pctOfMarket": "{pct} % del mercado",
         "aboveCapWarn": "Rebasa el mercado de hoy: no se puede aceptar.",
         "accept": "Aceptar",
-        "reject": "Rechazar"
+        "reject": "Rechazar",
+        "pctOfChecked": "{pct} % del precio comprobado",
+        "aboveCheckedWarn": "Rebasa el precio comprobado: no se puede aceptar. La oferta vence sola y la tienda puede volver a ofertar."
       },
       "purchases": {
         "status": "Estado",
@@ -2464,7 +2466,8 @@
         },
         "reference": "Referencia (opcional)",
         "pay": "Registrar pago de {amount}",
-        "paid": "Pagado · {method}"
+        "paid": "Pagado · {method}",
+        "capNow": "Hoy el tope de esta carta sería {cap} por pieza. Se paga lo acordado."
       }
     },
     "shellTitle": "Back-office",

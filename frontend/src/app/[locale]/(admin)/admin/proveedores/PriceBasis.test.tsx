@@ -6,6 +6,8 @@ import { RoleProvider } from '@/lib/role';
 import { ApiClientError } from '@/lib/api-client';
 import * as api from '@/lib/api/suppliers';
 import { RequestsTab } from './RequestsTab';
+import { OffersTab } from './OffersTab';
+import { PurchasesTab } from './PurchasesTab';
 
 /**
  * §PROVEEDORES-ANCLA, criterio 13: en `checked` nada llama «mercado» al precio comprobado. Cifras del contrato §5:
@@ -141,5 +143,65 @@ describe('§PROVEEDORES-ANCLA · alta', () => {
     await waitFor(() => expect(form.textContent).toContain('Mercado hoy MX$741.60 · tope MX$741.60'));
     expect(form.textContent).toContain('Porcentaje del mercado (normal 70 %)');
     expect(form.textContent).not.toMatch(/comprobado/i);
+  });
+});
+
+const offer = (basis: api.PriceBasis, unit: number, pct: number | null, over: Partial<api.SupplyOfferAdmin> = {}): api.SupplyOfferAdmin => ({
+  id: 'o1', requestId: 'r1', supplier: { id: 's1', businessName: 'Tienda de muestra' }, card, qty: 1, condition: 'NM', unitCents: unit, totalCents: unit,
+  pctOfMarketBps: pct, marketCents: byBasis<number | null>(basis, 74160, 14832, null), capCents: byBasis(basis, 74160, 14832, 74160), priceBasis: basis,
+  aboveCap: unit > byBasis(basis, 74160, 14832, 74160), status: 'open', expiresAt: '2099-01-01T00:00:00Z', createdAt: '2026-12-01T00:00:00Z', isBest: false, ...over,
+});
+const purchase = (capNowCents: number | null): api.SupplyPurchase => ({
+  id: 'p1', offerId: 'o1', supplier: { id: 's1', businessName: 'Tienda de muestra' }, card, qty: 1, agreedUnitCents: 51900, capNowCents, totalCents: 51900,
+  status: 'agreed', pickupDueAt: '2099-01-01T00:00:00Z', units: [], payableCents: null, method: null, reference: null, paidAt: null, createdAt: '2026-12-01T00:00:00Z',
+});
+
+describe('§PROVEEDORES-ANCLA · ofertas y acuerdos', () => {
+  it('oferta sobre el tope comprobado: «Aceptar» apagado, su aviso y % del comprobado, sin «mercado»', async () => {
+    vi.spyOn(api, 'listSupplyOffers').mockResolvedValue(paged([offer('checked', 51900, 34992)]));
+    mount(<OffersTab />);
+    const li = await row();
+    expect(li.textContent).toContain('349.92 % del precio comprobado');
+    expect(li.textContent).toContain('Rebasa el precio comprobado: no se puede aceptar. La oferta vence sola y la tienda puede volver a ofertar.');
+    expect((within(li).getByRole('button', { name: 'Aceptar' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(li.textContent).not.toMatch(/mercado/i);
+  });
+
+  it.each([
+    ['ABOVE_CHECKED_CAP', 'Ese precio rebasa el precio comprobado de la carta. No se permite pagar más.'],
+    ['NO_CHECKED_PRICE', 'Esta carta no tiene precio comprobado: solo vale un precio fijo en pesos.'],
+  ])('aceptar y recibir %s: se explica', async (code, text) => {
+    vi.spyOn(api, 'listSupplyOffers').mockResolvedValue(paged([offer('checked', 10300, 6944)]));
+    vi.spyOn(api, 'respondSupplyOffer').mockRejectedValue(apiErr(422, code));
+    mount(<OffersTab />);
+    await userEvent.click(within(await row()).getByRole('button', { name: 'Aceptar' }));
+    expect(await screen.findByText(text)).toBeTruthy();
+  });
+
+  it('oferta en unchecked sobre el mercado: aviso de hoy y sin porcentaje', async () => {
+    vi.spyOn(api, 'listSupplyOffers').mockResolvedValue(paged([offer('unchecked', 80000, null)]));
+    mount(<OffersTab />);
+    const li = await row();
+    expect(li.textContent).toContain('Rebasa el mercado de hoy: no se puede aceptar.');
+    expect(li.textContent).not.toContain('% del');
+  });
+
+  it('oferta market: igual que antes', async () => {
+    vi.spyOn(api, 'listSupplyOffers').mockResolvedValue(paged([offer('market', 51900, 6998)]));
+    mount(<OffersTab />, 'en');
+    const li = await row();
+    expect(li.textContent).toContain('69.98% of market');
+    expect(li.textContent).not.toMatch(/verified/i);
+  });
+
+  it('acuerdo con capNowCents: la línea del tope de hoy; sin él, nada', async () => {
+    vi.spyOn(api, 'listSupplyPurchases').mockResolvedValue(paged([purchase(14832)]));
+    const first = mount(<PurchasesTab />);
+    expect(await screen.findByText('Hoy el tope de esta carta sería MX$148.32 por pieza. Se paga lo acordado.')).toBeTruthy();
+    first.unmount();
+    vi.spyOn(api, 'listSupplyPurchases').mockResolvedValue(paged([purchase(null)]));
+    mount(<PurchasesTab />);
+    await screen.findByText('Carta de muestra');
+    expect(screen.queryByText(/hoy el tope de esta carta/i)).toBeNull();
   });
 });

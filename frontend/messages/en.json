@@ -2427,7 +2427,9 @@
         "pctOfMarket": "{pct}% of market",
         "aboveCapWarn": "Above today market: it cannot be accepted.",
         "accept": "Accept",
-        "reject": "Reject"
+        "reject": "Reject",
+        "pctOfChecked": "{pct}% of verified price",
+        "aboveCheckedWarn": "Above the verified price: it cannot be accepted. The offer expires on its own and the store can offer again."
       },
       "purchases": {
         "status": "Status",
@@ -2464,7 +2466,8 @@
         },
         "reference": "Reference (optional)",
         "pay": "Record payment of {amount}",
-        "paid": "Paid · {method}"
+        "paid": "Paid · {method}",
+        "capNow": "Today's cap for this card would be {cap} per piece. The agreed amount is paid."
       }
     },
     "shellTitle": "Back-office",
