@@ -237,7 +237,7 @@ export class SaleDecisionService {
     if (raw.length === 0) return;
     let info: Awaited<ReturnType<PriceEvidenceService['infoFor']>>;
     try {
-      info = await this.evidence.infoFor(raw.map((k) => ({ cardId: k.cardId, finish: k.finish })));
+      info = await this.evidence.infoFor(raw.map((k) => ({ cardId: k.cardId, finish: k.finish })), { sale: true });
     } catch (e) {
       // §EVIDENCIA-FALLA PE-17: nunca 500: rige la referencia guardada (con su retención) y el lote queda marcado.
       if (mark) mark.evidenceUnreadable = true;
@@ -251,7 +251,8 @@ export class SaleDecisionService {
       const policy = await this.evidence.sellPolicy();
       for (const k of raw) {
         const i = info.get(`${k.cardId}|${k.finish}`);
-        if (!i || i.verdict !== 'sin_respaldo' || i.sellOwnAnchorUsdCents == null) continue;
+        // §EVIDENCIA-L6 regla 2: con más de un producto de la normal no se sabe cuál es el número ⇒ rige la referencia.
+        if (!i || i.severalProducts || i.verdict !== 'sin_respaldo' || i.sellOwnAnchorUsdCents == null) continue;
         const vk = variantKey(k);
         const cur = refs.get(vk);
         if (!cur || cur.status !== 'priced' || cur.referenceMxnCents == null) continue;
