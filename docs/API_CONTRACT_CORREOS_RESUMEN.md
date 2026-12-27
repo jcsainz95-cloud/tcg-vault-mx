@@ -16,6 +16,7 @@ Todo otro correo **no se toca**.
 ## 2. Fuentes y día
 Cada bloque cubre el día de México del resumen (`mxDaysRange(day, day)`), leído de la base al armar. Lector nuevo en `spend-alerts/`; `spendDigestMail` recibe los bloques como argumento **opcional**.
 - **A. Liberados:** `AuditLog` `action='pricing.hold_released'`, `entityType='PriceReviewCase'`, `entityId`=caso, `after={cardId, productType, gradeKey, finish, fromCents, toCents, days}` (`fromCents`=`decision.conservedMxnCents`, `toCents`=`proposed`, MXN de mercado). Se escribe en `holdExpiry` con `audit.log(…, tx)` en la **misma transacción** que el cierre `auto_expire` (`price-review.service.ts:331-346`), solo si `count===1`. Transacción normal con cierre condicionado, ⛔ no `SERIALIZABLE`.
+- **A, aislamiento:** quien recorre variantes (`runPriceCandado`; `recordWritten` de `auto-link-price-gate.service.ts`) atrapa **por variante**: la que falla sigue retenida (`logger.error` con su clave; el barrido siguiente reintenta) y las demás reciben su freno.
 - **B. Vendedores:** `CardShowSignupMail` con `kind='vendor'`, `mailType='internal'`, `createdAt` en el día, **en cualquier `status`**, con su `contact`. Único por contacto ⇒ nadie sale en dos días.
 - **C. Sin asentarse:** `AuditLog` `action='pricing.hold_stuck'`, `entityType='PriceReviewCase'`, `entityId`=`nk` (`price-hold-stuck:{cadena}:{edad}`), `after={cardId, productType, gradeKey, finish, caseId, fromCents, toCents, days}` (`caseId`=el vigente que recibe `sendStuck`; montos = `baseline` y `proposed`). Se escribe en `sendStuck` en lugar del correo, solo si no existe la pareja; nunca lanza, y el `Set` en memoria se marca **después** de escribir (si falla, el barrido siguiente reintenta). Se cuentan `entityId` distintos.
 
@@ -28,7 +29,9 @@ Cada bloque cubre el día de México del resumen (`mxDaysRange(day, day)`), leí
 - **Reintento solo:** job nuevo `spend-digest-retry` (mismo `run({})`), cron fijo `0 9-23 * * *` `America/Mexico_City`, sin variable nueva; `spend-digest` queda igual.
 - `run()` sin `day`: procesa ayer como hoy y después reintenta las filas `failed` (o atascadas) de los 7 días anteriores a ayer. Devuelve el resultado de ayer.
 - **Atascado:** al reservar (inserción o reclamo) se graba `sentAt=now`; una fila `sending` con `sentAt` de más de 30 min se reclama como `failed`. `sending` sin `sentAt` no se toca. El éxito sigue sobrescribiendo `sentAt`.
-- Día `sent` o `empty` ⇒ `skipped` (candado y fila de `spend-digest.service.ts:62-77`). Entrega «al menos una vez»: si el proveedor acepta y falla la escritura, o hay 2 cuentas de dueño y falla la segunda, puede repetirse.
+- Día `sent` o `empty` ⇒ `skipped`. Entrega «al menos una vez»: si el proveedor acepta y falla la escritura, puede repetirse (destinatario único: índice `user_single_owner`).
+- **Tope (sin migración):** sin `day`, una fila `failed` o atascada se reclama así: `attempts` < 3, en cualquier tick; de 3 a 5, solo si `sentAt` es nulo o tiene 23 h o más; 6 o más, nunca (`logger.error`). ⇒ máximo **6 copias** por día resumido; cubre unos 3 días de proveedor caído. El `run({day})` manual no tiene tope.
+- **Atrasado** (día distinto de ayer): sin línea operativa (por recoger y devoluciones son de hoy y van en el de ayer); la de ventas dice `Ventas del {fecha}:` / `Sales for {date}:` en lugar de `Ventas de ayer:` / `Yesterday's sales:`.
 
 ## 4. Aviso de vendedor
 En `sendSignupInternal`, **solo `kind='vendor'`**: «Para» = `INTERNAL_NOTICE_CC` (con el filtro `@jakomi.mx` de hoy), **sin copia**. No lee `CARD_SHOW_INTERNAL_RECIPIENTS` ni `DEFAULT_INTERNAL_TO`: no depende de producción. Asunto y cuerpo no cambian.
@@ -44,12 +47,14 @@ Orden: «Falta una parte», «Lo que faltaba», Ventas, operativas, **A, B, C**,
 - `Los cambios más grandes:` (1: `El cambio:`) / `Biggest changes:` (`The change:`)
 - Hasta 5: `{carta} {número} ({set}) · {acabado} · mercado {antes} → {ahora}` / `… · market {antes} → {ahora}`. Orden: `|toCents − fromCents|` desc, luego `toCents` desc, luego `entityId`. `{acabado}`=`finishLabel`; gradeada añade ` · {gradeKey}` en mayúsculas sin `:`. Carta no hallada ⇒ su id.
 - Si N>6: `Los otros {N−5} también quedaron publicados.` / `The other {N−5} were published too.` Si N=6: `El otro también quedó publicado.` / `The other one was published too.`
-- `Si alguno no te parece, ponle «Precio a mano» a esa carta.` / `If you disagree with one, set a manual price on that card.`
+- `Son precios de mercado; el de venta se calcula a partir de ellos. Si alguno no te parece: Inventario (editar) → Master Set → la carta → Precios → Venta → «Override» → «Guardar precios».` / `These are market prices; the selling price is worked out from them. If you disagree with one: Inventory (edit) → Master Set → the card → Prices → Sell → “Override” → “Save prices”.`
+- Enlace `Abrir Inventario` / `Open Inventory` ⇒ `appUrl('admin/m1')`. Traza: `VariantDrawer.tsx:383-401`, `VariantPriceConsole.tsx:480,662`.
 
 **B**, título `Vendedores del Card Show` / `Card Show vendors`:
 - `{N} vendedores nuevos en «Avísame del próximo»:` (1: `1 vendedor nuevo…`) / `{N} new vendors on the notify-me list:` (1: `1 new vendor…`)
 - Renglón: `{quién} · {juego}`; `{quién}` = negocio; sin negocio, nombre e inicial del apellido. Juego = etiqueta de `GAME_LABEL` (sin juego, se omite). Si `contact.kind='sponsor'`: ` · ya es patrocinador` / ` · already a sponsor`. `{quién}` se corta a 60 caracteres y va escapado.
-- **Límite:** el nombre del negocio sale como el vendedor lo escribió: si ahí puso un teléfono, lo verás en el resumen. El formulario público no admite «@» ni «http» (`NAME_WHITELIST`, `NO_HTTP`).
+- **Límite (2026-12-27):** el nombre del negocio sale como el vendedor lo escribió: puede traer un teléfono, un dominio o `www.` (tu correo puede volverlo liga: no la abras) o caracteres invisibles. El formulario público no admite «@» ni «http» (`NAME_WHITELIST`, `NO_HTTP`).
+- **Límite (2026-12-27):** con muchas altas falsas, las reales pueden quedar dentro de «Y {m} más»; todas están en Contactos. Frenos actuales: 5 por hora por IP y 600 en total.
 - ⛔ Sin teléfono, correo ni apellido completo. Máximo 30, por `createdAt`; luego `Y {m} más.` / `And {m} more.`
 - `Teléfono y correo: en Card Show, pestaña Contactos.` / `Phone and email: Card Show, Contacts tab.` Enlace `Ver contactos` / `View contacts` ⇒ `appUrl('admin/card-show?tab=contactos')` (⛔ no `tab=contacts`: abre Eventos).
 - ⛔ El bloque B no se pinta a un destinatario `@jakomi.mx`.
@@ -66,6 +71,7 @@ Orden: «Falta una parte», «Lo que faltaba», Ventas, operativas, **A, B, C**,
 
 ## 6. Urgencia
 Lo que tiene hora límite no espera: «Mañana cambian N precios», gasto inmediato, alarmas y SPEI. Los liberados **ya están publicados**; el dueño los verá hasta 32 h después: efecto aceptado.
+**Aceptado (2026-12-27):** A, B y C quedan arriba de las alarmas de gasto (las inmediatas ya tuvieron su correo); asunto y título no cambian.
 
 ## 7. Criterios (cada uno con su rojo)
 - **CR-1** 74 liberaciones en un día ⇒ 0 correos al liberar, 74 filas y 1 resumen con «74» (rojo: 74 correos).
@@ -77,19 +83,23 @@ Lo que tiene hora límite no espera: «Mañana cambian N precios», gasto inmedi
 - **CR-7** Alta de vendedor, variable vacía o con un tercer buzón: Para = `INTERNAL_NOTICE_CC`, sin copia (rojo: sale a la variable o al de omisión). Patrocinador, confirmación y correos de clientes: idénticos.
 - **CR-8** Vista previa, «Precios corregidos», alarmas y semanal: sin cambios.
 - **CR-9** Bloque que siempre lanza: intentos 1 y 2 ⇒ `failed`; el 3 ⇒ 1 correo con lo demás y «Falta una parte», `sent`. Ya legible ⇒ sale al día siguiente, una vez; vacío o pasados 7 días ⇒ su renglón de cierre, una vez (rojo: silencio).
-- **CR-10** `dayFigures` que siempre lanza, 0 alertas, con vendedores: intentos 1 y 2 ⇒ `failed`; el 3 ⇒ 1 correo con ellos y el aviso de ventas, `sent` (rojo: `failed` sin correo). `AN-B-18b` sigue verde sin tocarse.
+- **CR-10** `dayFigures` que siempre lanza, 0 alertas, con vendedores: intentos 1 y 2 ⇒ `failed`; el 3 ⇒ 1 correo con ellos y el aviso de ventas, `sent` (rojo: `failed` sin correo). `AN-B-18b` sigue verde salvo su rótulo (abajo).
+- **CR-11** Dos variantes en un barrido y falla la fila de liberación de la primera ⇒ esa sigue retenida y la segunda, con salto, tiene su caso (rojo: 0 casos).
+- **CR-12** El proveedor acepta y `sent` nunca se anota, un tick por hora 8 días ⇒ 6 copias de ese día (rojo: una por tick). Proveedor caído 3 intentos y sano al día siguiente ⇒ 1 copia.
+- **CR-13** Atrasado con ventas y pedidos por recoger ⇒ `Ventas del {fecha}:` y sin línea operativa (rojo: «Ventas de ayer» o «Por recoger»). El de ayer, como hoy.
 
 **`expect` existentes que pueden cambiar (lista CERRADA, en `backend/test/integration/` salvo la primera; fuera de ella, se informa y no se toca):**
-- `backend/test/sealed-display-guard.spec.ts:295-300`: se **borra** esa entrada de `ALLOWLIST` (su línea ya no existe) y nada más. ⛔ No se añade otra por `releasedBlock`: `spend-alerts` no está en `MODULES` y el freno no gobierna sellado.
-- `freno-precio.e2e-spec.ts` `:219-221, 269-277, 280, 295-296, 311-312, 373, 394, 422`: de contar correos a contar filas de auditoría y sus cifras. A los `toHaveLength(0)` se les puede AÑADIR la misma comprobación sobre filas. En `:269-277`: asunto → `action`; caso vigente y nunca `superseded` → `after.caseId`; montos → `fromCents`/`toCents`; la liga sale de esta prueba y pasa a CR-5.
+- `backend/test/sealed-display-guard.spec.ts:295-300`: solo se borra esa entrada de `ALLOWLIST`, sin añadir otra.
+- Enmienda 4: `correos-resumen.e2e-spec.ts:252,305` (texto de cierre de A, ES y EN) y `sales-analytics.e2e-spec.ts:427` (reenvío manual de un día viejo ⇒ `Ventas del {fecha}:`).
+- `freno-precio.e2e-spec.ts` `:219-221, 269-277, 280, 295-296, 311-312, 373, 394, 422`: de contar correos a contar filas de auditoría y sus cifras.
 - `card-show-recupera.e2e-spec.ts` `:258`: el «Para» de vendedor es `INTERNAL_NOTICE_CC`; se AÑADE en ese caso un patrocinador que conserve la comprobación de hoy (variable sin `@jakomi.mx`).
 
 ## 8. Publicación, reversa y fuera
 - Turno 12, publicación propia. La primera mañana puede repetir vendedores ya avisados suelto antes del despliegue (una vez).
-- **Primer día (va en la PR):** si algún resumen de los 7 días anteriores falló y nunca salió, te llegará solo, uno por día (máximo 7, una vez), con su fecha en el asunto. Puede repetir vendedores ya avisados; la línea de «por recoger» y devoluciones es la de hoy. No se evita: son resúmenes que no recibiste.
+- **Primer día (va en la PR):** si algún resumen de los 7 días anteriores falló y nunca salió, te llegará solo, uno por día (máximo 7, una vez), con su fecha en el asunto. Puede repetir vendedores ya avisados. No se evita: son resúmenes que no recibiste.
 - **Límite:** el resumen sale a las 8:00. Si la hora configurada (`SPEND_DIGEST_CRON`) se cambiara a después de las 9:00, saldría a las 9:00 (el reintento, fijo, se adelanta).
 - Reversa: revertir el commit; las filas nuevas de `AuditLog` son inocuas. Lo no resumido aún no se reenvía suelto.
-- **Límite:** servidor caído de 08:00 a 23:00 ⇒ ese día no sale; un `failed` de más de 7 días se abandona.
+- **Límite:** servidor caído de 08:00 a 23:00 ⇒ ese día no sale; un `failed` se abandona a los 7 días o al sexto intento (§3).
 - **Fuera:** bandeja o panel; cambiar asunto o título; juntar otros correos; lista de todos los liberados; arreglar `?tab=contacts` (`card-show-signup.service.ts:225`).
 - **Preguntas al dueño (defecto):** ¿la otra dirección sigue recibiendo un correo por vendedor, y la lees tú? (sí sigue); cuando se encienda la revisión automática, ¿«Precios corregidos» se junta al resumen? (no); ¿«Mañana cambian N precios» sigue suelto? (sí).
-- **NO COMPROBADO:** variable en producción; buzón que lee el dueño; modo actual de la revisión de precios (puede pasar solo a `on`); altas por el formulario viejo; pruebas del resumen afectadas por el reintento.
+- **NO COMPROBADO:** variable en producción; buzón que lee el dueño; modo actual de la revisión de precios (puede pasar solo a `on`); altas por el formulario viejo; la ruta a «Override», leída en código y no probada en pantalla.
