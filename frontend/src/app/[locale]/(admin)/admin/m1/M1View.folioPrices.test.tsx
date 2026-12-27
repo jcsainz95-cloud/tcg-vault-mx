@@ -50,6 +50,8 @@ const startPricing = (): VariantPricingDTO => ({
 let binderMode: 'ok' | 'pending' | 'fail' = 'ok';
 let release: Array<() => void> = [];
 let requests: string[] = [];
+let puts: VariantControlsRequest[] = [];
+let putHold = false;
 
 function binderBody(): MasterSetBinderResponse {
   const body = fx.mockMasterSetBinder(SET_ID);
@@ -85,15 +87,32 @@ function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Respon
   if (path === '/admin/inventory/master-sets') return Promise.resolve(json(fx.mockMasterSetIndex({})));
   if (path === `/admin/inventory/master-sets/${SET_ID}`) {
     if (binderMode === 'fail') return Promise.resolve(json({ error: { code: 'INTERNAL', message: 'boom' } }, 500));
-    if (binderMode === 'pending') return new Promise((res) => release.push(() => res(json(binderBody()))));
+    // Una lectura detenida responde lo que diga el modo AL SOLTARLA.
+    if (binderMode === 'pending')
+      return new Promise((res) => release.push(() => res(binderMode === 'fail' ? json({ error: { code: 'INTERNAL', message: 'boom' } }, 500) : json(binderBody()))));
     return Promise.resolve(json(binderBody()));
   }
   if (method === 'PUT' && path === `/admin/pricing/variant-controls/${PIECE.card.id}/normal`) {
     const req = JSON.parse(String(init?.body)) as VariantControlsRequest;
-    if (req.sellOverrideCents != null) server.sell = { ...server.sell, overrideCents: req.sellOverrideCents, effectiveCents: req.sellOverrideCents };
-    if (req.buyOverrideCents != null) server.buy = { ...server.buy, overrideCents: req.buyOverrideCents, effectiveCents: req.buyOverrideCents };
-    if (req.bounty?.priceCents != null) server.bounty = { ...server.bounty!, priceCents: req.bounty.priceCents, payoutCents: req.bounty.priceCents };
-    return Promise.resolve(json({ cardId: PIECE.card.id, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', pricing: structuredClone(server) }));
+    puts.push(req);
+    // Como el servidor (`variant-controls.service.ts`): lo omitido no se toca y `null` limpia.
+    const face = (f: VariantPricingDTO['buy'], v: number | null | undefined) =>
+      v === undefined ? f : { ...f, overrideCents: v, effectiveCents: v ?? f.suggestedCents, source: v == null ? ('market' as const) : ('override' as const) };
+    server.sell = face(server.sell, req.sellOverrideCents);
+    server.buy = face(server.buy, req.buyOverrideCents);
+    if (req.bounty) {
+      const price = req.bounty.priceCents ?? server.bounty!.priceCents;
+      server.bounty = {
+        ...server.bounty!,
+        enabled: req.bounty.enabled,
+        priceCents: price,
+        payoutCents: price,
+        targetQty: req.bounty.targetQty === undefined ? server.bounty!.targetQty : req.bounty.targetQty,
+      };
+    }
+    const answer = () => json({ cardId: PIECE.card.id, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', pricing: structuredClone(server) });
+    if (putHold) return new Promise((res) => release.push(() => res(answer())));
+    return Promise.resolve(answer());
   }
   return new Promise(() => {});
 }
@@ -112,6 +131,8 @@ beforeEach(() => {
   binderMode = 'ok';
   release = [];
   requests = [];
+  puts = [];
+  putHold = false;
   vi.spyOn(globalThis, 'fetch').mockImplementation(fakeFetch);
 });
 afterEach(() => {
@@ -300,5 +321,124 @@ describe('folio ⇒ «Precios» · criterio 4: sin cambio', () => {
     expect(toggle(d)).toBeNull();
     expect(within(d).queryByText(es.admin.drawer.pricesLoading)).toBeNull();
     expect(requests.filter((r) => /master-sets\//.test(r))).toHaveLength(0);
+  });
+});
+
+const field = (r: HTMLElement, v: string) => within(r).getByDisplayValue(v);
+const type = (r: HTMLElement, from: string, to: string) => fireEvent.change(field(r, from), { target: { value: to } });
+const save = (r: HTMLElement) => fireEvent.click(within(r).getByRole('button', { name: es.admin.pricing.console.save }));
+/** Guarda y espera a que la respuesta llegue y la consola la pinte (el botón vuelve a estar libre). */
+async function saveAndSettle(d: HTMLElement) {
+  const sent = puts.length;
+  save(await region(d));
+  await waitFor(() => expect(puts.length).toBe(sent + 1));
+  await within(d).findByRole('region', { name: es.admin.pricing.console.title });
+  await new Promise((res) => setTimeout(res, 50));
+}
+const foldUnfold = async (d: HTMLElement) => {
+  fireEvent.click(toggle(d)!);
+  fireEvent.click(toggle(d)!);
+  return region(d);
+};
+const serverState = () => ({
+  buy: server.buy.overrideCents,
+  sell: server.sell.overrideCents,
+  bountyOn: server.bounty!.enabled,
+  bountyPrice: server.bounty!.priceCents,
+  bountyTarget: server.bounty!.targetQty,
+});
+async function albumPanel() {
+  renderM1('super_admin');
+  const d = await openFromAlbum();
+  await region(d);
+  return d;
+}
+
+describe('álbum ⇒ «Precios» · BF-Q1: guardar, plegar, abrir', () => {
+  it.each([
+    ['compra', '1234', '4321', 'MX$4,321.00'],
+    ['venta', '2345', '5432', 'MX$5,432.00'],
+  ])('%s: tras guardar, plegar y abrir enseña lo recién guardado (campo y «Efectivo»)', async (_face, before, after, effective) => {
+    const d = await albumPanel();
+    type(await region(d), before, after);
+    await saveAndSettle(d);
+    const r = await foldUnfold(d);
+    expect(within(r).getByDisplayValue(after)).toBeInTheDocument();
+    expect(within(r).queryByDisplayValue(before)).toBeNull();
+    expect(within(r).getByText(effective)).toBeInTheDocument();
+  });
+
+  it('bounty: tras guardar, plegar y abrir enseña el precio y la cantidad recién guardados', async () => {
+    const d = await albumPanel();
+    type(await region(d), '3456', '6543');
+    type(await region(d), '3', '7');
+    await saveAndSettle(d);
+    const r = await foldUnfold(d);
+    expect(within(r).getByDisplayValue('6543')).toBeInTheDocument();
+    expect(within(r).getByDisplayValue('7')).toBeInTheDocument();
+  });
+
+  it('plegada antes de que responda el servidor y abierta de nuevo ⇒ al llegar la respuesta, lo nuevo', async () => {
+    const d = await albumPanel();
+    putHold = true;
+    type(await region(d), '2345', '5432');
+    save(await region(d));
+    await waitFor(() => expect(puts.length).toBe(1));
+    const r = await foldUnfold(d);
+    release.forEach((go) => go());
+    expect(await within(r).findByDisplayValue('5432')).toBeInTheDocument();
+  });
+
+  it('después, «Guardar precios» sin tocar nada no cambia nada en el servidor y no manda precios ni bounty', async () => {
+    const d = await albumPanel();
+    type(await region(d), '2345', '5432');
+    type(await region(d), '3456', '6543');
+    await saveAndSettle(d);
+    const saved = serverState();
+    await foldUnfold(d);
+    await saveAndSettle(d);
+    expect(serverState()).toEqual(saved);
+    expect(puts[1]).toEqual({ productType: 'raw' });
+  });
+});
+
+describe('«Precios» · BF-S1: «Guardar» cambia solo lo que la persona tocó', () => {
+  it.each(['álbum', 'folio'])('%s: la venta cambiada y el bounty apagado en otra sesión no se pisan', async (path) => {
+    renderM1('super_admin');
+    const d = path === 'álbum' ? await openFromAlbum() : await searchFolio();
+    await region(d);
+    server.sell = { ...server.sell, overrideCents: 888_800, effectiveCents: 888_800 };
+    server.bounty = { ...server.bounty!, enabled: false };
+    type(await region(d), '1234', '4321');
+    await saveAndSettle(d);
+    expect(serverState()).toEqual({ buy: 432_100, sell: 888_800, bountyOn: false, bountyPrice: 345_600, bountyTarget: 3 });
+    expect(puts[0]).toEqual({ productType: 'raw', buyOverrideCents: 432_100 });
+    // Y el campo enseña lo mismo que «Efectivo».
+    const r = await region(d);
+    expect(within(r).getByDisplayValue('8888')).toBeInTheDocument();
+    expect(within(r).getByText('MX$8,888.00')).toBeInTheDocument();
+  });
+
+  it('tocar solo el precio del bounty no manda compra, venta ni la cantidad', async () => {
+    const d = await albumPanel();
+    server.bounty = { ...server.bounty!, targetQty: 9 };
+    type(await region(d), '3456', '6543');
+    await saveAndSettle(d);
+    expect(puts[0]).toEqual({ productType: 'raw', bounty: { enabled: true, priceCents: 654_300 } });
+    expect(server.bounty!.targetQty).toBe(9);
+  });
+
+  it('vaciar un campo sí es tocarlo: manda null SOLO de esa cara', async () => {
+    const d = await albumPanel();
+    type(await region(d), '2345', '');
+    await saveAndSettle(d);
+    expect(puts[0]).toEqual({ productType: 'raw', sellOverrideCents: null });
+  });
+
+  it('apagar el bounty manda solo el apagado', async () => {
+    const d = await albumPanel();
+    fireEvent.click(bountySwitch(d)!);
+    await saveAndSettle(d);
+    expect(puts[0]).toEqual({ productType: 'raw', bounty: { enabled: false } });
   });
 });

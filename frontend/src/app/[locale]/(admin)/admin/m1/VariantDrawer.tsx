@@ -16,6 +16,7 @@ import type {
   FinishLabel,
   InventoryItemDTO,
   ProductType,
+  VariantControlsResponse,
   VariantPricingDTO,
   VaultLocationDTO,
   SealedCondition,
@@ -116,7 +117,6 @@ export function VariantDrawer(props: VariantDrawerProps) {
     finish,
     productType,
     cardFinishes,
-    pricing,
     marketRefCents,
     marketCapturedDate,
     pricingStatus,
@@ -134,6 +134,13 @@ export function VariantDrawer(props: VariantDrawerProps) {
   const tSub = useTranslations('status.sealedSubtype');
   const { isSuperAdmin } = useRole();
   const ref = useRef<HTMLDivElement>(null);
+
+  // BINDER-ALBUM-PRECIOS-VIEJOS: el álbum entrega la FOTO de la casilla al abrir y el panel no vuelve a leerla. Lo que
+  // responde el guardado se queda aquí (la consola se desmonta al plegar) hasta que llegue un precio nuevo por props.
+  const [live, setLive] = useState({ from: props.pricing, value: props.pricing });
+  if (live.from !== props.pricing) setLive({ from: props.pricing, value: props.pricing });
+  const pricing = live.from === props.pricing ? live.value : props.pricing;
+  const onPricingSaved = (res: VariantControlsResponse) => setLive((l) => ({ ...l, value: res.pricing }));
 
   useEffect(() => {
     ref.current?.focus();
@@ -438,6 +445,7 @@ export function VariantDrawer(props: VariantDrawerProps) {
                       marketRefCents={marketRefCents}
                       marketCapturedDate={marketCapturedDate}
                       onToast={onToast}
+                      onSaved={onPricingSaved}
                       onChanged={onChanged}
                     />
                   ) : props.gradeInfo ? (
@@ -450,6 +458,7 @@ export function VariantDrawer(props: VariantDrawerProps) {
                       marketRefCents={marketRefCents}
                       marketCapturedDate={marketCapturedDate}
                       onToast={onToast}
+                      onSaved={onPricingSaved}
                       onChanged={onChanged}
                     />
                   ) : null)}

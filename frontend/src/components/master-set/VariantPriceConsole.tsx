@@ -186,10 +186,45 @@ function parsePesos(v: string): number | null | undefined {
   return Math.round(n * 100);
 }
 
+/** Lo que enseñan los campos de la consola (texto de cada control). */
+interface ConsoleFields {
+  buy: string;
+  sell: string;
+  bountyOn: boolean;
+  bountyPrice: string;
+  bountyTarget: string;
+}
+
+function fieldsOf(pricing: VariantPricingDTO): ConsoleFields {
+  const pesos = (cents: number | null | undefined) => (cents != null ? String(cents / 100) : '');
+  const bounty = pricing.bounty ?? null;
+  return {
+    buy: pesos(pricing.buy.overrideCents),
+    sell: pesos(pricing.sell.overrideCents),
+    bountyOn: bounty?.enabled ?? false,
+    bountyPrice: pesos(bounty?.priceCents),
+    bountyTarget: bounty?.targetQty != null ? String(bounty.targetQty) : '',
+  };
+}
+
+/** ¿Dicen la misma cifra? («1234» y «1234.00» sí): reescribir el mismo número no es cambiarlo. */
+const sameAmount = (a: string, b: string) => parsePesos(a) === parsePesos(b);
+
+/** Llega un precio nuevo: los campos que la persona no ha tocado lo siguen; lo que tecleó se queda. */
+function rebaseFields(typed: ConsoleFields, before: ConsoleFields, after: ConsoleFields): ConsoleFields {
+  return {
+    buy: sameAmount(typed.buy, before.buy) ? after.buy : typed.buy,
+    sell: sameAmount(typed.sell, before.sell) ? after.sell : typed.sell,
+    bountyOn: typed.bountyOn === before.bountyOn ? after.bountyOn : typed.bountyOn,
+    bountyPrice: sameAmount(typed.bountyPrice, before.bountyPrice) ? after.bountyPrice : typed.bountyPrice,
+    bountyTarget: sameAmount(typed.bountyTarget, before.bountyTarget) ? after.bountyTarget : typed.bountyTarget,
+  };
+}
+
 interface VariantPriceConsoleBaseProps {
   cardId: string;
   finish: Finish;
-  /** Estado INICIAL de la consola (la consola lo mantiene vivo con la respuesta del write). */
+  /** Precio vigente que conoce el dueño de la vista; la consola lo adopta cuando cambia. */
   pricing: VariantPricingDTO;
   marketRefCents: number | null | undefined;
   marketCapturedDate?: string | null;
@@ -232,30 +267,27 @@ export function VariantPriceConsole(props: VariantPriceConsoleProps) {
 
   const money = (c: number) => formatMoneyCents(c, locale);
 
-  // M-1: el pricing RESUELTO vive en estado local — sembrado por el prop y actualizado con
-  // `VariantControlsResponse.pricing` de cada write. Tras guardar un override, Efectivo/FUENTE/
-  // bounty pintan el estado NUEVO sin reabrir (el prop capturado al abrir se queda atrás hasta
-  // que el refetch del dueño lo reemplace, y entonces el efecto re-siembra).
-  const [pricing, setPricing] = useState(props.pricing);
-  useEffect(() => setPricing(props.pricing), [props.pricing]);
-
-  const [buyInput, setBuyInput] = useState(
-    pricing.buy.overrideCents != null ? String(pricing.buy.overrideCents / 100) : '',
-  );
-  const [sellInput, setSellInput] = useState(
-    pricing.sell.overrideCents != null ? String(pricing.sell.overrideCents / 100) : '',
-  );
+  // M-1: el pricing RESUELTO y los campos viven juntos — sembrados por el prop y actualizados con
+  // `VariantControlsResponse.pricing` de cada write. Si llega otro precio (relectura del dueño de la vista), los campos
+  // sin tocar lo siguen: «Efectivo» y el campo nunca cuentan cosas distintas.
+  const [form, setForm] = useState(() => ({ pricing: props.pricing, fields: fieldsOf(props.pricing) }));
+  useEffect(() => {
+    setForm((f) =>
+      f.pricing === props.pricing
+        ? f
+        : { pricing: props.pricing, fields: rebaseFields(f.fields, fieldsOf(f.pricing), fieldsOf(props.pricing)) },
+    );
+  }, [props.pricing]);
+  const { pricing } = form;
+  const { buy: buyInput, sell: sellInput, bountyOn, bountyPrice, bountyTarget } = form.fields;
+  const setField = <K extends keyof ConsoleFields>(key: K, value: ConsoleFields[K]) =>
+    setForm((f) => ({ ...f, fields: { ...f.fields, [key]: value } }));
+  const setBuyInput = (v: string) => setField('buy', v);
+  const setSellInput = (v: string) => setField('sell', v);
   const bounty = pricing.bounty ?? null;
   // v2.0 (§N.6): `effective=false` ⇔ el bounty quedó por debajo (o IGUAL) de la tarifa vigente.
   const bountyOutbid =
     bounty?.enabled === true && bounty.effective === false && bounty.curveQuoteCents != null;
-  const [bountyOn, setBountyOn] = useState(bounty?.enabled ?? false);
-  const [bountyPrice, setBountyPrice] = useState(
-    bounty?.priceCents != null ? String(bounty.priceCents / 100) : '',
-  );
-  const [bountyTarget, setBountyTarget] = useState(
-    bounty?.targetQty != null ? String(bounty.targetQty) : '',
-  );
   const [inlineOk, setInlineOk] = useState<string | null>(null);
   // "Fijar mercado" (referencia M2) — mini-form inline; solo cuando el mercado está pendiente.
   const [marketInput, setMarketInput] = useState('');
@@ -284,22 +316,13 @@ export function VariantPriceConsole(props: VariantPriceConsoleProps) {
   const save = useMutation({
     mutationFn: (req: VariantControlsRequest) => putVariantControls(cardId, finish, req),
     onSuccess: (res, req) => {
-      const removed =
-        ('buyOverrideCents' in req && req.buyOverrideCents === null) ||
-        ('sellOverrideCents' in req && req.sellOverrideCents === null);
-      const msg = removed && !('bounty' in req) ? t('overrideRemoved') : t('saved');
+      const faces = [req.buyOverrideCents, req.sellOverrideCents].filter((v) => v !== undefined);
+      const onlyRemoved = !('bounty' in req) && faces.length > 0 && faces.every((v) => v === null);
+      const msg = onlyRemoved ? t('overrideRemoved') : t('saved');
       if (onToast) onToast(msg);
       else setInlineOk(msg);
       // M-1: la consola pinta el estado RESUELTO de la respuesta (efectivo/fuente/bounty nuevos).
-      setPricing(res.pricing);
-      setBuyInput(res.pricing.buy.overrideCents != null ? String(res.pricing.buy.overrideCents / 100) : '');
-      setSellInput(
-        res.pricing.sell.overrideCents != null ? String(res.pricing.sell.overrideCents / 100) : '',
-      );
-      const b = res.pricing.bounty ?? null;
-      setBountyOn(b?.enabled ?? false);
-      setBountyPrice(b?.priceCents != null ? String(b.priceCents / 100) : '');
-      setBountyTarget(b?.targetQty != null ? String(b.targetQty) : '');
+      setForm({ pricing: res.pricing, fields: fieldsOf(res.pricing) });
       onSaved?.(res);
       onChanged?.();
     },
@@ -347,23 +370,36 @@ export function VariantPriceConsole(props: VariantPriceConsoleProps) {
     },
   });
 
+  /**
+   * «Guardar precios» manda SOLO lo que la persona cambió frente a lo que se le enseñó (el servidor no toca lo omitido):
+   * así no se pisa lo que otra sesión haya cambiado ni se reactiva un bounty apagado allá. Sin cambios, el cuerpo va
+   * sin precios ni bounty: nada cambia y la respuesta trae lo vigente.
+   */
   function buildRequest(): VariantControlsRequest {
+    const shown = fieldsOf(pricing);
     const req: VariantControlsRequest = {
       productType,
       ...(gradeKey ? { gradeKey } : {}),
-      buyOverrideCents: buyCents ?? null,
-      sellOverrideCents: sellCents ?? null,
+      ...(sameAmount(buyInput, shown.buy) ? {} : { buyOverrideCents: buyCents ?? null }),
+      ...(sameAmount(sellInput, shown.sell) ? {} : { sellOverrideCents: sellCents ?? null }),
     };
-    if (productType === 'raw') {
-      req.bounty = bountyOn
-        ? {
-            enabled: true,
-            ...(bountyPriceCents != null && bountyPriceCents > 0
-              ? { priceCents: bountyPriceCents }
-              : {}),
-            targetQty: bountyTargetQty,
-          }
-        : { enabled: false };
+    if (productType !== 'raw') return req;
+    const price =
+      bountyPriceCents != null && bountyPriceCents > 0 ? { priceCents: bountyPriceCents } : {};
+    if (bountyOn !== shown.bountyOn) {
+      // Encender es definir el bounty entero tal como se ve; apagar es solo apagar.
+      req.bounty = bountyOn ? { enabled: true, ...price, targetQty: bountyTargetQty } : { enabled: false };
+    } else if (bountyOn) {
+      const priceChanged = !sameAmount(bountyPrice, shown.bountyPrice);
+      const targetChanged = !sameAmount(bountyTarget, shown.bountyTarget);
+      if (priceChanged || targetChanged) {
+        req.bounty = {
+          enabled: true,
+          ...(priceChanged ? price : {}),
+          // Sin cantidad a la vista se manda así, como siempre: el servidor la exige y lo dice.
+          ...(targetChanged || bountyTargetQty == null ? { targetQty: bountyTargetQty } : {}),
+        };
+      }
     }
     return req;
   }
@@ -551,7 +587,7 @@ export function VariantPriceConsole(props: VariantPriceConsoleProps) {
               role="switch"
               aria-checked={bountyOn}
               checked={bountyOn}
-              onChange={(e) => setBountyOn(e.target.checked)}
+              onChange={(e) => setField('bountyOn', e.target.checked)}
               className="h-5 w-5 accent-[color:var(--color-accent)]"
             />
             {tb('toggle')}
@@ -603,7 +639,7 @@ export function VariantPriceConsole(props: VariantPriceConsoleProps) {
                 prefix="MX$"
                 inputMode="decimal"
                 value={bountyPrice}
-                onChange={(e) => setBountyPrice(e.target.value)}
+                onChange={(e) => setField('bountyPrice', e.target.value)}
                 error={bountyPriceMissing ? tRoot('error.BOUNTY_PRICE_REQUIRED') : undefined}
                 hint={
                   premium == null
@@ -626,7 +662,7 @@ export function VariantPriceConsole(props: VariantPriceConsoleProps) {
                 label={tb('targetQty')}
                 inputMode="numeric"
                 value={bountyTarget}
-                onChange={(e) => setBountyTarget(e.target.value)}
+                onChange={(e) => setField('bountyTarget', e.target.value)}
                 error={bountyTargetInvalid ? t('mustBePositive') : undefined}
                 hint={tb('targetHelper')}
               />
