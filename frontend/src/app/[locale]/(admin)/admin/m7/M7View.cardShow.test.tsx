@@ -322,6 +322,15 @@ describe('IVA del Card Show en negativo (DECISIONES «Puntos de pantalla», 2026
   });
 });
 
+describe('IVA del Card Show en 0: la frontera no cambia de rótulo', () => {
+  it('con `ivaCents` 0 el renglón sigue siendo la resta de siempre', async () => {
+    await withPnl(card({ ivaCents: 0 }), async () => {
+      await renderM7();
+      expect(rows()[6]).toEqual(['IVA incluido en lo cobrado', 'MX$0.00', '−']);
+    });
+  });
+});
+
 describe('Bloque «IVA cobrado»: nota del Card Show', () => {
   async function withIva(cardShow: typeof mockIvaReport.cardShow, fn: () => Promise<void>) {
     mockIvaReport.cardShow = cardShow;
