@@ -262,7 +262,8 @@ export class CardShowPageService {
     ]);
     const taken = new Map(entriesByTournament.map((r) => [r.tournamentId, r._count._all]));
     const { start, end } = eventWindow(ev, ev.days);
-    const salesOn = eventSaleState(ev, ev.days, now).selling;
+    const sale = eventSaleState(ev, ev.days, now);
+    const salesOn = sale.selling;
     // Precio vigente del primer día que aún se puede comprar; el cupo (por día) enseña el día con más lugares.
     const price = refDays.length ? dayPrice(ev, ev.days, refDays[0], now) : null;
     const entryTaken = takenDays.size ? Math.min(...takenDays.values()) : 0;
@@ -294,6 +295,7 @@ export class CardShowPageService {
         dayPriceCents: refDays[0]?.entryPriceCents ?? ev.entryPriceCents,
         earlyLastDay: ev.earlyLastDay ? dayToIso(ev.earlyLastDay) : null,
         left: formatLeft(ev.entryCapacity, entryTaken),
+        ...(sale.selling ? {} : { reason: sale.reason }),
       },
       tournaments: tournaments.map((t) => ({
         id: t.id,

@@ -30,6 +30,10 @@ import { CardShowOrdersService } from './eventos/card-show-orders.service';
 import { CardShowPaymentsService } from './eventos/card-show-payments.service';
 import { CardShowSignupService } from './eventos/card-show-signup.service';
 import { CardShowNoticeTokenService } from './eventos/card-show-notice-token.service';
+import { CardShowStripePortModule } from './card-show-stripe.port';
+import { CardShowSettlementService } from './eventos/card-show-settlement.service';
+import { CardShowStripeEventsService } from './eventos/card-show-stripe-events.service';
+import { CardShowOrderJobsService } from './eventos/card-show-order-jobs.service';
 
 /**
  * card-show.module.ts — v1.93⟨cardshow⟩ (API_CONTRACT §CARDSHOW). Landing del Card Show: captura
@@ -37,7 +41,7 @@ import { CardShowNoticeTokenService } from './eventos/card-show-notice-token.ser
  * `PiiCryptoService` (CryptoModule), `AuditService` (AuditModule), Redis y `@Public`.
  */
 @Module({
-  imports: [PrismaModule, CryptoModule, AuditModule],
+  imports: [PrismaModule, CryptoModule, AuditModule, CardShowStripePortModule],
   controllers: [CardShowController, CardShowAdminController, CardShowMostradorController, CardShowRegistroController, CardShowEventosController, CardShowPublicController],
   providers: [
     CardShowService,
@@ -58,12 +62,15 @@ import { CardShowNoticeTokenService } from './eventos/card-show-notice-token.ser
     CardShowBoletosService,
     CardShowOrdersService,
     CardShowPaymentsService,
+    CardShowSettlementService,
+    CardShowStripeEventsService,
+    CardShowOrderJobsService,
     CardShowNoticesService,
     CardShowSignupService,
     CardShowNoticeTokenService,
     cardShowCounterStoreProvider,
     { provide: MX_RESOLVER, useClass: DnsMxResolver },
   ],
-  exports: [CardShowContactsSyncService, CardShowNoticesService], // §CARDSHOW-EVENTOS: el scheduler programa `card-show-contacts-sync` y `card-show-announce-notice`
+  exports: [CardShowContactsSyncService, CardShowNoticesService, CardShowOrderJobsService], // el scheduler programa sus trabajos de reloj
 })
 export class CardShowModule {}

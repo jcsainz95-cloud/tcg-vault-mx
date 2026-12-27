@@ -18,6 +18,8 @@ export type PublicPass = {
   selling: boolean;
   reason?: SaleReason;
   unitCents: number;
+  /** ⌊precio / entradas⌋: lo que se devuelve por entrada (§3). La pantalla no lo calcula. */
+  shareCents: number;
   left: number | 'available' | null;
   entries: number;
   earlyMinutes: number;
@@ -43,6 +45,9 @@ export type PublicOffer = {
 };
 
 const bad = (field: string, message = 'invalid value'): BusinessException => BusinessException.badRequest('VALIDATION_ERROR', message, { field });
+
+/** Parte del pase por entrada: la misma función para el público, el panel y (E5) el reembolso. */
+export const passShareCents = (priceCents: number, entries: number): number => Math.floor(priceCents / entries);
 
 /**
  * Lugar ocupado: vendido (`valid`) o apartado vigente. Una compra sin reloj (`reservedUntil` nulo, se creó sin cupo) vive 60 min:
@@ -134,6 +139,7 @@ export class CardShowBoletosService {
       selling: state.selling,
       ...(state.selling ? {} : { reason: state.reason }),
       unitCents: s.priceCents,
+      shareCents: passShareCents(s.priceCents, s.entries),
       left: formatLeft(s.capacity, taken),
       entries: s.entries,
       earlyMinutes: s.earlyMinutes,
@@ -227,7 +233,7 @@ export class CardShowBoletosService {
       reserved,
       lastSaleDay: lastSaleDay({ salesLastDay: season?.salesLastDay ?? null }, editions),
       editions: editions.map((e) => ({ dates: e.dates, venueName: e.venueName, cancelled: e.cancelled, announced: e.announced })),
-      shareCents: season ? Math.floor(season.priceCents / entries) : null,
+      shareCents: season ? passShareCents(season.priceCents, entries) : null,
       ...(season ? { sale: passSaleState(season, editions, sold + reserved, now) } : {}),
     };
   }

@@ -5,7 +5,7 @@
  * Dinero: centavos enteros; el precio SIEMPRE lo calcula el servidor y queda congelado (total, precio por boleto o pase,
  * `priceTier`, `dayId`, `onCancel`).
  *
- * Candado: transacción SERIALIZABLE (`runSerializable`) cuya PRIMERA sentencia es
+ * Candado: `inCardShowOrdersTx` (`card-show-order-lock.util.ts`), transacción SERIALIZABLE cuya PRIMERA sentencia es
  * `LOCK TABLE "CardShowTicketOrder" IN SHARE ROW EXCLUSIVE MODE`. Ese modo choca consigo mismo ⇒ las compras van de una en
  * una; `LOCK TABLE` no toma la foto de la transacción, así que quien esperó lee YA lo que confirmó el anterior (cupo por día,
  * los 200 pases, `clientKey`, pendientes por buzón): no puede haber dos ganadores del último lugar. Las lecturas del cupo no
@@ -15,12 +15,10 @@
  */
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { CardShowPriceTier, Prisma } from '@prisma/client';
+import { CardShowPriceTier, CardShowTicketOrder, Prisma } from '@prisma/client';
 import { createHash, randomUUID } from 'crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { BusinessException } from '../../../common/business.exception';
-import { runSerializable } from '../../../common/serializable-retry';
-import { MIN_MS } from '../card-show.constants';
 import { CardShowService } from '../card-show.service';
 import { CardShowTokensService } from '../card-show-tokens.service';
 import { normalizeEmail } from '../mailbox.util';
@@ -28,17 +26,14 @@ import { normalizeMxPhone } from '../phone.util';
 import { currentPrivacyVersion } from '../privacy-version';
 import { liveAt, takenByDay } from './card-show-boletos.service';
 import { CreateCardShowOrderDto } from './card-show-orders.dto';
+import { inCardShowOrdersTx, ORDER_HOLD_MS, ORDER_NO_CAPACITY_MS } from './card-show-order-lock.util';
 import { CardShowPaymentsService } from './card-show-payments.service';
+import { isAutoRefundMarker } from './card-show-settlement.service';
 import { maskEmail, nameNormOf } from './contact.util';
 import { dayIsOpen, dayPrice, editionsOfYear, eventSaleState, passSaleState } from './event-sales.util';
 import { dayToIso } from './event-time.util';
 
-/** Vida de la compra: 15 min si aparta lugar; 60 si no hay cupo (`reservedUntil` nulo; cuenta desde `createdAt`). */
-export const ORDER_HOLD_MS = 15 * MIN_MS;
-export const ORDER_NO_CAPACITY_MS = 60 * MIN_MS;
 export const MAX_PENDING_PER_MAILBOX = 5;
-/** Espera por el candado en una ráfaga (una compra tarda milisegundos dentro de la transacción). */
-const TX_LIMITS = { maxWait: 15_000, timeout: 30_000 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface CreatedOrder {
@@ -52,6 +47,10 @@ export interface CreatedOrder {
 
 type Person = { firstName: string; lastName: string; isMinor: boolean; dayIds: string[] };
 type Purchase = { people: Person[]; payer: { firstName: string; lastName: string }; phone: string; email: string; requestHash: string };
+
+/** La compra se cerró sin que entrara dinero (ni hay devolución en curso). */
+const closedWithoutCharge = (o: CardShowTicketOrder): boolean =>
+  (o.status === 'expired' || o.status === 'cancelled') && o.paidAt === null && !isAutoRefundMarker(o.failureReason);
 
 const bad = (field: string, message = 'invalid value'): BusinessException => BusinessException.badRequest('VALIDATION_ERROR', message, { field });
 const conflict = (code: 'CS_NOT_ON_SALE' | 'CS_DAY_CLOSED' | 'CS_SOLD_OUT' | 'CS_TOTAL_CHANGED' | 'CS_TERMS_CHANGED' | 'CONFLICT', details?: Record<string, unknown>) =>
@@ -76,10 +75,10 @@ export class CardShowOrdersService {
     const p = this.purchaseOf(dto);
     const mailboxHmac = this.cardShow.mailboxHmac(p.email);
 
-    const { row, created } = await runSerializable(
+    const { row, created } = await inCardShowOrdersTx(
       this.prisma,
+      'create',
       async (tx) => {
-        await tx.$executeRaw`LOCK TABLE "CardShowTicketOrder" IN SHARE ROW EXCLUSIVE MODE`;
         const prior = await tx.cardShowTicketOrder.findUnique({ where: { clientKey: dto.clientKey } });
         if (prior) {
           if (prior.requestHash !== p.requestHash) throw conflict('CONFLICT');
@@ -125,18 +124,9 @@ export class CardShowOrdersService {
         await made.insertRows(tx);
         return { row: inserted, created: true };
       },
-      { label: 'card-show.order.create', ...TX_LIMITS },
     );
 
-    let clientSecret: string | null = null;
-    if (row.stripePaymentIntentId) {
-      clientSecret = await this.payments.clientSecret(row.id, row.stripePaymentIntentId);
-    } else if (row.status === 'pending') {
-      // Después del commit. Si Stripe falla, la compra queda apartada y el MISMO `clientKey` reintenta aquí.
-      const pi = await this.payments.createIntent(row.id, row.totalCents);
-      await this.prisma.cardShowTicketOrder.updateMany({ where: { id: row.id, stripePaymentIntentId: null }, data: { stripePaymentIntentId: pi.id } });
-      clientSecret = pi.clientSecret;
-    }
+    const clientSecret = await this.clientSecretOf(row);
     return {
       created,
       order: {
@@ -148,6 +138,29 @@ export class CardShowOrdersService {
         clientSecret,
       },
     };
+  }
+
+  /**
+   * §5 (enmienda 3): `clientSecret` nunca `''` (sin él, 503 y el mismo `clientKey` reintenta); `null` SOLO con la compra cerrada
+   * sin cobro. Stripe se llama fuera de la transacción.
+   */
+  private async clientSecretOf(row: CardShowTicketOrder): Promise<string | null> {
+    if (closedWithoutCharge(row)) return null;
+    if (row.stripePaymentIntentId) return this.payments.clientSecret(row.id, row.stripePaymentIntentId);
+    if (row.status !== 'pending') return null;
+    // Después del commit. Si Stripe falla, la compra queda apartada y el MISMO `clientKey` reintenta aquí.
+    const pi = await this.payments.createIntent(row.id, row.totalCents);
+    // Solo se cuelga de una compra que SIGUE viva: el trabajo de vencimiento la pudo cerrar mientras Stripe respondía, y una
+    // compra `expired` no puede quedar con un cobro pagable.
+    const linked = await this.prisma.cardShowTicketOrder.updateMany({ where: { id: row.id, stripePaymentIntentId: null, status: 'pending' }, data: { stripePaymentIntentId: pi.id } });
+    if (linked.count === 0) {
+      const cur = await this.prisma.cardShowTicketOrder.findUniqueOrThrow({ where: { id: row.id } });
+      if (cur.stripePaymentIntentId !== pi.id) {
+        await this.payments.cancelIntent(row.id, pi.id);
+        return null;
+      }
+    }
+    return pi.clientSecret;
   }
 
   /** `GET /card-show/orders/:id` con `X-CS-Order-Token`. Sin token válido ⇒ 404. Códigos SOLO con la compra pagada. */
