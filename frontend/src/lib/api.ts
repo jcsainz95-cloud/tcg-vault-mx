@@ -26,7 +26,7 @@ import { mockUnlinkedPrice, mockLinkRepair, mockLinkExceptions, mockLinkConfirm,
 import { registerLinkRepairMock } from './api/catalog-link-repair';
 import { registerLinkExceptionsMock, registerAutoLinkDialMock } from './api/catalog-link-exceptions';
 import { registerBountySuggestionsMock } from './api/bounty-suggestions';
-import { mockBountySuggestions } from './mock/bounty-suggestions';
+import { mockBountySuggestions, mockBountyPutFault, mockBountyRejection } from './mock/bounty-suggestions';
 import { registerFinishReviewMock } from './api/catalog-finish-review';
 import { registerLinkReviewMock } from './api/catalog-link-review';
 import * as flujoMock from './mock/buylist-flujo';
@@ -5041,30 +5041,12 @@ export async function putVariantControls(
   if (!positiveOrNull(req.sellOverrideCents) || !positiveOrNull(req.buyOverrideCents)) {
     throw new ApiClientError(422, { code: 'VALIDATION_ERROR', message: 'cents must be > 0' });
   }
-  if (req.bounty && req.bounty.enabled) {
-    if (productType !== 'raw') {
-      throw new ApiClientError(422, { code: 'VALIDATION_ERROR', message: 'bounty is raw-only' });
-    }
-    if (req.bounty.priceCents == null || req.bounty.priceCents <= 0) {
-      throw new ApiClientError(422, {
-        code: 'BOUNTY_PRICE_REQUIRED',
-        message: 'bounty requires explicit price',
-      });
-    }
-    const suggested = fx.mockSuggestedBuyCents(cardId, finish);
-    if (suggested != null && req.bounty.priceCents < suggested) {
-      throw new ApiClientError(422, {
-        code: 'BOUNTY_BELOW_RULE',
-        message: 'bounty price below rule suggestion',
-        // La misma clave que manda el servidor (`variant-controls.service.ts`): la pantalla pinta esa tarifa.
-        details: { curveQuoteCents: suggested },
-      });
-    }
-    if (req.bounty.targetQty != null && req.bounty.targetQty < 1) {
-      throw new ApiClientError(422, { code: 'VALIDATION_ERROR', message: 'targetQty must be >= 1' });
-    }
-  }
-  return delay(fx.mockUpsertVariantControls(cardId, finish, req));
+  const rejected = mockBountyRejection(cardId, finish, req);
+  if (rejected) throw rejected;
+  const saved = fx.mockUpsertVariantControls(cardId, finish, req);
+  const fault = mockBountyPutFault();
+  if (fault) return delay(null).then(() => Promise.reject(fault));
+  return delay(saved);
 }
 
 /**

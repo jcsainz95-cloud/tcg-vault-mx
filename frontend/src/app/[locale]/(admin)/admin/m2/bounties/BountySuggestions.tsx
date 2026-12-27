@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type MouseEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { getBountySuggestions } from '@/lib/api/bounty-suggestions';
@@ -16,7 +16,7 @@ import { useErrorMessage } from '@/components/ui/QueryState';
 import { FinishMark } from '@/components/domain/FinishMark';
 import type { BountySuggestionRowDTO, BountySuggestionsResponse } from '@/types/contract';
 import type { AppLocale } from '@/i18n/routing';
-import { bountyRowKey, parsePesos, parseQty } from './bounty-view-model';
+import { BOUNTY_FILTERS_ID, bountyRowKey, parsePesos, parseQty } from './bounty-view-model';
 
 /**
  * # Bloque «Sugerencias» de M2 › Bounties (§BOUNTY-SUGERENCIAS §4)
@@ -33,6 +33,15 @@ import { bountyRowKey, parsePesos, parseQty } from './bounty-view-model';
  * Si algo cambió (o el servidor rechaza con `BOUNTY_BELOW_RULE`), el precio que el dueño escribió SE
  * CONSERVA; solo el que no tocó pasa al sugerido nuevo (criterio 18). Si el conservado no supera la
  * tarifa nueva, el aviso no pide otro toque (`changedKeptLow`). Escribir en el precio quita los avisos.
+ *
+ * ## Guardado sin respuesta (§4, criterio 19)
+ * Sin respuesta legible o con `5xx` NO se sabe si el servidor lo aplicó: se cierra el formulario, se
+ * avisa `saveUnknown` fuera de la fila, se recargan sugerencias Y lista y no se reenvía. Un `4xx` es una
+ * respuesta: se queda en la fila.
+ *
+ * ## Un aviso, un anuncio
+ * El contenedor que recibe el foco se nombra con el texto del aviso (`aria-labelledby`) y por eso el
+ * `Banner` de dentro va sin región viva (`role="none"`): con `alert`/`status` además, se leería dos veces.
  */
 export const BOUNTY_SUGGESTIONS_KEY = ['admin-bounty-suggestions'] as const;
 export const SUGGESTIONS_INITIAL = 5;
@@ -56,6 +65,7 @@ interface OpenForm {
 /** Qué pasó con el precio al cambiar las cifras. `kept` guarda las del momento del aviso. */
 type PriceChange =
   | { kind: 'changed' }
+  | { kind: 'changedSame' }
   | { kind: 'kept'; priceCents: number; rateCents: number; suggestedCents: number };
 
 /** El precio del formulario tras ver cifras nuevas (§4 paso 2). */
@@ -70,13 +80,33 @@ function repriced(form: OpenForm, fresh: BountySuggestionRowDTO, priceCents: num
           suggestedCents: fresh.suggestedPriceCents,
         },
       }
-    : { price: String(fresh.suggestedPriceCents / 100), change: { kind: 'changed' } };
+    : {
+        price: String(fresh.suggestedPriceCents / 100),
+        change: { kind: fresh.suggestedPriceCents === form.shown.suggestedPriceCents ? 'changedSame' : 'changed' },
+      };
 }
 
-type Notice = { kind: 'gone' } | { kind: 'saved' } | { kind: 'error'; error: unknown; rowKey?: string };
+type Notice =
+  | { kind: 'gone' }
+  | { kind: 'saved' }
+  | { kind: 'saveUnknown' }
+  | { kind: 'error'; error: unknown; rowKey?: string };
 
 const isBelowRule = (error: unknown): error is ApiClientError =>
   error instanceof ApiClientError && error.code === 'BOUNTY_BELOW_RULE';
+
+/** El guardado quedó sin respuesta: red caída, cuerpo ilegible o `5xx`. Un `4xx` sí es respuesta. */
+const isUnknownOutcome = (error: unknown): boolean => !(error instanceof ApiClientError) || error.status >= 500;
+
+/** «Ir a tus bounties»: baja a los filtros de la lista y les da el foco. Sin animación. */
+function goToList(e: MouseEvent<HTMLAnchorElement>) {
+  if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+  const target = document.getElementById(BOUNTY_FILTERS_ID);
+  if (!target) return;
+  e.preventDefault();
+  target.scrollIntoView({ block: 'start' });
+  target.focus({ preventScroll: true });
+}
 
 export function BountySuggestions() {
   const t = useTranslations('admin.m2.bounties.suggestions');
@@ -94,6 +124,7 @@ export function BountySuggestions() {
   const inFlight = useRef(false);
   const createButtons = useRef(new Map<string, HTMLButtonElement | null>());
   const noticeRef = useRef<HTMLDivElement>(null);
+  const noticeId = useId();
   const [focusCreate, setFocusCreate] = useState<string | null>(null);
 
   useEffect(() => {
@@ -118,7 +149,14 @@ export function BountySuggestions() {
   const rows = data?.rows ?? [];
   const hidden = Math.max(0, rows.length - visible);
   const skipped = data?.skipped;
-  const anySkipped = !!skipped && skipped.noMarket + skipped.ruleAboveMarket + skipped.manualBuyPrice > 0;
+  // Solo los contadores mayores que 0 (§4).
+  const skippedReasons = (
+    [
+      ['skippedNoMarket', skipped?.noMarket],
+      ['skippedRule', skipped?.ruleAboveMarket],
+      ['skippedManual', skipped?.manualBuyPrice],
+    ] as const
+  ).flatMap(([key, count]) => (count ? [t(key, { count })] : []));
 
   /** Re-lee ESA fila y la deja pintada en la lista; `null` = ya no se sugiere. */
   async function reread(row: BountySuggestionRowDTO): Promise<BountySuggestionRowDTO | null> {
@@ -133,11 +171,19 @@ export function BountySuggestions() {
     return fresh;
   }
 
+  const reloadBoth = () =>
+    Promise.all([query.refetch(), queryClient.invalidateQueries({ queryKey: ['admin-bounties'] })]);
+
+  /** Cierra el formulario, avisa fuera de la fila y recarga sugerencias Y lista. */
+  function closeAndReload(kind: 'gone' | 'saved' | 'saveUnknown') {
+    setOpen(null);
+    setNotice({ kind });
+    return reloadBoth();
+  }
+
   /** Ya no viene la fila: no se guarda, se avisa y se recarga. */
   function gone() {
-    setOpen(null);
-    setNotice({ kind: 'gone' });
-    void query.refetch();
+    void closeAndReload('gone');
   }
 
   async function exclusively(key: string, work: () => Promise<void>) {
@@ -196,10 +242,11 @@ export function BountySuggestions() {
         return;
       }
 
+      let saved: unknown;
       try {
         // ⛔ SOLO `bounty`: los precios puestos a mano no se tocan (§4 paso 3). `targetQty` suma lo ya
         // comprado porque el contador del servidor no se reinicia (§2).
-        await putVariantControls(fresh.cardId, fresh.finish, {
+        saved = await putVariantControls(fresh.cardId, fresh.finish, {
           bounty: { enabled: true, priceCents, targetQty: fresh.priorAcquiredQty + qty },
         });
       } catch (error) {
@@ -208,7 +255,10 @@ export function BountySuggestions() {
           void queryClient.invalidateQueries({ queryKey: ['admin-bounties'] });
           const again = await reread(fresh).catch(() => null);
           if (again) {
-            setOpen({ ...form, ...repriced(form, again, priceCents), shown: again, error });
+            // Sin cifras nuevas sale SOLO el rechazo (§4).
+            const moved = WATCHED.some((f) => again[f] !== fresh[f]);
+            const next = moved ? repriced({ ...form, shown: fresh }, again, priceCents) : { change: undefined };
+            setOpen({ ...form, ...next, shown: again, error });
           } else {
             setOpen(null);
             setNotice({ kind: 'error', error });
@@ -216,12 +266,16 @@ export function BountySuggestions() {
           }
           return;
         }
+        // Sin respuesta: el servidor pudo haberlo aplicado. ⛔ No se reenvía.
+        if (isUnknownOutcome(error)) {
+          await closeAndReload('saveUnknown');
+          return;
+        }
         setOpen({ ...form, shown: fresh, change: undefined, error });
         return;
       }
-      setOpen(null);
-      setNotice({ kind: 'saved' });
-      await Promise.all([query.refetch(), queryClient.invalidateQueries({ queryKey: ['admin-bounties'] })]);
+      // Un `2xx` sin el cuerpo del guardado (cortado o ajeno) tampoco es una respuesta legible.
+      await closeAndReload((saved as { pricing?: unknown } | undefined)?.pricing ? 'saved' : 'saveUnknown');
     });
   }
 
@@ -243,9 +297,19 @@ export function BountySuggestions() {
   return (
     <section aria-labelledby="bounty-suggestions-title" className="flex flex-col gap-4 border-y border-border-strong py-6">
       <div className="flex flex-col gap-2">
-        <h2 id="bounty-suggestions-title" className="font-serif text-2xl text-text">
-          {t('title')}
-        </h2>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+          <h2 id="bounty-suggestions-title" className="font-serif text-2xl text-text">
+            {t('title')}
+          </h2>
+          {/* Siempre presente: con 5 sugerencias la lista de abajo queda lejos (criterio 20). */}
+          <a
+            href={`#${BOUNTY_FILTERS_ID}`}
+            onClick={goToList}
+            className="inline-flex min-h-[44px] items-center text-sm text-accent underline underline-offset-4"
+          >
+            {t('goToList')}
+          </a>
+        </div>
         <p className="max-w-3xl text-sm leading-relaxed text-muted">{t('lead')}</p>
       </div>
 
@@ -275,13 +339,15 @@ export function BountySuggestions() {
       )}
 
       {notice && (
-        <div ref={noticeRef} tabIndex={-1} className="outline-none">
-          <Banner variant={notice.kind === 'saved' ? 'info' : 'warning'} role="status">
-            {notice.kind === 'gone'
-              ? t('gone')
-              : notice.kind === 'saved'
+        <div ref={noticeRef} tabIndex={-1} role="group" aria-labelledby={noticeId} className="outline-none">
+          <Banner variant={notice.kind === 'saved' ? 'info' : 'warning'} role="none">
+            <span id={noticeId} data-testid="suggestion-notice">
+              {notice.kind === 'saved'
                 ? tBounties('saved')
-                : errorText(notice.error)}
+                : notice.kind === 'error'
+                  ? errorText(notice.error)
+                  : t(notice.kind)}
+            </span>
           </Banner>
         </div>
       )}
@@ -348,7 +414,9 @@ export function BountySuggestions() {
         </div>
       )}
 
-      {anySkipped && <p className="text-xs text-muted">{t('skipped', skipped)}</p>}
+      {skippedReasons.length > 0 && (
+        <p className="text-xs text-muted">{t('skipped', { reasons: skippedReasons.join(' · ') })}</p>
+      )}
     </section>
   );
 }
@@ -418,6 +486,8 @@ function SuggestionForm({ form, saving, errorText, onChange, onCancel, onConfirm
   const money = (cents: number) => formatMoneyCents(cents, locale);
   const priceRef = useRef<HTMLInputElement>(null);
   const messageRef = useRef<HTMLDivElement>(null);
+  const errorId = useId();
+  const changeId = useId();
   const row = form.shown;
 
   // Al abrir, el foco entra en el precio. Espera a que el campo esté habilitado (la re-lectura de la
@@ -438,8 +508,8 @@ function SuggestionForm({ form, saving, errorText, onChange, onCancel, onConfirm
   const change = form.change;
   const changeText = !change
     ? null
-    : change.kind === 'changed'
-      ? t('changed')
+    : change.kind !== 'kept'
+      ? t(change.kind)
       : // No supera la tarifa nueva: el botón queda apagado, así que no se pide otro toque.
         t(change.priceCents <= change.rateCents ? 'changedKeptLow' : 'changedKept', {
           price: money(change.priceCents),
@@ -470,9 +540,23 @@ function SuggestionForm({ form, saving, errorText, onChange, onCancel, onConfirm
       }}
     >
       {(form.change || errorText) && (
-        <div ref={messageRef} tabIndex={-1} className="flex flex-col gap-2 outline-none">
-          {errorText && <Banner variant="danger" role="alert">{errorText}</Banner>}
-          {changeText && <Banner variant="warning" role="alert">{changeText}</Banner>}
+        <div
+          ref={messageRef}
+          tabIndex={-1}
+          role="group"
+          aria-labelledby={[errorText && errorId, changeText && changeId].filter(Boolean).join(' ')}
+          className="flex flex-col gap-2 outline-none"
+        >
+          {errorText && (
+            <Banner variant="danger" role="none">
+              <span id={errorId} data-testid="suggestion-notice">{errorText}</span>
+            </Banner>
+          )}
+          {changeText && (
+            <Banner variant="warning" role="none">
+              <span id={changeId} data-testid="suggestion-notice">{changeText}</span>
+            </Banner>
+          )}
         </div>
       )}
       <div className="grid gap-5 sm:grid-cols-2">

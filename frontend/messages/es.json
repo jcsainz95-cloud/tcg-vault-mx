@@ -6233,6 +6233,7 @@
           "loadingAria": "Contando bounties"
         },
         "filters": {
+          "regionLabel": "Filtros de tus bounties",
           "searchLabel": "Buscar carta"
         },
         "sort": {
@@ -6362,6 +6363,7 @@
         },
         "suggestions": {
           "title": "Sugerencias",
+          "goToList": "Ir a tus bounties",
           "lead": "Cartas que se vendieron o te están pidiendo y de las que tienes menos de 2. Nada se activa hasta que confirmes.",
           "sold": "{count, plural, =0 {Sin ventas} one {# vendida} other {# vendidas}} en {days} días",
           "onHand": "{count, plural, =0 {No te queda ninguna} one {Te queda #} other {Te quedan #}}",
@@ -6374,12 +6376,17 @@
           "history": "Ya compraste {count} con un bounty anterior. Esta cantidad es adicional.",
           "capHint": "Pagarás como máximo {market}, el precio de mercado.",
           "confirm": "Confirmar bounty",
-          "changed": "Cambió el precio o tu inventario. El campo ya tiene el sugerido nuevo: revísalo y confirma otra vez.",
-          "changedKept": "Cambió el precio o tu inventario. Se conserva tu precio ({price}); el sugerido ahora es {suggested}. Confirma otra vez.",
-          "changedKeptLow": "Cambió el precio o tu inventario. Se conserva tu precio ({price}), pero no supera la tarifa ({rate}). Sugerido: {suggested}. Para confirmar, escribe uno mayor que la tarifa.",
-          "gone": "Esta carta ya no se sugiere. No se creó nada.",
+          "changed": "Cambiaron las cifras de esta carta. El campo tiene el sugerido nuevo: revísalo y confirma otra vez.",
+          "changedSame": "Cambiaron las cifras de esta carta; el sugerido sigue igual. Revísalas y confirma otra vez.",
+          "changedKept": "Cambiaron las cifras de esta carta. Se conserva tu precio ({price}); el sugerido ahora es {suggested}. Confirma otra vez.",
+          "changedKeptLow": "Cambiaron las cifras de esta carta. Se conserva tu precio ({price}), pero no supera la tarifa ({rate}). Sugerido: {suggested}. Para confirmar, escribe uno mayor que la tarifa.",
+          "gone": "Esta carta ya no se sugiere. Revisa en la lista de bounties si ya tiene uno.",
+          "saveUnknown": "No llegó respuesta al guardar: no se sabe si el bounty se creó. Revisa la lista de bounties antes de intentarlo otra vez.",
           "empty": "Por ahora no hay cartas que sugerir.",
-          "skipped": "No se sugieren: {noMarket} sin precio de mercado confiable, {ruleAboveMarket} donde tu tarifa ya paga el mercado o más y {manualBuyPrice} con precio de compra puesto por ti.",
+          "skipped": "No se sugieren: {reasons}.",
+          "skippedNoMarket": "{count} sin precio de mercado confiable",
+          "skippedRule": "{count} donde tu tarifa ya paga el mercado o más",
+          "skippedManual": "{count} con precio de compra puesto por ti",
           "searchOff": "Las búsquedas están desactivadas: no se cuentan.",
           "demandError": "No se pudo leer todo lo que piden los clientes. La lista puede estar incompleta.",
           "salesError": "No se pudieron leer las ventas. Solo se muestra lo que piden los clientes.",
@@ -11855,7 +11862,7 @@
     "ORDER_ALREADY_CLAIMED": "No fue posible vincular este pedido.",
     "CLAIM_EMAIL_MISMATCH": "No fue posible vincular este pedido.",
     "BOUNTY_PRICE_REQUIRED": "El bounty necesita un precio explícito. No se guardó nada.",
-    "BOUNTY_BELOW_RULE": "Un bounty tiene que pagar más que la tarifa vigente ({suggested}). Con el mismo importe no sería una oferta.",
+    "BOUNTY_BELOW_RULE": "Un bounty tiene que pagar más que la tarifa vigente ({suggested}).",
     "SET_NOT_IMPORTED": "Ese set aún no está importado; impórtalo antes de refrescar sus variantes.",
     "TCGCSV_GROUP_UNKNOWN": "Ese grupo de TCGCSV no existe. Actualiza la lista.",
     "TCGCSV_GROUP_COVERED": "Ese grupo ya está cubierto por un set de pokemontcg.io: usa la importación normal.",

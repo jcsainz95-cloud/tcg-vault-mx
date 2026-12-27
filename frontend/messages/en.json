@@ -6233,6 +6233,7 @@
           "loadingAria": "Counting bounties"
         },
         "filters": {
+          "regionLabel": "Your bounty filters",
           "searchLabel": "Search card"
         },
         "sort": {
@@ -6362,6 +6363,7 @@
         },
         "suggestions": {
           "title": "Suggestions",
+          "goToList": "Go to your bounties",
           "lead": "Cards that sold or are being requested and that you have fewer than 2 of. Nothing turns on until you confirm.",
           "sold": "{count, plural, =0 {No sales} one {# sold} other {# sold}} in {days} days",
           "onHand": "{count, plural, =0 {None left} one {# left} other {# left}}",
@@ -6374,12 +6376,17 @@
           "history": "You already bought {count} with an earlier bounty. This quantity is on top.",
           "capHint": "You will pay at most {market}, the market price.",
           "confirm": "Confirm bounty",
-          "changed": "The price or your stock changed. The new suggestion is filled in: check it and confirm again.",
-          "changedKept": "The price or your stock changed. Your price ({price}) is kept; the suggestion is now {suggested}. Confirm again.",
-          "changedKeptLow": "The price or your stock changed. Your price ({price}) is kept but is not above the rate ({rate}). Suggested: {suggested}. To confirm, enter one above the rate.",
-          "gone": "This card is no longer suggested. Nothing was created.",
+          "changed": "This card's figures changed. The new suggestion is filled in: check it and confirm again.",
+          "changedSame": "This card's figures changed; the suggestion is the same. Check them and confirm again.",
+          "changedKept": "This card's figures changed. Your price ({price}) is kept; the suggestion is now {suggested}. Confirm again.",
+          "changedKeptLow": "This card's figures changed. Your price ({price}) is kept but is not above the rate ({rate}). Suggested: {suggested}. To confirm, enter one above the rate.",
+          "gone": "This card is no longer suggested. Check the bounty list to see whether it already has one.",
+          "saveUnknown": "No reply arrived after saving, so it is unknown whether the bounty was created. Check the bounty list before trying again.",
           "empty": "No cards to suggest right now.",
-          "skipped": "Not suggested: {noMarket} without a reliable market price, {ruleAboveMarket} where your rate already pays market or more, and {manualBuyPrice} with a buy price you set.",
+          "skipped": "Not suggested: {reasons}.",
+          "skippedNoMarket": "{count} without a reliable market price",
+          "skippedRule": "{count} where your rate already pays market or more",
+          "skippedManual": "{count} with a buy price you set",
           "searchOff": "Searches are turned off, so they are not counted.",
           "demandError": "Some customer requests could not be read. The list may be incomplete.",
           "salesError": "Sales could not be read. Only customer requests are shown.",
@@ -11855,7 +11862,7 @@
     "ORDER_ALREADY_CLAIMED": "We couldn't link this order.",
     "CLAIM_EMAIL_MISMATCH": "We couldn't link this order.",
     "BOUNTY_PRICE_REQUIRED": "A bounty needs an explicit price. Nothing was saved.",
-    "BOUNTY_BELOW_RULE": "A bounty must pay more than the current rate ({suggested}). At the same amount it would not be an offer.",
+    "BOUNTY_BELOW_RULE": "A bounty must pay more than the current rate ({suggested}).",
     "SET_NOT_IMPORTED": "That set is not imported yet; import it before refreshing its variants.",
     "TCGCSV_GROUP_UNKNOWN": "That TCGCSV group does not exist. Refresh the list.",
     "TCGCSV_GROUP_COVERED": "That group is already covered by a pokemontcg.io set: use the normal import.",

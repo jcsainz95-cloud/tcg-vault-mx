@@ -16,6 +16,9 @@ import type { AdminBountyRowDTO, BountyState, VariantBountyDTO } from '@/types/c
  * y sirve para leer, no para clasificar: ⛔ está prohibido deducir el estado de su signo (§28.4).
  */
 
+/** `id` de los filtros de la lista: a ellos baja «Ir a tus bounties» (§BOUNTY-SUGERENCIAS §4). */
+export const BOUNTY_FILTERS_ID = 'bounty-list-filters';
+
 /** El enum del contrato, en el orden en que lo escribe `AdminBountyRowDTO` (§M2-B.1). */
 export const BOUNTY_STATES: readonly BountyState[] = [
   'activa',
