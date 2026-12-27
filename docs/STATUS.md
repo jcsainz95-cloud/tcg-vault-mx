@@ -129,13 +129,13 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-27 · §CARDSHOW-BOLETOS: ajustes de las enmiendas 3 y 4-bis (entre E2a y E2b) · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
-- Hecho: limpieza de datos clasifica las 4 tablas nuevas (CI roja de E1); `20270118` gana `auto` y `notice*` en `CardShowRefund` (sigue una y aditiva); `pass.moreEditions`; `pass:null` sin edición anunciada y `public` en el panel; primera edición cancelada ⇒ `noEdition`; guardar evento, días o temporada limpia la caché de `page` (otro proceso atrasa ≤ 60 s).
-- Medido: integración completa en 3 partes 6183/6190; los 7 rojos son de este entorno (4 base sin UTF8: repetida con UTF8, verde; 2 `kyc-ine-links` por un S3 de juguete; 1 `ids-stamped-ingest`, también roja en la base `6fb10834`). Tras el cambio 4-bis: `card-show*` 187/187, unitarias 12106/12106, `tsc` y lint 0.
-- POR RATIFICAR (arquitecto): con dos temporadas, el público ve la primera CON edición anunciada cuyo último día no pasó (si todas pasaron, la primera con anunciada). Clasificación de tablas, `CHECK` y caché por proceso: ya ratificados.
-- FALTA (otro backend): E2b (webhook, conciliación, pago tardío `auto`, avisos, correo y QR, `check`, `resend`), lo que sumen las enmiendas 4 y 4-ter, y `entry.reason` en `page`. Un aviso de Stripe de una compra hoy se marca procesado sin efecto (`payments.service.ts:301`, `:465`).
+## Backend (backend) — 2026-12-27 · §CARDSHOW-BOLETOS E2b parte 1 de 2 (COBRAR) · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
+- Hecho: desvío único de avisos de Stripe a `card-show/`; compra pagada; pago tardío `auto`; reembolsos y disputas; relojes de vencimiento (cada minuto) y conciliación (cada 5 min); `clientSecret` nunca vacío; `entry.reason`; `pass.shareCents`; candado C-REF-1 con la puerta del Card Show (6-ter). `prisma/` sin cambio.
+- Medido: integración completa 6223/6226 (6 tandas; 2 saltadas previas; 1 rojo `ids-stamped-ingest`, ya rojo antes); después, `e2b` 38/38 con CSB-52; unitarias 12108/12108; `tsc` y lint 0; `check-stripe-webhook-events.sh` rc 0.
+- POR RATIFICAR (arquitecto): la alerta de un cobro `card_show` SIN compra no tiene fila donde marcarse (queda en bitácora `card_show.payment_without_order`); la consulta `warning_*` se guarda como fila `dispute` ya revertida (no mueve dinero); con dos temporadas, el público ve la primera con edición anunciada no pasada.
+- FALTA (parte 2): enviar correos (boletos con QR, aviso de reembolso, alertas internas: filas de `CardShowRefund` con `noticeNextAttemptAt` y compras con `mailNextAttemptAt`), QR, `tickets/check`, `tickets/resend` (enmienda 5).
 - ABIERTO: contactos (`card-show-contacts.service.ts`) aún no filtran `kind=day` (E3). Previos (§PATRON-COMPRA y «No llegó»): NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón sin ancla.
-- NO MEDIDO: CI (aquí Node 22, CI 24), S3 real, pantalla contra este servidor, tienda, Stripe real.
+- NO MEDIDO: CI (aquí Node 22, CI 24), Stripe real, S3 real, Redis real con dos procesos, pantalla contra este servidor, tienda.
 
 ## Frontend (frontend) — 2026-12-27 · §CARDSHOW-BOLETOS E3 «ver ventas» (sobre E2) · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
 - Hecho E3: liga de prueba en comprar, interruptores «Venta en línea» y «Venta del Pase anual», «Comprar antes de abrir», pestañas «Ventas» y «Asistentes» (con CSV) y Pases en la ficha de contacto. E2 sigue igual.
