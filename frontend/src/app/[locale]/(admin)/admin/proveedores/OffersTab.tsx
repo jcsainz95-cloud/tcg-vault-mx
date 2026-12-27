@@ -23,7 +23,10 @@ const STATUSES: OfferStatus[] = ['open', 'accepted', 'rejected', 'withdrawn', 'e
 /** §8: bloqueos de una oferta que ya no cabe. Mandan sobre los de precio y se ve solo su aviso. */
 const DEAD_END: Record<string, 'coveredWarn' | 'goneWarn'> = { COVERED: 'coveredWarn', INVALID_STATE: 'goneWarn', OFFER_EXPIRED: 'goneWarn' };
 
-/** Ofertas recibidas: aceptar o rechazar (super_admin). El servidor aplica el tope duro (422): mercado, o precio comprobado. */
+/**
+ * Ofertas recibidas: aceptar o rechazar (super_admin). El servidor aplica el tope duro (422): mercado, o precio comprobado.
+ * §PROVEEDORES-ANCLA §8: «Aceptar» paga lo que se ve; lo que se paga y por qué no se puede los manda el servidor.
+ */
 export function OffersTab() {
   const t = useTranslations('admin.suppliers.offers');
   const to = useTranslations('supplier.offerStatus');
