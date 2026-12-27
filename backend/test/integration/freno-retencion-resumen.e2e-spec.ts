@@ -91,7 +91,6 @@ describe('E2E — §FRENO-RETENCION: el resumen de las 08:00 cuenta los fallos d
       held: 'No se pudo actualizar la revisión de 2 precios retenidos. Siguen retenidos.',
       unheld1: 'No se pudo retener 1 precio con un cambio grande; puede estar publicado con el precio nuevo:',
       unheld: 'No se pudieron retener 7 precios con un cambio grande; pueden estar publicados con el precio nuevo:',
-      more: 'Y 2 más.',
       run1: 'No pude revisar si 1 precio cambió de golpe; puede estar publicado sin revisar.',
       run: 'No pude revisar si 12 precios cambiaron de golpe; pueden estar publicados sin revisar.',
       market: 'mercado',
@@ -104,7 +103,6 @@ describe('E2E — §FRENO-RETENCION: el resumen de las 08:00 cuenta los fallos d
       held: 'The review of 2 held prices could not be updated. They are still held.',
       unheld1: '1 price with a big change could not be held; it may be published at the new price:',
       unheld: '7 prices with a big change could not be held; they may be published at the new price:',
-      more: 'And 2 more.',
       run1: 'I could not check whether 1 price changed sharply; it may be published unchecked.',
       run: 'I could not check whether 12 prices changed sharply; they may be published unchecked.',
       market: 'market',
@@ -137,13 +135,13 @@ describe('E2E — §FRENO-RETENCION: el resumen de las 08:00 cuenta los fallos d
     expect(mine()).toHaveLength(1);
     const text = mine()[0].text;
     expect(text).toContain(t.title);
-    for (const line of [t.held, t.unheld, t.more, t.run, t.review, t.inventory]) expect(text).toContain(line);
-    // hasta 5 renglones, los de cambio más grande, con el formato del bloque A
+    for (const line of [t.held, t.unheld, t.run, t.review, t.inventory]) expect(text).toContain(line);
+    // todas, de mayor a menor cambio, con el formato del bloque A
     const lines = text.split('\n').filter((l) => l.includes(`Carta Aviso ${run}`));
-    expect(lines).toHaveLength(5);
+    expect(lines).toHaveLength(7);
     expect(lines[0]).toContain(`${unheld[6].label} · Normal · ${t.market} MX$100.00`);
     expect(lines[0]).toContain('→ MX$7,000.00');
-    expect(text).not.toContain(unheld[0].label);
+    expect(lines[6]).toContain(unheld[0].label);
   });
 
   it.each([

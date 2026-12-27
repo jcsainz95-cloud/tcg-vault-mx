@@ -88,7 +88,7 @@ export const datedBlock = (b: DigestBlock, day: string, l: MailLocale): DigestBl
 });
 
 /** Lo que el bloque C consulta de `pricing` al armar el correo (§FRENO-RETENCION §2). */
-export type BrakePricing = Pick<PricingService, 'vigenteReviewCases'>;
+export type BrakePricing = Pick<PricingService, 'vigenteReviewCases' | 'marketMovesSince'>;
 
 /** §FRENO-RETENCION §2: la hora de México a la que sale el resumen y en la que cortan las filas del freno. */
 const BRAKE_WINDOW_HOUR = 8;
@@ -121,11 +121,11 @@ async function cardNames(prisma: PrismaService, ids: string[]): Promise<Map<stri
   return new Map(cards.map((c) => [c.id, `${c.name} ${c.number} (${c.set.name})`]));
 }
 
-/** El renglón «carta · acabado · mercado X → Y» (bloques A y C). Sin base conocida (`fromCents=null`) solo dice el mercado nuevo. */
-function changeLine(byId: Map<string, string>, r: { cardId: string; productType: string; gradeKey: string; finish: string; fromCents: number | null; toCents: number }, l: MailLocale): string {
+/** El renglón «carta · acabado · mercado X → Y» (bloques A y C). Sin base conocida (`fromCents=null`) solo dice el mercado nuevo; sin mercado, «—». */
+function changeLine(byId: Map<string, string>, r: { cardId: string; productType: string; gradeKey: string; finish: string; fromCents: number | null; toCents: number | null }, l: MailLocale): string {
   const grade = r.productType === 'graded' ? ` · ${r.gradeKey.replace(/:/g, '').toUpperCase()}` : '';
   const from = r.fromCents == null ? '' : `${mailMoney(r.fromCents, l)} `;
-  return `${byId.get(r.cardId) ?? r.cardId} · ${finishLabel(r.finish)}${grade} · ${l === 'en' ? 'market' : 'mercado'} ${from}→ ${mailMoney(r.toCents, l)}`;
+  return `${byId.get(r.cardId) ?? r.cardId} · ${finishLabel(r.finish)}${grade} · ${l === 'en' ? 'market' : 'mercado'} ${from}→ ${r.toCents == null ? '—' : mailMoney(r.toCents, l)}`;
 }
 
 async function releasedBlock(prisma: PrismaService, createdAt: Range): Promise<Localized<DigestBlock> | null> {
@@ -333,6 +333,34 @@ async function brakeFailures(prisma: PrismaService, createdAt: Range, pricing: (
   return out;
 }
 
+/** `{ruta}` / `{path}` del «Qué hacer» (§FRENO-RETENCION §2). */
+const OVERRIDE_PATH: Localized<string> = {
+  es: 'Inventario (editar) → Master Set → la carta → Precios → Venta (y Compra) → «Override» → «Guardar precios»',
+  en: 'Inventory (edit) → Master Set → the card → Prices → Sell (and Buy) → “Override” → “Save prices”',
+};
+
+const byEntity = (x: { entityId: string }, y: { entityId: string }): number => (x.entityId < y.entityId ? -1 : x.entityId > y.entityId ? 1 : 0);
+
+interface Move extends BrakeVariant {
+  entityId: string;
+  fromCents: number | null;
+  toCents: number | null;
+}
+
+/** Cambio en proporción, suba o baje (≥ 1); sin mercado anterior (o sin vigente) ⇒ 0, al final. */
+const changeRatio = (m: Move): number => (m.fromCents && m.toCents ? Math.max(m.toCents / m.fromCents, m.fromCents / m.toCents) : 0);
+
+/** Los renglones `run` con su mercado anterior (misma fuente) → vigente, de mayor a menor cambio en proporción. */
+async function runMoves(run: Unchecked[], pricing: () => BrakePricing): Promise<Move[]> {
+  const moves = await pricing().marketMovesSince(run.map((u) => ({ key: u, failedAt: u.at })));
+  return run
+    .map((u): Move => {
+      const m = moves.get(u.entityId);
+      return { ...u, fromCents: m?.fromMxnCents ?? null, toCents: m?.toMxnCents ?? null };
+    })
+    .sort((x, y) => changeRatio(y) - changeRatio(x) || byEntity(x, y));
+}
+
 async function stuckBlock(prisma: PrismaService, createdAt: Range, brakeAt: Range, pricing: () => BrakePricing): Promise<Localized<DigestBlock> | null> {
   const audit = await prisma.auditLog.findMany({ where: { action: AUDIT_HOLD_STUCK, createdAt }, select: { entityId: true } });
   const n = new Set(audit.map((a) => a.entityId)).size;
@@ -343,10 +371,9 @@ async function stuckBlock(prisma: PrismaService, createdAt: Range, brakeAt: Rang
   const v = failed.run.length;
   if (n === 0 && k === 0 && r === 0 && m === 0 && v === 0) return null;
   const delta = (u: Unheld) => Math.abs(u.toCents - (u.fromCents ?? 0));
-  const top = [...failed.unheld]
-    .sort((x, y) => delta(y) - delta(x) || y.toCents - x.toCents || (x.entityId < y.entityId ? -1 : x.entityId > y.entityId ? 1 : 0))
-    .slice(0, TOP_CHANGES);
-  const byId = await cardNames(prisma, [...top, ...failed.run].map((u) => u.cardId));
+  const unheld = [...failed.unheld].sort((x, y) => delta(y) - delta(x) || y.toCents - x.toCents || byEntity(x, y));
+  const run = v === 0 ? [] : await runMoves(failed.run, pricing);
+  const byId = await cardNames(prisma, [...unheld, ...run].map((u) => u.cardId));
   return localized((l) => {
     const en = l === 'en';
     const rows: DigestRow[] = [];
@@ -388,8 +415,12 @@ async function stuckBlock(prisma: PrismaService, createdAt: Range, brakeAt: Rang
             : `No se pudieron retener ${m} precios con un cambio grande; pueden estar publicados con el precio nuevo:`,
         );
       }
-      for (const u of top) rows.push({ kind: 'mono', text: changeLine(byId, u, l) });
-      if (m > TOP_CHANGES) prose(en ? `And ${m - TOP_CHANGES} more.` : `Y ${m - TOP_CHANGES} más.`);
+      prose(
+        en
+          ? `What to do: check each price on the list. If it is right, nothing; if not: ${OVERRIDE_PATH.en} (Sell is before VAT and the payment fee; it stays until you remove it). Do not count on it being held automatically.`
+          : `Qué hacer: mira cada precio de la lista. Si está bien, nada; si no: ${OVERRIDE_PATH.es} (en Venta es antes de IVA y comisión; queda fijo hasta que lo quites). No cuentes con que se retenga solo.`,
+      );
+      for (const u of unheld) rows.push({ kind: 'mono', text: changeLine(byId, u, l) });
     }
     if (v === 1) {
       prose(en ? 'I could not check whether 1 price changed sharply; it may be published unchecked.' : 'No pude revisar si 1 precio cambió de golpe; puede estar publicado sin revisar.');
@@ -400,11 +431,17 @@ async function stuckBlock(prisma: PrismaService, createdAt: Range, brakeAt: Rang
           : `No pude revisar si ${v} precios cambiaron de golpe; pueden estar publicados sin revisar.`,
       );
     }
-    // E2: la lista de `run` llega en E3.
-    for (const u of failed.run) rows.push({ kind: 'mono', text: `${byId.get(u.cardId) ?? u.cardId} · ${finishLabel(u.finish)}` });
+    if (v > 0) {
+      prose(
+        en
+          ? `What to do: not all will have changed. Check the top ones first: they changed the most. If one looks wrong: ${OVERRIDE_PATH.en}.`
+          : `Qué hacer: no todos habrán cambiado. Mira primero los de arriba: son los que más cambiaron. Si uno no te cuadra: ${OVERRIDE_PATH.es}.`,
+      );
+      for (const u of run) rows.push({ kind: 'mono', text: changeLine(byId, u, l) });
+    }
     const base = appUrl('admin/m10', l);
     if (base) rows.push({ kind: 'link', label: en ? 'View prices to review' : 'Ver precios por revisar', url: `${base}#precios-por-revisar` });
-    const inventory = m > 0 ? appUrl('admin/m1', l) : null;
+    const inventory = m > 0 || v > 0 ? appUrl('admin/m1', l) : null;
     if (inventory) rows.push({ kind: 'link', label: en ? 'Open Inventory' : 'Abrir Inventario', url: inventory });
     return { id: 'C' as const, title: en ? 'Price review' : 'Revisión de precios', rows };
   });

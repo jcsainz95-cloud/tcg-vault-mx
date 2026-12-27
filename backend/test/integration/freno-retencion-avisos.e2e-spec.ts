@@ -267,6 +267,78 @@ describe('E2E — §FRENO-RETENCION: los avisos del resumen de las 08:00 (FR-14 
     expect(lineOf(text, c)).toHaveLength(0);
   });
 
+  describe('FR-15: todas las cartas, con su «Qué hacer»', () => {
+    it.each(['es', 'en'] as const)('(%s) 7 `unheld` + tanda `run` de 8 ⇒ las 15 nombradas, `run` por cambio en proporción y «Abrir Inventario»', async (l) => {
+      const t = T[l];
+      await ownerLocale(l);
+      const day = '2036-08-10';
+      const lost = await cards(7);
+      for (const [i, c] of lost.entries()) await unheld(c, 10_000, 30_000 + i * 1_000, mx(day, 10));
+      const [tenth, double, noPrior, flat, up11, up12, up13, up14] = await cards(8);
+      const moves: [Card, number][] = [
+        [double, 20_000],
+        [up11, 11_000],
+        [up12, 12_000],
+        [up13, 13_000],
+        [up14, 14_000],
+        [tenth, 1_000],
+      ];
+      for (const [c, now] of moves) {
+        await market(c, 10_000, plus(day, -1));
+        await market(c, now, day);
+      }
+      // El barrido del día siguiente repite el precio nuevo (serie diaria): el «anterior» sigue siendo el de antes del fallo.
+      await market(tenth, 1_000, plus(day, 1));
+      // Una fila más vieja y otra de OTRA fuente no son el anterior.
+      await market(double, 40_000, plus(day, -5));
+      await w.h.prisma.priceReference.create({
+        data: { cardId: double.id, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', source: 'tcgdex', priceMxnCents: 500, capturedDate: new Date(`${plus(day, -1)}T00:00:00.000Z`), evidenceDate: new Date(`${plus(day, -1)}T00:00:00.000Z`), refKind: 'market' },
+      });
+      // Precio sin cambio desde hace un mes (serie write-on-change: solo avanza `evidenceDate`).
+      await w.h.prisma.priceReference.create({
+        data: { cardId: flat.id, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', source: 'tcgcsv_singles', priceMxnCents: 7_000, capturedDate: new Date(`${plus(day, -30)}T00:00:00.000Z`), evidenceDate: new Date(`${day}T00:00:00.000Z`), refKind: 'market' },
+      });
+      await market(noPrior, 30_000, day);
+      await runBatch([noPrior, flat, up11, up12, double, up13, up14, tenth], mx(day, 10));
+
+      expect((await cronFor(day)).status).toBe('sent');
+      const text = mine()[0].text;
+      for (const c of [...lost, tenth, double, noPrior, flat, up11, up12, up13, up14]) expect(lineOf(text, c)).toHaveLength(1);
+      expect(text).toContain(t.unheld(7));
+      expect(text).toContain(t.unheldDo);
+      expect(text).toContain(t.run(8));
+      expect(text).toContain(t.runDo);
+      expect(text).toContain(`${t.inventory}: `);
+      expect(text).not.toContain(l === 'es' ? 'Y 2 más' : 'And 2 more');
+
+      const line = (c: Card) => lineOf(text, c)[0];
+      expect(line(lost[6])).toContain(`${t.market} MX$100.00 → MX$360.00`);
+      expect(line(tenth)).toContain(`${t.market} MX$100.00 → MX$10.00`);
+      expect(line(double)).toContain(`${t.market} MX$100.00 → MX$200.00`);
+      expect(line(flat)).toContain(`${t.market} MX$70.00 → MX$70.00`);
+      expect(line(noPrior)).toContain(`${t.market} → MX$300.00`);
+      const at = (c: Card) => text.indexOf(c.label);
+      const order = [tenth, double, up14, up13, up12, up11, flat, noPrior].map(at);
+      expect(order).toEqual([...order].sort((x, y) => x - y));
+      // Cada grupo: su renglón, su «Qué hacer» y después sus cartas.
+      expect(text.indexOf(t.unheld(7))).toBeLessThan(text.indexOf(t.unheldDo));
+      for (const c of lost) expect(at(c)).toBeGreaterThan(text.indexOf(t.unheldDo));
+      for (const c of lost) expect(at(c)).toBeLessThan(text.indexOf(t.run(8)));
+      expect(text.indexOf(t.run(8))).toBeLessThan(text.indexOf(t.runDo));
+      expect(at(tenth)).toBeGreaterThan(text.indexOf(t.runDo));
+    });
+
+    it('solo `run` ⇒ también «Abrir Inventario»; una variante sin mercado sigue nombrada', async () => {
+      const day = '2036-08-20';
+      const [a] = await cards(1);
+      await runOne(a, mx(day, 10));
+      expect((await cronFor(day)).status).toBe('sent');
+      const text = mine()[0].text;
+      expect(lineOf(text, a)).toEqual([`${a.label} · Normal · mercado → —`]);
+      expect(text).toContain('Abrir Inventario: ');
+    });
+  });
+
   describe('ventana y envío', () => {
     it('una fila escrita TARDE con un `at` viejo sale en el resumen de la ventana en que se ESCRIBIÓ', async () => {
       const day = '2036-05-10';
