@@ -3160,3 +3160,4 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 00:15 UTC del 27: Lote de correos (turno 12): construido, verificado y subido (`ee1088bb`); siete casos al `arquitecto` a78a41d495b9b39a9 (enmienda 3). PR 228 (L6) abierta, CI en curso.
 - 00:19 UTC del 27: Correos: enmienda 3 commiteada (`486c2cfe`) y ronda 2 del servidor lanzada (a99423a4f7d1f46c9). Ensayo de uniones de la fila anotado en ALTA-LOTE-PAGINA. PR 228 con CI en curso.
 - 00:37 UTC del 27: Correos: ronda 2 subida (`1ab3db56`); `qa` a4de831e77d4d91a6 y `seguridad-lead` a14f9d6764e76d8c6 midiendo desde las 00:37 UTC. PR 228 con CI en curso. `frontend` del turno 9 sigue.
+- 00:38 UTC del 27: PR 228 (L6) EN VERDE 105 de 105, `clean`; cuerpo al día; aviso programado borrado; dueño avisado. Pregunta abierta: «¿Publicas ya la 228?».
