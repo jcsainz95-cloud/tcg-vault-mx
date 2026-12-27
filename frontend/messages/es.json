@@ -2379,7 +2379,14 @@
         "fixedInvalid": "Escribe un importe válido, por ejemplo 150 o 150.50.",
         "aboveCap": "No puede pasar del mercado de hoy ({cap}).",
         "save": "Guardar",
-        "cancel": "Cancelar"
+        "cancel": "Cancelar",
+        "pctCheckedLabel": "{pct} % del precio comprobado",
+        "checkedLabel": "precio comprobado {price}",
+        "uncheckedLabel": "sin precio comprobado",
+        "aboveCheckedWarn": "Este precio rebasa el precio comprobado ({cap}). No se pueden aceptar ofertas hasta que lo bajes.",
+        "pctChecked": "Porcentaje del precio comprobado",
+        "backToPctChecked": "Si escribes un porcentaje, la solicitud vuelve a calcularse sobre el precio comprobado en vez del precio fijo.",
+        "aboveCheckedCap": "No puede pasar del precio comprobado ({cap})."
       },
       "create": {
         "title": "Nueva solicitud",
@@ -2402,7 +2409,12 @@
         "aboveCap": "No puede pasar del mercado de hoy ({cap}). Es un tope que nadie puede saltar.",
         "capNote": "La solicitud dura 14 días. Las tiendas solo ven el precio en pesos.",
         "publish": "Publicar solicitud",
-        "cancel": "Cancelar"
+        "cancel": "Cancelar",
+        "pctChecked": "Porcentaje del precio comprobado",
+        "checked": "Precio comprobado {price} · tope {cap}",
+        "unchecked": "Esta carta no tiene precio comprobado: solo se puede publicar con un precio fijo en pesos. Tope: mercado sin comprobar {cap}.",
+        "modePctChecked": "Porcentaje del precio comprobado (normal {pct} %)",
+        "aboveCheckedCap": "No puede pasar del precio comprobado ({cap}). Es un tope que nadie puede saltar."
       },
       "offers": {
         "status": "Estado",
@@ -11640,7 +11652,9 @@
       "ADJUST_REQUIRED": "Indica el porcentaje de ajuste de cada pieza ajustada.",
       "OK_NOT_NM": "Una pieza que no llegó en NM no puede aceptarse sin devolver o ajustar.",
       "ALREADY_PAID_DIFFERENT": "Este acuerdo ya se pagó con otro método.",
-      "NOTHING_TO_PAY": "No hay nada que pagar en este acuerdo."
+      "NOTHING_TO_PAY": "No hay nada que pagar en este acuerdo.",
+      "ABOVE_CHECKED_CAP": "Ese precio rebasa el precio comprobado de la carta. No se permite pagar más.",
+      "NO_CHECKED_PRICE": "Esta carta no tiene precio comprobado: solo vale un precio fijo en pesos."
     },
     "brand": "Portal de proveedores",
     "loading": "Verificando sesión…",

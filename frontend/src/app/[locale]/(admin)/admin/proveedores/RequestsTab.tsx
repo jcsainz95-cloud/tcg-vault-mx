@@ -102,6 +102,9 @@ function CreateRequestForm({ onDone }: { onDone: () => void }) {
   });
   const mk = market.data;
   const needsFixed = !!mk && !mk.hasMarket;
+  // §PROVEEDORES-ANCLA: el servidor dice contra qué midió; `checked` cambia los nombres, `unchecked` explica la pausa.
+  const checked = mk?.priceBasis === 'checked';
+  const unchecked = mk?.priceBasis === 'unchecked';
   const fixedCents = fixed.trim() === '' ? null : pesosToCents(fixed);
   const fixedBad = fixedCents !== null && Number.isNaN(fixedCents);
   // Tope duro: solo se COMPARA contra `capCents` del servidor (no se calcula precio). El servidor vuelve a validar (422).
@@ -172,9 +175,13 @@ function CreateRequestForm({ onDone }: { onDone: () => void }) {
       {mk && (
         <div className="sm:col-span-2 flex flex-col gap-3">
           <p className="font-mono text-sm text-text">
-            {mk.hasMarket
-              ? t('market', { market: formatMoneyCents(mk.marketCents ?? 0, locale), cap: formatMoneyCents(mk.capCents ?? 0, locale) })
-              : t('noMarket')}
+            {unchecked
+              ? t('unchecked', { cap: formatMoneyCents(mk.capCents ?? 0, locale) })
+              : !mk.hasMarket
+                ? t('noMarket')
+                : checked
+                  ? t('checked', { price: formatMoneyCents(mk.marketCents ?? 0, locale), cap: formatMoneyCents(mk.capCents ?? 0, locale) })
+                  : t('market', { market: formatMoneyCents(mk.marketCents ?? 0, locale), cap: formatMoneyCents(mk.capCents ?? 0, locale) })}
           </p>
           {!needsFixed && (
             <Select
@@ -182,16 +189,16 @@ function CreateRequestForm({ onDone }: { onDone: () => void }) {
               value={mode}
               onChange={(e) => setMode(e.target.value as 'pct' | 'fixed')}
               options={[
-                { value: 'pct', label: t('modePct', { pct: mk.defaultPctBps / 100 }) },
+                { value: 'pct', label: t(checked ? 'modePctChecked' : 'modePct', { pct: mk.defaultPctBps / 100 }) },
                 { value: 'fixed', label: t('modeFixed') },
               ]}
             />
           )}
           {!needsFixed && mode === 'pct' && (
-            <Input label={t('pct')} type="number" min={1} max={100} step="0.01" suffix="%" value={pct} onChange={(e) => setPct(e.target.value)} hint={mk.suggestedUnitCents != null ? t('suggested', { price: formatMoneyCents(mk.suggestedUnitCents, locale) }) : undefined} />
+            <Input label={t(checked ? 'pctChecked' : 'pct')} type="number" min={1} max={100} step="0.01" suffix="%" value={pct} onChange={(e) => setPct(e.target.value)} hint={mk.suggestedUnitCents != null ? t('suggested', { price: formatMoneyCents(mk.suggestedUnitCents, locale) }) : undefined} />
           )}
           {(needsFixed || mode === 'fixed') && (
-            <Input label={t('fixed')} inputMode="decimal" prefix="MX$" value={fixed} onChange={(e) => setFixed(e.target.value)} error={fixedBad ? t('fixedInvalid') : aboveCap ? t('aboveCap', { cap: formatMoneyCents(mk.capCents ?? 0, locale) }) : undefined} />
+            <Input label={t('fixed')} inputMode="decimal" prefix="MX$" value={fixed} onChange={(e) => setFixed(e.target.value)} error={fixedBad ? t('fixedInvalid') : aboveCap ? t(checked ? 'aboveCheckedCap' : 'aboveCap', { cap: formatMoneyCents(mk.capCents ?? 0, locale) }) : undefined} />
           )}
           <p className="text-xs text-muted">{t('capNote')}</p>
         </div>
@@ -224,6 +231,8 @@ function RequestRow({ r, canEdit }: { r: SupplyRequestAdmin; canEdit: boolean })
     },
   });
   const active = r.status === 'open';
+  const checked = r.priceBasis === 'checked';
+  const unchecked = r.priceBasis === 'unchecked';
   const fixedCents = fixed.trim() === '' ? null : pesosToCents(fixed);
   const fixedBad = fixedCents !== null && Number.isNaN(fixedCents);
   const aboveCap = r.capCents != null && fixedCents != null && !Number.isNaN(fixedCents) && fixedCents > r.capCents;
@@ -242,17 +251,27 @@ function RequestRow({ r, canEdit }: { r: SupplyRequestAdmin; canEdit: boolean })
       <CardLine card={r.card} />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <Badge tone={REQUEST_TONE[r.status]}>{ts(r.status)}</Badge>
-        <span className="font-mono text-sm text-text">{t('price', { price: formatMoneyCents(r.unitCents ?? 0, locale) })}</span>
+        {/* En pausa (`unchecked`) una solicitud por % no tiene precio: no se pinta «MX$0.00». */}
+        {!(unchecked && r.unitCents == null) && (
+          <span className="font-mono text-sm text-text">{t('price', { price: formatMoneyCents(r.unitCents ?? 0, locale) })}</span>
+        )}
         <span className="font-mono text-sm text-muted">
-          {r.fixedPrice ? t('fixedLabel') : r.pctBps != null ? t('pctLabel', { pct: r.pctBps / 100 }) : ''}
-          {r.marketCents != null ? ` · ${t('marketLabel', { market: formatMoneyCents(r.marketCents, locale) })}` : ` · ${t('noMarketLabel')}`}
+          {r.fixedPrice ? t('fixedLabel') : r.pctBps != null ? t(r.priceBasis === 'market' ? 'pctLabel' : 'pctCheckedLabel', { pct: r.pctBps / 100 }) : ''}
+          {' · '}
+          {unchecked
+            ? t('uncheckedLabel')
+            : r.marketCents == null
+              ? t('noMarketLabel')
+              : checked
+                ? t('checkedLabel', { price: formatMoneyCents(r.marketCents, locale) })
+                : t('marketLabel', { market: formatMoneyCents(r.marketCents, locale) })}
         </span>
       </div>
       <p className="font-mono text-sm text-text">
         {t('qtys', { wanted: r.qtyWanted, reserved: r.qtyReserved, received: r.qtyReceived, open: r.qtyOpen })} · {t('offersCount', { count: r.offersCount })}
         {r.bestOfferUnitCents != null ? ` · ${t('best', { price: formatMoneyCents(r.bestOfferUnitCents, locale) })}` : ''}
       </p>
-      {r.aboveCap && <Banner variant="danger">{t('aboveCapWarn', { cap: formatMoneyCents(r.capCents ?? 0, locale) })}</Banner>}
+      {r.aboveCap && <Banner variant="danger">{t(checked ? 'aboveCheckedWarn' : 'aboveCapWarn', { cap: formatMoneyCents(r.capCents ?? 0, locale) })}</Banner>}
       {active && <Expiry iso={r.expiresAt} />}
       <ApiErrorBanner error={m.error} />
       {canEdit && active && !editing && (
@@ -264,8 +283,8 @@ function RequestRow({ r, canEdit }: { r: SupplyRequestAdmin; canEdit: boolean })
       {editing && (
         <form className="grid gap-4 border-l-2 border-border-strong pl-4 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); save(); }}>
           <Input label={t('qtyWanted')} type="number" min={Math.max(1, r.qtyReserved)} value={qty} onChange={(e) => setQty(e.target.value)} />
-          {r.marketCents != null && <Input label={t('pct')} hint={r.fixedPrice ? t('backToPct') : undefined} type="number" min={1} max={100} step="0.01" suffix="%" value={pct} onChange={(e) => setPct(e.target.value)} />}
-          <Input label={t('fixedOptional')} inputMode="decimal" prefix="MX$" value={fixed} onChange={(e) => setFixed(e.target.value)} error={fixedBad ? t('fixedInvalid') : aboveCap ? t('aboveCap', { cap: formatMoneyCents(r.capCents ?? 0, locale) }) : undefined} />
+          {r.marketCents != null && <Input label={t(checked ? 'pctChecked' : 'pct')} hint={r.fixedPrice ? t(checked ? 'backToPctChecked' : 'backToPct') : undefined} type="number" min={1} max={100} step="0.01" suffix="%" value={pct} onChange={(e) => setPct(e.target.value)} />}
+          <Input label={t('fixedOptional')} inputMode="decimal" prefix="MX$" value={fixed} onChange={(e) => setFixed(e.target.value)} error={fixedBad ? t('fixedInvalid') : aboveCap ? t(checked ? 'aboveCheckedCap' : 'aboveCap', { cap: formatMoneyCents(r.capCents ?? 0, locale) }) : undefined} />
           <div className="sm:col-span-3 flex gap-3">
             <Button type="submit" loading={m.isPending} disabled={fixedBad || aboveCap}>{t('save')}</Button>
             <Button type="button" variant="ghost" onClick={() => setEditing(false)}>{t('cancel')}</Button>
