@@ -340,6 +340,7 @@ describe('CR-3 — una fila por liberación, en la MISMA transacción que el cie
     expect(await audits(STUCK)).toHaveLength(0);
     spy.mockRestore();
     await sweep(k);
+    expect(await audits(STUCK)).toHaveLength(1); // el barrido SIGUIENTE reintenta (sin reiniciar)
     await sweep(k);
     (review as unknown as { stuckNoticed: Set<string> }).stuckNoticed.clear(); // «reinicio» del proceso
     await sweep(k);
