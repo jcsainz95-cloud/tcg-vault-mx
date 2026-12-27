@@ -67,14 +67,19 @@ export class CardShowPublicController {
 
   /** §CARDSHOW-BOLETOS §5: `201` compra nueva; `200` la misma (mismo `clientKey` y cuerpo). 30/10 min por IP. */
   @Post('orders')
-  async createOrder(@Body(new StrictBodyPipe(CreateCardShowOrderDto)) dto: Record<string, unknown>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  async createOrder(
+    @Body(new StrictBodyPipe(CreateCardShowOrderDto)) dto: Record<string, unknown>,
+    @Headers('x-cs-preview') previewToken: string | undefined,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     res.setHeader('Cache-Control', 'no-store');
     const d = await this.throttle.hitOrder(ipThrottleKey(req.ip));
     if (!d.allowed) {
       res.setHeader('Retry-After', String(Math.max(1, d.retryAfterSeconds)));
       throw new BusinessException('RATE_LIMITED', HttpStatus.TOO_MANY_REQUESTS, 'rate limited', { retryAfterSeconds: d.retryAfterSeconds });
     }
-    const { created, order } = await this.orders.create(dto as unknown as CreateCardShowOrderDto);
+    const { created, order } = await this.orders.create(dto as unknown as CreateCardShowOrderDto, Date.now(), previewToken);
     res.status(created ? HttpStatus.CREATED : HttpStatus.OK);
     return order;
   }
@@ -94,9 +99,9 @@ export class CardShowPublicController {
 
   /** §CARDSHOW-BOLETOS §5: precio y cupo al instante. Sin caché. */
   @Get('offer')
-  async getOffer(@Res({ passthrough: true }) res: Response) {
+  async getOffer(@Headers('x-cs-preview') previewToken: string | undefined, @Res({ passthrough: true }) res: Response) {
     res.setHeader('Cache-Control', 'no-store');
-    return this.boletos.offer();
+    return this.boletos.offer(Date.now(), previewToken);
   }
 
   /** Siempre `202` `{ok:true}`: no revela si el correo ya existía y no manda ningún correo. 6.ª en 1 h por IP ⇒ `429`. */

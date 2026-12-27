@@ -30,7 +30,7 @@ import { inCardShowOrdersTx, ORDER_HOLD_MS, ORDER_NO_CAPACITY_MS } from './card-
 import { CardShowPaymentsService } from './card-show-payments.service';
 import { isAutoRefundMarker } from './card-show-settlement.service';
 import { maskEmail, nameNormOf } from './contact.util';
-import { dayIsOpen, dayPrice, editionsOfYear, eventSaleState, passSaleState } from './event-sales.util';
+import { dayIsOpen, dayPrice, editionsOfYear, eventSaleState, ignoringSwitchAndOpening, passSaleState } from './event-sales.util';
 import { dayToIso } from './event-time.util';
 
 export const MAX_PENDING_PER_MAILBOX = 5;
@@ -67,12 +67,14 @@ export class CardShowOrdersService {
   ) {}
 
   /** `created=false` ⇔ repetición idempotente (mismo `clientKey` y cuerpo): la misma compra, token y precio. */
-  async create(dto: CreateCardShowOrderDto, now: number = Date.now()): Promise<{ created: boolean; order: CreatedOrder }> {
+  async create(dto: CreateCardShowOrderDto, now: number = Date.now(), previewToken?: string): Promise<{ created: boolean; order: CreatedOrder }> {
     // Honeypot: un campo oculto con valor no crea nada. Error genérico (no se nombra el campo).
     if (dto.website && dto.website.trim() !== '') throw bad('body');
     const form = this.tokens.verifyFormToken(dto.formToken, 'leads', now);
     if (form.status === 'invalid') throw bad('formToken', 'invalid form token');
     const p = this.purchaseOf(dto);
+    // §11: la liga de prueba solo quita interruptor y apertura; cobro, cupo, precio y correo, los reales.
+    const preview = this.tokens.previewIsValid(previewToken, now);
     const mailboxHmac = this.cardShow.mailboxHmac(p.email);
 
     const { row, created } = await inCardShowOrdersTx(
@@ -87,7 +89,7 @@ export class CardShowOrdersService {
         // La edad del formulario solo se exige a una compra NUEVA: repetir la misma no crea nada.
         if (form.status === 'expired') throw BusinessException.badRequest('FORM_EXPIRED', 'form expired');
         if (form.status === 'too_fast') throw bad('formToken', 'form submitted too fast');
-        const made = dto.kind === 'day' ? await this.dayOrder(tx, dto, p, now) : await this.passOrder(tx, dto, p, now);
+        const made = dto.kind === 'day' ? await this.dayOrder(tx, dto, p, now, preview) : await this.passOrder(tx, dto, p, now, preview);
 
         const pending = await tx.cardShowTicketOrder.count({
           where: {
@@ -245,9 +247,9 @@ export class CardShowOrdersService {
 
   // ───────────────────────────── boleto del día ─────────────────────────────
 
-  private async dayOrder(tx: Prisma.TransactionClient, dto: CreateCardShowOrderDto, p: Purchase, now: number) {
+  private async dayOrder(tx: Prisma.TransactionClient, dto: CreateCardShowOrderDto, p: Purchase, now: number, preview: boolean) {
     const ev = await tx.cardShowEvent.findUnique({ where: { id: dto.eventId }, include: { days: { orderBy: { date: 'asc' } } } });
-    if (!ev || !eventSaleState(ev, ev.days, now).selling) throw conflict('CS_NOT_ON_SALE');
+    if (!ev || !eventSaleState(preview ? ignoringSwitchAndOpening(ev) : ev, ev.days, now).selling) throw conflict('CS_NOT_ON_SALE');
     const orderId = randomUUID();
     const rows: (Prisma.CardShowTicketCreateManyInput & { entryPriceCents: number; priceTier: CardShowPriceTier; dayId: string })[] = [];
     for (const person of p.people) {
@@ -301,7 +303,7 @@ export class CardShowOrdersService {
 
   // ───────────────────────────── Pase anual ─────────────────────────────
 
-  private async passOrder(tx: Prisma.TransactionClient, dto: CreateCardShowOrderDto, p: Purchase, now: number) {
+  private async passOrder(tx: Prisma.TransactionClient, dto: CreateCardShowOrderDto, p: Purchase, now: number, preview: boolean) {
     const ev = await tx.cardShowEvent.findUnique({ where: { id: dto.eventId }, include: { days: { orderBy: { date: 'asc' } } } });
     const year = ev?.days.length ? Number(dayToIso(ev.days[0].date).slice(0, 4)) : null;
     const season = year === null ? null : await tx.cardShowPassSeason.findUnique({ where: { year } });
@@ -312,7 +314,7 @@ export class CardShowOrdersService {
     });
     const editions = editionsOfYear(events, year, now);
     // Con `taken=0`: aquí solo «¿está a la venta?»; el cupo se mira abajo, para responder CS_SOLD_OUT con `left`.
-    if (!passSaleState(season, editions, 0, now).selling) throw conflict('CS_NOT_ON_SALE');
+    if (!passSaleState(preview ? ignoringSwitchAndOpening(season) : season, editions, 0, now).selling) throw conflict('CS_NOT_ON_SALE');
     // La compra de pases cuelga de la PRIMERA edición del año (§3).
     if (editions[0].id !== ev.id) throw bad('eventId');
     if (p.people.length > ev.maxPerOrder) throw bad('attendees', 'too many passes');

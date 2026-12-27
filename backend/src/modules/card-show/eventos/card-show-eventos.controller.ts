@@ -101,6 +101,13 @@ export class CardShowEventosController {
     return this.boletos.putSeason(year, raw as unknown as PutPassSeasonDto, userId);
   }
 
+  // ── «Comprar antes de abrir» (§CARDSHOW-BOLETOS §11) ──
+  @Post('preview-link')
+  previewLink(@Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'no-store');
+    return this.boletos.previewLink();
+  }
+
   // ── eventos ──
   @Get('events')
   listEvents() {

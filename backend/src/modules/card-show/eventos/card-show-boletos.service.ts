@@ -1,12 +1,15 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Prisma, CardShowPassSeason } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { CardShowTokensService, PREVIEW_TTL_MS } from '../card-show-tokens.service';
+import { ENV } from '../card-show.constants';
 import { BusinessException } from '../../../common/business.exception';
 import { runSerializable } from '../../../common/serializable-retry';
 import { AuditService } from '../../audit/audit.service';
 import { PutPassSeasonDto } from './card-show-boletos.dto';
 import { CardShowPageCache } from './card-show-page.cache';
-import { dayIsOpen, dayPrice, Edition, editionsOfYear, eventSaleState, lastSaleDay, passSaleState, PriceTier, SaleReason } from './event-sales.util';
+import { dayIsOpen, dayPrice, Edition, editionsOfYear, eventSaleState, ignoringSwitchAndOpening, lastSaleDay, passSaleState, PriceTier, SaleReason } from './event-sales.util';
 import { computePageStage, formatLeft, PageEventLite } from './event-page.util';
 import { dayToIso, isRealIsoDay, todayInTz } from './event-time.util';
 
@@ -42,6 +45,8 @@ export type PublicOffer = {
   maxPerOrder: number;
   days: { dayId: string; date: string; unitCents: number | null; buyable: boolean; left: number | 'available' | null }[];
   pass: PublicPass | null;
+  /** Solo si llegó `X-CS-Preview` (§11). */
+  preview?: boolean;
 };
 
 const bad = (field: string, message = 'invalid value'): BusinessException => BusinessException.badRequest('VALIDATION_ERROR', message, { field });
@@ -80,13 +85,31 @@ export class CardShowBoletosService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly pageCache: CardShowPageCache,
+    private readonly tokens: CardShowTokensService,
+    private readonly config: ConfigService,
   ) {}
 
   // ───────────────────────────── público ─────────────────────────────
 
-  /** `GET /card-show/offer`: sin caché, precio y cupo al instante del servidor. */
-  async offer(now: number = Date.now()): Promise<PublicOffer> {
-    const pass = await this.publicPass(now);
+  /**
+   * `GET /card-show/offer`: sin caché, precio y cupo al instante del servidor. `previewToken`: la cabecera `X-CS-Preview`,
+   * si llegó; entonces la respuesta dice `preview`.
+   */
+  async offer(now: number = Date.now(), previewToken?: string): Promise<PublicOffer> {
+    if (previewToken === undefined) return this.offerAt(now, false);
+    const preview = this.tokens.previewIsValid(previewToken, now);
+    return { ...(await this.offerAt(now, preview)), preview };
+  }
+
+  /** §11: la liga de «Comprar antes de abrir». El token va en el fragmento y no se guarda en ningún lado. */
+  previewLink(now: number = Date.now()): { url: string; expiresAt: string } {
+    const raw = (this.config.get<string>(ENV.PUBLIC_BASE_URL) ?? this.config.get<string>('APP_BASE_URL') ?? 'https://tcghunt.mx').trim();
+    const site = raw.split(',')[0].replace(/\/+$/, '');
+    return { url: `${site}/card-show/comprar#preview=${this.tokens.previewToken(now)}`, expiresAt: new Date(now + PREVIEW_TTL_MS).toISOString() };
+  }
+
+  private async offerAt(now: number, preview: boolean): Promise<PublicOffer> {
+    const pass = await this.publicPass(now, preview);
     const evs = await this.prisma.cardShowEvent.findMany({
       where: { isLegacy: false, cancelledAt: null, announceAt: { not: null, lte: new Date(now) } },
       include: { days: { orderBy: { date: 'asc' } } },
@@ -95,7 +118,7 @@ export class CardShowBoletosService {
     const ev = current ? evs.find((e) => e.id === current.id) : undefined;
     if (!ev) return { selling: false, reason: 'noEvent', tier: null, earlyLastDay: null, maxPerOrder: 0, days: [], pass };
 
-    const state = eventSaleState(ev, ev.days, now);
+    const state = eventSaleState(preview ? ignoringSwitchAndOpening(ev) : ev, ev.days, now);
     const taken = ev.entryCapacity === null ? new Map<string, number>() : await takenByDay(this.prisma, ev.id, ev.days.map((d) => d.id), now);
     const days = ev.days.map((d) => {
       const { unitCents } = dayPrice(ev, ev.days, d, now);
@@ -120,7 +143,7 @@ export class CardShowBoletosService {
    * año anunciada (§3, CSB-28), cuyo último día no ha pasado; sin ninguna, `null`. Fecha y sede SOLO de ediciones
    * anunciadas (la cancelada se rotula).
    */
-  async publicPass(now: number = Date.now()): Promise<PublicPass | null> {
+  async publicPass(now: number = Date.now(), preview = false): Promise<PublicPass | null> {
     const today = todayInTz(now, DEFAULT_TZ);
     const seasons = await this.prisma.cardShowPassSeason.findMany({ where: { year: { gte: Number(today.slice(0, 4)) } }, orderBy: { year: 'asc' } });
     if (!seasons.length) return null;
@@ -133,7 +156,7 @@ export class CardShowBoletosService {
     }) ?? views[0];
     const { s, editions } = chosen;
     const taken = await this.prisma.cardShowPass.count({ where: { seasonId: s.id, ...liveAt(now) } });
-    const state = passSaleState(s, editions, taken, now);
+    const state = passSaleState(preview ? ignoringSwitchAndOpening(s) : s, editions, taken, now);
     return {
       year: s.year,
       selling: state.selling,

@@ -86,6 +86,14 @@ export function eventSaleState(ev: SellableEvent, days: readonly PricedDay[], no
   return { selling: true };
 }
 
+/**
+ * §11 «Comprar antes de abrir»: ignora SOLO el interruptor y `salesOpenAt` (boleto y temporada del pase). Anuncio,
+ * cancelación, cierre, precio y cupo siguen mandando.
+ */
+export function ignoringSwitchAndOpening<T extends { onlineSalesEnabled: boolean; salesOpenAt: Date | null }>(x: T): T {
+  return { ...x, onlineSalesEnabled: true, salesOpenAt: new Date(0) };
+}
+
 // ───────────────────────────── Pase anual (§3) ─────────────────────────────
 
 export interface Edition {
