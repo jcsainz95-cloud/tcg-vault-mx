@@ -65,7 +65,7 @@ Sobre §MESA-ALZA (`API_CONTRACT_MESA_ALZA.md`, «MA»). `BS` = `backend/src/mod
 | Correo, cuerpo (folio y botón a `account`) | «Para continuar con tu venta necesitamos tu identificación oficial (INE). Súbela desde tu cuenta, en «Verificación de identidad». Tus cartas siguen con nosotros y no tienes que enviar nada más.» | «To continue with your sale we need your official ID. Upload it from your account, under “Identity verification”. We still have your cards and you don't need to send anything else.» |
 
 ## Paso 0 y pruebas previas
-- S4 (ratificado 2026-12-27; `backend`: 0 de 699 alzas previas cambian). Lista cerrada de pruebas previas tocadas: `buylist.m5a-offer-aml` (siembra), `mesa-alza.e2e`, `mesa-alza-kit`, `avisos.pendings`, `buylist-sweep.closedat`, `mail.privacy-footer` (campos, marca, campana y correo de este anexo). Otra ⇒ PARAR.
+- S4 (ratificado 2026-12-27; `backend`: 0 de 699 alzas previas cambian). Lista cerrada de pruebas previas tocadas: `buylist.m5a-offer-aml` (siembra), `mesa-alza.e2e`, `mesa-alza-kit`, `avisos.pendings`, `buylist-sweep.closedat`, `mail.privacy-footer`, `refund-review` (campos, marca, campana y correo de este anexo). En `refund-review`, solo `+2 −0`: `'sellRequestIneRequestedTemplate'` en su orden y un comentario; otro cambio es rojo. Otra ⇒ PARAR.
 - S6 (`frontend`) La fila admite los errores nuevos, no el genérico.
 - **NO MEDIBLE:** diales reales, cuentas de operador, alzas aprobadas sin pagar.
 
