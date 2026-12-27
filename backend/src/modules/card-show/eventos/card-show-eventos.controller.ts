@@ -105,9 +105,9 @@ export class CardShowEventosController {
 
   // ── «Comprar antes de abrir» (§CARDSHOW-BOLETOS §11) ──
   @Post('preview-link')
-  previewLink(@Res({ passthrough: true }) res: Response) {
+  previewLink(@Res({ passthrough: true }) res: Response, @CurrentUser('id') userId: string) {
     res.setHeader('Cache-Control', 'no-store');
-    return this.boletos.previewLink();
+    return this.boletos.previewLink(userId);
   }
 
   // ── eventos ──

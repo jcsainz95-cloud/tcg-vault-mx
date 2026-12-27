@@ -102,10 +102,14 @@ export class CardShowBoletosService {
   }
 
   /** §11: la liga de «Comprar antes de abrir». El token va en el fragmento y no se guarda en ningún lado. */
-  previewLink(now: number = Date.now()): { url: string; expiresAt: string } {
+  async previewLink(actorUserId: string, now: number = Date.now()): Promise<{ url: string; expiresAt: string }> {
     const raw = (this.config.get<string>(ENV.PUBLIC_BASE_URL) ?? this.config.get<string>('APP_BASE_URL') ?? 'https://tcghunt.mx').trim();
     const site = raw.split(',')[0].replace(/\/+$/, '');
-    return { url: `${site}/card-show/comprar#preview=${this.tokens.previewToken(now)}`, expiresAt: new Date(now + PREVIEW_TTL_MS).toISOString() };
+    const expiresAt = new Date(now + PREVIEW_TTL_MS).toISOString();
+    const url = `${site}/card-show/comprar#preview=${this.tokens.previewToken(now)}`;
+    // La liga permite cobrar con la venta apagada: queda quién la pidió y hasta cuándo vale. ⛔ Sin liga ni token.
+    await this.audit.log({ actorUserId, action: 'card_show.preview_link_create', entityType: 'CardShow', after: { expiresAt } });
+    return { url, expiresAt };
   }
 
   private async offerAt(now: number, preview: boolean): Promise<PublicOffer> {

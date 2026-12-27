@@ -109,6 +109,22 @@ describe('§CARDSHOW-BOLETOS E3 — liga de «Comprar antes de abrir»', () => {
   });
   afterAll(async () => h?.close());
 
+  it('la emisión queda en la bitácora con quién y hasta cuándo, sin liga ni token; sin permiso no queda nada', async () => {
+    const rows = () => h.prisma.auditLog.findMany({ where: { action: 'card_show.preview_link_create', createdAt: { gte: since } } });
+    const since = new Date();
+    await h.api('POST', '/admin/card-show/preview-link', { json: {} });
+    for (const t of [operator, customer]) await link(t);
+    expect(await rows()).toEqual([]);
+    const r = await link();
+    expect(r.status).toBe(201);
+    const { url, expiresAt } = r.body as { url: string; expiresAt: string };
+    const got = await rows();
+    const actor = await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.admin.email }, select: { id: true } });
+    expect(got.map((a) => [a.actorUserId, a.entityType, a.after])).toEqual([[actor.id, 'CardShow', { expiresAt }]]);
+    const all = JSON.stringify(got);
+    expect([all.includes(url), all.includes(tokenOf(url)), all.includes('preview=')]).toEqual([false, false, false]);
+  });
+
   it('CSB-26: solo super_admin la emite; va en el fragmento y vale 24 h; no se guarda en la base', async () => {
     expect((await h.api('POST', '/admin/card-show/preview-link', { json: {} })).status).toBe(401);
     for (const t of [operator, customer]) expect((await link(t)).status).toBe(403);
@@ -119,7 +135,9 @@ describe('§CARDSHOW-BOLETOS E3 — liga de «Comprar antes de abrir»', () => {
     expect(Object.keys(r.body as object).sort()).toEqual(['expiresAt', 'url']);
     expect(url).toMatch(/^https?:\/\/[^/]+\/card-show\/comprar#preview=[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
     expect(Math.abs(Date.parse(expiresAt) - (before + DAY_MS))).toBeLessThan(10_000);
-    expect(await h.prisma.auditLog.count({ where: { createdAt: { gte: new Date(before) }, action: { startsWith: 'card_show.' } } })).toBe(0);
+    // Lo único que deja en la base es su renglón de bitácora (arriba); ni la liga ni una fila propia.
+    const written = await h.prisma.auditLog.findMany({ where: { createdAt: { gte: new Date(before) }, action: { startsWith: 'card_show.' } }, select: { action: true } });
+    expect(written).toEqual([{ action: 'card_show.preview_link_create' }]);
   });
 
   it('CSB-26: el público no compra antes de abrir; con la liga vigente, boleto y pase sí, y cobra de verdad', async () => {
