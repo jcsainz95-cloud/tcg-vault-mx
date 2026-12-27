@@ -9,6 +9,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Finish, Prisma, VariantPriceOverride } from '@prisma/client';
 import { isDefaultVersion, pieceVersionOf } from '../../common/card-version';
+import { BUY_PREMIUM_FLOOR_POLICY } from '../../common/pricing-curve';
 import { variantKey } from '../../common/variant-key';
 import { PrismaService } from '../../prisma/prisma.service';
 import { DemandGapsService } from '../demand/demand-gaps.service';
@@ -29,6 +30,11 @@ export const SUGGESTION_WANTED_QTY = 2;
 export const SUGGESTION_CANDIDATES_PER_SOURCE = 200;
 
 const DAY_MS = 86_400_000;
+/**
+ * `composeVariantPricing` pide la política del eje de VENTA y aquí solo se leen `market`, `buy` y `bounty`: se le pasa una
+ * constante y ⛔ no se lee el dial de venta desde un camino de COMPRA (candado PF-11).
+ */
+const UNUSED_SALE_POLICY = BUY_PREMIUM_FLOOR_POLICY;
 /** §1: acabado de una carta pedida sin ventas ni deseo: normal, holofoil, reverse holo y el resto. `Record` ⇒ un acabado nuevo no compila sin su lugar. */
 const FINISH_RANK: Readonly<Record<Finish, number>> = { normal: 0, holofoil: 1, reverse_holo: 2, first_edition_holofoil: 3, first_edition: 4 };
 const finishRank = (f: Finish) => FINISH_RANK[f];
@@ -257,7 +263,6 @@ export class BountySuggestionsService {
 
     const openKeys = open.map((c) => ({ cardId: c.cardId, productType: 'raw' as const, gradeKey: 'raw:NM', finish: c.finish }));
     const curve = await this.pricing.loadPricingCurve();
-    const salePolicy = await this.pricing.loadSalePremiumFloorPolicy();
     const refs = await this.pricing.getReferencesBatch(openKeys);
     // Con un caso de revisión vigente el cotizador no paga nada («precio pendiente»): no se sugiere.
     const underReview = await this.review.vigenteCaseVariantKeySet(openKeys);
@@ -275,7 +280,7 @@ export class BountySuggestionsService {
       const ref = refs.get(key) ?? null;
       const rarity = card.rarityCanonical ?? card.rarity;
       // T y M por el cuerpo de la consola (mismo mercado y misma curva que valida el alta, `variant-controls.service.ts`).
-      const { market, buy } = composeVariantPricing(ref, curve, null, rarity, salePolicy);
+      const { market, buy } = composeVariantPricing(ref, curve, null, rarity, UNUSED_SALE_POLICY);
       const curveQuoteCents = buy.suggestedCents;
       const marketMxnCents = market.referenceMxnCents;
       if (marketMxnCents == null || curveQuoteCents == null || underReview.has(key) || evidence?.variant(c.cardId, c.finish)) {
@@ -289,7 +294,7 @@ export class BountySuggestionsService {
       }
       const prior = existing?.bountyAcquiredQty ?? 0;
       // §2: la fila se compone con el bounty hipotético y solo sale si quedaría PAGANDO (candado de carta rara incluido).
-      const bounty = composeVariantPricing(ref, curve, hypotheticalBounty(c, existing, price, prior), rarity, salePolicy).bounty;
+      const bounty = composeVariantPricing(ref, curve, hypotheticalBounty(c, existing, price, prior), rarity, UNUSED_SALE_POLICY).bounty;
       if (!bounty?.effective || bounty.payoutCents == null) {
         skipped.noMarket += 1;
         continue;
