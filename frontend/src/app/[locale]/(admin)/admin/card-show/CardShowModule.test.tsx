@@ -460,6 +460,16 @@ describe('contactos (CSE-1.19)', () => {
     expect(blk).toHaveTextContent('Compra CS-000200 · 20 ene 2027 · Tarjeta · MX$300.00');
     expect(blk).toHaveTextContent('Ana López Ruiz · 1 de 3 entradas usadas');
     expect(blk).toHaveTextContent('Diego López Ruiz · 0 de 3 entradas usadas');
+    // Enmienda E3: con pases, «Sin eventos todavía.» contradiría lo que se ve abajo.
+    expect(screen.queryByText('Sin eventos todavía.')).toBeNull();
+  });
+
+  it.each([[undefined], [[]]])('ficha sin eventos y sin pases (%j): sí dice «Sin eventos todavía.»', async (passes) => {
+    const u = userEvent.setup();
+    m.getCsContact.mockResolvedValue({ ...ANA_DETAIL, events: [], passes });
+    await openContacts(u);
+    await u.click(await screen.findByRole('button', { name: 'Ana López Ruiz' }));
+    expect(await screen.findByText('Sin eventos todavía.')).toBeInTheDocument();
   });
 
   it.each([[undefined], [[]]])('ficha sin pases (%j): no se pinta el bloque vacío', async (passes) => {

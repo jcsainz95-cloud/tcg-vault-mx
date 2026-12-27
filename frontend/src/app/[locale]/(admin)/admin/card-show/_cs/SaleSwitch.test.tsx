@@ -52,7 +52,7 @@ describe('«Venta en línea» del evento', () => {
     const s = await sw('Venta en línea');
     expect(s).toHaveAttribute('aria-checked', 'false');
     await u.click(s);
-    expect(dialog()).toHaveTextContent(/El público podrá comprar y se cobra de verdad, desde la fecha de apertura \(15 ene/);
+    expect(dialog()).toHaveTextContent(/Desde la fecha de apertura \(15 ene[^)]*\) el público podrá comprar y se le cobra de verdad\. Si falta algo para vender, esta pantalla dirá qué\./);
     await u.click(within(dialog()).getByRole('button', { name: 'Cancelar' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(m.patchCsEvent).not.toHaveBeenCalled();
@@ -88,7 +88,7 @@ describe('«Venta en línea» del evento', () => {
     server = { ...EVENT, onlineSalesEnabled: true };
     editor();
     await u.click(await sw('Venta en línea'));
-    expect(dialog()).toHaveTextContent('Solo se detienen las compras nuevas. Lo ya vendido sigue valiendo.');
+    expect(dialog()).toHaveTextContent('Ya no se podrán empezar compras nuevas. Quien ya estaba pagando puede terminar, y lo vendido sigue valiendo.');
     await u.click(within(dialog()).getByRole('button', { name: 'Sí, apagar' }));
     await waitFor(() => expect(m.patchCsEvent).toHaveBeenCalledWith('e2', { onlineSalesEnabled: false, version: 3 }));
   });
@@ -107,7 +107,7 @@ describe('«Venta del Pase anual»', () => {
     panel();
     const s = await sw('Venta del Pase anual');
     await u.click(s);
-    expect(dialog()).toHaveTextContent('se cobra de verdad');
+    expect(dialog()).toHaveTextContent('se le cobra de verdad');
     expect(m.putCsPassSeason).not.toHaveBeenCalled();
     await u.click(within(dialog()).getByRole('button', { name: 'Sí, prender' }));
     await waitFor(() => expect(m.putCsPassSeason).toHaveBeenCalledWith(2027, {

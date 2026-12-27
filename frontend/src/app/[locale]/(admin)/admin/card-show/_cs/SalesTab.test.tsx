@@ -51,7 +51,7 @@ describe('Ventas del evento', () => {
       ['card', 'MX$24,000.00', /Con tarjeta/],
       ['cash', 'MX$6,001.00', /En efectivo/],
       ['refunded', 'MX$180.00', /Devuelto/],
-      ['disputed', 'MX$70.00', /En aclaración con el banco/],
+      ['disputed', 'MX$70.00', /Reclamado al banco/],
       ['net', 'MX$29,000.00', /Neto.*no se le ha quitado la comisión/],
       ['fee', 'MX$901.00', /Comisión.*no está descontada del neto/],
       ['pending', 'MX$123.00', /Apartado sin pagar.*todavía no es dinero/i],
@@ -73,7 +73,7 @@ describe('Ventas del evento', () => {
     expect(figure(ev, 'gross')).toHaveTextContent('MX$30,000.00');
     expect(document.body.textContent).not.toContain('31,500.00');
     expect(pass).toHaveTextContent(/Pases cobrados.*10/);
-    expect(pass).toHaveTextContent(/Quedan 190 de 200/);
+    expect(pass).toHaveTextContent(/Disponibles: 190 de 200/);
   });
 
   it('por día: lo que entra, lo apartado, lo que queda y lo cobrado por tarifa, tal cual', async () => {
@@ -81,7 +81,7 @@ describe('Ventas del evento', () => {
     const table = await screen.findByRole('table', { name: 'Por día' });
     const [, d1, d2] = within(table).getAllByRole('row');
     for (const text of ['37', '2', '111 de 150', '30 · MX$1,800.00', '7 · MX$700.00']) expect(d1).toHaveTextContent(text);
-    expect(d2).toHaveTextContent('Sin cupo');
+    expect(d2).toHaveTextContent('Sin límite');
     const ev = screen.getByTestId('cs-sales-event');
     expect(ev).toHaveTextContent('31 · MX$1,860.00');
     expect(ev).toHaveTextContent('13 · MX$1,300.00');
@@ -90,7 +90,7 @@ describe('Ventas del evento', () => {
   it('CSB-49: con compras sin comisión, el aviso junto a la comisión; sin ellas, no está', async () => {
     show();
     const pass = await screen.findByTestId('cs-sales-pass');
-    expect(figure(pass, 'fee')).toHaveTextContent('Comisión incompleta: faltan 2 compras');
+    expect(figure(pass, 'fee')).toHaveTextContent('Comisión incompleta: faltan las de 2 compras');
     expect(figure(screen.getByTestId('cs-sales-event'), 'fee')).not.toHaveTextContent('incompleta');
   });
 
@@ -98,8 +98,20 @@ describe('Ventas del evento', () => {
     m.request.mockResolvedValue({ ...SALES, totals: { ...SALES.totals, feeCents: 0, feeMissing: 1 }, pass: null });
     show();
     const ev = await screen.findByTestId('cs-sales-event');
-    expect(figure(ev, 'fee')).toHaveTextContent('Comisión incompleta: faltan 1 compras');
+    expect(figure(ev, 'fee')).toHaveTextContent('Comisión incompleta: falta la de 1 compra');
     expect(screen.queryByTestId('cs-sales-pass')).toBeNull();
+  });
+
+  it.each([
+    ['es', 1, 'Comisión incompleta: falta la de 1 compra'],
+    ['es', 3, 'Comisión incompleta: faltan las de 3 compras'],
+    ['en', 1, 'Incomplete fee: missing for 1 purchase'],
+    ['en', 3, 'Incomplete fee: missing for 3 purchases'],
+  ] as const)('CSB-49 (%s): con %i sin comisión el aviso concuerda en número', async (locale, n, text) => {
+    m.request.mockResolvedValue({ ...SALES, totals: { ...SALES.totals, feeMissing: n }, pass: null });
+    show(locale);
+    const ev = await screen.findByTestId('cs-sales-event');
+    expect(within(figure(ev, 'fee')).getByText(text, { exact: true })).toBeInTheDocument();
   });
 
   it('sin ventas lo dice, sin pintar cifras en cero', async () => {

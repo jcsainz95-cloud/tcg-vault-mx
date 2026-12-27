@@ -108,7 +108,7 @@ function MoneyList({ m, money }: { m: CsMoney; money: (c: number) => string }) {
           </dt>
           <dd className="m-0 flex flex-col items-end gap-1">
             <span className="font-serif text-xl tabular text-text">{money(m[field])}</span>
-            {key === 'fee' && m.feeMissing > 0 && <span className="border-l-2 border-accent pl-2 text-sm text-text">{t('feeMissing', { n: String(m.feeMissing) })}</span>}
+            {key === 'fee' && m.feeMissing > 0 && <span className="border-l-2 border-accent pl-2 text-sm text-text">{t('feeMissing', { n: m.feeMissing })}</span>}
           </dd>
         </div>
       ))}

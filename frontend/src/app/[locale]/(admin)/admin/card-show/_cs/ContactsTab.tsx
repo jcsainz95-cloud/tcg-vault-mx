@@ -224,7 +224,9 @@ function FichaBody({ d, onClose, closeLabel, t }: { d: CsContactDetail; onClose:
       </div>
 
       <Eyebrow>{t('history')}</Eyebrow>
-      {d.events.length === 0 ? <p className="text-sm text-muted">{t('noEvents')}</p> : d.events.map((e) => <EventHistory key={e.event.id} e={e} contact={d} />)}
+      {/* §11: la compra de pases no liga evento; con pases, «Sin eventos todavía.» mentiría. */}
+      {d.events.length === 0 && !d.passes?.length && <p className="text-sm text-muted">{t('noEvents')}</p>}
+      {d.events.map((e) => <EventHistory key={e.event.id} e={e} contact={d} />)}
       <InterestedNext entries={d.interestedInNext ?? []} />
       <Passes passes={d.passes ?? []} />
 
