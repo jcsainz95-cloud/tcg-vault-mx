@@ -11,6 +11,8 @@
  * 🔒 **Enlaces (SDX-I-8):** todo enlace sale de `appUrl` con una ruta `admin/…` hacia una PÁGINA del panel que exige sesión: el aviso, la lista y
  * la página de ajustes (`admin/m10`, donde está «¿Quién puede comprar guías?»). ⛔ Ningún `/api/`, ⛔ ninguna cadena de consulta,
  * ⛔ ningún token: los escáneres de correo siguen los enlaces y lo que sigan no debe hacer nada.
+ * §CORREOS-RESUMEN §5, solo en `AVG-3`: el bloque de vendedores trae negocio (o nombre e inicial), ⛔ sin teléfono, correo ni
+ * apellido completo, y ⛔ no se pinta a un buzón `@jakomi.mx`; su enlace lleva `?tab=contactos` (una pestaña, no ejecuta nada).
  */
 import { MailMessage } from '../mail/mail.port';
 import { greetingName, NameSourceLike } from '../mail/greeting-name';
