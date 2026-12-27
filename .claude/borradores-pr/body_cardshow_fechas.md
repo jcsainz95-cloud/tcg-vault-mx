@@ -15,6 +15,7 @@ Lo pediste para antes del anuncio en redes del lunes 28 de diciembre a las 8:30 
 ## Qué entra
 
 - **En la página del Card Show**, donde decía «Fechas: Por anunciar» ahora dice «Fechas 2027» con una fecha por renglón: 17 y 18 de abril, 21 y 22 de agosto, 27 y 28 de noviembre. El texto de arriba cambia a «Ya hay fechas para 2027. Deja tu correo y te avisamos antes que a nadie.»
+- **Al dejar el correo**, la página contestaba «Listo. Te avisaremos al correo cuando se anuncie.», que ya no cuadraba con una página que enseña fechas. Ahora contesta «Listo. Te avisaremos al correo sobre el próximo Card Show.»
 - **En la vista previa del enlace** (lo que sale al pegar la liga en WhatsApp, Facebook, Instagram o X): el título es «Card Show CDMX 2027» y la descripción trae las tres fechas. Ya no dice diciembre de 2026, ni «Entrada libre», ni la sede.
 - **La imagen de la vista previa es nueva.** La anterior decía «5 y 6 de diciembre», «Entrada libre», «CDMX 2026» y traía una leyenda de trabajo que nunca debió verse. La nueva dice «Card Show CDMX 2027» y las tres fechas, con el logo de TCG HUNT.
 - **Las fechas se quitan solas cuando pasan.** Al terminar el 18 de abril la página y la vista previa enseñan solo agosto y noviembre, y así hasta la última. Nadie tiene que acordarse de cambiarlo.
@@ -22,7 +23,7 @@ Lo pediste para antes del anuncio en redes del lunes 28 de diciembre a las 8:30 
 ## Qué no entra
 
 - **Ni precios ni venta de boletos**, como pediste. En ningún texto ni en la imagen aparecen las palabras boleto, entrada, pase, precio, preventa, gratis o comprar.
-- El archivo de calendario viejo y los correos de bienvenida del formulario anterior todavía hablan de diciembre. No están a la vista desde la página nueva; se corrigen aparte.
+- El archivo de calendario viejo y el correo de bienvenida del registro anterior (el del código QR impreso para diciembre) todavía hablan de diciembre. La página nueva no lleva a ninguno de los dos, y el formulario «Avísame del próximo» no manda ese correo (el suyo dice «Recibimos tus datos» y no menciona fechas). Se corrigen aparte.
 - Vender boletos en línea va en su propia publicación (la venta abre el 15 de enero).
 
 ## Qué no cambia
@@ -45,7 +46,7 @@ Deshaciendo esta publicación la página vuelve a «Por anunciar» y la vista pr
 
 ## Dos cosas que conviene que sepas
 
-- **Si mueves o cancelas una de las tres fechas, avísame.** Están escritas en la página, no salen de tu panel, así que cambiarlas es un arreglo chico de mi lado.
+- **Si mueves o cancelas una de las tres fechas, dilo.** Están escritas en la página, no salen de tu panel, así que cambiarlas es un arreglo chico de desarrollo.
 - **Cuando anuncies una edición en tu panel del Card Show, la página cambia sola**: deja de enseñar este aviso y enseña la edición con su precio, o «La venta abre pronto». Mientras no quieras que se vea ningún precio, no la anuncies todavía en el panel.
 
 ## Pregunta (si no contestas, se queda como está)
