@@ -137,12 +137,12 @@
 - ABIERTO: contactos (`card-show-contacts.service.ts`) aún no filtran `kind=day` (E3). Previos (§PATRON-COMPRA y «No llegó»): NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón sin ancla.
 - NO MEDIDO: CI (aquí Node 22, CI 24), S3 real, pantalla contra este servidor, tienda, Stripe real.
 
-## Frontend (frontend) — 2026-12-27 · §CARDSHOW-BOLETOS E2, pantallas 1 y 2 y enmiendas 4-ter y 5 · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
-- Hecho: comprar, pago, «mis boletos» con «Qué sigue», `/card-show/boleto` (lo que abre el QR), `/card-show/reenviar`, `?pase`, casilla atada al texto visto e imagen neutra al compartir. Enmienda 5: reenvío sin aviso por buzón, textos ratificados y liga fija «Reenviar mis boletos» en `/card-show`. Falta E3: interruptores, ventas, asistentes, liga de prueba.
-- Medido (enmienda 5): vitest `app/card-show` + `content` 353 en verde (13 saltados, previos), tsc 0, lint sin errores. Antes de la enmienda 5: suite entera 8295 en verde y Playwright `card-show*` 16/16. `mockOnly` nuevas: 0.
-- **BLOQUEA LA VENTA (backend):** en `8f102a8e` ningún controlador de `backend/src` publica `tickets/check` ni `tickets/resend` (`git grep tickets` en `*.controller.ts`: sin resultados).
-- Contrato y textos ratificados en la enmienda 5 (la pantalla lee justo los campos de §5). Dueño: `public/card-show/og.png`.
-- NO MEDIDO: Playwright y `next build` con la enmienda 5, pantallas contra el servidor real, Stripe real, escaneo del QR con un teléfono, lector de pantalla, Safari/iPhone, CI.
+## Frontend (frontend) — 2026-12-27 · §CARDSHOW-BOLETOS E3 «ver ventas» (sobre E2) · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
+- Hecho E3: liga de prueba en comprar, interruptores «Venta en línea» y «Venta del Pase anual», «Comprar antes de abrir», pestañas «Ventas» y «Asistentes» (con CSV) y Pases en la ficha de contacto. E2 sigue igual.
+- Construido contra el contrato §11 con respuestas de prueba: en `3bd024d7` ningún controlador publica `sales`, `attendees`, `export.csv` ni `preview-link`, y los DTO de evento y temporada rechazan `onlineSalesEnabled` (sin el backend, hasta «Guardar Pase anual» daría 400).
+- Medido: vitest `app/card-show`, panel Card Show, `lib/api`, `lib/i18n`, `lib/measurement`, `consent`, `test`: 1672 en verde (1671 + `PageBuilder` corregido), tsc 0, lint sin errores. `mockOnly` nuevas: 0.
+- **BLOQUEA LA VENTA (backend):** en `3bd024d7` ningún controlador de `backend/src` publica `tickets/check` ni `tickets/resend` (`git grep`: sin resultados).
+- NO MEDIDO: Playwright (incl. `card-show-boletos.spec.ts` cambiado) y `next build`, capturas, pantallas contra el servidor real, Stripe real, escaneo del QR, lector de pantalla, Safari/iPhone, CI.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
