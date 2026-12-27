@@ -1193,6 +1193,14 @@
     "cancelado": "Cancelado"
   },
   "sellerFlujo": {
+    "deposit": {
+      "netEstimatedLabel": "Se te depositarían (estimado)",
+      "estimateNote": "Puede cambiar cuando revisemos tus cartas.",
+      "estimatePendingNote": "Cuenta con el nuevo precio propuesto, que aún no aceptas.",
+      "paidLabel": "Te depositamos",
+      "offeredLabel": "Lo que te ofrecimos",
+      "notInDeposit": "No entra en el depósito"
+    },
     "persona": {
       "title": "Entrega en persona",
       "body": "Acordamos contigo entregar tus cartas en persona. No hay guía que imprimir ni dirección a la que enviar.",
@@ -7403,6 +7411,16 @@
           "sinRespaldo": "{count, plural, one {# precio sin ventas que lo respalden} other {# precios sin ventas que lo respalden}}",
           "sinVerificar": "{count, plural, one {# precio sin verificar todavía} other {# precios sin verificar todavía}}",
           "mercadoBajo": "{count, plural, one {# precio con el mercado por debajo de lo anunciado} other {# precios con el mercado por debajo de lo anunciado}}"
+        },
+        "loadError": {
+          "report": "No se pudo cargar el informe de precios.",
+          "mode": "No se pudo cargar el modo actual."
+        },
+        "failure": {
+          "now": "<strong>La tienda no puede comprobar los precios ahora.</strong> Mientras dure, las cartas sueltas sin gradear pueden quedarse sin precio de compra (salvo el tuyo a mano) y sus bounties en pausa. La venta sigue con el último precio guardado. Se reanuda sola al arreglarse; si mañana sigues viendo este aviso, avisa a sistemas. Si pones «Vigilando» o «Apagada», vuelven la compra y los bounties calculados como antes, sin revisar ventas (pagarías sin esa protección), y no se vuelve a encender sola.",
+          "recorded": "<strong>Hubo una falla al comprobar precios.</strong> Registrada: {when}. La prueba de ahora sí funcionó: se reanudó sola y no tienes que cambiar el modo. Mientras duró, las cartas sueltas sin gradear pudieron quedarse sin precio de compra (salvo el tuyo a mano) y sus bounties en pausa; la venta usó el último precio guardado. Las solicitudes de venta de ese rato pueden traer cartas sin precio: pónselo al revisarlas.",
+          "link": "Ver y cambiar el modo",
+          "linkView": "Ver el modo"
         },
         "fuse": "En la última revisión no se aplicó ningún cambio porque los datos llegaron raros. Rigen los precios de ayer.",
         "legend": "Modo",

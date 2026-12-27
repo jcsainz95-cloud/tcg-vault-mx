@@ -19,7 +19,9 @@ import { setStoredUser, patchStoredUser, getStoredUser, markIntentionalLogout } 
 import { mockCardMatchesQuery } from './mock/catalog-search';
 import * as fx from './mock/fixtures';
 import * as mirrorMock from './mock/mirror';
+import { mockEvidenceModeSaved, mockEvidenceSettings } from './api/price-evidence';
 import { fetchVaultPhysicalInventory } from './api/vault-physical';
+import { mockPatternAdminRows, mockPatternSellerDetail } from './api/buylist-pattern-mock';
 import { MOCK_LEAGUE, mockApplyLeague } from './mock/buylist-league';
 import { mockUnlinkedPrice, mockLinkRepair, mockLinkExceptions, mockLinkConfirm, mockSetAutoLink, mockFinishReview, mockFinishDecision, mockSetCards, mockCardConfirm, mockAutoLinkRuns } from './mock/link-repair';
 import { registerLinkRepairMock } from './api/catalog-link-repair';
@@ -3403,7 +3405,7 @@ export async function getSellRequest(id: string): Promise<SellRequestDetailDTO> 
   const req = fx.mockSellRequests.find((r) => r.sellRequestId === id);
   if (!req) throw new ApiClientError(404, { code: 'NOT_FOUND', message: 'Sell request not found' });
   const ownerLocale = getStoredUser()?.locale === 'en' ? 'en' : 'es';
-  return delay(fx.mockSellRequestDetailDTO(req, ownerLocale));
+  return delay(mockPatternSellerDetail(fx.mockSellRequestDetailDTO(req, ownerLocale)));
 }
 
 /**
@@ -5839,8 +5841,8 @@ export async function getAdminBuylist(
     });
   }
   // MOCK: espeja los filtros server-side v1.25 en memoria.
-  let data = fx.mockAdminBuylist.map((r) =>
-    fx.mockAdminBuylistDTO({ ...r, seller: r.seller ?? mockSellerFor(r.userId) }),
+  let data = mockPatternAdminRows(
+    fx.mockAdminBuylist.map((r) => fx.mockAdminBuylistDTO({ ...r, seller: r.seller ?? mockSellerFor(r.userId) })),
   );
   if (filters.status) {
     const set = new Set(filters.status.split(',').map((s) => s.trim()).filter(Boolean));
@@ -8008,7 +8010,7 @@ export async function getAdminUserAudit(
 /** Todos los diales (contrato GET /admin/settings). */
 export async function getSettings(): Promise<SettingsDTO> {
   if (!(MOCKS_BUILD && config.useMocks)) return apiRequest<SettingsDTO>('/admin/settings');
-  return delay(fx.mockSettings);
+  return delay(await mockEvidenceSettings(fx.mockSettings));
 }
 
 /**
@@ -8027,6 +8029,7 @@ export async function updateSettings(patch: EditableSettingsPatch): Promise<Sett
     for (const k of OWNER_ONLY_SETTING_DTO_KEYS) delete body[k];
   }
   fx.setMockSettings(body);
+  mockEvidenceModeSaved(patch.priceEvidenceMode);
   return delay(fx.mockSettings);
 }
 

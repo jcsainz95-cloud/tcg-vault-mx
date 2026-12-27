@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import type { AdminSellItemDTO, BuylistPatternDTO, BuylistStampDTO, CardLanguage } from '@/types/contract';
 import { usePatternLabel } from '@/components/domain/PatternText';
+import { versionNames, withRef, type LineVersion } from '@/lib/buylist-version';
 import { cn } from '@/lib/cn';
 
 /**
@@ -32,6 +33,23 @@ export function stampChoices(item: Pick<AdminSellItemDTO, 'versions' | 'versionO
     else if (v.pattern) out.set(v.pattern.productId, asChoice(v.pattern));
   }
   return [...out.values()];
+}
+
+/**
+ * §PATRON-COMPRA 9c · rótulos del selector (sin idioma por opción): si dos se pintarían igual, la liga pasa a «tipo largo ·
+ * rótulo» y, si aún empatan, cada una suma su referencia. Sin empate quedan como están.
+ */
+export function choiceNames(choices: StampChoice[], base: (c: StampChoice) => string, stampLong: (type: string) => string): Map<number, string> {
+  const names = new Map(choices.map((c) => [c.productId, base(c)]));
+  const tied = () => {
+    const all = [...names.values()];
+    return choices.filter((c) => all.filter((x) => x === names.get(c.productId)).length > 1);
+  };
+  for (const c of tied()) {
+    if (!c.pattern) names.set(c.productId, [stampLong(c.type), c.label].filter(Boolean).join(' · '));
+  }
+  for (const c of tied()) names.set(c.productId, withRef(names.get(c.productId)!, c.productId));
+  return names;
 }
 
 /** Lo tocado hasta ahora: en una carta con liga son DOS dimensiones y ninguna se rellena sola (BES-1). */
@@ -72,21 +90,28 @@ export function ReceivedVersionSelector({
   const t = useTranslations('admin.m5.flow.f2.version');
   const tn = useTranslations('sellerFlujo.version.name');
   const patternName = usePatternLabel();
-  const choiceLabel = (o: StampChoice) => (o.pattern ? patternName(o.pattern) : o.label || tn('league'));
+  const td = useTranslations('versionDetail');
+  const stampLong = (type: string) => (td.has(`long.${type}`) ? td(`long.${type}`) : '');
   const declared = declaredPick(item);
   const options: CardLanguage[] = ['en', 'es'];
   const stamps = stampChoices(item);
+  const labels = choiceNames(stamps, (o) => (o.pattern ? patternName(o.pattern) : o.label || tn('league')), stampLong);
   const stampOpts: { productId: number | null; label: string }[] = [
     { productId: null, label: tn('normal') },
-    ...stamps.map((o) => ({ productId: o.productId, label: choiceLabel(o) })),
+    ...stamps.map((o) => ({ productId: o.productId, label: labels.get(o.productId)! })),
   ];
   const cur: PartialPick = pick ?? {};
   const done = completePick(item, pick);
   const differs = done != null && (done.language !== declared.language || (done.productId ?? null) !== (declared.productId ?? null));
-  const nameOf = (lang: CardLanguage, productId: number | null | undefined) =>
-    stamps.length > 0
-      ? `${t(lang)} · ${productId == null ? tn('normal') : (stamps.find((s) => s.productId === productId) ? choiceLabel(stamps.find((s) => s.productId === productId)!) : tn('league'))}`
-      : t(lang);
+  const sideOf = (lang: CardLanguage, productId: number | null | undefined): LineVersion => {
+    const o = stamps.find((c) => c.productId === productId);
+    return { language: lang, stamp: o && !o.pattern ? o : null, pattern: o?.pattern ?? null };
+  };
+  /** Lo declarado, como se le nombra frente a lo tocado (regla de dos lados de 9c). */
+  const declaredName = () =>
+    stamps.length > 0 && done != null
+      ? versionNames(sideOf(declared.language, declared.productId), sideOf(done.language, done.productId), { t: (k) => (k === 'en' || k === 'es' ? t(k) : tn(k)), patternName, stampLong }, true).declared
+      : t(declared.language);
   return (
     <div className="flex basis-full flex-col gap-1" data-testid={`received-version-${item.id}`}>
       <span className="eyebrow" id={`received-lang-label-${item.id}`}>
@@ -154,7 +179,7 @@ export function ReceivedVersionSelector({
       )}
       {differs && (
         <span className="text-xs leading-[1.5] text-muted" data-testid={`received-version-mismatch-${item.id}`}>
-          {t('mismatch', { declared: nameOf(declared.language, declared.productId) })}
+          {t('mismatch', { declared: declaredName() })}
         </span>
       )}
     </div>

@@ -33,7 +33,7 @@ import { isValidMxPhone } from '../users/phone-mx';
 import { cardProductRefKey, PricingService } from '../pricing/pricing.service';
 // v1.91⟨precios⟩ (M-75, §PRE.C/5, criterio 875): gate de COMPRA sobre casos de revisión abiertos.
 import { PriceReviewService } from '../pricing/price-review.service';
-import { PriceEvidenceService } from '../pricing/price-evidence.service';
+import { EvidenceInfo, PriceEvidenceService } from '../pricing/price-evidence.service';
 import { bountyRemainingQty } from '../pricing/bounty-progress';
 import { publicPtcgoCode, toCardDTO } from '../catalog/catalog.service';
 import { SettingsService } from '../settings/settings.service';
@@ -47,6 +47,7 @@ import { maskClabe } from '../../common/crypto/pii-mask';
 // las reglas puras del peldaño 1 (`bountyPayoutCents`, `bountyGuardBasis`) no se importan fuera de
 // `money.ts` (censo cerrado en `test/money.bounty-cap.spec.ts`).
 import { mesaFields, mxn } from './decision-table-mesa';
+import { buyVersionNamesOf } from './buylist-version-names';
 import { AcquisitionQuoteResult, PriceBasis, quoteAcquisitionWithGuard, usdToMxnCents } from '../../common/money';
 // §BUYLIST-ES F1: castigo de idioma (entero half-up, la misma `scaleByPct` del español de venta) y la traza de la curva de compra (% mostrado).
 import { LANGUAGE_ORDER, scaleByPct, versionKeyOf } from '../../common/card-version';
@@ -192,6 +193,7 @@ import {
   isAboveAcceptedPrice,
   payoutDTOOf,
   projectPayoutNetCents,
+  sellerDepositOf,
   statusClockOf,
 } from './buylist-payout';
 import type { ProjectionLine } from './buylist-payout';
@@ -662,10 +664,10 @@ export function offerProjectionGaps(
  * Caché de proceso LLENADA por `primeStamps` (una lectura de los ids que faltan o caducaron, TTL 5 min) en los puntos de entrada async; `null` = producto
  * que no es de liga (promo/deck_exclusive) o inexistente. Datos de catálogo, no de dinero: el dinero sale del congelado de la fila.
  */
-const STAMP_CACHE = new Map<number, { stamp: { type: StampType; label: string | null; productId: number } | null; pattern?: { code: string; label: string } | null; at: number }>();
+const STAMP_CACHE = new Map<number, { stamp: { type: StampType; label: string | null; productId: number } | null; pattern?: { productId: number; code: string; label: string } | null; at: number }>();
 const STAMP_CACHE_TTL_MS = 5 * 60_000;
 /** §BALL: el patrón de reverse de un `cardProductId` (misma caché que `stampOf`); `null` si no es un patrón. */
-function patternOf(pid: number | null | undefined): { code: string; label: string } | null {
+function patternOf(pid: number | null | undefined): { productId: number; code: string; label: string } | null {
   return pid == null ? null : (STAMP_CACHE.get(pid)?.pattern ?? null);
 }
 function stampOf(pid: number | null | undefined): { type: StampType; label: string | null; productId: number } | null {
@@ -731,6 +733,7 @@ function toAdminSellItemRow(i: {
     pattern: patternOf(i.cardProductId), // §BALL
     receivedLanguage: i.receivedLanguage ?? null,
     receivedStamp: i.receivedVersionSet ? stampOf(i.receivedCardProductId) : null,
+    receivedPattern: i.receivedVersionSet ? patternOf(i.receivedCardProductId) : null, // §PATRON-COMPRA 9d
     receivedVersionSet: i.receivedVersionSet ?? false,
     breakdown: (i.offerBreakdown as unknown as BuyBreakdown | null | undefined) ?? null,
     receivedBreakdown: (i.receivedBreakdown as unknown as BuyBreakdown | null | undefined) ?? null,
@@ -904,6 +907,17 @@ export interface BuyVersionOffer {
   marketCents?: number | null;
 }
 
+/** §EVIDENCIA-L4: marca de `versionMarkets` — «congelado con ancla» (la lectura de evidencia USADA para las líneas fue en `on`). No es una `versionKey`. */
+const ANCHORED_MARK = '@anclado';
+
+/** §EVIDENCIA-L4: la evidencia de compra de una petición, leída en lote. `read` lanza si la lectura falló; `fx` se resuelve una sola vez. */
+interface BuyEvidence {
+  read(cardId: string, finish: Finish, cardProductId: string | null): EvidenceInfo | null;
+  fx(): Promise<{ rate: number; bufferPct: number } | null>;
+  /** Regla 7: esta lectura rigió en `on` (hubo lector, o fallar lanza en cada `read`). Lo dice el lector, no el modo vigente. */
+  anchored: boolean;
+}
+
 interface BuyLineDecision {
   /** §EVIDENCIA-FALLA PE-16: la evidencia no se pudo comprobar (ilegible o sin tipo de cambio) ⇒ sin referencia ni bounty, y fuera de la cola. */
   evidenceUnpriceable?: boolean;
@@ -1059,30 +1073,56 @@ export class BuylistService implements OnModuleInit {
   /**
    * §PRECIO-EVIDENCIA PE-5/PE-6 — la referencia de compra de una fila `sin_respaldo`/`sin_verificar` (modo `on`) nunca pasa del ANCLA DE COMPRA
    * (min(mid, mediana de ventas NM 90 d si hay ≥ 3)), y sin señal creíble (sin mid y < 3 ventas) NO hay oferta (`null` ⇒ sin cotización). Las demás filas, intactas.
-   * §EVIDENCIA-FALLA PE-16: evidencia ilegible, o con evidencia y sin tipo de cambio ⇒ referencia `null` y `unpriceable`: el llamador apaga el bounty
-   * (sin mercado se pagaría entero) y no toca la cola de precios pendientes. El precio de compra a mano sí se ofrece.
+   * §EVIDENCIA-FALLA PE-16: evidencia ilegible, o con evidencia y sin tipo de cambio ⇒ referencia `null` y `unpriceable`: no se toca la cola de precios
+   * pendientes. §EVIDENCIA-L4 4b: evidencia legible sin ancla ⇒ referencia `null` (no `unpriceable`). En ambos casos `bountyPaused`: el llamador apaga el
+   * bounty (sin mercado se pagaría entero). El precio de compra a mano sí se ofrece.
    */
   private async evidenceBuyRef(
+    evidence: BuyEvidence,
     card: { id: string },
     f: Finish,
     cardProductId: string | null,
     productType: string,
     referenceMxnCents: number | null,
-  ): Promise<{ referenceMxnCents: number | null; unpriceable: boolean }> {
-    const asIs = { referenceMxnCents, unpriceable: false };
+  ): Promise<{ referenceMxnCents: number | null; unpriceable: boolean; bountyPaused: boolean }> {
+    const asIs = { referenceMxnCents, unpriceable: false, bountyPaused: false };
     if (!this.evidence || productType !== 'raw') return asIs;
-    const unpriceable = { referenceMxnCents: null, unpriceable: true };
+    const unpriceable = { referenceMxnCents: null, unpriceable: true, bountyPaused: true };
     try {
-      const info = cardProductId != null ? await this.evidence.infoForProduct(cardProductId, f) : await this.evidence.infoForVariant(card.id, f);
+      const info = evidence.read(card.id, f, cardProductId);
       if (!info) return asIs;
-      if (info.buyAnchorUsdCents == null) return { referenceMxnCents: null, unpriceable: false };
-      const fx = await this.pricing.fxSnapshotSafe();
+      if (info.buyAnchorUsdCents == null) return { referenceMxnCents: null, unpriceable: false, bountyPaused: true };
+      const fx = await evidence.fx();
       if (!fx) return unpriceable;
       const anchorMxn = usdToMxnCents(info.buyAnchorUsdCents, fx.rate, fx.bufferPct);
-      return { referenceMxnCents: referenceMxnCents == null ? anchorMxn : Math.min(referenceMxnCents, anchorMxn), unpriceable: false };
+      return { referenceMxnCents: referenceMxnCents == null ? anchorMxn : Math.min(referenceMxnCents, anchorMxn), unpriceable: false, bountyPaused: false };
     } catch (e) {
       await this.evidence.signalUnreadable('compra', e);
       return unpriceable;
+    }
+  }
+
+  /**
+   * §EVIDENCIA-L4 — UNA lectura de evidencia por petición para todas las líneas, versiones y bounties de estas cartas. Fuera de `on` no lee nada. Si la
+   * lectura falla, el error se guarda y lo lanza cada `read`: toda la petición falla cerrada (PE-16).
+   */
+  private async loadBuyEvidence(cardIds: readonly string[]): Promise<BuyEvidence> {
+    let fx: Promise<{ rate: number; bufferPct: number } | null> | undefined;
+    const fxOnce = () => (fx ??= this.pricing.fxSnapshotSafe());
+    const none: BuyEvidence = { read: () => null, fx: fxOnce, anchored: false };
+    if (!this.evidence) return none;
+    try {
+      const reader = await this.evidence.readerForCards(cardIds);
+      if (!reader) return none;
+      return { read: (cardId, finish, cardProductId) => (cardProductId != null ? reader.product(cardProductId, finish) : reader.variant(cardId, finish)), fx: fxOnce, anchored: true };
+    } catch (e) {
+      return {
+        read: () => {
+          throw e;
+        },
+        fx: fxOnce,
+        anchored: true,
+      };
     }
   }
 
@@ -1430,11 +1470,8 @@ export class BuylistService implements OnModuleInit {
     // precio ⇒ NO se oferta por ellas (precio pendiente, §BMK.3). Una query para todo el lote (sin N+1).
     const underReview = await this.underReviewSet(acceptedKeys);
     const spanish = await this.loadSpanishConfig();
-    // §PRECIO-EVIDENCIA EV-S6: la evidencia de TODO el lote en UNA consulta (el cotizador es público); `evidenceBuyRef` la encuentra en la caché del servicio.
-    if (this.evidence) {
-      const pairs = items.filter((it) => it.productType === 'raw' && it.productId == null).map((it) => ({ cardId: it.cardId, finish: it.finish as Finish }));
-      await this.evidence.infoFor(pairs).catch(() => undefined);
-    }
+    // §PRECIO-EVIDENCIA EV-S6 / §EVIDENCIA-L4: la evidencia de TODO el lote (líneas y sus versiones) en UNA consulta (el cotizador es público).
+    const evidence = await this.loadBuyEvidence(items.filter((it) => it.productType === 'raw').map((it) => it.cardId));
     const results: BuylistBatchQuoteResult[] = [];
     for (let index = 0; index < items.length; index++) {
       const it = items[index];
@@ -1456,6 +1493,7 @@ export class BuylistService implements OnModuleInit {
           underReview,
           it.language,
           spanish,
+          evidence,
         );
         results.push({ index, cardId: it.cardId, ok: true, ...payload });
       } catch (e) {
@@ -1532,11 +1570,13 @@ export class BuylistService implements OnModuleInit {
     // §BUYLIST-ES F1: idioma pedido y config del español (hoisted por el caller; ausente ⇒ apagado).
     language?: CardLanguage,
     spanish?: SpanishConfig | null,
+    // §EVIDENCIA-L4: la evidencia ya leída en lote (ausente ⇒ la lee `decideBuyLine`).
+    evidence?: BuyEvidence,
   ): Promise<BuylistQuotePayload> {
     const card = await this.prisma.card.findUnique({ where: { id: cardId } });
     if (!card) throw BusinessException.notFound('NOT_FOUND', 'Card not found');
     // TODO el dinero de esta respuesta sale del cuerpo compartido; aquí solo se arma el DTO.
-    const line = await this.decideBuyLine({ card, productType, rawCondition, finish, curve, override, productId, language, spanish });
+    const line = await this.decideBuyLine({ card, productType, rawCondition, finish, curve, override, productId, language, spanish, evidence });
     // v1.91⟨precios⟩ (M-75, §PRE.C/5, criterio 875): el candado detuvo el precio de esta variante ⇒
     // «precio pendiente» (misma forma que §BMK.3). Solo set_base (sin productId): el candado abre casos
     // con `cardProductId=null`. 💰 Nunca se paga sobre un valor que el candado marcó para revisión.
@@ -1594,8 +1634,11 @@ export class BuylistService implements OnModuleInit {
      * versión de la propia línea. Default `true` (cotizador y `createRequest` congelan `versionOffers`/`versionMarkets` con TODAS).
      */
     includeVersions?: boolean;
+    /** §EVIDENCIA-L4: la evidencia leída en lote por el caller. Ausente ⇒ la de esta carta. */
+    evidence?: BuyEvidence;
   }): Promise<BuyLineDecision> {
     const { card, productType, rawCondition, finish, curve, prefetched } = input;
+    const evidence = input.evidence ?? (await this.loadBuyEvidence(productType === 'raw' ? [card.id] : []));
     // §BALL BALL-S2 (CB-17): un producto de patrón perdedor (mismo código, más caro) se sustituye por el ganador ANTES de cotizar.
     const productId = input.productId != null && !prefetched ? await this.pricing.canonicalProductId(input.productId) : input.productId;
     const language: CardLanguage = input.language ?? 'en';
@@ -1637,7 +1680,8 @@ export class BuylistService implements OnModuleInit {
         : await this.pricing.getReferenceByCardProduct(cp.id, productType, gradeKey, patRefFinish ?? f);
       referenceMxnCents =
         ref.status === 'priced' && ref.referenceMxnCents != null ? ref.referenceMxnCents : null;
-      ({ referenceMxnCents, unpriceable: evidenceUnpriceable } = await this.evidenceBuyRef(card, f, chosenPattern ? null : cp.id, productType, referenceMxnCents));
+      // §EVIDENCIA-L4: la llave de evidencia es la de la fila de mercado: (producto, su acabado; en patrón, `refFinish`).
+      ({ referenceMxnCents, unpriceable: evidenceUnpriceable } = await this.evidenceBuyRef(evidence, card, patRefFinish ?? f, cp.id, productType, referenceMxnCents));
       effectiveOverride = null;
     } else {
       // Rama SET_BASE (comportamiento v1.29 idéntico).
@@ -1649,9 +1693,10 @@ export class BuylistService implements OnModuleInit {
         : await this.pricing.getReference(card.id, productType, gradeKey, f);
       referenceMxnCents =
         ref.status === 'priced' && ref.referenceMxnCents != null ? ref.referenceMxnCents : null;
-      ({ referenceMxnCents, unpriceable: evidenceUnpriceable } = await this.evidenceBuyRef(card, f, null, productType, referenceMxnCents));
-      // PE-16: sin referencia por evidencia ilegible, el bounty perdería su tope de mercado: se apaga (el precio a mano, peldaño 2, sigue).
-      if (evidenceUnpriceable && effectiveOverride) effectiveOverride = { ...effectiveOverride, bountyEnabled: false };
+      const anchored = await this.evidenceBuyRef(evidence, card, f, null, productType, referenceMxnCents);
+      ({ referenceMxnCents, unpriceable: evidenceUnpriceable } = anchored);
+      // PE-16 / 4b: sin referencia por evidencia ilegible o sin ancla, el bounty perdería su tope de mercado: se apaga (el precio a mano, peldaño 2, sigue).
+      if (anchored.bountyPaused && effectiveOverride) effectiveOverride = { ...effectiveOverride, bountyEnabled: false };
     }
     // v2.0 (P-48, §4.36.1): el monto sale SOLO del valor de mercado — NO de la rareza ni del acabado
     // (criterio 84). El acabado ya hizo su único trabajo: elegir DE QUÉ VARIANTE se lee el mercado.
@@ -1688,11 +1733,11 @@ export class BuylistService implements OnModuleInit {
     // §BUYLIST-ES F4: las demás versiones de la carta+acabado (ligas, y la normal si esta línea es de liga) para `versions[]`/`versionOffers`/`versionMarkets`.
     let catalog: Parameters<BuylistService['withLanguage']>[0]['catalog'] =
       structural && leagueEnabled && input.includeVersions !== false
-        ? await this.collectLeagueVersions({ card, productType, gradeKey, f, curve, spanishCfg, chosenStamp, baseOverride: input.override ?? null })
+        ? await this.collectLeagueVersions({ card, productType, gradeKey, f, curve, spanishCfg, chosenStamp, baseOverride: input.override ?? null, evidence })
         : null;
     // §BALL: los patrones de reverse de la carta (cada uno con SU mercado y el mismo cálculo) — no dependen del dial de la liga.
     if (productType === 'raw' && f === PATTERN_FINISH && input.includeVersions !== false) {
-      const { rows, options: patternOptions } = await this.collectPatternVersions({ card, gradeKey, curve, spanishCfg, chosenProductId: productId ?? null, baseOverride: input.override ?? null });
+      const { rows, options: patternOptions } = await this.collectPatternVersions({ card, gradeKey, curve, spanishCfg, chosenProductId: productId ?? null, baseOverride: input.override ?? null, evidence });
       if (rows.length > 0) catalog = { options: catalog?.options ?? [], rows: [...(catalog?.rows ?? []), ...rows], patternOptions };
     }
     const line = this.withLanguage({ card, curve, language, spanishCfg, structural, en, chosenStamp, chosenPattern, chosenProductId: productId ?? null, catalog });
@@ -1713,6 +1758,7 @@ export class BuylistService implements OnModuleInit {
     spanishCfg: SpanishConfig;
     chosenStamp: ResolvedBuyProduct['stamp'];
     baseOverride: VariantPriceOverride | null;
+    evidence: BuyEvidence;
   }): Promise<{ options: { productId: number; type: StampType; label: string | null }[]; rows: BuyVersionOffer[] }> {
     // PROJECTION-EXEMPT: lectura interna del catálogo para armar versiones; se proyecta a `BuyVersionOffer`.
     const products = await this.prisma.cardProduct.findMany({
@@ -1726,19 +1772,21 @@ export class BuylistService implements OnModuleInit {
     );
     const rows: BuyVersionOffer[] = [];
     const eligibleEs = a.spanishCfg.enabled === true && BuylistService.validPenalty(a.spanishCfg.penaltyPct);
-    const push = (stamp: { productId: number; type: string; label: string | null } | null, ref: number | null, override: VariantPriceOverride | null) => {
-      const pair = this.priceVersionPair({ card: a.card, curve: a.curve, ref, override, penaltyPct: eligibleEs ? (a.spanishCfg.penaltyPct as number) : null });
-      rows.push(...BuylistService.versionRows(stamp, ref, pair));
+    const push = async (stamp: { productId: number; type: string; label: string | null } | null, cardProductId: string | null, market: number | null, override: VariantPriceOverride | null) => {
+      const v = await this.anchoredVersion(a.evidence, a.card, a.f, cardProductId, a.productType, market, override);
+      const pair = this.priceVersionPair({ card: a.card, curve: a.curve, ref: v.ref, override: v.override, penaltyPct: eligibleEs ? (a.spanishCfg.penaltyPct as number) : null });
+      rows.push(...BuylistService.versionRows(stamp, v.ref, pair));
     };
     if (a.chosenStamp != null) {
       const base = await this.pricing.getReference(a.card.id, a.productType, a.gradeKey, a.f);
-      push(null, base.status === 'priced' && base.referenceMxnCents != null ? base.referenceMxnCents : null, a.baseOverride);
+      await push(null, null, base.status === 'priced' && base.referenceMxnCents != null ? base.referenceMxnCents : null, a.baseOverride);
     }
     for (const p of products) {
       if (a.chosenStamp?.productId === p.tcgplayerProductId) continue; // la elegida la arma `withLanguage` con su propio cálculo
       const r = refs.get(cardProductRefKey({ cardProductId: p.id, productType: a.productType, gradeKey: a.gradeKey, finish: a.f }));
-      push(
+      await push(
         { productId: p.tcgplayerProductId, type: p.stampType as string, label: p.stampLabel ?? null },
+        p.id,
         r && r.status === 'priced' && r.referenceMxnCents != null ? r.referenceMxnCents : null,
         null, // bounty/override son de la carta normal: «no aplica a ES ni a liga»
       );
@@ -1757,6 +1805,7 @@ export class BuylistService implements OnModuleInit {
     spanishCfg: SpanishConfig;
     chosenProductId: number | null;
     baseOverride: VariantPriceOverride | null;
+    evidence: BuyEvidence;
   }): Promise<{ rows: BuyVersionOffer[]; options: { productId: number; code: string; label: string }[] }> {
     const refs = [...((await this.pricing.findPatternStampRefs([a.card.id])).get(a.card.id) ?? [])].sort(
       (x, y) => (x.pattern!.code < y.pattern!.code ? -1 : x.pattern!.code > y.pattern!.code ? 1 : x.productId - y.productId),
@@ -1767,20 +1816,35 @@ export class BuylistService implements OnModuleInit {
     );
     const eligibleEs = a.spanishCfg.enabled === true && BuylistService.validPenalty(a.spanishCfg.penaltyPct);
     const rows: BuyVersionOffer[] = [];
-    const push = (pat: { productId: number; code: string; label: string } | null, ref: number | null, override: VariantPriceOverride | null) => {
-      const pair = this.priceVersionPair({ card: a.card, curve: a.curve, ref, override, penaltyPct: eligibleEs ? (a.spanishCfg.penaltyPct as number) : null });
-      rows.push(...BuylistService.versionRows(null, ref, pair, pat));
+    const push = async (pat: { productId: number; code: string; label: string } | null, cardProductId: string | null, finish: Finish, market: number | null, override: VariantPriceOverride | null) => {
+      const v = await this.anchoredVersion(a.evidence, a.card, finish, cardProductId, 'raw', market, override);
+      const pair = this.priceVersionPair({ card: a.card, curve: a.curve, ref: v.ref, override: v.override, penaltyPct: eligibleEs ? (a.spanishCfg.penaltyPct as number) : null });
+      rows.push(...BuylistService.versionRows(null, v.ref, pair, pat));
     };
     if (a.chosenProductId != null) {
       const base = await this.pricing.getReference(a.card.id, 'raw', a.gradeKey, PATTERN_FINISH);
-      push(null, base.status === 'priced' && base.referenceMxnCents != null ? base.referenceMxnCents : null, a.baseOverride);
+      await push(null, null, PATTERN_FINISH, base.status === 'priced' && base.referenceMxnCents != null ? base.referenceMxnCents : null, a.baseOverride);
     }
     for (const p of refs) {
       if (p.productId === a.chosenProductId) continue; // la elegida la arma `withLanguage`
       const r = prices.get(cardProductRefKey({ cardProductId: p.internalId, productType: 'raw', gradeKey: a.gradeKey, finish: p.pattern!.refFinish }));
-      push({ productId: p.productId, code: p.pattern!.code, label: p.pattern!.label }, r && r.status === 'priced' && r.referenceMxnCents != null ? r.referenceMxnCents : null, null);
+      await push({ productId: p.productId, code: p.pattern!.code, label: p.pattern!.label }, p.internalId, p.pattern!.refFinish, r && r.status === 'priced' && r.referenceMxnCents != null ? r.referenceMxnCents : null, null);
     }
     return { rows, options: refs.map((p) => ({ productId: p.productId, code: p.pattern!.code, label: p.pattern!.label })) };
+  }
+
+  /** §EVIDENCIA-L4: referencia anclada de UNA versión (misma regla que la elegida); ilegible o sin ancla ⇒ sin referencia y bounty apagado (PE-16, 4b). */
+  private async anchoredVersion(
+    evidence: BuyEvidence,
+    card: { id: string },
+    finish: Finish,
+    cardProductId: string | null,
+    productType: string,
+    marketMxnCents: number | null,
+    override: VariantPriceOverride | null,
+  ): Promise<{ ref: number | null; override: VariantPriceOverride | null }> {
+    const { referenceMxnCents, bountyPaused } = await this.evidenceBuyRef(evidence, card, finish, cardProductId, productType, marketMxnCents);
+    return { ref: referenceMxnCents, override: bountyPaused && override ? { ...override, bountyEnabled: false } : override };
   }
 
   private static validPenalty(p: number | null | undefined): p is number {
@@ -2069,26 +2133,37 @@ export class BuylistService implements OnModuleInit {
   }
 
   /** Las versiones de `versionOffers` congelado como lista legible (`key`, idioma, liga, oferta); sin `versionOffers` ⇒ `[]`. Solo admin. */
-  static versionOptionsOf(raw: Prisma.JsonValue | null | undefined): { key: string; language: CardLanguage; stamp: { type: StampType; label: string | null; productId: number } | null; offerCents: number | null }[] {
+  static versionOptionsOf(
+    raw: Prisma.JsonValue | null | undefined,
+  ): { key: string; language: CardLanguage; stamp: { type: StampType; label: string | null; productId: number } | null; pattern: { productId: number; code: string; label: string } | null; offerCents: number | null }[] {
     if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) return [];
     return Object.entries(raw as Record<string, unknown>)
       .map(([key, v]) => {
         const [lang, pid] = key.split('.');
         if (lang !== 'en' && lang !== 'es') return null;
         const productId = pid != null ? Number(pid) : null;
-        return { key, language: lang as CardLanguage, stamp: stampOf(productId), offerCents: typeof v === 'number' ? v : null };
+        return { key, language: lang as CardLanguage, stamp: stampOf(productId), pattern: patternOf(productId), offerCents: typeof v === 'number' ? v : null };
       })
       .filter((x): x is NonNullable<typeof x> => x != null);
   }
 
-  /** Llena `STAMP_CACHE` con los productos de liga de las filas (una lectura de los ids que faltan o caducaron). */
+  /** La fila de back-office con su liga/patrón ya leídos del catálogo (`stampOf`/`patternOf` son síncronos sobre la caché). */
+  private async adminItemRow(row: Parameters<typeof toAdminSellItemRow>[0]): Promise<ReturnType<typeof toAdminSellItemRow>> {
+    await this.primeStamps([{ items: [row] }]);
+    return toAdminSellItemRow(row);
+  }
+
+  /** Llena `STAMP_CACHE` con los productos de liga y de patrón de las filas, incluidos los de sus versiones congeladas (una lectura de los ids que faltan o caducaron). */
   private async primeStamps(rows: readonly { items?: readonly object[] }[]): Promise<void> {
     const now = Date.now();
     const need = new Set<number>();
     for (const r of rows) {
       for (const row of r.items ?? []) {
-        const it = row as { cardProductId?: number | null; receivedCardProductId?: number | null };
-        for (const pid of [it.cardProductId, it.receivedCardProductId]) {
+        const it = row as { cardProductId?: number | null; receivedCardProductId?: number | null; versionOffers?: unknown };
+        // §PATRON-COMPRA 9d: `versions[]`/`versionOptions[]` nombran también las versiones que no son ni la declarada ni la recibida (llaves `idioma.productId`).
+        const offers = it.versionOffers != null && typeof it.versionOffers === 'object' ? Object.keys(it.versionOffers) : [];
+        const frozen = offers.map((k) => Number(k.split('.')[1])).filter((n) => Number.isInteger(n));
+        for (const pid of [it.cardProductId, it.receivedCardProductId, ...frozen]) {
           if (pid == null) continue;
           const hit = STAMP_CACHE.get(pid);
           if (hit == null || now - hit.at > STAMP_CACHE_TTL_MS) need.add(pid);
@@ -2106,7 +2181,7 @@ export class BuylistService implements OnModuleInit {
     }
     for (const pid of need) {
       const st = found.get(pid);
-      STAMP_CACHE.set(pid, { stamp: st && !st.pattern ? { type: st.type, label: st.label, productId: pid } : null, pattern: st?.pattern ? { code: st.pattern.code, label: st.pattern.label } : null, at: now });
+      STAMP_CACHE.set(pid, { stamp: st && !st.pattern ? { type: st.type, label: st.label, productId: pid } : null, pattern: st?.pattern ? { productId: pid, code: st.pattern.code, label: st.pattern.label } : null, at: now });
     }
   }
 
@@ -2433,21 +2508,25 @@ export class BuylistService implements OnModuleInit {
     // divergía en una cosa (la cotización clampa, `money.ts`; la vitrina no). Con UN compositor no
     // puede divergir. Por fila: `basis === 'bounty'` ⇔ el bounty ganó el peldaño 1 (efectivo);
     // `priceCents` = lo que se paga (ya clampeado, una sola vez); `guardBasis` ⇒ `premiumFloorGuard`.
-    const rows = candidates
-      .map((r) => {
-        // P-30 H2 (§4.39e): misma fuente que el PRODUCTOR del map (`getReferencesBatch`).
-        const ref = refs.get(
-          variantKey({
-            cardId: r.cardId,
-            productType: r.productType,
-            gradeKey: r.gradeKey,
-            finish: r.finish,
-          }),
-        );
-        const referenceMxnCents = ref && ref.status === 'priced' ? (ref.referenceMxnCents ?? null) : null;
-        // La fila M-30 (`VariantPriceOverride`) YA es un `VariantPriceControls`: misma fila, misma puerta.
-        return { r, q: quoteAcquisitionWithGuard(referenceMxnCents, curve, r) };
-      })
+    // §EVIDENCIA-L4: la vitrina ancla ANTES de filtrar y ordenar, con la misma regla que la cotización; la evidencia, en una sola lectura.
+    const evidence = await this.loadBuyEvidence(candidates.map((r) => r.cardId));
+    const anchored: { r: (typeof candidates)[number]; q: AcquisitionQuoteResult }[] = [];
+    for (const r of candidates) {
+      // P-30 H2 (§4.39e): misma fuente que el PRODUCTOR del map (`getReferencesBatch`).
+      const ref = refs.get(
+        variantKey({
+          cardId: r.cardId,
+          productType: r.productType,
+          gradeKey: r.gradeKey,
+          finish: r.finish,
+        }),
+      );
+      const referenceMxnCents = ref && ref.status === 'priced' ? (ref.referenceMxnCents ?? null) : null;
+      const v = await this.anchoredVersion(evidence, r.card, r.finish, null, r.productType, referenceMxnCents, r);
+      // La fila M-30 (`VariantPriceOverride`) YA es un `VariantPriceControls`: misma fila, misma puerta.
+      anchored.push({ r, q: quoteAcquisitionWithGuard(v.ref, curve, v.override) });
+    }
+    const rows = anchored
       // Presente ⇔ el bounty ganó el peldaño 1 Y el guardarraíl no lo retiene. Un bounty rebasado (Q1)
       // cae a los peldaños 2-4 y no es bounty. ⭐⭐ v1.80.2 (punto 8): una chase con bounty topado contra
       // un mercado que cayó al bin cotizaría `precio_pendiente`, y criterio 91 prohíbe publicar un
@@ -2733,6 +2812,7 @@ export class BuylistService implements OnModuleInit {
         await this.prisma.card.findMany({ where: { id: { in: [...new Set(items.map((it) => it.cardId))] } } })
       ).map((c) => [c.id, c]),
     );
+    const evidence = await this.loadBuyEvidence(items.filter((it) => it.productType === 'raw').map((it) => it.cardId));
     for (const it of items) {
       const card = cardsById.get(it.cardId);
       if (!card) throw BusinessException.notFound('NOT_FOUND', 'Card not found');
@@ -2765,6 +2845,7 @@ export class BuylistService implements OnModuleInit {
         productId: it.productId,
         language: it.language,
         spanish,
+        evidence,
       });
       // v2.1.6 (fase de seguridad) — la escritura en la cola se DIFIERE hasta después de que la
       // solicitud exista de verdad (ver abajo). Aquí solo se ACUMULA la intención.
@@ -2804,6 +2885,11 @@ export class BuylistService implements OnModuleInit {
         versionMarkets: Object.fromEntries(line.versions.map((v) => [v.key, v.marketCents ?? null])),
         ...(line.breakdown != null ? { offerBreakdown: line.breakdown as unknown as Prisma.InputJsonValue } : {}),
       });
+    }
+
+    // §EVIDENCIA-L4 §7: la marca de «congelado con ancla» sale de la lectura usada arriba, no del modo vigente (L4-S4).
+    if (evidence.anchored) {
+      for (const data of itemsData) data.versionMarkets = { ...(data.versionMarkets as Record<string, number | null>), [ANCHORED_MARK]: 1 };
     }
 
     // ---- PUERTA 4: EL MÍNIMO DE COMPRA (D18, criterio 132(b)) ----
@@ -3241,6 +3327,7 @@ export class BuylistService implements OnModuleInit {
       pattern: patternOf(i.cardProductId), // §BALL
       receivedLanguage: i.receivedLanguage ?? null,
       receivedStamp: i.receivedVersionSet ? stampOf(i.receivedCardProductId) : null,
+      receivedPattern: i.receivedVersionSet ? patternOf(i.receivedCardProductId) : null, // §PATRON-COMPRA 9d
       receivedVersionSet: i.receivedVersionSet ?? false,
       // §BUYLIST-ES §9.2 (BES-4): el DTO del CLIENTE no lleva `curveOfferCents` ni `cap.cents`; con piso, `curveBp:null` y la UI pinta «Oferta mínima». Admin intacto.
       breakdown: BuylistService.breakdownFor(i.offerBreakdown, opts?.audience ?? 'client'),
@@ -3350,6 +3437,8 @@ export class BuylistService implements OnModuleInit {
     const conditionLabel = offerTermsCopy(req.user?.locale ?? null).perLineConditionLabel;
     const redactMoney = isMoneyRedactedClosure(req);
     await this.primeStamps([req]);
+    // §NETO-VENDEDOR: solo lectura y solo en este DTO (ni `offer`, ni la lista, ni admin).
+    const seller = sellerDepositOf({ ...req, lines: req.items }, new Date());
     return {
       ...toCustomerSellRequestDTO(req),
       // 💰 rev BSD-1.1 C-1: el MISMO valor que la lista (`labelPdfAvailableOf`).
@@ -3395,7 +3484,15 @@ export class BuylistService implements OnModuleInit {
       // razón que `expiredReason`: pertenece a la ficha de UNA solicitud, y la lista solo necesita
       // identificarla y decir si sigue viva (§6, tabla de alcance de v1.51.8).
       rejectedReason: deriveRejectedReason(req, req.items),
-      items: req.items.map((i) => this.itemDTO(i, { conditionLabel, redactQuotedPrice: redactMoney, locale: req.user?.locale ?? null })),
+      items: req.items.map((i) => {
+        const line = this.itemDTO(i, { conditionLabel, redactQuotedPrice: redactMoney, locale: req.user?.locale ?? null });
+        return {
+          ...line,
+          revision: seller.expiredItemIds.has(i.id) && line.revision ? { ...line.revision, state: 'expired' as const } : line.revision,
+          depositCents: seller.depositCentsByItemId.get(i.id) ?? null,
+        };
+      }),
+      deposit: seller.deposit,
       // v1.51 (§6) — LA OFERTA COMO LA VE EL VENDEDOR. `null` salvo con `offerState='sent'`: una
       // oferta que espera autorización **no existe para él** (D13/D24), y una cancelada se limpió.
       // ⚠️ NUNCA lleva `offerState` ni ninguna cifra interna de la mesa.
@@ -4374,6 +4471,7 @@ export class BuylistService implements OnModuleInit {
         // §BUYLIST-ES F3/F4 §4.1: lo recibido (selector de recepción), su desglose congelado y las versiones congeladas al cotizar (idioma × normal/liga).
         receivedVersionSet: itemRows.get(it.id)?.receivedVersionSet ?? false,
         receivedStamp: itemRows.get(it.id)?.receivedVersionSet ? stampOf(itemRows.get(it.id)?.receivedCardProductId) : null,
+        receivedPattern: itemRows.get(it.id)?.receivedVersionSet ? patternOf(itemRows.get(it.id)?.receivedCardProductId) : null, // §PATRON-COMPRA 9d
         receivedBreakdown: BuylistService.breakdownFor(itemRows.get(it.id)?.receivedBreakdown, 'admin'),
         versionOptions: BuylistService.versionOptionsOf(itemRows.get(it.id)?.versionOffers),
         versions: BuylistService.versionOptionsOf(itemRows.get(it.id)?.versionOffers).map((v) => ({ ...v, reason: null })),
@@ -4547,6 +4645,7 @@ export class BuylistService implements OnModuleInit {
         .filter((x): x is NonNullable<typeof x> => x != null),
     );
 
+    const evidence = await this.loadBuyEvidence(keyed.filter((l) => l.variant.productType === 'raw').map((l) => l.it.cardId));
     const decisions = new Map<string, BuyLineDecision | null>();
     for (const l of lines) {
       // El override M-30 se llavea SIN `cardProductId` ⇒ describe la variante de SET_BASE. En una
@@ -4558,7 +4657,7 @@ export class BuylistService implements OnModuleInit {
           : null;
       decisions.set(
         l.it.id,
-        await this.derivedLine(l, curve, override, baseRefs, products, productRefs, spanishNow),
+        await this.derivedLine(l, curve, override, baseRefs, products, productRefs, spanishNow, evidence),
       );
     }
     return { lines, decisions, overrides };
@@ -4586,6 +4685,7 @@ export class BuylistService implements OnModuleInit {
     products: Map<number, { id: string; cardId: string; finishes: string[]; kind?: CardProductKind; stampType?: StampType | null; stampLabel?: string | null; pattern?: string | null; patternLabel?: string | null }>,
     productRefs: Map<string, { status: string; referenceMxnCents?: number | null }>,
     spanishNow: SpanishConfig,
+    evidence: BuyEvidence,
   ): Promise<BuyLineDecision | null> {
     const { it } = l;
     const cp = l.cardProductId != null ? (products.get(l.cardProductId) ?? null) : null;
@@ -4651,6 +4751,7 @@ export class BuylistService implements OnModuleInit {
             ? { enabled: true, penaltyPct: BuylistService.frozenPenaltyPct(it.offerBreakdown) ?? spanishNow.penaltyPct, leagueEnabled: true }
             : { enabled: false, penaltyPct: null, leagueEnabled: true },
         includeVersions: false,
+        evidence,
         prefetched: {
           cardProduct: cp
             ? { id: cp.id, cardId: cp.cardId, finishes: cp.finishes as Finish[], kind: cp.kind, stampType: cp.stampType ?? null, stampLabel: cp.stampLabel ?? null, pattern: cp.pattern ?? null, patternLabel: cp.patternLabel ?? null }
@@ -9127,7 +9228,7 @@ export class BuylistService implements OnModuleInit {
         const updated = await this.prisma.sellRequestItem.findUnique({ where: { id: itemId } });
         if (!updated) throw BusinessException.notFound();
         // §BAJA-ACEPTADA regla 8: aquí no se escribe precio; una fila mal se publica a lo aceptado.
-        return toAdminSellItemRow(publishedSellRequest({ ...item.sellRequest, items: [updated] }).items[0]);
+        return this.adminItemRow(publishedSellRequest({ ...item.sellRequest, items: [updated] }).items[0]);
       } else if (BuylistService.versionWouldRevise(plan)) {
         // §AJUSTE-LEGADO regla 9: la baja escribe la línea, así que va en la transacción de la decisión.
         const done = await this.runWithSellRequestLocked(item.sellRequestId, 'itemDecision', async (tx) => {
@@ -9139,7 +9240,7 @@ export class BuylistService implements OnModuleInit {
         if (done.revised) {
           const updated = await this.prisma.sellRequestItem.findUnique({ where: { id: itemId } });
           if (!updated) throw BusinessException.notFound();
-          return toAdminSellItemRow(updated);
+          return this.adminItemRow(updated);
         }
       } else {
         pendingVersion = plan;
@@ -9167,7 +9268,7 @@ export class BuylistService implements OnModuleInit {
       if (item.itemStatus === 'rechazada') {
         // S49-R4: lista blanca en vez del rest-destructuring (que sólo excluía las dos relaciones
         // del `include` y dejaba pasar cualquier columna futura de `SellRequestItem`).
-        return toAdminSellItemRow(item);
+        return this.adminItemRow(item);
       }
       // `reason`: con `other` (y en la llamada legacy sin causa) es obligatorio 3–500 tras trim; con las otras causas es una nota
       // opcional (si viene, 3–500) y, sin ella, se guarda la etiqueta fija de la causa.
@@ -9218,7 +9319,7 @@ export class BuylistService implements OnModuleInit {
         // §BUYLIST-FLUJO F2b: con causa, primero se resuelve si la solicitud se cerro (el correo lo dice) y luego sale C1/C2.
         const requestClosed = await this.maybeAutoRejectRequest(item.sellRequestId);
         if (!alreadyReturned) await this.sendFlujoRejectionMail(item, rejectionCode, rawReason, rejectedAt, requestClosed);
-        return toAdminSellItemRow(updated);
+        return this.adminItemRow(updated);
       }
       // Correo al vendedor: best-effort POST-commit — su fallo se loggea y NO revierte la decisión.
       await this.sendItemRejectedMail(item, trimmedReason, rejectedAt);
@@ -9226,7 +9327,7 @@ export class BuylistService implements OnModuleInit {
       // reject, TRAS el recompute. Si NO queda ningún ítem no-rechazado, cierra la solicitud a
       // `rechazada`+`closedAt`. NO toca montos (BL-1 ya lo hizo) NI envía correos.
       await this.maybeAutoRejectRequest(item.sellRequestId);
-      return toAdminSellItemRow(updated); // S49-R4
+      return this.adminItemRow(updated); // S49-R4
     }
     // RB-3: cap AML efectivo = override por-KYC del usuario si existe, si no el dial global.
     // Misma fuente que honra `createRequest` (evita rechazar una aprobación legítima de un
@@ -9369,7 +9470,7 @@ export class BuylistService implements OnModuleInit {
     if (pendingVersion && vw.w) await this.mailReceivedVersion(pendingVersion, vw.w, item.sellRequest.user);
     // C5 («Retiramos la propuesta»): UNA por acto, best-effort POST-commit (su fallo no revierte la aprobacion).
     if (cancelsRevision) await this.sendRevisionCancelledMail(item, item.sellRequest.user);
-    return toAdminSellItemRow(updated); // S49-R4
+    return this.adminItemRow(updated); // S49-R4
   }
 
   /** C5 al vendedor: se retiro la baja y se paga el precio original. Best-effort POST-commit; es/en. */
@@ -9785,10 +9886,13 @@ export class BuylistService implements OnModuleInit {
         const updatedById = new Map(updated.map((u) => [u.id, u]));
         // §NO-LLEGO-APROBADA regla 8: las que el vendedor ya tiene no entran en el correo (leído ANTES del rechazo).
         const mailIds = itemIds.filter((i) => !isReturnedStillCounted(byId.get(i)!));
-        return { items: itemIds.map((i) => toAdminSellItemRow(updatedById.get(i)!)), requestClosed, mailIds };
+        return { rows: itemIds.map((i) => updatedById.get(i)!), requestClosed, mailIds };
       },
     );
-    const { mailIds, ...result } = outcome;
+    const { mailIds, rows, requestClosed } = outcome;
+    // Proyección DESPUÉS de la transacción: leer el catálogo (liga/patrón) dentro pediría una segunda conexión.
+    await this.primeStamps([{ items: rows }]);
+    const result = { items: rows.map(toAdminSellItemRow), requestClosed };
     // §3.2: UN solo correo por acto con la causa elegida: C1 («tus cartas te esperan») o C2 si la causa es «No llegó».
     if (mailIds.length > 0) await this.sendRejectItemsFlujoMail(id, mailIds, reasonCode, noteText, rejectedAt, result.requestClosed);
     return { ...result, itemIds, reason, reasonCode };
@@ -10368,24 +10472,15 @@ export class BuylistService implements OnModuleInit {
     return raw as Record<string, number | null>;
   }
 
-  /** Nombre de una versión en el idioma del correo/pantalla (`sellerFlujo.version.name.*`): «Inglés», «Español», y «· De liga» si es de liga. */
-  private static versionNameOf(language: CardLanguage, stamped: boolean, locale: string | null | undefined): string {
-    const en = (locale ?? 'es').toLowerCase().startsWith('en');
-    const lang = language === 'es' ? (en ? 'Spanish' : 'Español') : en ? 'English' : 'Inglés';
-    return stamped ? `${lang} · ${en ? 'League' : 'De liga'}` : lang;
-  }
-
-  /** `{declared, received}` ya en texto para correos (la liga se reconoce por el catálogo). */
+  /** `{declared, received}` ya en texto para correos: liga y patrón se reconocen por el catálogo y se nombran según §PATRON-COMPRA regla 9. */
   private async versionNamesOf(
     item: { language?: CardLanguage | null; cardProductId?: number | null; receivedLanguage?: CardLanguage | null; receivedCardProductId?: number | null },
     locale: string | null | undefined,
   ): Promise<{ declared: string; received: string }> {
-    const stamps = await this.pricing.findStampedProducts([item.cardProductId, item.receivedCardProductId]);
+    const refs = await this.pricing.findStampedProducts([item.cardProductId, item.receivedCardProductId]);
     const declaredLang = item.language ?? 'en';
-    return {
-      declared: BuylistService.versionNameOf(declaredLang, item.cardProductId != null && stamps.has(item.cardProductId), locale),
-      received: BuylistService.versionNameOf(item.receivedLanguage ?? declaredLang, item.receivedCardProductId != null && stamps.has(item.receivedCardProductId), locale),
-    };
+    const side = (language: CardLanguage, pid: number | null | undefined) => ({ language, productId: pid ?? null, ref: pid != null ? (refs.get(pid) ?? null) : null });
+    return buyVersionNamesOf(side(declaredLang, item.cardProductId), side(item.receivedLanguage ?? declaredLang, item.receivedCardProductId), locale);
   }
 
   /** `versionKey` declarada de una línea: `lang.pid` solo si ese producto es una versión congelada (liga); si no (set_base o promo/deck_exclusive), `lang`. */
@@ -10486,10 +10581,16 @@ export class BuylistService implements OnModuleInit {
         const [rl, rp] = receivedKey.split('.');
         const upgrade = (dl === 'es' && rl === 'en' && dp === rp) || (dp == null && rp != null && dl === rl);
         if (!upgrade) throw BuylistService.versionUnavailable('no_price', { itemId: item.id, receivedKey });
+        // §EVIDENCIA-L4 §8 — R7 también aquí: lo declarado topa con la cotización de hoy de lo recibido; menor ⇒ baja. Si no baja, como siempre.
+        if (baseline != null) {
+          const capped = await this.capUnanchored(baseline, item, markets, { language: recvLang, productId: recvPid ?? null, penaltyPct: frozenP, receivedKey });
+          // Sin mercado congelado no hay castigo que mostrar (se pintaría «−MX$0.00»).
+          if (capped < baseline) return decide(capped, market, market == null ? null : frozenP);
+        }
         return { ...base, kind: 'nochange', baselineCents: baseline, targetCents: null, breakdown: null };
       }
       const pay = market != null && market > 0 ? Math.min(offer, market) : offer;
-      return decide(pay, market, frozenP);
+      return decide(await this.capUnanchored(pay, item, markets, { language: recvLang, productId: recvPid ?? null, penaltyPct: frozenP, receivedKey }), market, frozenP);
     }
     // Fuera del mapa.
     if (recvPid != null) {
@@ -10510,7 +10611,68 @@ export class BuylistService implements OnModuleInit {
     const es = this.computeEs({ card: item.card, curve, ref, enOffer: reason == null ? q.priceCents : null, enQuote: q, enPendingReason: reason, penaltyPct: cfg.penaltyPct });
     if (es.offerCents == null) throw BuylistService.versionUnavailable('no_price', { itemId: item.id, receivedKey });
     const cap = item.quotedPriceCents ?? baseline;
-    return decide(cap != null ? Math.min(es.offerCents, cap) : es.offerCents, ref, cfg.penaltyPct);
+    const pay = cap != null ? Math.min(es.offerCents, cap) : es.offerCents;
+    return decide(await this.capUnanchored(pay, item, markets, { language: recvLang, productId: null, penaltyPct: cfg.penaltyPct, receivedKey }), ref, cfg.penaltyPct);
+  }
+
+  /**
+   * §EVIDENCIA-L4 §7 — congelado SIN ancla (sin la marca: anterior al lote o creado en `off`/`shadow`), sin backfill: al recibir una versión DISTINTA,
+   * con `on` y evidencia de corte o sospechosa en la llave de lo recibido, se paga `min(congelado, cotización de HOY de esa versión)`; sin cotización o
+   * ilegible ⇒ `422 VERSION_PRICE_UNAVAILABLE` `no_price`. Todo lo demás se respeta. Una versión ya decidida no se recotiza.
+   */
+  private async capUnanchored(
+    pay: number,
+    item: VersionItemRow,
+    markets: Record<string, number | null>,
+    received: { language: CardLanguage; productId: number | null; penaltyPct: number | null; receivedKey: string },
+  ): Promise<number> {
+    if (!this.evidence || item.productType !== 'raw' || item.receivedVersionSet || markets[ANCHORED_MARK] === 1) return pay;
+    if ((await this.evidence.mode()) !== 'on') return pay;
+    const unavailable = () => BuylistService.versionUnavailable('no_price', { itemId: item.id, receivedKey: received.receivedKey });
+    // La versión de hoy: el patrón ganador (CB-17) y la llave de SU fila de mercado.
+    const productId = received.productId != null ? await this.pricing.canonicalProductId(received.productId) : null;
+    let cardProductId: string | null = null;
+    let finish = item.finish as Finish;
+    if (productId != null) {
+      const cp = await this.pricing.findCardProductByTcgId(productId);
+      if (!cp) throw unavailable();
+      cardProductId = cp.id;
+      if (cp.kind === 'variant' && cp.pattern != null) finish = (await this.pricing.findStampedProducts([productId])).get(productId)?.pattern?.refFinish ?? 'holofoil';
+    }
+    const evidence = await this.loadBuyEvidence([item.cardId]);
+    try {
+      if (!evidence.read(item.cardId, finish, cardProductId)) return pay;
+    } catch (e) {
+      await this.evidence.signalUnreadable('compra', e);
+      throw unavailable();
+    }
+    if (received.language === 'es' && !BuylistService.validPenalty(received.penaltyPct)) throw unavailable();
+    const override =
+      productId == null
+        ? await this.pricing.getVariantOverride(item.cardId, item.productType, this.pricing.gradeKeyFor(this.purchasableGradeKeyInput({ productType: item.productType, rawCondition: item.rawCondition ?? undefined })), item.finish as Finish)
+        : null;
+    let line: BuyLineDecision;
+    try {
+      line = await this.decideBuyLine({
+        card: item.card,
+        productType: item.productType,
+        rawCondition: item.rawCondition ?? undefined,
+        finish: item.finish as Finish,
+        curve: await this.pricing.loadPricingCurve(),
+        override,
+        productId: productId ?? undefined,
+        language: received.language,
+        // Español: el castigo CONGELADO; la liga ya firmada no depende del dial.
+        spanish: { enabled: received.language === 'es', penaltyPct: received.penaltyPct, leagueEnabled: true },
+        includeVersions: false,
+        evidence,
+      });
+    } catch (e) {
+      if (e instanceof BusinessException) throw unavailable();
+      throw e;
+    }
+    if (line.evidenceUnpriceable || line.quotedPriceCents == null) throw unavailable();
+    return Math.min(pay, line.quotedPriceCents);
   }
 
   /**
@@ -10886,8 +11048,10 @@ export class BuylistService implements OnModuleInit {
     if (dto.receivedLanguage !== undefined || dto.receivedProductId !== undefined) {
       const full = await this.loadVersionItem(itemId);
       const plan = await this.planReceivedVersion(full, { offerSentAt: req.offerSentAt }, dto);
-      BuylistService.assertWithinReceivedVersion(revised, plan.breakdown?.finalOfferCents ?? null, itemId);
-      pendingVersion = plan;
+      // §EVIDENCIA-L4 §9 — versión ya escrita: no se recotiza, su tope es el GUARDADO. (Otra versión ⇒ sigue hasta el 409 `VERSION_ALREADY_SET`.)
+      const alreadyWritten = full.receivedVersionSet && full.receivedLanguage === plan.receivedLanguage && (full.receivedCardProductId ?? null) === plan.receivedCardProductId;
+      BuylistService.assertWithinReceivedVersion(revised, alreadyWritten ? BuylistService.receivedPayCentsOf(full) : (plan.breakdown?.finalOfferCents ?? null), itemId);
+      pendingVersion = alreadyWritten ? null : plan;
     } else {
       BuylistService.assertWithinReceivedVersion(revised, BuylistService.receivedPayCentsOf(item), itemId);
     }
@@ -11305,7 +11469,7 @@ export class BuylistService implements OnModuleInit {
         reason: 'CONCURRENT_UPDATE',
       });
     }
-    return { ...toAdminSellItemRow(fresh), pickup: pickupDTOOf(fresh) };
+    return { ...(await this.adminItemRow(fresh)), pickup: pickupDTOOf(fresh) };
   }
 
   /**

@@ -8,6 +8,7 @@ import { E2EHarness, closeOpenSellRequests } from './helpers/e2e-app';
 import { alignLineIds } from './helpers/align-lines';
 import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
 import { PricingService } from '../../src/modules/pricing/pricing.service';
+import { PriceEvidenceService } from '../../src/modules/pricing/price-evidence.service';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
 
@@ -23,6 +24,7 @@ const DIALS = [
   'buylist_shipping_fee_cents',
   'buylist_operator_offer_cap_cents',
   'ine_threshold_cents',
+  'price_evidence_mode',
 ] as const;
 
 describe('E2E — §BUYLIST-ES F3 (recepción con idioma recibido)', () => {
@@ -90,6 +92,9 @@ describe('E2E — §BUYLIST-ES F3 (recepción con idioma recibido)', () => {
     // Set PROPIO: las cartas de esta suite no entran al «E2E Base Set» (buylist-cards-order cuenta sus cartas).
     setId = (await h.prisma.cardSet.create({ data: { externalId: `f3-${run}`, name: `Set F3 ${run}` } })).id;
     for (const k of DIALS) prev[k] = (await h.prisma.configSetting.findUnique({ where: { key: k } }))?.valueJson;
+    // §EVIDENCIA-L4 regla 7: en `on` el congelado añade la marca «@anclado»; esta suite mide F3 sin evidencia.
+    await setDial('price_evidence_mode', 'off');
+    h.app.get(PriceEvidenceService).resetCache();
     await setDial('buylist_spanish_enabled', true);
     await setDial('buylist_spanish_penalty_pct', 15);
     await setDial('buylist_league_enabled', false);
