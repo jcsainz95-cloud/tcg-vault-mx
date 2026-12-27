@@ -2253,7 +2253,7 @@
       "open": "Open {folio} in Inventory"
     },
     "suppliers": {
-      "lead": "Buying from partner stores: requests, offers, pickup, review and payment. We never pay more than the market price of the day.",
+      "lead": "Buying from partner stores: requests, offers, pickup, review and payment. We never pay more than the day's market price; with price evidence set to Active and a lower verified price, that is the cap.",
       "tabsLabel": "Supplier sections",
       "tabs": {
         "requests": "Requests",
@@ -2277,7 +2277,7 @@
           "budgetHint": "Maximum total asked by open requests (manual and suggested) at the same time. At the cap, suggestions wait. 0 = publishes nothing.",
           "budgetBad": "Enter an amount in pesos between 0 and 10,000,000.",
           "save": "Save cap",
-          "defaultPct": "Default % of market",
+          "defaultPct": "Default %",
           "open": "Open now",
           "openNow": "{open} of {cap}",
           "lastRun": "Last run",
@@ -2301,7 +2301,9 @@
           "emptyBody": "The system generates them every day at 5:00 (Mexico City time).",
           "qty": "{qty, plural, one {# piece} other {# pieces}}",
           "noPrice": "No price",
-          "market": "market"
+          "market": "market",
+          "checked": "verified price",
+          "atPublish": "reference when published"
         },
         "status": {
           "draft": "Pending",
@@ -2319,7 +2321,8 @@
           "no_market": "No market price today; retried tomorrow",
           "budget": "Does not fit your cap; enters only when room frees up",
           "covered": "An open request or enough stock already exists",
-          "market_jump": "Market price moved more than 30 % since yesterday; reviewed again tomorrow"
+          "market_jump": "Market price moved more than 30 % since yesterday; reviewed again tomorrow",
+          "unverified": "No verified price; reviewed again tomorrow"
         },
         "errors": {
           "ALREADY_COVERED": "Already covered.",
@@ -2330,7 +2333,8 @@
           "BUDGET_EXCEEDED": "It does not fit under the cap on what is open at once.",
           "IDEMPOTENCY_KEY_REUSED": "That operation changed while sending; try again.",
           "FORBIDDEN_ROLE": "Your account cannot do this.",
-          "MARKET_UNAVAILABLE": "No market price is available right now; try again in a few minutes."
+          "MARKET_UNAVAILABLE": "No market price is available right now; try again in a few minutes.",
+          "ABOVE_CHECKED_CAP": "That price is above the card's verified price. Paying more is not allowed."
         }
       },
       "requestStatus": {

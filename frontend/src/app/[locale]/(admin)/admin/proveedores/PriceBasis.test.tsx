@@ -5,6 +5,9 @@ import { renderWithProviders } from '@/test/render';
 import { RoleProvider } from '@/lib/role';
 import { ApiClientError } from '@/lib/api-client';
 import * as api from '@/lib/api/suppliers';
+import * as sapi from '@/lib/api/supply-suggestions';
+import { SuggestionsTab } from './SuggestionsTab';
+import { SuppliersAdminView } from './SuppliersAdminView';
 import { RequestsTab } from './RequestsTab';
 import { OffersTab } from './OffersTab';
 import { PurchasesTab } from './PurchasesTab';
@@ -203,5 +206,63 @@ describe('§PROVEEDORES-ANCLA · ofertas y acuerdos', () => {
     mount(<PurchasesTab />);
     await screen.findByText('Carta de muestra');
     expect(screen.queryByText(/hoy el tope de esta carta/i)).toBeNull();
+  });
+});
+
+const sug = (over: Partial<sapi.SupplySuggestion>): sapi.SupplySuggestion => ({
+  id: 'sg1', card, finish: 'holofoil', suggestedQty: 1, pctBps: 7000, unitCents: 10300, marketCents: 14832, priceBasis: 'checked',
+  reasons: [], status: 'draft', skipReason: null, requestId: null, createdAt: '2026-12-01T00:00:00Z', ...over,
+});
+const settings: sapi.SupplySettings = { autoPublish: false, autoAccept: false, defaultPctBps: 7000, openBudgetCents: 500000, openExposureCents: 0, lastRunAt: null };
+const sugs = (r: sapi.SupplySuggestion, locale: 'es' | 'en' = 'es') => {
+  vi.spyOn(sapi, 'getSupplySettings').mockResolvedValue(settings);
+  vi.spyOn(sapi, 'listSupplySuggestions').mockResolvedValue({ data: [r], page: 1, pageSize: 25, total: 1 });
+  mount(<SuggestionsTab />, locale);
+};
+
+describe('§PROVEEDORES-ANCLA · sugeridas, ajustes y cabecera', () => {
+  it('draft checked: «precio comprobado», nunca «mercado»', async () => {
+    sugs(sug({}));
+    const li = await row();
+    expect(li.textContent).toContain('MX$103.00 · precio comprobado MX$148.32');
+    expect(li.textContent).not.toMatch(/mercado/i);
+  });
+
+  it('draft market: igual que antes', async () => {
+    sugs(sug({ priceBasis: 'market', unitCents: 51900, marketCents: 74160 }));
+    expect((await row()).textContent).toContain('MX$519.00 · mercado MX$741.60');
+  });
+
+  it('unverified: su motivo y sin precio', async () => {
+    sugs(sug({ status: 'skipped', skipReason: 'unverified', priceBasis: 'unchecked', unitCents: null, marketCents: null }));
+    const li = await row();
+    expect(li.textContent).toContain('Sin precio comprobado; se revisa solo mañana');
+    expect(li.textContent).toContain('Sin precio');
+    expect(li.textContent).not.toMatch(/mercado/i);
+  });
+
+  it.each([
+    ['es', 'referencia al publicar MX$148.32', /mercado/i],
+    ['en', 'reference when published MX$148.32', /market/i],
+  ] as const)('publicada (%s): «referencia al publicar»', async (locale, text, banned) => {
+    sugs(sug({ status: 'published', priceBasis: null, requestId: 'abcdef12-0000' }), locale);
+    const li = await row();
+    expect(li.textContent).toContain(text);
+    expect(li.textContent).not.toMatch(banned);
+  });
+
+  it('publicar y recibir ABOVE_CHECKED_CAP: se explica', async () => {
+    vi.spyOn(sapi, 'publishSupplySuggestion').mockRejectedValue(apiErr(422, 'ABOVE_CHECKED_CAP'));
+    sugs(sug({}));
+    await userEvent.click(within(await row()).getByRole('button', { name: 'Publicar' }));
+    expect(await screen.findByText('Ese precio rebasa el precio comprobado de la carta. No se permite pagar más.')).toBeTruthy();
+  });
+
+  it('ajustes dicen «% por defecto» y la cabecera explica el tope', async () => {
+    sugs(sug({}));
+    await waitFor(() => expect(screen.getByText('% por defecto')).toBeTruthy());
+    expect(screen.queryByText('% por defecto del mercado')).toBeNull();
+    mount(<SuppliersAdminView />);
+    expect(screen.getByText(/y el precio comprobado es menor, ese es el tope\./)).toBeTruthy();
   });
 });
