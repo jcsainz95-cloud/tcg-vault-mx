@@ -2357,7 +2357,7 @@
       "open": "Open {folio} in Inventory"
     },
     "suppliers": {
-      "lead": "Buying from partner stores: requests, offers, pickup, review and payment. We never pay more than the market price of the day.",
+      "lead": "Buying from partner stores: requests, offers, pickup, review and payment. We never pay more than the day's market price; with price evidence set to Active and a lower verified price, that is the cap.",
       "tabsLabel": "Supplier sections",
       "tabs": {
         "requests": "Requests",
@@ -2381,7 +2381,7 @@
           "budgetHint": "Maximum total asked by open requests (manual and suggested) at the same time. At the cap, suggestions wait. 0 = publishes nothing.",
           "budgetBad": "Enter an amount in pesos between 0 and 10,000,000.",
           "save": "Save cap",
-          "defaultPct": "Default % of market",
+          "defaultPct": "Default %",
           "open": "Open now",
           "openNow": "{open} of {cap}",
           "lastRun": "Last run",
@@ -2405,7 +2405,9 @@
           "emptyBody": "The system generates them every day at 5:00 (Mexico City time).",
           "qty": "{qty, plural, one {# piece} other {# pieces}}",
           "noPrice": "No price",
-          "market": "market"
+          "market": "market",
+          "checked": "verified price",
+          "atPublish": "reference when published"
         },
         "status": {
           "draft": "Pending",
@@ -2423,7 +2425,8 @@
           "no_market": "No market price today; retried tomorrow",
           "budget": "Does not fit your cap; enters only when room frees up",
           "covered": "An open request or enough stock already exists",
-          "market_jump": "Market price moved more than 30 % since yesterday; reviewed again tomorrow"
+          "market_jump": "Market price moved more than 30 % since yesterday; reviewed again tomorrow",
+          "unverified": "No verified price; reviewed again tomorrow"
         },
         "errors": {
           "ALREADY_COVERED": "Already covered.",
@@ -2434,7 +2437,8 @@
           "BUDGET_EXCEEDED": "It does not fit under the cap on what is open at once.",
           "IDEMPOTENCY_KEY_REUSED": "That operation changed while sending; try again.",
           "FORBIDDEN_ROLE": "Your account cannot do this.",
-          "MARKET_UNAVAILABLE": "No market price is available right now; try again in a few minutes."
+          "MARKET_UNAVAILABLE": "No market price is available right now; try again in a few minutes.",
+          "ABOVE_CHECKED_CAP": "That price is above the card's verified price. Paying more is not allowed."
         }
       },
       "requestStatus": {
@@ -2483,7 +2487,14 @@
         "fixedInvalid": "Enter a valid amount, for example 150 or 150.50.",
         "aboveCap": "It cannot exceed today market ({cap}).",
         "save": "Save",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "pctCheckedLabel": "{pct}% of verified price",
+        "checkedLabel": "verified price {price}",
+        "uncheckedLabel": "no verified price",
+        "aboveCheckedWarn": "This price is above the verified price ({cap}). Offers cannot be accepted until you lower it.",
+        "pctChecked": "Percent of verified price",
+        "backToPctChecked": "If you enter a percent, the request is priced on the verified price again instead of the fixed price.",
+        "aboveCheckedCap": "It cannot exceed the verified price ({cap})."
       },
       "create": {
         "title": "New request",
@@ -2506,7 +2517,12 @@
         "aboveCap": "It cannot exceed today market ({cap}). This cap cannot be overridden.",
         "capNote": "The request lasts 14 days. Stores only see the peso price.",
         "publish": "Publish request",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "pctChecked": "Percent of verified price",
+        "checked": "Verified price {price} · cap {cap}",
+        "unchecked": "This card has no verified price: it can only be published with a fixed peso price. Cap: unverified market {cap}.",
+        "modePctChecked": "Percent of verified price (default {pct}%)",
+        "aboveCheckedCap": "It cannot exceed the verified price ({cap}). This cap cannot be overridden."
       },
       "offers": {
         "status": "Status",
@@ -2519,7 +2535,9 @@
         "pctOfMarket": "{pct}% of market",
         "aboveCapWarn": "Above today market: it cannot be accepted.",
         "accept": "Accept",
-        "reject": "Reject"
+        "reject": "Reject",
+        "pctOfChecked": "{pct}% of verified price",
+        "aboveCheckedWarn": "Above the verified price: it cannot be accepted. The offer expires on its own and the store can offer again."
       },
       "purchases": {
         "status": "Status",
@@ -2556,7 +2574,8 @@
         },
         "reference": "Reference (optional)",
         "pay": "Record payment of {amount}",
-        "paid": "Paid · {method}"
+        "paid": "Paid · {method}",
+        "capNow": "Today's cap for this card would be {cap} per piece. The agreed amount is paid."
       }
     },
     "shellTitle": "Back-office",
@@ -11758,7 +11777,9 @@
       "ADJUST_REQUIRED": "Enter the adjustment percent for each adjusted piece.",
       "OK_NOT_NM": "A piece that did not arrive as NM cannot be accepted as is.",
       "ALREADY_PAID_DIFFERENT": "This deal was already paid with a different method.",
-      "NOTHING_TO_PAY": "There is nothing to pay on this deal."
+      "NOTHING_TO_PAY": "There is nothing to pay on this deal.",
+      "ABOVE_CHECKED_CAP": "That price is above the card's verified price. Paying more is not allowed.",
+      "NO_CHECKED_PRICE": "This card has no verified price: only a fixed peso price applies."
     },
     "brand": "Supplier portal",
     "loading": "Checking session…",

@@ -132,6 +132,8 @@ function PurchaseRow({ p }: { p: SupplyPurchase }) {
         <span className="font-mono text-sm text-text">{t('agreed', { qty: p.qty, unit: formatMoneyCents(p.agreedUnitCents, locale) })}</span>
         <span className="font-mono text-sm text-text">{t('total', { total: formatMoneyCents(p.totalCents, locale) })}</span>
       </div>
+      {/* §PROVEEDORES-ANCLA: informativo; se paga `agreedUnitCents`. */}
+      {p.capNowCents != null && <p className="text-sm text-muted">{t('capNow', { cap: formatMoneyCents(p.capNowCents, locale) })}</p>}
       {p.status === 'agreed' && <Expiry iso={p.pickupDueAt} />}
       {p.payableCents != null && <p className="font-mono text-base text-text">{t('payable', { amount: formatMoneyCents(p.payableCents, locale) })}</p>}
 

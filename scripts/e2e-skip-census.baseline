@@ -42,7 +42,9 @@
 # 2026-12-27 · §BOUNTY-SUGERENCIAS enmienda 2: 1 prueba mockOnly nueva (criterio 18, precio que no supera la tarifa)
 # 2026-12-27 · §BOUNTY-SUGERENCIAS enmienda 3: frontend/e2e/admin-bounty-suggestions.spec.ts, 3 llamadas mockOnly nuevas (criterio 20 «Ir a tus bounties»; criterio 19 guardado lost/http500; criterio 19 gone). Solo miden contra la tienda simulada: la respuesta perdida del guardado y la fila que deja de sugerirse solo se pueden forzar ahí (tcg.mock.bountySuggestions), y el criterio 20 parte de las sugerencias sembradas del simulador
 # 2026-12-27 · unión del paquete «Pantallas de precios»: lado folio (con proveedores) + lado §BOUNTY-SUGERENCIAS; suma de los techos de ambos lados, cifras recontadas por este script sobre el árbol fusionado, sin elegir a mano
-mockOnly 222 54
+# 2026-12-27 · §PROVEEDORES-ANCLA: frontend/e2e/proveedores-ancla.spec.ts añade 24 casos de navegador solo de simulación (mockOnly; 6 pruebas x es/en x 390/1280)
+# 2026-12-27 · unión del paquete «Pantallas de precios»: lado folio + bounties (mockOnly 222/54) con lado §PROVEEDORES-ANCLA (206/51), base común 204/50; cifras recontadas por este script sobre el árbol fusionado. Corrige el motivo de la unión anterior: su «(con proveedores)» era un error, proveedores entra en esta fusión
+mockOnly 224 55
 needsSeed 33 9
 harnessLimit 5 3
 skipIfSeedMissing 15 7

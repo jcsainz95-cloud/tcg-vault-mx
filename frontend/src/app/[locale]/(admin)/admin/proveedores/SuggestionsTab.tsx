@@ -255,11 +255,15 @@ function SuggestionRow({ r, canAct }: { r: SupplySuggestion; canAct: boolean }) 
           <Badge tone={TONE[r.status]}>{ts(r.status)}</Badge>
           <span className="text-text">{t('qty', { qty: r.suggestedQty })}</span>
           {published ? (
-            r.requestId && <span className="font-mono text-xs text-muted">{t('asRequest', { id: r.requestId.slice(0, 8) })}</span>
+            <>
+              {r.requestId && <span className="font-mono text-xs text-muted">{t('asRequest', { id: r.requestId.slice(0, 8) })}</span>}
+              {/* §PROVEEDORES-ANCLA: lo guardado al publicar; no se sabe si fue mercado o comprobado y no se nombra. */}
+              {r.marketCents != null && <span className="font-mono text-xs text-muted">{`${t('atPublish')} ${formatMoneyCents(r.marketCents, locale)}`}</span>}
+            </>
           ) : (
             <span className="text-muted">
               {r.unitCents != null ? formatMoneyCents(r.unitCents, locale) : t('noPrice')}
-              {r.marketCents != null && ` · ${t('market')} ${formatMoneyCents(r.marketCents, locale)}`}
+              {r.marketCents != null && ` · ${t(r.priceBasis === 'checked' ? 'checked' : 'market')} ${formatMoneyCents(r.marketCents, locale)}`}
             </span>
           )}
           {r.skipReason && <span className="text-xs text-muted">{tk(r.skipReason)}</span>}

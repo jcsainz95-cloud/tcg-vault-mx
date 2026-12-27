@@ -2,9 +2,12 @@
  * §PROV F1 — proyecciones de respuesta. REGLA DE AISLAMIENTO: las vistas de proveedor (`*Supplier`) NO llevan `pctBps`,
  * `marketCents`, `capCents`, otras tiendas, clientes ni `adjustBps`. Un test de fuga lo ata (supply.views.spec.ts).
  */
+import type { SupplyPrice } from './supply-pricing.service';
 import { Card, CardSet, Finish, SupplyCondition, SupplyPurchase, SupplyPurchaseUnit, SupplyOffer, SupplyRequest, Supplier } from '@prisma/client';
 
 export type CardWithSet = Card & { set: CardSet };
+/** §PROVEEDORES-ANCLA: lo que las vistas de ADMIN enseñan del precio (`marketCents` = `ref`, `capCents` = `cap`). Las de proveedor no lo reciben. */
+export type PriceShown = Pick<SupplyPrice, 'ref' | 'cap' | 'basis'>;
 
 export function cardView(card: CardWithSet, finish: Finish) {
   return {
@@ -38,9 +41,9 @@ export function requestSupplierView(
 
 export function requestAdminView(
   r: SupplyRequest & { card: CardWithSet },
-  x: { unitCents: number | null; marketCents: number | null; offersCount: number; bestOfferUnitCents: number | null },
+  x: { unitCents: number | null; price: PriceShown; offersCount: number; bestOfferUnitCents: number | null },
 ) {
-  const aboveCap = x.unitCents != null && x.marketCents != null && x.unitCents > x.marketCents;
+  const aboveCap = x.unitCents != null && x.price.cap != null && x.unitCents > x.price.cap;
   return {
     id: r.id,
     card: cardView(r.card, r.finish),
@@ -52,8 +55,9 @@ export function requestAdminView(
     pctBps: r.pctBps,
     unitCents: x.unitCents,
     fixedPrice: r.fixedCents != null,
-    marketCents: x.marketCents,
-    capCents: x.marketCents,
+    marketCents: x.price.ref,
+    capCents: x.price.cap,
+    priceBasis: x.price.basis,
     aboveCap,
     status: r.status,
     source: r.source,
@@ -85,9 +89,10 @@ export function offerSupplierView(o: OfferRow) {
 
 export function offerAdminView(
   o: OfferRow & { supplier: Pick<Supplier, 'id' | 'businessName'> },
-  x: { marketCents: number | null; isBest: boolean },
+  x: { price: PriceShown; isBest: boolean },
 ) {
-  const pct = x.marketCents != null && x.marketCents > 0 ? Math.round((o.unitCents * 10000) / x.marketCents) : null;
+  const ref = x.price.ref;
+  const pct = ref != null && ref > 0 ? Math.round((o.unitCents * 10000) / ref) : null;
   return {
     id: o.id,
     requestId: o.requestId,
@@ -98,8 +103,10 @@ export function offerAdminView(
     unitCents: o.unitCents,
     totalCents: o.unitCents * o.qty,
     pctOfMarketBps: pct,
-    marketCents: x.marketCents,
-    aboveCap: x.marketCents != null && o.unitCents > x.marketCents,
+    marketCents: ref,
+    capCents: x.price.cap,
+    priceBasis: x.price.basis,
+    aboveCap: x.price.cap != null && o.unitCents > x.price.cap,
     status: o.status,
     expiresAt: o.expiresAt,
     createdAt: o.createdAt,
@@ -113,7 +120,8 @@ type PurchaseRow = SupplyPurchase & {
   inventoryItems?: { id: string }[];
 };
 
-export function purchaseView(p: PurchaseRow, card: CardWithSet, audience: 'admin' | 'supplier') {
+/** `capNowCents` (solo admin): el tope de hoy por pieza cuando lo acordado lo rebasa; se paga lo acordado igual. */
+export function purchaseView(p: PurchaseRow, card: CardWithSet, audience: 'admin' | 'supplier', capNowCents: number | null = null) {
   const units = [...p.units]
     .sort((a, b) => a.n - b.n)
     .map((u) => ({
@@ -131,6 +139,7 @@ export function purchaseView(p: PurchaseRow, card: CardWithSet, audience: 'admin
     card: cardView(card, p.finish),
     qty: p.qty,
     agreedUnitCents: p.agreedUnitCents,
+    ...(audience === 'admin' ? { capNowCents } : {}),
     totalCents: p.agreedUnitCents * p.qty,
     status: p.status,
     pickupDueAt: p.pickupDueAt,

@@ -1428,6 +1428,14 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **El dispositivo guarda solo costos confirmados** (tecleados o copiados con el botón) y la tanda en vuelo; el sugerido sin tocar no (AL-27). Descartado borrar los copiados: se perdería lo que el usuario puso.
 - **Tras compuertas (`6830a4fd`), sin cambio de código antes de la PR.** AL-S1: AL-27 admite la subida en curso; descartado no guardarla (tras recargar, el resto subiría con un costo que nadie vio). ALTA-Q1/AL-S4: motivo `held` para el operador en lote posterior (AL-33); descartado hacerlo ya (no mueve dinero, el freno funciona y obliga a repetir ambas compuertas). AL-S2/S3/S5/Q1 y ALTA-Q2..Q7: repartidos en el anexo §11. «La alta rápida enseña el mercado al operador»: ninguna regla de `PROJECT.md` lo prohíbe (las que hay son de `versions`, foto y la consulta del lote); cerrado.
 
+## §PROVEEDORES-ANCLA · «Proveedores» topa contra el precio comprobado (2026-12-27; CA-S1; contrato `API_CONTRACT_PROVEEDORES_ANCLA.md`; sin migración)
+- **Elegido:** en «Activa», % y tope usan `min(crudo, ancla de compra)`; sin ancla o ilegible, nada automático y solo precio fijo con el crudo de tope. «Apagada»/«Vigilando», igual que hoy. Solo baja: sin crudo no se usa el ancla (evita heredar L4-S8).
+- **Ratificado tras construir:** la sugerida no salta de un acabado en pausa a otro que cueste más (queda `unverified`); con `market_jump` no se enseña precio por pieza.
+- **En curso:** la oferta arriba del tope no se acepta ni se abarata sola (vence a 72 h); lo ya acordado se paga y se avisa.
+- **Descartado:** bloquear toda compra sin ancla (la compra a clientes deja el precio a mano); quitar el tope sin ancla (rompe el 100 % del dueño); re-topar acuerdos (cambia un trato ya hecho); guardar el precio comprobado en la solicitud (envejece; migración).
+- **Ratificado de la pantalla:** publicadas enseñan «referencia al publicar» en todo modo; el 409 `unverified` usa el texto de cuarentena que ya había; entra el «MX$0.00» anterior al lote (criterio 14: sin precio por pieza no se pinta «Pagamos»).
+
+
 ## §MESA-VERSION · L4-Q5: «No llegó» que llega en una versión menor abre la baja de siempre (2026-12-26; regla 8 del anexo; sin migración)
 - **Decisión:** la línea «No llegó» (ciclo de oferta, sin rebaja aceptada, solicitud viva) se trata como no vista: lo que llegó y vale menos se propone al vendedor (`version_mismatch`, su «sí», 7 días). En todos los modos, porque solo resta y el candado de hoy no mira el modo. Nunca más que la versión llegada ni que lo ofertado.
 - **Descartado:** dejar el `409` con mejor texto (la única salida seguía siendo pagar lo declarado); aprobar directo al precio menor (paga sin el «sí»); borrar la versión al marcar «No llegó» (cambia un `expect` de NL-1 y no cubre las filas ya marcadas); abrirlo a toda `rechazada` (otras causas tienen recogida y entrega).

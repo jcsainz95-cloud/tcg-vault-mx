@@ -7,10 +7,10 @@ import { runSerializable } from '../../common/serializable-retry';
 import { AuditService } from '../audit/audit.service';
 import { SupplierAccessService } from './supplier-access.service';
 import { SupplyPricingService } from './supply-pricing.service';
-import { SupplyRequestService } from './supply-request.service';
+import { SupplyRequestService, noCheckedPrice } from './supply-request.service';
 import { OFFER_TTL_MS, PICKUP_TTL_MS, conditionAtLeast, effectiveUnitCents } from './supply.constants';
 import { AdminRespondDto, CreateSupplyOfferDto, SupplierRespondDto, pageOf } from './supply.dto';
-import { offerAdminView, offerSupplierView, purchaseView } from './supply-views';
+import { PriceShown, offerAdminView, offerSupplierView, purchaseView } from './supply-views';
 
 const OFFER_INCLUDE = { request: { include: { card: { include: { set: true } } } }, purchase: { select: { id: true } } } as const;
 const OFFER_ADMIN_INCLUDE = { ...OFFER_INCLUDE, supplier: { select: { id: true, businessName: true } } } as const;
@@ -124,13 +124,13 @@ export class SupplyOfferService {
     ]);
     const out = [];
     const bestByReq = new Map<string, string>();
+    const priceOf = await this.pricing.quoteRows(rows.map((o) => o.request));
     for (const o of rows) {
       if (!bestByReq.has(o.requestId)) {
         const best = await this.prisma.supplyOffer.findFirst({ where: { requestId: o.requestId, status: { in: [...LIVE] } }, orderBy: [{ unitCents: 'asc' }, { createdAt: 'asc' }], select: { id: true } });
         bestByReq.set(o.requestId, best?.id ?? '');
       }
-      const market = await this.pricing.marketCents(o.request.cardId, o.request.finish);
-      out.push(offerAdminView(o, { marketCents: market, isBest: bestByReq.get(o.requestId) === o.id }));
+      out.push(offerAdminView(o, { price: priceOf(o.request), isBest: bestByReq.get(o.requestId) === o.id }));
     }
     return { data: out, page, pageSize, total };
   }
@@ -153,12 +153,17 @@ export class SupplyOfferService {
 
     // ---- accept: TOPE DURO + reserva atómica ----
     const req = o.request;
-    const market = await this.pricing.marketCents(req.cardId, req.finish);
-    if (market == null && req.fixedCents == null) throw BusinessException.validation('NO_MARKET', 'No market price and no fixed price');
+    const price = await this.pricing.quote(req.cardId, req.finish);
+    if (price.ref == null && req.fixedCents == null) {
+      if (price.basis === 'unchecked') throw noCheckedPrice();
+      throw BusinessException.validation('NO_MARKET', 'No market price and no fixed price');
+    }
     // El precio vigente de la solicitud manda (las ofertas abiertas al precio viejo se recalculan al responder).
-    const unit = effectiveUnitCents(req, market);
+    const unit = effectiveUnitCents(req, price.ref);
     if (unit == null) throw BusinessException.validation('NO_MARKET', 'Price cannot be resolved');
-    this.pricing.assertWithinCap(unit, market);
+    this.pricing.assertWithinCap(unit, price);
+    // §PROVEEDORES-ANCLA: fuera de `market`, lo que la tienda ofertó tampoco puede rebasar el tope (no se acepta más barato sin avisarle).
+    if (price.basis !== 'market') this.pricing.assertWithinCap(o.unitCents, price);
 
     const purchase = await runSerializable(this.prisma, async (tx) => {
       const now = new Date();
@@ -189,24 +194,22 @@ export class SupplyOfferService {
       });
     }, { label: 'supply-accept' });
     await this.audit.log({ actorUserId: actorId, actorRole: Role.super_admin, action: 'supply.offer.accept', entityType: 'SupplyOffer', entityId: id, after: { unitCents: unit, qty: o.qty } });
-    return { offer: await this.adminOffer(id), purchase: purchaseView(purchase, req.card, 'admin') };
+    // Recién acordado dentro del tope: no hay `capNowCents` que avisar.
+    return { offer: await this.adminOffer(id, price), purchase: purchaseView(purchase, req.card, 'admin') };
   }
 
-  private async adminOffer(id: string) {
+  private async adminOffer(id: string, price?: PriceShown) {
     const o = await this.prisma.supplyOffer.findUniqueOrThrow({ where: { id }, include: OFFER_ADMIN_INCLUDE });
-    const market = await this.pricing.marketCents(o.request.cardId, o.request.finish);
-    return offerAdminView(o, { marketCents: market, isBest: false });
+    return offerAdminView(o, { price: price ?? (await this.pricing.quote(o.request.cardId, o.request.finish)), isBest: false });
   }
 
   /** Para GET /admin/supply-requests/:id: ofertas de la solicitud, mejor primero (precio más bajo, luego primera). */
-  async offersOfRequest(requestId: string) {
+  async offersOfRequest(requestId: string, price?: PriceShown) {
     const rows = await this.prisma.supplyOffer.findMany({ where: { requestId }, orderBy: [{ unitCents: 'asc' }, { createdAt: 'asc' }], include: OFFER_ADMIN_INCLUDE });
     const best = rows.find((o) => (LIVE as readonly string[]).includes(o.status));
+    const priceOf = price ? () => price : await this.pricing.quoteRows(rows.map((o) => o.request));
     const out = [];
-    for (const o of rows) {
-      const market = await this.pricing.marketCents(o.request.cardId, o.request.finish);
-      out.push(offerAdminView(o, { marketCents: market, isBest: best?.id === o.id }));
-    }
+    for (const o of rows) out.push(offerAdminView(o, { price: priceOf(o.request), isBest: best?.id === o.id }));
     return out;
   }
 }
