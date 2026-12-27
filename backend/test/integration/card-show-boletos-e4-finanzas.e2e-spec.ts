@@ -424,7 +424,7 @@ describe('§CARDSHOW-BOLETOS E4 — el Card Show en Finanzas', () => {
     await mkStoreOrder(ids[1], '2023-02-10T18:00:00Z');
     try {
       const same = async () => {
-        const { statement, previous, cardShow, withCardShow, ...flat } = (await get(`/admin/finance/pnl?${q}&kind=month`)).body;
+        const { statement, previous, cardShow: _line, withCardShow: _sum, ...flat } = (await get(`/admin/finance/pnl?${q}&kind=month`)).body;
         const { iva: _a, ...statementSinIva } = statement;
         const { statement: prevStatement, ...prevFlat } = previous;
         const { iva: _b, ...prevSinIva } = prevStatement;
