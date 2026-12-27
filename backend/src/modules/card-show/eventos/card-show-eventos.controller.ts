@@ -11,6 +11,7 @@ import { CardShowContactsService } from './card-show-contacts.service';
 import { CardShowPageService } from './card-show-page.service';
 import { CS_IMAGE_MAX_BYTES } from './card-show-image.util';
 import { CardShowBoletosService } from './card-show-boletos.service';
+import { CardShowSalesService } from './card-show-sales.service';
 import { PutPassSeasonDto } from './card-show-boletos.dto';
 import {
   CreateEventDto,
@@ -77,6 +78,7 @@ export class CardShowEventosController {
     private readonly contacts: CardShowContactsService,
     private readonly page: CardShowPageService,
     private readonly boletos: CardShowBoletosService,
+    private readonly salesService: CardShowSalesService,
   ) {}
 
   // ── ajuste de WhatsApp ──
@@ -132,6 +134,13 @@ export class CardShowEventosController {
   @Post('events/:id/duplicate')
   duplicateEvent(@Param('id') id: string, @Body(new OptionalStrictBodyPipe(DuplicateEventDto)) raw: Record<string, unknown>, @CurrentUser('id') userId: string) {
     return this.events.duplicate(id, raw as unknown as DuplicateEventDto, userId);
+  }
+
+  // ── «Ventas» del evento (§CARDSHOW-BOLETOS §11) ──
+  @Get('events/:id/sales')
+  sales(@Param('id') id: string, @Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'no-store');
+    return this.salesService.sales(id);
   }
 
   @Get('events/:id/summary')
