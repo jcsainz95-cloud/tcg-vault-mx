@@ -2056,6 +2056,23 @@
         "legacy": "The December 2026 event has no page of its own."
       },
       "sale": {
+        "switch": {
+          "event": "Online sales",
+          "pass": "Annual Pass sales",
+          "on": "On",
+          "off": "Off",
+          "turnOnTitle": "Turn on «{name}»?",
+          "turnOnBody": "The public will be able to buy and will really be charged, from the opening date ({date}).",
+          "turnOnBodyNoDate": "The public will be able to buy and will really be charged, from the opening date.",
+          "turnOn": "Yes, turn on",
+          "turnOffTitle": "Turn off «{name}»?",
+          "turnOffBody": "Only new purchases stop. What was already sold stays valid.",
+          "turnOff": "Yes, turn off",
+          "cancel": "Cancel",
+          "missing": "It was not turned on. Missing: {missing}.",
+          "failed": "It could not be changed. Check how the switch ended up before trying again.",
+          "savePassFirst": "Save the Annual Pass first, with its opening date."
+        },
         "selling": "On sale now",
         "notSelling": "Not on sale: {reason}.",
         "reason": {

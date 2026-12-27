@@ -2056,6 +2056,23 @@
         "legacy": "El evento de diciembre 2026 no tiene página propia."
       },
       "sale": {
+        "switch": {
+          "event": "Venta en línea",
+          "pass": "Venta del Pase anual",
+          "on": "Prendida",
+          "off": "Apagada",
+          "turnOnTitle": "¿Prender «{name}»?",
+          "turnOnBody": "El público podrá comprar y se cobra de verdad, desde la fecha de apertura ({date}).",
+          "turnOnBodyNoDate": "El público podrá comprar y se cobra de verdad, desde la fecha de apertura.",
+          "turnOn": "Sí, prender",
+          "turnOffTitle": "¿Apagar «{name}»?",
+          "turnOffBody": "Solo se detienen las compras nuevas. Lo ya vendido sigue valiendo.",
+          "turnOff": "Sí, apagar",
+          "cancel": "Cancelar",
+          "missing": "No se prendió. Falta: {missing}.",
+          "failed": "No se pudo cambiar. Revisa cómo quedó el interruptor antes de intentarlo otra vez.",
+          "savePassFirst": "Primero guarda el Pase anual, con su fecha de apertura."
+        },
         "selling": "Vendiendo ahora",
         "notSelling": "No se está vendiendo: {reason}.",
         "reason": {

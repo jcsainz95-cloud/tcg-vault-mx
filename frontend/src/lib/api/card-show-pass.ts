@@ -1,7 +1,6 @@
 /**
  * Temporada del Pase anual, panel (super_admin) — API_CONTRACT_CARDSHOW_BOLETOS.md §3 y §5:
- * `GET|PUT /admin/card-show/pass-seasons/:year`. Dinero en centavos enteros. El interruptor de venta se LEE y no se manda
- * (llega en la etapa E3).
+ * `GET|PUT /admin/card-show/pass-seasons/:year`. Dinero en centavos enteros. El `PUT` lleva el interruptor de venta (§11).
  *
  * ⚠️ FORMAS ASUMIDAS (por reconciliar con el servidor): temporada sin guardar ⇒ `404` o `priceCents` ausente; `entries`
  * ausente ⇒ 3 (§3); `editions[]` con la forma pública `{dates, venueName, cancelled}`; `sale` y `shareCents` opcionales.
@@ -38,6 +37,7 @@ export interface CsPassSeasonInput {
   salesOpenAt: string;
   salesLastDay: string | null;
   onCancel: CsPassCancelRule;
+  onlineSalesEnabled: boolean;
 }
 
 type Raw = Partial<CsPassSeason> & { editions?: unknown };

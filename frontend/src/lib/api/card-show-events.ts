@@ -115,7 +115,7 @@ export interface CsEvent {
   earlyLastDay?: string | null;
   /** «Cuenta para el Pase anual» (nace encendido). */
   passEligible?: boolean;
-  /** Interruptor de venta: el panel solo lo lee; no se muestra ni se manda hasta la etapa E3. */
+  /** Interruptor «Venta en línea» (§11): se cambia con `PATCH` + `version`. */
   onlineSalesEnabled?: boolean;
   sale?: CsSaleState;
   /** Cupo POR DÍA (vacío = sin cupo). */
@@ -134,7 +134,7 @@ export interface CsEvent {
 }
 
 export type CsEventPatch = Partial<
-  Pick<CsEvent, 'name' | 'shortName' | 'venueName' | 'venueArea' | 'venueAddress' | 'announceAt' | 'salesOpenAt' | 'salesCloseAt' | 'entryName' | 'entryNote' | 'entryPriceCents' | 'earlyPriceCents' | 'earlyLastDay' | 'passEligible' | 'entryCapacity' | 'maxPerOrder' | 'doorCardEnabled' | 'cashEnabled' | 'rulesJson'>
+  Pick<CsEvent, 'name' | 'shortName' | 'venueName' | 'venueArea' | 'venueAddress' | 'announceAt' | 'salesOpenAt' | 'salesCloseAt' | 'entryName' | 'entryNote' | 'entryPriceCents' | 'earlyPriceCents' | 'earlyLastDay' | 'passEligible' | 'onlineSalesEnabled' | 'entryCapacity' | 'maxPerOrder' | 'doorCardEnabled' | 'cashEnabled' | 'rulesJson'>
 >;
 
 export interface CsResult {

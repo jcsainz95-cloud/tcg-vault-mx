@@ -15,6 +15,7 @@ import { getCsPassSeason, putCsPassSeason, type CsPassCancelRule, type CsPassSea
 import { formatMoneyCents } from '@/lib/format';
 import type { AppLocale } from '@/i18n/routing';
 import { SaleStatusLine } from './SaleStatusLine';
+import { SaleSwitch } from './SaleSwitch';
 import { passSaleStatus, proposedOpenAt } from './sale-status';
 import { H3, isoToLocalInput, localInputToIso, shortDate } from './shared';
 
@@ -70,12 +71,29 @@ function PassForm({ season }: { season: CsPassSeason }) {
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => { setSaved(false); setErrors({}); setD((x) => ({ ...x, [k]: v })); };
 
   const save = useMutation({
-    mutationFn: (body: CsPassSeasonInput) => putCsPassSeason(season.year, body),
+    // Guardar no prende ni apaga: el interruptor viaja como está HOY en el servidor, no como se cargó la pantalla.
+    mutationFn: async (body: Omit<CsPassSeasonInput, 'onlineSalesEnabled'>) =>
+      putCsPassSeason(season.year, { ...body, onlineSalesEnabled: (await getCsPassSeason(season.year)).onlineSalesEnabled }),
     onSuccess: (r) => { setSaved(true); qc.setQueryData(['cs-pass-season', season.year], r); },
     onError: (e) => {
       const err = asApiError(e);
       if (err?.code === 'CS_CAPACITY_BELOW_SOLD') setErrors({ capacity: t('capBelow', { sold: Number((err.details as { sold?: number } | undefined)?.sold ?? season.sold) }) });
     },
+  });
+
+  const tSale = useTranslations('admin.csx.sale.switch');
+  const ready = season.saved && season.priceCents !== null && season.capacity !== null && season.salesOpenAt !== null;
+  // El interruptor cambia sobre lo GUARDADO y recién leído; lo escrito sin guardar no viaja.
+  const toggle = useMutation({
+    mutationFn: async (onlineSalesEnabled: boolean) => {
+      const s = await getCsPassSeason(season.year);
+      return putCsPassSeason(season.year, {
+        priceCents: s.priceCents as number, capacity: s.capacity as number, salesOpenAt: s.salesOpenAt as string,
+        salesLastDay: s.salesLastDay, onCancel: s.onCancel, onlineSalesEnabled,
+      });
+    },
+    onSuccess: (r) => qc.setQueryData(['cs-pass-season', season.year], r),
+    onError: () => void qc.invalidateQueries({ queryKey: ['cs-pass-season', season.year] }),
   });
 
   const submit = (ev: React.FormEvent) => {
@@ -112,7 +130,19 @@ function PassForm({ season }: { season: CsPassSeason }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <SaleStatusLine testId="cs-pass-status" status={passSaleStatus(season, new Date())} />
+      <div className="flex flex-col gap-2">
+        <SaleSwitch
+          label={tSale('pass')}
+          on={season.onlineSalesEnabled}
+          openDate={season.salesOpenAt ? shortDate(season.salesOpenAt, locale) : null}
+          busy={toggle.isPending}
+          disabled={!ready}
+          onChange={(v) => toggle.mutate(v)}
+        />
+        {!ready && <p className="text-sm text-muted">{tSale('savePassFirst')}</p>}
+        {toggle.isError && <Banner variant="danger" role="alert">{tSale('failed')}</Banner>}
+        <SaleStatusLine testId="cs-pass-status" status={passSaleStatus(season, new Date())} />
+      </div>
       {!season.saved && <p className="text-sm text-muted">{t('proposal')}</p>}
       <form className="flex flex-col gap-5" onSubmit={submit} noValidate>
         <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">

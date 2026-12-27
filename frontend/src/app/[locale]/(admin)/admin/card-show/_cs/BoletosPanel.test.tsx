@@ -138,11 +138,11 @@ describe('precios del boleto', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('La casilla del Pase anual solo se cambia antes de anunciar el evento.');
   });
 
-  it('no hay interruptor de venta (son de otra entrega)', async () => {
+  it('E3: el evento tiene su interruptor «Venta en línea», apagado; el del Pase no vive aquí', async () => {
     open();
     await early();
-    expect(screen.queryByRole('switch')).toBeNull();
-    expect(screen.queryByLabelText(/Venta en línea|Venta del Pase anual/)).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Venta en línea' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByRole('switch', { name: 'Venta del Pase anual' })).toBeNull();
   });
 });
 

@@ -150,7 +150,7 @@ interface SaveCtx {
   /** Código del último rechazo, para pintar el aviso junto a lo que se intentó. */
   errorCode: string | null;
   /** Ejecuta una escritura en serie (una a la vez: la versión del evento va de la mano) y refleja «Guardado». */
-  track: <T>(fn: () => Promise<T>) => Promise<T | undefined>;
+  track: <T>(fn: () => Promise<T>, explain?: (e: unknown) => string | null) => Promise<T | undefined>;
   resetKey: number;
 }
 const Ctx = createContext<SaveCtx | null>(null);
@@ -192,7 +192,8 @@ export function SaveProvider({ children, onFail }: { children: React.ReactNode; 
     }
   }, [t]);
 
-  const track = useCallback(<T,>(fn: () => Promise<T>): Promise<T | undefined> => {
+  /** `explain` = texto propio de quien escribe para un rechazo concreto; `null` ⇒ el de siempre. */
+  const track = useCallback(<T,>(fn: () => Promise<T>, explain?: (e: unknown) => string | null): Promise<T | undefined> => {
     pending.current += 1;
     setState('saving');
     setMessage(null);
@@ -203,7 +204,7 @@ export function SaveProvider({ children, onFail }: { children: React.ReactNode; 
         pending.current -= 1;
         const d = describe(e);
         setState(d.conflict ? 'conflict' : 'error');
-        setMessage(d.text);
+        setMessage(explain?.(e) ?? d.text);
         setErrorCode(asApiError(e)?.code ?? null);
         setResetKey((k) => k + 1);
         onFail?.();

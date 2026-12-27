@@ -48,7 +48,7 @@ describe('Pase anual', () => {
     expect(m.putCsPassSeason).not.toHaveBeenCalled();
     await u.click(screen.getByRole('button', { name: 'Guardar Pase anual' }));
     await waitFor(() => expect(m.putCsPassSeason).toHaveBeenCalledWith(2027, {
-      priceCents: 15000, capacity: 200, salesOpenAt: '2027-01-15T00:00:00-06:00', salesLastDay: null, onCancel: 'share',
+      priceCents: 15000, capacity: 200, salesOpenAt: '2027-01-15T00:00:00-06:00', salesLastDay: null, onCancel: 'share', onlineSalesEnabled: false,
     }));
   });
 
@@ -74,7 +74,7 @@ describe('Pase anual', () => {
     expect(rules).not.toHaveTextContent('MX$70.00');
   });
 
-  it('vendidos, apartados, ediciones (la cancelada rotulada) y sin interruptor', async () => {
+  it('vendidos, apartados, ediciones (la cancelada rotulada) y el interruptor apagado (E3)', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2027-02-01T12:00:00Z'));
     m.getCsPassSeason.mockResolvedValue(SAVED);
@@ -84,8 +84,7 @@ describe('Pase anual', () => {
     const list = screen.getByTestId('cs-pass-editions');
     expect(list).toHaveTextContent('Sede de prueba');
     expect(within(list).getByText('Cancelada')).toBeInTheDocument();
-    expect(screen.queryByRole('switch')).toBeNull();
-    expect(screen.queryByLabelText(/Venta del Pase anual/)).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Venta del Pase anual' })).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByTestId('cs-pass-status')).toHaveTextContent('No se está vendiendo: la venta en línea está apagada.');
   });
 
