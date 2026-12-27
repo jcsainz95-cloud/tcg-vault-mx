@@ -37,4 +37,12 @@ describe('§CARDSHOW-BOLETOS — textos de los correos', () => {
     expect(mail.html).not.toContain('<script>');
     expect(mail.subject).toBe('Card Show: tus boletos (compra CS-000001)');
   });
+
+  it('CSB-54: boletos del día y Pase anual, con o sin QR legible, dicen en HTML y en texto cómo entrar sin QR, tras la explicación del QR', () => {
+    const phrase = 'Si tu QR no se lee en la puerta, di tu nombre o tu número de compra.';
+    for (const kind of ['day', 'pass'] as const) {
+      const mail = renderTicketMail({ number: 'CS-000002', totalCents: 6000, kind, ordersUrl: 'https://tcghunt.mx/x', qrs: [{ attendee: 'Ana', detail: 'día' }], terms: ['t'] });
+      for (const body of [mail.text, mail.html]) expect(body).toContain(`así que no lo publiques. ${phrase}`);
+    }
+  });
 });

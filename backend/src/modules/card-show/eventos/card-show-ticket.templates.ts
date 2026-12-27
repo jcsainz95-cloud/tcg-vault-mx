@@ -21,6 +21,8 @@ const DAY_FMT = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeri
 /** `YYYY-MM-DD` → «sábado, 17 de abril de 2027». */
 export const formatDay = (iso: string): string => DAY_FMT.format(new Date(`${iso}T00:00:00Z`));
 
+/** CSB-54: va en TODO correo de boletos, se lea o no el QR (literal del contrato, §4). */
+export const NO_QR_HELP = 'Si tu QR no se lee en la puerta, di tu nombre o tu número de compra.';
 export const DAY_TERMS = 'Sin devoluciones, salvo que el evento se cancele.';
 
 /** El texto que aceptó quien compró el pase (§3). `shareCents` = lo pagado entre sus entradas. */
@@ -69,7 +71,7 @@ export function renderTicketMail(p: TicketMailParams): RenderedMail {
     if (s.moreEditions > 0) info.push(`${s.moreEditions === 1 ? '1 edición más' : `${s.moreEditions} ediciones más`} en ${s.year}: fecha y sede por confirmar.`);
   }
   const lines = p.qrs.map((q, i) => `QR ${i + 1}: ${q.attendee} · ${q.detail}`);
-  const how = 'Cada QR va como imagen adjunta. Enséñalo en la puerta desde tu teléfono; quien lo tenga puede entrar, así que no lo publiques.';
+  const how = `Cada QR va como imagen adjunta. Enséñalo en la puerta desde tu teléfono; quien lo tenga puede entrar, así que no lo publiques. ${NO_QR_HELP}`;
   const cta = 'Ver mis boletos';
   return {
     subject,
