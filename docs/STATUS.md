@@ -127,11 +127,11 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-27 · §BOUNTY-SUGERENCIAS construido, **NO LISTO** · rama `claude/bounty-sugerencias`, sin push
-- `GET /admin/pricing/bounty-suggestions` (`modules/pricing/bounty-suggestions.*`, precio en `bounty-suggested-price.ts`): suite 39/39, 26/26 mutaciones rojas; unitarias 696/696; `tsc`, lint y secretos 0; `prisma` = `79358b57`.
-- **BLOQUEO 1 (S4, parar y avisar):** 20,000 cartas, 200,021 referencias, 10,003 renglones, 3,000 deseos ⇒ p50 9.1 s y p95 11.2 s (antes del reinicio 11.9/12.7). Sin deseos 0.42 s: el tiempo es del reporte publicado de lista de deseos (8.0 s solo; `demand-gaps` 8.7 s). Tienda real NO MEDIDA.
-- **BLOQUEO 2 (arquitecto, CI roja):** `enum-query-axes.e2e-spec.ts` C-EQ-1 pide clase para `bounty-suggestions?finish=`; no cabe añadiendo líneas (tope 14 en `SIN_CLASE_DECLARADA`, `REGISTRO` fijo en 139). Otras 18 suites de integración del lote: verdes (1453/1454 en total).
-- Por ratificar: no sugiere variante con revisión de precio vigente ni producto `promo`/`deck_exclusive`; la demanda se lee sin encolar precios (`withoutListingPriceEnqueue`); dos censos con solo líneas añadidas (`single-engine-census`, `sealed-display-guard`); PF-11 se cumple por código, sin excepción.
+## Backend (backend) — 2026-12-27 · §BOUNTY-SUGERENCIAS enmienda 1, **LISTO** · rama `claude/bounty-sugerencias`, sin push · pendiente frontend + qa + seguridad-lead
+- `GET /admin/pricing/bounty-suggestions`: lector ligero `demand/demand-card-signals.service.ts` (ya no corre los reportes), `cardId`/`finish` independientes, censo C-EQ-1 140/26 verde (`931b5222`, `2d942c72`, `89546fe4`). Sin migración.
+- Tiempo (siembra §7, `backend/test/perf/bounty-suggestions.perf-spec.ts`, p95 de 20): lista 7.0 s ⇒ 0.37 s; fila 8.3 s ⇒ 0.02 s. Comando en la cabecera del fichero. Tienda real NO MEDIDA.
+- Medido: suite de sugerencias 47/47; integración `pric|demand|wishlist|enum-query` 1814/1814; unitarias 12112/12112; `tsc`, lint y secretos 0.
+- **PERF-DEMANDA (BAJA, solo admin, abierto):** lista de deseos 8.0 s y «Demanda sin stock» 8.7 s con 3,000 deseos sembrados (`DECISIONES.md`, enmienda 1); sube a MEDIA si en la tienda pasa de 3 s. No se tocó `report`.
 - Previos abiertos (2027-01-31): §NETO-VENDEDOR NV-S1, NV-Q1; «No llegó» NL-S2, NL-S3, NL-S4, NL-S6; L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
 
 ## Frontend (frontend) — 2026-12-27 · §BOUNTY-SUGERENCIAS: bloque «Sugerencias» en «Bounties» · rama `claude/bounty-sugerencias` · pendiente qa + seguridad-lead
