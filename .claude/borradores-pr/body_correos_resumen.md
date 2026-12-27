@@ -1,4 +1,4 @@
-<!-- BORRADOR, no es el cuerpo final. Escrito el 26-dic desde el diseño `aa2bdd9e` ANTES de construir. Cada «AL ABRIR» se rellena con lo medido; lo que el constructor o las compuertas cambien se corrige aquí. Quitar este comentario al abrir. -->
+<!-- BORRADOR, no es el cuerpo final. Escrito el 26-dic desde el diseño `aa2bdd9e`; puesto al día el 27-dic con lo construido (`ee1088bb`) y la enmienda 3 del contrato (`486c2cfe`). La ronda 2 del servidor (candado de sellados, «El otro», ventas ilegibles) está EN CONSTRUCCIÓN: lo de ventas ilegibles de la viñeta «Si una parte no se puede leer» se confirma cuando esté medido. Faltan las dos compuertas. Cada «AL ABRIR» se rellena con lo medido. Quitar este comentario al abrir. -->
 ## Qué entra
 
 - **De dónde sale:** tu pedido del 26 de diciembre («Sí, pídeselo»): te llegaban demasiados correos internos y aprobaste juntarlos en el resumen que ya recibes a las 8:00 a. m.
@@ -11,8 +11,8 @@
   - **«Vendedores del Card Show»:** los vendedores nuevos del día anterior en «Avísame del próximo», con el nombre del negocio y el juego. Sin teléfono ni correo: esos están en Card Show, pestaña Contactos, y el resumen trae la liga «Ver contactos».
   - **«Revisión de precios»:** un renglón, «Precios retenidos sin asentarse: N. El precio nuevo sigue retenido.», con la liga «Ver precios por revisar».
 - **El resumen sale aunque no haya gasto ni pedidos**, si hubo precios liberados o vendedores nuevos. Si no hay nada de nada, no sale.
-- **Si el envío de las 8:00 a. m. falla, se reintenta solo cada hora** hasta las 11:00 p. m. (leído en el código: hoy un envío fallido solo se reenviaba a mano. AL ABRIR: confirmarlo con lo que mida el constructor).
-- **Si una parte no se puede leer, el resumen no se queda atorado:** tras dos reintentos sale sin esa parte y lo dice arriba («Falta una parte»: «No pude leer … Lo vuelvo a intentar cada mañana durante 7 días.»). Cuando se logra leer, llega en un resumen posterior con su fecha; si no había nada, o pasan los 7 días, también te lo dice.
+- **Si el envío de las 8:00 a. m. falla, se reintenta solo cada hora** hasta las 11:00 p. m. Hasta hoy un envío fallido solo se reenviaba a mano (leído en el código). Dicho por el constructor: en su prueba, un envío que falla sale completo en el intento siguiente y no se repite después.
+- **Si una parte no se puede leer, el resumen no se queda atorado:** tras dos reintentos sale sin esa parte y lo dice arriba («Falta una parte»: «No pude leer … Lo vuelvo a intentar cada mañana durante 7 días.»). Cuando se logra leer, llega en un resumen posterior con su fecha; si no había nada, o pasan los 7 días, también te lo dice. Con las ventas pasa parecido: si no se pueden leer y ese día no hubo avisos de gasto, tras dos reintentos el resumen sale con lo demás y dice «No pude leer las ventas del (fecha); este resumen va sin ellas.»
 - **Lo que NO cambia:** «Precios: mañana cambian N precios» sigue llegando suelto (tiene plazo: es para que alcances a apagar antes del cambio); «Precios corregidos: N» sigue suelto, con sus 10 mayores cortes; los avisos de gasto, las alarmas, las transferencias, el resumen semanal de los lunes, el aviso de patrocinador nuevo y todos los correos a clientes y a vendedores.
 - **La otra dirección de la tienda sigue recibiendo un correo por cada vendedor**, igual que hoy.
 - También entran notas del proyecto (registro de decisiones, tablero de estado y el documento de diseño). No cambian nada en la tienda.
@@ -46,6 +46,9 @@ Se revierte esta publicación desde GitHub y los tres avisos vuelven a llegar su
 - **Un precio liberado lo verás hasta 32 horas después** (hoy te llega al momento). Cuando lo lees, el precio ya está publicado; si alguno no te parece, se corrige con «Precio a mano».
 - Solo los 5 cambios más grandes llevan detalle; de los demás, el resumen dice cuántos fueron.
 - La primera mañana después de publicar puede repetir vendedores que ya te habían llegado sueltos (una sola vez).
+- **El primer día pueden llegarte resúmenes atrasados:** si algún resumen de los 7 días anteriores falló y nunca salió, te llega solo, uno por día (máximo 7, una sola vez), con su fecha en el asunto. No sé si hay alguno pendiente: eso no se puede leer desde aquí. No se evita a propósito: son resúmenes que no recibiste.
+- **El nombre del negocio sale tal como lo escribió el vendedor.** Si ahí puso un teléfono, lo verás en el resumen. El formulario no deja escribir una arroba ni una liga en ese campo (leído en el código).
+- El resumen sale a las 8:00 a. m. Si algún día se cambiara esa hora en la configuración del servidor a después de las 9:00 a. m., saldría a las 9:00 a. m.
 - Si el servidor estuviera caído de las 8:00 a. m. a las 11:00 p. m., el resumen de ese día no sale.
 - Si la configuración del servidor tuviera un tercer buzón para los avisos internos del Card Show, ese buzón dejaría de recibir el de vendedor. AL ABRIR: poner aquí a qué buzón llegaron los 13 avisos, si el otro chat lo contestó.
 - La liga del correo suelto de vendedor (el que sigue recibiendo la otra dirección) abre Card Show en la pestaña equivocada. Es de antes y se arregla aparte.
