@@ -135,6 +135,34 @@ describe('E2E — §FRENO-RETENCION: el tope del correo (FR-18)', () => {
     expect(csvRows(mine()[0], fileOf.es(plus(day, 2)))).toHaveLength(101);
   });
 
+  it('2 bloques C que suman 100 cartas justas ⇒ todas en el cuerpo, sin aviso ni CSV; con 101 ya se recortan los dos (40 + 40)', async () => {
+    /** El día y uno recuperado, cada uno 7 `unheld` + su `run`: con 2 bloques, cada uno pasa de los 40 que le tocarían al recortar. */
+    async function twoBlocks(day: string, runToday: number) {
+      const before = plus(day, -1);
+      await brake(before, pool.slice(0, 7), pool.slice(7, 50));
+      await brake(day, pool.slice(50, 57), pool.slice(57, 57 + runToday));
+      await missedDay(before);
+      expect((await cronFor(day)).status).toBe('sent');
+      return { before, m: mine()[0] };
+    }
+
+    const exact = await twoBlocks('2036-04-12', 43);
+    expect(exact.m.text).toContain('(del '); // el segundo bloque es el recuperado
+    expect(cardLines(exact.m)).toHaveLength(100);
+    expect(exact.m.text).not.toContain('Aquí van');
+    expect(exact.m.attachments).toBeUndefined();
+
+    await clean();
+    w.mail.reset();
+    const day = '2036-04-22';
+    const over = await twoBlocks(day, 44);
+    expect(cardLines(over.m)).toHaveLength(80);
+    expect(over.m.text).toContain(cut.es(33, 43, fileOf.es(over.before)));
+    expect(over.m.text).toContain(cut.es(33, 44, fileOf.es(day)));
+    expect(csvRows(over.m, fileOf.es(over.before))).toHaveLength(50);
+    expect(csvRows(over.m, fileOf.es(day))).toHaveLength(51);
+  });
+
   it.each([
     // [unheld, run, renglones de unheld, renglones de run]
     [120, 5, 95, 5],
