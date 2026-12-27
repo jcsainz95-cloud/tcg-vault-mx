@@ -138,10 +138,11 @@
 - MA-Q5 («Bajar precio» con `receivedLanguage` contra un alza, simultáneos): `503` en la cabeza previa 33/120, con el lote 15/120; sigue abierto. Previos abiertos: L3-S-2, L3-S-5, QA-L3-2, NV-S1, NV-Q1, `deposit:null`, NL-S2..S6, ORDEN-CARTAS-SOLICITUD (2027-01-31).
 - NO MEDIDO: pantalla contra este servidor, CI (aquí Node 22 local), tienda, Stripe real, subida real de INE (sin almacén de archivos), resto de la integración.
 
-## Frontend (frontend) — 2026-12-27 · §MESA-ALZA: arreglo del rojo de CI a 390 px + criterio 20 (`265b2b08`, `5b71a9c0`, `4a6b8b31`) · rama `claude/mesa-alza`, sin push · pendiente de qa
-- CI roja: el Chromium 141 de la CI no movía la página con `scrollIntoView` + `scroll-margin` (`M5View.tsx`); ahora se mide y se desplaza a mano (mecanismo interno del 141 NO MEDIDO: aquí 153/158). MA-S4: la mesa quedaba corrida a lo ancho. MA-Q6/MA-S3: casilla «Leí la cifra» antes del botón.
-- Medido (tienda simulada, Chromium 158): spec 160/160; criterio 20 56/56 (mutaciones 56/56 y 16/16 rojas); vitest `admin/m5` 514/514, i18n 820/820; tsc, lint, censo E2E y secretos rc=0. Desborde a 390 px: anterior al lote (801 contra 390, igual en `5c9e3bb9`, tabla «Colas del ciclo»). NO MEDIDO: CI, servidor real, lector, teléfono.
-- Abierto: doble clic tras desplazar puede caer en la casilla de la misma carta (no envía). POR RATIFICAR: neto sin barra usa la frase de la línea; `403` apaga hasta cambiar elección; versión ya escrita conserva «al pactado» hasta el `409`. Previos: §CONSOLAS-ANCLA, `revise.errors.notCheaper`, §NO-LLEGO, SPEI-PANTALLA, BD-Q2, §BURBUJAS p2.
+## Frontend (frontend) — 2026-12-27 · §MESA-ALZA-TOTAL criterios 13 y 14 (la pantalla) · rama `claude/mesa-alza-total`, sin push · pendiente qa y seguridad-lead
+- Hecho: fila con `ineMissing` / `overRequestCap` (casilla y botón que reenvía `approve` o `adjust` con su monto, también en línea ya aprobada), `422` y tope explicados sin botón, textos es/en, cuenta sin archivo de INE («Sin INE», se puede subir).
+- Medido: vitest entero 8277 (13 saltadas), `tsc` y lint 0; navegador de la mesa 56/56 en 4/4 corridas (tienda simulada, `--retries 0`). Mutaciones: botón encendido sin marcar 12/12 rojas; `approve` tras `adjust` 4/4 rojas.
+- Corregido al medir: el segundo toque de un doble toque mandaba otra decisión tras confirmar, o marcaba la casilla (cierra el abierto de §MESA-ALZA). 20 pruebas `mockOnly` nuevas (`buylist-mesa-alza-total.spec.ts`): falta censo (`devops`).
+- POR RATIFICAR: botón extra en línea aprobada; «Aprobar» apagado tras un `422` de la fila hasta recargar la lista. NO MEDIDO: servidor real, CI, lector, teléfono. Previos: §CONSOLAS-ANCLA, `revise.errors.notCheaper`, §NO-LLEGO, SPEI-PANTALLA, BD-Q2, §BURBUJAS p2; desborde previo a 390 px («Colas del ciclo»).
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
