@@ -11,6 +11,7 @@ import { LogoTcgHunt } from '@/components/domain/LogoTcgHunt';
 import { CardShowApiError } from '@/lib/card-show-api';
 import { fetchCsOrder, type CsOrderTicket, type CsOrderView } from '@/lib/api/card-show-orders';
 import { TICKETS_COPY as C } from '@/content/card-show-buy';
+import { whatsappUrl } from '@/lib/api/card-show-page';
 import { dayLong } from '../_page/format';
 import { QrCode } from './QrCode';
 
@@ -45,7 +46,31 @@ function Ticket({ t, isPass }: { t: CsOrderTicket; isPass: boolean }) {
   );
 }
 
-export function TicketsClient() {
+export interface Contact { email: string; whatsapp: string | null }
+
+function WhatsNext({ isPass, contact }: { isPass: boolean; contact: Contact | null }) {
+  const wa = contact ? whatsappUrl(contact.whatsapp) : null;
+  const link = 'inline-flex min-h-[44px] items-center underline underline-offset-4 [overflow-wrap:anywhere]';
+  return (
+    <section aria-labelledby="cs-next" className="border-t-2 border-text pt-4">
+      <h2 id="cs-next" className="font-serif text-xl">{C.next.title}</h2>
+      <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
+        <li>{C.next.mail}</li>
+        <li>{C.next.forward(isPass)}</li>
+        <li>{C.next.door}</li>
+      </ol>
+      {contact && (
+        <div className="mt-3 flex flex-col items-start text-sm">
+          <p>{C.next.help}</p>
+          <a href={`mailto:${contact.email}`} className={link}>{contact.email}</a>
+          {wa && <a href={wa} target="_blank" rel="noopener noreferrer" className={link}>{C.next.whatsapp}</a>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function TicketsClient({ contact = null }: { contact?: Contact | null } = {}) {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [tries, setTries] = useState(0);
   const [stopped, setStopped] = useState(false);
@@ -115,6 +140,7 @@ export function TicketsClient() {
               ))}
             </ul>
             <p className="text-sm text-muted">{C.keep}</p>
+            <WhatsNext isPass={order.kind === 'pass'} contact={contact} />
           </>
         ) : order.status === 'pending' ? (
           <div role="status" className="flex flex-col items-start gap-4 border border-border p-5">

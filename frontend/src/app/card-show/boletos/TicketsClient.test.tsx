@@ -3,7 +3,7 @@
  * §4, nada sin pago, la llave solo en la cabecera.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { BinaryBitmap, HybridBinarizer, QRCodeReader, RGBLuminanceSource } from '@zxing/library';
 import { TicketsClient } from './TicketsClient';
 
@@ -52,6 +52,32 @@ describe('«Mis boletos»', () => {
     const qrs = await screen.findAllByRole('img', { name: /Código QR/ });
     expect(qrs.map((q) => q.getAttribute('aria-label'))).toEqual(['Código QR de Ana Prueba, Sábado, 17 de abril', 'Código QR de Beto Prueba, Domingo, 18 de abril']);
     expect(qrs.map(decode)).toEqual(TICKETS.map((t) => `https://tcghunt.mx/card-show/boleto#${t.code}`));
+  });
+
+  it('pagada: «Qué sigue» con correo y spam, reenviar a cada quien, puerta y el contacto de la página (EV §5)', async () => {
+    window.history.replaceState(null, '', '/card-show/boletos?o=o-1#t=TOK-SECRETO');
+    render(<TicketsClient contact={{ email: 'ayuda@ejemplo.test', whatsapp: '525500000000' }} />);
+    const next = (await screen.findByRole('heading', { name: 'Qué sigue' })).parentElement as HTMLElement;
+    expect(next).toHaveTextContent('Revisa tu correo (y la carpeta de spam)');
+    expect(next).toHaveTextContent('Reenvía a cada quien su boleto.');
+    expect(next).toHaveTextContent('Enseña el QR en la puerta.');
+    expect(within(next).getByRole('link', { name: 'ayuda@ejemplo.test' })).toHaveAttribute('href', 'mailto:ayuda@ejemplo.test');
+    expect(within(next).getByRole('link', { name: /WhatsApp/ })).toHaveAttribute('href', 'https://wa.me/525500000000');
+  });
+
+  it('pase sin contacto configurado: habla de «su pase» y no inventa contacto', async () => {
+    answers = [() => json({ ...ORDER, kind: 'pass', tickets: [{ label: 'Ana Prueba', code: TICKETS[0].code, status: 'valid', used: 0, entries: 3 }] })];
+    open();
+    const next = (await screen.findByRole('heading', { name: 'Qué sigue' })).parentElement as HTMLElement;
+    expect(next).toHaveTextContent('Reenvía a cada quien su pase.');
+    expect(within(next).queryByRole('link')).toBeNull();
+  });
+
+  it('sin pago confirmado no hay «Qué sigue»', async () => {
+    answers = [() => json({ ...ORDER, status: 'expired' })];
+    open();
+    await screen.findByText('Esta compra venció y no tiene boletos.');
+    expect(screen.queryByRole('heading', { name: 'Qué sigue' })).toBeNull();
   });
 
   it('la llave viaja solo en la cabecera y no se guarda', async () => {

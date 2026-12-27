@@ -117,4 +117,13 @@ export const TICKETS_COPY = {
   used: (used: number, entries: number) => `Usadas ${used} de ${entries}`,
   qrAlt: (label: string, what: string) => `Código QR de ${label}, ${what}`,
   voidTicket: 'No válido',
+  /** «Qué sigue» tras pagar (EV §5). El contacto es el de la página; sin él no se escribe ninguno. */
+  next: {
+    title: 'Qué sigue',
+    mail: 'Revisa tu correo (y la carpeta de spam): ahí llegan tus códigos QR.',
+    forward: (isPass: boolean) => `Reenvía a cada quien su ${isPass ? 'pase' : 'boleto'}.`,
+    door: 'Enseña el QR en la puerta.',
+    help: '¿Necesitas ayuda?',
+    whatsapp: 'Escríbenos por WhatsApp',
+  },
 } as const;
