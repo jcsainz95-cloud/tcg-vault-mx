@@ -122,6 +122,9 @@ const COPY = {
 
 const money = (s: string | null | undefined) => (s ?? '').replace(/MX/g, '').replace(/\u00a0/g, ' ');
 const notice = (id = 'sri-cyc-1') => screen.queryByTestId(`price-rise-${id}`);
+/** Criterio 20: marcar «Leí la cifra» enciende el botón. */
+const readBox = (id = 'sri-cyc-1') => within(notice(id)!).getByRole('checkbox');
+const readIt = (id = 'sri-cyc-1') => fireEvent.click(readBox(id));
 const barFigures = () => ['payout-gross', 'payout-shipping', 'payout-net'].map((id) => within(screen.getByTestId('payout-bar-sr-3005')).getByTestId(id).textContent);
 
 describe('§MESA-ALZA criterio 12 · el 409 enseña la cifra y solo otro toque guarda', () => {
@@ -137,9 +140,10 @@ describe('§MESA-ALZA criterio 12 · el 409 enseña la cifra y solo otro toque g
     expect(money(screen.getByTestId('increase-payout').textContent)).toBe(COPY[locale].line);
     expect(screen.getByTestId('payout-bar-sr-3005')).toContainElement(screen.getByTestId('increase-payout'));
     expect(barFigures()).toEqual(before);
-    await waitFor(() => expect(approveOf('sri-cyc-1')).toHaveFocus());
+    await waitFor(() => expect(notice()).toHaveFocus());
     expect(decide).toHaveBeenCalledTimes(1);
     expect(decide.mock.calls[0][1]).not.toHaveProperty('expectedApprovedCents');
+    readIt();
     fireEvent.click(approveOf('sri-cyc-1'));
     await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
     expect(decide.mock.calls[1][1]).toEqual({ ...decide.mock.calls[0][1], expectedApprovedCents: 150000 });
@@ -171,6 +175,7 @@ describe('§MESA-ALZA criterio 12 · el 409 enseña la cifra y solo otro toque g
     await pickLang('sri-cyc-1', 'es');
     fireEvent.click(approveOf('sri-cyc-1'));
     await waitFor(() => expect(notice()).not.toBeNull());
+    readIt();
     fireEvent.click(approveOf('sri-cyc-1'));
     await waitFor(() => expect(money(approveOf('sri-cyc-1').textContent)).toBe('Aprobar y pagar $1,750.00'));
     expect(money(screen.getByTestId('increase-payout').textContent)).toContain('$1,771.00');
@@ -227,6 +232,87 @@ describe('§MESA-ALZA criterio 12 · el 409 enseña la cifra y solo otro toque g
   });
 });
 
+describe('§MESA-ALZA criterio 20 · el botón con la cifra espera a que se marque la casilla', () => {
+  const CHECK = {
+    es: /^Leí la cifra: quiero pagar (MX)?\$1,500\.00\.$/,
+    en: /^I read the amount: I want to pay (MX)?\$1,500\.00\.$/,
+  } as const;
+
+  it.each(['es', 'en'] as const)('%s: apagado y sin marcar; tocarlo no envía; marcado se enciende y envía', async (locale) => {
+    const decide = vi.spyOn(api, 'decideBuylistItem').mockRejectedValueOnce(rise()).mockResolvedValue({ itemStatus: 'aprobada' } as never);
+    await open({}, locale);
+    await pickLang('sri-cyc-1', 'es');
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(notice()).not.toBeNull());
+    const box = within(notice()!).getByRole('checkbox', { name: CHECK[locale] });
+    expect(box).not.toBeChecked();
+    expect(approveOf('sri-cyc-1')).toBeDisabled();
+    // Que esté apagado no es la única pista: el botón apunta a la frase de la casilla.
+    expect(approveOf('sri-cyc-1')).toHaveAccessibleDescription(CHECK[locale]);
+    fireEvent.click(approveOf('sri-cyc-1'));
+    fireEvent.click(box);
+    expect(box).toBeChecked();
+    expect(approveOf('sri-cyc-1')).not.toBeDisabled();
+    expect(decide).toHaveBeenCalledTimes(1);
+    fireEvent.click(box);
+    expect(approveOf('sri-cyc-1')).toBeDisabled();
+    fireEvent.click(box);
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
+    expect(decide.mock.calls[1][1]).toMatchObject({ expectedApprovedCents: 150000 });
+  });
+
+  it('otro 409 la trae sin marcar y el botón apagado, con el foco otra vez en el aviso', async () => {
+    const decide = vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(rise());
+    await open({});
+    await pickLang('sri-cyc-1', 'es');
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(notice()).not.toBeNull());
+    readIt();
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(notice()).toHaveFocus());
+    expect(readBox()).not.toBeChecked();
+    expect(approveOf('sri-cyc-1')).toBeDisabled();
+  });
+
+  it('cambiar la elección borra la marca con el aviso', async () => {
+    vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(rise());
+    await open({});
+    await pickLang('sri-cyc-1', 'es');
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(notice()).not.toBeNull());
+    readIt();
+    await pickLang('sri-cyc-1', 'en');
+    await pickLang('sri-cyc-1', 'es');
+    expect(approveOf('sri-cyc-1')).not.toBeDisabled();
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(notice()).not.toBeNull());
+    expect(readBox()).not.toBeChecked();
+    expect(approveOf('sri-cyc-1')).toBeDisabled();
+  });
+});
+
+/**
+ * La CI (Chromium 141) no movía la página con `scrollIntoView({ block: 'nearest' })` + `scroll-margin-bottom`: el aviso
+ * quedaba dentro de la ventana y debajo de la barra fija. jsdom no maqueta: las cajas son inventadas.
+ */
+describe('§MESA-ALZA · el aviso queda sobre la barra sin depender de scroll-margin', () => {
+  it('aviso dentro de la ventana pero bajo la barra ⇒ se desplaza justo lo que la barra tapa, más 8', async () => {
+    const boxes: Record<string, [number, number]> = { 'price-rise-sri-cyc-1': [600, 720], 'payout-bar-sr-3005': [540, 844] };
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const [top, bottom] = boxes[this.getAttribute('data-testid') ?? ''] ?? [0, 0];
+      return { top, bottom, height: bottom - top, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+    });
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(rise());
+    await open({});
+    await pickLang('sri-cyc-1', 'es');
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await waitFor(() => expect(scrollBy).toHaveBeenCalledWith(0, 720 + 8 - 540));
+  });
+});
+
 describe('§MESA-ALZA criterio 13 · 403 del tope del operador', () => {
   const over = () =>
     new ApiClientError(403, {
@@ -280,6 +366,7 @@ describe('§MESA-ALZA criterio 14 · «No llegó» que llega más cara', () => {
     fireEvent.click(approveOf('sri-cyc-2'));
     await waitFor(() => expect(notice('sri-cyc-2')).not.toBeNull());
     expect(money(approveOf('sri-cyc-2').textContent)).toBe(COPY[locale].confirm);
+    readIt('sri-cyc-2');
     fireEvent.click(approveOf('sri-cyc-2'));
     await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
     expect(decide.mock.calls[1][1]).toMatchObject({ decision: 'approve', receivedLanguage: 'es', expectedApprovedCents: 150000 });
@@ -331,6 +418,7 @@ describe('§MESA-ALZA criterio 19 · la baja que la persona vio', () => {
     await pickLang('sri-cyc-1', 'es');
     fireEvent.click(approveOf('sri-cyc-1'));
     await waitFor(() => expect(notice()).not.toBeNull());
+    readIt();
     fireEvent.click(approveOf('sri-cyc-1'));
     await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
     expect(decide.mock.calls[1][1]).toMatchObject({ expectedApprovedCents: 150000, expectedRevisionProposedAt: BAJA.proposedAt });
@@ -497,6 +585,7 @@ describe('§MESA-ALZA criterio 19 · la baja que la persona vio', () => {
     await pickLang('sri-cyc-1', 'es');
     fireEvent.click(approveOf('sri-cyc-1'));
     await waitFor(() => expect(notice()).not.toBeNull());
+    readIt();
     fireEvent.click(approveOf('sri-cyc-1'));
     await screen.findByTestId('card-changed-sri-cyc-1');
     expect(notice()).toBeNull();

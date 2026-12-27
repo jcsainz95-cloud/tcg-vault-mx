@@ -4691,6 +4691,7 @@
           "increase": {
             "notice": "The version that arrived is worth more: this card will be paid at {amount} (agreed {agreed}).",
             "confirm": "Approve and pay {amount}",
+            "readCheck": "I read the amount: I want to pay {amount}.",
             "payout": "If you approve the increase: {gross} − {fee} = {net} would be deposited",
             "overCap": "This card would be paid at {amount} (agreed {agreed}). Against your limit the request counts {gross} and your limit is {cap}. Nothing was saved: ask the owner to approve it."
           },

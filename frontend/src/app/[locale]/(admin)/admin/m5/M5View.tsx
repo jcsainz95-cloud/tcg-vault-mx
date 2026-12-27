@@ -1,7 +1,7 @@
 'use client';
 
 import { ReceivedVersionSelector, completePick, isReappearedLine, pickDiffers, receivedPayload, type PartialPick, type ReceivedPick } from './ReceivedVersion';
-import { IncreasePayoutLine, PriceRiseNotice, priceRiseFrom, type PriceRise } from './price-increase';
+import { IncreasePayoutLine, PriceRiseNotice, priceRiseFrom, readCheckId, type PriceRise } from './price-increase';
 import { versionErrorCode, versionErrorText } from './version-errors';
 import { LanguageChip } from '@/components/domain/VersionChip';
 import { useEffect, useRef, useState } from 'react';
@@ -251,12 +251,16 @@ export function isBulkRejectable(reqStatus: SellRequestStatus, it: SellItemDTO):
 /**
  * La barra «Bruto − Envío = Se deposita» es fija abajo y, con la línea del alza, crece: desplaza lo justo para que el aviso
  * (y el botón que va encima) quede entero por encima de ella. Sin barra, solo lo mete en pantalla.
+ * ⛔ No fiarlo a `scroll-margin-bottom` + `block: 'nearest'`: el Chromium 141 de la CI no movía la página cuando el aviso ya
+ * estaba dentro de la ventana (aunque debajo de la barra). Se mide y se desplaza a mano.
  */
-function revealAboveBar(notice: HTMLElement | null, requestId: string) {
+function revealAboveBar(notice: HTMLElement | null, payoutBar: HTMLElement | null | undefined) {
   if (!notice) return;
-  const bar = document.querySelector<HTMLElement>(`[data-testid="payout-bar-${requestId}"]`);
-  notice.style.scrollMarginBottom = `${(bar?.offsetHeight ?? 0) + 8}px`;
   notice.scrollIntoView?.({ block: 'nearest' });
+  const bar = payoutBar?.getBoundingClientRect();
+  if (!bar?.height) return;
+  const covered = notice.getBoundingClientRect().bottom + 8 - bar.top;
+  if (covered > 0) window.scrollBy(0, covered);
 }
 
 export function M5View() {
@@ -436,6 +440,11 @@ export function M5View() {
   const [priceRise, setPriceRise] = useState<PriceRise | null>(null);
   const rise = priceRise && priceRise.seenAt === query.dataUpdatedAt ? priceRise : null;
   const focusRiseFor = useRef<string | null>(null);
+  // Criterio 20: se guarda el AVISO cuya casilla se marcó, no la carta: otro `409` es otro aviso y llega sin marcar.
+  const [riseRead, setRiseRead] = useState<PriceRise | null>(null);
+  const riseNoticeRef = useRef<HTMLDivElement>(null);
+  const cardNoticeRef = useRef<HTMLDivElement>(null);
+  const payoutBarRefs = useRef(new Map<string, HTMLDivElement>());
   // §MESA-ALZA «409 CONCURRENT_UPDATE»: la línea cuya decisión no se guardó porque cambió; la frase sobrevive a la recarga.
   // `gone`: tras recargar, su fila ya no está a la vista ⇒ se dice arriba de la lista (nunca en los dos sitios).
   // `watch`: falta mirar la fila en la lista nueva. Se mira UNA vez (una salida posterior no es por este 409), y no se
@@ -677,16 +686,15 @@ export function M5View() {
     },
   });
 
-  // §MESA-ALZA: el foco va al botón que cambió («Aprobar y pagar …») cuando deja de estar ocupado; con el tope, que apaga
-  // el botón, va al aviso. Y el aviso queda por encima de la barra, que acaba de crecer (`revealAboveBar`).
+  // §MESA-ALZA: con la respuesta ya puesta el foco va al aviso (el botón queda apagado: por el tope, o hasta marcar la
+  // casilla). Y el aviso queda por encima de la barra, que acaba de crecer (`revealAboveBar`).
   useEffect(() => {
     const id = focusRiseFor.current;
     if (!id || decisionMutation.isPending || rise?.itemId !== id) return;
     focusRiseFor.current = null;
-    const notice = document.querySelector<HTMLElement>(`[data-testid="price-rise-${id}"]`);
-    const target = rise.kind === 'confirm' ? document.querySelector<HTMLElement>(`[data-testid="f2-approve-${id}"]`) : notice;
-    target?.focus({ preventScroll: true });
-    revealAboveBar(notice, rise.requestId);
+    const notice = riseNoticeRef.current;
+    notice?.focus({ preventScroll: true });
+    revealAboveBar(notice, payoutBarRefs.current.get(rise.requestId));
   }, [rise, decisionMutation.isPending]);
 
   // §NO-LLEGO-APROBADA regla 8: «Quitar de la cuenta» = rechazo `other` de la carta ya devuelta. El motivo es dato que viaja al
@@ -892,9 +900,9 @@ export function M5View() {
     // En el navegador el botón tocado puede seguir con el foco: eso no cuenta como haberse movido.
     const active = document.activeElement;
     if (active && active !== document.body && !active.matches(`[data-testid="f2-approve-${due.itemId}"]`)) return;
-    const notice = document.querySelector<HTMLElement>(`[data-testid="card-changed-${due.itemId}"]`);
+    const notice = cardNoticeRef.current;
     notice?.focus({ preventScroll: true });
-    revealAboveBar(notice, due.requestId);
+    revealAboveBar(notice, payoutBarRefs.current.get(due.requestId));
   }, [cardNoticeDue]);
   // El botón que se tocó desapareció con la fila: el foco va al aviso.
   const cardGone = cardChanged?.gone === true;
@@ -2043,7 +2051,11 @@ export function M5View() {
                               approving={decisionPending && decisionMutation.variables?.decision === 'approve'}
                               // BES-1: hay que confirmar lo recibido (un toque, aunque coincida con lo declarado) antes de aprobar.
                               // §MESA-ALZA: sobre el tope no hay forma de insistir con la misma elección.
-                              approveDisabled={(needsPick && !sentPick) || (rise?.kind === 'cap' && rise.fromApprove && rise.itemId === it.id)}
+                              approveDisabled={
+                                (needsPick && !sentPick) ||
+                                (rise?.itemId === it.id && (rise.kind === 'cap' ? rise.fromApprove : riseRead !== rise))
+                              }
+                              approveDescribedBy={rise?.kind === 'confirm' && rise.itemId === it.id && riseRead !== rise ? readCheckId(it.id) : undefined}
                               confirmCents={rise?.kind === 'confirm' && rise.itemId === it.id ? rise.approveCents : null}
                               differs={needsPick && pickDiffers(it, receivedPicks[it.id])}
                               onApprove={() => {
@@ -2091,6 +2103,7 @@ export function M5View() {
                     </div>
                     {cardChanged?.itemId === it.id && !cardChanged.gone && (
                       <div
+                        ref={cardNoticeRef}
                         data-testid={`card-changed-${it.id}`}
                         tabIndex={-1}
                         className="focus-visible:shadow-focus focus-visible:outline-none"
@@ -2100,7 +2113,15 @@ export function M5View() {
                         </Banner>
                       </div>
                     )}
-                    {rise?.itemId === it.id && <PriceRiseNotice rise={rise} inlinePayout={!payBar && !hasReturned} />}
+                    {rise?.itemId === it.id && (
+                      <PriceRiseNotice
+                        ref={riseNoticeRef}
+                        rise={rise}
+                        inlinePayout={!payBar && !hasReturned}
+                        read={riseRead === rise}
+                        onRead={(read) => setRiseRead(read ? rise : null)}
+                      />
+                    )}
                     {versionIssue?.itemId === it.id && (
                       <div data-testid={`version-unavailable-${it.id}`}>
                       <Banner variant="warning" role="alert" className="mt-2">
@@ -2269,6 +2290,10 @@ export function M5View() {
               {/* §BUYLIST-FLUJO F1b: barra fija Bruto − Envío = Se deposita (servidor); el pago sale de aquí. */}
               {payBar && (
                 <PayoutBar
+                  barRef={(el) => {
+                    if (el) payoutBarRefs.current.set(req.id, el);
+                    else payoutBarRefs.current.delete(req.id);
+                  }}
                   req={req}
                   pendingDecisions={pendingDecisions}
                   action={payButton}

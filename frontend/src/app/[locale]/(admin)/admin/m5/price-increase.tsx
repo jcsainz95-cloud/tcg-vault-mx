@@ -1,5 +1,6 @@
 'use client';
 
+import { forwardRef } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { ApiClientError } from '@/lib/api-client';
 import { formatMoneyCents } from '@/lib/format';
@@ -11,7 +12,8 @@ import type { ReceivedPick } from './ReceivedVersion';
 /**
  * §MESA-ALZA (`docs/API_CONTRACT_MESA_ALZA.md`) · las dos respuestas del alza y sus avisos en la fila. ⛔ No calcula dinero:
  * cada cifra es la que manda el servidor en `error.details`; aquí solo se le da formato.
- *  - `409 PRICE_INCREASE_NOT_CONFIRMED`: se enseña la cifra; solo otro toque, con `expectedApprovedCents`, guarda.
+ *  - `409 PRICE_INCREASE_NOT_CONFIRMED`: se enseña la cifra; solo otro toque, con `expectedApprovedCents`, guarda. Ese botón
+ *    está apagado hasta marcar la casilla del aviso (criterio 20: un doble toque no alcanza a leer la cifra).
  *  - `403 OVER_OPERATOR_CAP` de la decisión: se explica con sus cuatro cifras; sin botón de confirmar.
  */
 interface RiseBase {
@@ -70,15 +72,22 @@ export function IncreasePayoutLine({ payout }: { payout: BuylistIncreasePayout }
   );
 }
 
-export function PriceRiseNotice({ rise, inlinePayout }: { rise: PriceRise; inlinePayout: boolean }) {
+/** `id` de la frase de la casilla: el botón apagado la señala como su descripción. */
+export const readCheckId = (itemId: string) => `price-rise-read-${itemId}`;
+
+export const PriceRiseNotice = forwardRef<
+  HTMLDivElement,
+  { rise: PriceRise; inlinePayout: boolean; read: boolean; onRead: (read: boolean) => void }
+>(function PriceRiseNotice({ rise, inlinePayout, read, onRead }, ref) {
   const t = useTranslations('admin.m5.flow.f2.increase');
   const locale = useLocale() as AppLocale;
   const amounts = { amount: formatMoneyCents(rise.approveCents, locale), agreed: formatMoneyCents(rise.agreedCents, locale) };
   return (
-    // Con el tope no hay botón que enfocar (queda apagado): el aviso recibe el foco.
+    // El botón de esa fila queda apagado (con el tope, o hasta marcar la casilla): el aviso recibe el foco.
     <div
+      ref={ref}
       data-testid={`price-rise-${rise.itemId}`}
-      tabIndex={rise.kind === 'cap' ? -1 : undefined}
+      tabIndex={-1}
       className="focus-visible:shadow-focus focus-visible:outline-none"
     >
       <Banner variant="warning" role="alert" className="mt-2">
@@ -90,6 +99,14 @@ export function PriceRiseNotice({ rise, inlinePayout }: { rise: PriceRise; inlin
         {/* Sin barra «Bruto − Envío = Se deposita» (solicitud `recibida`), el neto va en el aviso. */}
         {rise.kind === 'confirm' && inlinePayout && rise.payout && <IncreasePayoutLine payout={rise.payout} />}
       </Banner>
+      {rise.kind === 'confirm' && (
+        <label className="mt-1 flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-text focus-within:shadow-focus">
+          <input type="checkbox" className="h-5 w-5 shrink-0 accent-text" checked={read} onChange={(e) => onRead(e.target.checked)} />
+          <span className="tabular" id={readCheckId(rise.itemId)}>
+            {t('readCheck', { amount: amounts.amount })}
+          </span>
+        </label>
+      )}
     </div>
   );
-}
+});
