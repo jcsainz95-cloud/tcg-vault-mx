@@ -2,7 +2,6 @@
  * mesa-alza-total.e2e-spec.ts — 💰 §MESA-ALZA-TOTAL «tras un alza, el total vuelve a pasar por la INE y por el tope por solicitud»
  * (API_CONTRACT_MESA_ALZA_TOTAL, criterios 1 a 12), por HTTP contra Postgres REAL. Propiedad: backend.
  */
-import { Prisma } from '@prisma/client';
 import { ES, HUGE, Made, MesaKit, Who, codeOf } from './helpers/mesa-alza-kit';
 import { BuylistSweepJobService } from '../../src/jobs/buylist-sweep.service';
 import { MAIL_PORT, MailPort } from '../../src/modules/mail/mail.port';
@@ -257,11 +256,11 @@ describe('E2E — §MESA-ALZA-TOTAL', () => {
   });
 
   it('8: un cambio concurrente ⇒ `CONCURRENT_UPDATE`, sin marca, sin `ineRequired` ni correo', async () => {
+    const m = await k.shipped([{ p: 200_000 }, { p: 50_000, v: 200_000 }]);
+    // La versión queda escrita con INE en regla; después desaparece el archivo y la solicitud cruza el umbral.
+    await k.ok('POST', `/admin/buylist/${m.id}/receive`, k.tokens.admin, { items: [{ itemId: m.items[1], receivedLanguage: 'es' }] });
     await threshold(300_000);
     await noIne();
-    const m = await k.shipped([{ p: 200_000 }, { p: 50_000, v: 200_000 }]);
-    await k.ok('POST', `/admin/buylist/${m.id}/receive`, k.tokens.admin);
-    await k.h.prisma.sellRequestItem.update({ where: { id: m.items[1] }, data: { receivedVersionSet: true, receivedLanguage: 'es' } });
     const svc = k.svc as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
     const real = svc.assertApprovedPriceWithinCap.bind(k.svc);
     k.mails.length = 0;
