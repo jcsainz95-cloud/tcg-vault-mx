@@ -129,14 +129,13 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-26 · §PATRON-COMPRA etapas 0 a 2 construidas (`48f9ee07`, `b174ab00`, `e33bb03e`) · rama `claude/patron-compra`, sin push, sin migración · pendiente `frontend` + qa + seguridad-lead
-- Etapa 0 (HTTP + Postgres, `off`; dinero sin cambio en este lote): DTO sin `pattern.productId` ni `versions[].pattern`; la llave del patrón sí queda en `versionOffers`. `approve` con `null`: normal < patrón ⇒ baja `version_mismatch` 2080→100; normal > patrón ⇒ aprueba 13500 sin «sí» (ofertado 2080). Mientras la pantalla no mande el `productId` del patrón, esto sigue.
-- Criterio 17 y 9d: `patron-compra.e2e-spec.ts` 25/25 (con el nombre por booleano, 14 de 16 rojas). Integración de compra (36 suites) 715/715; lint y `tsc` 0; unitarias 12097/12101 y las 4 rojas eran de mi entorno (sus 2 suites repetidas: 41/41).
-- POR RATIFICAR (arquitecto): formato de 9c en ligas («Inglés · De liga (Prize Pack) · {rótulo}», campeonato usa «De torneo…»); el catálogo ahora también nombra `stamp` en `versions[]` de ligas no declaradas ni recibidas (antes `null` con caché fría).
-- §MESA-VERSION: detenido por S3 (cubierto por este lote); S4 y S5 medidos, en su contrato. §NETO-VENDEDOR: NV-S1 (candado de vencida); NV-Q1 (+arquitecto: la mesa cuenta la baja vencida sin barrer, `pay-spei` 409); fila viva con `closedAt`/`paidAt` debe dar `deposit:null`; la lista aún dice «propuesta esperando» en la vencida (2027-01-31). Por ratificar: versión menor con baja retirada `422 OVER_VERSION_CAP`; NL-6 rechazada con baja aceptada `200` con 40000.
-- ABIERTO «No llegó» (2027-01-31): `POST /admin/inventory/items` crea pieza de una línea devuelta (NL-S3, arquitecto); NL-S2 (devuelta y convertida: ni se paga ni se quita); NL-S4, NL-S6; rechazar `other` y aprobar no sirve si es la única carta; ORDEN-CARTAS-SOLICITUD.
-- Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
-- NO MEDIDO: pantalla, CI (aquí Node 22, CI 24), tienda, Stripe real, resto de la integración, `on` con evidencia real de corte.
+## Backend (backend) — 2026-12-27 · §CARDSHOW-BOLETOS E1 (`d5340799` + commit de conducta) · rama `claude/cardshow-boletos`, sin push · migración `20270118000000_card_show_boletos` (solo aditiva) · pendiente qa + seguridad-lead
+- Hecho: Early Bird/precio del día, `GET /card-show/offer`, `page` con precio vigente y Pase, `GET|PUT /admin/card-show/pass-seasons/:year`, `passEligible`, cupo por día, venta durante el evento, `CS_SALES_ENABLED` ya no se lee (devops: quitarlo de `.env.example`). Nadie puede comprar ni encender la venta (E2/E3).
+- Medido: integración `card-show*` 157/157, unitarias 12106/12106, `tsc` y lint 0; CSB-1 a CSB-4 con su rojo. `migrate diff`: solo 2 diferencias que ya estaban en lo publicado (`PriceReference`, `PriceReviewCase`).
+- POR RATIFICAR (arquitecto): valores de `reason`; campos extra `sale`, `saved`, `entries`, `shareCents`; `pass` en la raíz de `page`; `left` de la página = día con más lugares; `CardShowPass` sin `emailSentAt` (el §7 no lo pide); `CardShowTicket.dayId` `ON DELETE SET NULL`.
+- ABIERTO: `passEligible` se puede cambiar si se quita el anuncio (antes de E2); contactos (`card-show-contacts.service.ts`, listado y ficha) aún no filtran `kind=day` (E3).
+- Previos (§PATRON-COMPRA y «No llegó», ya publicados o en su rama): NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón sin ancla.
+- NO MEDIDO: CI (aquí Node 22, CI 24), resto de la integración, pantalla contra este servidor, tienda, Stripe real.
 
 ## Frontend (frontend) — 2026-12-27 · BINDER-MOVIL-PRECIOS (`901dfac5`, texto exacto + `e2e/admin-binder-precios.spec.ts`) · rama `claude/binder-movil`, sin push · pendiente qa + seguridad-lead
 - «Precios» del panel de la carta: abierta para `super_admin` aunque el rol llegue tarde (el toque a mano manda); plegada, renglón ≥ 44 px con borde y galón; a otra cuenta, línea `admin.drawer.pricesOwnerOnly`. Sin cambios de peticiones ni permisos.
