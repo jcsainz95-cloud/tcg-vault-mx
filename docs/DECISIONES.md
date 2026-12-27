@@ -1346,6 +1346,23 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **DYN-B22:** protege que una variante no reencole piezas ajenas a la tienda; la protección queda en el `where` exacto (`toEqual`) y en A46 (`in_custody` no se encola).
 - **Ratificado:** `asStorePiece` (R10), `409` sin `cost_floor_held` (R9), A24 enmendada por R5 y `pricedCount` (R2).
 
+## §CONSOLAS-ANCLA · El panel dice lo que la tienda paga (2026-12-24; contrato `API_CONTRACT_CONSOLAS_ANCLA.md`; sin migración)
+- **Un solo lector, movido a `pricing`:** `evidenceBuyRef` vive privado en `buylist` y `pricing`/`inventory` no pueden depender de él. Descartado: copiarlo en las consolas (segundo cálculo) y pasar la referencia anclada como si fuera el mercado (mentiría la columna de mercado y movería la venta). Precisa B-14(c): `market` alimenta la venta; la compra usa una referencia ≤ mercado.
+- **Estado `en_pausa`, no una marca sobre `activa`/`rebasada`:** «activa» era el defecto y «rebasada» culpa a la tarifa. Claves ausentes si no aplican, para que `off`/`shadow` respondan igual.
+- **Entran dos superficies fuera de L4-P1:** versiones del alta (es/liga/patrón) y foto. La foto guarda costo sin que nadie vea el monto; «70 % del mercado» pasa a ser sobre el mercado comprobado. Sin ancla, el operador usa «Comprar» (no depende del dueño).
+- **Sin tope nuevo al costo tecleado:** el costo registra lo pagado; recortarlo lo falsearía y frenaría el mostrador. Pregunta al dueño con defecto «no».
+- **«Precios por revisar», dentro:** la entrada pedía algo que no desbloqueaba (regla AUTO). Se deja de abrir; la pausa se levanta sola.
+- **Fuera:** «Aportación» a mercado (valuación, no pago; 2027-01-31).
+- **Foto del súper-admin:** la confirmación `COST_ABOVE_MARKET` compara contra min(mercado, ancla); contra el crudo dejaba pasar sin aviso un costo por encima de lo comprobado. No es tope nuevo.
+- **Sin supuesto sobre el modo pasado:** nadie lee producción; lo que pudo quedar si estuvo en `on` se declara y no se hace backfill (no se sabe qué número estaba comprobado).
+
+## §MESA-VERSION · L4-Q4: la versión recibida sin precio se paga con «Bajar precio» (2026-12-24; contrato `API_CONTRACT_MESA_VERSION.md`)
+- **Elegido:** monto tecleado, siempre menor que lo ofertado, con el «sí» del vendedor y registrado como la versión que llegó. Reusa la baja que ya existe, como la mesa ya oferta «con precio y motivo» una línea sin precio.
+- **Descartado:** aprobar al pactado (registra algo falso y paga la versión que no llegó); tope por el mercado crudo (es justo el número sin respaldo); permitir igual o más que lo ofertado sin precio comprobado; endpoint nuevo.
+- **Motivo forzado a `version_mismatch`:** garantiza que el correo diga la versión y que no se pueda «retirar la baja» aprobando al pactado. El desperfecto, si lo hay, va en la nota.
+- **Tope = lo enviado (un dedazo a la baja no se corrige al alza):** romperlo abriría el criterio 14 de §EVIDENCIA-L4; el vendedor puede rechazar.
+- **Dónde:** lote §CONSOLAS-ANCLA (pide pantalla; §EVIDENCIA-L4 es solo servidor y ya está medido), en anexo propio porque el de consolas no tiene espacio.
+
 ## §EVIDENCIA-L5 · La falla de evidencia se ve en el panel (2026-12-23; contrato `API_CONTRACT_EVIDENCIA_L5.md`; sin migración)
 - **Elegido:** el selector lee el modo de los ajustes (lo que el `PUT` escribe) y ya no depende del informe; un `health` aparte, solo dueño, alimenta el aviso de Inicio (`AdminDashboard.tsx`) y de la sección (prueba de lectura de ahora más la alarma PE-21 de 24 h).
 - **Descartado:** `status` degradado con `200` (cifras en cero mentirían y con `null` cambia su tipo); deducir la falla de cualquier `500` (culparía a la evidencia de una falla de red); apagar la comprobación sola al fallar (contradice «compra cerrada» de L2); correo (L2, pregunta 3: No).
@@ -1399,3 +1416,23 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Elegido:** en «Activa», % y tope usan `min(crudo, ancla de compra)`; sin ancla o ilegible, nada automático y solo precio fijo con el crudo de tope. «Apagada»/«Vigilando», igual que hoy. Solo baja: sin crudo no se usa el ancla (evita heredar L4-S8).
 - **En curso:** la oferta arriba del tope no se acepta ni se abarata sola (vence a 72 h); lo ya acordado se paga y se avisa.
 - **Descartado:** bloquear toda compra sin ancla (la compra a clientes deja el precio a mano); quitar el tope sin ancla (rompe el 100 % del dueño); re-topar acuerdos (cambia un trato ya hecho); guardar el precio comprobado en la solicitud (envejece; migración).
+
+## §MESA-VERSION · L4-Q5: «No llegó» que llega en una versión menor abre la baja de siempre (2026-12-26; regla 8 del anexo; sin migración)
+- **Decisión:** la línea «No llegó» (ciclo de oferta, sin rebaja aceptada, solicitud viva) se trata como no vista: lo que llegó y vale menos se propone al vendedor (`version_mismatch`, su «sí», 7 días). En todos los modos, porque solo resta y el candado de hoy no mira el modo. Nunca más que la versión llegada ni que lo ofertado.
+- **Descartado:** dejar el `409` con mejor texto (la única salida seguía siendo pagar lo declarado); aprobar directo al precio menor (paga sin el «sí»); borrar la versión al marcar «No llegó» (cambia un `expect` de NL-1 y no cubre las filas ya marcadas); abrirlo a toda `rechazada` (otras causas tienen recogida y entrega).
+- **Versión ya escrita:** se reemplaza solo si paga menos; nunca sirve para subir el monto.
+- **Enmienda:** última frase de §NO-LLEGO-APROBADA regla 4, solo para esa línea; su anexo no se editó, rige el de §MESA-VERSION. Límites que aún pagan de más: regla 8 del anexo.
+
+## §MESA-VERSION · Lote propio, antes de §CONSOLAS-ANCLA (2026-12-26)
+- Dos publicaciones (lotes chicos, `HECHOS.md:537`): juntas eran demasiado para una revisión de dinero. Sustituye el «Dónde» de L4-Q4 y el «su anexo no se editó» de L4-Q5 (ya anotado en su regla 4); ninguna regla cambia.
+
+## §MESA-VERSION · Nombre de versión con patrón, dentro del lote (2026-12-26; regla 9 del anexo; sin migración)
+- **Decisión:** S3 medido falso (arreglo de algo ya publicado, `3f9b8f89`). Correo, portal y mesa nombran el patrón con su rótulo y desempatan para no repetir nombre; DTO aditivo. Entra aquí porque el «sí» del vendedor es el candado del dinero y la mesa tiene que poder elegir lo que llegó.
+- **Descartado:** lote aparte (publicaría más bajas con nombre ambiguo); cambiar solo el correo (el «sí» se da en el portal); renombrar las ligas siempre (cambia textos que hoy no confunden).
+
+## §PATRON-COMPRA · La regla 9 pasa a lote propio, antes de §MESA-VERSION (2026-12-26; `API_CONTRACT_PATRON_COMPRA.md`)
+- Sustituye el «Entra aquí» de la entrada anterior: con DTO, portal y mesa ya no es un arreglo chico y son lotes chicos (`HECHOS.md:537`). Ninguno necesita código del otro; al publicarse ANTES no hay bajas nuevas con nombre ambiguo. El diseño no cambia.
+
+## §PATRON-COMPRA · Ratificados el desempate 9c y el catálogo completo en `versions[]` (2026-12-26)
+- **9c:** como lo construyó `backend`; la pantalla usa el mismo texto en el empate (anexo, 9c). Sin empate, la pantalla sigue pintando el rótulo de la liga y el correo «De liga». **Descartado:** igualar también ese caso (cambia textos publicados que no confunden y quita detalle en pantalla).
+- **9d:** nombrar toda versión congelada se ratifica. Sin ello el selector de la mesa dependía de la caché y podía no ofrecer la liga que llegó, y la carta se aprobaba como otra. **Descartado:** nombrar solo declarada y recibida.
