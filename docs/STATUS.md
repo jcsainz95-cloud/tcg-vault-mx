@@ -127,15 +127,15 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-26 · §NETO-VENDEDOR con NV-11 construido y medido · rama `claude/neto-vendedor`, sin push · pendiente qa + seguridad-lead
-- NV-11 (`sellerDepositOf`, sin pagar): la línea que cuenta y ya se devolvió no suma, `depositCents` 0. HTTP roja antes 2/2 (leía 62000), verde después; claves del DTO 173 = 173. Una sola carta devuelta: `current`, bruto 0, envío 18000, neto 0.
-- Aserción estrechada (decisión del arquitecto, `a9b9ff46`): `no-llego-aprobada.e2e-spec.ts:480` compara la respuesta entera salvo las tres cifras de NV-11, que afirma aparte. Es la única previa que cambia; a auditar.
-- Medido: 4 suites del lote 202/202 en 2 órdenes; `photo-stock` 23/23; unit `buylist` 1688/1688; `tsc`/eslint 0; `prisma` = `1d9df9e8`. Antes (unión): otras 46 suites 1946/1946.
-- Mutantes (`seller-deposit` + `neto-vendedor` + `no-llego`): sin exclusión, 6 rojas; excluir también en `pagada`, 2 rojas; excluir toda `pickupDoneAt`, 0 rojas (equivalente).
-- ABIERTO lote (backend, 2027-01-31): NV-S1 (candado de vencida); NV-Q1 (+arquitecto: la mesa cuenta la baja vencida sin barrer, `pay-spei` 409); fila viva con `closedAt`/`paidAt` debe dar `deposit:null`; la lista aún dice «propuesta esperando» en la vencida. Por ratificar: versión menor con baja retirada `422 OVER_VERSION_CAP`; NL-6 rechazada con baja aceptada `200` con 40000.
+## Backend (backend) — 2026-12-27 · §CORREOS-RESUMEN construido y medido · rama `claude/correos-resumen`, sin push · pendiente qa + seguridad-lead
+- «Liberado», «sin asentarse» y vendedores del Card Show van en el resumen de las 08:00; reintento cada hora (09-23 MX); el aviso suelto de vendedor, solo a `INTERNAL_NOTICE_CC`. `prisma` = `279efabb`.
+- Medido: integración del lote 119/119 (10 suites), `correos-resumen`+`freno-precio` 36/36 en 5/5; unit 12101/12102; `tsc` y lint 0; mutaciones CR-1…CR-9 18/18 caen.
+- HALLAZGO (condiciona CI): `test/sealed-display-guard.spec.ts:295-300` permite una línea de `price-review.service.ts` que se borró con el correo; 1 roja. Falta quitar esa entrada (fuera de la lista cerrada, no se tocó).
+- Por ratificar: `entityType=PriceReviewCase` en `pricing.hold_stuck`; «(for {date})» en inglés; «Lo que faltaba» va tras «Falta una parte»; el cierre usa transacción normal (no `SERIALIZABLE`: censo de 37); `SPEND_DIGEST_CRON` > 09:00 ⇒ el reintento lo manda antes.
+- ABIERTO §NETO-VENDEDOR (backend, 2027-01-31): NV-S1 (candado de vencida); NV-Q1 (+arquitecto: la mesa cuenta la baja vencida sin barrer, `pay-spei` 409); fila viva con `closedAt`/`paidAt` debe dar `deposit:null`; la lista aún dice «propuesta esperando» en la vencida. Por ratificar: versión menor con baja retirada `422 OVER_VERSION_CAP`; NL-6 rechazada con baja aceptada `200` con 40000.
 - ABIERTO «No llegó» (2027-01-31): `POST /admin/inventory/items` crea pieza de una línea devuelta (NL-S3, arquitecto); NL-S2 (devuelta y convertida: ni se paga ni se quita); NL-S4, NL-S6; rechazar `other` y aprobar no sirve si es la única carta; ORDEN-CARTAS-SOLICITUD.
 - Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
-- NO MEDIDO: pantalla, CI, tienda, Stripe real, resto de la integración, MinIO, diales ES encendidos con estos casos. `node_modules` copiado del árbol principal (su lock difiere del de la rama).
+- NO MEDIDO: CI, tienda, correo real, BullMQ con Redis real para `spend-digest-retry`, resto de la integración, pantalla.
 
 ## Frontend (frontend) — 2026-12-24 · §NO-LLEGO-APROBADA reglas 5, 7 y 8 (NL-7, NL-8, NL-9) · rama `claude/no-llego-aprobada`, sin push · pendiente qa + seguridad-lead
 - Reglas 5 y 7: fila entregada sin selector ni decisión; `409 PICKUP_ALREADY_DONE` y `409/422` de «Entregada» con aviso y recarga. Regla 8 (fila vieja): sin barra `PayoutBar`, botón de pagar, `netIf` ni vista previa de bajar precio; aviso «No transfieras…»; el diálogo SPEI se bloquea (también tras `409` de `pay-spei`); «Entregada el …» y «Quitar de la cuenta» (`decision` `reject`, `reasonCode:other`) en `recibida`/`verificacion`/`aprobada`.
