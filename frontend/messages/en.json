@@ -94,7 +94,7 @@
       "codes": {
         "identity_action_required": {
           "title": "Your ID is missing",
-          "body": "Upload your ID again from your account. We tell you there what happened with the last one.",
+          "body": "Upload your ID from your account. If we rejected the last one, you'll see why there.",
           "action": "Go to my account"
         }
       }
@@ -4693,7 +4693,16 @@
             "confirm": "Approve and pay {amount}",
             "readCheck": "I read the amount: I want to pay {amount}.",
             "payout": "If you approve the increase: {gross} − {fee} = {net} would be deposited",
-            "overCap": "This card would be paid at {amount} (agreed {agreed}). Against your limit the request counts {gross} and your limit is {cap}. Nothing was saved: ask the owner to approve it."
+            "overCap": "This card would be paid at {amount} (agreed {agreed}). Against your limit the request counts {gross} and your limit is {cap}. Nothing was saved: ask the owner to approve it.",
+            "noticeIne": "This card would be paid at {amount} (agreed {agreed}) and the request would add up to {gross}: the seller's ID is not on file. Nothing was saved and this tap sent them nothing.",
+            "confirmIne": "Confirm {amount} and request their ID",
+            "ineRequested": "The card was not approved: the seller's ID is missing. It has been requested in their account; once they upload it, approve again.",
+            "ineRejected": "The request would add up to {gross} and the seller's ID was rejected. Nothing was saved. Once they upload it again, approve again.",
+            "overRequestCap": "This card would be paid at {amount} (agreed {agreed}). The request would count {gross} and this seller's per-request maximum is {cap}. Nothing was saved: ask the owner to approve it.",
+            "readCheckIne": "I read the amount: I confirm {amount} and request their ID. If they already uploaded it, that amount is saved.",
+            "readCheckCap": "I read the amounts: I want to pay {amount} and I authorize going over the per-request maximum.",
+            "overRequest": "Also, the request would count {gross}, above this seller's per-request maximum ({cap}). If you confirm, you are authorizing it.",
+            "offerIneRejected": "The offer was not sent: the seller's ID was rejected and this request requires it. Nothing was saved. Once they upload it again, send it again."
           },
           "revisionPendingPay": "A price reduction is waiting for the seller: payment is blocked until they answer (or it expires).",
           "revise": {
@@ -11929,7 +11938,7 @@
     "RESET_TOKEN_INVALID": "The reset link is invalid or expired.",
     "STAMP_NOT_AVAILABLE": "This league version is not available.",
     "APPROVED_PRICE_CAP_EXCEEDED": "The amount you are approving does not fit this card's cap: it cannot go over twice the quoted price, nor over the most we can buy from this seller in a month. Lower the approved amount, or reject the card with a reason. Nothing was saved.",
-    "INE_REQUIRED_OPERATOR": "The offer was not sent: the seller has no INE (ID) on file, and at this amount we have to ask for it. Nothing was saved and the seller was not notified. Call them so they upload it from their profile and issue the offer again, or decline the request. No role can skip this requirement.",
+    "INE_REQUIRED_OPERATOR": "The offer was not sent: the seller has no INE (ID) on file, and this request requires it. Nothing was saved and this attempt sent them nothing. Call them so they upload it from their account, under “Identity verification”, and issue the offer again, or decline the request. No role can skip this requirement.",
     "BUYLIST_LIMIT_EXCEEDED_OPERATOR": "This offer would put the seller over the most we can buy from them this month, so it was not sent and nothing was saved. Buy fewer cards from this request, or decline it; no role can lift this limit.",
     "BUYLIST_LIMIT_EXCEEDED_OPERATOR_WITH_DETAILS": "This offer would put the seller at {wouldBeAmount} this month, and the most we can buy from them is {capAmount}: it was not sent and nothing was saved. Buy fewer cards from this request, or decline it; no role can lift this limit.",
     "APPROVED_PRICE_CAP_EXCEEDED_OFFER_CYCLE": "This card's price was frozen when the offer went out and is now binding: it cannot be changed. What it hits is the most we can buy from this seller in a month, so this card cannot be approved or paid. Do not try to re-price it: escalate the request to a super-admin. Nothing was saved.",

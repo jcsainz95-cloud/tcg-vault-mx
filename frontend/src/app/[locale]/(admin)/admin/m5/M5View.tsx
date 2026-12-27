@@ -1,7 +1,7 @@
 'use client';
 
 import { ReceivedVersionSelector, completePick, isReappearedLine, pickDiffers, receivedPayload, type PartialPick, type ReceivedPick } from './ReceivedVersion';
-import { IncreasePayoutLine, PriceRiseNotice, priceRiseFrom, readCheckId, type PriceRise } from './price-increase';
+import { IncreasePayoutLine, PriceRiseNotice, priceRiseFrom, readCheckId, riseBlocksApprove, type PriceRise } from './price-increase';
 import { versionErrorCode, versionErrorText } from './version-errors';
 import { LanguageChip } from '@/components/domain/VersionChip';
 import { useEffect, useRef, useState } from 'react';
@@ -574,6 +574,10 @@ export function M5View() {
       received?: ReceivedPick;
       /** §MESA-ALZA: solo al confirmar la cifra que la fila enseña. */
       expectedApprovedCents?: number;
+      /** §MESA-ALZA-TOTAL: solo al confirmar pasar el máximo por solicitud (el total que la fila enseña). */
+      expectedRequestGrossCents?: number;
+      /** La mandó el botón de la fila (no el diálogo «Ajustar»): sus errores se dicen en la fila. */
+      fromRow?: boolean;
       /** §MESA-ALZA regla 11: la baja viva que la persona vio al tocar (solo con `approve`, siempre). */
       expectedRevisionProposedAt?: string | null;
     }) =>
@@ -581,6 +585,7 @@ export function M5View() {
         decision: vars.decision,
         approvedPriceCents: vars.approvedPriceCents,
         ...(vars.expectedApprovedCents != null ? { expectedApprovedCents: vars.expectedApprovedCents } : {}),
+        ...(vars.expectedRequestGrossCents != null ? { expectedRequestGrossCents: vars.expectedRequestGrossCents } : {}),
         ...(vars.decision === 'approve' ? { expectedRevisionProposedAt: vars.expectedRevisionProposedAt ?? null } : {}),
         // F4: `receivedProductId` solo si la carta tiene liga que elegir (`undefined` = no aplica; `null` = normal).
         ...receivedPayload(vars.received),
@@ -616,7 +621,9 @@ export function M5View() {
         requestId: vars.requestId,
         itemId: vars.itemId,
         seenAt: query.dataUpdatedAt,
-        fromApprove: vars.decision === 'approve',
+        decision: vars.decision,
+        fromRow: vars.fromRow === true,
+        approvedPriceCents: vars.approvedPriceCents,
         received: vars.received,
       });
       if (next) {
@@ -680,7 +687,7 @@ export function M5View() {
         setVersionIssue({ itemId: vars.itemId, text: manual ? tVerr('unavailableManual') : (vText ?? ''), manual });
         return;
       }
-      if (vars.decision === 'adjust') setAdjustError(vText ?? getError(e));
+      if (vars.decision === 'adjust' && !vars.fromRow) setAdjustError(vText ?? getError(e));
       else if (vText) setFeedback({ requestId: vars.requestId, kind: 'error', message: vText });
       else fail(vars.requestId, e);
     },
@@ -2048,19 +2055,32 @@ export function M5View() {
                               hideNet={hasReturned}
                               panel={reviewPanel}
                               onPanel={setReviewPanel}
-                              approving={decisionPending && decisionMutation.variables?.decision === 'approve'}
+                              // §MESA-ALZA-TOTAL: apagado mientras viaja CUALQUIER decisión de la línea (también `adjust`).
+                              approving={decisionPending}
                               // BES-1: hay que confirmar lo recibido (un toque, aunque coincida con lo declarado) antes de aprobar.
                               // §MESA-ALZA: sobre el tope no hay forma de insistir con la misma elección.
                               approveDisabled={
-                                (needsPick && !sentPick) ||
-                                (rise?.itemId === it.id && (rise.kind === 'cap' ? rise.fromApprove : riseRead !== rise))
+                                (needsPick && !sentPick) || (rise?.itemId === it.id && riseBlocksApprove(rise, riseRead === rise))
                               }
                               approveDescribedBy={rise?.kind === 'confirm' && rise.itemId === it.id && riseRead !== rise ? readCheckId(it.id) : undefined}
                               confirmCents={rise?.kind === 'confirm' && rise.itemId === it.id ? rise.approveCents : null}
+                              confirmAsksIne={rise?.kind === 'confirm' && rise.itemId === it.id && rise.ineMissing != null}
                               differs={needsPick && pickDiffers(it, receivedPicks[it.id])}
                               onApprove={() => {
-                                // Con la cifra a la vista se reenvía LA MISMA elección y esa cifra.
+                                // Con la cifra a la vista se reenvía LA MISMA decisión, la misma elección y esa cifra.
                                 const shown = rise?.kind === 'confirm' && rise.itemId === it.id ? rise : null;
+                                if (shown && !shown.fromApprove) {
+                                  decisionMutation.mutate({
+                                    requestId: req.id,
+                                    itemId: it.id,
+                                    decision: 'adjust',
+                                    approvedPriceCents: shown.adjustCents,
+                                    received: shown.received,
+                                    expectedApprovedCents: shown.approveCents,
+                                    fromRow: true,
+                                  });
+                                  return;
+                                }
                                 decisionMutation.mutate({
                                   requestId: req.id,
                                   itemId: it.id,
@@ -2068,6 +2088,8 @@ export function M5View() {
                                   received: shown ? shown.received : (sentPick ?? undefined),
                                   expectedRevisionProposedAt: it.revision?.state === 'pending' ? (it.revision.proposedAt ?? null) : null,
                                   ...(shown ? { expectedApprovedCents: shown.approveCents } : {}),
+                                  ...(shown?.overRequestCap ? { expectedRequestGrossCents: shown.overRequestCap.grossCents } : {}),
+                                  fromRow: true,
                                 });
                               }}
                             />

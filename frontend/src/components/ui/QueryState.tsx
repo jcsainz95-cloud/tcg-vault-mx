@@ -244,6 +244,12 @@ export function useErrorMessage(surfaceAudience?: ErrorAudience) {
     const apiError = error instanceof ApiClientError ? error : null;
     const code = apiError?.code ?? 'INTERNAL';
     const audience = resolveErrorAudience(code, apiError?.details, surfaceAudience);
+    // §MESA-ALZA-TOTAL: oferta/autorización con INE RECHAZADA (`details.reason`). Solo lo lee el operador, así que vive en
+    // `admin` y no en `error` (que viaja con la portada).
+    if (code === 'INE_REQUIRED' && audience === 'operator' && apiError?.details?.reason === 'rejected') {
+      const key = 'admin.m5.flow.f2.increase.offerIneRejected';
+      if (t.has(key)) return t(key);
+    }
     const detailed = apiError?.details
       ? DETAILED_ERRORS[code]?.(apiError.details, t, locale)
       : null;

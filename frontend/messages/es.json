@@ -94,7 +94,7 @@
       "codes": {
         "identity_action_required": {
           "title": "Falta tu identificación",
-          "body": "Vuelve a subir tu INE desde tu cuenta. Ahí te decimos qué pasó con la anterior.",
+          "body": "Sube tu INE desde tu cuenta. Si rechazamos la anterior, ahí ves por qué.",
           "action": "Ir a mi cuenta"
         }
       }
@@ -4693,7 +4693,16 @@
             "confirm": "Aprobar y pagar {amount}",
             "readCheck": "Leí la cifra: quiero pagar {amount}.",
             "payout": "Si apruebas el alza: {gross} − {fee} = se depositarían {net}",
-            "overCap": "Esta carta se pagaría en {amount} (pactado {agreed}). Para tu tope la solicitud cuenta {gross} y tu límite es {cap}. No se guardó nada: pídele al dueño que la apruebe."
+            "overCap": "Esta carta se pagaría en {amount} (pactado {agreed}). Para tu tope la solicitud cuenta {gross} y tu límite es {cap}. No se guardó nada: pídele al dueño que la apruebe.",
+            "noticeIne": "Esta carta se pagaría en {amount} (pactado {agreed}) y la solicitud sumaría {gross}: falta la INE del vendedor en su expediente. No se guardó nada y este toque no le envió ningún aviso.",
+            "confirmIne": "Confirmar {amount} y pedir su INE",
+            "ineRequested": "La carta no se aprobó: falta la INE del vendedor. Quedó pedida en su cuenta; cuando la suba, vuelve a aprobar.",
+            "ineRejected": "La solicitud sumaría {gross} y la INE del vendedor está rechazada. No se guardó nada. Cuando la vuelva a subir, aprueba otra vez.",
+            "overRequestCap": "Esta carta se pagaría en {amount} (pactado {agreed}). La solicitud contaría {gross} y el máximo por solicitud de este vendedor es {cap}. No se guardó nada: pídele al dueño que la apruebe.",
+            "readCheckIne": "Leí la cifra: confirmo {amount} y pido su INE. Si ya la subió, se guarda ese monto.",
+            "readCheckCap": "Leí las cifras: quiero pagar {amount} y autorizo pasar el máximo por solicitud.",
+            "overRequest": "Además, la solicitud contaría {gross} y pasa el máximo por solicitud de este vendedor ({cap}). Si confirmas, lo autorizas tú.",
+            "offerIneRejected": "La oferta no salió: la INE del vendedor está rechazada y esta solicitud la requiere. No se guardó nada. Cuando la vuelva a subir, emite otra vez."
           },
           "revisionPendingPay": "Hay una baja de precio esperando al vendedor: no se puede pagar hasta que conteste (o venza su plazo).",
           "revise": {
@@ -11929,7 +11938,7 @@
     "RESET_TOKEN_INVALID": "El enlace de restablecimiento es inválido o expiró.",
     "STAMP_NOT_AVAILABLE": "Esta versión de liga no está disponible.",
     "APPROVED_PRICE_CAP_EXCEEDED": "El monto que estás aprobando no cabe en el tope de esta carta: no puede pasar del doble de lo cotizado ni del máximo que le podemos comprar al vendedor en el mes. Baja el monto aprobado, o rechaza la carta con su motivo. No se guardó nada.",
-    "INE_REQUIRED_OPERATOR": "La oferta no salió: el vendedor no tiene su INE en el expediente y por este monto se lo tenemos que pedir. No se guardó nada y él no recibió aviso. Llámalo para que lo suba desde su perfil y vuelve a emitir, o declina la solicitud. Ningún rol puede saltarse este requisito.",
+    "INE_REQUIRED_OPERATOR": "La oferta no salió: el vendedor no tiene su INE en el expediente y esta solicitud la requiere. No se guardó nada y este intento no le envió ningún aviso. Llámalo para que lo suba desde su cuenta, en «Verificación de identidad», y vuelve a emitir, o declina la solicitud. Ningún rol puede saltarse este requisito.",
     "BUYLIST_LIMIT_EXCEEDED_OPERATOR": "Esta oferta dejaría al vendedor por encima del máximo que le podemos comprar este mes, así que no salió y no se guardó nada. Compra menos cartas de esta solicitud o declínala; ningún rol puede levantar este tope.",
     "BUYLIST_LIMIT_EXCEEDED_OPERATOR_WITH_DETAILS": "Esta oferta dejaría al vendedor en {wouldBeAmount} este mes, y el máximo que le podemos comprar es {capAmount}: no salió y no se guardó nada. Compra menos cartas de esta solicitud o declínala; ningún rol puede levantar este tope.",
     "APPROVED_PRICE_CAP_EXCEEDED_OFFER_CYCLE": "El precio de esta carta se congeló al emitir la oferta y ya es vinculante: no se puede cambiar. Lo que choca es el máximo que le podemos comprar al vendedor en el mes, así que esta carta no se puede aprobar ni pagar. No intentes repreciarla: escala la solicitud a un súper-admin. No se guardó nada.",

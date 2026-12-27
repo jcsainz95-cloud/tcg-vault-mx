@@ -83,6 +83,7 @@ export function ReviewItemActions({
   hideNet = false,
   differs = false,
   confirmCents = null,
+  confirmAsksIne = false,
 }: {
   item: AdminSellItemDTO;
   panel: ReviewPanelState | null;
@@ -99,13 +100,18 @@ export function ReviewItemActions({
   differs?: boolean;
   /** §MESA-ALZA: la cifra del `409`; con ella el botón dice «Aprobar y pagar …» y ese toque sí guarda. */
   confirmCents?: number | null;
+  /** §MESA-ALZA-TOTAL: el `409` trae `ineMissing` ⇒ «Confirmar … y pedir su INE». */
+  confirmAsksIne?: boolean;
 }) {
   const t = useTranslations('admin.m5.flow.f2');
   const locale = useLocale() as AppLocale;
   const open = panel?.itemId === item.id ? panel.kind : null;
   const toggle = (kind: ReviewPanelKind) => onPanel(open === kind ? null : { itemId: item.id, kind });
   const rev = item.revision;
-  const confirmLabel = confirmCents != null ? t('increase.confirm', { amount: formatMoneyCents(confirmCents, locale) }) : null;
+  const confirmLabel =
+    confirmCents != null
+      ? t(confirmAsksIne ? 'increase.confirmIne' : 'increase.confirm', { amount: formatMoneyCents(confirmCents, locale) })
+      : null;
 
   if (rev?.state === 'pending') {
     const n = daysLeft(rev.expiresAt);
@@ -153,13 +159,23 @@ export function ReviewItemActions({
   // por lo que llegó cuando vale más que lo ofrecido).
   if (item.itemStatus === 'aprobada') {
     const forArrived = item.approvedPriceCents != null && item.offeredPriceCents != null && item.approvedPriceCents > item.offeredPriceCents;
-    return (
+    const badge = (
       <span
         className="inline-flex items-center gap-1 border border-success px-3 py-1 text-xs font-medium text-success"
         data-testid={`f2-approved-${item.id}`}
       >
         <span aria-hidden>✓</span> {forArrived ? t('status.approvedArrived') : rev?.state === 'accepted' ? t('status.approvedRevised') : t('status.approvedAgreed')}
       </span>
+    );
+    if (confirmLabel == null) return badge;
+    // §MESA-ALZA-TOTAL S6: «Ajustar» también está en una línea ya aprobada; si su alza pide confirmar, el botón va aquí.
+    return (
+      <>
+        {badge}
+        <Button size="sm" variant="primary" loading={approving} disabled={approveDisabled} aria-describedby={approveDescribedBy} onClick={onApprove} data-testid={`f2-approve-${item.id}`}>
+          {confirmLabel}
+        </Button>
+      </>
     );
   }
 
