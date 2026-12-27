@@ -141,8 +141,11 @@ async function releasedBlock(prisma: PrismaService, createdAt: Range): Promise<L
         };
       }),
     ];
-    if (n > TOP_CHANGES) {
-      rows.push({ kind: 'prose', text: en ? `The other ${n - TOP_CHANGES} were published too.` : `Los otros ${n - TOP_CHANGES} también quedaron publicados.` });
+    const rest = n - TOP_CHANGES;
+    if (rest === 1) {
+      rows.push({ kind: 'prose', text: en ? 'The other one was published too.' : 'El otro también quedó publicado.' });
+    } else if (rest > 1) {
+      rows.push({ kind: 'prose', text: en ? `The other ${rest} were published too.` : `Los otros ${rest} también quedaron publicados.` });
     }
     rows.push({
       kind: 'prose',

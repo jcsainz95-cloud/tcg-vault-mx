@@ -251,6 +251,26 @@ describe('CR-2 — los 5 cambios más grandes', () => {
     expect(text).toContain('Si alguno no te parece, ponle «Precio a mano» a esa carta.');
   });
 
+  it.each([
+    ['es', '2034-03-22', 'El otro también quedó publicado.', 'Se publicaron 6 precios que estaban retenidos.', 'Los otros 1'],
+    ['en', '2034-03-26', 'The other one was published too.', '6 held prices were published.', 'The other 1 '],
+  ] as const)('con 6 cambios el sexto se dice en singular (%s)', async (locale, day, expected, header, wrong) => {
+    const c = await card();
+    for (let i = 1; i <= 6; i += 1) await released(day, { cardId: c.id, from: 1_000, to: 1_000 + i * 100 });
+    await ownerLocale(locale);
+    try {
+      expect((await cronFor(day)).status).toBe('sent');
+    } finally {
+      await ownerLocale('es');
+    }
+    const m = mine()[0];
+    const lines = m.text!.split('\n').map((s) => s.trim());
+    expect(lines).toContain(header);
+    expect(lines).toContain(expected);
+    expect(m.html).toContain(expected);
+    expect(m.text).not.toContain(wrong);
+  });
+
   it('empate en diferencia ⇒ primero el de mayor precio nuevo, luego `entityId`; gradeada con su grado; carta no hallada ⇒ su id; 1 solo cambio en singular; inglés', async () => {
     const day = '2034-03-14';
     const a = await card(`Empate Bajo ${run}`);
