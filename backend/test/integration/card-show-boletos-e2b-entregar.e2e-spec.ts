@@ -512,7 +512,12 @@ describe('§CARDSHOW-BOLETOS E2b — entregar: correo con QR, avisos, consulta d
       expect(await run()).toEqual(all.map(([t, s]) => `${t}+${s}=${expected(t, s)}`));
       await h.prisma.cardShowEvent.update({ where: { id: ev.id }, data: { cancelledAt: new Date() } });
       expect(await run()).toEqual(all.map(([t, s]) => `${t}+${s}=void`));
+      // El caso con nombre propio en CSB-41: cancelado, aunque siga apartado (compra sin pagar) se lee «No válido», no «pendiente».
+      await h.prisma.cardShowTicket.update({ where: { id: o.tickets[0].id }, data: { status: 'reserved' } });
+      await h.prisma.cardShowTicketOrder.update({ where: { id: o.id }, data: { status: 'pending' } });
+      expect((await check(code)).body.status).toBe('void');
       await h.prisma.cardShowEvent.update({ where: { id: ev.id }, data: { cancelledAt: null } });
+      expect((await check(code)).body.status).toBe('pending');
       await h.prisma.cardShowEventDay.update({ where: { id: ev.days[0].id }, data: { date: new Date(`${new Date().getUTCFullYear() - 1}-04-17T00:00:00Z`) } });
       expect(await run()).toEqual(all.map(([t, s]) => `${t}+${s}=void`));
       await h.prisma.cardShowTicket.update({ where: { id: o.tickets[0].id }, data: { status: 'valid', dayId: null } });
