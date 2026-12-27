@@ -1,6 +1,7 @@
 /**
  * spend-digest-sections.ts — 💰 §CORREOS-RESUMEN (docs/API_CONTRACT_CORREOS_RESUMEN.md §2, §3, §5): lector de los tres bloques
  * internos del resumen de las 08:00 (A precios liberados, B vendedores del Card Show, C precios sin asentarse) y sus textos exactos.
+ * También los renglones de «Falta una parte» y «Lo que faltaba», incluido el de ventas ilegibles (§3; no es un bloque: no se recupera).
  * Todo sale de la base al armar; el dinero son centavos enteros y solo se formatea con `mailMoney`. ⛔ El bloque B no trae teléfono,
  * correo ni apellido completo: la consulta ni siquiera los lee (salvo la inicial del apellido).
  */
