@@ -154,6 +154,13 @@ describe('el bloque: lo que se ve', () => {
     expect(screen.getByTestId('suggestions-loading')).toBeInTheDocument();
   });
 
+  it('dos acabados de la misma carta no comparten el nombre del botón', async () => {
+    serve(res({ rows: [row({ finish: 'normal' }), row({ finish: 'reverse_holo' })] }));
+    renderWithProviders(<BountySuggestions />, 'es');
+    expect(await screen.findByRole('button', { name: 'Crear bounty · Carta Uno #7 · Normal' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Crear bounty · Carta Uno #7 · Reverse Holo' })).toBeInTheDocument();
+  });
+
   it('paridad es/en de las claves del bloque', () => {
     expect(Object.keys(en.admin.m2.bounties.suggestions).sort()).toEqual(Object.keys(T).sort());
   });

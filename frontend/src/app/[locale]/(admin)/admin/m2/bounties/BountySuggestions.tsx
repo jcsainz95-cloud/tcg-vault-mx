@@ -54,6 +54,7 @@ export function BountySuggestions() {
   const getError = useErrorMessage('operator');
   const locale = useLocale() as AppLocale;
   const tBounties = useTranslations('admin.m2.bounties');
+  const tFinish = useTranslations('finish');
   const queryClient = useQueryClient();
   const [visible, setVisible] = useState(SUGGESTIONS_STEP);
   const [open, setOpen] = useState<OpenForm | null>(null);
@@ -302,7 +303,7 @@ export function BountySuggestions() {
                       variant="secondary"
                       loading={busyKey === key}
                       disabled={busyKey !== null}
-                      aria-label={`${t('create')} · ${row.name} #${row.number}`}
+                      aria-label={`${t('create')} · ${row.name} #${row.number} · ${tFinish(row.finish)}`}
                       onClick={() => openForm(row)}
                     >
                       {t('create')}
@@ -387,6 +388,7 @@ function SuggestionForm({ form, saving, errorText, onChange, onCancel, onConfirm
   const t = useTranslations('admin.m2.bounties.suggestions');
   const tEdit = useTranslations('admin.m2.bounties.edit');
   const tBounty = useTranslations('admin.bounty');
+  const tFinish = useTranslations('finish');
   const tRoot = useTranslations();
   const locale = useLocale() as AppLocale;
   const money = (cents: number) => formatMoneyCents(cents, locale);
@@ -422,7 +424,7 @@ function SuggestionForm({ form, saving, errorText, onChange, onCancel, onConfirm
   return (
     <form
       noValidate
-      aria-label={`${t('create')} · ${row.name} #${row.number}`}
+      aria-label={`${t('create')} · ${row.name} #${row.number} · ${tFinish(row.finish)}`}
       className="flex flex-col gap-4 border-l-2 border-accent bg-surface-2/40 p-4"
       onSubmit={(e) => {
         e.preventDefault();
