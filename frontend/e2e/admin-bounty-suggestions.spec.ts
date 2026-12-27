@@ -39,13 +39,18 @@ async function searchList(page: Page, locale: Locale, q: string) {
 }
 
 /**
- * Prueba POSITIVA de que no hay bounty de esa carta: el vacío «ningún bounty coincide» solo se pinta cuando
- * la lectura de ESA búsqueda ya contestó sin filas. No depende de que la tabla anterior desaparezca: si un
- * día la lista conserva los datos previos mientras recarga, esto sigue esperando la respuesta nueva.
+ * Prueba POSITIVA de que no hay bounty de esa carta: el chip «ACTIVOS 0» de la búsqueda solo se pinta cuando
+ * la lectura de ESA búsqueda ya contestó sin ninguno. No depende de que la tabla anterior desaparezca: antes
+ * de buscar se vuelve a la lista entera (con activos), así que aunque un día la pantalla conserve los datos
+ * previos mientras recarga, lo conservado NO cumple y esto sigue esperando la respuesta nueva.
  */
 async function expectNotListed(page: Page, locale: Locale, q: string) {
+  const none = page.getByRole('button', { name: t(locale, 'admin.m2.bounties.counts.activa', { count: '0' }) });
+  await searchList(page, locale, '');
+  await expect(none).toHaveCount(0);
   await searchList(page, locale, q);
-  await expect(page.getByText(t(locale, 'admin.m2.bounties.empty.filteredTitle'))).toBeVisible();
+  await expect(none).toBeVisible();
+  await expect(listRow(page, 'Eevee')).toHaveCount(0);
 }
 
 const listRow = (page: Page, card: string) => page.locator('tbody tr', { hasText: card });
