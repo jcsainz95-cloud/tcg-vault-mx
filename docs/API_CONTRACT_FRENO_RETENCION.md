@@ -52,7 +52,7 @@ Bloque C (`spend-alerts/spend-digest-sections.ts`). **Ventana de estas filas:** 
 - **FR-15** (Q11) 7 `unheld` + tanda `run` de 8 ⇒ las 15 cartas nombradas, cada grupo con su «Qué hacer» ES/EN y `Abrir Inventario` En `run`, una baja a la décima parte sale antes que un alza del doble (rojo: «Y 2 más», sin nombres o precios, o la baja al final).
 - **FR-16** (Q12) `unheld` y caso abierto antes de enviar ⇒ solo `ready` (rojo: «puede estar publicado»). Fallo a las 06:00 MX del día D ⇒ sale a las 08:00 de D y no el D+1 (rojo: 26 h después, o dos veces). 100→300 sin retener y 300→900 retenido ⇒ sigue `unheld`; `run` con caso posterior, igual (rojo: `ready`).
 - **FR-17** (Q13) Lectura caída 2 veces, 3 variantes, 1 con caso ⇒ `run` 2 y `ready` 1 (rojo: 6).
-- **FR-18** 7 `unheld` + `run` de 3000 ⇒ 100 renglones (7+93), aviso, CSV de 3007, HTML < 90 000 bytes; 100 en total ⇒ sin CSV (rojo: > 102 000, o recorte sin aviso o sin CSV). Día + 7 recuperados, cada uno 7+3000 ⇒ 10 por bloque, 8 CSV, HTML < 102 000 (rojo: 100 por bloque).
+- **FR-18** 7 `unheld` + `run` de 3000 ⇒ 100 renglones (7+93), aviso, CSV de 3007, HTML < 90 000 bytes; 100 en total ⇒ sin CSV (rojo: > 102 000, o recorte sin aviso o sin CSV). Día + 7 recuperados, cada uno 7+3000 ⇒ 10 por bloque, 8 CSV, HTML < 102 000 con rótulos ≤ 86 B (rojo: 100 por bloque).
 - **FR-19** `run()` sin `day` a las 07:00 y fila a las 07:30 ⇒ sale **una** vez, quede D−1 `sent`, `empty`, `failed` o con C sin leer; sin fila de D−1, las suyas salen en D (rojo: ninguna o dos).
 
 ## 5. AUTO y límites
