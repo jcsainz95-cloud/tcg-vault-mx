@@ -137,11 +137,11 @@
 - ABIERTO: contactos (`card-show-contacts.service.ts`) aún no filtran `kind=day` (E3). Previos (§PATRON-COMPRA y «No llegó»): NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón sin ancla.
 - NO MEDIDO: CI (aquí Node 22, CI 24), Stripe real, S3 real, Redis real con dos procesos, pantalla contra este servidor, tienda.
 
-## Frontend (frontend) — 2026-12-27 · §CARDSHOW-BOLETOS E3 «ver ventas» (sobre E2) · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
-- Hecho E3: liga de prueba en comprar, interruptores «Venta en línea» y «Venta del Pase anual», «Comprar antes de abrir», pestañas «Ventas» y «Asistentes» (con CSV) y Pases en la ficha de contacto. E2 sigue igual.
+## Frontend (frontend) — 2026-12-27 · §CARDSHOW-BOLETOS E3 «ver ventas» (sobre E2) con los textos ratificados · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
+- Hecho E3: liga de prueba en comprar, interruptores «Venta en línea» y «Venta del Pase anual», «Comprar antes de abrir», pestañas «Ventas» y «Asistentes» (con CSV) y Pases en la ficha de contacto. E2 sigue igual. Aplicados los 11 textos ratificados es/en (aviso de comisión con singular y plural); la ficha con pases ya no dice «Sin eventos todavía.».
 - Construido contra el contrato §11 con respuestas de prueba: en `3bd024d7` ningún controlador publica `sales`, `attendees`, `export.csv` ni `preview-link`, y los DTO de evento y temporada rechazan `onlineSalesEnabled` (sin el backend, hasta «Guardar Pase anual» daría 400).
-- Medido: vitest `app/card-show`, panel Card Show, `lib/api`, `lib/i18n`, `lib/measurement`, `consent`, `test`: 1672 en verde (1671 + `PageBuilder` corregido), tsc 0, lint sin errores. `mockOnly` nuevas: 0.
-- **BLOQUEA LA VENTA (backend):** en `3bd024d7` ningún controlador de `backend/src` publica `tickets/check` ni `tickets/resend` (`git grep`: sin resultados).
+- Medido (textos E3): vitest panel Card Show, `app/card-show`, `content`, `i18n` 504 en verde (13 saltados, previos) y pruebas de mensajes 1105 en verde; tsc 0, lint rc 0. `mockOnly` nuevas: 0. Antes: 1672 en verde con `lib/api`, `measurement`, `consent`, `test`.
+- **BLOQUEA LA VENTA (backend):** en `150e1f85` ningún controlador de `backend/src` publica `tickets/check` ni `tickets/resend` (`git grep`: sin resultados).
 - NO MEDIDO: Playwright (incl. `card-show-boletos.spec.ts` cambiado) y `next build`, capturas, pantallas contra el servidor real, Stripe real, escaneo del QR, lector de pantalla, Safari/iPhone, CI.
 
 ## Cierre de stream / release (devops)
