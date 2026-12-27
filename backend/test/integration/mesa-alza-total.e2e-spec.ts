@@ -504,6 +504,59 @@ describe('E2E — §MESA-ALZA-TOTAL', () => {
     expect(await status(m.id)).not.toBe('abandonada');
   });
 
+  /** Todo decidido y verificada: se le debe el pago al vendedor y aún no sale. */
+  async function payable(m: Made): Promise<void> {
+    expect(codeOf(await go('admin', m.items[1], 200_000))).toEqual([200, null]);
+    expect(codeOf(await k.approve('admin', m.items[0], { receivedLanguage: 'en' }))).toEqual([200, null]);
+    await k.ok('POST', `/admin/buylist/${m.id}/verify`, k.tokens.admin);
+    await expectPayableUnpaid(m.id);
+  }
+  async function expectPayableUnpaid(id: string): Promise<void> {
+    const r = await k.request(id);
+    expect([r.verifiedAt !== null, r.receivedAt !== null, r.approvedTotalCents !== null, r.paidAt, r.closedAt]).toEqual([true, true, true, null, null]);
+  }
+  const raisable = () => k.received([{ p: 200_000 }, { p: 50_000, v: 200_000 }]);
+
+  it('11: con marcas en la base, la marcada que ya está lista para pagarse (31 días) ⇒ no se abandona', async () => {
+    await threshold(300_000);
+    // Control del mismo barrido: una sin marca ni pago pendiente sí se cierra (la regla 6 corrió).
+    const control = await frozen(raisable);
+    await noIne();
+    const m = await raisable();
+    expect(codeOf(await go('admin', m.items[1], 200_000))).toEqual([422, 'INE_REQUIRED']);
+    await kyc();
+    await payable(m);
+    expect(await marks(m.id)).toHaveLength(1);
+    await control.revive();
+    await age(control.m.id);
+    await age(m.id);
+    await sweep();
+    expect(await status(control.m.id)).toBe('abandonada');
+    expect(await status(m.id)).not.toBe('abandonada');
+    await expectPayableUnpaid(m.id);
+  });
+
+  it('11: con OTRA solicitud marcada en la base, una lista para pagarse sin marca (31 días) ⇒ no se abandona ninguna de las dos', async () => {
+    await threshold(300_000);
+    await noIne();
+    const held = await frozen(async () => {
+      const m = await raisable();
+      expect(codeOf(await go('admin', m.items[1], 200_000))).toEqual([422, 'INE_REQUIRED']);
+      return m;
+    });
+    await kyc();
+    const m = await raisable();
+    await payable(m);
+    expect([(await marks(held.m.id)).length, (await marks(m.id)).length]).toEqual([1, 0]);
+    await held.revive();
+    await age(held.m.id);
+    await age(m.id);
+    await sweep();
+    expect(await status(held.m.id)).not.toBe('abandonada');
+    expect(await status(m.id)).not.toBe('abandonada');
+    await expectPayableUnpaid(m.id);
+  });
+
   // ═════════ 12 · la campana ═════════
   async function bell(): Promise<string[]> {
     const r = await k.h.api<{ pendings: { code: string }[] }>('GET', '/me/pendings', { token: k.tokens.customer });
