@@ -4725,6 +4725,7 @@
               "pending": "Hay una baja pendiente de respuesta del vendedor.",
               "resolved": "Esta carta ya quedó resuelta; recarga la solicitud.",
               "cardChanged": "Esta carta cambió mientras la mirabas y no se guardó nada. Ya se actualizó: revísala antes de volver a decidir.",
+              "cardChangedGone": "No se guardó nada: la carta cambió mientras la mirabas y su solicitud ya no está en esta pestaña. Revisa dónde quedó antes de volver a decidir.",
               "manualNotApplicable": "No se envió nada: el precio escrito a mano ya no aplica a esta carta. Cancela y aprueba la carta otra vez.",
               "notCheaper": "No se propuso ninguna baja. Recarga la solicitud. Si la carta sigue marcada «No llegó», lo que llegó no vale menos que lo ofrecido: apruébala. Si ya cambió, revisa cómo quedó antes de decidir.",
               "notLower": "El nuevo precio debe ser mayor que cero y menor al pactado ({offered}).",

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ReactNode } from 'react';
-import { screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { screen, fireEvent, waitFor, within, act } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
 import { renderWithProviders } from '@/test/render';
 import { M5View } from './M5View';
 import * as api from '@/lib/api';
@@ -246,6 +247,7 @@ describe('§MESA-ALZA criterio 13 · 403 del tope del operador', () => {
     expect(within(notice()!).queryByRole('button')).toBeNull();
     expect(approveOf('sri-cyc-1')).toBeDisabled();
     expect(approveOf('sri-cyc-1').textContent).toBe(LABEL[locale].arrived);
+    await waitFor(() => expect(notice()).toHaveFocus());
     expect(screen.queryByTestId('increase-payout')).toBeNull();
     expect(document.body.textContent).not.toContain('pide al dueño que la marque');
     expect(document.body.textContent).not.toContain('Pídele al dueño que la marque');
@@ -352,11 +354,141 @@ describe('§MESA-ALZA criterio 19 · la baja que la persona vio', () => {
     await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(reads));
     await waitFor(() => expect(money(screen.getByTestId('f2-waiting-sri-cyc-1').textContent)).toContain('$350.00'));
     expect(screen.getByTestId('card-changed-sri-cyc-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('m5-card-changed-gone')).toBeNull();
     expect(decide).toHaveBeenCalledTimes(1);
     fireEvent.click(approveOf('sri-cyc-1'));
     await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
     expect(decide.mock.calls[1][1]).toHaveProperty('expectedRevisionProposedAt', next.proposedAt);
     await waitFor(() => expect(screen.queryByTestId('card-changed-sri-cyc-1')).toBeNull());
+  });
+
+  const GONE = {
+    es: 'No se guardó nada: la carta cambió mientras la mirabas y su solicitud ya no está en esta pestaña. Revisa dónde quedó antes de volver a decidir.',
+    en: 'Nothing was saved: the card changed while you were looking at it and its request is no longer on this tab. Check where it went before deciding again.',
+  } as const;
+  const top = () => screen.queryByTestId('m5-card-changed-gone');
+
+  /**
+   * «La otra pestaña» saca la solicitud: la recarga se retiene hasta `release()` y ya no la trae.
+   * Sin `clickTab` la mesa queda en la pestaña automática y solo `sr-3005` está en «Verificando».
+   */
+  async function openAndLoseRequest(locale: 'es' | 'en', clickTab = true) {
+    const real = api.getAdminBuylist;
+    let gate: Promise<void> | null = null;
+    let release = () => {};
+    let lost = false;
+    vi.spyOn(api, 'getAdminBuylist').mockImplementation(async (params) => {
+      await gate;
+      const page = await real(params);
+      const auto = page.data.filter((r) => r.id === 'sr-3005' || r.status === 'pagada' || r.status === 'aprobada');
+      const base = clickTab ? page.data : auto;
+      if (!lost) return { ...page, data: base, total: base.length };
+      const data = page.data.filter((r) => r.id !== 'sr-3005' && base.includes(r));
+      return { ...page, data, total: data.length };
+    });
+    const decide = vi.spyOn(api, 'decideBuylistItem').mockImplementationOnce(async () => {
+      lost = true;
+      gate = new Promise<void>((resolve) => (release = resolve));
+      throw changed();
+    });
+    decide.mockResolvedValue({ itemStatus: 'aprobada' } as never);
+    renderWithProviders(<M5View />, locale);
+    const verifying = { name: locale === 'es' ? /^Verificando/ : /^Verifying/ };
+    if (clickTab) fireEvent.click(await screen.findByRole('tab', verifying));
+    await pickLang('sri-cyc-1', 'en');
+    expect(screen.getByRole('tab', verifying)).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(approveOf('sri-cyc-1'));
+    return { decide, release: () => release() };
+  }
+
+  it.each(['es', 'en'] as const)('%s: si la solicitud ya no viene, lo advierte arriba (no en verde) y no reenvía solo', async (locale) => {
+    const { decide, release } = await openAndLoseRequest(locale);
+    // Con la lista todavía recargando no se da la fila por perdida.
+    await screen.findByTestId('card-changed-sri-cyc-1');
+    expect(top()).toBeNull();
+    release();
+    await waitFor(() => expect(top()).not.toBeNull());
+    expect(within(top()!).getByRole('alert').textContent).toBe(GONE[locale]);
+    expect(within(top()!).getByRole('alert')).toHaveAttribute('data-variant', 'warning');
+    expect(screen.queryByTestId('m5-item-sri-cyc-1')).toBeNull();
+    expect(screen.queryByText(TEXT[locale])).toBeNull();
+    await waitFor(() => expect(top()).toHaveFocus());
+    expect(decide).toHaveBeenCalledTimes(1);
+  });
+
+  it('cambiar de pestaña quita la advertencia y volver no la resucita', async () => {
+    const { release } = await openAndLoseRequest('es');
+    await screen.findByTestId('card-changed-sri-cyc-1');
+    release();
+    await waitFor(() => expect(top()).not.toBeNull());
+    fireEvent.click(screen.getByRole('tab', { name: /^Por pagar/ }));
+    expect(top()).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /^Verificando/ }));
+    expect(top()).toBeNull();
+  });
+
+  it('en la pestaña automática, al vaciarse no salta a otra: se queda y lo advierte', async () => {
+    const { release } = await openAndLoseRequest('es', false);
+    await screen.findByTestId('card-changed-sri-cyc-1');
+    release();
+    await waitFor(() => expect(top()).not.toBeNull());
+    expect(screen.getByRole('tab', { name: /^Verificando/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it.each([
+    ['automática: buscar otro folio vuelve a saltar solo a su etapa', false, /^Por pagar/],
+    ['elegida a mano: buscar no la mueve', true, /^Verificando/],
+  ] as const)('tras «cambió», con la pestaña %s', async (_name, clickTab, expected) => {
+    const { release } = await openAndLoseRequest('es', clickTab);
+    await screen.findByTestId('card-changed-sri-cyc-1');
+    release();
+    await waitFor(() => expect(top()).not.toBeNull());
+    fireEvent.change(screen.getByRole('textbox', { name: esMessages.admin.m5.searchLabel }), { target: { value: 'sr-3003' } });
+    expect(top()).toBeNull();
+    expect(screen.getByRole('tab', { name: expected })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('la fila se mira una vez: si la solicitud sale más tarde, ya no se culpa a este 409', async () => {
+    let lost = false;
+    let answered = 0; // lecturas CONTESTADAS (no solo pedidas)
+    const real = api.getAdminBuylist;
+    vi.spyOn(api, 'getAdminBuylist').mockImplementation(async (params) => {
+      const page = await real(params);
+      answered += 1;
+      return lost ? { ...page, data: page.data.filter((r) => r.id !== 'sr-3005') } : page;
+    });
+    vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(changed());
+    renderWithProviders(<M5View />);
+    fireEvent.click(await screen.findByRole('tab', { name: /^Verificando/ }));
+    await pickLang('sri-cyc-1', 'en');
+    const before = answered;
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await screen.findByTestId('card-changed-sri-cyc-1');
+    await waitFor(() => expect(answered).toBeGreaterThan(before));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50))); // que la lista nueva llegue a la pantalla
+    lost = true;
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await waitFor(() => expect(screen.queryByTestId('m5-item-sri-cyc-1')).toBeNull());
+    expect(top()).toBeNull();
+    focusManager.setFocused(undefined);
+  });
+
+  it('con la fila a la vista, cambiar de pestaña no levanta la advertencia', async () => {
+    vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(changed());
+    const read = await open({});
+    await pickLang('sri-cyc-1', 'en');
+    const reads = read.mock.calls.length;
+    fireEvent.click(approveOf('sri-cyc-1'));
+    await screen.findByTestId('card-changed-sri-cyc-1');
+    await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(reads));
+    await waitFor(() => expect(approveOf('sri-cyc-1')).not.toBeDisabled());
+    await waitFor(() => expect(screen.getByTestId('card-changed-sri-cyc-1')).toHaveFocus());
+    expect(top()).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /^Por pagar/ }));
+    expect(top()).toBeNull();
   });
 
   it('el 409 del alza y después «cambió»: se borran aviso y cifra', async () => {

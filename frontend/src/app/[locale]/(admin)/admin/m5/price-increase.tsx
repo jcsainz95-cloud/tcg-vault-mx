@@ -75,7 +75,12 @@ export function PriceRiseNotice({ rise, inlinePayout }: { rise: PriceRise; inlin
   const locale = useLocale() as AppLocale;
   const amounts = { amount: formatMoneyCents(rise.approveCents, locale), agreed: formatMoneyCents(rise.agreedCents, locale) };
   return (
-    <div data-testid={`price-rise-${rise.itemId}`}>
+    // Con el tope no hay botón que enfocar (queda apagado): el aviso recibe el foco.
+    <div
+      data-testid={`price-rise-${rise.itemId}`}
+      tabIndex={rise.kind === 'cap' ? -1 : undefined}
+      className="focus-visible:shadow-focus focus-visible:outline-none"
+    >
       <Banner variant="warning" role="alert" className="mt-2">
         <span className="tabular block">
           {rise.kind === 'confirm'
