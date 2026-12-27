@@ -306,6 +306,9 @@ export class PriceReviewService {
    * §FRENO-RETENCION R1/R4: cerrar el vigente y dar de alta el nuevo van en UNA transacción (si el alta falla, el cierre se deshace y la
    * retención sigue), con candado por variante+eje. Encolar y «sin asentarse» van DESPUÉS de confirmar.
    *
+   * §FRENO-RETENCION R5: con `retryOf` (decisión leída en una ronda anterior) lo único que se escribe es «cerrar + alta»; si cerraría sin
+   * alta o el vigente está en edad de caducar, LANZA sin escribir y decide el barrido siguiente, con datos nuevos.
+   *
    * Devuelve el id del caso abierto (o null). Idempotente por el `findFirst` de dedupe y la relectura bajo candado (SIN índice único).
    */
   async recordArbiterDecision(
