@@ -524,14 +524,14 @@ export function BountiesView({
       {!query.isLoading && !query.isError && rows.length === 0 && !clearFiltersLiveInZeroLine && (
         <EmptyState
           title={filtersActive ? t('empty.filteredTitle') : t('empty.title')}
-          body={filtersActive ? undefined : t('empty.body')}
+          body={filtersActive ? undefined : t('suggestions.emptyBody')}
           action={
             filtersActive ? (
               <Button size="sm" variant="secondary" onClick={clearFilters}>
                 {tRoot('common.clearFilters')}
               </Button>
             ) : (
-              // El estado vacío manda al binder con todas las letras: el ALTA no vive aquí.
+              // El estado vacío manda al binder; el otro camino de alta es el bloque «Sugerencias», arriba.
               <Link href="/admin/m1" className="border-b border-accent pb-1 text-sm text-accent">
                 {t('empty.cta')}
               </Link>

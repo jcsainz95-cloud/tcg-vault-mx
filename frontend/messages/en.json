@@ -6386,7 +6386,6 @@
         },
         "empty": {
           "title": "No bounties yet",
-          "body": "A bounty is a premium buy offer: you pay above your standard rate until you've gathered the copies you want. You create them from the variant, in the binder.",
           "cta": "Go to the binder",
           "filteredTitle": "No bounties match"
         },

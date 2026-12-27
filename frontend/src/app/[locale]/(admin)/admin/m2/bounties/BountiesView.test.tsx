@@ -1125,7 +1125,7 @@ describe('§28.8 — los tres estados obligatorios', () => {
     serve(response());
     renderWithProviders(<BountiesView />, 'es');
     expect(await screen.findByText(T.empty.title)).toBeInTheDocument();
-    expect(screen.getByText(T.empty.body)).toBeInTheDocument();
+    expect(screen.getByText(T.suggestions.emptyBody)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: T.empty.cta })).toHaveAttribute('href', '/admin/m1');
   });
 
