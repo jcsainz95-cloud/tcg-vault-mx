@@ -24,13 +24,13 @@ Con `T` = tarifa vigente (curva de compra) y `M` = mercado, del mismo cuerpo que
   skipped: { noMarket, ruleAboveMarket, manualBuyPrice }, rows: [{ cardId, finish, name, number, setName, imageSmallUrl?, soldPieces, onHandQty, wishlistCustomers, searchPeople,
            marketCents, marketCapturedDate: string|null, curveQuoteCents, suggestedPriceCents, wantedQty: 2, priorAcquiredQty }] }
 ```
-`cardId` y `finish` son filtros opcionales e independientes; vacío ≡ ausente; `finish` fuera de enum o `cardId` inválido ⇒ `400 VALIDATION_ERROR`. Con `cardId`, ventas y demanda se leen solo de esa carta, sin topes. Sin filtros, todas las sugeribles, ya ordenadas.
+`cardId` y `finish` son filtros opcionales e independientes; vacío ≡ ausente; `finish` fuera de enum o `cardId` inválido ⇒ `400 VALIDATION_ERROR`. Con `cardId`, ventas y demanda se leen solo de esa carta, sin topes. Sin filtros, todas las sugeribles, ya ordenadas. `skipped` cuenta solo lo que pasa los filtros.
 **Censo C-EQ-1** (`enum-query-axes.e2e-spec.ts`, fila a transcribir, sin excepciones): `{ route:'GET /admin/pricing/bounty-suggestions', param:'finish', clazz:'E', allowed:Object.values(Finish), valid:'holofoil', alterno:'normal', obs:` propio sobre `rows`, `auth:'admin', echoValue:false, filaEn0Q:'transcrita' }`. `REGISTRO.length` 139 → **140** (`:2370`, entra un eje); no se mueven 26 pendientes ni el tope 14.
 
 ## 4. Pantalla y paso a bounty
 En «Bounties» (`/admin/m2/bounties`), bloque nuevo **arriba** de la lista, con su propia petición: la lista no lo espera. Dos toques: «Crear bounty» abre el formulario en la fila (precio y cantidad llenos, editables) y «Confirmar bounty» guarda.
 1. Al abrir y al confirmar, el navegador vuelve a pedir esa fila (`cardId`+`finish`).
-2. Al confirmar, si cambió `curveQuoteCents`, `marketCents`, `onHandQty` o `priorAcquiredQty`: **no guarda**, pinta lo nuevo y exige otro toque. Si el dueño **no** tocó el precio, pasa al sugerido nuevo (`changed`); si escribió el suyo, **se conserva** (`changedKept`), también tras `BOUNTY_BELOW_RULE`. Si ya no viene la fila: no guarda, avisa y recarga.
+2. Al confirmar, si cambió `curveQuoteCents`, `marketCents`, `onHandQty` o `priorAcquiredQty`: **no guarda**, pinta lo nuevo y exige otro toque. Si el dueño **no** tocó el precio, pasa al sugerido nuevo (`changed`); si escribió el suyo, **se conserva** (`changedKept`; si no supera la nueva `T`, `changedKeptLow`), también tras `BOUNTY_BELOW_RULE`, junto al aviso del rechazo. Escribir en el precio quita ambos avisos. Si ya no viene la fila: no guarda, avisa y recarga.
 3. Si no cambió: `PUT /admin/pricing/variant-controls/:cardId/:finish` con solo `{ bounty: { enabled:true, priceCents, targetQty } }` (`frontend/src/lib/api.ts:5013`); los precios a mano no se tocan. Con `422 BOUNTY_BELOW_RULE` se avisa y recarga.
 4. Precio ≤ `T`: botón apagado con `admin.bounty.mustBeHigherHint`. Precio > `M`: se permite, con «capHint».
 
@@ -55,6 +55,7 @@ Textos (`admin.m2.bounties.suggestions.*`):
 | confirm | Confirmar bounty | Confirm bounty |
 | changed | Cambió el precio o tu inventario. El campo ya tiene el sugerido nuevo: revísalo y confirma otra vez. | The price or your stock changed. The new suggestion is filled in: check it and confirm again. |
 | changedKept | Cambió el precio o tu inventario. Se conserva tu precio ({price}); el sugerido ahora es {suggested}. Confirma otra vez. | The price or your stock changed. Your price ({price}) is kept; the suggestion is now {suggested}. Confirm again. |
+| changedKeptLow | Cambió el precio o tu inventario. Se conserva tu precio ({price}), pero no supera la tarifa ({rate}). Sugerido: {suggested}. Para confirmar, escribe uno mayor que la tarifa. | The price or your stock changed. Your price ({price}) is kept but is not above the rate ({rate}). Suggested: {suggested}. To confirm, enter one above the rate. |
 | gone | Esta carta ya no se sugiere. No se creó nada. | This card is no longer suggested. Nothing was created. |
 | empty | Por ahora no hay cartas que sugerir. | No cards to suggest right now. |
 | skipped | No se sugieren: {noMarket} sin precio de mercado confiable, {ruleAboveMarket} donde tu tarifa ya paga el mercado o más y {manualBuyPrice} con precio de compra puesto por ti. | Not suggested: {noMarket} without a reliable market price, {ruleAboveMarket} where your rate already pays market or more, and {manualBuyPrice} with a buy price you set. |
@@ -91,9 +92,9 @@ Textos (`admin.m2.bounties.suggestions.*`):
 14. Ni la lista ni la fila ejecutan los reportes de demanda o de deseos. **Rojo:** volver a llamar `report`.
 15. El lector da las mismas cartas, conteos y acabado deseado que las filas `card` sin `lowSignal` de `report` sin tope; 200 términos con más score no desplazan a una carta. **Rojo:** contar cuentas inactivas o cartas con pieza a la venta; topar antes de filtrar a cartas.
 16. `cardId`+`finish` da la misma fila que la lista leyendo solo esa carta. **Rojo:** calcular todo y filtrar al final.
-17. `finish` o `cardId` solos ⇒ `200` filtrado y censo verde. **Rojo:** restaurar el `400` de pareja.
-18. Con precio escrito y un cambio, el campo lo conserva, avisa con `changedKept` y hace cero `PUT`; el toque siguiente manda ese precio. **Rojo:** reponer siempre el sugerido.
-**Reparto** (lo ya construido se ajusta): backend, lector ligero, lectura por carta, filtros, censo y tiempos (1-6, 9-12, 14-17); frontend, 5 visibles y precio conservado (6-8, 13, 18); `qa` y `seguridad-lead`.
+17. `finish` o `cardId` solos ⇒ `200` filtrado y censo verde. **Rojo:** restaurar el `400` de pareja, o contar omitidas fuera del filtro.
+18. Con precio escrito y un cambio, el campo lo conserva, avisa con `changedKept` y hace cero `PUT`; el toque siguiente manda ese precio. Si no supera la nueva `T`: `changedKeptLow` y botón apagado. Al escribir no queda aviso. **Rojo:** reponer siempre el sugerido, pedir otro toque con el botón apagado o dejar el aviso viejo.
+**Reparto:** backend 1-6, 9-12, 14-17; frontend 6-8, 13, 18; `qa` y `seguridad-lead`.
 ## 7. Medido (Paso 0) y supuestos
 - Dicho por `backend`: sin ciclo; sellos con `PricingService.findStampedProducts` (`pricing.service.ts:1411`); solo hay NM; `report` sin cambio de firma. Siembra: 20,000 cartas, 200,021 referencias, 40,025 piezas, 10,003 renglones, 3,000 deseos, 6,000 búsquedas; 400 sugerencias; con `report`, p95 12.7 s y 11.2 s; sin deseos 0.42 s. Tienda real: NO MEDIBLE.
 - S6: el tiempo está en precios y cotizaciones del reporte de deseos (`wishlist-demand.service.ts:105-114`); sin ellos la lista baja de 3 s.

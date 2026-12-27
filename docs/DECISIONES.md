@@ -1403,4 +1403,5 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Enm. 1, hallazgo aparte PERF-DEMANDA (BAJA, solo admin):** lista de deseos 8.0 s y «Demanda sin stock» 8.7 s con 3,000 deseos sembrados (medición de `backend`); sube a MEDIA si se mide > 3 s en la tienda.
 - **Enm. 1, C-EQ-1:** `finish` clase E y la pareja obligatoria desaparece; descartado SELECTOR (ausente da `200`) y `SIN_CLASE_DECLARADA`.
 - **Enm. 1, pantalla:** 5 a la vista para que la lista de bounties no quede enterrada, y el precio que escribió el dueño nunca se sustituye. Ratificados: revisión de precio y producto aparte no se sugieren, demanda sin encolar precios.
+- **Enm. 2, ratificación:** `skipped` sigue al filtro; tras un rechazo salen los dos avisos; precio conservado que no supera la tarifa usa `changedKeptLow` (sin «confirma otra vez»); escribir el precio quita los avisos. Descartado actualizar el aviso mientras se escribe.
 - **Fuera:** sin mercado confiable, tarifa ≥ mercado o precio de compra a mano (se cuentan); ocultar sugerencias (pediría tabla); huecos de álbum sin venta ni demanda.
