@@ -72,4 +72,4 @@ Todas las ramas están subidas (tabla en la sección 5). Las copias de trabajo `
 
 ## 6. Agentes y avisos programados
 - Los agentes de la sesión saliente no se pueden reanudar desde otra sesión: para cada trabajo se lanza uno nuevo con su encargo. No queda ningún agente vivo: las dos compuertas del lote de fechas terminaron a las ≈18:33 y ≈18:45 UTC del 27-dic.
-- Avisos programados de la sesión saliente: ninguno.
+- Avisos programados de la sesión saliente: uno, de respaldo, para volver a mirar la PR 233 a las 19:48 UTC del 27-dic (id `trig_018uEBeecCuWAimMStveuouT`; se entrega solo en la sesión saliente y se borra cuando la PR se publique o se cierre). Ningún otro.
