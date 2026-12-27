@@ -197,6 +197,16 @@ afterAll(async () => {
 });
 
 describe('CR-1 — 74 liberaciones en un día', () => {
+  /** COR-T1: hora fija (mediodía de México). Solo se finge `Date`; la hora de las filas, que pone la base, se fija aparte. */
+  const DAY = '2033-06-15';
+  beforeEach(() => {
+    jest.useFakeTimers({
+      now: mx(DAY, 12),
+      doNotFake: ['hrtime', 'nextTick', 'performance', 'queueMicrotask', 'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'],
+    });
+  });
+  afterEach(() => jest.useRealTimers());
+
   it('0 correos al liberar, 74 filas y 1 resumen con «74»', async () => {
     const ids: string[] = [];
     for (let i = 0; i < 74; i += 1) ids.push(await held({ ageDays: 3 }));
@@ -211,7 +221,8 @@ describe('CR-1 — 74 liberaciones en un día', () => {
     expect(row).toMatchObject({ entityType: 'PriceReviewCase', actorUserId: null });
     expect(row.after).toEqual({ cardId: ids[0], productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', fromCents: BASE, toCents: CAND, days: 3 });
 
-    const r = await digest.run({ now: new Date(Date.now() + 86_400_000) });
+    await w.h.prisma.auditLog.updateMany({ where: { action: RELEASED }, data: { createdAt: mx(DAY, 12) } });
+    const r = await cronFor(DAY);
     expect(r.status).toBe('sent');
     expect(mine()).toHaveLength(1);
     expect(mine()[0].text).toContain('Se publicaron 74 precios que estaban retenidos.');
