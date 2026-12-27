@@ -3169,3 +3169,4 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 01:17 UTC del 27: Sugerencias de bounties: diseño revisado (cuadra con el código) y devuelto al arquitecto con dos puntos; sin commit todavía.
 - 01:19 UTC del 27: Sugerencias de bounties: diseño commiteado y subido (`claude/bounty-sugerencias` = `6c561660`); espera turno 13. PR 229: CI en curso (21 de 93 en verde a las 01:18 UTC).
 - 01:33 UTC del 27: Correos: calidad aprobó con observaciones (COR-Q1 y COR-Q2 medias, se arreglan antes de publicar junto con COR-S1 y COR-S2); enmienda 4 pedida al arquitecto. PR 229: 91 de 101 en verde a las 01:31 UTC.
+- 01:45 UTC del 27: PR 229 en verde (105 de 105) y avisada; falta el botón. Correos: enmienda 4 guardada, unión con lo publicado y ronda 3 de backend en construcción. Turno 6: unión ensayada en `claude/alta-lote-union` (`8ce8861f`), su CI corre.
