@@ -99,8 +99,9 @@ export function mockMesaAlzaDecide(req: Row, item: SellItemDTO, input: BuylistIt
   const adjust = input.decision === 'adjust';
   const approveCents = adjust ? input.approvedPriceCents : input.receivedLanguage === 'es' ? SPANISH_CENTS[item.id] : undefined;
   if (approveCents == null || (adjust && (approveCents <= agreedCents || approveCents <= (item.approvedPriceCents ?? 0)))) return null;
-  // La «No llegó» cuenta como si ya estuviera de vuelta para la proyección.
-  const lines = req.items.map((it) => (it.id === item.id ? { ...it, itemStatus: 'verificacion' as const } : it));
+  // La carta que sube cuenta siempre en el total: la «No llegó» como si ya estuviera de vuelta, y la de una solicitud sin
+  // oferta como comprada (la proyección solo suma `buy`; sin esto, tras «Ajustar» ningún tope llegaba a frenar).
+  const lines = req.items.map((it) => (it.id === item.id ? { ...it, itemStatus: 'verificacion' as const, offerDecision: 'buy' as const } : it));
   const projected = project({ items: lines, offerShippingFeeCents: req.offerShippingFeeCents }, item.id, approveCents);
   const { grossCents, shippingFeeCents, netCents } = projected;
   const operator = window.localStorage.getItem('tcg.role') === 'vault_operator';

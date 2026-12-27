@@ -9,6 +9,8 @@ import { loginAs, mockOnly } from './utils/auth';
  */
 const SHOTS = process.env.MESA_SHOTS;
 type Loc = 'es' | 'en';
+/** El principio del rótulo de la pestaña (detrás lleva su contador). */
+const VERIFYING_TAB: Record<Loc, RegExp> = { es: /^Verificando/, en: /^Verifying/ };
 
 async function setFlags(page: Page, flags: Record<string, string>) {
   await page.addInitScript((entries) => entries.forEach(([k, v]) => window.localStorage.setItem(k!, v!)), Object.entries(flags));
@@ -16,7 +18,7 @@ async function setFlags(page: Page, flags: Record<string, string>) {
 
 async function toDesk(page: Page, locale: Loc) {
   await page.goto(`/${locale}/admin/m5`);
-  await page.getByRole('tab', { name: new RegExp(`^${t(locale, 'admin.m5.tabs.verificando')}`) }).click();
+  await page.getByRole('tab', { name: VERIFYING_TAB[locale] }).click();
   const request = page.getByTestId('m5-request-sr-3005');
   const row = request.getByTestId('m5-item-sri-cyc-1');
   await row.getByTestId('received-version-sri-cyc-1').locator('button[data-lang="es"]').click();
@@ -34,15 +36,27 @@ const noticeOf = (row: Locator) => row.getByTestId('price-rise-sri-cyc-1');
 const sends = (page: Page) => page.evaluate(() => (window as unknown as { __mesaAlzaSends?: Record<string, unknown>[] }).__mesaAlzaSends ?? []);
 const requested = (page: Page) => page.evaluate(() => (window as unknown as { __mesaAlzaIneRequests?: string[] }).__mesaAlzaIneRequests ?? []);
 
-/** El texto de una clave, con sus `{huecos}` como comodín. */
-const phrase = (locale: Loc, key: string) =>
-  new RegExp(
-    t(locale, key)
-      .split(/\{\w+\}/)
-      .map((s) => s.replace(/[.*+?^$()|[\]\\]/g, '\\$&'))
-      .join('.+'),
-  );
-const inc = (locale: Loc, key: string) => phrase(locale, `admin.m5.flow.f2.increase.${key}`);
+/** Los trozos fijos de la plantilla, en orden, con al menos un carácter en cada `{hueco}`. */
+function follows(text: string, template: string): boolean {
+  let from = 0;
+  for (const [i, part] of template.split(/\{\w+\}/).entries()) {
+    const at = from <= text.length ? text.indexOf(part, from) : -1;
+    if (at < 0) return false;
+    from = at + part.length + 1;
+  }
+  return true;
+}
+
+/** El elemento dice el texto de esa clave del aviso (reintenta; al fallar enseña lo que sí decía). */
+async function expectPhrase(locator: Locator, locale: Loc, key: string) {
+  const template = t(locale, `admin.m5.flow.f2.increase.${key}`);
+  await expect
+    .poll(async () => {
+      const text = (await locator.textContent()) ?? '';
+      return follows(text, template) ? 'ok' : text;
+    })
+    .toBe('ok');
+}
 
 const shot = async (locator: Locator, name: string) => {
   if (!SHOTS) return;
@@ -59,7 +73,11 @@ async function expectFits(locator: Locator, width: number) {
 
 const GESTURES = ['tap-120', 'tap-300', 'enter-120', 'enter-2000', 'enter-held'] as const;
 
-/** Un gesto repetido sobre el MISMO sitio: el dedo cae donde estaba el botón, no donde haya quedado. */
+/**
+ * Un gesto repetido sobre el MISMO sitio: el dedo cae donde estaba el botón, no donde haya quedado. Las pausas de dentro SON el
+ * gesto (el ritmo del segundo toque y de la tecla sostenida). No espera al final: quien llama comprueba primero lo que la
+ * pantalla debe enseñar (reintenta solo) y después cuenta los envíos.
+ */
 async function repeat(page: Page, button: Locator, gesture: (typeof GESTURES)[number]) {
   await expect(button).toBeEnabled();
   if (gesture === 'tap-120' || gesture === 'tap-300') {
@@ -83,12 +101,12 @@ async function repeat(page: Page, button: Locator, gesture: (typeof GESTURES)[nu
       await page.keyboard.press('Enter');
     }
   }
-  await page.waitForTimeout(400);
 }
 
 /** Con el foco en el aviso: Tab a la casilla, espacio, y de vuelta al botón con Shift+Tab. */
 async function checkByKeyboard(page: Page, row: Locator) {
-  await noticeOf(row).focus();
+  // La pantalla enfoca el aviso al llegar la respuesta: se espera ESE foco (enfocar aquí competiría con él).
+  await expect(noticeOf(row)).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(noticeOf(row).getByRole('checkbox')).toBeFocused();
   await page.keyboard.press('Space');
@@ -98,21 +116,21 @@ async function checkByKeyboard(page: Page, row: Locator) {
   await expect(button).toBeFocused();
 }
 
-async function adjust(page: Page, row: Locator, locale: Loc) {
+async function adjust(page: Page, row: Locator, locale: Loc, pesos = '1500') {
   await row.getByRole('button', { name: t(locale, 'admin.m5.adjust'), exact: true }).click();
-  await page.getByLabel(t(locale, 'admin.m5.adjustPriceLabel')).fill('1500');
+  await page.getByLabel(t(locale, 'admin.m5.adjustPriceLabel')).fill(pesos);
   return page.getByRole('button', { name: t(locale, 'admin.m5.adjustConfirm'), exact: true });
 }
 
 /** El aviso de INE sin confirmar: su texto, su botón apagado y sin marcar, y nada pedido ni guardado. */
 async function expectIneAsk(page: Page, row: Locator, locale: Loc, width: number) {
   const notice = noticeOf(row);
-  await expect(notice.getByRole('alert')).toHaveText(inc(locale, 'noticeIne'));
+  await expectPhrase(notice.getByRole('alert'), locale, 'noticeIne');
   await expect(notice).toContainText(/900\.00/);
-  await expect(approveOf(row)).toHaveText(inc(locale, 'confirmIne'));
+  await expectPhrase(approveOf(row), locale, 'confirmIne');
   await expect(approveOf(row)).toBeDisabled();
   await expect(notice.getByRole('checkbox')).not.toBeChecked();
-  await expect(notice.locator('label')).toHaveText(inc(locale, 'readCheckIne'));
+  await expectPhrase(notice.locator('label'), locale, 'readCheckIne');
   await expect(notice.getByText(t(locale, 'admin.m5.flow.f2.increase.ineRequested'))).toHaveCount(0);
   await expect(row.getByTestId('f2-approved-sri-cyc-1')).toHaveCount(0);
   expect(await requested(page)).toEqual([]);
@@ -137,8 +155,8 @@ for (const width of [390, 1280]) {
         await test.step(gesture, async () => {
           row = await toDesk(page, locale);
           await repeat(page, approveOf(row), gesture);
-          expect((await sends(page)).length).toBe(1);
           await expectIneAsk(page, row, locale, width);
+          expect((await sends(page)).length).toBe(1);
         });
       }
       await shot(row, `ine-sin-marcar-${locale}-${width}`);
@@ -149,11 +167,11 @@ for (const width of [390, 1280]) {
           await noticeOf(row).getByRole('checkbox').check();
           if (gesture === 'tap-120') await shot(row, `ine-marcada-${locale}-${width}`);
           await repeat(page, approveOf(row), gesture);
+          await expectIneRequested(page, row, locale);
           const log = await sends(page);
           expect(log.length).toBe(2);
           expect(log[1]).toEqual({ ...log[0], expectedApprovedCents: 160_000 });
           expect(log[1]!.decision).toBe('approve');
-          await expectIneRequested(page, row, locale);
         });
       }
       await test.step('solo teclado', async () => {
@@ -176,8 +194,8 @@ for (const width of [390, 1280]) {
         await test.step(gesture, async () => {
           row = await toDesk(page, locale);
           await repeat(page, await adjust(page, row, locale), gesture);
-          expect((await sends(page)).length).toBe(1);
           await expectIneAsk(page, row, locale, width);
+          expect((await sends(page)).length).toBe(1);
         });
       }
       for (const gesture of GESTURES) {
@@ -186,11 +204,11 @@ for (const width of [390, 1280]) {
           await (await adjust(page, row, locale)).click();
           await noticeOf(row).getByRole('checkbox').check();
           await repeat(page, approveOf(row), gesture);
+          await expectIneRequested(page, row, locale);
           const log = await sends(page);
           expect(log.length).toBe(2);
           expect(log[1]).toEqual({ ...log[0], expectedApprovedCents: 150_000 });
           expect(log[1]).toMatchObject({ decision: 'adjust', approvedPriceCents: 150_000 });
-          await expectIneRequested(page, row, locale);
           await expect(row.getByTestId('f2-approved-sri-cyc-1')).toHaveCount(0);
         });
       }
@@ -214,13 +232,13 @@ for (const width of [390, 1280]) {
         await test.step(gesture, async () => {
           row = await toDesk(page, locale);
           await repeat(page, approveOf(row), gesture);
-          expect((await sends(page)).length).toBe(1);
-          await expect(noticeOf(row).getByRole('alert')).toContainText(inc(locale, 'overRequest'));
-          await expect(noticeOf(row).locator('label')).toHaveText(inc(locale, 'readCheckCap'));
-          await expect(approveOf(row)).toHaveText(inc(locale, 'confirm'));
+          await expectPhrase(noticeOf(row).getByRole('alert'), locale, 'overRequest');
+          await expectPhrase(noticeOf(row).locator('label'), locale, 'readCheckCap');
+          await expectPhrase(approveOf(row), locale, 'confirm');
           await expect(approveOf(row)).toBeDisabled();
           await expect(noticeOf(row).getByRole('checkbox')).not.toBeChecked();
           await expect(row.getByTestId('f2-approved-sri-cyc-1')).toHaveCount(0);
+          expect((await sends(page)).length).toBe(1);
         });
       }
       await expectFits(noticeOf(row), width);
@@ -232,6 +250,8 @@ for (const width of [390, 1280]) {
           await noticeOf(row).getByRole('checkbox').check();
           if (gesture === 'tap-120') await shot(row, `maximo-marcada-${locale}-${width}`);
           await repeat(page, approveOf(row), gesture);
+          // Aprobada la carta, la solicitud queda lista para pagar y la pantalla lo anuncia: con eso ya hay respuesta.
+          await expect(page.getByText(t(locale, 'admin.m5.readyToPay.notice').replace('{id}', 'sr-3005'))).toBeVisible();
           const log = await sends(page);
           expect(log.length).toBe(2);
           expect(log[1]).toMatchObject({ decision: 'approve', expectedApprovedCents: 160_000 });
@@ -245,7 +265,7 @@ for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       let row = await openDesk(page, locale, ['tcg.mock.mesaAlzaIneRechazada']);
       await approveOf(row).click();
-      await expect(noticeOf(row).getByRole('alert')).toHaveText(inc(locale, 'ineRejected'));
+      await expectPhrase(noticeOf(row).getByRole('alert'), locale, 'ineRejected');
       await expect(noticeOf(row).getByRole('checkbox')).toHaveCount(0);
       await expect(noticeOf(row).getByRole('button')).toHaveCount(0);
       await expect(approveOf(row)).toBeDisabled();
@@ -260,12 +280,46 @@ for (const width of [390, 1280]) {
       await other.addInitScript(() => window.localStorage.removeItem('tcg.mock.mesaAlzaIneRechazada'));
       row = await openDesk(other, locale, ['tcg.mock.mesaAlzaTope'], 'operator');
       await approveOf(row).click();
-      await expect(noticeOf(row).getByRole('alert')).toHaveText(inc(locale, 'overRequestCap'));
+      await expectPhrase(noticeOf(row).getByRole('alert'), locale, 'overRequestCap');
       await expect(noticeOf(row).getByRole('checkbox')).toHaveCount(0);
       await expect(noticeOf(row).getByRole('button')).toHaveCount(0);
       await expect(approveOf(row)).toBeDisabled();
       await expectFits(noticeOf(row), width);
       await shot(row, `operador-${locale}-${width}`);
+    });
+
+    test(`TOTAL-13e · ${width}px ${locale}: tope tras el ajuste reenviado desde la fila, «Aprobar» apagado`, async ({ page }) => {
+      test.setTimeout(150_000);
+      mockOnly('INE que llega entre dos toques y topes del operador en el servidor falso');
+      await page.setViewportSize({ width, height: 900 });
+      let row = await openDesk(page, locale, ['tcg.mock.mesaAlzaSinIne', 'tcg.mock.mesaAlzaAjuste'], 'operator');
+      // Con $1,600 el total pasa además el tope del operador del simulado; con $1,500 solo el máximo por solicitud.
+      for (const [name, key, pesos] of [['operador', 'overCap', '1600'], ['solicitud', 'overRequestCap', '1500']] as const) {
+        for (const gesture of ['tap-120', 'enter-2000'] as const) {
+          await test.step(`${name} + ${gesture}`, async () => {
+            row = await toDesk(page, locale);
+            await (await adjust(page, row, locale, pesos)).click();
+            await expectPhrase(noticeOf(row).getByRole('alert'), locale, 'noticeIne');
+            // Entre el aviso y la confirmación el vendedor sube su INE: ahora frena un tope.
+            await page.evaluate((requestCap) => {
+              window.localStorage.removeItem('tcg.mock.mesaAlzaSinIne');
+              if (requestCap) window.localStorage.setItem('tcg.mock.mesaAlzaTope', '1');
+            }, name === 'solicitud');
+            await noticeOf(row).getByRole('checkbox').check();
+            await repeat(page, approveOf(row), gesture);
+            await expectPhrase(noticeOf(row).getByRole('alert'), locale, key);
+            await expect(noticeOf(row).getByRole('checkbox')).toHaveCount(0);
+            await expect(approveOf(row)).toBeDisabled();
+            await approveOf(row).click({ force: true });
+            await expect(row.getByTestId('f2-approved-sri-cyc-1')).toHaveCount(0);
+            const log = await sends(page);
+            expect(log.map((s) => s.decision)).toEqual(['adjust', 'adjust']);
+            expect(log[1]).toEqual({ ...log[0], expectedApprovedCents: Number(pesos) * 100 });
+          });
+        }
+        await expectFits(noticeOf(row), width);
+        await shot(row, `tope-tras-ajuste-${name}-${locale}-${width}`);
+      }
     });
 
     test(`TOTAL-14 · ${width}px ${locale}: la cuenta verificada sin archivo dice «Sin INE» y deja subirla`, async ({ page }) => {
@@ -276,6 +330,8 @@ for (const width of [390, 1280]) {
       await page.goto(`/${locale}/account#kyc`);
       const section = page.locator('#kyc');
       await expect(section.getByText(t(locale, 'account.kyc.ineMissing'))).toBeVisible();
+      await expect(section.getByText(t(locale, 'account.kyc.noFileBody'))).toBeVisible();
+      await expect(section.getByText(t(locale, 'account.kyc.noneBody'))).toHaveCount(0);
       await expect(section.getByText(t(locale, 'account.kyc.ineFront'))).toBeVisible();
       await expect(section.getByText(t(locale, 'account.kyc.ineVerified'))).toHaveCount(0);
       await expect(section.getByText(t(locale, 'account.kyc.verified.body'))).toHaveCount(0);
