@@ -360,10 +360,10 @@ async function brakeFailures(prisma: PrismaService, createdAt: Range, pricing: (
   return out;
 }
 
-/** `{ruta}` / `{path}` del «Qué hacer» (§FRENO-RETENCION §2). */
-const OVERRIDE_PATH: Localized<string> = {
-  es: 'Inventario (editar) → Master Set → la carta → Precios → Venta (y Compra) → «Override» → «Guardar precios»',
-  en: 'Inventory (edit) → Master Set → the card → Prices → Sell (and Buy) → “Override” → “Save prices”',
+/** `{ruta}` / `{path}` del «Qué hacer» CON su aviso de IVA, comisión y precio fijo (§FRENO-RETENCION §2): uno solo para `unheld` y `run`. */
+const OVERRIDE_HOW: Localized<string> = {
+  es: 'Inventario (editar) → Master Set → la carta → Precios → Venta (y Compra) → «Override» → «Guardar precios» (en Venta es antes de IVA y comisión; queda fijo hasta que lo quites)',
+  en: 'Inventory (edit) → Master Set → the card → Prices → Sell (and Buy) → “Override” → “Save prices” (Sell is before VAT and the payment fee; it stays until you remove it)',
 };
 
 const byEntity = (x: { entityId: string }, y: { entityId: string }): number => (x.entityId < y.entityId ? -1 : x.entityId > y.entityId ? 1 : 0);
@@ -450,8 +450,8 @@ async function stuckBlock(prisma: PrismaService, day: string, createdAt: Range, 
       }
       prose(
         en
-          ? `What to do: check each price on the list. If it is right, nothing; if not: ${OVERRIDE_PATH.en} (Sell is before VAT and the payment fee; it stays until you remove it). Do not count on it being held automatically.`
-          : `Qué hacer: mira cada precio de la lista. Si está bien, nada; si no: ${OVERRIDE_PATH.es} (en Venta es antes de IVA y comisión; queda fijo hasta que lo quites). No cuentes con que se retenga solo.`,
+          ? `What to do: check each price on the list. If it is right, nothing; if not: ${OVERRIDE_HOW.en}. Do not count on it being held automatically.`
+          : `Qué hacer: mira cada precio de la lista. Si está bien, nada; si no: ${OVERRIDE_HOW.es}. No cuentes con que se retenga solo.`,
       );
       unheldStart = rows.length;
       for (const u of unheld) rows.push({ kind: 'mono', text: changeLine(byId, u, l) });
@@ -468,8 +468,8 @@ async function stuckBlock(prisma: PrismaService, day: string, createdAt: Range, 
     if (v > 0) {
       prose(
         en
-          ? `What to do: not all will have changed. Check the top ones first: they changed the most. If one looks wrong: ${OVERRIDE_PATH.en}.`
-          : `Qué hacer: no todos habrán cambiado. Mira primero los de arriba: son los que más cambiaron. Si uno no te cuadra: ${OVERRIDE_PATH.es}.`,
+          ? `What to do: not all will have changed. Check the top ones first: they changed the most. If one looks wrong: ${OVERRIDE_HOW.en}.`
+          : `Qué hacer: no todos habrán cambiado. Mira primero los de arriba: son los que más cambiaron. Si uno no te cuadra: ${OVERRIDE_HOW.es}.`,
       );
       runStart = rows.length;
       for (const u of run) rows.push({ kind: 'mono', text: changeLine(byId, u, l) });
