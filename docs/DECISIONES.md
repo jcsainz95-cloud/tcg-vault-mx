@@ -1417,6 +1417,7 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Ratificado tras construir:** la sugerida no salta de un acabado en pausa a otro que cueste más (queda `unverified`); con `market_jump` no se enseña precio por pieza.
 - **En curso:** la oferta arriba del tope no se acepta ni se abarata sola (vence a 72 h); lo ya acordado se paga y se avisa.
 - **Descartado:** bloquear toda compra sin ancla (la compra a clientes deja el precio a mano); quitar el tope sin ancla (rompe el 100 % del dueño); re-topar acuerdos (cambia un trato ya hecho); guardar el precio comprobado en la solicitud (envejece; migración).
+- **Ratificado de la pantalla:** publicadas enseñan «referencia al publicar» en todo modo; el 409 `unverified` usa el texto de cuarentena que ya había; entra el «MX$0.00» anterior al lote (criterio 14: sin precio por pieza no se pinta «Pagamos»).
 
 ## §MESA-VERSION · L4-Q5: «No llegó» que llega en una versión menor abre la baja de siempre (2026-12-26; regla 8 del anexo; sin migración)
 - **Decisión:** la línea «No llegó» (ciclo de oferta, sin rebaja aceptada, solicitud viva) se trata como no vista: lo que llegó y vale menos se propone al vendedor (`version_mismatch`, su «sí», 7 días). En todos los modos, porque solo resta y el candado de hoy no mira el modo. Nunca más que la versión llegada ni que lo ofertado.

@@ -31,6 +31,9 @@ Anexo de `API_CONTRACT_PROVEEDORES.md`; en esto manda sobre él. Turno 11. Solo 
 - **AUTO:** (a) se calcula en cada lectura; `supply-suggest` diario como hoy; (b) ilegible ⇒ cerrado, la siguiente lectura reintenta; (c) sin precio comprobado ⇒ pausa que se levanta sola; (d) sale de la evidencia de cada carta.
 ## 4. Textos (es / en), bajo `admin.suppliers.` salvo `supplier.errors`
 Las claves actuales rigen con `market` y sus avisos de tope también con `unchecked` (ahí el tope sí es el mercado). Lo demás, clave nueva.
+- **Solicitud sin `unitCents`** (por %, `unchecked` o sin mercado): no se pinta `requests.price`; la línea gris dice por qué.
+- **Sugerida `published`, en cualquier modo:** `atPublish` + `marketCents` guardado (null ⇒ nada).
+- **A mano, 409 `QUARANTINED` `unverified`:** vale el texto actual de `suggest.errors.QUARANTINED`; sin clave nueva.
 
 | Clave | es | en |
 |---|---|---|
@@ -68,8 +71,9 @@ Las claves actuales rigen con `market` y sus avisos de tope también con `unchec
 11. Lectura que lanza o sin tipo de cambio ⇒ como `unchecked`, con señal, sin 500. Rojo: `catch` que devuelve el crudo.
 12. Una lista de N filas llama una vez a `readerForCards`. Rojo: cotizar fila por fila.
 13. En `checked`, ninguna fila, formulario, oferta o sugerida llama «mercado» a 14832. Rojo: usar siempre `marketLabel`/`pctLabel`.
+14. Solicitud por % sin `unitCents` (sin mercado, y `unchecked`): ni «Pagamos»/«We pay» ni MX$0.00; con fijo sí se pinta. Rojo: `unitCents ?? 0`.
 ## 6. Reparto, medición, límites
-- **backend:** §1-§3, criterios 1-12. **frontend:** `RequestsTab.tsx`, `OffersTab.tsx:69-76`, `PurchasesTab.tsx`, `SuggestionsTab.tsx:262`, `lib/api/suppliers.ts`, textos, criterio 13. **qa** y **seguridad-lead:** obligatorios (dinero).
+- **backend:** §1-§3, criterios 1-12. **frontend:** `RequestsTab.tsx`, `OffersTab.tsx:69-76`, `PurchasesTab.tsx`, `SuggestionsTab.tsx:262`, `lib/api/suppliers.ts`, textos, criterios 13-14. **qa** y **seguridad-lead:** obligatorios (dinero).
 - **Paso 0: MEDIR antes (SUPUESTOS).** S1 en `on`, `getReference` de una carta con corte aún devuelve el crudo (repetir la reproducción de seguridad: 51900). S2 qué ancla traen las filas `sospechosa` reales (leído: `price-evidence.ts:182` daría el mercado). S3 solicitudes, ofertas y acuerdos vivos, y cartas que quedarían sin comprobar: NO MEDIDO. S4 pruebas de `supply` que simulan `marketCents`: NO MEDIDO.
 - **NO cambia:** portal de la tienda, compra a clientes, «Precios con evidencia», %, plazos, cupo, `autoPublish`, mayoreo. **Fuera:** contraofertas (F3), candado de revisión, L4-S8. **Límite (ya existía):** sin crudo, el fijo que teclea el admin no tiene tope; lo automático no publica.
 - **Reversa:** revertir la PR; las filas `unverified` las reescribe la siguiente corrida de `supply-suggest`.
