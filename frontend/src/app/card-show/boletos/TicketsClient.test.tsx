@@ -59,7 +59,7 @@ describe('«Mis boletos»', () => {
     render(<TicketsClient contact={{ email: 'ayuda@ejemplo.test', whatsapp: '525500000000' }} />);
     const next = (await screen.findByRole('heading', { name: 'Qué sigue' })).parentElement as HTMLElement;
     expect(next).toHaveTextContent('Revisa tu correo (y la carpeta de spam)');
-    expect(next).toHaveTextContent('Reenvía a cada quien su boleto.');
+    expect(next).toHaveTextContent('Reenvía a cada quien sus boletos: hay un QR por persona y por día.');
     expect(next).toHaveTextContent('Enseña el QR en la puerta.');
     expect(within(next).getByRole('link', { name: 'ayuda@ejemplo.test' })).toHaveAttribute('href', 'mailto:ayuda@ejemplo.test');
     expect(within(next).getByRole('link', { name: /WhatsApp/ })).toHaveAttribute('href', 'https://wa.me/525500000000');

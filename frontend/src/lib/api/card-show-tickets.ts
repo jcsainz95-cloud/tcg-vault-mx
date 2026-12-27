@@ -2,8 +2,8 @@
  * El boleto abierto y «Reenviar mis boletos» — API_CONTRACT_CARDSHOW_BOLETOS §4–§5: `POST /card-show/tickets/check` y
  * `POST /card-show/tickets/resend`. Públicos, sin cuenta. El código y el correo viajan SOLO en el cuerpo.
  *
- * El contrato no nombra los campos de la vista pública de §4: aquí se leen `status` (`paid|pending|void`), `kind`,
- * `attendee` (ya abreviado), `event`, `venue`, `date`, `arrivedAt`, `used`, `entries`. Nada más se lee.
+ * Los campos de la vista pública son los que nombra §5: `status`, `kind`, `attendee` (ya abreviado), `event`, `venue`,
+ * `date`, `arrivedAt`, `used`, `entries`. Nada más se lee.
  */
 import { config } from '../config';
 import { CardShowApiError } from '../card-show-api';

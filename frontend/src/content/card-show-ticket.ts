@@ -25,10 +25,9 @@ export const RESEND_COPY = {
   invalidEmail: 'Escribe un correo válido.',
   send: 'Reenviar mis boletos',
   sending: 'Pidiendo el reenvío…',
-  done: 'Si hay boletos con ese correo, se los volvemos a enviar. Revisa tu correo y la carpeta de spam en unos minutos.',
+  done: 'Si hay boletos con ese correo, te los volvemos a enviar; cada correo admite hasta 3 envíos por hora. Revisa tu correo y la carpeta de spam en unos minutos. Si no llega, revisa que sea el correo con el que compraste o inténtalo en 1 hora.',
   another: 'Usar otro correo',
   tooMany: (minutes: number) => `Hiciste muchos intentos. Espera ${minutes === 1 ? '1 minuto' : `${minutes} minutos`} e inténtalo de nuevo.`,
-  mailbox: 'Ya pediste varios reenvíos para ese correo. Espera hasta 1 hora.',
   formExpired: 'El formulario caducó. Toca el botón otra vez.',
   failed: 'No pudimos pedir el reenvío. Revisa tu conexión e inténtalo de nuevo.',
   /** Para quien ya compró y está en la pantalla de comprar. */

@@ -4,6 +4,7 @@ import { LogoTcgHunt } from '@/components/domain/LogoTcgHunt';
 import { cn } from '@/lib/cn';
 import { CARD_SHOW } from '@/content/card-show';
 import { PAGE_COPY as C } from '@/content/card-show-page';
+import { RESEND_COPY, RESEND_PATH } from '@/content/card-show-ticket';
 import { notOnSaleKind, notOnSaleText } from './sale-text';
 import {
   whatsappLabel,
@@ -497,6 +498,13 @@ function Footer({ page }: { page: CsPublicPage }) {
   const wa = whatsappUrl(page.contact.whatsapp);
   return (
     <footer className="bg-ink text-on-ink">
+      {/* §8: fija, haya o no venta. Carga completa (`<a>`) y en texto, para no competir con el botón de comprar. */}
+      <p className="gutter border-b border-on-ink-rule py-3 text-sm">
+        {RESEND_COPY.already}{' '}
+        <a href={RESEND_PATH} className="inline-flex min-h-[44px] items-center underline underline-offset-4">
+          {RESEND_COPY.send}
+        </a>
+      </p>
       <div className="gutter grid gap-8 py-12 sm:grid-cols-2">
         <div>
           <p className="font-brand text-lg font-bold uppercase tracking-wordmark">{page.brand.jakomi ? C.brandCollab : C.brand}</p>

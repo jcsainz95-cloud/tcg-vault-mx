@@ -8,7 +8,8 @@ import { formTokenTiming } from '../_components/form-shared';
 import { ResendClient } from './ResendClient';
 import { metadata } from './page';
 
-const DONE = 'Si hay boletos con ese correo, se los volvemos a enviar. Revisa tu correo y la carpeta de spam en unos minutos.';
+const DONE =
+  'Si hay boletos con ese correo, te los volvemos a enviar; cada correo admite hasta 3 envíos por hora. Revisa tu correo y la carpeta de spam en unos minutos. Si no llega, revisa que sea el correo con el que compraste o inténtalo en 1 hora.';
 type Call = { url: string; body?: Record<string, unknown> };
 let calls: Call[];
 let posts: (() => Response | Promise<Response>)[];
@@ -69,7 +70,8 @@ describe('Reenviar mis boletos', () => {
 
   it.each([
     [{ 'Retry-After': '1200' }, 'Hiciste muchos intentos. Espera 20 minutos e inténtalo de nuevo.'],
-    [{}, 'Ya pediste varios reenvíos para ese correo. Espera hasta 1 hora.'],
+    // Enmienda 5: no hay `429` de buzón; sin `Retry-After` es un fallo cualquiera y no dice nada del correo.
+    [{}, 'No pudimos pedir el reenvío. Revisa tu conexión e inténtalo de nuevo.'],
   ])('429 %o ⇒ «%s», sin perder lo escrito', async (headers, text) => {
     posts = [() => json({}, 429, headers as Record<string, string>)];
     render(<ResendClient />);

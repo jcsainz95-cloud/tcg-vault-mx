@@ -121,7 +121,7 @@ export const TICKETS_COPY = {
   next: {
     title: 'Qué sigue',
     mail: 'Revisa tu correo (y la carpeta de spam): ahí llegan tus códigos QR.',
-    forward: (isPass: boolean) => `Reenvía a cada quien su ${isPass ? 'pase' : 'boleto'}.`,
+    forward: (isPass: boolean) => (isPass ? 'Reenvía a cada quien su pase.' : 'Reenvía a cada quien sus boletos: hay un QR por persona y por día.'),
     door: 'Enseña el QR en la puerta.',
     help: '¿Necesitas ayuda?',
     whatsapp: 'Escríbenos por WhatsApp',

@@ -15,8 +15,8 @@ import { SecretShell } from '../_components/SecretShell';
 
 function failureText(e: unknown): string {
   if (!(e instanceof CardShowApiError)) return C.failed;
-  // §5: el `429` por IP trae `Retry-After`; sin él es el de buzón.
-  if (e.status === 429) return e.retryAfter ? C.tooMany(Math.ceil(e.retryAfter / 60)) : C.mailbox;
+  // §5: el único `429` es el de IP y trae `Retry-After`. No hay aviso por buzón: daría pista de quién compró.
+  if (e.status === 429 && e.retryAfter) return C.tooMany(Math.ceil(e.retryAfter / 60));
   return e.code === 'FORM_EXPIRED' ? C.formExpired : C.failed;
 }
 
