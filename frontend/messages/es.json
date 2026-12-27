@@ -2479,6 +2479,7 @@
         "closedSponsor": "patrocinio pagado",
         "fuDue": "Toca dar seguimiento: {date}",
         "purchase": "Compra {number} · {date} · {channel} · {method} · {total}",
+        "purchaseState": {"refunded": "Devuelta", "disputed": "En disputa", "cancelled": "Cancelada"},
         "online": "en línea",
         "door": "en la puerta",
         "card": "tarjeta",
@@ -8366,6 +8367,7 @@
           "shortfall": "Faltante de caja",
           "gross": "Cobrado (con IVA)",
           "iva": "IVA incluido en lo cobrado",
+          "ivaRefunded": "IVA de devoluciones (neto)",
           "income": "Ingreso sin IVA",
           "expenses": "Gastos del evento pagados",
           "fee": "Comisiones Stripe",
@@ -8377,6 +8379,7 @@
         "statementTotal": "Tienda + Card Show",
         "statementHelp": "Antes de gastos fijos.",
         "ivaNote": "Incluye {amount} de IVA del Card Show.",
+        "ivaNoteNegative": "Las devoluciones del Card Show restan {amount} de IVA.",
         "scope": "El resultado por línea, los consolidados y el archivo descargado del estado de resultados son solo de la tienda."
       },
       "lines": {
@@ -8508,6 +8511,7 @@
         "subtitle": "Registrado para conciliación/CFDI (sin timbrado con PAC en el MVP).",
         "collected": "IVA acumulado",
         "note": "Total de IVA en el rango seleccionado.",
+        "cardShowNote": "Incluye {amount} de IVA del Card Show, que no está en la tabla de abajo (solo pedidos de la tienda). Su detalle sale en «Exportar IVA (CSV)».",
         "order": "Orden",
         "amount": "IVA",
         "date": "Liquidada",

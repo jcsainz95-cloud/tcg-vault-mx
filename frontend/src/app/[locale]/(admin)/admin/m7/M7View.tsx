@@ -451,6 +451,12 @@ export function M7View({ initialPeriod = periodFor('month'), initialNotice = nul
                 sub={t('iva.note')}
                 icon={<ReceiptText size={18} />}
               />
+              {/* La cifra de arriba ya trae el IVA del Card Show; la tabla de abajo no (DECISIONES «Puntos de pantalla»). */}
+              {isSuperAdmin && !!iva.data.cardShow?.ivaCollectedCents && (
+                <p data-testid="iva-cardshow-note" className="col-span-full text-xs text-muted">
+                  {t('iva.cardShowNote', { amount: formatMoneyCents(iva.data.cardShow.ivaCollectedCents, locale) })}
+                </p>
+              )}
             </div>
           )}
         </QueryState>

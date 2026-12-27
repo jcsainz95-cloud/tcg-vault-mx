@@ -2479,6 +2479,7 @@
         "closedSponsor": "sponsorship paid",
         "fuDue": "Follow-up due: {date}",
         "purchase": "Purchase {number} · {date} · {channel} · {method} · {total}",
+        "purchaseState": {"refunded": "Refunded", "disputed": "Disputed", "cancelled": "Cancelled"},
         "online": "online",
         "door": "at the door",
         "card": "card",
@@ -8366,6 +8367,7 @@
           "shortfall": "Cash shortfall",
           "gross": "Charged (VAT included)",
           "iva": "VAT included in charges",
+          "ivaRefunded": "VAT on refunds (net)",
           "income": "Revenue without VAT",
           "expenses": "Event expenses paid",
           "fee": "Stripe fees",
@@ -8377,6 +8379,7 @@
         "statementTotal": "Store + Card Show",
         "statementHelp": "Before fixed costs.",
         "ivaNote": "Includes {amount} of Card Show VAT.",
+        "ivaNoteNegative": "Card Show refunds reduce VAT by {amount}.",
         "scope": "Results by line, consolidated periods and the downloaded P&L file cover the store only."
       },
       "lines": {
@@ -8508,6 +8511,7 @@
         "subtitle": "Recorded for reconciliation/CFDI (no PAC stamping in the MVP).",
         "collected": "Accumulated VAT",
         "note": "Total VAT in the selected range.",
+        "cardShowNote": "Includes {amount} of Card Show VAT, which is not in the table below (store orders only). Its detail is in “Export VAT (CSV)”.",
         "order": "Order",
         "amount": "VAT",
         "date": "Settled",

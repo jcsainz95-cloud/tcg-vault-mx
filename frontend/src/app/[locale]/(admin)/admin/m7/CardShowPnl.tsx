@@ -2,7 +2,7 @@
 
 import { useLocale, useTranslations } from 'next-intl';
 import type { AppLocale } from '@/i18n/routing';
-import { formatSignedMoneyCents } from '@/lib/format';
+import { formatMoneyCents, formatSignedMoneyCents } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import type { PnlCardShowDTO, PnlDTO } from '@/types/contract';
 
@@ -13,12 +13,12 @@ import type { PnlCardShowDTO, PnlDTO } from '@/types/contract';
  * NO está dentro del «Resultado neto».
  */
 
-function Row({ label, value, deduct, total, subtotal }: { label: string; value: string; deduct?: boolean; total?: boolean; subtotal?: boolean }) {
+function Row({ label, value, deduct, add, total, subtotal }: { label: string; value: string; deduct?: boolean; add?: boolean; total?: boolean; subtotal?: boolean }) {
   const t = useTranslations('admin.m7');
   return (
     <div
       data-testid="cardshow-row"
-      {...(deduct ? { 'data-sign': '−' } : {})}
+      {...(deduct || add ? { 'data-sign': add ? '+' : '−' } : {})}
       className={cn(
         'flex items-start justify-between gap-3 py-1.5 text-sm',
         subtotal && 'border-t border-dashed border-border font-medium',
@@ -26,10 +26,11 @@ function Row({ label, value, deduct, total, subtotal }: { label: string; value: 
       )}
     >
       <span className="flex min-w-0 flex-1 items-start gap-2">
-        <span aria-hidden="true" className="w-4 shrink-0 tabular font-semibold text-danger">
-          {deduct ? '−' : ''}
+        <span aria-hidden="true" className={cn('w-4 shrink-0 tabular font-semibold', add ? 'text-text' : 'text-danger')}>
+          {add ? '+' : deduct ? '−' : ''}
         </span>
         {deduct && <span className="sr-only">{t('pnl.signSubtracts')}</span>}
+        {add && <span className="sr-only">{t('pnl.signAdds')}</span>}
         <span data-testid="cardshow-label" className={subtotal || total ? 'text-text' : 'text-muted'}>{label}</span>
       </span>
       <span data-testid="cardshow-amount" className={cn('tabular', deduct ? 'text-danger' : 'text-text', !total && !subtotal && 'font-medium')}>
@@ -64,7 +65,12 @@ export function CardShowSection({ data }: { data?: PnlCardShowDTO }) {
             <Row deduct label={t('rows.refunds')} value={money(data.refundsCents)} />
             {data.shortfallCents !== 0 && <Row deduct label={t('rows.shortfall')} value={money(data.shortfallCents)} />}
             <Row subtotal label={t('rows.gross')} value={money(data.grossCents)} />
-            <Row deduct label={t('rows.iva')} value={money(data.ivaCents)} />
+            {/* IVA negativo (devoluciones): «+», otro rótulo y el monto sin signo — no es una cuenta (DECISIONES). */}
+            {data.ivaCents < 0 ? (
+              <Row add label={t('rows.ivaRefunded')} value={formatMoneyCents(Math.abs(data.ivaCents), locale)} />
+            ) : (
+              <Row deduct label={t('rows.iva')} value={money(data.ivaCents)} />
+            )}
             <Row subtotal label={t('rows.income')} value={money(data.incomeCents)} />
             <Row deduct label={t('rows.expenses')} value={money(data.expensesCents)} />
             <Row deduct label={t('rows.fee')} value={`${estimated ? '~' : ''}${money(data.cardFeeCents)}`} />
@@ -115,7 +121,7 @@ export function CardShowIvaNote({ data }: { data?: PnlCardShowDTO }) {
   if (!data || data.ivaCents === 0) return null;
   return (
     <p data-testid="pnl-cardshow-iva-note" className="text-xs text-muted">
-      {t('ivaNote', { amount: formatSignedMoneyCents(data.ivaCents, locale) })}
+      {t(data.ivaCents < 0 ? 'ivaNoteNegative' : 'ivaNote', { amount: formatMoneyCents(Math.abs(data.ivaCents), locale) })}
     </p>
   );
 }

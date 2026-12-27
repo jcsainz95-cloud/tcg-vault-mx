@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import { renderWithProviders } from '@/test/render';
 import { M7View } from './M7View';
-import { mockPnl } from '@/lib/mock/fixtures';
+import { mockIvaReport, mockPnl } from '@/lib/mock/fixtures';
 import type { PnlCardShowDTO, PnlDTO } from '@/types/contract';
 
 /**
@@ -151,7 +151,8 @@ describe('CSB-65 · sección «Card Show»', () => {
       await renderM7();
       const r = Object.fromEntries(rows().map(([label, amount]) => [label, amount]));
       expect(r['Cobrado (con IVA)']).toBe('−MX$50.00');
-      expect(r['IVA incluido en lo cobrado']).toBe('−MX$6.90');
+      // DECISIONES «Puntos de pantalla» (2026-12-27): el IVA negativo cambia de rótulo y va sin signo.
+      expect(r['IVA de devoluciones (neto)']).toBe('MX$6.90');
       expect(r['Ingreso sin IVA']).toBe('−MX$43.10');
       expect(r['Resultado del Card Show']).toBe('−MX$43.10');
       expect(screen.getByTestId('cardshow-negative')).toHaveTextContent(
@@ -294,6 +295,74 @@ describe('CSB-66 · estado de resultados completo y notas', () => {
       expect(screen.getByTestId('pnl-cardshow-block')).toHaveTextContent('Before fixed costs.');
       expect(await screen.findByTestId('pnl-cardshow-iva-note')).toHaveTextContent('Includes MX$111.11 of Card Show VAT.');
       expect(document.body.textContent).not.toContain('admin.m7');
+    });
+  });
+});
+
+describe('IVA del Card Show en negativo (DECISIONES «Puntos de pantalla», 2026-12-27)', () => {
+  const ivaRow = () => within(screen.getByTestId('cardshow-section')).getAllByTestId('cardshow-row')[6];
+
+  it.each([
+    ['es', 'IVA de devoluciones (neto)', 'suma', 'Las devoluciones del Card Show restan MX$689.66 de IVA.', 'IVA incluido en lo cobrado'],
+    ['en', 'VAT on refunds (net)', 'adds', 'Card Show refunds reduce VAT by MX$689.66.', 'VAT included in charges'],
+  ] as const)('%s: renglón con marca «+», monto sin signo, texto nuevo y nota nueva', async (locale, label, sr, note, oldLabel) => {
+    await withPnl(card({ ivaCents: -68_966 }), async () => {
+      await renderM7(locale);
+      const row = ivaRow();
+      expect(within(row).getByTestId('cardshow-label')).toHaveTextContent(label);
+      expect(within(row).getByTestId('cardshow-amount').textContent).toBe('MX$689.66');
+      expect(row.getAttribute('data-sign')).toBe('+');
+      expect(row.textContent).toContain('+');
+      expect(row.textContent).not.toContain('−');
+      expect(within(row).getByText(sr)).toHaveClass('sr-only');
+      expect(screen.getByTestId('cardshow-section')).not.toHaveTextContent(oldLabel);
+      expect((await screen.findByTestId('pnl-cardshow-iva-note')).textContent).toBe(note);
+      expect(document.body.textContent).not.toContain('admin.m7');
+    });
+  });
+});
+
+describe('Bloque «IVA cobrado»: nota del Card Show', () => {
+  async function withIva(cardShow: typeof mockIvaReport.cardShow, fn: () => Promise<void>) {
+    mockIvaReport.cardShow = cardShow;
+    try {
+      await fn();
+    } finally {
+      delete mockIvaReport.cardShow;
+    }
+  }
+  // Cifras que no cuadran entre sí a propósito: la nota usa `ivaCollectedCents`, no una calculada.
+  const parte = (ivaCollectedCents: number) => ({ ivaCollectedCents, ivaRefundedCents: 999, ivaNetCents: 4_321 });
+
+  it.each([
+    ['es', 'Incluye MX$123.45 de IVA del Card Show, que no está en la tabla de abajo (solo pedidos de la tienda). Su detalle sale en «Exportar IVA (CSV)».'],
+    ['en', 'Includes MX$123.45 of Card Show VAT, which is not in the table below (store orders only). Its detail is in “Export VAT (CSV)”.'],
+  ] as const)('%s: con IVA del Card Show sale bajo la cifra, con el monto del campo', async (locale, text) => {
+    await withIva(parte(12_345), async () => {
+      renderWithProviders(<M7View />, locale);
+      const note = await screen.findByTestId('iva-cardshow-note');
+      expect(note.textContent).toBe(text);
+      expect(note.textContent).not.toContain('admin.m7');
+    });
+  });
+
+  it.each([
+    ['en 0', parte(0)],
+    ['sin `cardShow`', undefined],
+  ])('%s: no hay nota', async (_n, cardShow) => {
+    await withIva(cardShow, async () => {
+      renderWithProviders(<M7View />, 'es');
+      expect(await screen.findByText('IVA acumulado')).toBeInTheDocument();
+      expect(screen.queryByTestId('iva-cardshow-note')).not.toBeInTheDocument();
+    });
+  });
+
+  it('a quien no es súper-admin no se le pinta nada del Card Show', async () => {
+    role.isSuperAdmin = false;
+    await withIva(parte(12_345), async () => {
+      renderWithProviders(<M7View />, 'es');
+      expect(await screen.findByText('IVA acumulado')).toBeInTheDocument();
+      expect(screen.queryByTestId('iva-cardshow-note')).not.toBeInTheDocument();
     });
   });
 });

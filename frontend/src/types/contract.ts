@@ -8348,8 +8348,9 @@ export interface IvaReportDTO {
   /** Solo pedidos de la tienda: con Card Show, su Σ no llega a `ivaCollectedCents`. */
   byOrder: IvaByOrderEntryDTO[];
   /**
-   * §CARDSHOW-BOLETOS E4 §3 — la parte del Card Show YA incluida en los totales del negocio. La pantalla no la pinta
-   * (la nota de IVA del estado de resultados lee `pnl.cardShow.ivaCents`). Opcional: servidores sin E4 no la mandan.
+   * §CARDSHOW-BOLETOS E4 §3 — la parte del Card Show YA incluida en los totales del negocio. El bloque «IVA cobrado»
+   * pinta `ivaCollectedCents` en una nota si no es 0 (`admin.m7.iva.cardShowNote`); la nota de IVA del estado de
+   * resultados lee `pnl.cardShow.ivaCents`. Opcional: servidores sin E4 no la mandan.
    */
   cardShow?: { ivaCollectedCents: number; ivaRefundedCents: number; ivaNetCents: number };
 }

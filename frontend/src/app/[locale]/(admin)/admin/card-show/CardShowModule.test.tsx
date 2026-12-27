@@ -565,3 +565,57 @@ describe('inglés', () => {
     expect(document.body.textContent).not.toMatch(/admin\.csx/);
   });
 });
+
+describe('ficha: estado de la compra que no está pagada (DECISIONES §CARDSHOW-E4, «Ratificación de E3»)', () => {
+  const ficha = (status: string | undefined): CsContactDetail => {
+    const extra = status === undefined ? {} : { status };
+    return {
+      ...ANA_DETAIL,
+      events: [{ ...ANA_DETAIL.events[0], purchases: [{ ...ANA_DETAIL.events[0].purchases[0], ...extra }] }],
+      passes: [{ number: 'CS-000200', date: '2027-01-20', totalCents: 30000, paymentMethod: 'card', holders: [{ name: 'Ana López Ruiz', used: 1, entries: 3 }], ...extra }],
+    };
+  };
+  const LINES = {
+    es: ['Compra CS-000118 · 11 ene 2027 · en línea · tarjeta · MX$750.00', 'Compra CS-000200 · 20 ene 2027 · Tarjeta · MX$300.00', 'Contactos'],
+    en: ['Purchase CS-000118 · Jan 11, 2027 · online · card · MX$750.00', 'Order CS-000200 · Jan 20, 2027 · Card · MX$300.00', 'Contacts'],
+  } as const;
+
+  async function lines(locale: 'es' | 'en', status: string | undefined) {
+    const u = userEvent.setup();
+    m.getCsContact.mockResolvedValue(ficha(status));
+    renderWithProviders(<CardShowModule />, locale);
+    await u.click(screen.getByRole('tab', { name: LINES[locale][2] }));
+    await u.click(await screen.findByRole('button', { name: 'Ana López Ruiz' }));
+    const hist = await screen.findByTestId('cs-hist-e2');
+    const passes = screen.getByTestId('cs-passes');
+    expect(document.body.textContent).not.toMatch(/admin\.csx|purchaseState/);
+    return [screen.getByTestId('cs-purchase-CS-000118').textContent, screen.getByTestId('cs-pass-CS-000200').textContent, hist.textContent + (passes.textContent ?? '')];
+  }
+
+  it.each([
+    ['es', 'refunded', ' · Devuelta'],
+    ['es', 'disputed', ' · En disputa'],
+    ['es', 'cancelled', ' · Cancelada'],
+    ['en', 'refunded', ' · Refunded'],
+    ['en', 'disputed', ' · Disputed'],
+    ['en', 'cancelled', ' · Cancelled'],
+  ] as const)('%s · %s: las dos líneas de compra terminan en el sufijo', async (locale, status, suffix) => {
+    const [purchase, pass] = await lines(locale, status);
+    expect(purchase).toBe(`${LINES[locale][0]}${suffix}`);
+    expect(pass).toBe(`${LINES[locale][1]}${suffix}`);
+  });
+
+  it.each([
+    ['es', 'paid'],
+    ['es', undefined],
+    ['es', 'otro_estado'],
+    ['en', 'paid'],
+    ['en', undefined],
+    ['en', 'otro_estado'],
+  ] as const)('%s · %s: sin sufijo ni clave cruda', async (locale, status) => {
+    const [purchase, pass, all] = await lines(locale, status);
+    expect(purchase).toBe(LINES[locale][0]);
+    expect(pass).toBe(LINES[locale][1]);
+    expect(all).not.toContain('otro_estado');
+  });
+});

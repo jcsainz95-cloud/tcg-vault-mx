@@ -217,6 +217,9 @@ export interface CsLegacyEntry {
   arrival?: string;
 }
 
+/** Estado de una compra en la ficha. Opcional y abierto: sin él, o con uno desconocido, no se pinta sufijo. */
+export type CsPurchaseStatus = 'paid' | 'refunded' | 'disputed' | 'cancelled' | (string & {});
+
 export interface CsContactEventHistory {
   event: { id: string; shortName: string };
   purchases: {
@@ -225,6 +228,7 @@ export interface CsContactEventHistory {
     channel: 'online' | 'door';
     paymentMethod: 'card' | 'cash' | null;
     totalCents: number;
+    status?: CsPurchaseStatus;
     attendees: { name: string; isMinor: boolean; entry: boolean; tournaments: string[]; arrived: boolean | null }[];
   }[];
   legacy: CsLegacyEntry[];
@@ -242,6 +246,7 @@ export interface CsContactPass {
   date: string;
   totalCents: number;
   paymentMethod: string | null;
+  status?: CsPurchaseStatus;
   holders: { name: string; used: number; entries: number }[];
 }
 export interface CsContactDetail {
