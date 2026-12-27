@@ -20,13 +20,13 @@ Y un cuarto caso, que no es pagar de más:
 
 1. Publicar con tu botón, de preferencia cuando nadie esté aprobando cartas en la mesa (ver «Límites conocidos»).
 2. Si quieres cambiar alguna de las cuatro respuestas del final, dímelo; si no contestas, rige lo que está entre paréntesis.
-3. Después de publicar, cuando apruebes algo que vale más que lo pactado, la pantalla te va a pedir que confirmes la cifra. Es a propósito.
+3. Después de publicar, cuando apruebes algo que vale más que lo pactado, la pantalla te va a enseñar la cifra y a pedirte que marques una casilla («Leí la cifra: quiero pagar (la cifra).») antes de dejarte aprobar. Es a propósito.
 4. **Si una carta queda esperando tu aprobación, decídela antes de 30 días de recibido el paquete** (ver el primer punto de «Límites conocidos»).
 
 ## Qué entra
 
 - **El botón ya no dice «al pactado»** cuando la versión o el idioma que eliges es distinto del que declaró el vendedor: dice «Aprobar lo que llegó».
-- **Primero ves la cifra, después pagas.** El primer toque no guarda nada. La fila avisa «Llegó una versión que vale más: por esta carta se pagarán (la cifra) (pactado (la cifra))» y la barra de pago enseña cuánto se depositaría si apruebas el alza. Solo un segundo toque, sobre el botón «Aprobar y pagar (la cifra)», lo guarda. Vale para todas las cuentas, también la tuya. La carta queda marcada «Aprobada por lo que llegó».
+- **Primero ves la cifra, marcas que la leíste y después pagas.** El primer toque no guarda nada. La fila avisa «Llegó una versión que vale más: por esta carta se pagarán (la cifra) (pactado (la cifra))» y la barra de pago enseña cuánto se depositaría si apruebas el alza. El botón pasa a decir «Aprobar y pagar (la cifra)», pero queda apagado hasta que marques la casilla «Leí la cifra: quiero pagar (la cifra).»; solo entonces otro toque lo guarda. Es para que un doble toque rápido no guarde el alza sin que nadie haya leído la cifra (AL ABRIR: la medida de calidad y de seguridad de ese doble toque). Si la cifra cambia entre un toque y otro, la casilla vuelve a salir sin marcar. Vale para todas las cuentas, también la tuya. La carta queda marcada «Aprobada por lo que llegó».
 - **El tope del operador también cuenta al subir un pago.** Es el mismo tope que al ofertar. Si el alza hace que la solicitud pase de ese tope, no se guarda nada y la pantalla le dice a quien atiende cuánto se pagaría, cuál es su límite y «No se guardó nada: pídele al dueño que la apruebe». Tú lo terminas abriendo la solicitud, eligiendo la versión y aprobando con la confirmación.
 - **Si ya habías autorizado una oferta por encima del tope,** cualquier alza posterior de una cuenta de operador también pasa por ti (pregunta 2).
 - **La «Bitácora de auditoría»** guarda en cada aprobación quién fue, qué versión llegó, lo pactado, lo aprobado y cuánto subió.

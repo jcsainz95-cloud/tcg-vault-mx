@@ -1,4 +1,4 @@
-<!-- BORRADOR. No abrir la PR sin sustituir cada «AL ABRIR» por lo medido (quedan dos: los números de las PR anteriores en «Orden» y las revisiones automáticas de la cabeza de la PR). -->
+<!-- BORRADOR. No abrir la PR sin sustituir cada «AL ABRIR» por lo medido (quedan tres: que la #229 quedó publicada, las pruebas del cruce con la #224 en la CI de la unión y las revisiones automáticas de la cabeza de la PR). -->
 
 ## De dónde sale esto
 
@@ -73,7 +73,9 @@ Revirtiendo esta publicación vuelve la ventana chica. Las piezas que ya se subi
 
 ## Orden
 
-Es el turno 6. Va después de la #223, del cuarto, quinto y sexto arreglos de «Precios con evidencia» y del arreglo de cartas con patrón en la mesa de compra (AL ABRIR: sus números).
+Es el turno 6. Va después de la #223, del cuarto, quinto y sexto arreglos de «Precios con evidencia» (#225, #227 y #228) y del arreglo de cartas con patrón en la mesa de compra (#229), todas ya publicadas (AL ABRIR: confirmar que la #229 quedó publicada).
+
+Esta versión ya trae dentro todo lo publicado hasta la #229. Un solo cruce: la #224 (el costo sugerido de una carta con patrón en el alta con foto) y este cambio tocan el mismo archivo del servidor. Se unieron sin conflicto y, comparado por huella, lo que la unión le añade a este cambio es exactamente lo que cambió lo publicado. AL ABRIR: las pruebas de las dos partes pasando juntas en las revisiones automáticas de esta versión.
 
 ## Revisiones
 
