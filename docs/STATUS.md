@@ -134,11 +134,11 @@
 - **PERF-DEMANDA (BAJA, solo admin, abierto):** lista de deseos 8.0 s y «Demanda sin stock» 8.7 s con 3,000 deseos sembrados (`DECISIONES.md`, enmienda 1); sube a MEDIA si en la tienda pasa de 3 s. No se tocó `report`.
 - Previos abiertos (2027-01-31): §NETO-VENDEDOR NV-S1, NV-Q1; «No llegó» NL-S2, NL-S3, NL-S4, NL-S6; L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
 
-## Frontend (frontend) — 2026-12-27 · §BOUNTY-SUGERENCIAS enmienda 1, **LISTO** · rama `claude/bounty-sugerencias`, sin push · pendiente qa + seguridad-lead
-- Construido: 5 filas y «Ver más» (+20, cuenta todas las ocultas, sin volver a pedir); el precio escrito se conserva (`changedKept`) tras un cambio o `BOUNTY_BELOW_RULE`; el mock filtra `cardId`/`finish` por separado; textos es/en = tabla del anexo, 23/23 (`b993d314`, `20a98ec0`).
-- Medido: rojo previo 11/36; mutaciones 4/4 en rojo; vitest `admin/m2`+bounty+mensajes 1118/1118; `tsc` y lint 0; paridad 10330/10330; Playwright mocks `admin-bounty-suggestions` 16/16 (es/en, 390/1280) y `admin-bounties` 7/7.
-- Para `devops`: censo E2E rc 1 (`mockOnly` 201→206, 49→50 ficheros). Tras `BOUNTY_BELOW_RULE` se ven el aviso del rechazo y además `changed`/`changedKept`.
-- NO MEDIDO: servidor real, build sin mocks en este sha, lector de pantalla, Safari/Firefox. Previos abiertos: SPEI-PANTALLA, BD-Q2, §BOVEDA-DIRECCION sin lector de pantalla, §BURBUJAS pasada 2; §NO-LLEGO-APROBADA sin navegador ni servidor real.
+## Frontend (frontend) — 2026-12-27 · §BOUNTY-SUGERENCIAS enmienda 2, **LISTO** · rama `claude/bounty-sugerencias`, sin push · pendiente qa + seguridad-lead
+- Construido: 5 filas y «Ver más»; el precio escrito se conserva (`changedKept`, o `changedKeptLow` si no supera la tarifa, botón apagado); escribir el precio quita los avisos; 24/24 textos = anexo (`1a4ee1b4`). El mock de `BOUNTY_BELOW_RULE` manda `curveQuoteCents`, como el servidor (antes la pantalla pintaba «—»).
+- Medido: rojo previo 6/39; mutaciones 6/6 en rojo; vitest `admin/m2`+mock+master-set+mensajes 1769/1769; `tsc` y lint 0; paridad 10331/10331; Playwright mocks sugerencias + bounties 27/27.
+- Para `devops`: censo E2E rc 1 (`mockOnly` 206→207, 50 ficheros).
+- NO MEDIDO: servidor real, build sin mocks, lector de pantalla, Safari/Firefox. Previos abiertos: SPEI-PANTALLA, BD-Q2, §BOVEDA-DIRECCION sin lector de pantalla, §BURBUJAS pasada 2; §NO-LLEGO-APROBADA sin navegador ni servidor real.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
