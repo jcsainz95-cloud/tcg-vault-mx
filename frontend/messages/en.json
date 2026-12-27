@@ -1868,6 +1868,53 @@
       "stillInLot": "{count, plural, one {# line is still in your batch: it wasn't uploaded.} other {# lines are still in your batch: they weren't uploaded.}}"
     },
     "csx": {
+      "sales": {
+        "loading": "Loading sales…",
+        "eventTitle": "Tickets for this event",
+        "empty": "There are no ticket sales for this event yet.",
+        "early": "Early Bird tickets (advance price)",
+        "dayTier": "Tickets at day price",
+        "qtyMoney": "{n} · {amount}",
+        "daysTitle": "By day",
+        "daysNote": "Each price shows how many tickets were charged and how much money, even if some were refunded later.",
+        "col": {
+          "date": "Day",
+          "valid": "Tickets that get in today",
+          "reserved": "Held, not paid",
+          "left": "Left",
+          "early": "Early Bird",
+          "day": "Day price"
+        },
+        "noCapacity": "No limit",
+        "leftOf": "{left} of {capacity}",
+        "money": {
+          "gross": "Charged",
+          "card": "By card",
+          "cash": "In cash",
+          "refunded": "Refunded",
+          "disputed": "Disputed with the bank",
+          "net": "Net",
+          "fee": "Fee",
+          "pending": "Held, not paid"
+        },
+        "what": {
+          "gross": "Everything that was charged, even if refunded later.",
+          "card": "The part of what was charged that was paid by card.",
+          "cash": "The part of what was charged that was paid in cash.",
+          "refunded": "Money returned to buyers.",
+          "disputed": "The buyer disputed the charge with their bank. Do not count it as yours while it is resolved.",
+          "net": "Charged minus refunded and disputed. The fee has not been taken out yet.",
+          "fee": "What the card processor charges. Note: it is not taken out of the net.",
+          "pending": "Someone is about to pay. It is not money yet and is not part of what was charged."
+        },
+        "feeMissing": "Incomplete fee: {n} purchases missing",
+        "passTitle": "Annual Pass {year}",
+        "passNotAdded": "The pass covers the whole season: it is NOT added to this event’s figures.",
+        "passQty": "Passes charged: {n}",
+        "passValid": "Valid passes: {n}",
+        "passReserved": "Held, not paid: {n}",
+        "passLeft": "{left} of {capacity} left"
+      },
       "sub": "Card Show events, contacts and finances.",
       "tabsLabel": "Card Show sections",
       "tab": {
@@ -1943,6 +1990,7 @@
         "retry": "Retry"
       },
       "ev": {
+        "sales": "Sales",
         "back": "← All events",
         "summary": "Summary",
         "edit": "Edit",

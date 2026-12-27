@@ -1868,6 +1868,53 @@
       "stillInLot": "{count, plural, one {# línea sigue en tu lote: no se subió.} other {# líneas siguen en tu lote: no se subieron.}}"
     },
     "csx": {
+      "sales": {
+        "loading": "Cargando las ventas…",
+        "eventTitle": "Boletos de este evento",
+        "empty": "Todavía no hay ventas de boletos en este evento.",
+        "early": "Boletos Early Bird (precio anticipado)",
+        "dayTier": "Boletos a precio del día",
+        "qtyMoney": "{n} · {amount}",
+        "daysTitle": "Por día",
+        "daysNote": "Cada precio muestra cuántos boletos se cobraron y cuánto dinero, aunque después se haya devuelto alguno.",
+        "col": {
+          "date": "Día",
+          "valid": "Boletos que hoy entran",
+          "reserved": "Apartados sin pagar",
+          "left": "Quedan",
+          "early": "Early Bird",
+          "day": "Precio del día"
+        },
+        "noCapacity": "Sin cupo",
+        "leftOf": "{left} de {capacity}",
+        "money": {
+          "gross": "Cobrado",
+          "card": "Con tarjeta",
+          "cash": "En efectivo",
+          "refunded": "Devuelto",
+          "disputed": "En aclaración con el banco",
+          "net": "Neto",
+          "fee": "Comisión",
+          "pending": "Apartado sin pagar"
+        },
+        "what": {
+          "gross": "Todo lo que se cobró, aunque después se haya devuelto.",
+          "card": "La parte de lo cobrado que se pagó con tarjeta.",
+          "cash": "La parte de lo cobrado que se pagó en efectivo.",
+          "refunded": "Dinero que se regresó a compradores.",
+          "disputed": "El comprador reclamó el cargo a su banco. No lo cuentes como tuyo mientras se aclara.",
+          "net": "Lo cobrado menos lo devuelto y lo que está en aclaración. Todavía no se le ha quitado la comisión.",
+          "fee": "Lo que cobra el procesador de tarjetas. Ojo: no está descontada del neto.",
+          "pending": "Alguien está por pagar. Todavía no es dinero y no entra en lo cobrado."
+        },
+        "feeMissing": "Comisión incompleta: faltan {n} compras",
+        "passTitle": "Pase anual {year}",
+        "passNotAdded": "El pase es de toda la temporada: NO se suma a las cifras de este evento.",
+        "passQty": "Pases cobrados: {n}",
+        "passValid": "Pases vigentes: {n}",
+        "passReserved": "Apartados sin pagar: {n}",
+        "passLeft": "Quedan {left} de {capacity}"
+      },
       "sub": "Eventos, contactos y finanzas del Card Show.",
       "tabsLabel": "Secciones del Card Show",
       "tab": {
@@ -1943,6 +1990,7 @@
         "retry": "Reintentar"
       },
       "ev": {
+        "sales": "Ventas",
         "back": "← Todos los eventos",
         "summary": "Resumen",
         "edit": "Editar",
