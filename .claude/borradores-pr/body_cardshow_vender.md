@@ -13,7 +13,18 @@ Apuntes para «Qué revisar» y «Límites conocidos» (por confirmar con lo que
 - La imagen que sale al compartir la liga del Card Show se cambia por una neutra (CSB-F7).
 - Hasta «Puerta» no hay botón de cancelar un evento: se apaga la venta y se reembolsa en Stripe.
 - Un reembolso que Stripe rechace se devuelve a mano (llega una alerta con el monto).
-- La comisión de Stripe de un pago que llegó tarde y se devolvió sí sale en resultados; el cargo por una disputa no. -->
+- La comisión de Stripe de un pago que llegó tarde y se devolvió sí sale en resultados; el cargo por una disputa no.
+- (27-dic, CSB-67, límite que el arquitecto aceptó) Si una compra se devuelve y ADEMÁS el banco le quita una disputa, el segundo retiro
+  no sale ni en «Ventas» ni en Finanzas (las dos topan lo devuelto al total de la compra): se ve en Stripe y llega la alerta interna
+  de disputa. Confirmar con las compuertas que esa alerta sale.
+- (27-dic) El QR de «mis boletos» está comprobado 2000 de 2000 al tamaño en que se dibuja; con cámara o celular real NADIE lo midió.
+  La compra de prueba del dueño (leer su QR con otro teléfono) es lo único que lo comprueba antes de abrir.
+- (27-dic) En Finanzas, el bloque «IVA cobrado»: la cifra incluye el IVA del Card Show y la tabla de abajo solo pedidos de la tienda
+  (lo dice una nota); el detalle del Card Show sale en «Exportar IVA (CSV)».
+- (27-dic) La liga «Comprar antes de abrir» no se puede anular una vez creada: dura 24 horas y con ella se compra de verdad.
+  Desde este lote queda anotado en la bitácora quién la creó. Que no la comparta.
+- (27-dic) Fallo ANTERIOR posible en el reporte de IVA de la tienda (fila IVA-REEMBOLSO-DOBLE-RESTA): decir qué midió el servidor de E4
+  en su Paso 0 y que NO se arregla en esta publicación. -->
 
 ## Preguntas para ti (si no contestas, queda lo que dice «Así queda»)
 
