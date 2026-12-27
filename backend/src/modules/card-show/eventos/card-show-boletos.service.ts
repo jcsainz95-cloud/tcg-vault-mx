@@ -117,7 +117,8 @@ export class CardShowBoletosService {
       left: formatLeft(s.capacity, taken),
       entries: s.entries,
       earlyMinutes: s.earlyMinutes,
-      lastSaleDay: lastSaleDay(s, editions),
+      // Derivado de la primera edición: solo si está anunciada (§3: «fecha y sede, solo de ediciones anunciadas»). La fecha fija es dato de la temporada.
+      lastSaleDay: s.salesLastDay || editions[0]?.announced ? lastSaleDay(s, editions) : null,
       onCancel: s.onCancel,
       editions: editions.filter((e) => e.announced).map((e) => ({ dates: e.dates, venueName: e.venueName, cancelled: e.cancelled })),
     };

@@ -412,6 +412,20 @@ describe('§CARDSHOW-BOLETOS E1 — precios, oferta, temporada del Pase anual y 
       expect(panel.map((e) => e.venueName)).toEqual(['Sede de prueba', 'Agosto sin anunciar', 'Cancelada']);
     });
 
+    it('primera edición SIN anunciar: su fecha no viaja como lastSaleDay (offer y page); el panel sí la ve; la fecha fija sí viaja', async () => {
+      await mkEvent({ venueName: 'Abril sin anunciar', announceAt: null });
+      await mkEvent({ venueName: 'Agosto anunciado' }, [{ date: '2027-08-07' }]);
+      await putSeason();
+      const now = mx('2027-02-01T12:00:00');
+      const offer = (await boletos.offer(now)).pass!;
+      const pagePass = (await page.publicPage(now)).pass!;
+      expect([offer.lastSaleDay, pagePass.lastSaleDay]).toEqual([null, null]);
+      expect(JSON.stringify([offer, pagePass])).not.toContain('2027-04');
+      expect((await seasonGet()).lastSaleDay).toBe('2027-04-18');
+      await putSeason({ salesLastDay: '2027-05-01' });
+      expect((await boletos.offer(now)).pass!.lastSaleDay).toBe('2027-05-01');
+    });
+
     it('último día: hasta el cierre de la primera edición; cancelada no se alarga; con fecha fija, entero en la zona de la temporada', async () => {
       const april = await mkEvent();
       await mkEvent({}, [{ date: '2027-08-07' }]);
