@@ -306,10 +306,20 @@ describe('folio ⇒ «Precios» · criterio 4: sin cambio', () => {
     await region(d);
     await within(d).findByText(PIECE.folio);
     await new Promise((res) => setTimeout(res, 100));
-    const afterOpen = requests.length;
     expect(binderCalls()).toBe(1);
-    // Cifra total de la apertura desde el álbum (índice, set, piezas ×2 y lo que M1 pide al montarse).
-    console.info(`[criterio 4] peticiones por el álbum: ${afterOpen} · ${JSON.stringify(requests)}`);
+    // BF-Q4: la lista ENTERA (índice, set, piezas ×2 y lo que M1 pide al montarse). Una petición de más, del tipo que
+    // sea, la pone roja; si entra una a propósito, se añade aquí.
+    expect([...requests].sort()).toEqual([
+      'GET /admin/cost-floor/count',
+      'GET /admin/finance/inventory-value',
+      'GET /admin/inventory/items',
+      'GET /admin/inventory/items',
+      'GET /admin/inventory/master-sets',
+      `GET /admin/inventory/master-sets/${SET_ID}`,
+      'GET /admin/inventory/missing-cost',
+      'GET /admin/inventory/pending-publish',
+      'GET /admin/locations',
+    ]);
   });
 
   it.each(['INV-000101', 'INV-000108'])('%s (gradeada o sellado) ⇒ sin «Precios», sin aviso y sin leer el set', async (folio) => {
