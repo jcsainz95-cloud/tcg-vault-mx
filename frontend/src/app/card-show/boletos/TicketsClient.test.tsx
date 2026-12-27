@@ -140,6 +140,11 @@ describe('«Mis boletos»', () => {
     expect(await screen.findByText('Esta liga no sirve. Ábrela tal como te llegó en el correo.')).toBeInTheDocument();
   });
 
+  it('liga que no sirve: se llega a «Reenviar mis boletos»', async () => {
+    open('/card-show/boletos');
+    expect(await screen.findByRole('link', { name: 'Reenviar mis boletos' })).toHaveAttribute('href', '/card-show/reenviar');
+  });
+
   it('sin conexión: se puede reintentar', async () => {
     answers = [() => json({}, 503), () => json(ORDER)];
     open();

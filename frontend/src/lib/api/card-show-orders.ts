@@ -143,7 +143,7 @@ function parseView(raw: unknown): CsOrderView {
 const url = (path: string) => `${config.apiBaseUrl}/card-show${path}`;
 
 /** `Retry-After` de la cabecera o, si el navegador no la deja leer, `details.retryAfterSeconds`. */
-async function failure(res: Response): Promise<CardShowApiError> {
+export async function failure(res: Response): Promise<CardShowApiError> {
   const j = (await res.json().catch(() => null)) as { error?: { code?: string; details?: Raw } } | null;
   const details = j?.error?.details;
   const header = Number.parseInt(res.headers.get('Retry-After') ?? '', 10);

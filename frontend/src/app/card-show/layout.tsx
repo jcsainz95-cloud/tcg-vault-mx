@@ -69,7 +69,7 @@ const brand = localFont({
 
 /** Sin evento vigente es lo que se comparte: sin fechas, sin sede y sin prometer el precio (§CARDSHOW-BOLETOS §8). */
 const OG_DESCRIPTION = 'Card Show CDMX: compra-venta de cartas y comunidad.';
-// Imagen de compartir (BLOQ-10): placeholder de marca; marketing la reemplaza (ver FRONTEND_NOTES).
+// Imagen de compartir: marca y «Card Show CDMX», sin fechas, sede ni precios (la venta cambia; la imagen no).
 const OG_IMAGE_URL = '/card-show/og.png';
 
 /** CSR-15: con `brand.jakomi=false` no queda mención de Jakomi ni en las etiquetas de compartir (la página se pide sin caché). */

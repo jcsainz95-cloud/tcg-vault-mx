@@ -28,7 +28,7 @@ Tono: claro, directo, tranquilizador. Precio: lleva el IVA dentro y **no se rotu
 | `--hunt-tint` | bermellón al 6 % | Fondo de resalte |
 | `--hunt-red-on-ink` (`hunt-red-on-ink`) | `#e0353b` | Rojo legible sobre tinta |
 | `--color-on-ink` / `-muted` / `-nav` / `-rule` | `#f4f1ea` / `#8a857a` / `#a39d91` / papel 14 % | Texto y reglas sobre tinta |
-| `--color-success` (`success`) | `#4a7345` | Éxito (fondo transparente) |
+| `--color-success` (`success`) | `#4a7345` | Éxito (sin fondo; lleno solo en `card-show/boleto`) |
 | `--color-warning`, `--color-danger` | `#b31217` | Aviso y error usan el bermellón (fondo transparente) |
 | `--color-info` / `--color-quote` | `#6e695e` / `#7a4f00` | Información / ámbar SOLO del modo «Cotizar» (6.3:1 sobre papel) |
 | `--color-neutral-warm` / `--color-photo-mat` | `#9a6c57` / `#ffffff` | Neutro cálido / tarjeta de foto de sellado (`SealedPhoto`) |

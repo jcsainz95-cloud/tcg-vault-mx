@@ -11,6 +11,7 @@ import { LogoTcgHunt } from '@/components/domain/LogoTcgHunt';
 import { CardShowApiError } from '@/lib/card-show-api';
 import { fetchCsOrder, type CsOrderTicket, type CsOrderView } from '@/lib/api/card-show-orders';
 import { TICKETS_COPY as C } from '@/content/card-show-buy';
+import { RESEND_COPY, RESEND_PATH } from '@/content/card-show-ticket';
 import { whatsappUrl } from '@/lib/api/card-show-page';
 import { dayLong } from '../_page/format';
 import { QrCode } from './QrCode';
@@ -117,7 +118,13 @@ export function TicketsClient({ contact = null }: { contact?: Contact | null } =
 
   let body: React.ReactNode;
   if (state.kind === 'loading') body = <p role="status" className="text-muted">{C.loading}</p>;
-  else if (state.kind === 'badLink') body = <p role="alert">{C.badLink}</p>;
+  else if (state.kind === 'badLink')
+    body = (
+      <div className="flex flex-col items-start gap-3">
+        <p role="alert">{C.badLink}</p>
+        <a href={RESEND_PATH} className="inline-flex min-h-[44px] items-center underline underline-offset-4">{RESEND_COPY.send}</a>
+      </div>
+    );
   else if (state.kind === 'error')
     body = (
       <div role="alert" className="flex flex-col items-start gap-4">

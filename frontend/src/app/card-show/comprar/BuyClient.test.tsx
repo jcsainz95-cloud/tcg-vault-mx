@@ -193,6 +193,15 @@ describe('elegir boletos', () => {
     expect(document.body.textContent).not.toContain('MX$50.00');
   });
 
+  it('quien ya compró llega a «Reenviar mis boletos», con o sin venta', async () => {
+    show();
+    expect(await screen.findByRole('link', { name: 'Reenviar mis boletos' })).toHaveAttribute('href', '/card-show/reenviar');
+    cleanup();
+    offers = [{ ...OFFER, selling: false, reason: 'closed', pass: null }];
+    show();
+    expect(await screen.findByRole('link', { name: 'Reenviar mis boletos' })).toBeInTheDocument();
+  });
+
   it('nada a la venta: el texto del motivo y ningún formulario', async () => {
     offers = [{ ...OFFER, selling: false, reason: 'notOpenYet', pass: null }];
     show();

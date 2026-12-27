@@ -14,6 +14,7 @@ import { CardShowApiError } from '@/lib/card-show-api';
 import { createCsOrder, fetchCsOffer, type CsCreatedOrder, type CsOffer } from '@/lib/api/card-show-orders';
 import { BUY_COPY as C } from '@/content/card-show-buy';
 import { PASS_TERMS } from '@/content/card-show-page';
+import { RESEND_COPY, RESEND_PATH } from '@/content/card-show-ticket';
 import { CARD_SHOW } from '@/content/card-show';
 import { formatMoneyCents } from '@/lib/format';
 import { focusFirstInvalid, Honeypot, PrivacyCheckbox, useFormTokens } from '../_components/form-shared';
@@ -257,6 +258,13 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
       <main className="mx-auto max-w-2xl px-5 pb-16 pt-8">
         <h1 className="mb-6 font-serif text-3xl">{C.title}</h1>
         {children}
+        {/* A medio pago no se ofrece salir. */}
+        {!order && (
+          <p className="mt-10 flex flex-wrap items-center gap-x-2 border-t border-border pt-4 text-sm">
+            {RESEND_COPY.already}
+            <a href={RESEND_PATH} className="inline-flex min-h-[44px] items-center underline underline-offset-4">{RESEND_COPY.send}</a>
+          </p>
+        )}
       </main>
     </div>
   );
