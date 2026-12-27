@@ -106,6 +106,13 @@ export interface SupplyOfferAdmin {
   aboveCap: boolean;
   /** La solicitud de la oferta tiene precio fijo. Opcional (el servidor puede llegar después): solo `false` pausa «Aceptar». */
   requestFixedPrice?: boolean;
+  /**
+   * §PROVEEDORES-ANCLA §8 (solo oferta `open`): lo que «Aceptar» pagaría por pieza y en total, y el código con el que fallaría
+   * (`ABOVE_*` / `NO_*`). Un servidor anterior no los manda: se tratan como nulos y «Aceptar» queda apagado.
+   */
+  payUnitCents?: number | null;
+  payTotalCents?: number | null;
+  acceptBlock?: string | null;
   status: OfferStatus;
   expiresAt: string;
   createdAt: string;
@@ -284,11 +291,12 @@ export function patchSupplyRequest(
 export const listSupplyOffers = (f: { status?: OfferStatus; requestId?: string; page?: number } = {}) =>
   paged<SupplyOfferAdmin>('/admin/supply-offers', f, () => mockOffers(f.status));
 
-export function respondSupplyOffer(id: string, action: 'accept' | 'reject') {
-  if (config.useMocks) return mockRespondOffer(id, action) ?? mockOff();
+/** Aceptar exige `expectedUnitCents`: el precio por pieza que la fila enseñaba (409 `SUPPLY_PRICE_CHANGED` si ya es otro). */
+export function respondSupplyOffer(id: string, action: 'accept' | 'reject', expectedUnitCents?: number) {
+  if (config.useMocks) return mockRespondOffer(id, action, expectedUnitCents) ?? mockOff();
   return apiRequest<{ offer: SupplyOfferAdmin; purchase?: SupplyPurchase }>(
     `/admin/supply-offers/${encodeURIComponent(id)}/respond`,
-    { method: 'POST', body: { action } },
+    { method: 'POST', body: action === 'accept' ? { action, expectedUnitCents } : { action } },
   );
 }
 

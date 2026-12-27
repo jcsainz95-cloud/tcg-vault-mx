@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { QueryState } from '@/components/ui/QueryState';
 import { Select } from '@/components/ui/Select';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { asApiError } from '@/lib/api-client';
 import { ApiErrorBanner } from '@/components/supplier/ApiErrorBanner';
 import { CardLine } from '@/components/supplier/CardLine';
 import { Expiry } from '@/components/supplier/Expiry';
@@ -20,6 +21,8 @@ import type { AppLocale } from '@/i18n/routing';
 import { listSupplyOffers, respondSupplyOffer, type OfferStatus, type SupplyOfferAdmin } from '@/lib/api/suppliers';
 
 const STATUSES: OfferStatus[] = ['open', 'accepted', 'rejected', 'withdrawn', 'expired'];
+/** Errores de «Aceptar» que delatan una fila vieja: el precio cambió (409) o ahora está bloqueada (422). */
+const STALE_ROW = /^(SUPPLY_PRICE_CHANGED|ABOVE_|NO_)/;
 
 /** Ofertas recibidas: aceptar o rechazar (super_admin). El servidor aplica el tope duro (422): mercado, o precio comprobado. */
 export function OffersTab() {
@@ -53,9 +56,15 @@ function OfferRow({ o, canAct }: { o: SupplyOfferAdmin; canAct: boolean }) {
   const to = useTranslations('supplier.offerStatus');
   const locale = useLocale() as AppLocale;
   const qc = useQueryClient();
+  // §8: lo que se paga lo manda el servidor (un servidor anterior no lo manda: nulo, y «Aceptar» apagado).
+  const payUnit = o.payUnitCents ?? null;
+  const payTotal = o.payTotalCents ?? null;
+  const block = o.acceptBlock ?? null;
   const m = useMutation({
-    mutationFn: (action: 'accept' | 'reject') => respondSupplyOffer(o.id, action),
+    mutationFn: (action: 'accept' | 'reject') => respondSupplyOffer(o.id, action, action === 'accept' ? (payUnit ?? undefined) : undefined),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin'] }),
+    // La fila que se veía ya estaba vieja (otro precio, o ya no se puede aceptar): recargar antes de soltar los botones.
+    onError: (e) => (STALE_ROW.test(asApiError(e)?.code ?? '') ? qc.invalidateQueries({ queryKey: ['admin'] }) : undefined),
   });
   // §PROVEEDORES-ANCLA §4: avisos solo en abiertas; sobre el tope manda su aviso. Solo se lee lo que manda el servidor.
   const open = o.status === 'open';
@@ -64,6 +73,11 @@ function OfferRow({ o, canAct }: { o: SupplyOfferAdmin; canAct: boolean }) {
   const paused = open && !o.aboveCap && noRef && o.requestFixedPrice === false;
   const note = open && !o.aboveCap && o.priceBasis === 'unchecked' && o.requestFixedPrice === true && o.capCents != null;
   const cap = o.capCents != null ? formatMoneyCents(o.capCents, locale) : '';
+  const canAccept = open && payUnit != null && payTotal != null && block == null && !o.aboveCap && !paused;
+  // El precio vigente de la solicitud rebasa el tope (la oferta no): se arregla en «Solicitudes».
+  const requestAbove = open && !o.aboveCap && payUnit != null && o.capCents != null && block?.startsWith('ABOVE_') === true;
+  const differs = canAccept && payUnit !== o.unitCents;
+  const blocked = overCap || paused || requestAbove;
   const whyId = useId();
   return (
     <div className="flex flex-col gap-3">
@@ -73,16 +87,23 @@ function OfferRow({ o, canAct }: { o: SupplyOfferAdmin; canAct: boolean }) {
         <Badge tone={OFFER_TONE[o.status]}>{to(o.status)}</Badge>
         {o.isBest && <Badge tone="accent">{t('best')}</Badge>}
         <span className="font-mono text-sm text-text">{t('line', { qty: o.qty, condition: o.condition, unit: formatMoneyCents(o.unitCents, locale) })}</span>
-        <span className="font-mono text-sm text-text">{t('total', { total: formatMoneyCents(o.totalCents, locale) })}</span>
+        {!differs && <span className="font-mono text-sm text-text">{t('total', { total: formatMoneyCents(o.totalCents, locale) })}</span>}
         {o.pctOfMarketBps != null && <span className="font-mono text-sm text-muted">{t(o.priceBasis === 'checked' ? 'pctOfChecked' : 'pctOfMarket', { pct: o.pctOfMarketBps / 100 })}</span>}
       </div>
-      {(overCap || paused) && (
+      {blocked && (
         <div id={whyId}>
-          <Banner variant={overCap ? 'danger' : 'warning'}>
+          <Banner variant={paused ? 'warning' : 'danger'}>
             {overCap
               ? t(o.priceBasis === 'checked' ? 'aboveCheckedWarn' : 'aboveCapWarn', { cap })
-              : t(o.priceBasis === 'unchecked' ? 'pausedUnchecked' : 'pausedNoMarket')}
+              : paused
+                ? t(o.priceBasis === 'unchecked' ? 'pausedUnchecked' : 'pausedNoMarket')
+                : t('requestAboveCap', { price: formatMoneyCents(payUnit as number, locale), cap })}
           </Banner>
+        </div>
+      )}
+      {differs && (
+        <div id={whyId}>
+          <Banner variant="warning">{t('payDiffers', { offered: formatMoneyCents(o.unitCents, locale), pay: formatMoneyCents(payUnit as number, locale) })}</Banner>
         </div>
       )}
       {note && <Banner variant="info">{t('uncheckedNote', { cap })}</Banner>}
@@ -90,7 +111,9 @@ function OfferRow({ o, canAct }: { o: SupplyOfferAdmin; canAct: boolean }) {
       <ApiErrorBanner error={m.error} />
       {canAct && o.status === 'open' && (
         <div className="flex flex-wrap gap-3">
-          <Button size="sm" loading={m.isPending} disabled={o.aboveCap || paused} aria-describedby={overCap || paused ? whyId : undefined} onClick={() => m.mutate('accept')}>{t('accept')}</Button>
+          <Button size="sm" loading={m.isPending} disabled={!canAccept} aria-describedby={blocked || differs ? whyId : undefined} onClick={() => m.mutate('accept')}>
+            {canAccept ? t('acceptFor', { total: formatMoneyCents(payTotal as number, locale) }) : t('accept')}
+          </Button>
           <Button size="sm" variant="secondary" loading={m.isPending} onClick={() => m.mutate('reject')}>{t('reject')}</Button>
         </div>
       )}

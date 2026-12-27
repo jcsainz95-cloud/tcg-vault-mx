@@ -188,7 +188,8 @@ describe('§PROVEEDORES-ANCLA · alta', () => {
 const offer = (basis: api.PriceBasis, unit: number, pct: number | null, over: Partial<api.SupplyOfferAdmin> = {}): api.SupplyOfferAdmin => ({
   id: 'o1', requestId: 'r1', supplier: { id: 's1', businessName: 'Tienda de muestra' }, card, qty: 1, condition: 'NM', unitCents: unit, totalCents: unit,
   pctOfMarketBps: pct, marketCents: byBasis<number | null>(basis, 74160, 14832, null), capCents: byBasis(basis, 74160, 14832, 74160), priceBasis: basis,
-  aboveCap: unit > byBasis(basis, 74160, 14832, 74160), status: 'open', expiresAt: '2099-01-01T00:00:00Z', createdAt: '2026-12-01T00:00:00Z', isBest: false, ...over,
+  aboveCap: unit > byBasis(basis, 74160, 14832, 74160), status: 'open', expiresAt: '2099-01-01T00:00:00Z', createdAt: '2026-12-01T00:00:00Z', isBest: false,
+  payUnitCents: unit, payTotalCents: unit, acceptBlock: null, ...over,
 });
 const purchase = (capNowCents: number | null): api.SupplyPurchase => ({
   id: 'p1', offerId: 'o1', supplier: { id: 's1', businessName: 'Tienda de muestra' }, card, qty: 1, agreedUnitCents: 51900, capNowCents, totalCents: 51900,
@@ -213,7 +214,7 @@ describe('§PROVEEDORES-ANCLA · ofertas y acuerdos', () => {
     vi.spyOn(api, 'listSupplyOffers').mockResolvedValue(paged([offer('checked', 10300, 6944)]));
     vi.spyOn(api, 'respondSupplyOffer').mockRejectedValue(apiErr(422, code));
     mount(<OffersTab />);
-    await userEvent.click(within(await row()).getByRole('button', { name: 'Aceptar' }));
+    await userEvent.click(within(await row()).getByRole('button', { name: 'Aceptar por MX$103.00' }));
     expect(await screen.findByText(text)).toBeTruthy();
   });
 
@@ -340,7 +341,7 @@ describe('§PROVEEDORES-ANCLA · criterio 15: «Ofertas» en pausa', () => {
     ['market', undefined],
   ] as const)('%s con requestFixedPrice=%s: «Aceptar» encendido y sin aviso de pausa', async (basis, fixed) => {
     const li = await offerRow(noRef(basis, { requestFixedPrice: fixed }));
-    expect(button(li, 'Aceptar').disabled).toBe(false);
+    expect(button(li, 'Aceptar por MX$103.00').disabled).toBe(false);
     expect(li.textContent).not.toContain('En pausa');
     if (basis === 'unchecked' && fixed) expect(li.textContent).toContain(NOTE);
     else expect(li.textContent).not.toContain('tu tope es');
@@ -348,7 +349,7 @@ describe('§PROVEEDORES-ANCLA · criterio 15: «Ofertas» en pausa', () => {
 
   it('con precio de referencia y por porcentaje no hay pausa', async () => {
     const li = await offerRow(offer('checked', 10300, 6944, { requestFixedPrice: false }));
-    expect(button(li, 'Aceptar').disabled).toBe(false);
+    expect(button(li, 'Aceptar por MX$103.00').disabled).toBe(false);
     expect(li.textContent).not.toContain('En pausa');
     expect(li.textContent).not.toContain('tu tope es');
   });

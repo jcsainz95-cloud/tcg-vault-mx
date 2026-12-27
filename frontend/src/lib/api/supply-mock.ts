@@ -117,9 +117,14 @@ function offer(s: PriceBasis, id: string, requestId: string, c: SupplyCard, unit
   // Como en `requests()`: A va por porcentaje y B con precio fijo.
   const requestFixedPrice = requestId === 'mock-req-b';
   const p = PRICE[s];
+  // §8, como `acceptTerms` del servidor: manda el precio vigente de la solicitud, no el ofertado. Piezas: 1.
+  const pay = requestFixedPrice ? 51900 : p.suggested;
+  const overCap = pay != null && (pay > p.cap || (s !== 'market' && unitCents > p.cap));
+  const acceptBlock = pay == null ? 'NO_CHECKED_PRICE' : overCap ? capError(s) : null;
   return {
     id, requestId, supplier: STORE, card: c, qty: 1, condition: 'NM', unitCents, totalCents: unitCents,
     pctOfMarketBps: pct, marketCents: p.ref, capCents: p.cap, priceBasis: s, aboveCap: unitCents > p.cap, requestFixedPrice,
+    payUnitCents: pay, payTotalCents: pay, acceptBlock,
     status: 'open', expiresAt: FUTURE, createdAt: CREATED, isBest: id === 'mock-offer-low',
   };
 }
@@ -137,16 +142,22 @@ export function mockOffers(status?: OfferStatus): SupplyOfferAdmin[] | null {
   return s ? offers(s).filter((o) => !status || o.status === status) : null;
 }
 
-export function mockRespondOffer(id: string, action: 'accept' | 'reject'): Promise<{ offer: SupplyOfferAdmin }> | null {
+export function mockRespondOffer(
+  id: string, action: 'accept' | 'reject', expectedUnitCents?: number,
+): Promise<{ offer: SupplyOfferAdmin }> | null {
   const s = scenario();
   if (!s) return null;
   const o = offers(s).find((x) => x.id === id);
   if (!o) return fail(404, 'NOT_FOUND');
-  if (action === 'reject') return Promise.resolve({ offer: { ...o, status: 'rejected' } });
-  // El servidor recalcula con el precio vigente de la solicitud: B pide 51900 fijos.
-  if (s === 'unchecked' && o.requestId === 'mock-req-a') return fail(422, 'NO_CHECKED_PRICE');
-  if (s === 'checked') return fail(422, 'ABOVE_CHECKED_CAP');
-  return Promise.resolve({ offer: { ...o, status: 'accepted' } });
+  const closed = { payUnitCents: null, payTotalCents: null, acceptBlock: null };
+  if (action === 'reject') return Promise.resolve({ offer: { ...o, ...closed, status: 'rejected' } });
+  // Como el servidor: primero el motivo de bloqueo, después el precio confirmado.
+  if (o.acceptBlock) return fail(422, o.acceptBlock);
+  if (expectedUnitCents === undefined) return fail(400, 'VALIDATION_ERROR');
+  if (expectedUnitCents !== o.payUnitCents) return fail(409, 'SUPPLY_PRICE_CHANGED');
+  return Promise.resolve({
+    offer: { ...o, ...closed, unitCents: expectedUnitCents, totalCents: o.payTotalCents ?? o.totalCents, status: 'accepted' },
+  });
 }
 
 export function mockPurchases(status?: PurchaseStatus): SupplyPurchase[] | null {

@@ -2477,7 +2477,7 @@
         "qtys": "Buscas {wanted} · apartadas {reserved} · recibidas {received} · faltan {open}",
         "offersCount": "{count} oferta(s)",
         "best": "mejor {price}",
-        "aboveCapWarn": "El mercado bajó: este precio rebasa el mercado de hoy ({cap}). Las tiendas ya no la ven ni se aceptan ofertas hasta que lo bajes.",
+        "aboveCapWarn": "El mercado bajó: este precio rebasa el mercado de hoy ({cap}). Las tiendas ya no la ven ni se aceptan ofertas hasta que lo bajes. Las ofertas arriba del tope no reviven.",
         "edit": "Editar",
         "close": "Cerrar solicitud",
         "qtyWanted": "Cantidad buscada",
@@ -2491,7 +2491,7 @@
         "pctCheckedLabel": "{pct} % del precio comprobado",
         "checkedLabel": "precio comprobado {price}",
         "uncheckedLabel": "sin precio comprobado",
-        "aboveCheckedWarn": "Este precio rebasa el precio comprobado ({cap}). Las tiendas ya no la ven ni se aceptan ofertas hasta que lo bajes.",
+        "aboveCheckedWarn": "Este precio rebasa el precio comprobado ({cap}). Las tiendas ya no la ven ni se aceptan ofertas hasta que lo bajes. Las ofertas arriba del tope no reviven.",
         "pctChecked": "Porcentaje del precio comprobado",
         "backToPctChecked": "Si escribes un porcentaje, la solicitud vuelve a calcularse sobre el precio comprobado en vez del precio fijo.",
         "aboveCheckedCap": "No puede pasar del precio comprobado ({cap}).",
@@ -2541,7 +2541,10 @@
         "aboveCheckedWarn": "Rebasa el precio comprobado ({cap}): no se puede aceptar. La oferta vence sola y la tienda puede volver a ofertar.",
         "pausedUnchecked": "En pausa: la solicitud va por porcentaje y la carta no tiene precio comprobado. Si no aparece, la oferta vence sola. Para comprar ya, pon un precio fijo en «Solicitudes»: al aceptar se paga ese, no el de la oferta.",
         "pausedNoMarket": "En pausa: la solicitud va por porcentaje y la carta no tiene precio de mercado. Si no aparece, la oferta vence sola. Para comprar ya, pon un precio fijo en «Solicitudes»: al aceptar se paga ese, no el de la oferta.",
-        "uncheckedNote": "Carta sin precio comprobado: tu tope es el mercado sin comprobar ({cap})."
+        "uncheckedNote": "Carta sin precio comprobado: tu tope es el mercado sin comprobar ({cap}).",
+        "acceptFor": "Aceptar por {total}",
+        "payDiffers": "La tienda ofreció {offered}; pagarás {pay} c/u (tu precio de hoy).",
+        "requestAboveCap": "Tu solicitud está en {price}, arriba del tope ({cap}). Bájala en «Solicitudes» para aceptar."
       },
       "purchases": {
         "status": "Estado",
@@ -11783,7 +11786,8 @@
       "ALREADY_PAID_DIFFERENT": "Este acuerdo ya se pagó con otro método.",
       "NOTHING_TO_PAY": "No hay nada que pagar en este acuerdo.",
       "ABOVE_CHECKED_CAP": "Ese precio rebasa el precio comprobado de la carta. No se permite pagar más.",
-      "NO_CHECKED_PRICE": "Esta carta no tiene precio comprobado: solo vale un precio fijo en pesos."
+      "NO_CHECKED_PRICE": "Esta carta no tiene precio comprobado: solo vale un precio fijo en pesos.",
+      "SUPPLY_PRICE_CHANGED": "El precio cambió. Revisa el nuevo y vuelve a aceptar."
     },
     "brand": "Portal de proveedores",
     "loading": "Verificando sesión…",
