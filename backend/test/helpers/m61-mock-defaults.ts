@@ -40,6 +40,12 @@ export function withM61Defaults<T extends Record<string, any>>(db: T): T {
   d.shipmentVaultAccessoryLine.findMany ??= jest.fn(async () => []);
   d.orderAccessoryLine ??= {};
   d.orderAccessoryLine.findMany ??= jest.fn(async () => []);
+  // §CARDSHOW-BOLETOS E4: `pnlReport` e `ivaReport` leen el Card Show. Sin filas ⇒ sus claves en 0 y las cifras de hoy; lo
+  // nuevo se mide contra Postgres real en `test/integration/card-show-boletos-e4-finanzas.e2e-spec.ts`.
+  for (const model of ['cardShowTicketOrder', 'cardShowTable', 'cardShowSponsorship', 'cardShowExpense', 'cardShowCashCut']) {
+    d[model] ??= {};
+    d[model].findMany ??= jest.fn(async () => []);
+  }
   d.$queryRaw ??= jest.fn(async () => [{ status: 'settled' }]);
   // El candado de fila vive dentro de `$transaction`: si la suite no modela la tx, el propio doble hace de tx.
   d.$transaction ??= jest.fn(async (cb: (tx: unknown) => unknown) => cb(d));

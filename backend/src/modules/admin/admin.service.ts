@@ -33,6 +33,7 @@ import { toAddressDTO } from '../users/address-dto';
 import { UsersService } from '../users/users.service';
 import { netRevenueCents, netShippingRevenueCents } from '../../common/money';
 import { buildStatement, deltaOf, pnlBuckets, refundsInPeriod, zeroPnl, type PnlStatement } from './pnl-core';
+import { cardShowFinance } from './card-show-finance';
 // v1.74 (§R.3) — `AV-1`: el correo del rechazo de identidad, con su motivo. Puerto global
 // `@Optional()`, plantilla local al módulo, envío best-effort POST-COMMIT.
 import { MAIL_PORT, MailPort } from '../mail/mail.port';
@@ -1843,7 +1844,7 @@ export class AdminService {
   async pnlReport(from?: string, to?: string, kind?: PeriodKind) {
     // §D9 8.1 (I2): cuánto del gasto de Stripe es ESTIMADO (0 ⇒ sin marca). Aditivo, junto a los componentes.
     const est = { orders: 0, cents: 0 };
-    const [p, iva] = await Promise.all([this.pnl(from, to, est), this.ivaReport(from, to)]);
+    const [p, iva, cardShow] = await Promise.all([this.pnl(from, to, est), this.ivaReport(from, to), cardShowFinance(this.prisma, range(from, to))]);
     // §D9 spec §5: desde cuándo la comisión va DENTRO del precio = el primer pedido `FEE_INCLUDED` (toda la historia, no el periodo); null si aún no hay.
     const first = await this.prisma.order.aggregate({ where: { feeConvention: 'FEE_INCLUDED' }, _min: { createdAt: true } });
     const statement = buildStatement(p, iva);
@@ -1854,6 +1855,9 @@ export class AdminService {
       feeIncludedSince: first._min.createdAt ? first._min.createdAt.toISOString() : null,
       statement,
       ...(await this.pnlComparison(from, to, kind, statement)),
+      // §CARDSHOW-BOLETOS E4 §1: aparte y siempre presentes. `profitCents` y `statement` siguen siendo solo tienda.
+      cardShow: cardShow.line,
+      withCardShow: { contributionCents: p.profitCents + cardShow.line.resultCents },
     };
   }
 
