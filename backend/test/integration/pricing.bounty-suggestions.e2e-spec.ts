@@ -33,18 +33,31 @@ beforeAll(async () => {
     doNotFake: ['hrtime', 'nextTick', 'performance', 'queueMicrotask', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'],
   });
   w = await createWshWorld();
+  foreignSettled = await w.h.prisma.order.findMany({ where: inWindow(), select: { id: true, settledAt: true } });
   curve = await w.h.app.get(PricingService).loadPricingCurve();
 });
 afterAll(async () => {
   await cleanSignals();
+  // Los pedidos ajenos que caían dentro de la ventana fingida vuelven a como estaban.
+  for (const o of foreignSettled) await w.h.prisma.order.update({ where: { id: o.id }, data: { settledAt: o.settledAt } });
   await w?.close();
   jest.useRealTimers();
 });
 
-/** Cada caso parte de cero: sin ventas, deseos, búsquedas ni bounties de otros casos (la BD es compartida). */
+/**
+ * La BD es compartida. Solo se tocan los pedidos que la lectura podría contar (liquidados en la ventana del reloj fingido, 2031):
+ * los de la semilla y los de otras suites con fecha real quedan intactos.
+ */
+const inWindow = (): Prisma.OrderWhereInput => ({ settledAt: { gte: daysAgo(120) } });
+let foreignSettled: { id: string; settledAt: Date | null }[] = [];
+
+/**
+ * Cada caso parte de cero: sin ventas, deseos, búsquedas ni bounties de otros casos. Deseos y búsquedas se borran enteros (la
+ * lectura es GLOBAL y una fila ajena saldría en la lista); es lo que ya hacen `demand-gaps` y el arnés de deseos con esas tablas.
+ */
 async function cleanSignals(): Promise<void> {
   const p = w.h.prisma;
-  await p.order.updateMany({ where: { settledAt: { not: null } }, data: { settledAt: null } });
+  await p.order.updateMany({ where: inWindow(), data: { settledAt: null } });
   await p.wishlistItem.deleteMany({});
   await p.searchDemandDaily.deleteMany({});
   await p.searchNoResultDaily.deleteMany({});
@@ -369,13 +382,28 @@ describe('criterio 9 — permisos, forma y lista blanca', () => {
     expect(row.curveQuoteCents).toBe(resolveBuyFromCurve(10000, curve).cents);
     expect(JSON.stringify(body)).not.toMatch(new RegExp(`${u.id}|@e2e\\.local|userId|guestEmail`));
   });
-  it('`cardId` y `finish` van juntos; `finish` fuera de enum o `cardId` repetido ⇒ 400; vacíos ≡ ausentes', async () => {
-    for (const q of ['?cardId=x', '?finish=normal', '?cardId=x&finish=otro', '?cardId=a&cardId=b&finish=normal']) {
+  it('`finish` fuera de enum o `cardId` repetido ⇒ 400; vacíos ≡ ausentes', async () => {
+    for (const q of ['?cardId=x&finish=otro', '?finish=otro', '?cardId=a&cardId=b&finish=normal', '?cardId=a&cardId=b']) {
       const r = await get(q);
       expect([q, r.status, r.body.error?.code ?? r.body.code]).toEqual([q, 400, 'VALIDATION_ERROR']);
     }
     expect((await get('?cardId=&finish=')).status).toBe(200);
     expect((await get('?cardId=no-existe&finish=normal')).body.rows).toEqual([]);
+  });
+  it('criterio 17 — `cardId` y `finish`, cada uno solo ⇒ 200 filtrado', async () => {
+    const [both, other] = [await card(), await card()];
+    await sale(both);
+    await sale(both, { finish: 'reverse_holo' });
+    await sale(other);
+    const pairs = async (q: string) => {
+      const r = await get(q);
+      expect([q, r.status]).toEqual([q, 200]);
+      return r.body.rows.map((x: any) => `${x.cardId}|${x.finish}`).sort();
+    };
+    expect(await pairs(`?cardId=${both}`)).toEqual([`${both}|normal`, `${both}|reverse_holo`]);
+    expect(await pairs('?finish=reverse_holo')).toEqual([`${both}|reverse_holo`]);
+    expect(await pairs('?finish=normal&cardId=')).toEqual([`${both}|normal`, `${other}|normal`].sort());
+    expect(await pairs('?finish=holofoil')).toEqual([]);
   });
 });
 

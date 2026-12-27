@@ -23,9 +23,6 @@ export class BountySuggestionsController {
       throw BusinessException.badRequest('VALIDATION_ERROR', 'invalid cardId', { field: 'cardId' });
     }
     const id = typeof cardId === 'string' && cardId.trim() !== '' ? cardId : undefined;
-    if ((id === undefined) !== (f === undefined)) {
-      throw BusinessException.badRequest('VALIDATION_ERROR', 'cardId and finish go together', { field: id === undefined ? 'cardId' : 'finish' });
-    }
-    return this.suggestions.list(new Date(), id !== undefined && f !== undefined ? { cardId: id, finish: f } : undefined);
+    return this.suggestions.list(new Date(), { cardId: id, finish: f });
   }
 }

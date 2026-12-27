@@ -57,10 +57,9 @@ export const LISTING_PRICE_FORMULA_VERSION_KEY = 'listing_price_formula_version'
 /** §D9 8.2 (c): TTL de la bandera en memoria «la versión difiere». */
 export const FORMULA_STALE_TTL_MS = 60_000;
 
-/** §D9 8.2 (a) — `sha1("d9|"+stripe_fee_pct+"|"+iva_pct)`: cambia al desplegar D9 y con cualquier cambio futuro de los diales. */
 /**
  * §BOUNTY-SUGERENCIAS (criterio 8): dentro de `withoutListingPriceEnqueue`, `salesFor` calcula en vivo las piezas sin fila y
- * ⛔ NO encola `missing_row` (una lectura que de paso pide el «reporte de demanda» no escribe nada). Vale para esa cadena
+ * ⛔ NO encola `missing_row` (una lectura que de paso mira qué cartas tienen pieza a la venta no escribe nada). Vale para esa cadena
  * asíncrona y nada más; fuera de ella, todo sigue igual.
  */
 const readOnlySales = new AsyncLocalStorage<true>();
@@ -68,6 +67,7 @@ export function withoutListingPriceEnqueue<T>(fn: () => Promise<T>): Promise<T> 
   return readOnlySales.run(true, fn);
 }
 
+/** §D9 8.2 (a) — `sha1("d9|"+stripe_fee_pct+"|"+iva_pct)`: cambia al desplegar D9 y con cualquier cambio futuro de los diales. */
 export function formulaVersionOf(d: { stripeFeePct: number; ivaRatePct: number }): string {
   return createHash('sha1').update(`d9|${d.stripeFeePct}|${d.ivaRatePct}`).digest('hex');
 }
