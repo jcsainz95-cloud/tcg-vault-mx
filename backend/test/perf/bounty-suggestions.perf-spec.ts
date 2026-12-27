@@ -1,8 +1,10 @@
 /**
  * §BOUNTY-SUGERENCIAS §5/§7 — siembra y medición de TIEMPOS (no corre en CI: ni la unitaria ni la de integración recogen
  * `-spec.ts` fuera de `test/integration/`). Datos inventados. Necesita una base PROPIA cuyo nombre contenga `perf`, ya migrada,
- * y Redis. Con el entorno de la suite de integración:
+ * y Redis. Desde `backend/`, con el entorno de la suite de integración y `DATABASE_URL` apuntando a esa base (p. ej. `…/tcg_perf`);
+ * para empezar de cero, borrar y recrear la base:
  *
+ *   npx prisma migrate deploy
  *   npx jest --config test/jest-integration.config.js --runInBand --testRegex 'test/perf/bounty-suggestions\.perf-spec\.ts$'
  *
  * Siembra (solo la primera vez sobre esa base): 20,000 cartas, 200,021 referencias, 40,025 piezas, 10,003 renglones vendidos,
