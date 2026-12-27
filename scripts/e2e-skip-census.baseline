@@ -40,7 +40,11 @@
 # 2026-12-26 · unión de la segunda vuelta de la mesa (e8dd8ca0) con los paneles (4db12c02): mockOnly 213/53 = 209/52 de los paneles + 2 de la segunda vuelta de la mesa (MESA-17 y MESA-18, fichero ya existente) + 2 y un fichero nuevo por frontend/e2e/consolas-ancla.spec.ts (§CONSOLAS-ANCLA, import y UNA llamada), que corre solo con la tienda simulada
 # 2026-12-26 · §MESA-ALZA: frontend/e2e/buylist-mesa-alza.spec.ts (nuevo, 4aea1452), ALZA-12/13/14/19 × 390/1280 px × es/en; mockOnly 213→218 (53→54) = 1 import + 4 llamadas; son mockOnly porque el alza, el tope del operador y la «otra pestaña» salen de interruptores de la tienda simulada del lote; el servidor real lo mide qa
 # 2026-12-27 · §MESA-ALZA-TOTAL: la mesa contra la tienda simulada (INE que llega entre dos toques, topes del operador y por solicitud, cuenta sin archivo de INE); el servidor real lo cubren las pruebas de integración del lote
-mockOnly 225 55
+# 2026-12-27 · unión de §ALTA-LOTE (mockOnly 201/49) con lo publicado y §PATRON-COMPRA (mockOnly 204/50): suma de los techos de ambos lados; cifras recontadas por este script sobre el árbol fusionado, sin elegir a mano
+# 2026-12-27 · BINDER-MOVIL-PRECIOS (nuevo frontend/e2e/admin-binder-precios.spec.ts): mockOnly 204→208 (50→51 ficheros) = import + comentario de cabecera + 2 llamadas dentro de un bucle es/en (4 pruebas, 390/820/1280), que dependen de la casilla «Pikachu ex» y del rol del simulador, sin equivalente contra servidor real en la suite
+# 2026-12-27 · unión de BINDER-MOVIL-PRECIOS (mockOnly 208/51) con lo publicado (PR 230, mockOnly 206/51): suma de los techos de ambos lados; cifras recontadas por este script sobre el árbol fusionado, sin elegir a mano
+# 2026-12-27 · unión de lo publicado (704fc4ef: PR 230 y 231) en el paquete «Mesa de compras» (441de78f); cifras recontadas por este script sobre el árbol fusionado, sin elegir a mano
+mockOnly 229 56
 needsSeed 33 9
 harnessLimit 5 3
 skipIfSeedMissing 15 7

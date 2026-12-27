@@ -121,11 +121,14 @@ for ((r=1;r<=N;r++)); do
   caso 0 "A · parte 2/2 de la matriz ⇒ jest recibe --shard=2/2" "npm-ve shard=--shard=2/2" "SE COLGÓ" backend-e2e tests RUN_STEP_EXPRS="$(mx 2 2)" FAKE_NPM=verde E2E_SUITE_TIMEOUT=2s
   caso 0 "A · sin matriz ⇒ la suite entera (sin --shard)" "npm-ve shard=ninguno" "SE COLGÓ" backend-e2e tests FAKE_NPM=verde E2E_SUITE_TIMEOUT=2s
   caso 0 "A · parte 1/2 de la matriz ⇒ jest recibe --shard=1/2" "npm-ve shard=--shard=1/2" - backend-e2e tests RUN_STEP_EXPRS="$(mx 1 2)" FAKE_NPM=verde E2E_SUITE_TIMEOUT=2s
+  caso 0 "A · parte 3/3 de la matriz ⇒ jest recibe --shard=3/3" "npm-ve shard=--shard=3/3" - backend-e2e tests RUN_STEP_EXPRS="$(mx 3 3)" FAKE_NPM=verde E2E_SUITE_TIMEOUT=2s
   caso 1 "A · cuelgue en una parte ⇒ SE COLGÓ (el presupuesto es por parte)" "no llegó a imprimir su resumen" - backend-e2e tests RUN_STEP_EXPRS="$(mx 1 2)" FAKE_NPM=cuelga E2E_SUITE_TIMEOUT=2s
   caso 2 "A · parte inválida 3/2 ⇒ rojo de devops, no corre nada" "parte inválida" "npm-ve" backend-e2e tests RUN_STEP_EXPRS="$(mx 3 2)" FAKE_NPM=verde E2E_SUITE_TIMEOUT=2s
   caso 0 "B · parte inválida ⇒ infra-muerta" "fase=infra-muerta · paso=Parte de la suite" "suite-roja" backend-e2e fase RUN_STEP_EXPRS="$(fase_inv)"
   caso 0 "B · el fichero de fase dice su parte" "parte 1/2 · fase=suite-verde" - backend-e2e fase RUN_STEP_EXPRS="$(fase_mx success success '')"
   caso 0 "D · 2/2 partes verdes ⇒ verde completo" "fase agregada=suite-verde · partes completas=1" "FALTAN" e2e-ok "Veredicto de backend-e2e por partes" RUN_STEP_EXPRS="$(partes "$BASE/d1" 1:2:suite-verde:131 2:2:suite-verde:130)"
+  caso 0 "D · 3/3 partes verdes ⇒ verde completo" "specs ejecutados (suma de partes): 325" "FALTAN" e2e-ok "Veredicto de backend-e2e por partes" RUN_STEP_EXPRS="$(partes "$BASE/d9" 1:3:suite-verde:109 2:3:suite-verde:108 3:3:suite-verde:108)"
+  caso 0 "D · falta la parte 3 de 3 ⇒ incompleto" "FALTAN: 3/3" "partes completas=1" e2e-ok "Veredicto de backend-e2e por partes" RUN_STEP_EXPRS="$(partes "$BASE/d10" 1:3:suite-verde:109 2:3:suite-verde:108)"
   caso 0 "D · suma de specs de las partes" "specs ejecutados (suma de partes): 261" - e2e-ok "Veredicto de backend-e2e por partes" RUN_STEP_EXPRS="$(partes "$BASE/d1" 1:2:suite-verde:131 2:2:suite-verde:130)"
   caso 0 "D · verde + roja ⇒ suite-roja" "fase agregada=suite-roja · partes completas=1" - e2e-ok "Veredicto de backend-e2e por partes" RUN_STEP_EXPRS="$(partes "$BASE/d2" 1:2:suite-verde:131 2:2:suite-roja:130)"
   caso 0 "D · colgada + sin memoria ⇒ suite-colgada" "fase agregada=suite-colgada" - e2e-ok "Veredicto de backend-e2e por partes" RUN_STEP_EXPRS="$(partes "$BASE/d3" 1:2:suite-colgada: 2:2:suite-sin-memoria:)"

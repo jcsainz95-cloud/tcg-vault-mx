@@ -9804,6 +9804,7 @@
       "prices": "Precios",
       "collapse": "Ocultar",
       "expand": "Mostrar",
+      "pricesOwnerOnly": "Los precios de compra y de venta de la variante, y su bounty, solo se cambian con la cuenta del dueño.",
       "pieceOverridesVariant": "El precio por pieza gana sobre el precio de la variante.",
       "noPieces": "Sin piezas de esta variante.",
       "truncated": "Mostrando {shown} de {total} piezas de esta carta (lista truncada).",

@@ -4,7 +4,7 @@ import { CostFloorChip } from '@/components/inventory-cost-floor-chip';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
-import { X, Copy, Megaphone, EyeOff, TriangleAlert, FileText, Info } from 'lucide-react';
+import { X, Copy, Megaphone, EyeOff, TriangleAlert, FileText, Info, ChevronDown, ChevronUp } from 'lucide-react';
 import {
   getAdminInventory,
   bulkPublishItems,
@@ -225,7 +225,10 @@ export function VariantDrawer(props: VariantDrawerProps) {
     if (leagueEnabled) void leaguePieces.refetch();
   };
 
-  const [pricesOpen, setPricesOpen] = useState(isSuperAdmin);
+  // «Precios»: mientras la persona no la toque, sigue al rol (el rol puede llegar DESPUÉS de montarse el panel,
+  // cuando la sesión se resuelve tarde); en cuanto la abre o la pliega a mano, su toque manda.
+  const [pricesChoice, setPricesChoice] = useState<boolean | null>(null);
+  const pricesOpen = pricesChoice ?? isSuperAdmin;
   const [highlighted, setHighlighted] = useState<string[]>(highlightFolio ? [highlightFolio] : []);
 
   const specParts = [
@@ -375,17 +378,25 @@ export function VariantDrawer(props: VariantDrawerProps) {
             {/* Sección «Precios» (P-18) — colapsable; NO existe para sellado (cadena H-1). */}
             {pricing && productType !== 'sealed' && (
               <section className="flex flex-col gap-3 border-t border-border pt-4">
+                {/* BINDER-MOVIL-PRECIOS: en el celular el rótulo gris de 10 px no se reconocía como algo que se abre.
+                    Todo el renglón es el botón (≥ 44 px), con borde, texto en tinta y galón. */}
                 <button
                   type="button"
-                  className="flex items-center justify-between text-left"
+                  className="flex min-h-11 w-full items-center justify-between gap-3 border border-border-strong px-3 py-2 text-left hover:bg-surface-2 focus-visible:shadow-focus focus-visible:outline-none"
                   aria-expanded={pricesOpen}
-                  onClick={() => setPricesOpen((v) => !v)}
+                  onClick={() => setPricesChoice(!pricesOpen)}
                 >
                   <h3 className="text-h3">{t('prices')}</h3>
-                  <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted">
+                  <span className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.06em] text-text">
                     {pricesOpen ? t('collapse') : t('expand')}
+                    <span data-testid="prices-indicator" aria-hidden="true" className="flex">
+                      {pricesOpen ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
+                    </span>
                   </span>
                 </button>
+                {/* Quien no es la cuenta del dueño: se le dice qué no puede cambiar aquí (PUT variant-controls y POST
+                    override son solo `super_admin`: backend `pricing.controller.ts:222`). */}
+                {pricesOpen && !isSuperAdmin && <p className="text-sm text-muted">{t('pricesOwnerOnly')}</p>}
                 {/* M-1: la consola mantiene su pricing resuelto; aquí solo refrescamos agregados.
                     gradeKey es clave de dinero: en graded lo exige el tipo (sin default mágico). */}
                 {pricesOpen &&
