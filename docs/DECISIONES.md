@@ -1394,3 +1394,8 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Alcance:** `/card-show` (cabecera propia) queda sin buscador en este lote; el campo sale solo en la tienda y en `< lg`, y el de dentro de FILTROS se queda.
 - **BM-Q1, escrito antes de cargar:** en la misma página gana lo que escribió el cliente sobre el `?q=` de la URL (es su intención más reciente).
 - **Enter antes de cargar:** el envío nativo lleva solo `q`; filtros, pestaña y orden de la URL se pierden. Se acepta como límite conocido, sin deuda: la búsqueda funciona y conservarlos exige más código en la barra de todas las páginas.
+
+## §PROVEEDORES-ANCLA · «Proveedores» topa contra el precio comprobado (2026-12-27; CA-S1; contrato `API_CONTRACT_PROVEEDORES_ANCLA.md`; sin migración)
+- **Elegido:** en «Activa», % y tope usan `min(crudo, ancla de compra)`; sin ancla o ilegible, nada automático y solo precio fijo con el crudo de tope. «Apagada»/«Vigilando», igual que hoy. Solo baja: sin crudo no se usa el ancla (evita heredar L4-S8).
+- **En curso:** la oferta arriba del tope no se acepta ni se abarata sola (vence a 72 h); lo ya acordado se paga y se avisa.
+- **Descartado:** bloquear toda compra sin ancla (la compra a clientes deja el precio a mano); quitar el tope sin ancla (rompe el 100 % del dueño); re-topar acuerdos (cambia un trato ya hecho); guardar el precio comprobado en la solicitud (envejece; migración).
