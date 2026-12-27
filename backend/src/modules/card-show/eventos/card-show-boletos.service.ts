@@ -22,6 +22,8 @@ export type PublicPass = {
   earlyMinutes: number;
   lastSaleDay: string | null;
   onCancel: string;
+  /** «N ediciones más» (§3): `entries` menos las ediciones del año ya anunciadas o canceladas, nunca bajo cero. */
+  moreEditions: number;
   /** La primera edición del año (de ella cuelga la compra de pases); `null` si no está anunciada. */
   eventId: string | null;
   editions: { dates: string[]; venueName: string; cancelled: boolean }[];
@@ -134,6 +136,7 @@ export class CardShowBoletosService {
       // Derivado de la primera edición: solo si está anunciada (§3: «fecha y sede, solo de ediciones anunciadas»). La fecha fija es dato de la temporada.
       lastSaleDay: s.salesLastDay || editions[0]?.announced ? lastSaleDay(s, editions) : null,
       onCancel: s.onCancel,
+      moreEditions: Math.max(0, s.entries - editions.filter((e) => e.announced || e.cancelled).length),
       eventId: editions[0]?.announced ? editions[0].id : null,
       editions: editions.filter((e) => e.announced).map((e) => ({ dates: e.dates, venueName: e.venueName, cancelled: e.cancelled })),
     };

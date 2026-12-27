@@ -462,6 +462,21 @@ describe('§CARDSHOW-BOLETOS E1 — precios, oferta, temporada del Pase anual y 
     });
   });
 
+  // ─────────────────────────── enmienda 3: CSB-28, CSB-29 y CSB-30 ───────────────────────────
+  describe('CSB-28/29 — ediciones por confirmar, edición cancelada y cuándo se publica el pase', () => {
+    const NOW = mx('2027-02-01T12:00:00');
+    const passes = async () => [(await boletos.offer(NOW)).pass, (await page.publicPage(NOW)).pass];
+
+    it('sin canceladas cuenta las anunciadas; la no anunciada no resta; nunca baja de cero', async () => {
+      await mkEvent();
+      await mkEvent({ announceAt: null }, [{ date: '2027-08-07' }]);
+      await putSeason();
+      for (const p of await passes()) expect(p).toMatchObject({ moreEditions: 2 });
+      for (const date of ['2027-09-04', '2027-10-02', '2027-11-06']) await mkEvent({}, [{ date }]);
+      for (const p of await passes()) expect(p).toMatchObject({ moreEditions: 0 });
+    });
+  });
+
   // ─────────────────────────── §5 y finanzas ya publicadas ───────────────────────────
   describe('§5 — rutas y cálculos', () => {
     it('GET /card-show/offer es público, sin caché; sin evento vigente lo dice', async () => {
