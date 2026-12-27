@@ -20,6 +20,7 @@ import {
   validateRecap,
 } from './event-page.util';
 import { processCardShowImage } from './card-show-image.util';
+import { CardShowPageCache } from './card-show-page.cache';
 import { CardShowBoletosService, PublicPass, takenByDay } from './card-show-boletos.service';
 import { dayIsOpen, dayPrice, eventSaleState } from './event-sales.util';
 
@@ -57,16 +58,15 @@ export type PublicPage = {
  */
 @Injectable()
 export class CardShowPageService {
-  private cache: { at: number; value: PublicPage } | null = null;
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly boletos: CardShowBoletosService,
+    private readonly cache: CardShowPageCache,
   ) {}
 
   clearCache(): void {
-    this.cache = null;
+    this.cache.clear();
   }
 
   /** «Evento vigente» (§2.1): lo usan los formularios viejos para cerrarse (`403 REGISTRO_CERRADO`). */
@@ -183,11 +183,13 @@ export class CardShowPageService {
 
   // ───────────────────────────── público ─────────────────────────────
 
-  /** `GET /card-show/page`. Sin `now` explícito se sirve de una caché de 60 s (un precio cambiado en el panel se ve en ≤ 2 min). */
+  /** `GET /card-show/page`. Sin `now` explícito se sirve de una caché de 60 s, que se limpia al guardar evento, días o temporada (§5). */
   async publicPage(nowArg?: number): Promise<PublicPage> {
     const useCache = nowArg === undefined;
     const now = nowArg ?? Date.now();
-    if (useCache && this.cache && now - this.cache.at < CACHE_MS) return this.cache.value;
+    const cached = useCache ? this.cache.get(now, CACHE_MS) : null;
+    if (cached) return cached;
+    const generation = this.cache.begin();
     const evs = await this.prisma.cardShowEvent.findMany({ where: { isLegacy: false, cancelledAt: null, announceAt: { not: null, lte: new Date(now) } }, include: pageEventInclude });
     const { stage, current, last } = computePageStage(evs as PageEventLite[], now);
     const byId = new Map(evs.map((e) => [e.id, e]));
@@ -196,7 +198,7 @@ export class CardShowPageService {
     const published: PageDoc = cur ? readPage(cur.pageJson, cur.name) : { sections: [] };
     const recap = lst?.recapJson ? (lst.recapJson as unknown as RecapDoc) : { winners: [] };
     const value = await this.assemble(stage, cur, lst, published, recap, now);
-    if (useCache) this.cache = { at: now, value };
+    if (useCache) this.cache.set(generation, now, value);
     return value;
   }
 

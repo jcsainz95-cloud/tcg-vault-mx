@@ -22,6 +22,7 @@ import { CardShowEventsService } from './eventos/card-show-events.service';
 import { CardShowContactsService } from './eventos/card-show-contacts.service';
 import { CardShowContactsSyncService } from './eventos/card-show-contacts-sync.service';
 import { CardShowPublicController } from './card-show-public.controller';
+import { CardShowPageCache } from './eventos/card-show-page.cache';
 import { CardShowPageService } from './eventos/card-show-page.service';
 import { CardShowBoletosService } from './eventos/card-show-boletos.service';
 import { CardShowNoticesService } from './eventos/card-show-notices.service';
@@ -52,6 +53,7 @@ import { CardShowNoticeTokenService } from './eventos/card-show-notice-token.ser
     CardShowEventsService,
     CardShowContactsService,
     CardShowContactsSyncService,
+    CardShowPageCache,
     CardShowPageService,
     CardShowBoletosService,
     CardShowOrdersService,

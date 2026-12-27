@@ -5,6 +5,7 @@ import { BusinessException } from '../../../common/business.exception';
 import { runSerializable } from '../../../common/serializable-retry';
 import { AuditService } from '../../audit/audit.service';
 import { PutPassSeasonDto } from './card-show-boletos.dto';
+import { CardShowPageCache } from './card-show-page.cache';
 import { dayIsOpen, dayPrice, Edition, editionsOfYear, eventSaleState, lastSaleDay, passSaleState, PriceTier, SaleReason } from './event-sales.util';
 import { computePageStage, formatLeft, PageEventLite } from './event-page.util';
 import { dayToIso, isRealIsoDay, todayInTz } from './event-time.util';
@@ -73,6 +74,7 @@ export class CardShowBoletosService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly pageCache: CardShowPageCache,
   ) {}
 
   // ───────────────────────────── público ─────────────────────────────
@@ -181,6 +183,7 @@ export class CardShowBoletosService {
       },
       { label: 'card-show.pass-season.put' },
     );
+    this.pageCache.clear();
     return this.seasonView(year, season, now);
   }
 

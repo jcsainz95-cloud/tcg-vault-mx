@@ -12,6 +12,9 @@ import { CardShowEventsService } from '../../src/modules/card-show/eventos/card-
 import { CardShowNoticesService } from '../../src/modules/card-show/eventos/card-show-notices.service';
 import { CardShowMailService } from '../../src/modules/card-show/card-show-mail.service';
 import { DEFAULT_PRIVACY_VERSION } from '../../src/modules/card-show/privacy-version';
+import { CardShowPageCache } from '../../src/modules/card-show/eventos/card-show-page.cache';
+import { PrismaService } from '../../src/prisma/prisma.service';
+import { AuditService } from '../../src/modules/audit/audit.service';
 
 const BASE = '/admin/card-show';
 const RUN = `csb1-${randomBytes(3).toString('hex')}`;
@@ -512,6 +515,66 @@ describe('§CARDSHOW-BOLETOS E1 — precios, oferta, temporada del Pase anual y 
       expect(await seasonPublic()).toBe(false);
       await h.prisma.cardShowEvent.update({ where: { id: august.id }, data: { announceAt: new Date(mx('2027-01-01T00:00:00')) } });
       for (const p of await passes()) expect(p).toMatchObject({ year: 2027 });
+    });
+  });
+
+  describe('CSB-30 — guardar evento, días o temporada limpia la caché de `page`', () => {
+    type Pub = { event: { entry: { priceCents: number } | null; days?: unknown } | null; pass: { unitCents: number } | null };
+    const PAST = new Date('2026-01-01T00:00:00Z');
+    const get = async () => (await h.api<Pub>('GET', '/card-show/page')).body;
+    const mkLive = () => mkEvent({ announceAt: PAST, salesOpenAt: PAST });
+
+    it('precio del evento, horario de un día, anuncio y temporada: el siguiente GET ya lo trae', async () => {
+      const ev = await mkLive();
+      await putSeason();
+      page.clearCache();
+      expect((await get()).pass!.unitCents).toBe(15000);
+      const before = await get();
+      expect((await api('PATCH', `/events/${ev.id}`, { version: 1, earlyPriceCents: 6500 })).status).toBe(200);
+      expect((await get()).event!.entry!.priceCents).toBe(6500);
+      expect(JSON.stringify(await get())).not.toBe(JSON.stringify(before));
+      expect((await api('PUT', `/events/${ev.id}/days`, { days: [{ date: '2027-04-17', opensAt: '11:17', closesAt: '20:00' }, { date: '2027-04-18', opensAt: '10:00', closesAt: '20:00' }] })).status).toBe(200);
+      expect(JSON.stringify(await get())).toContain('11:17');
+      await putSeason({ priceCents: 17000 });
+      expect((await get()).pass!.unitCents).toBe(17000);
+      expect((await api('PATCH', `/events/${ev.id}`, { version: 2, announceAt: null })).status).toBe(200);
+      expect((await get()).event).toBeNull();
+    });
+
+    it('una lectura que ya iba en camino cuando se guardó no deja el dato viejo en la caché', async () => {
+      await mkLive();
+      await putSeason();
+      page.clearCache();
+      const real = boletos.publicPass.bind(boletos);
+      const spy = jest.spyOn(boletos, 'publicPass').mockImplementationOnce(async (now?: number) => {
+        const old = await real(now);
+        await putSeason({ priceCents: 18000 });
+        return old;
+      });
+      expect((await get()).pass!.unitCents).toBe(15000);
+      spy.mockRestore();
+      expect((await get()).pass!.unitCents).toBe(18000);
+    });
+
+    it('con dos procesos, el que no guardó atrasa como mucho 60 s (cada uno con su caché)', async () => {
+      await mkLive();
+      await putSeason();
+      page.clearCache();
+      // Segundo «proceso»: mismo servicio y misma base, con su propia memoria de caché.
+      const other = new CardShowPageService(h.app.get(PrismaService), h.app.get(AuditService), boletos, new CardShowPageCache());
+      const t0 = Date.now();
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(t0);
+      try {
+        expect((await other.publicPage()).pass!.unitCents).toBe(15000);
+        await putSeason({ priceCents: 19000 });
+        expect((await page.publicPage()).pass!.unitCents).toBe(19000);
+        clock.mockReturnValue(t0 + 59_999);
+        expect((await other.publicPage()).pass!.unitCents).toBe(15000);
+        clock.mockReturnValue(t0 + 60_000);
+        expect((await other.publicPage()).pass!.unitCents).toBe(19000);
+      } finally {
+        clock.mockRestore();
+      }
     });
   });
 

@@ -5,6 +5,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { BusinessException } from '../../../common/business.exception';
 import { runSerializable } from '../../../common/serializable-retry';
 import { liveAt } from './card-show-boletos.service';
+import { CardShowPageCache } from './card-show-page.cache';
 import { AuditService } from '../../audit/audit.service';
 import { CardShowMostradorService } from '../card-show-mostrador.service';
 import { CONTACT_SETTINGS_KEY, LEGACY_EVENT_SLUG, WHATSAPP_RE } from './card-show-events.constants';
@@ -53,6 +54,7 @@ export class CardShowEventsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly mostrador: CardShowMostradorService,
+    private readonly pageCache: CardShowPageCache,
   ) {}
 
   // ───────────────────────────── lectura ─────────────────────────────
@@ -146,6 +148,7 @@ export class CardShowEventsService {
           include: eventInclude,
         });
         await this.audit.log({ actorUserId, action: 'card_show.event_created', entityType: 'CardShowEvent', entityId: ev.id });
+        this.pageCache.clear();
         return this.eventView(ev, now);
       } catch (e) {
         if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') continue;
@@ -223,6 +226,7 @@ export class CardShowEventsService {
       },
       { label: 'card-show.event.patch' },
     );
+    this.pageCache.clear();
     return this.eventView(out, now);
   }
 
@@ -291,6 +295,7 @@ export class CardShowEventsService {
       },
       { label: 'card-show.event.duplicate' },
     );
+    this.pageCache.clear();
     return this.get(copyId, now);
   }
 
@@ -345,6 +350,7 @@ export class CardShowEventsService {
       },
       { label: 'card-show.event.days' },
     );
+    this.pageCache.clear();
     return { days: out.map((d) => this.dayView(d)) };
   }
 
