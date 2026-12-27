@@ -524,6 +524,7 @@ describe('PF-11 — candado de fuente: quién pasa QUÉ política', () => {
       'modules/inventory/inventory.service.ts': 4,
       'modules/inventory/master-set.service.ts': 1,
       'modules/pricing/admin-bounties.service.ts': 1,
+      'modules/pricing/bounty-suggestions.service.ts': 1, // §BOUNTY-SUGERENCIAS: compone el DTO (el eje de venta no decide nada aquí)
       'modules/pricing/price-ingest.service.ts': 1,
       'modules/pricing/pricing.service.ts': 2,
       // v1.113⟨portada⟩ (§DYN.5.1): el cuerpo único (lote + respaldo de un lote sin curva) sustituye a la lectura del catálogo.

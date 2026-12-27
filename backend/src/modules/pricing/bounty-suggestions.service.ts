@@ -9,7 +9,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Finish, Prisma, VariantPriceOverride } from '@prisma/client';
 import { isDefaultVersion, pieceVersionOf } from '../../common/card-version';
-import { quoteAcquisitionFromCurve } from '../../common/money';
 import { variantKey } from '../../common/variant-key';
 import { PrismaService } from '../../prisma/prisma.service';
 import { DemandGapsService } from '../demand/demand-gaps.service';
@@ -18,7 +17,7 @@ import { withoutListingPriceEnqueue } from './listing-price.service';
 import { PriceEvidenceService } from './price-evidence.service';
 import { PriceReviewService } from './price-review.service';
 import { PricingService } from './pricing.service';
-import { composeVariantPricing, resolveMarketReference } from './variant-pricing';
+import { composeVariantPricing } from './variant-pricing';
 
 /** §1: ventana de ventas. */
 export const SUGGESTION_SALES_WINDOW_DAYS = 90;
@@ -30,9 +29,9 @@ export const SUGGESTION_WANTED_QTY = 2;
 export const SUGGESTION_CANDIDATES_PER_SOURCE = 200;
 
 const DAY_MS = 86_400_000;
-/** §1: acabado de una carta pedida sin ventas ni deseo: el primero de `availableFinishes` en este orden y luego el resto. */
-const FINISH_PREFERENCE: readonly Finish[] = ['normal', 'holofoil', 'reverse_holo', 'first_edition_holofoil', 'first_edition'];
-const finishRank = (f: Finish) => FINISH_PREFERENCE.indexOf(f);
+/** §1: acabado de una carta pedida sin ventas ni deseo: normal, holofoil, reverse holo y el resto. `Record` ⇒ un acabado nuevo no compila sin su lugar. */
+const FINISH_RANK: Readonly<Record<Finish, number>> = { normal: 0, holofoil: 1, reverse_holo: 2, first_edition_holofoil: 3, first_edition: 4 };
+const finishRank = (f: Finish) => FINISH_RANK[f];
 
 export interface BountySuggestionRow {
   cardId: string;
@@ -274,9 +273,11 @@ export class BountySuggestionsService {
         continue;
       }
       const ref = refs.get(key) ?? null;
-      const market = resolveMarketReference(ref);
-      // El MISMO cuerpo que valida el alta (`variant-controls.service.ts`): T y M.
-      const { curveQuoteCents, marketMxnCents } = quoteAcquisitionFromCurve(market.referenceMxnCents, curve);
+      const rarity = card.rarityCanonical ?? card.rarity;
+      // T y M por el cuerpo de la consola (mismo mercado y misma curva que valida el alta, `variant-controls.service.ts`).
+      const { market, buy } = composeVariantPricing(ref, curve, null, rarity, salePolicy);
+      const curveQuoteCents = buy.suggestedCents;
+      const marketMxnCents = market.referenceMxnCents;
       if (marketMxnCents == null || curveQuoteCents == null || underReview.has(key) || evidence?.variant(c.cardId, c.finish)) {
         skipped.noMarket += 1;
         continue;
@@ -288,7 +289,7 @@ export class BountySuggestionsService {
       }
       const prior = existing?.bountyAcquiredQty ?? 0;
       // §2: la fila se compone con el bounty hipotético y solo sale si quedaría PAGANDO (candado de carta rara incluido).
-      const bounty = composeVariantPricing(ref, curve, hypotheticalBounty(c, existing, price, prior), card.rarityCanonical ?? card.rarity, salePolicy).bounty;
+      const bounty = composeVariantPricing(ref, curve, hypotheticalBounty(c, existing, price, prior), rarity, salePolicy).bounty;
       if (!bounty?.effective || bounty.payoutCents == null) {
         skipped.noMarket += 1;
         continue;
