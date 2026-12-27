@@ -339,6 +339,19 @@ describe('E2E — §FRENO-RETENCION: los avisos del resumen de las 08:00 (FR-14 
     });
   });
 
+  it('1,200 variantes en `run` ⇒ casos y mercado se leen por tandas de 500 (3 y 3 lecturas, no una por carta)', async () => {
+    const day = '2036-09-10';
+    const keys = Array.from({ length: 1_200 }, () => `${randomUUID()}|raw|raw:NM|normal`);
+    await row(`run:${randomUUID()}`, { state: 'run', keys }, mx(day, 10));
+    const pricing = w.h.app.get(PricingService);
+    const cases = jest.spyOn(pricing, 'vigenteReviewCases');
+    const quotes = jest.spyOn(pricing as unknown as { admittedQuoteRowsByKey: (k: unknown[]) => Promise<unknown> }, 'admittedQuoteRowsByKey');
+    expect((await cronFor(day)).status).toBe('sent');
+    expect(cases.mock.calls.map(([k]) => k.length)).toEqual([500, 500, 200]);
+    expect(quotes.mock.calls.map(([k]) => k.length)).toEqual([500, 500, 200]);
+    expect(mine()[0].text).toContain(T.es.run(1_200));
+  });
+
   describe('ventana y envío', () => {
     it('una fila escrita TARDE con un `at` viejo sale en el resumen de la ventana en que se ESCRIBIÓ', async () => {
       const day = '2036-05-10';
