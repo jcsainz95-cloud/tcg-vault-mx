@@ -177,6 +177,11 @@ describe('criterio 1 — vendida + hueco', () => {
     await sale(c, { finish: null, inv: { finish: 'reverse_holo' } });
     expect((await rowsOf(c)).map((r: any) => [r.finish, r.soldPieces])).toEqual([['reverse_holo', 2]]);
   });
+  it('si el renglón y la pieza dicen acabados distintos, manda el del renglón', async () => {
+    const c = await card();
+    await sale(c, { finish: 'reverse_holo', inv: { finish: 'normal' } });
+    expect((await rowsOf(c)).map((r: any) => [r.finish, r.soldPieces])).toEqual([['reverse_holo', 1]]);
+  });
 });
 
 describe('criterio 2 — la demanda', () => {
