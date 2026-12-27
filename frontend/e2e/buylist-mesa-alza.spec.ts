@@ -38,7 +38,7 @@ const shot = async (locator: Locator, name: string) => {
  * Cuántos de 9 puntos del elemento se pueden tocar (dentro de la pantalla y sin nada encima). `toBeVisible` no sirve: lo que
  * queda debajo de la barra fija sigue siendo «visible» para Playwright.
  */
-const expectUncovered = (locator: Locator) =>
+const expectUncovered = (locator: Locator, timeout?: number) =>
   expect
     .poll(() =>
       locator.evaluate((el) => {
@@ -51,6 +51,7 @@ const expectUncovered = (locator: Locator) =>
           }
         return hits;
       }),
+      { timeout },
     )
     .toBe(9);
 
@@ -59,11 +60,14 @@ async function pinToBar(button: Locator, bar: Locator) {
   // Se reintenta entero: el mercado y la foto llegan tarde y mueven la fila.
   await expect(async () => {
     const [b, edge] = [await button.boundingBox(), await bar.boundingBox()];
-    await button.page().evaluate((d) => window.scrollBy(0, d), b!.y + b!.height - edge!.y + 2);
+    // `scrollTo(0, …)`: a 390 px la mesa desborda a lo ancho (la tabla de «Colas del ciclo», anterior a §MESA-ALZA) y el
+    // toque de Playwright a veces la deja corrida; con el botón medio fuera por la izquierda quedaban 6 de 9 puntos (MA-S4).
+    await button.page().evaluate((d) => window.scrollTo(0, window.scrollY + d), b!.y + b!.height - edge!.y + 2);
     const after = [await button.boundingBox(), await bar.boundingBox()];
     expect(Math.abs(after[1]!.y - (after[0]!.y + after[0]!.height) - 2)).toBeLessThanOrEqual(2);
+    // Dentro del reintento: la fila puede moverse entre pegar y mirar (MA-S4).
+    await expectUncovered(button, 1_000);
   }).toPass();
-  await expectUncovered(button);
 }
 
 /** El texto de una clave, con sus `{huecos}` como comodín: las cifras las comprueba cada prueba. */

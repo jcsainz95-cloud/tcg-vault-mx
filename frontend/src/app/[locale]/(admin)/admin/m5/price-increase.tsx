@@ -1,5 +1,6 @@
 'use client';
 
+import { forwardRef } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { ApiClientError } from '@/lib/api-client';
 import { formatMoneyCents } from '@/lib/format';
@@ -70,13 +71,17 @@ export function IncreasePayoutLine({ payout }: { payout: BuylistIncreasePayout }
   );
 }
 
-export function PriceRiseNotice({ rise, inlinePayout }: { rise: PriceRise; inlinePayout: boolean }) {
+export const PriceRiseNotice = forwardRef<HTMLDivElement, { rise: PriceRise; inlinePayout: boolean }>(function PriceRiseNotice(
+  { rise, inlinePayout },
+  ref,
+) {
   const t = useTranslations('admin.m5.flow.f2.increase');
   const locale = useLocale() as AppLocale;
   const amounts = { amount: formatMoneyCents(rise.approveCents, locale), agreed: formatMoneyCents(rise.agreedCents, locale) };
   return (
     // Con el tope no hay botón que enfocar (queda apagado): el aviso recibe el foco.
     <div
+      ref={ref}
       data-testid={`price-rise-${rise.itemId}`}
       tabIndex={rise.kind === 'cap' ? -1 : undefined}
       className="focus-visible:shadow-focus focus-visible:outline-none"
@@ -92,4 +97,4 @@ export function PriceRiseNotice({ rise, inlinePayout }: { rise: PriceRise; inlin
       </Banner>
     </div>
   );
-}
+});
