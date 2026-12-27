@@ -289,7 +289,7 @@ function Entry({ event, live, embedded }: { event: CsPubEvent; live: boolean; em
 }
 
 /**
- * §CARDSHOW-BOLETOS §3. Sin compra en esta etapa. Fecha y sede SOLO de las ediciones que manda el servidor (anunciadas);
+ * §CARDSHOW-BOLETOS §3. El botón de compra solo con `pass.selling`. Fecha y sede SOLO de las ediciones que manda el servidor (anunciadas);
  * «N ediciones más» es el `moreEditions` del servidor, «por confirmar» y sin escribir ningún mes.
  */
 function Pass({ pass, today, canBuy }: { pass: CsPubPass; today: string; canBuy: boolean }) {
