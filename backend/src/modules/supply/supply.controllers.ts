@@ -140,8 +140,8 @@ export class AdminSupplyController {
   async publishSuggestion(@CurrentUser('id') uid: string, @Param('id') id: string, @Body() dto: PublishSuggestionDto, @Headers('idempotency-key') key?: string) {
     const k = idemKey(key);
     if (!k) throw BusinessException.badRequest('VALIDATION_ERROR', 'Idempotency-Key header is required');
-    const requestId = await this.suggest.publish(id, dto, k, uid);
-    return this.requests.getAdmin(requestId);
+    const { requestId, price } = await this.suggest.publish(id, dto, k, uid);
+    return this.requests.getAdmin(requestId, price);
   }
   @Roles(Role.super_admin) @Post('supply-suggestions/:id/skip') @HttpCode(204)
   async skipSuggestion(@Param('id') id: string): Promise<void> { await this.suggest.skip(id); }

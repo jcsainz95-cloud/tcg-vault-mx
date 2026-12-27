@@ -418,7 +418,9 @@ export class SupplySuggestService {
     for (let attempt = 0; ; attempt++) {
       const pre = await this.prefetchMarkets(now, extra);
       try {
-        return await this.publishTx(id, dto, key, actorId, now, hash, pre);
+        const requestId = await this.publishTx(id, dto, key, actorId, now, hash, pre);
+        // El precio ya leído viaja a la respuesta: una sola lectura de evidencia por petición.
+        return { requestId, price: pre0 ? pre.get(`${pre0.cardId}|${pre0.finish}`) : undefined };
       } catch (e) {
         if (e instanceof MissingMarket) {
           if (attempt < 4) { extra = [...extra, ...e.keys]; continue; }

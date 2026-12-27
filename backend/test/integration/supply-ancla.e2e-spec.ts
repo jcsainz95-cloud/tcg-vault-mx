@@ -385,8 +385,9 @@ describe('E2E §PROVEEDORES-ANCLA', () => {
     await mode('on');
     expect(await listed(c.cardId)).toMatchObject({ status: 'draft', unitCents: PCT_CHECKED, marketCents: CHECKED, priceBasis: 'checked' });
     expect(await rowOf(c.cardId)).toMatchObject({ unitCents: PCT_RAW }); // el GET no escribe
-    const pub = await publish((await rowOf(c.cardId)).id);
-    expect(pub.body).toMatchObject({ unitCents: PCT_CHECKED });
+    const id = (await rowOf(c.cardId)).id;
+    const pub = await reads(() => publish(id));
+    expect([pub.out.body.unitCents, pub.readers]).toEqual([PCT_CHECKED, 1]); // criterio 12: publicar a mano también lee una vez
   });
 
   // ─────────────────────────── 9, 10, 11, 12 en las superficies ───────────────────────────
