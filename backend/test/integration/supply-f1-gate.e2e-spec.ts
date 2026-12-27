@@ -35,7 +35,7 @@ describe('E2E §PROV F1 — correcciones de gate', () => {
   async function agreed(token: string, qty = 2) {
     const r = await mkRequest({ qty });
     const o = await A('POST', `/supplier/requests/${r.id}/offers`, token, { qty, condition: 'NM' });
-    const acc = await A('POST', `/admin/supply-offers/${o.body.id}/respond`, admin, { action: 'accept' });
+    const acc = await A('POST', `/admin/supply-offers/${o.body.id}/respond`, admin, { action: 'accept', expectedUnitCents: 7000 });
     expect(acc.status).toBe(200);
     return { reqId: r.id as string, offerId: o.body.id as string, pid: acc.body.purchase.id as string };
   }
@@ -127,7 +127,7 @@ describe('E2E §PROV F1 — correcciones de gate', () => {
     expect([both.status, code(both)]).toEqual([400, 'VALIDATION_ERROR']);
     expect(await h.prisma.supplyRequest.findUniqueOrThrow({ where: { id: r.id } })).toMatchObject({ pctBps: 6000, fixedCents: null });
     const o = await A('POST', `/supplier/requests/${r.id}/offers`, sA.token, { qty: 1, condition: 'NM' });
-    await A('POST', `/admin/supply-offers/${o.body.id}/respond`, admin, { action: 'accept' });
+    await A('POST', `/admin/supply-offers/${o.body.id}/respond`, admin, { action: 'accept', expectedUnitCents: 6000 });
     expect((await h.prisma.supplyRequest.findUniqueOrThrow({ where: { id: r.id } })).status).toBe('filled');
     for (const body of [{ qtyWanted: 5 }, { status: 'closed' }, { pctBps: 5000 }]) {
       const res = await A('PATCH', `/admin/supply-requests/${r.id}`, admin, body);

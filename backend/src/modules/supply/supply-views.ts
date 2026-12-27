@@ -2,7 +2,7 @@
  * §PROV F1 — proyecciones de respuesta. REGLA DE AISLAMIENTO: las vistas de proveedor (`*Supplier`) NO llevan `pctBps`,
  * `marketCents`, `capCents`, otras tiendas, clientes ni `adjustBps`. Un test de fuga lo ata (supply.views.spec.ts).
  */
-import type { SupplyPrice } from './supply-pricing.service';
+import { acceptTerms, type SupplyPrice } from './supply-pricing.service';
 import { Card, CardSet, Finish, SupplyCondition, SupplyPurchase, SupplyPurchaseUnit, SupplyOffer, SupplyRequest, Supplier } from '@prisma/client';
 
 export type CardWithSet = Card & { set: CardSet };
@@ -93,6 +93,9 @@ export function offerAdminView(
 ) {
   const ref = x.price.ref;
   const pct = ref != null && ref > 0 ? Math.round((o.unitCents * 10000) / ref) : null;
+  // §PROVEEDORES-ANCLA §8: solo una oferta abierta se puede aceptar.
+  const terms = o.status === 'open' ? acceptTerms(o.request, o.unitCents, x.price) : null;
+  const pay = terms?.unit ?? null;
   return {
     id: o.id,
     requestId: o.requestId,
@@ -109,6 +112,9 @@ export function offerAdminView(
     aboveCap: x.price.cap != null && o.unitCents > x.price.cap,
     // Con precio fijo, al aceptar se paga ese y no `unitCents` (§PROVEEDORES-ANCLA, ofertas en pausa).
     requestFixedPrice: o.request.fixedCents != null,
+    payUnitCents: pay,
+    payTotalCents: pay == null ? null : pay * o.qty,
+    acceptBlock: terms?.block?.code ?? null,
     status: o.status,
     expiresAt: o.expiresAt,
     createdAt: o.createdAt,

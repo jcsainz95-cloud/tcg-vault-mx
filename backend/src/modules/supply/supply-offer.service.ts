@@ -6,9 +6,9 @@ import { BusinessException } from '../../common/business.exception';
 import { runSerializable } from '../../common/serializable-retry';
 import { AuditService } from '../audit/audit.service';
 import { SupplierAccessService } from './supplier-access.service';
-import { SupplyPricingService } from './supply-pricing.service';
-import { SupplyRequestService, noCheckedPrice } from './supply-request.service';
-import { OFFER_TTL_MS, PICKUP_TTL_MS, conditionAtLeast, effectiveUnitCents } from './supply.constants';
+import { acceptTerms, SupplyPricingService } from './supply-pricing.service';
+import { SupplyRequestService } from './supply-request.service';
+import { OFFER_TTL_MS, PICKUP_TTL_MS, conditionAtLeast } from './supply.constants';
 import { AdminRespondDto, CreateSupplyOfferDto, SupplierRespondDto, pageOf } from './supply.dto';
 import { PriceShown, offerAdminView, offerSupplierView, purchaseView } from './supply-views';
 
@@ -154,16 +154,12 @@ export class SupplyOfferService {
     // ---- accept: TOPE DURO + reserva atómica ----
     const req = o.request;
     const price = await this.pricing.quote(req.cardId, req.finish);
-    if (price.ref == null && req.fixedCents == null) {
-      if (price.basis === 'unchecked') throw noCheckedPrice();
-      throw BusinessException.validation('NO_MARKET', 'No market price and no fixed price');
-    }
-    // El precio vigente de la solicitud manda (las ofertas abiertas al precio viejo se recalculan al responder).
-    const unit = effectiveUnitCents(req, price.ref);
-    if (unit == null) throw BusinessException.validation('NO_MARKET', 'Price cannot be resolved');
-    this.pricing.assertWithinCap(unit, price);
-    // §PROVEEDORES-ANCLA: fuera de `market`, lo que la tienda ofertó tampoco puede rebasar el tope (no se acepta más barato sin avisarle).
-    if (price.basis !== 'market') this.pricing.assertWithinCap(o.unitCents, price);
+    // El motivo de bloqueo va primero: es el mismo código que la lista anuncia en `acceptBlock`, con cualquier precio confirmado.
+    const terms = acceptTerms(req, o.unitCents, price);
+    if (terms.block) throw terms.block;
+    const unit = terms.unit;
+    // §8: se paga lo que se vio. Si el precio vigente ya es otro, nada se escribe y la pantalla recarga.
+    if (dto.expectedUnitCents !== unit) throw BusinessException.conflict('SUPPLY_PRICE_CHANGED', 'The price changed: review it and accept again');
 
     const purchase = await runSerializable(this.prisma, async (tx) => {
       const now = new Date();

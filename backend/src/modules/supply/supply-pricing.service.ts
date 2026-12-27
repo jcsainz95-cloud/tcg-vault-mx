@@ -5,6 +5,7 @@ import { PriceEvidenceService, type EvidenceReader } from '../pricing/price-evid
 import { BusinessException } from '../../common/business.exception';
 import { usdToMxnCents } from '../../common/money';
 import { variantKey } from '../../common/variant-key';
+import { effectiveUnitCents } from './supply.constants';
 
 /** `market` = mercado del día; `checked` = precio comprobado (menor); `unchecked` = sin precio comprobado (pausa). */
 export type PriceBasis = 'market' | 'checked' | 'unchecked';
@@ -29,6 +30,44 @@ type Item = { cardId: string; finish: Finish };
 const asMarket = (raw: number | null): SupplyPrice => ({ ref: raw, cap: raw, basis: 'market', raw });
 /** Solo baja: sin crudo no hay ni `ref` ni `cap` (precio fijo, como hoy), aunque haya ancla. */
 const paused = (raw: number | null): SupplyPrice => (raw == null ? asMarket(null) : { ref: null, cap: raw, basis: 'unchecked', raw });
+
+export const noCheckedPrice = () => BusinessException.validation('NO_CHECKED_PRICE', 'This card has no verified price: only a fixed unit price applies');
+
+/** Tope duro (HECHOS 2026-11-12): nadie, ningún rol, paga arriba del tope. Sin tope no hay qué medir. */
+export function assertWithinCap(unitCents: number, price: Pick<SupplyPrice, 'cap' | 'basis'>): void {
+  if (price.cap == null || unitCents <= price.cap) return;
+  if (price.basis === 'checked') {
+    throw BusinessException.validation('ABOVE_CHECKED_CAP', 'Price above the verified price of the card is not allowed');
+  }
+  throw BusinessException.validation('ABOVE_MARKET_CAP', 'Price above 100% of market is not allowed');
+}
+
+export type AcceptTerms = { unit: number; block: null } | { unit: number | null; block: BusinessException };
+
+/**
+ * §PROVEEDORES-ANCLA §8 — lo que «Aceptar» pagaría por pieza y, si no se puede, con qué error. La usan aceptar y la lista del panel:
+ * no pueden discrepar. Manda el precio vigente de la SOLICITUD, no el de la oferta.
+ */
+export function acceptTerms(
+  req: { pctBps: number | null; fixedCents: number | null },
+  offerUnitCents: number,
+  price: Pick<SupplyPrice, 'ref' | 'cap' | 'basis'>,
+): AcceptTerms {
+  const unit = effectiveUnitCents(req, price.ref);
+  if (unit == null) {
+    if (price.ref == null && price.basis === 'unchecked') return { unit, block: noCheckedPrice() };
+    return { unit, block: BusinessException.validation('NO_MARKET', 'No market price and no fixed price') };
+  }
+  try {
+    assertWithinCap(unit, price);
+    // Fuera de `market`, lo que la tienda ofertó tampoco puede rebasar el tope (no se acepta más barato sin avisarle).
+    if (price.basis !== 'market') assertWithinCap(offerUnitCents, price);
+  } catch (e) {
+    if (e instanceof BusinessException) return { unit, block: e };
+    throw e;
+  }
+  return { unit, block: null };
+}
 
 /** Precio (MXN centavos) de una carta/acabado en NM para «Proveedores». Lo usa el TOPE DURO 100 %. */
 @Injectable()
@@ -133,12 +172,7 @@ export class SupplyPricingService {
     return new Map(items.map((i) => [`${i.cardId}|${i.finish}`, lens.apply(i.cardId, i.finish, raws.get(`${i.cardId}|${i.finish}`) ?? null)]));
   }
 
-  /** Tope duro (HECHOS 2026-11-12): nadie, ningún rol, paga arriba del tope. Sin tope no hay qué medir. */
   assertWithinCap(unitCents: number, price: Pick<SupplyPrice, 'cap' | 'basis'>): void {
-    if (price.cap == null || unitCents <= price.cap) return;
-    if (price.basis === 'checked') {
-      throw BusinessException.validation('ABOVE_CHECKED_CAP', 'Price above the verified price of the card is not allowed');
-    }
-    throw BusinessException.validation('ABOVE_MARKET_CAP', 'Price above 100% of market is not allowed');
+    assertWithinCap(unitCents, price);
   }
 }

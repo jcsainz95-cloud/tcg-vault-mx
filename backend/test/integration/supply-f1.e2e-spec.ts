@@ -204,13 +204,13 @@ describe('E2E §PROV F1 — portal de proveedores', () => {
   let purchase1 = '';
   it('aceptar: cero sobreventa (la segunda ya no cabe) y el precio queda congelado en pesos', async () => {
     expect((await A('POST', `/admin/supply-offers/${offer1}/respond`, operator, { action: 'accept' })).status).toBe(403);
-    const ok = await A('POST', `/admin/supply-offers/${offer1}/respond`, admin, { action: 'accept' });
+    const ok = await A('POST', `/admin/supply-offers/${offer1}/respond`, admin, { action: 'accept', expectedUnitCents: 7000 });
     expect(ok.status).toBe(200);
     expect(ok.body.purchase).toMatchObject({ status: 'agreed', qty: 2, agreedUnitCents: 7000, totalCents: 14000 });
     purchase1 = ok.body.purchase.id;
-    const dup = await A('POST', `/admin/supply-offers/${offer1}/respond`, admin, { action: 'accept' });
+    const dup = await A('POST', `/admin/supply-offers/${offer1}/respond`, admin, { action: 'accept', expectedUnitCents: 7000 });
     expect(code(dup)).toBe('INVALID_STATE');
-    const covered = await A('POST', `/admin/supply-offers/${offer2}/respond`, admin, { action: 'accept' });
+    const covered = await A('POST', `/admin/supply-offers/${offer2}/respond`, admin, { action: 'accept', expectedUnitCents: 7000 });
     expect(covered.status).toBe(409);
     expect(code(covered)).toBe('COVERED');
     expect(covered.body.error.details.qtyOpen).toBe(1);
@@ -233,12 +233,12 @@ describe('E2E §PROV F1 — portal de proveedores', () => {
     expect(adminView.body.aboveCap).toBe(true);
     // el proveedor ya no la ve ofertable
     expect((await A('GET', '/supplier/requests', s1)).body.data.find((x: any) => x.id === r.id)).toBeUndefined();
-    const res = await A('POST', `/admin/supply-offers/${o.body.id}/respond`, admin, { action: 'accept' });
+    const res = await A('POST', `/admin/supply-offers/${o.body.id}/respond`, admin, { action: 'accept', expectedUnitCents: MARKET });
     expect(res.status).toBe(422);
     expect(code(res)).toBe('ABOVE_MARKET_CAP');
     expect(await h.prisma.supplyPurchase.count({ where: { offerId: o.body.id } })).toBe(0);
     await setMarket(CA, MARKET);
-    const retry = await A('POST', `/admin/supply-offers/${o.body.id}/respond`, admin, { action: 'accept' });
+    const retry = await A('POST', `/admin/supply-offers/${o.body.id}/respond`, admin, { action: 'accept', expectedUnitCents: MARKET });
     expect(retry.status).toBe(200);
     await setMarket(CA, MARKET);
   });
@@ -287,7 +287,7 @@ describe('E2E §PROV F1 — portal de proveedores', () => {
   it('ajuste de estado: baja el pago con floor(acordado × bps), nunca sube', async () => {
     const r = await mkRequest({ qty: 2 });
     const o = await A('POST', `/supplier/requests/${r.id}/offers`, s2, { qty: 2, condition: 'NM' });
-    const acc = await A('POST', `/admin/supply-offers/${o.body.id}/respond`, admin, { action: 'accept' });
+    const acc = await A('POST', `/admin/supply-offers/${o.body.id}/respond`, admin, { action: 'accept', expectedUnitCents: 7000 });
     const pid = acc.body.purchase.id;
     await A('POST', `/admin/supply-purchases/${pid}/receive`, operator, { units: [{ n: 1, condition: 'NM' }, { n: 2, condition: 'NM' }] });
     expect(code(await A('POST', `/admin/supply-purchases/${pid}/verify`, operator, { units: [{ n: 1, result: 'adjusted' }, { n: 2, result: 'ok' }] }))).toBe('ADJUST_REQUIRED');
@@ -304,14 +304,14 @@ describe('E2E §PROV F1 — portal de proveedores', () => {
     const o = await A('POST', `/supplier/requests/${r.id}/offers`, s1, { qty: 2, condition: 'NM' });
     const o2 = await A('POST', `/supplier/requests/${r.id}/offers`, s2, { qty: 1, condition: 'NM' });
     expect(o.body.expiresAt && new Date(o.body.expiresAt).getTime() - Date.now()).toBeGreaterThan(71 * 3600 * 1000);
-    const acc = await A('POST', `/admin/supply-offers/${o.body.id}/respond`, admin, { action: 'accept' });
+    const acc = await A('POST', `/admin/supply-offers/${o.body.id}/respond`, admin, { action: 'accept', expectedUnitCents: 7000 });
     const pid = acc.body.purchase.id;
     expect(Math.round((new Date(acc.body.purchase.pickupDueAt).getTime() - Date.now()) / 86400000)).toBe(7);
     expect((await h.prisma.supplyRequest.findUniqueOrThrow({ where: { id: r.id } })).status).toBe('filled');
     await h.prisma.supplyPurchase.update({ where: { id: pid }, data: { pickupDueAt: new Date(Date.now() - 1000) } });
     await h.prisma.supplyOffer.update({ where: { id: o2.body.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
     expect(code(await A('POST', `/admin/supply-purchases/${pid}/receive`, operator, { units: [] }))).toBe('PURCHASE_EXPIRED');
-    expect(code(await A('POST', `/admin/supply-offers/${o2.body.id}/respond`, admin, { action: 'accept' }))).toBe('OFFER_EXPIRED');
+    expect(code(await A('POST', `/admin/supply-offers/${o2.body.id}/respond`, admin, { action: 'accept', expectedUnitCents: 7000 }))).toBe('OFFER_EXPIRED');
     const job = h.app.get(SupplyExpiryService);
     const first = await job.run();
     expect(first.purchases).toBeGreaterThanOrEqual(1);
@@ -332,8 +332,8 @@ describe('E2E §PROV F1 — portal de proveedores', () => {
     const a = await A('POST', `/supplier/requests/${r.id}/offers`, s1, { qty: 1, condition: 'NM' });
     const b = await A('POST', `/supplier/requests/${r.id}/offers`, s2, { qty: 1, condition: 'NM' });
     const res = await Promise.all([
-      A('POST', `/admin/supply-offers/${a.body.id}/respond`, admin, { action: 'accept' }),
-      A('POST', `/admin/supply-offers/${b.body.id}/respond`, admin, { action: 'accept' }),
+      A('POST', `/admin/supply-offers/${a.body.id}/respond`, admin, { action: 'accept', expectedUnitCents: 7000 }),
+      A('POST', `/admin/supply-offers/${b.body.id}/respond`, admin, { action: 'accept', expectedUnitCents: 7000 }),
     ]);
     expect(res.map((x) => x.status).sort()).toEqual([200, 409]);
     expect(await h.prisma.supplyPurchase.count({ where: { requestId: r.id } })).toBe(1);

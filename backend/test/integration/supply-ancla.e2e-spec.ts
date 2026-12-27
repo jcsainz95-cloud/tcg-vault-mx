@@ -195,7 +195,7 @@ describe('E2E §PROVEEDORES-ANCLA', () => {
   // ─────────────────────────── 3, 4, 5: la tienda, «Aceptar» y los acuerdos ───────────────────────────
 
   const offer = (requestId: string, qty = 1) => A('POST', `/supplier/requests/${requestId}/offers`, supplier, { qty, condition: 'NM' });
-  const accept = (offerId: string) => A('POST', `/admin/supply-offers/${offerId}/respond`, admin, { action: 'accept' });
+  const accept = (offerId: string, expectedUnitCents: number) => A('POST', `/admin/supply-offers/${offerId}/respond`, admin, { action: 'accept', expectedUnitCents });
   const seen = async () => ((await A('GET', '/supplier/requests', supplier)).body.data as { id: string; unitCents: number }[]);
   const snapshot = async () => ({
     offers: await h.prisma.supplyOffer.findMany({ orderBy: { id: 'asc' } }),
@@ -203,7 +203,7 @@ describe('E2E §PROVEEDORES-ANCLA', () => {
     purchases: await h.prisma.supplyPurchase.count(),
     events: await h.prisma.supplyOfferEvent.count(),
   });
-  const forbidden = ['priceBasis', 'capCents', 'capNowCents', 'marketCents', 'pctBps', 'pctOfMarketBps', 'aboveCap', 'requestFixedPrice'];
+  const forbidden = ['priceBasis', 'capCents', 'capNowCents', 'marketCents', 'pctBps', 'pctOfMarketBps', 'aboveCap', 'requestFixedPrice', 'payUnitCents', 'payTotalCents', 'acceptBlock'];
   const noLeak = (body: unknown) => {
     const txt = JSON.stringify(body);
     for (const k of forbidden) expect(txt).not.toContain(k);
@@ -218,7 +218,7 @@ describe('E2E §PROVEEDORES-ANCLA', () => {
     const before = await snapshot();
     expect(await seen()).toEqual([]);
     expect((await get(r.id)).body).toMatchObject({ unitCents: null, marketCents: null, capCents: RAW, priceBasis: 'unchecked' });
-    const acc = await accept(o.body.id);
+    const acc = await accept(o.body.id, PCT_CHECKED);
     expect([acc.status, code(acc)]).toEqual([422, 'NO_CHECKED_PRICE']);
     await A('POST', `/supplier/offers/${o.body.id}/respond`, supplier, { action: 'withdraw' });
     const again = await offer(r.id);
@@ -249,7 +249,7 @@ describe('E2E §PROVEEDORES-ANCLA', () => {
     expect(listed.body.data[0]).toMatchObject({ unitCents: PCT_RAW, marketCents: CHECKED, capCents: CHECKED, priceBasis: 'checked', aboveCap: true, pctOfMarketBps: Math.round((PCT_RAW * 10000) / CHECKED) });
     expect((await get(r.id)).body.offers[0]).toMatchObject({ capCents: CHECKED, priceBasis: 'checked', aboveCap: true });
     const before = await snapshot();
-    const acc = await accept(o.body.id);
+    const acc = await accept(o.body.id, PCT_RAW);
     expect([acc.status, code(acc)]).toEqual([422, 'ABOVE_CHECKED_CAP']);
     expect(await snapshot()).toEqual(before);
   });
@@ -258,7 +258,7 @@ describe('E2E §PROVEEDORES-ANCLA', () => {
     const c = await card();
     const r = await mk(c.cardId, {}, 3);
     const o = await offer(r.id);
-    const acc = await accept(o.body.id);
+    const acc = await accept(o.body.id, PCT_CHECKED);
     expect(acc.status).toBe(200);
     expect(acc.body.offer).toMatchObject({ unitCents: PCT_CHECKED, capCents: CHECKED, priceBasis: 'checked', aboveCap: false, pctOfMarketBps: Math.round((PCT_CHECKED * 10000) / CHECKED) });
     expect(acc.body.purchase).toMatchObject({ agreedUnitCents: PCT_CHECKED, capNowCents: null });
@@ -269,7 +269,7 @@ describe('E2E §PROVEEDORES-ANCLA', () => {
     await mode('shadow');
     const r = await mk(c.cardId, {}, 1);
     const o = await offer(r.id);
-    const acc = await accept(o.body.id);
+    const acc = await accept(o.body.id, PCT_RAW);
     expect(acc.body.purchase).toMatchObject({ agreedUnitCents: PCT_RAW, capNowCents: null });
     const id = acc.body.purchase.id as string;
     await mode('on');
@@ -313,7 +313,7 @@ describe('E2E §PROVEEDORES-ANCLA', () => {
     const rej = await A('POST', `/admin/supply-offers/${o.body.id}/respond`, admin, { action: 'reject' });
     expect(rej.body.offer).toMatchObject({ status: 'rejected', requestFixedPrice: true });
     const again = await offer(r.id);
-    expect((await accept(again.body.id)).body.offer).toMatchObject({ status: 'accepted', requestFixedPrice: true });
+    expect((await accept(again.body.id, CHECKED)).body.offer).toMatchObject({ status: 'accepted', requestFixedPrice: true });
   });
 
   for (const [name, pause] of [
@@ -328,10 +328,10 @@ describe('E2E §PROVEEDORES-ANCLA', () => {
       expect([o.status, o.body.unitCents]).toEqual([201, PCT_CHECKED]);
       await pause(c);
       expect(await offerRows()).toMatchObject([{ marketCents: null, aboveCap: false, requestFixedPrice: false }]);
-      expect([(await accept(o.body.id)).status, await h.prisma.supplyPurchase.count()]).toEqual([422, 0]);
+      expect([(await accept(o.body.id, PCT_CHECKED)).status, await h.prisma.supplyPurchase.count()]).toEqual([422, 0]);
       expect((await patch(r.id, { fixedUnitCents: FIXED })).status).toBe(200);
       expect(await offerRows()).toMatchObject([{ unitCents: PCT_CHECKED, marketCents: null, aboveCap: false, requestFixedPrice: true }]);
-      const acc = await accept(o.body.id);
+      const acc = await accept(o.body.id, FIXED);
       expect(acc.status).toBe(200);
       expect(acc.body.offer).toMatchObject({ unitCents: FIXED });
       expect(acc.body.purchase).toMatchObject({ agreedUnitCents: FIXED });
@@ -353,6 +353,141 @@ describe('E2E §PROVEEDORES-ANCLA', () => {
       expect([o.status, code(o)]).toEqual([409, 'REQUEST_NOT_OPEN']);
     });
   }
+
+  // ─────────────────────────── 17, 18 (§8): «Aceptar» paga lo que se ve ───────────────────────────
+
+  const respond = (offerId: string, body: unknown) => A('POST', `/admin/supply-offers/${offerId}/respond`, admin, body);
+  /** Las filas que aceptar podría escribir: oferta, solicitud, acuerdo, evento y bitácora. */
+  const written = async () => ({ ...(await snapshot()), audit: await h.prisma.auditLog.count() });
+  const shown = async (requestId: string) => [(await offerRows())[0], (await get(requestId)).body.offers[0]];
+  const NONE = { payUnitCents: null, payTotalCents: null, acceptBlock: null };
+
+  for (const fixed of [14000, 500]) {
+    it(`17: oferta de 10300 y solicitud fija después en ${fixed}: se ve antes, se confirma y el acuerdo nace en eso`, async () => {
+      const c = await card();
+      const r = await mk(c.cardId, {}, 3);
+      const o = await offer(r.id, 2);
+      for (const v of await shown(r.id)) expect(v).toMatchObject({ unitCents: PCT_CHECKED, payUnitCents: PCT_CHECKED, payTotalCents: 2 * PCT_CHECKED, acceptBlock: null });
+      expect((await patch(r.id, { fixedUnitCents: fixed })).status).toBe(200);
+      for (const v of await shown(r.id)) expect(v).toMatchObject({ unitCents: PCT_CHECKED, totalCents: 2 * PCT_CHECKED, payUnitCents: fixed, payTotalCents: 2 * fixed, acceptBlock: null });
+      const before = await written();
+      for (const bad of [{}, { expectedUnitCents: null }, { expectedUnitCents: 0 }, { expectedUnitCents: String(fixed) }, { expectedUnitCents: fixed + 0.5 }]) {
+        const res = await respond(o.body.id, { action: 'accept', ...bad });
+        expect([bad, res.status, code(res)]).toEqual([bad, 400, 'VALIDATION_ERROR']);
+      }
+      for (const stale of [PCT_CHECKED, fixed - 1, fixed + 1]) {
+        const res = await accept(o.body.id, stale);
+        expect([stale, res.status, code(res)]).toEqual([stale, 409, 'SUPPLY_PRICE_CHANGED']);
+      }
+      expect(await written()).toEqual(before);
+      const ok = await accept(o.body.id, fixed);
+      expect(ok.status).toBe(200);
+      expect(ok.body.offer).toMatchObject({ status: 'accepted', unitCents: fixed, ...NONE });
+      expect(ok.body.purchase).toMatchObject({ agreedUnitCents: fixed, totalCents: 2 * fixed });
+      for (const v of await shown(r.id)) expect(v).toMatchObject(NONE);
+    });
+  }
+
+  type Blocked = { c: { cardId: string; cardProductId: string }; requestId: string };
+  const blocks: [string, string, number | null, boolean, () => Promise<Blocked & { offerId: string }>][] = [
+    ['oferta bajo el tope, fija arriba del comprobado', 'ABOVE_CHECKED_CAP', 40000, false, async () => {
+      const c = await card();
+      const r = await mk(c.cardId, {}, 3);
+      const o = await offer(r.id);
+      await mode('shadow');
+      await patch(r.id, { fixedUnitCents: 40000 });
+      await mode('on');
+      return { c, requestId: r.id, offerId: o.body.id };
+    }],
+    ['oferta bajo el tope, fija arriba del mercado que bajó', 'ABOVE_MARKET_CAP', RAW, false, async () => {
+      await mode('off');
+      const c = await card();
+      const r = await mk(c.cardId, {}, 3);
+      const o = await offer(r.id);
+      await patch(r.id, { fixedUnitCents: RAW });
+      await setRaw(c.cardId, 60000);
+      return { c, requestId: r.id, offerId: o.body.id };
+    }],
+    ['oferta arriba del tope comprobado', 'ABOVE_CHECKED_CAP', PCT_CHECKED, true, async () => {
+      await mode('shadow');
+      const c = await card();
+      const r = await mk(c.cardId, {}, 3);
+      const o = await offer(r.id);
+      await mode('on');
+      return { c, requestId: r.id, offerId: o.body.id };
+    }],
+    ['por % sin precio comprobado', 'NO_CHECKED_PRICE', null, false, async () => {
+      const c = await card();
+      const r = await mk(c.cardId, {}, 3);
+      const o = await offer(r.id);
+      await setAnchor(c, null);
+      return { c, requestId: r.id, offerId: o.body.id };
+    }],
+    ['por % sin precio de mercado', 'NO_MARKET', null, false, async () => {
+      const c = await card();
+      const r = await mk(c.cardId, {}, 3);
+      const o = await offer(r.id);
+      await setRaw(c.cardId, null);
+      return { c, requestId: r.id, offerId: o.body.id };
+    }],
+  ];
+  for (const [name, block, pay, aboveCap, arrange] of blocks) {
+    it(`18: ${name} ⇒ \`acceptBlock\` ${block} = código del POST, 0 escrituras`, async () => {
+      const { requestId, offerId } = await arrange();
+      for (const v of await shown(requestId)) expect(v).toMatchObject({ payUnitCents: pay, payTotalCents: pay, acceptBlock: block, aboveCap });
+      const before = await written();
+      // El motivo de bloqueo manda sobre «el precio cambió»: cualquier precio confirmado recibe el mismo código que la lista.
+      for (const expected of [pay ?? PCT_CHECKED, 1]) {
+        const res = await accept(offerId, expected);
+        expect([res.status, code(res)]).toEqual([422, block]);
+      }
+      expect(await written()).toEqual(before);
+    });
+  }
+
+  it('17: rechazar no pide precio visto, y la rechazada ya no trae precio a pagar', async () => {
+    const c = await card();
+    const r = await mk(c.cardId, {}, 3);
+    const o = await offer(r.id);
+    const rej = await respond(o.body.id, { action: 'reject' });
+    expect(rej.status).toBe(200);
+    expect(rej.body.offer).toMatchObject(NONE);
+    expect((await offerRows())[0]).toMatchObject(NONE);
+  });
+
+  // Paso 0 (a): HOY puede quedar una oferta `open` sobre una solicitud cubierta o vencida. `acceptBlock` es solo de precio (§8): no la marca.
+  for (const [name, expected, arrange] of [
+    ['cubierta (todo reservado)', 'COVERED', async (requestId: string) => {
+      await h.prisma.supplyRequest.update({ where: { id: requestId }, data: { qtyReserved: 2, status: 'filled' } });
+    }],
+    ['cubierta al bajar la cantidad', 'COVERED', async (requestId: string) => {
+      await h.prisma.supplyRequest.update({ where: { id: requestId }, data: { qtyReserved: 1 } });
+      expect((await patch(requestId, { qtyWanted: 1 })).body).toMatchObject({ status: 'filled' });
+    }],
+    ['vencida antes de que corra el job', 'INVALID_STATE', async (requestId: string) => {
+      await h.prisma.supplyRequest.update({ where: { id: requestId }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    }],
+  ] as const) {
+    it(`Paso 0: solicitud ${name} con oferta abierta ⇒ aceptar ${expected} sin escrituras`, async () => {
+      const c = await card();
+      const r = await mk(c.cardId, {}, 2);
+      const o = await offer(r.id);
+      await arrange(r.id);
+      expect((await offerRows())[0]).toMatchObject({ status: 'open', payUnitCents: PCT_CHECKED, acceptBlock: null });
+      const before = await written();
+      const res = await accept(o.body.id, PCT_CHECKED);
+      expect([res.status, code(res)]).toEqual([409, expected]);
+      expect(await written()).toEqual(before);
+    });
+  }
+
+  it('Paso 0: «Cerrar solicitud» vence sus ofertas abiertas', async () => {
+    const c = await card();
+    const r = await mk(c.cardId, {}, 3);
+    await offer(r.id);
+    expect((await patch(r.id, { status: 'closed' })).status).toBe(200);
+    expect((await offerRows())[0]).toMatchObject({ status: 'expired', ...NONE });
+  });
 
   // ─────────────────────────── 6, 7, 8: sugeridas, publicar a mano y cupo abierto ───────────────────────────
 
@@ -489,7 +624,7 @@ describe('E2E §PROVEEDORES-ANCLA', () => {
         await patch(req.id, { pctBps: 7000 });
         const o = await offer(req.id);
         const offers = (await A('GET', '/admin/supply-offers', admin)).body.data;
-        const acc = (await accept(o.body.id)).body;
+        const acc = (await accept(o.body.id, PCT_RAW)).body;
         const purchases = (await A('GET', '/admin/supply-purchases', admin)).body.data;
         await suggest.run();
         return { mc, req, offers, acc, purchases, row: await listed(d.cardId), exp: await exposure(), shop: await seen() };
@@ -535,7 +670,7 @@ describe('E2E §PROVEEDORES-ANCLA', () => {
         expect([mc.status, mc.body.marketCents, mc.body.capCents, mc.body.priceBasis]).toEqual([200, null, RAW, 'unchecked']);
         const alta = await post(c.cardId);
         expect([alta.status, code(alta)]).toEqual([422, 'NO_CHECKED_PRICE']);
-        const acc = await accept(o.body.id);
+        const acc = await accept(o.body.id, PCT_CHECKED);
         expect([acc.status, code(acc)]).toEqual([422, 'NO_CHECKED_PRICE']);
         const shop = await A('GET', '/supplier/requests', supplier);
         expect([shop.status, shop.body.data]).toEqual([200, []]);
@@ -564,7 +699,7 @@ describe('E2E §PROVEEDORES-ANCLA', () => {
     }
     const shop = await reads(() => A('GET', '/supplier/requests', supplier));
     expect([shop.out.body.total, shop.readers]).toEqual([3, 1]);
-    for (const o of (await A('GET', '/admin/supply-offers', admin)).body.data) await accept(o.id);
+    for (const o of (await A('GET', '/admin/supply-offers', admin)).body.data) await accept(o.id, PCT_CHECKED);
     await mode('shadow');
     await mode('on');
     const pur = await reads(() => A('GET', '/admin/supply-purchases', admin));

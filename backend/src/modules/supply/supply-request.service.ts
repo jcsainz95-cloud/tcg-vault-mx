@@ -5,7 +5,7 @@ import { FINISH_VALUES } from '../../common/enum-values';
 import { parseEnumFilter } from '../../common/enum-filter';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
-import { SupplyPrice, SupplyPricingService } from './supply-pricing.service';
+import { noCheckedPrice, SupplyPrice, SupplyPricingService } from './supply-pricing.service';
 import { DEFAULT_PCT_BPS, REQUEST_TTL_MS, SUPPLY_SETTINGS_ID, effectiveUnitCents } from './supply.constants';
 import { CreateSupplyRequestDto, PatchSupplyRequestDto, pageOf } from './supply.dto';
 import { CardWithSet, PriceShown, requestAdminView, requestSupplierView } from './supply-views';
@@ -13,8 +13,6 @@ import { CardWithSet, PriceShown, requestAdminView, requestSupplierView } from '
 const WITH_CARD = { card: { include: { set: true } } } as const;
 
 type PricedRequest = { cardId: string; finish: Finish; pctBps: number | null; fixedCents: number | null };
-export const noCheckedPrice = () => BusinessException.validation('NO_CHECKED_PRICE', 'This card has no verified price: only a fixed unit price applies');
-
 @Injectable()
 export class SupplyRequestService {
   constructor(

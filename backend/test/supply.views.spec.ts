@@ -1,7 +1,7 @@
 import { offerAdminView, offerSupplierView, purchaseView, requestSupplierView } from '../src/modules/supply/supply-views';
 
 /** Prueba de FUGA: las vistas de proveedor jamás exponen mercado, %, tope, ajustes internos ni a otras tiendas. */
-const FORBIDDEN = ['pctBps', 'marketCents', 'capCents', 'aboveCap', 'fixedPrice', 'adjustBps', 'pctOfMarketBps', 'isBest', 'inventoryItemIds', 'supplier', 'createdById', 'idempotencyKey', 'receiveKey', 'verifyKey', 'requestFixedPrice'];
+const FORBIDDEN = ['pctBps', 'marketCents', 'capCents', 'aboveCap', 'fixedPrice', 'adjustBps', 'pctOfMarketBps', 'isBest', 'inventoryItemIds', 'supplier', 'createdById', 'idempotencyKey', 'receiveKey', 'verifyKey', 'requestFixedPrice', 'payUnitCents', 'payTotalCents', 'acceptBlock'];
 const keysDeep = (v: unknown, out: string[] = []): string[] => {
   if (Array.isArray(v)) v.forEach((x) => keysDeep(x, out));
   else if (v && typeof v === 'object' && !(v instanceof Date)) for (const [k, x] of Object.entries(v)) { out.push(k); keysDeep(x, out); }
