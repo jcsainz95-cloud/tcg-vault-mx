@@ -52,7 +52,7 @@ Mismo filtro que la tienda (`range()`, `admin.service.ts:494`): `from`/`to` `YYY
 ## 5. Pantalla (`/admin/m7`, solo `super_admin`; textos literales en `DECISIONES.md` §CARDSHOW-E4)
 - Pestaña del informe: sección **Card Show** visible (sin plegar) entre las 4 cifras (`PnlFigures`) y las preguntas; lee la consulta `pnl` que ya existe. Todo en 0 ⇒ una frase.
 - «Ver estado de resultados completo» (`admin.reports.kit.foldStatement`; no «…por línea»): bajo el resultado neto de la tienda, «Resultado del Card Show» y «Tienda + Card Show».
-- La pantalla no suma ni resta; sin `cardShow` en la respuesta, no pinta nada. La pestaña «Finanzas» de `/admin/card-show` (CSE-6.5) es de **E8**.
+- La pantalla no suma ni resta (IVA negativo y nota del bloque «IVA cobrado»: `DECISIONES.md` §CARDSHOW-E4); sin `cardShow` en la respuesta, no pinta nada. La pestaña «Finanzas» de `/admin/card-show` (CSE-6.5) es de **E8**.
 
 ## 6. Criterios (verde · **rojo**)
 - CSB-55 [B] Sin datos, las 15 claves en 0 y `contributionCents = profitCents`; con datos, las 4 identidades de §1 al centavo. **Rojo:** clave ausente, decimal o resultado sobre `grossCents`.
@@ -67,3 +67,4 @@ Mismo filtro que la tienda (`range()`, `admin.service.ts:494`): `from`/`to` `YYY
 - CSB-64 [SEG] Conector REST y MCP `deepEqual` al panel con datos; `cardShow` solo números; operador `403`. **Rojo:** un nombre, correo, número o id.
 - CSB-65 [F] Sección con cifras del servidor: vacío, negativo (signo y aviso) y estimada con sus textos; sin `cardShow` no falla. **Rojo:** sumar en pantalla u ocultar el negativo.
 - CSB-66 [F] Los dos renglones del estado, la nota de IVA y la de alcance; ES/EN sin claves crudas; 400 px sin desplazamiento. **Rojo:** «Resultado neto» de la tienda con el Card Show dentro.
+- CSB-67 [B] Compra de 30000 devuelta entera y después disputada ⇒ «Ventas»: `refunded=30000, disputed=0, net=0`, igual que `refundsCents=30000` aquí; devueltos 10000 y disputados 30000 ⇒ `10000` y `20000`. **Rojo:** `net` negativo.
