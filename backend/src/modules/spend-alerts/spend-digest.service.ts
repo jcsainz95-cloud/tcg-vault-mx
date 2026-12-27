@@ -21,6 +21,8 @@
  *    con tope de intentos (§3 «Tope»).
  */
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
+import { PricingService } from '../pricing/pricing.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MAIL_PORT, MailPort } from '../mail/mail.port';
 import {
@@ -33,6 +35,7 @@ import {
 } from './spend-alerts.constants';
 import {
   abandonedLine,
+  BrakePricing,
   datedBlock,
   DIGEST_BLOCK_IDS,
   DigestBlock,
@@ -102,7 +105,14 @@ export class SpendDigestService {
     // §LAK A.4 / §SPEI regla 9: por recoger (y el más antiguo) y la cuarentena de devoluciones. `@Optional()` por los dobles a mano.
     @Optional() private readonly pickup?: PickupService,
     @Optional() private readonly spei?: SpeiService,
+    // §FRENO-RETENCION §2: el bloque C consulta `pricing` al armarse. Por `ModuleRef` porque `PricingModule` ya importa este módulo.
+    @Optional() private readonly moduleRef?: ModuleRef,
   ) {}
+
+  private readonly brakePricing = (): BrakePricing => {
+    if (!this.moduleRef) throw new Error('PricingService no disponible');
+    return this.moduleRef.get(PricingService, { strict: false });
+  };
 
   async run(opts: { day?: string; now?: Date } = {}): Promise<DigestResult> {
     const now = opts.now ?? this.clock.now();
@@ -232,7 +242,7 @@ export class SpendDigestService {
     const unreadable: DigestBlockId[] = [];
     for (const id of DIGEST_BLOCK_IDS) {
       try {
-        const block = await readDigestBlock(this.prisma, id, day);
+        const block = await readDigestBlock(this.prisma, id, day, this.brakePricing);
         if (block) pushBlock(sections, block);
       } catch (e) {
         this.logger.error(`spend-digest ${day}: el bloque ${id} no se pudo leer (intento ${attempt}): ${e instanceof Error ? e.message : String(e)}`);
@@ -275,7 +285,7 @@ export class SpendDigestService {
         continue;
       }
       try {
-        const block = await readDigestBlock(this.prisma, id, missed);
+        const block = await readDigestBlock(this.prisma, id, missed, this.brakePricing);
         if (block) pushBlock(sections, { es: datedBlock(block.es, missed, 'es'), en: datedBlock(block.en, missed, 'en') });
         else pushLine(sections, 'closing', recoveredEmptyLine(id, missed));
         marks.push({ action: AUDIT_DIGEST_BLOCK_RECOVERED, entityId });

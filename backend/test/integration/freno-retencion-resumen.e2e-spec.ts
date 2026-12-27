@@ -30,6 +30,7 @@ describe('E2E — §FRENO-RETENCION: el resumen de las 08:00 cuenta los fallos d
   const clean = async () => {
     await w.h.prisma.auditLog.deleteMany({ where: { action: { in: [BRAKE, STUCK, 'pricing.hold_released'] } } });
     await w.h.prisma.spendDigestRun.deleteMany({});
+    await w.h.prisma.priceReviewCase.deleteMany({ where: { cardId: { in: cardIds } } });
   };
 
   async function card(): Promise<{ id: string; label: string }> {
@@ -41,12 +42,22 @@ describe('E2E — §FRENO-RETENCION: el resumen de las 08:00 cuenta los fallos d
     return { id: c.id, label: `Carta Aviso ${run} ${seq} ${seq} (Set Aviso ${run})` };
   }
   async function row(day: string, entityId: string, after: object, hour = 12) {
-    await w.h.prisma.auditLog.create({ data: { action: BRAKE, entityType: 'PriceBrake', entityId, createdAt: mx(day, hour), after } });
+    await w.h.prisma.auditLog.create({ data: { action: BRAKE, entityType: 'PriceBrake', entityId, createdAt: mx(day, hour), after: { ...after, at: mx(day, hour).toISOString() } } });
   }
+  /** `held` se cuenta solo si al armar el correo la variante tiene caso vigente. */
+  const openCase = (cardId: string) =>
+    w.h.prisma.priceReviewCase.create({
+      data: { cardId, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', axis: 'sell', proposedMxnCents: 100_000, baselineMxnCents: 10_000, jumpFactorMilli: 10_000, sourceCount: 1, familyCount: 1, consensus: false, quotesSnapshot: [], status: 'open' },
+    });
+  /** La fila de tanda (lectura común caída) con `n` variantes. */
+  const batchRow = (day: string, n: number) =>
+    row(day, `run:${randomUUID()}`, { state: 'run', keys: Array.from({ length: n }, () => `${randomUUID()}|raw|raw:NM|normal`) });
+  /** El día resumido cuya ventana [08:00, 08:00) de México contiene ahora. */
+  const openDay = () => ymd(new Date(Date.now() - 14 * 3_600_000));
   const variantRow = (day: string, cardId: string, state: 'held' | 'unheld', from: number | null, to: number, hour = 12) =>
     row(day, `${cardId}|raw|raw:NM|normal`, { state, cardId, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', fromCents: from, toCents: to }, hour);
   const variantRunRow = (day: string, cardId: string, hour: number) =>
-    row(day, `${cardId}|raw|raw:NM|normal`, { state: 'run', cardId, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', variants: 1 }, hour);
+    row(day, `${cardId}|raw|raw:NM|normal`, { state: 'run', cardId, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal' }, hour);
 
   beforeAll(async () => {
     w = await createSpendWorld();
@@ -81,8 +92,8 @@ describe('E2E — §FRENO-RETENCION: el resumen de las 08:00 cuenta los fallos d
       unheld1: 'No se pudo retener 1 precio con un cambio grande; puede estar publicado con el precio nuevo:',
       unheld: 'No se pudieron retener 7 precios con un cambio grande; pueden estar publicados con el precio nuevo:',
       more: 'Y 2 más.',
-      run1: 'La revisión de cambios grandes no pudo correr para 1 precio; puede estar publicado sin revisar.',
-      run: 'La revisión de cambios grandes no pudo correr para 12 precios; alguno puede estar publicado sin revisar.',
+      run1: 'No pude revisar si 1 precio cambió de golpe; puede estar publicado sin revisar.',
+      run: 'No pude revisar si 12 precios cambiaron de golpe; pueden estar publicados sin revisar.',
       market: 'mercado',
       review: 'Ver precios por revisar',
       inventory: 'Abrir Inventario',
@@ -94,8 +105,8 @@ describe('E2E — §FRENO-RETENCION: el resumen de las 08:00 cuenta los fallos d
       unheld1: '1 price with a big change could not be held; it may be published at the new price:',
       unheld: '7 prices with a big change could not be held; they may be published at the new price:',
       more: 'And 2 more.',
-      run1: 'The big-change check could not run for 1 price; it may be published unchecked.',
-      run: 'The big-change check could not run for 12 prices; some may be published unchecked.',
+      run1: 'I could not check whether 1 price changed sharply; it may be published unchecked.',
+      run: 'I could not check whether 12 prices changed sharply; they may be published unchecked.',
       market: 'market',
       review: 'View prices to review',
       inventory: 'Open Inventory',
@@ -110,6 +121,7 @@ describe('E2E — §FRENO-RETENCION: el resumen de las 08:00 cuenta los fallos d
     await ownerLocale(locale);
     const held = [await card(), await card()];
     for (const c of held) await variantRow(day, c.id, 'held', 10_000, 100_000);
+    for (const c of held) await openCase(c.id);
     await variantRow(day, held[0].id, 'held', 10_000, 100_000); // repetida: cuenta 1
     const unheld = [] as { id: string; label: string }[];
     for (let i = 1; i <= 7; i += 1) {
@@ -118,8 +130,8 @@ describe('E2E — §FRENO-RETENCION: el resumen de las 08:00 cuenta los fallos d
       await variantRow(day, c.id, 'unheld', 10_000, 100_000 * i);
     }
     await variantRow(day, unheld[0].id, 'held', 10_000, 100_000); // `unheld` gana
-    await row(day, `run:${randomUUID()}`, { state: 'run', variants: 5 });
-    await row(day, `run:${randomUUID()}`, { state: 'run', variants: 7 });
+    await batchRow(day, 5);
+    await batchRow(day, 7);
 
     expect((await cronFor(day)).status).toBe('sent');
     expect(mine()).toHaveLength(1);
@@ -143,8 +155,9 @@ describe('E2E — §FRENO-RETENCION: el resumen de las 08:00 cuenta los fallos d
     const a = await card();
     const b = await card();
     await variantRow(day, a.id, 'held', 10_000, 100_000);
+    await openCase(a.id);
     await variantRow(plus(day, 2), b.id, 'unheld', null, 100_000);
-    await row(plus(day, 4), `run:${randomUUID()}`, { state: 'run', variants: 1 });
+    await batchRow(plus(day, 4), 1);
     expect((await cronFor(day)).status).toBe('sent');
     expect(mine()[0].text).toContain(t.held1);
     expect(mine()[0].text).not.toContain(t.inventory);
@@ -160,20 +173,20 @@ describe('E2E — §FRENO-RETENCION: el resumen de las 08:00 cuenta los fallos d
   // FR-14: el mismo día, la misma variante cuenta UNA vez (`unheld` > `run` > `held`), llegue en el orden que llegue.
   const DEDUP = {
     es: {
-      run2: 'La revisión de cambios grandes no pudo correr para 2 precios; alguno puede estar publicado sin revisar.',
-      run3: 'La revisión de cambios grandes no pudo correr para 3 precios; alguno puede estar publicado sin revisar.',
+      run2: 'No pude revisar si 2 precios cambiaron de golpe; pueden estar publicados sin revisar.',
+      run3: 'No pude revisar si 3 precios cambiaron de golpe; pueden estar publicados sin revisar.',
       unheld3: 'No se pudieron retener 3 precios con un cambio grande; pueden estar publicados con el precio nuevo:',
       anyHeld: 'No se pudo actualizar la revisión',
       anyUnheld: ' retener ',
-      anyRun: 'no pudo correr',
+      anyRun: 'No pude revisar',
     },
     en: {
-      run2: 'The big-change check could not run for 2 prices; some may be published unchecked.',
-      run3: 'The big-change check could not run for 3 prices; some may be published unchecked.',
+      run2: 'I could not check whether 2 prices changed sharply; they may be published unchecked.',
+      run3: 'I could not check whether 3 prices changed sharply; they may be published unchecked.',
       unheld3: '3 prices with a big change could not be held; they may be published at the new price:',
       anyHeld: 'could not be updated',
       anyUnheld: 'could not be held',
-      anyRun: 'could not run',
+      anyRun: 'could not check',
     },
   } as const;
 
@@ -191,6 +204,7 @@ describe('E2E — §FRENO-RETENCION: el resumen de las 08:00 cuenta los fallos d
     await variantRunRow(day, runFirst.id, 10);
     await variantRow(day, runFirst.id, 'held', 10_000, 100_000, 11);
     await variantRow(day, onlyHeld.id, 'held', 10_000, 100_000);
+    await openCase(onlyHeld.id);
     expect((await cronFor(day)).status).toBe('sent');
     const text = mine()[0].text;
     expect(text).toContain(TEXTS[locale].held1); // K=1: solo la que no tiene otra fila
@@ -231,7 +245,7 @@ describe('E2E — §FRENO-RETENCION: el resumen de las 08:00 cuenta los fallos d
     const d = DEDUP[locale];
     await ownerLocale(locale);
     const c = await card();
-    await row(day, `run:${randomUUID()}`, { state: 'run', variants: 3 });
+    await batchRow(day, 3);
     await variantRow(day, c.id, 'unheld', 10_000, 100_000);
     expect((await cronFor(day)).status).toBe('sent');
     const text = mine()[0].text;
@@ -246,6 +260,7 @@ describe('E2E — §FRENO-RETENCION: el resumen de las 08:00 cuenta los fallos d
     const day = '2036-05-12';
     await w.h.prisma.auditLog.create({ data: { action: STUCK, entityType: 'PriceReviewCase', entityId: `nk-${run}`, createdAt: mx(day, 12), after: {} } });
     await variantRow(day, c.id, 'held', 10_000, 100_000);
+    await openCase(c.id);
     expect((await cronFor(day)).status).toBe('sent');
     const text = mine()[0].text;
     expect(text.indexOf('Precios retenidos sin asentarse: 1.')).toBeGreaterThanOrEqual(0);
@@ -284,8 +299,7 @@ describe('E2E — §FRENO-RETENCION: el resumen de las 08:00 cuenta los fallos d
     }
     expect(waits).toEqual([5_000, 30_000]);
     expect(await w.h.prisma.priceReviewCase.count({ where: { cardId: { in: ids }, status: 'open' } })).toBe(100);
-    const mxToday = ymd(new Date(Date.now() - 6 * 3_600_000));
-    expect((await cronFor(mxToday)).status).toBe('sent');
+    expect((await cronFor(openDay())).status).toBe('sent');
     expect(mine()[0].text).toContain('No se pudo actualizar la revisión de 100 precios retenidos. Siguen retenidos.');
   }, 180_000);
 
@@ -308,7 +322,7 @@ describe('E2E — §FRENO-RETENCION: el resumen de las 08:00 cuenta los fallos d
     await sweep();
     await sweep();
     expect(await w.h.prisma.auditLog.count({ where: { action: BRAKE, entityId: `${id}|raw|raw:NM|normal` } })).toBe(2);
-    expect((await cronFor(ymd(new Date(Date.now() - 6 * 3_600_000)))).status).toBe('sent');
+    expect((await cronFor(openDay())).status).toBe('sent');
     expect(mine()[0].text).toContain(TEXTS[locale].run1);
   });
 });

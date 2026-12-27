@@ -5,10 +5,13 @@
  * Todo sale de la base al armar; el dinero son centavos enteros y solo se formatea con `mailMoney`. ⛔ El bloque B no trae teléfono,
  * correo ni apellido completo: la consulta ni siquiera los lee (salvo la inicial del apellido).
  */
+import { Finish, ProductType } from '@prisma/client';
+import { variantKey } from '../../common/variant-key';
 import { PrismaService } from '../../prisma/prisma.service';
 import { appUrl } from '../buylist/mail-shell';
 import { GAME_LABEL } from '../card-show/eventos/card-show-signup.templates';
 import { finishLabel } from '../pricing/price-evidence.service';
+import type { PricingService } from '../pricing/pricing.service';
 import { mxDaysRange } from './mx-day';
 import { AUDIT_BRAKE_FAILED, AUDIT_HOLD_RELEASED, AUDIT_HOLD_STUCK } from './spend-alerts.constants';
 import { mailDay, mailMoney, MailLocale } from './spend-alert-text';
@@ -84,13 +87,21 @@ export const datedBlock = (b: DigestBlock, day: string, l: MailLocale): DigestBl
   title: `${b.title} (${l === 'en' ? 'for' : 'del'} ${mailDay(day, l)})`,
 });
 
+/** Lo que el bloque C consulta de `pricing` al armar el correo (§FRENO-RETENCION §2). */
+export type BrakePricing = Pick<PricingService, 'vigenteReviewCases'>;
+
+/** §FRENO-RETENCION §2: la hora de México a la que sale el resumen y en la que cortan las filas del freno. */
+const BRAKE_WINDOW_HOUR = 8;
+
 /** Lee y arma un bloque del día de México `day`; `null` si no hay nada que decir. LANZA si no se puede leer (el llamador decide). */
-export function readDigestBlock(prisma: PrismaService, id: DigestBlockId, day: string): Promise<Localized<DigestBlock> | null> {
+export function readDigestBlock(prisma: PrismaService, id: DigestBlockId, day: string, pricing: () => BrakePricing): Promise<Localized<DigestBlock> | null> {
   const range = mxDaysRange(day, day);
   const createdAt = { gte: range.gte, lt: range.lt };
   if (id === 'A') return releasedBlock(prisma, createdAt);
   if (id === 'B') return vendorsBlock(prisma, createdAt);
-  return stuckBlock(prisma, createdAt);
+  // Las filas del freno cortan a las 08:00 (por su hora de ESCRITURA: una fila que entra tarde sale en la ventana en que entró).
+  const late = BRAKE_WINDOW_HOUR * 3_600_000;
+  return stuckBlock(prisma, createdAt, { gte: new Date(range.gte.getTime() + late), lt: new Date(range.lt.getTime() + late) }, pricing);
 }
 
 type Range = { gte: Date; lt: Date };
@@ -213,64 +224,155 @@ async function vendorsBlock(prisma: PrismaService, createdAt: Range): Promise<Lo
   });
 }
 
-interface Unheld {
-  entityId: string;
+/** Las cuatro columnas que identifican una variante del freno (`variantKey`). */
+interface BrakeVariant {
   cardId: string;
-  productType: string;
+  productType: ProductType;
   gradeKey: string;
-  finish: string;
+  finish: Finish;
+}
+/** Una fila `pricing.brake_failed` ya leída, para UNA variante (la de tanda `run:{uuid}` da una por cada `keys`). */
+interface BrakeEntry {
+  state: 'held' | 'unheld' | 'run';
+  at: Date;
   fromCents: number | null;
   toCents: number;
 }
+interface Unheld extends BrakeVariant {
+  entityId: string;
+  fromCents: number | null;
+  toCents: number;
+}
+interface Unchecked extends BrakeVariant {
+  entityId: string;
+  /** La hora del PRIMER fallo de la variante en la ventana. */
+  at: Date;
+}
+interface BrakeSummary {
+  held: number;
+  ready: number;
+  unheld: Unheld[];
+  run: Unchecked[];
+}
 
-/** §FRENO-RETENCION §2: las filas `pricing.brake_failed` del día, por `entityId` distinto: cada uno cuenta una vez (`unheld` > `run` > `held`). */
-async function brakeFailures(prisma: PrismaService, createdAt: Range): Promise<{ held: number; unheld: Unheld[]; run: number }> {
+const CASE_BATCH = 500;
+
+function variantOfKey(vk: unknown): BrakeVariant | null {
+  if (typeof vk !== 'string') return null;
+  const [cardId, productType, gradeKey, finish, extra] = vk.split('|');
+  if (extra !== undefined || !cardId || !gradeKey) return null;
+  if (!(productType in ProductType) || !(finish in Finish)) return null;
+  return { cardId, productType: productType as ProductType, gradeKey, finish: finish as Finish };
+}
+
+/** Las filas por variante distinta, en orden de fallo (`at`). Una fila ilegible LANZA: todo el bloque queda sin leer. */
+async function brakeRows(prisma: PrismaService, createdAt: Range): Promise<Map<string, { variant: BrakeVariant; entries: BrakeEntry[] }>> {
   const audit = await prisma.auditLog.findMany({
     where: { action: AUDIT_BRAKE_FAILED, createdAt },
     select: { entityId: true, after: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
-  const held = new Set<string>();
-  const unheld = new Map<string, Unheld>();
-  const run = new Map<string, number>();
+  const out = new Map<string, { variant: BrakeVariant; entries: BrakeEntry[] }>();
   for (const a of audit) {
-    const id = a.entityId ?? '';
-    const f = a.after as (Partial<Unheld> & { state?: string; keys?: unknown }) | null;
-    if (f?.state === 'run') run.set(id, Array.isArray(f.keys) ? f.keys.length : Number.isSafeInteger((f as { variants?: unknown }).variants) ? ((f as { variants: number }).variants) : 1);
-    else if (f?.state === 'held') held.add(id);
-    else if (f?.state === 'unheld' && typeof f.cardId === 'string' && Number.isSafeInteger(f.toCents)) unheld.set(id, { ...(f as Unheld), entityId: id });
-    else throw new Error(`fallo del freno ${id || '?'} sin datos legibles`);
+    const unreadable = () => new Error(`fallo del freno ${a.entityId ?? '?'} sin datos legibles`);
+    const f = a.after as { state?: unknown; at?: unknown; keys?: unknown; cardId?: unknown; productType?: unknown; gradeKey?: unknown; finish?: unknown; fromCents?: unknown; toCents?: unknown } | null;
+    if (!f || (f.state !== 'held' && f.state !== 'unheld' && f.state !== 'run') || typeof f.at !== 'string') throw unreadable();
+    const at = new Date(f.at);
+    if (Number.isNaN(at.getTime())) throw unreadable();
+    const batch = f.state === 'run' && f.keys !== undefined;
+    if (batch && (!Array.isArray(f.keys) || f.keys.length === 0)) throw unreadable();
+    const keys = batch ? (f.keys as unknown[]) : [`${String(f.cardId)}|${String(f.productType)}|${String(f.gradeKey)}|${String(f.finish)}`];
+    if (!batch && typeof f.cardId !== 'string') throw unreadable();
+    if (f.state === 'unheld' && (!Number.isSafeInteger(f.toCents) || !(f.fromCents === null || Number.isSafeInteger(f.fromCents)))) throw unreadable();
+    for (const k of keys) {
+      const variant = variantOfKey(k);
+      if (!variant) throw unreadable();
+      const vk = variantKey(variant);
+      let slot = out.get(vk);
+      if (!slot) out.set(vk, (slot = { variant, entries: [] }));
+      slot.entries.push({ state: f.state, at, fromCents: (f.fromCents as number | null | undefined) ?? null, toCents: (f.toCents as number | undefined) ?? 0 });
+    }
   }
-  // La fila `run:{uuid}` de tanda no dice variantes: su id no choca con ninguna y se suma aparte.
-  for (const id of unheld.keys()) {
-    held.delete(id);
-    run.delete(id);
-  }
-  for (const id of run.keys()) held.delete(id);
-  return { held: held.size, unheld: [...unheld.values()], run: [...run.values()].reduce((s, v) => s + v, 0) };
+  for (const slot of out.values()) slot.entries.sort((x, y) => x.at.getTime() - y.at.getTime());
+  return out;
 }
 
-async function stuckBlock(prisma: PrismaService, createdAt: Range): Promise<Localized<DigestBlock> | null> {
+/**
+ * §FRENO-RETENCION §2: cada variante cuenta UNA vez, según el caso VIGENTE al armar el correo. Con caso y solo filas `held` ⇒ `held`;
+ * con caso que CUBRE todo lo que falló (`unheld`: su base es el `fromCents` de la más antigua; `run`: nació antes de su `at`) ⇒ `ready`;
+ * sin caso o sin cubrir ⇒ `unheld`, si no `run`; solo `held` y sin caso ⇒ no sale.
+ */
+async function brakeFailures(prisma: PrismaService, createdAt: Range, pricing: () => BrakePricing): Promise<BrakeSummary> {
+  const rows = await brakeRows(prisma, createdAt);
+  const out: BrakeSummary = { held: 0, ready: 0, unheld: [], run: [] };
+  if (rows.size === 0) return out;
+  const variants = [...rows.values()].map((r) => r.variant);
+  const reader = pricing();
+  const cases = new Map<string, { baselineMxnCents: number | null; createdAt: Date }>();
+  for (let i = 0; i < variants.length; i += CASE_BATCH) {
+    for (const [k, c] of await reader.vigenteReviewCases(variants.slice(i, i + CASE_BATCH))) cases.set(k, c);
+  }
+  for (const [vk, { variant, entries }] of rows) {
+    const unheld = entries.filter((e) => e.state === 'unheld');
+    const run = entries.filter((e) => e.state === 'run');
+    const c = cases.get(vk);
+    if (c) {
+      if (unheld.length === 0 && run.length === 0) {
+        out.held += 1;
+        continue;
+      }
+      const base = unheld.length === 0 || (unheld[0].fromCents !== null && c.baselineMxnCents === unheld[0].fromCents);
+      if (base && run.every((e) => c.createdAt.getTime() < e.at.getTime())) {
+        out.ready += 1;
+        continue;
+      }
+    }
+    if (unheld.length > 0) out.unheld.push({ ...variant, entityId: vk, fromCents: unheld[0].fromCents, toCents: unheld[unheld.length - 1].toCents });
+    else if (run.length > 0) out.run.push({ ...variant, entityId: vk, at: run[0].at });
+  }
+  return out;
+}
+
+async function stuckBlock(prisma: PrismaService, createdAt: Range, brakeAt: Range, pricing: () => BrakePricing): Promise<Localized<DigestBlock> | null> {
   const audit = await prisma.auditLog.findMany({ where: { action: AUDIT_HOLD_STUCK, createdAt }, select: { entityId: true } });
   const n = new Set(audit.map((a) => a.entityId)).size;
-  const failed = await brakeFailures(prisma, createdAt);
+  const failed = await brakeFailures(prisma, brakeAt, pricing);
   const k = failed.held;
+  const r = failed.ready;
   const m = failed.unheld.length;
-  const v = failed.run;
-  if (n === 0 && k === 0 && m === 0 && v === 0) return null;
+  const v = failed.run.length;
+  if (n === 0 && k === 0 && r === 0 && m === 0 && v === 0) return null;
   const delta = (u: Unheld) => Math.abs(u.toCents - (u.fromCents ?? 0));
   const top = [...failed.unheld]
     .sort((x, y) => delta(y) - delta(x) || y.toCents - x.toCents || (x.entityId < y.entityId ? -1 : x.entityId > y.entityId ? 1 : 0))
     .slice(0, TOP_CHANGES);
-  const byId = top.length > 0 ? await cardNames(prisma, top.map((u) => u.cardId)) : new Map<string, string>();
+  const byId = await cardNames(prisma, [...top, ...failed.run].map((u) => u.cardId));
   return localized((l) => {
     const en = l === 'en';
     const rows: DigestRow[] = [];
     const prose = (text: string) => rows.push({ kind: 'prose', text });
     if (n > 0) prose(en ? `Held prices not settling yet: ${n}. The new price is still held.` : `Precios retenidos sin asentarse: ${n}. El precio nuevo sigue retenido.`);
-    if (k === 1) prose(en ? 'The review of 1 held price could not be updated. It is still held.' : 'No se pudo actualizar la revisión de 1 precio retenido. Sigue retenido.');
-    else if (k > 1) {
-      prose(en ? `The review of ${k} held prices could not be updated. They are still held.` : `No se pudo actualizar la revisión de ${k} precios retenidos. Siguen retenidos.`);
+    if (k === 1) {
+      prose(en ? 'The review of 1 held price could not be updated. It is still held. Nothing for you to do.' : 'No se pudo actualizar la revisión de 1 precio retenido. Sigue retenido. No tienes que hacer nada.');
+    } else if (k > 1) {
+      prose(
+        en
+          ? `The review of ${k} held prices could not be updated. They are still held. Nothing for you to do.`
+          : `No se pudo actualizar la revisión de ${k} precios retenidos. Siguen retenidos. No tienes que hacer nada.`,
+      );
+    }
+    if (r === 1) {
+      prose(
+        en
+          ? '1 price whose check failed is now held. Nothing for you to do; you can decide it under “View prices to review”.'
+          : '1 precio cuya revisión falló ya está retenido. No tienes que hacer nada; puedes decidirlo en «Ver precios por revisar».',
+      );
+    } else if (r > 1) {
+      prose(
+        en
+          ? `${r} prices whose check failed are now held. Nothing for you to do; you can decide them under “View prices to review”.`
+          : `${r} precios cuya revisión falló ya están retenidos. No tienes que hacer nada; puedes decidirlos en «Ver precios por revisar».`,
+      );
     }
     if (m > 0) {
       if (m === 1) {
@@ -290,14 +392,16 @@ async function stuckBlock(prisma: PrismaService, createdAt: Range): Promise<Loca
       if (m > TOP_CHANGES) prose(en ? `And ${m - TOP_CHANGES} more.` : `Y ${m - TOP_CHANGES} más.`);
     }
     if (v === 1) {
-      prose(en ? 'The big-change check could not run for 1 price; it may be published unchecked.' : 'La revisión de cambios grandes no pudo correr para 1 precio; puede estar publicado sin revisar.');
+      prose(en ? 'I could not check whether 1 price changed sharply; it may be published unchecked.' : 'No pude revisar si 1 precio cambió de golpe; puede estar publicado sin revisar.');
     } else if (v > 1) {
       prose(
         en
-          ? `The big-change check could not run for ${v} prices; some may be published unchecked.`
-          : `La revisión de cambios grandes no pudo correr para ${v} precios; alguno puede estar publicado sin revisar.`,
+          ? `I could not check whether ${v} prices changed sharply; they may be published unchecked.`
+          : `No pude revisar si ${v} precios cambiaron de golpe; pueden estar publicados sin revisar.`,
       );
     }
+    // E2: la lista de `run` llega en E3.
+    for (const u of failed.run) rows.push({ kind: 'mono', text: `${byId.get(u.cardId) ?? u.cardId} · ${finishLabel(u.finish)}` });
     const base = appUrl('admin/m10', l);
     if (base) rows.push({ kind: 'link', label: en ? 'View prices to review' : 'Ver precios por revisar', url: `${base}#precios-por-revisar` });
     const inventory = m > 0 ? appUrl('admin/m1', l) : null;
