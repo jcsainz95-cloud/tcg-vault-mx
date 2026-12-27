@@ -2544,7 +2544,9 @@
         "uncheckedNote": "Carta sin precio comprobado: tu tope es el mercado sin comprobar ({cap}).",
         "acceptFor": "Aceptar por {total}",
         "payDiffers": "La tienda ofreció {offered}; pagarás {pay} c/u (tu precio de hoy).",
-        "requestAboveCap": "Tu solicitud está en {price}, arriba del tope ({cap}). Bájala en «Solicitudes» para aceptar."
+        "requestAboveCap": "Tu solicitud está en {price}, arriba del tope ({cap}). Bájala en «Solicitudes» para aceptar.",
+        "coveredWarn": "La solicitud ya no tiene piezas suficientes para esta oferta. Puedes rechazarla; si no, vence sola.",
+        "goneWarn": "La solicitud o la oferta ya no está vigente. No tienes que hacer nada: se cierra sola."
       },
       "purchases": {
         "status": "Estado",

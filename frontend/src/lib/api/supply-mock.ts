@@ -24,6 +24,8 @@ import type {
 import type { SuggestionStatus, SupplySuggestion } from './supply-suggestions';
 
 export const SUPPLY_MOCK_KEY = 'tcg.mock.supply';
+/** Aparte del escenario: añade una oferta sobre una solicitud ya cubierta (§8, criterio 19). */
+export const SUPPLY_MOCK_COVERED_KEY = 'tcg.mock.supply.covered';
 
 function scenario(): PriceBasis | null {
   if (typeof window === 'undefined') return null;
@@ -131,10 +133,15 @@ function offer(s: PriceBasis, id: string, requestId: string, c: SupplyCard, unit
 
 /** `high`: 51900 ofertados antes del cambio. `low`: 10300, pero su solicitud (A en `unchecked`, B en el resto) ya no lo admite. */
 function offers(s: PriceBasis): SupplyOfferAdmin[] {
-  return [
+  const rows = [
     offer(s, 'mock-offer-high', 'mock-req-a', CARD_A, 51900, PRICE[s].pctOfFixed),
     offer(s, 'mock-offer-low', s === 'unchecked' ? 'mock-req-a' : 'mock-req-b', CARD_B, 10300, PRICE[s].pctOfSuggested),
   ];
+  if (typeof window !== 'undefined' && window.localStorage.getItem(SUPPLY_MOCK_COVERED_KEY) === '1') {
+    const c = card('mock-card-c', 'Carta de muestra C', '3');
+    rows.push({ ...offer(s, 'mock-offer-covered', 'mock-req-b', c, 10300, PRICE[s].pctOfSuggested), acceptBlock: 'COVERED' });
+  }
+  return rows;
 }
 
 export function mockOffers(status?: OfferStatus): SupplyOfferAdmin[] | null {
@@ -152,7 +159,7 @@ export function mockRespondOffer(
   const closed = { payUnitCents: null, payTotalCents: null, acceptBlock: null };
   if (action === 'reject') return Promise.resolve({ offer: { ...o, ...closed, status: 'rejected' } });
   // Como el servidor: primero el motivo de bloqueo, después el precio confirmado.
-  if (o.acceptBlock) return fail(422, o.acceptBlock);
+  if (o.acceptBlock) return fail(o.acceptBlock === 'COVERED' ? 409 : 422, o.acceptBlock);
   if (expectedUnitCents === undefined) return fail(400, 'VALIDATION_ERROR');
   if (expectedUnitCents !== o.payUnitCents) return fail(409, 'SUPPLY_PRICE_CHANGED');
   return Promise.resolve({

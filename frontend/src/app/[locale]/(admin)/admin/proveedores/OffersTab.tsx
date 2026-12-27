@@ -10,7 +10,6 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { QueryState } from '@/components/ui/QueryState';
 import { Select } from '@/components/ui/Select';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { asApiError } from '@/lib/api-client';
 import { ApiErrorBanner } from '@/components/supplier/ApiErrorBanner';
 import { CardLine } from '@/components/supplier/CardLine';
 import { Expiry } from '@/components/supplier/Expiry';
@@ -21,8 +20,8 @@ import type { AppLocale } from '@/i18n/routing';
 import { listSupplyOffers, respondSupplyOffer, type OfferStatus, type SupplyOfferAdmin } from '@/lib/api/suppliers';
 
 const STATUSES: OfferStatus[] = ['open', 'accepted', 'rejected', 'withdrawn', 'expired'];
-/** Errores de «Aceptar» que delatan una fila vieja: el precio cambió (409) o ahora está bloqueada (422). */
-const STALE_ROW = /^(SUPPLY_PRICE_CHANGED|ABOVE_|NO_)/;
+/** §8: bloqueos de una oferta que ya no cabe. Mandan sobre los de precio y se ve solo su aviso. */
+const DEAD_END: Record<string, 'coveredWarn' | 'goneWarn'> = { COVERED: 'coveredWarn', INVALID_STATE: 'goneWarn', OFFER_EXPIRED: 'goneWarn' };
 
 /** Ofertas recibidas: aceptar o rechazar (super_admin). El servidor aplica el tope duro (422): mercado, o precio comprobado. */
 export function OffersTab() {
@@ -59,25 +58,28 @@ function OfferRow({ o, canAct }: { o: SupplyOfferAdmin; canAct: boolean }) {
   // §8: lo que se paga lo manda el servidor (un servidor anterior no lo manda: nulo, y «Aceptar» apagado).
   const payUnit = o.payUnitCents ?? null;
   const payTotal = o.payTotalCents ?? null;
-  const block = o.acceptBlock ?? null;
   const m = useMutation({
     mutationFn: (action: 'accept' | 'reject') => respondSupplyOffer(o.id, action, action === 'accept' ? (payUnit ?? undefined) : undefined),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin'] }),
-    // La fila que se veía ya estaba vieja (otro precio, o ya no se puede aceptar): recargar antes de soltar los botones.
-    onError: (e) => (STALE_ROW.test(asApiError(e)?.code ?? '') ? qc.invalidateQueries({ queryKey: ['admin'] }) : undefined),
+    // Si aceptar falla, la fila que se veía puede estar vieja: recargar antes de soltar los botones.
+    onError: (_e, action) => (action === 'accept' ? qc.invalidateQueries({ queryKey: ['admin'] }) : undefined),
   });
   // §PROVEEDORES-ANCLA §4: avisos solo en abiertas; sobre el tope manda su aviso. Solo se lee lo que manda el servidor.
   const open = o.status === 'open';
-  const overCap = open && o.aboveCap;
+  const block = o.acceptBlock ?? null;
+  const deadEnd = open && block != null ? DEAD_END[block] : undefined;
+  // Con un bloqueo de estos, ningún aviso de precio.
+  const priced = open && !deadEnd;
+  const overCap = priced && o.aboveCap;
   const noRef = o.marketCents == null;
-  const paused = open && !o.aboveCap && noRef && o.requestFixedPrice === false;
-  const note = open && !o.aboveCap && o.priceBasis === 'unchecked' && o.requestFixedPrice === true && o.capCents != null;
+  const paused = priced && !o.aboveCap && noRef && o.requestFixedPrice === false;
+  const note = priced && !o.aboveCap && o.priceBasis === 'unchecked' && o.requestFixedPrice === true && o.capCents != null;
   const cap = o.capCents != null ? formatMoneyCents(o.capCents, locale) : '';
   const canAccept = open && payUnit != null && payTotal != null && block == null && !o.aboveCap && !paused;
   // El precio vigente de la solicitud rebasa el tope (la oferta no): se arregla en «Solicitudes».
-  const requestAbove = open && !o.aboveCap && payUnit != null && o.capCents != null && block?.startsWith('ABOVE_') === true;
+  const requestAbove = priced && !o.aboveCap && payUnit != null && o.capCents != null && block?.startsWith('ABOVE_') === true;
   const differs = canAccept && payUnit !== o.unitCents;
-  const blocked = overCap || paused || requestAbove;
+  const blocked = deadEnd != null || overCap || paused || requestAbove;
   const whyId = useId();
   return (
     <div className="flex flex-col gap-3">
@@ -92,12 +94,14 @@ function OfferRow({ o, canAct }: { o: SupplyOfferAdmin; canAct: boolean }) {
       </div>
       {blocked && (
         <div id={whyId}>
-          <Banner variant={paused ? 'warning' : 'danger'}>
-            {overCap
-              ? t(o.priceBasis === 'checked' ? 'aboveCheckedWarn' : 'aboveCapWarn', { cap })
-              : paused
-                ? t(o.priceBasis === 'unchecked' ? 'pausedUnchecked' : 'pausedNoMarket')
-                : t('requestAboveCap', { price: formatMoneyCents(payUnit as number, locale), cap })}
+          <Banner variant={deadEnd || paused ? 'warning' : 'danger'}>
+            {deadEnd
+              ? t(deadEnd)
+              : overCap
+                ? t(o.priceBasis === 'checked' ? 'aboveCheckedWarn' : 'aboveCapWarn', { cap })
+                : paused
+                  ? t(o.priceBasis === 'unchecked' ? 'pausedUnchecked' : 'pausedNoMarket')
+                  : t('requestAboveCap', { price: formatMoneyCents(payUnit as number, locale), cap })}
           </Banner>
         </div>
       )}

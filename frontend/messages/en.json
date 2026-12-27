@@ -2544,7 +2544,9 @@
         "uncheckedNote": "No verified price for this card: your cap is the unverified market price ({cap}).",
         "acceptFor": "Accept for {total}",
         "payDiffers": "The store offered {offered}; you pay {pay} each (your price today).",
-        "requestAboveCap": "Your request is at {price}, above the cap ({cap}). Lower it in Requests to accept."
+        "requestAboveCap": "Your request is at {price}, above the cap ({cap}). Lower it in Requests to accept.",
+        "coveredWarn": "The request no longer has enough open quantity for this offer. You can reject it; otherwise it expires on its own.",
+        "goneWarn": "The request or the offer is no longer active. There is nothing to do: it closes on its own."
       },
       "purchases": {
         "status": "Status",

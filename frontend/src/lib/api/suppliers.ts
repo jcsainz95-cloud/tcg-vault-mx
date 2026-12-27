@@ -108,7 +108,7 @@ export interface SupplyOfferAdmin {
   requestFixedPrice?: boolean;
   /**
    * §PROVEEDORES-ANCLA §8 (solo oferta `open`): lo que «Aceptar» pagaría por pieza y en total, y el código con el que fallaría
-   * (`ABOVE_*` / `NO_*`). Un servidor anterior no los manda: se tratan como nulos y «Aceptar» queda apagado.
+   * (`OFFER_EXPIRED`, `INVALID_STATE`, `COVERED`, `ABOVE_*`, `NO_*`). Un servidor anterior no los manda: se tratan como nulos y «Aceptar» queda apagado.
    */
   payUnitCents?: number | null;
   payTotalCents?: number | null;

@@ -94,10 +94,13 @@ describe('§PROVEEDORES-ANCLA §8 · criterio 17: se ve lo que se paga', () => {
   });
 });
 
-describe('§PROVEEDORES-ANCLA §8 · el bloqueo llega al aceptar (la fila estaba vieja)', () => {
-  it.each(['ABOVE_CHECKED_CAP', 'ABOVE_MARKET_CAP', 'NO_CHECKED_PRICE', 'NO_MARKET'])('422 %s: recarga la lista', async (code) => {
+describe('§PROVEEDORES-ANCLA §8 · si aceptar falla, se recarga la lista', () => {
+  it.each([
+    [422, 'ABOVE_CHECKED_CAP'], [422, 'ABOVE_MARKET_CAP'], [422, 'NO_CHECKED_PRICE'], [422, 'NO_MARKET'],
+    [409, 'COVERED'], [409, 'INVALID_STATE'], [410, 'OFFER_EXPIRED'],
+  ])('%i %s', async (status, code) => {
     const list = vi.spyOn(api, 'listSupplyOffers').mockResolvedValue(paged([offer()]));
-    vi.spyOn(api, 'respondSupplyOffer').mockRejectedValue(new ApiClientError(422, { code, message: 'x' } as never));
+    vi.spyOn(api, 'respondSupplyOffer').mockRejectedValue(new ApiClientError(status, { code, message: 'x' } as never));
     mount(<OffersTab />);
     await userEvent.click(button(await row(), 'Aceptar por MX$103.00'));
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
@@ -148,6 +151,59 @@ describe('§PROVEEDORES-ANCLA §8 · criterio 18: bloqueada porque la solicitud 
   it('solo en abiertas: sin aviso ni diferencia', async () => {
     const li = await offerRow(above({ status: 'rejected' }));
     expect(li.textContent).not.toMatch(/Tu solicitud está en|La tienda ofreció/);
+  });
+});
+
+describe('§PROVEEDORES-ANCLA §8 · criterio 19: la oferta abierta que ya no cabe', () => {
+  const TEXT = {
+    es: {
+      covered: 'La solicitud ya no tiene piezas suficientes para esta oferta. Puedes rechazarla; si no, vence sola.',
+      gone: 'La solicitud o la oferta ya no está vigente. No tienes que hacer nada: se cierra sola.',
+      yes: 'Aceptar', no: 'Rechazar',
+    },
+    en: {
+      covered: 'The request no longer has enough open quantity for this offer. You can reject it; otherwise it expires on its own.',
+      gone: 'The request or the offer is no longer active. There is nothing to do: it closes on its own.',
+      yes: 'Accept', no: 'Reject',
+    },
+  } as const;
+  const OTHERS = /Rebasa|Above the|En pausa|On hold|Tu solicitud está|Your request is|tu tope es|your cap is|La tienda ofreció|The store offered/;
+  /** Condiciones de precio que, sin el bloqueo, sacarían cada uno de los otros avisos. */
+  const PRICE_CASES: [string, Partial<api.SupplyOfferAdmin>][] = [
+    ['se pagaría distinto', { payUnitCents: 14000, payTotalCents: 14000 }],
+    ['oferta sobre el tope', { unitCents: 80000, totalCents: 80000, aboveCap: true }],
+    ['solicitud sobre el tope', { capCents: 14832, payUnitCents: 51900, payTotalCents: 51900 }],
+    ['en pausa', { priceBasis: 'unchecked', marketCents: null, requestFixedPrice: false, payUnitCents: null, payTotalCents: null }],
+    ['sin precio comprobado', { priceBasis: 'unchecked', marketCents: null, requestFixedPrice: true }],
+  ];
+
+  describe.each([
+    ['COVERED', 'covered'], ['INVALID_STATE', 'gone'], ['OFFER_EXPIRED', 'gone'],
+  ] as const)('%s', (code, kind) => {
+    it.each(PRICE_CASES)('%s: «Aceptar» apagado y solo su aviso', async (_n, over) => {
+      const li = await offerRow(offer({ ...over, acceptBlock: code }));
+      const t = TEXT.es;
+      expect(button(li, t.yes).disabled).toBe(true);
+      expect(button(li, t.no).disabled).toBe(false);
+      expect(li.textContent).toContain(t[kind]);
+      expect(document.getElementById(button(li, t.yes).getAttribute('aria-describedby') as string)?.textContent).toContain(t[kind]);
+      expect(li.textContent).not.toMatch(OTHERS);
+    });
+
+    it('en inglés', async () => {
+      const li = await offerRow(offer({ acceptBlock: code }), 'en');
+      expect(button(li, TEXT.en.yes).disabled).toBe(true);
+      expect(li.textContent).toContain(TEXT.en[kind]);
+    });
+  });
+
+  it('409 COVERED al aceptar: tras recargar, la fila queda apagada con su aviso', async () => {
+    vi.spyOn(api, 'listSupplyOffers').mockResolvedValueOnce(paged([offer()])).mockResolvedValue(paged([offer({ acceptBlock: 'COVERED' })]));
+    vi.spyOn(api, 'respondSupplyOffer').mockRejectedValue(new ApiClientError(409, { code: 'COVERED', message: 'x' } as never));
+    mount(<OffersTab />);
+    await userEvent.click(button(await row(), 'Aceptar por MX$103.00'));
+    expect(await screen.findByText(TEXT.es.covered)).toBeTruthy();
+    expect(button(await row(), 'Aceptar').disabled).toBe(true);
   });
 });
 

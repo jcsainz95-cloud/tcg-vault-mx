@@ -2,13 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as client from '../api-client';
 import { config } from '../config';
 import { listSupplyOffers, respondSupplyOffer } from './suppliers';
-import { SUPPLY_MOCK_KEY } from './supply-mock';
+import { SUPPLY_MOCK_COVERED_KEY, SUPPLY_MOCK_KEY } from './supply-mock';
 
 /** §PROVEEDORES-ANCLA §8: aceptar manda `expectedUnitCents`; el simulado trae los campos nuevos como el servidor. */
 const before = config.useMocks;
 afterEach(() => {
   config.useMocks = before;
   window.localStorage.removeItem(SUPPLY_MOCK_KEY);
+  window.localStorage.removeItem(SUPPLY_MOCK_COVERED_KEY);
   vi.restoreAllMocks();
 });
 
@@ -50,5 +51,13 @@ describe('simulado · campos de §8', () => {
     await expect(respondSupplyOffer(low.id, 'accept', low.unitCents)).rejects.toMatchObject({ status: 409, code: 'SUPPLY_PRICE_CHANGED' });
     await expect(respondSupplyOffer(low.id, 'accept')).rejects.toMatchObject({ status: 400 });
     await expect(respondSupplyOffer(low.id, 'accept', 51900)).resolves.toMatchObject({ offer: { status: 'accepted', unitCents: 51900 } });
+  });
+
+  it('con la marca de «cubierta» aparece una tercera oferta que no se puede aceptar', async () => {
+    set('market');
+    window.localStorage.setItem(SUPPLY_MOCK_COVERED_KEY, '1');
+    const rows = (await listSupplyOffers()).data;
+    expect(rows.map((o) => o.acceptBlock)).toEqual([null, null, 'COVERED']);
+    await expect(respondSupplyOffer(rows[2].id, 'accept', rows[2].payUnitCents as number)).rejects.toMatchObject({ status: 409, code: 'COVERED' });
   });
 });
