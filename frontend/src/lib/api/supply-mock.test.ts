@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { config } from '../config';
 import {
   createSupplyRequest,
+  listSupplierOffers,
+  listSupplierPurchases,
+  listSupplierRequests,
   listSupplyOffers,
   listSupplyPurchases,
   listSupplyRequests,
@@ -73,5 +76,14 @@ describe('§PROVEEDORES-ANCLA · simulado', () => {
     const unv = rows.find((r) => r.skipReason === 'unverified')!;
     expect(unv).toMatchObject({ unitCents: null, marketCents: null, priceBasis: 'unchecked' });
     await expect(publishSupplySuggestion(unv.id, {}, 'k')).rejects.toMatchObject({ status: 409, code: 'QUARANTINED', details: { skipReason: 'unverified' } });
+  });
+});
+
+describe('§PROVEEDORES-ANCLA · el portal de la tienda no cambia', () => {
+  it('con escenario encendido, el portal sigue sin recibir nada del simulado de admin', async () => {
+    set('checked');
+    expect((await listSupplierRequests()).data).toEqual([]);
+    expect((await listSupplierOffers()).data).toEqual([]);
+    expect((await listSupplierPurchases()).data).toEqual([]);
   });
 });
