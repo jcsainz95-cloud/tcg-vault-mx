@@ -90,3 +90,6 @@ export function mockBountySuggestions(one?: { cardId: string; finish: Finish }):
     rows,
   };
 }
+
+// Centinela PROPIO de este módulo (un literal, no un import): si llegara a un build sin mocks, lo caza `postbuild`. Ver sentinel.ts.
+(globalThis as { __thMockBundle?: string }).__thMockBundle = 'th-mock-bundle-sentinel-5c1e';
