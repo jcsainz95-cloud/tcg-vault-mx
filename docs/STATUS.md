@@ -129,13 +129,13 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-27 · §CARDSHOW-BOLETOS E3 «ver ventas» · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
-- Hecho: interruptores de venta, liga «Comprar antes de abrir», cifras de venta, asistentes + CSV, contactos (ya filtran `kind=day`) y permiso solo super_admin por ruta. Sin cambio en `prisma/`, `payments/`, `orders/`, `inventory/` ni paquetes.
-- Medido: unitarias 12117/12117; integración 341 specs en 6 tandas 6270/6275 (rojos: `enum-query-axes` ×1, corregido ⇒ 1248/1248; `ids-stamped-ingest` ×1 ya conocido; `kyc-ine-links` ×2 por el S3 sustituto; `photo` ×1, sola 42/42); `tsc` y lint 0.
-- POR RATIFICAR (E3): bitácora de los interruptores; `PUT` de temporada sin el campo conserva el valor; etiquetas y hora local del CSV; 10/h propios para asistentes y `other` exige nota; `kind=pass` no filtra por día/tarifa; el pase del año sale en ventas aunque el evento no lo acepte; comodines de `q` escapados; `preview-link` 201 sin bitácora; contactos listan pases en cualquier estado.
-- POR RATIFICAR (E2b): `tickets/resend` con `formToken` malo da `400`; un cobro a mano avisa a quien pagó y a internos; QR entre 7 variantes; rótulo en el nombre del adjunto. Correo de boletos sin llave de idempotencia.
+## Backend (backend) — 2026-12-27 · §CARDSHOW-BOLETOS E2 (enmienda), E4 «Card Show en Finanzas» y correcciones de E3 · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
+- Hecho: CSB-54; `cardShow`/`withCardShow` en `/admin/finance/pnl`, IVA del negocio entero + CSV, conector (CSB-55..64); «Ventas» topa lo devuelto (CSB-67); bitácora de la liga de prueba; la ficha no lista lo no cobrado. 0 cambios en `prisma/`, `payments/`, `orders/`, `inventory/`, paquetes.
+- Medido: unitarias 12116/12118 (los 2 eran variables del entorno local; sin ellas 152/152 en sus 2 ficheros); integración 343 specs 6360/6365: `bsd-b4`, `sdx-d2f` y `an-b-13` por las claves nuevas (ajustadas, relanzadas en verde), `photo` ×1 (verde al relanzar), `ids-stamped-ingest` ×1 ya conocido; `tsc` y lint 0.
+- ABIERTO (fallo PREVIO y publicado, lote propio): `ivaReport` de la tienda, pedido devuelto entero en el periodo ⇒ cobrado 0, devuelto 1600, neto −1600 (esperado 0); parcial correcto.
+- POR RATIFICAR: el error de QR ilegible sale por envío aceptado (un reenvío lo repite); la comisión del pago no honrado se fecha por su primera fila `auto` aunque esté revertida. Sin índice por `paidAt`/`refundedAt` (volumen chico).
 - ABIERTO previos (§PATRON-COMPRA y «No llegó»): NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón sin ancla.
-- NO MEDIDO: CI, Resend, Stripe y S3 reales, lectura del QR con cámara, pantalla contra este servidor, navegador, tienda.
+- NO MEDIDO: CI, Resend, Stripe y S3 reales, lectura del QR con cámara, pantalla contra este servidor, navegador, tienda, volumen grande.
 
 ## Frontend (frontend) — 2026-12-27 · §CARDSHOW-BOLETOS E2/E3, QR de «mis boletos» (CSB-38) y E4 en Finanzas (CSB-65/66) · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
 - Hecho: E3 «ver ventas» (textos ratificados es/en). CSB-38: el QR web usa la misma lista y orden de variantes que el servidor (`a90ed239`) y junto a cada QR va el texto de DECISIONES E2b-2 (`1b25e63e`). E4 (`58c2b309`): sección «Card Show» y dos renglones en el estado de resultados de `/admin/m7`, **construida contra respuestas de prueba** (contra el servidor de E4: NO MEDIDO); 16 pruebas, vitest 8374 en verde (13 saltados), tsc 0, lint rc 0; 390/400/1280 px sin desplazamiento; `mockOnly` nuevas: 0.
