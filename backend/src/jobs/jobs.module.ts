@@ -33,6 +33,8 @@ import { MarketingModule } from '../modules/marketing/marketing.module';
 // §DEMANDA: `demand-match` vive en `demand/`; aquí solo se programa. Sin ciclo.
 import { DemandModule } from '../modules/demand/demand.module';
 import { CardShowModule } from '../modules/card-show/card-show.module';
+// §ALTA-LOTE AL-23: `batch-publish-retry` delega en `InventoryService`. Sin ciclo: `InventoryModule` no importa `JobsModule`.
+import { InventoryModule } from '../modules/inventory/inventory.module';
 
 /**
  * JobsModule — Jobs de barrido (buylist-sweep, dispute-deadline, ine-retention,
@@ -46,7 +48,7 @@ import { CardShowModule } from '../modules/card-show/card-show.module';
   // OrdersModule: `order-reservation-sweep` (v1.68) delega en OrdersService (barrido por
   // `reservedUntil`, dos rutas) y en GuestCheckoutService (rama legada). Sin ciclo: OrdersModule no
   // importa JobsModule.
-  imports: [PricingModule, UploadsModule, VaultModule, CatalogModule, OrdersModule, DecksMetaModule, ShipmentsModule, SpendAlertsModule, WishlistModule, MarketingModule, DemandModule, SupplyModule, ShippingQuoteModule, CardShowModule],
+  imports: [PricingModule, UploadsModule, VaultModule, CatalogModule, OrdersModule, DecksMetaModule, ShipmentsModule, SpendAlertsModule, WishlistModule, MarketingModule, DemandModule, SupplyModule, ShippingQuoteModule, CardShowModule, InventoryModule],
   providers: [
     BuylistSweepJobService,
     DisputeDeadlineJobService,

@@ -116,6 +116,8 @@ function buildHarness(opts: { sourceOn?: boolean; withAudit?: boolean; ownerDisp
       create: jest.fn(async () => ({})),
       update: jest.fn(async () => ({})),
     },
+    // §ALTA-LOTE AL-25: el alta por lote comprueba que la ubicación de cada línea exista.
+    vaultLocation: { findMany: jest.fn(async () => [{ id: 'loc-1' }]) },
     nextFolio: jest.fn(async () => `INV-00000${created.length + 1}`),
     nextFolios: jest.fn(async (n: number) =>
       Array.from({ length: n }, (_, i) => `INV-B${created.length + i + 1}`),

@@ -24,6 +24,12 @@ export const BREAKPOINTS = {
 
 export type Breakpoint = keyof typeof BREAKPOINTS;
 
+/**
+ * §ALTA-LOTE (AL-5): corte de «Alta por lote» entre celular y computadora. Es un umbral de CONTENEDOR (el ancho que ocupa
+ * la página, con o sin menú lateral), no de ventana: la clase es `lot-wide:` (`tailwind.config.ts`).
+ */
+export const LOT_WIDE_PX = 860;
+
 /** La media query de `≥ bp`, idéntica a la que Tailwind genera para el prefijo `bp:`. */
 export function minWidthQuery(bp: Breakpoint): string {
   return `(min-width: ${BREAKPOINTS[bp]}px)`;
