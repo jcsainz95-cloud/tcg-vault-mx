@@ -1414,6 +1414,7 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 
 ## §PROVEEDORES-ANCLA · «Proveedores» topa contra el precio comprobado (2026-12-27; CA-S1; contrato `API_CONTRACT_PROVEEDORES_ANCLA.md`; sin migración)
 - **Elegido:** en «Activa», % y tope usan `min(crudo, ancla de compra)`; sin ancla o ilegible, nada automático y solo precio fijo con el crudo de tope. «Apagada»/«Vigilando», igual que hoy. Solo baja: sin crudo no se usa el ancla (evita heredar L4-S8).
+- **Ratificado tras construir:** la sugerida no salta de un acabado en pausa a otro que cueste más (queda `unverified`); con `market_jump` no se enseña precio por pieza.
 - **En curso:** la oferta arriba del tope no se acepta ni se abarata sola (vence a 72 h); lo ya acordado se paga y se avisa.
 - **Descartado:** bloquear toda compra sin ancla (la compra a clientes deja el precio a mano); quitar el tope sin ancla (rompe el 100 % del dueño); re-topar acuerdos (cambia un trato ya hecho); guardar el precio comprobado en la solicitud (envejece; migración).
 

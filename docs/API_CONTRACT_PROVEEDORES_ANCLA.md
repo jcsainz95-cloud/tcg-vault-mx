@@ -10,7 +10,7 @@ Anexo de `API_CONTRACT_PROVEEDORES.md`; en esto manda sobre él. Turno 11. Solo 
 | `on`, ancla no menor que el crudo | crudo | crudo | `market` |
 | `on`, información sin ancla (en pausa) | null | crudo | `unchecked` |
 | `on`, evidencia ilegible o sin tipo de cambio | null | crudo | `unchecked` + `signalUnreadable('compra')` (`:1109`) |
-- Solo baja: crudo null ⇒ `ref` y `cap` null aunque haya ancla (precio fijo, como hoy). Difiere de `evidenceBuyRef:1096` a propósito, para no heredar L4-S8.
+- Solo baja: crudo null ⇒ `ref` y `cap` null y `basis:market` aunque haya ancla (fijo sin tope y textos «sin mercado», como hoy). Difiere de `evidenceBuyRef:1096` a propósito, para no heredar L4-S8.
 - Retenida (`sospechosa`): sin regla propia; cae arriba según su ancla. El candado de revisión y los bounties no rigen aquí hoy y no se añaden.
 - Sellado y gradeadas: no aplica. La solicitud no tiene tipo de producto (`schema.prisma:4928-4941`) y el precio es siempre `raw:NM` (`supply-pricing.service.ts:18,29`).
 ## 2. Cada superficie
@@ -18,11 +18,11 @@ Anexo de `API_CONTRACT_PROVEEDORES.md`; en esto manda sobre él. Turno 11. Solo 
 - **Alta** (`:41-65`) y **edición** (`:68-97`): % sobre ref; fijo ≤ cap. `unchecked`: exige fijo; alta sin fijo o PATCH de `pctBps` ⇒ 422 `NO_CHECKED_PRICE`. PATCH sin precio: como hoy.
 - **Vista y oferta de la tienda** (`:159-163`, `supply-offer.service.ts:45-46`): % sobre ref; precio null o > cap ⇒ no se muestra / 409 `REQUEST_NOT_OPEN`.
 - **Aceptar** (`supply-offer.service.ts:155-161`): con `basis≠market`, el precio recalculado **y** `o.unitCents` deben ser ≤ cap; si no, 422 sin escrituras. Solicitud por % en `unchecked` ⇒ 422 `NO_CHECKED_PRICE`. Contraoferta: sigue apagada (`:139`); al existir, mismo tope.
-- **Sugeridas** (`supply-suggest.service.ts:156-168`, `:255-289`): acabado, mínimo de MX$10, precio y publicación sola usan ref. Ningún acabado con ref pero alguno con cap ⇒ `skipped`, `skipReason:'unverified'` (columna texto, `schema.prisma:5064`). La cuarentena por salto sigue sobre el historial crudo.
+- **Sugeridas** (`supply-suggest.service.ts:156-168`, `:255-289`): acabado, mínimo de MX$10, precio y publicación sola usan ref. Si el menor ref supera el crudo del acabado que hoy se elegiría (ese en pausa), no se salta: queda el de hoy, `unverified`. Ningún acabado con ref pero alguno con cap ⇒ `skipped`, `skipReason:'unverified'` (columna texto, `schema.prisma:5064`). La cuarentena por salto sigue sobre el historial crudo.
 - **Publicar a mano** (`:435-448`): `unchecked` ⇒ 409 `QUARANTINED {skipReason:'unverified'}`; tope = cap.
 - **Cupo abierto** (`:63-92`): precio con `ref ?? cap` (una pausa nunca cuenta 0). La precarga fuera de la transacción trae `{ref,cap,basis}`.
 - **Errores:** `checked` y precio > cap ⇒ 422 `ABOVE_CHECKED_CAP` (no `ABOVE_MARKET_CAP`). Él y `NO_CHECKED_PRICE` son nuevos en `common/error-codes.ts` (junto a `:1016`).
-- **Forma (solo admin, aditiva):** `priceBasis` en consulta, `SupplyRequestAdmin`, `SupplyOfferAdmin` y sugeridas. `SupplyOfferAdmin` añade `capCents`; `aboveCap` se mide contra `capCents` (`supply-views.ts:43,55-57,100-102`); `pctOfMarketBps` sobre ref. Sugeridas `draft`/`skipped`: el GET calcula al leer precio, `marketCents` y `priceBasis`; `published`: lo guardado y `priceBasis:null`. Acuerdo admin añade `capNowCents:int|null` (solo sin pagar ni cancelar, `basis≠market` y acordado > cap). La tienda no recibe nada de esto (`supply-views.ts:3`).
+- **Forma (solo admin, aditiva):** `priceBasis` en consulta, `SupplyRequestAdmin`, `SupplyOfferAdmin` y sugeridas. `SupplyOfferAdmin` añade `capCents`; `aboveCap` se mide contra `capCents` (`supply-views.ts:43,55-57,100-102`); `pctOfMarketBps` sobre ref. Sugeridas `draft`/`skipped`: solo en «Activa» el GET calcula al leer precio, `marketCents` y `priceBasis` (con `market_jump`, `unitCents:null`); fuera, lo guardado con `market` (un número calculado en «Activa» dura hasta la corrida siguiente). `published`: lo guardado y `priceBasis:null`. Acuerdo admin añade `capNowCents:int|null` (solo sin pagar ni cancelar, `basis≠market` y acordado > cap). La tienda no recibe nada de esto (`supply-views.ts:3`).
 - **Lecturas:** una de evidencia por petición, en lote (hoy `supply-offer.service.ts:127-134,206-208` leen por fila).
 ## 3. Lo que ya está en curso cuando el número cambia
 - **Solicitudes por %:** se recalculan en cada lectura. **Fijas sobre el tope:** abiertas, ocultas a la tienda, con aviso rojo; vencen solas a 14 días.
@@ -60,9 +60,9 @@ Las claves actuales rigen con `market` y sus avisos de tope también con `unchec
 3. Sin ancla: alta sin fijo ⇒ 422; fijo 74160 pasa, 74161 no; la solicitud por % no se ve ni admite oferta o aceptación; al aparecer el ancla vuelve sin escrituras. Rojo: caer al crudo.
 4. Oferta de 51900 creada en «Vigilando», pasar a «Activa», aceptar ⇒ 422, sin acuerdo ni reserva. Rojo: validar solo el precio recalculado (aceptaría en 10300).
 5. Acuerdo previo de 51900: revisión y pago por 51900; `capNowCents`=14832 en admin, ausente para la tienda. Rojo: recalcular en `verify`; añadir el campo a la vista de tienda.
-6. Publicación sola encendida: publica en 10300; sin ancla ⇒ `unverified` y 0 solicitudes; a mano ⇒ 409. Rojo: `marketCentsBatch` crudo.
+6. Publicación sola encendida: publica en 10300; sin ancla ⇒ `unverified` y 0 solicitudes; a mano ⇒ 409; acabado de hoy en pausa y otro más caro ⇒ `unverified`. Rojo: `marketCentsBatch` crudo.
 7. Solicitud manual por % sin ancla ni sugerida previa cuenta 51900×piezas en el cupo. Rojo: caer a 0.
-8. Sugerida `draft` creada antes del cambio se lee en 10300 sin correr el job. Rojo: devolver lo guardado.
+8. Sugerida `draft` creada antes del cambio se lee en 10300 sin correr el job; una `market_jump` se lee sin precio por pieza. Rojo: devolver lo guardado; calcularle precio.
 9. «Apagada» y «Vigilando»: respuestas y escrituras como hoy (más `priceBasis:'market'`, `capNowCents:null`), 0 lecturas de `PriceEvidence`. Rojo: leer la tabla sin `readerForCards`.
 10. `on` sin fila de evidencia ⇒ como hoy; crudo null con ancla ⇒ null. Rojo: usar el ancla si falta el crudo.
 11. Lectura que lanza o sin tipo de cambio ⇒ como `unchecked`, con señal, sin 500. Rojo: `catch` que devuelve el crudo.
@@ -71,7 +71,7 @@ Las claves actuales rigen con `market` y sus avisos de tope también con `unchec
 ## 6. Reparto, medición, límites
 - **backend:** §1-§3, criterios 1-12. **frontend:** `RequestsTab.tsx`, `OffersTab.tsx:69-76`, `PurchasesTab.tsx`, `SuggestionsTab.tsx:262`, `lib/api/suppliers.ts`, textos, criterio 13. **qa** y **seguridad-lead:** obligatorios (dinero).
 - **Paso 0: MEDIR antes (SUPUESTOS).** S1 en `on`, `getReference` de una carta con corte aún devuelve el crudo (repetir la reproducción de seguridad: 51900). S2 qué ancla traen las filas `sospechosa` reales (leído: `price-evidence.ts:182` daría el mercado). S3 solicitudes, ofertas y acuerdos vivos, y cartas que quedarían sin comprobar: NO MEDIDO. S4 pruebas de `supply` que simulan `marketCents`: NO MEDIDO.
-- **NO cambia:** portal de la tienda, compra a clientes, «Precios con evidencia», %, plazos, cupo, `autoPublish`, mayoreo. **Fuera:** contraofertas (F3), candado de revisión, L4-S8.
+- **NO cambia:** portal de la tienda, compra a clientes, «Precios con evidencia», %, plazos, cupo, `autoPublish`, mayoreo. **Fuera:** contraofertas (F3), candado de revisión, L4-S8. **Límite (ya existía):** sin crudo, el fijo que teclea el admin no tiene tope; lo automático no publica.
 - **Reversa:** revertir la PR; las filas `unverified` las reescribe la siguiente corrida de `supply-suggest`.
 ## 7. Preguntas al dueño (rige el defecto)
 1. Si el precio comprobado es menor que el de mercado, ¿ese es tu tope con las tiendas, también cuando escribes el precio a mano? **Sí.**
