@@ -1006,6 +1006,7 @@ Origen: pedido urgente del dueño 2026-12-04 (`HECHOS.md`, última fila). **Sin 
 
 ## §CARDSHOW-EVENTOS · Decisiones técnicas del módulo (2026-12-08; HECHOS 2026-12-07/08 líneas 448-460; contrato `API_CONTRACT_CARDSHOW_EVENTOS.md` + `…_CRITERIOS.md`; dinero y datos personales ⇒ gates qa + seguridad-lead en las 6 entregas)
 - 2026-12-27 (HECHOS:684-690; `API_CONTRACT_CARDSHOW_BOLETOS.md`): boleto por persona y día (Early Bird / precio del día) y Pase anual aparte (usos por edición derivados de los eventos del año, reembolsos en tabla propia); menores de 12 sin boleto ni registro (sustituye «entrada única de todos los días»); código del QR derivado por HMAC, solo el hash en BD; una migración aditiva; dos publicaciones (vender, puerta).
+- 2026-12-27 (enmienda 3 del anexo de boletos): con ventas vivas no se retira el anuncio; el pase se publica solo con una edición anunciada; `moreEditions` y `lastSaleDay` público los calcula el servidor; antes de publicar P1 la migración suma `auto` y la marca de aviso en `CardShowRefund`.
 - Una sola entrada ⇒ va como columnas del evento (`entry*`), sin tabla de tipos; si un día hay más tipos, tabla aditiva.
 - Boleto = uno por asistente; cada torneo es una `CardShowTournamentEntry` colgada del boleto (un mismo QR sirve para entrada y torneos).
 - Sin columna de estado ni botón «publicar evento»: la etapa se calcula por fechas y fijar `announceAt` exige evento completo; un solo evento vigente a la vez (`CS_EVENT_OVERLAP`).
