@@ -25,6 +25,8 @@ import { CardShowPublicController } from './card-show-public.controller';
 import { CardShowPageService } from './eventos/card-show-page.service';
 import { CardShowBoletosService } from './eventos/card-show-boletos.service';
 import { CardShowNoticesService } from './eventos/card-show-notices.service';
+import { CardShowOrdersService } from './eventos/card-show-orders.service';
+import { CardShowPaymentsService } from './eventos/card-show-payments.service';
 import { CardShowSignupService } from './eventos/card-show-signup.service';
 import { CardShowNoticeTokenService } from './eventos/card-show-notice-token.service';
 
@@ -52,6 +54,8 @@ import { CardShowNoticeTokenService } from './eventos/card-show-notice-token.ser
     CardShowContactsSyncService,
     CardShowPageService,
     CardShowBoletosService,
+    CardShowOrdersService,
+    CardShowPaymentsService,
     CardShowNoticesService,
     CardShowSignupService,
     CardShowNoticeTokenService,

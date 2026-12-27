@@ -309,7 +309,9 @@ describe('§CARDSHOW-BOLETOS E1 — precios, oferta, temporada del Pase anual y 
       expect((await h.prisma.cardShowEvent.findUniqueOrThrow({ where: { id: ev.id } })).onlineSalesEnabled).toBe(false);
       const counts = () => Promise.all([h.prisma.cardShowTicketOrder.count(), h.prisma.cardShowTicket.count(), h.prisma.cardShowPass.count()]);
       const before = await counts();
-      for (const [method, path] of [['POST', '/card-show/orders'], ['GET', '/card-show/orders/x'], ['POST', '/card-show/tickets/check'], ['POST', '/card-show/tickets/resend']] as const) {
+      // E2a abrió `POST /card-show/orders`: un cuerpo como este ya no es 404 sino 400, y sigue sin escribir nada.
+      expect((await h.api('POST', '/card-show/orders', { json: { kind: 'day', eventId: ev.id } })).status).toBe(400);
+      for (const [method, path] of [['GET', '/card-show/orders/x'], ['POST', '/card-show/tickets/check'], ['POST', '/card-show/tickets/resend']] as const) {
         expect([path, (await h.api(method, path, method === 'POST' ? { json: { kind: 'day', eventId: ev.id } } : {})).status]).toEqual([path, 404]);
       }
       expect(await counts()).toEqual(before);

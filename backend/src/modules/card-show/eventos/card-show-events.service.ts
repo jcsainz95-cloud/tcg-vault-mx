@@ -4,6 +4,7 @@ import { randomBytes } from 'crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { BusinessException } from '../../../common/business.exception';
 import { runSerializable } from '../../../common/serializable-retry';
+import { liveAt } from './card-show-boletos.service';
 import { AuditService } from '../../audit/audit.service';
 import { CardShowMostradorService } from '../card-show-mostrador.service';
 import { CONTACT_SETTINGS_KEY, LEGACY_EVENT_SLUG, WHATSAPP_RE } from './card-show-events.constants';
@@ -185,6 +186,8 @@ export class CardShowEventsService {
           if (inUse.length) throw conflict('CS_DAY_IN_USE', { dates: inUse });
         }
         const ann = post.announceAt;
+        // §CARDSHOW-BOLETOS §3: con ventas vivas no se retira el anuncio.
+        if (!ann || ann.getTime() > now) await this.assertNoLiveSales(tx, ev, now);
         if (ann) {
           await this.assertAnnounceable(tx, ev, { ...post, announceAt: ann, days: ev.days }, now);
         }
@@ -309,6 +312,9 @@ export class CardShowEventsService {
         const incoming = new Map(dto.days.map((d) => [d.date, d]));
         const existing = new Map(ev.days.map((d) => [dayToIso(d.date), d]));
         const removed = [...existing.entries()].filter(([date]) => !incoming.has(date));
+        // §CARDSHOW-BOLETOS §3: con ventas vivas la edición anunciada no cambia de año.
+        const yearOf = (dates: Iterable<string>) => [...dates].sort()[0]?.slice(0, 4);
+        if (yearOf(existing.keys()) !== yearOf(incoming.keys())) await this.assertNoLiveSales(tx, ev, now);
         const inUse: string[] = [];
         for (const [date, day] of removed) {
           const [tn, arr, tk, pe] = await Promise.all([
@@ -799,6 +805,21 @@ export class CardShowEventsService {
   }
 
   /** Fechas (ISO) con boletos `reserved|valid`; un boleto sin día cuenta para todos los días del evento. */
+  /**
+   * §CARDSHOW-BOLETOS §3 (CSB-27): un evento ANUNCIADO con boletos vivos, o edición de un año con pases vivos (`valid`, o
+   * `reserved` vigente), no puede retirar su anuncio ni cambiar de año. Solo dentro de `runSerializable`: la compra también
+   * es serializable y relee el anuncio, así que una compra y un retiro a la vez no pasan los dos.
+   */
+  private async assertNoLiveSales(tx: Tx, ev: EventWithDays, now: number): Promise<void> {
+    if (!ev.announceAt || ev.announceAt.getTime() > now) return;
+    const first = ev.days.map((d) => dayToIso(d.date)).sort()[0];
+    const [tickets, passes] = await Promise.all([
+      tx.cardShowTicket.count({ where: { eventId: ev.id, ...liveAt(now) } }),
+      first && ev.passEligible && !ev.isLegacy ? tx.cardShowPass.count({ where: { season: { year: Number(first.slice(0, 4)) }, ...liveAt(now) } }) : Promise.resolve(0),
+    ]);
+    if (tickets + passes > 0) throw conflict('CS_EVENT_HAS_SALES');
+  }
+
   private async daysWithLiveTickets(tx: Tx, eventId: string, days: EventWithDays['days']): Promise<string[]> {
     const rows = await tx.cardShowTicket.groupBy({ by: ['dayId'], where: { eventId, status: { in: ['reserved', 'valid'] } }, _count: { _all: true } });
     const all = rows.some((r) => r.dayId === null);

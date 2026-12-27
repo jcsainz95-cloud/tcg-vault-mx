@@ -1084,6 +1084,17 @@ export const ErrorCode = {
   // para el Pase anual» solo cambia antes de anunciar.
   CS_EARLY_ABOVE_DAY: 'CS_EARLY_ABOVE_DAY',
   CS_EVENT_HAS_PASSES: 'CS_EVENT_HAS_PASSES',
+  // §CARDSHOW-BOLETOS E2 `POST /card-show/orders`. 409: CS_NOT_ON_SALE · CS_DAY_CLOSED {dayId} · CS_SOLD_OUT {dayId?, left} ·
+  // CS_TOTAL_CHANGED {totalCents, tier?} · CS_TERMS_CHANGED {onCancel}. 400: CS_PAYER_MINOR · GUARDIAN_CONSENT_REQUIRED.
+  CS_NOT_ON_SALE: 'CS_NOT_ON_SALE',
+  CS_DAY_CLOSED: 'CS_DAY_CLOSED',
+  CS_SOLD_OUT: 'CS_SOLD_OUT',
+  CS_TOTAL_CHANGED: 'CS_TOTAL_CHANGED',
+  CS_TERMS_CHANGED: 'CS_TERMS_CHANGED',
+  // 409 (PATCH de evento y PUT de días): con ventas vivas no se retira el anuncio ni se cambia de año.
+  CS_EVENT_HAS_SALES: 'CS_EVENT_HAS_SALES',
+  CS_PAYER_MINOR: 'CS_PAYER_MINOR',
+  GUARDIAN_CONSENT_REQUIRED: 'GUARDIAN_CONSENT_REQUIRED',
   // §REPORTES-A / API_CONTRACT_REPORTES §4 (gastos fijos; `super_admin`). NAME_TAKEN 409 (nombre repetido sin distinguir mayúsculas);
   // MONTH_LOCKED 422 (mes anterior a la última fila o al mes en curso); MONTH_TAKEN 409 (mismo mes, otro monto); AMOUNT_INVALID 422
   // (no entero o < 0); ARCHIVED 409 (cambiar el monto de un concepto archivado).

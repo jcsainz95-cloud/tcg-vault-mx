@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { Public } from '../../common/decorators/public.decorator';
@@ -12,6 +12,8 @@ import { NotifyDto } from './dto/card-show.dto';
 import { CardShowPageService } from './eventos/card-show-page.service';
 import { CardShowBoletosService } from './eventos/card-show-boletos.service';
 import { CardShowNoticesService } from './eventos/card-show-notices.service';
+import { CardShowOrdersService } from './eventos/card-show-orders.service';
+import { CreateCardShowOrderDto } from './eventos/card-show-orders.dto';
 
 /**
  * card-show-public.controller.ts — §CARDSHOW-EVENTOS entrega 2 (docs/API_CONTRACT_CARDSHOW_EVENTOS.md §3.4). Rutas PÚBLICAS nuevas:
@@ -25,7 +27,29 @@ export class CardShowPublicController {
     private readonly boletos: CardShowBoletosService,
     private readonly notices: CardShowNoticesService,
     private readonly throttle: CardShowThrottleService,
+    private readonly orders: CardShowOrdersService,
   ) {}
+
+  /** §CARDSHOW-BOLETOS §5: `201` compra nueva; `200` la misma (mismo `clientKey` y cuerpo). 30/10 min por IP. */
+  @Post('orders')
+  async createOrder(@Body(new StrictBodyPipe(CreateCardShowOrderDto)) dto: Record<string, unknown>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'no-store');
+    const d = await this.throttle.hitOrder(ipThrottleKey(req.ip));
+    if (!d.allowed) {
+      res.setHeader('Retry-After', String(Math.max(1, d.retryAfterSeconds)));
+      throw new BusinessException('RATE_LIMITED', HttpStatus.TOO_MANY_REQUESTS, 'rate limited', { retryAfterSeconds: d.retryAfterSeconds });
+    }
+    const { created, order } = await this.orders.create(dto as unknown as CreateCardShowOrderDto);
+    res.status(created ? HttpStatus.CREATED : HttpStatus.OK);
+    return order;
+  }
+
+  /** La compra de quien la hizo: el token viaja en `X-CS-Order-Token` (nunca en la URL). */
+  @Get('orders/:id')
+  async getOrder(@Param('id') id: string, @Headers('x-cs-order-token') token: string | undefined, @Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'no-store');
+    return this.orders.view(id, token);
+  }
 
   @Get('page')
   async getPage(@Res({ passthrough: true }) res: Response) {

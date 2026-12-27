@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
+import { createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'crypto';
 import {
   ENV,
   FORM_TOKEN_MAX_AGE_MS,
@@ -135,6 +135,40 @@ export class CardShowTokensService {
     if (age < 0) return { status: 'invalid' };
     if (age > ttlMs) return { status: 'expired' };
     return { status: 'ok', kind: kind as LinkKind, id, purpose: purpose as LinkPurpose, iat };
+  }
+
+  // ── Códigos derivados (§CARDSHOW-BOLETOS §4): no se guardan; en BD solo `hash()` ──────────────
+
+  /** El código del QR de un boleto del día. */
+  ticketCode(id: string): string {
+    return this.derive('cs-ticket', id);
+  }
+
+  /** El código del QR de un Pase anual. */
+  passCode(id: string): string {
+    return this.derive('cs-pass', id);
+  }
+
+  /** El token con que quien compró consulta su compra. */
+  orderToken(orderId: string): string {
+    return this.derive('cs-order', orderId);
+  }
+
+  static hash(code: string): string {
+    return createHash('sha256').update(code).digest('hex');
+  }
+
+  /** ¿`code` corresponde al hash guardado? En tiempo constante. */
+  static matches(code: string, storedHash: string): boolean {
+    const a = Buffer.from(CardShowTokensService.hash(code));
+    const b = Buffer.from(storedHash);
+    return a.length === b.length && timingSafeEqual(a, b);
+  }
+
+  /** HMAC-SHA256(K, id) recortado a 128 bits, base64url; K = HKDF del secreto de enlace con la etiqueta del uso. */
+  private derive(label: 'cs-ticket' | 'cs-pass' | 'cs-order', id: string): string {
+    const key = Buffer.from(hkdfSync('sha256', this.linkSecret, Buffer.alloc(0), label, 32));
+    return createHmac('sha256', key).update(id).digest().subarray(0, 16).toString('base64url');
   }
 
   // ── primitivas ───────────────────────────────────────────────────────────────────────────────

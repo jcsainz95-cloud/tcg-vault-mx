@@ -89,6 +89,7 @@ export function eventSaleState(ev: SellableEvent, days: readonly PricedDay[], no
 // ───────────────────────────── Pase anual (§3) ─────────────────────────────
 
 export interface Edition {
+  id: string;
   date: string; // primer día (ISO)
   dates: string[];
   venueName: string;
@@ -99,6 +100,7 @@ export interface Edition {
 }
 
 export interface EditionSource {
+  id: string;
   isLegacy: boolean;
   passEligible: boolean;
   announceAt: Date | null;
@@ -117,6 +119,7 @@ export function editionsOfYear(events: readonly EditionSource[], year: number, n
     const first = dayToIso(days[0].date);
     if (Number(first.slice(0, 4)) !== year) continue;
     out.push({
+      id: e.id,
       date: first,
       dates: days.map((d) => dayToIso(d.date)),
       venueName: e.venueName,

@@ -123,6 +123,11 @@ export class CardShowThrottleService {
     }
   }
 
+  /** §CARDSHOW-BOLETOS §5 `POST /card-show/orders`: 30/10 min por IP. */
+  async hitOrder(ipKey: string): Promise<ThrottleDecision> {
+    return this.single(`t:cs-order:10m:${ipKey}`, 10 * MIN_MS, THROTTLE.ORDERS_PER_10MIN);
+  }
+
   private async single(key: string, ttlMs: number, limit: number): Promise<ThrottleDecision> {
     try {
       const n = await this.store.hit(key, ttlMs);

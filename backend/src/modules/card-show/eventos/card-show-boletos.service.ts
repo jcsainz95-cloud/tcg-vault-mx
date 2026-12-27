@@ -22,10 +22,14 @@ export type PublicPass = {
   earlyMinutes: number;
   lastSaleDay: string | null;
   onCancel: string;
+  /** La primera edición del año (de ella cuelga la compra de pases); `null` si no está anunciada. */
+  eventId: string | null;
   editions: { dates: string[]; venueName: string; cancelled: boolean }[];
 };
 
 export type PublicOffer = {
+  /** El evento vigente (el que pide `POST /card-show/orders`); sin evento vigente no viaja. */
+  eventId?: string;
   selling: boolean;
   reason?: SaleReason;
   tier: PriceTier | null;
@@ -37,13 +41,22 @@ export type PublicOffer = {
 
 const bad = (field: string, message = 'invalid value'): BusinessException => BusinessException.badRequest('VALIDATION_ERROR', message, { field });
 
-/** Lugar ocupado: vendido (`valid`) o apartado con la reserva vigente. */
-const liveAt = (now: number) => ({ OR: [{ status: 'valid' as const }, { status: 'reserved' as const, order: { reservedUntil: { gt: new Date(now) } } }] });
+/**
+ * Lugar ocupado: vendido (`valid`) o apartado vigente. Una compra sin reloj (`reservedUntil` nulo, se creó sin cupo) vive 60 min:
+ * si el dueño pone cupo mientras tanto, también cuenta.
+ */
+export const liveAt = (now: number) => ({
+  OR: [
+    { status: 'valid' as const },
+    { status: 'reserved' as const, order: { reservedUntil: { gt: new Date(now) } } },
+    { status: 'reserved' as const, order: { reservedUntil: null, createdAt: { gt: new Date(now - 60 * 60_000) } } },
+  ],
+});
 
 /**
  * Boletos ocupados por día. Un boleto sin `dayId` (fila anterior a la migración) ocupa lugar en TODOS los días (§7).
  */
-export async function takenByDay(prisma: PrismaService, eventId: string, dayIds: readonly string[], now: number): Promise<Map<string, number>> {
+export async function takenByDay(prisma: Prisma.TransactionClient | PrismaService, eventId: string, dayIds: readonly string[], now: number): Promise<Map<string, number>> {
   const rows = await prisma.cardShowTicket.groupBy({ by: ['dayId'], where: { eventId, ...liveAt(now) }, _count: { _all: true } });
   const noDay = rows.find((r) => r.dayId === null)?._count._all ?? 0;
   return new Map(dayIds.map((id) => [id, noDay + (rows.find((r) => r.dayId === id)?._count._all ?? 0)]));
@@ -51,7 +64,7 @@ export async function takenByDay(prisma: PrismaService, eventId: string, dayIds:
 
 /**
  * card-show-boletos.service.ts — §CARDSHOW-BOLETOS etapa E1: oferta pública y temporada del Pase anual. ⛔ NO compra,
- * no cobra y no escribe compras, boletos ni pases (E2).
+ * no cobra y no escribe compras, boletos ni pases (eso es `card-show-orders.service.ts`).
  */
 @Injectable()
 export class CardShowBoletosService {
@@ -82,6 +95,7 @@ export class CardShowBoletosService {
     });
     const ref = ev.days.find((d) => dayIsOpen(ev, d, now)) ?? ev.days[0];
     return {
+      eventId: ev.id,
       selling: state.selling,
       ...(state.selling ? {} : { reason: state.reason }),
       tier: ref ? dayPrice(ev, ev.days, ref, now).tier : null,
@@ -120,6 +134,7 @@ export class CardShowBoletosService {
       // Derivado de la primera edición: solo si está anunciada (§3: «fecha y sede, solo de ediciones anunciadas»). La fecha fija es dato de la temporada.
       lastSaleDay: s.salesLastDay || editions[0]?.announced ? lastSaleDay(s, editions) : null,
       onCancel: s.onCancel,
+      eventId: editions[0]?.announced ? editions[0].id : null,
       editions: editions.filter((e) => e.announced).map((e) => ({ dates: e.dates, venueName: e.venueName, cancelled: e.cancelled })),
     };
   }
@@ -174,7 +189,7 @@ export class CardShowBoletosService {
   private loadEditionEvents() {
     return this.prisma.cardShowEvent.findMany({
       where: { isLegacy: false, passEligible: true },
-      select: { isLegacy: true, passEligible: true, announceAt: true, cancelledAt: true, timezone: true, venueName: true, days: { select: { date: true, closesAt: true } } },
+      select: { id: true, isLegacy: true, passEligible: true, announceAt: true, cancelledAt: true, timezone: true, venueName: true, days: { select: { date: true, closesAt: true } } },
     });
   }
 

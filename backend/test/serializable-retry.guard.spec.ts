@@ -142,6 +142,8 @@ describe('⭐⭐ Candado — ninguna transacción `SERIALIZABLE` fuera del helpe
     // auditoría con `tx`; el precio publicado se reencola POST-commit, así que un reintento no duplica nada.
     // §CARDSHOW-BOLETOS E1 · UNO más — `CardShowBoletosService.putSeason` (capacidad vs. vendidos + upsert de la temporada). Cuerpo solo `tx.*`
     // + `audit(…, tx)`; sin efecto externo, así que un reintento no duplica nada.
-    expect(sitios).toHaveLength(38);
+    // §CARDSHOW-BOLETOS E2a · UNO más — `CardShowOrdersService.create` (`card-show.order.create`). Cuerpo solo `tx.*`/`$executeRaw`
+    // (`LOCK TABLE`, `nextval`; un reintento solo deja un hueco en el folio) y funciones puras; Stripe se llama DESPUÉS del commit.
+    expect(sitios).toHaveLength(39);
   });
 });
