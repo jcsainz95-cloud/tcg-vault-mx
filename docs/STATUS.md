@@ -134,11 +134,11 @@
 - **PERF-DEMANDA (BAJA, solo admin, abierto):** lista de deseos 8.0 s y «Demanda sin stock» 8.7 s con 3,000 deseos sembrados (`DECISIONES.md`, enmienda 1); sube a MEDIA si en la tienda pasa de 3 s. No se tocó `report`.
 - Previos abiertos (2027-01-31): §NETO-VENDEDOR NV-S1, NV-Q1; «No llegó» NL-S2, NL-S3, NL-S4, NL-S6; L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
 
-## Frontend (frontend) — 2026-12-27 · §BOUNTY-SUGERENCIAS: bloque «Sugerencias» en «Bounties» · rama `claude/bounty-sugerencias` · pendiente qa + seguridad-lead
-- Construido (criterios 6, 7, 8, 13): `BountySuggestions.tsx` (lo compone `page.tsx`), `lib/api/bounty-suggestions.ts`, mock, es/en; `empty.body` pasó a `suggestions.emptyBody` (`02eff0a2`, `2bf52337`, `66951d43`, `4991f339`). La prueba «ni alta» (184(f)) sigue verde porque mide la LISTA: la pantalla ya da de alta desde el bloque.
-- Medido (tras el reinicio): vitest completo: 5 rojas/8097 y 1 archivo sin cargar (1 mía, centinela del mock, corregida; 2 por ficheros que faltaban en mi copia; 3 de Shipments/M10 por carga); repetidas esas suites, verdes, `tsc` y lint 0, `next build` sin mocks OK y 0 rastro del mock, Playwright `admin-bounty-suggestions` 12/12 y `admin-bounties` 7/7, paridad 10329/10329, secretos rc 0. Antes del reinicio: rojos por mutación de 6, 7, 8 y 13.
-- Para `devops`: censo E2E rc 1 (`mockOnly` 201→205, 49→50 ficheros). Para `arquitecto` (por ratificar): «Ver más (n)» cuenta TODAS las ocultas; la línea de no sugeridas se oculta si todo es 0; el aviso de guardado reusa `bounties.saved`. UX: con 20 filas la lista queda muy abajo.
-- NO MEDIDO: servidor real, lector de pantalla, Safari/Firefox. Previos abiertos: SPEI-PANTALLA, BD-Q2, §BOVEDA-DIRECCION sin lector de pantalla, §BURBUJAS pasada 2; §NO-LLEGO-APROBADA sin navegador ni servidor real.
+## Frontend (frontend) — 2026-12-27 · §BOUNTY-SUGERENCIAS enmienda 1, **LISTO** · rama `claude/bounty-sugerencias`, sin push · pendiente qa + seguridad-lead
+- Construido: 5 filas y «Ver más» (+20, cuenta todas las ocultas, sin volver a pedir); el precio escrito se conserva (`changedKept`) tras un cambio o `BOUNTY_BELOW_RULE`; el mock filtra `cardId`/`finish` por separado; textos es/en = tabla del anexo, 23/23 (`b993d314`, `20a98ec0`).
+- Medido: rojo previo 11/36; mutaciones 4/4 en rojo; vitest `admin/m2`+bounty+mensajes 1118/1118; `tsc` y lint 0; paridad 10330/10330; Playwright mocks `admin-bounty-suggestions` 16/16 (es/en, 390/1280) y `admin-bounties` 7/7.
+- Para `devops`: censo E2E rc 1 (`mockOnly` 201→206, 49→50 ficheros). Tras `BOUNTY_BELOW_RULE` se ven el aviso del rechazo y además `changed`/`changedKept`.
+- NO MEDIDO: servidor real, build sin mocks en este sha, lector de pantalla, Safari/Firefox. Previos abiertos: SPEI-PANTALLA, BD-Q2, §BOVEDA-DIRECCION sin lector de pantalla, §BURBUJAS pasada 2; §NO-LLEGO-APROBADA sin navegador ni servidor real.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
