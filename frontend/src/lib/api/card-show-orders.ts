@@ -29,6 +29,8 @@ export interface CsOffer {
   maxPerOrder: number;
   days: CsOfferDay[];
   pass: CsOfferPass | null;
+  /** Solo cuando se pidió con liga de prueba (§11): `true` sirve; `false`, vencida o alterada. */
+  preview?: boolean;
 }
 
 export interface CsOrderAttendee {
@@ -95,6 +97,7 @@ export function parseCsOffer(raw: unknown): CsOffer {
     eventId: str(r.eventId),
     selling: r.selling === true,
     reason: str(r.reason),
+    ...(typeof r.preview === 'boolean' ? { preview: r.preview } : {}),
     tier: r.tier === 'early' || r.tier === 'day' ? r.tier : null,
     maxPerOrder: int(r.maxPerOrder) ?? 1,
     days: (Array.isArray(r.days) ? r.days : []).filter(isRec).flatMap((d) => {
@@ -151,17 +154,20 @@ export async function failure(res: Response): Promise<CardShowApiError> {
   return new CardShowApiError(res.status, j?.error?.code ?? 'ERROR', 'error', details, retry || undefined);
 }
 
-export async function fetchCsOffer(): Promise<CsOffer> {
-  const res = await fetch(url('/offer'), { headers: { Accept: 'application/json' }, cache: 'no-store' });
+/** La liga de prueba viaja en `X-CS-Preview`, y SOLO en `offer` y al crear la compra (§11). */
+const previewHeader = (token?: string | null): Record<string, string> => (token ? { 'X-CS-Preview': token } : {});
+
+export async function fetchCsOffer(preview?: string | null): Promise<CsOffer> {
+  const res = await fetch(url('/offer'), { headers: { Accept: 'application/json', ...previewHeader(preview) }, cache: 'no-store' });
   if (!res.ok) throw await failure(res);
   return parseCsOffer(await res.json());
 }
 
 /** `201` compra nueva o `200` la misma (mismo `clientKey` y cuerpo). `clientSecret: null` = cerrada sin cobro. */
-export async function createCsOrder(body: CsOrderBody): Promise<CsCreatedOrder> {
+export async function createCsOrder(body: CsOrderBody, preview?: string | null): Promise<CsCreatedOrder> {
   const res = await fetch(url('/orders'), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...previewHeader(preview) },
     cache: 'no-store',
     body: JSON.stringify(body),
   });

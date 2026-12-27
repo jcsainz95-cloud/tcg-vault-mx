@@ -6,6 +6,9 @@
 export const BUY_COPY = {
   back: 'Volver al Card Show',
   title: 'Elige tus boletos',
+  /** §CARDSHOW-BOLETOS §11, literales del contrato. */
+  previewOk: 'Compra de prueba: se cobra de verdad.',
+  previewBad: 'Tu liga de prueba no sirve. Genera otra en el panel.',
   loading: 'Cargando precios…',
   loadError: 'No pudimos cargar los precios. Revisa tu conexión e inténtalo de nuevo.',
   retry: 'Reintentar',

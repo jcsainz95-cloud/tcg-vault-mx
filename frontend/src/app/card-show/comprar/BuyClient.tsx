@@ -5,7 +5,7 @@
  * solo correo, a donde llegan los QR. Precios y cupos salen de `offer`; aquí solo se suma lo que se enseña. Cada rechazo
  * del servidor tiene su salida y no borra nada de lo escrito.
  */
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -39,6 +39,7 @@ import {
   type Person,
 } from './model';
 import { PayStep, type PaymentMessages } from './PayStep';
+import { forgetPreviewToken, previewToken, takePreviewFromUrl } from './preview';
 
 type Notice = { text: string; action?: 'confirm' | 'retry' | 'startOver' };
 
@@ -78,6 +79,7 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
   const [sending, setSending] = useState(false);
   const [order, setOrder] = useState<CsCreatedOrder | null>(null);
   const [website, setWebsite] = useState('');
+  const [preview, setPreview] = useState<'ok' | 'bad' | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const busy = useRef(false);
   const attempt = useRef<{ clientKey: string | null; fingerprint: string | null }>({ clientKey: null, fingerprint: null });
@@ -86,8 +88,14 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
   const load = useCallback(async (): Promise<void> => {
     setLoadFailed(false);
     try {
-      const next = await fetchCsOffer();
+      const token = previewToken();
+      const next = await fetchCsOffer(token);
       setOffer(next);
+      if (token) {
+        // Vencida o alterada: se borra y la pantalla queda como la del público.
+        if (next.preview === false) forgetPreviewToken();
+        setPreview(next.preview === true ? 'ok' : next.preview === false ? 'bad' : null);
+      }
       setDraft((current) => {
         if (current) return fit(current, next);
         const saved = readSaved();
@@ -100,6 +108,17 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
       setLoadFailed(true);
     }
   }, []);
+
+  // Antes que cualquier efecto (la medición incluida): la liga de prueba sale de la dirección.
+  useLayoutEffect(() => {
+    takePreviewFromUrl();
+    // Pegar otra liga en esta misma pestaña no recarga: solo cambia el fragmento.
+    const pasted = () => {
+      if (takePreviewFromUrl()) void load();
+    };
+    window.addEventListener('hashchange', pasted);
+    return () => window.removeEventListener('hashchange', pasted);
+  }, [load]);
 
   useEffect(() => {
     void load();
@@ -215,7 +234,7 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
     try {
       await withToken(async (formToken) => {
         try {
-          const made = await createCsOrder({ ...body, clientKey, formToken, ...(website ? { website } : {}) });
+          const made = await createCsOrder({ ...body, clientKey, formToken, ...(website ? { website } : {}) }, previewToken());
           if (made.clientSecret === null) setNotice({ text: C.server.closedNoCharge, action: 'startOver' });
           else setOrder(made);
         } catch (e) {
@@ -257,6 +276,8 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
       {header}
       <main className="mx-auto max-w-2xl px-5 pb-16 pt-8">
         <h1 className="mb-6 font-serif text-3xl">{C.title}</h1>
+        {preview === 'ok' && <p role="status" className="mb-6 border-2 border-accent p-4 text-sm font-medium">{C.previewOk}</p>}
+        {preview === 'bad' && <p role="alert" className="mb-6 border border-accent p-4 text-sm">{C.previewBad}</p>}
         {children}
         {/* A medio pago no se ofrece salir. */}
         {!order && (
