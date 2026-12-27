@@ -46,6 +46,7 @@ Son dos trabajos de la misma zona, los avisos de precios y tu resumen de las 8:0
   - «No se pudo actualizar la revisión de (N) precios retenidos. Siguen retenidos.» No tienes que hacer nada: se vuelve a intentar sola.
   - «No se pudieron retener (N) precios con un cambio grande; pueden estar publicados con el precio nuevo:», con hasta 5 cartas y la liga «Abrir Inventario» para que los revises.
   - «La revisión de cambios grandes no pudo correr para (N) precios; alguno puede estar publicado sin revisar.»
+  - **Cada carta cuenta una sola vez por día:** si a la misma versión de una carta le pasó más de una cosa, sale solo en el renglón más grave (primero «No se pudieron retener…», después «…no pudo correr…» y al final «Siguen retenidos»), para que el número que lees sea el de cartas y no el de intentos.
 - **Nunca dos retenciones vivas para la misma versión de una carta,** aunque dos revisiones corran a la vez; y una retención que tú resolviste a mano no se vuelve a abrir por una revisión que venía atrasada.
 - **Una decisión tomada con datos viejos no suelta un precio:** si en un reintento lo que tocaría es liberar, no se libera; lo decide la revisión siguiente, con datos nuevos.
 - **Cuando nada falla, todo queda igual que hoy:** las mismas retenciones, con las mismas reglas y plazos.
