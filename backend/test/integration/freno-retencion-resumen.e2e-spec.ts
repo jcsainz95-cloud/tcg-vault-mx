@@ -4,6 +4,7 @@
  */
 import { randomUUID } from 'crypto';
 import { seedE2E } from '../../prisma/seed-e2e';
+import * as robustMarket from '../../src/common/robust-market';
 import { PriceIngestService } from '../../src/modules/pricing/price-ingest.service';
 import { PriceReviewService } from '../../src/modules/pricing/price-review.service';
 import { SpendDigestService } from '../../src/modules/spend-alerts/spend-digest.service';
@@ -194,6 +195,7 @@ describe('E2E — §FRENO-RETENCION: el resumen de las 08:00 cuenta los fallos d
       );
     } finally {
       await w.h.prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS frd_reject ON "PriceReviewCase"');
+      await w.h.prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS frd_reject()');
     }
     expect(waits).toEqual([5_000, 30_000]);
     expect(await w.h.prisma.priceReviewCase.count({ where: { cardId: { in: ids }, status: 'open' } })).toBe(100);
@@ -201,4 +203,27 @@ describe('E2E — §FRENO-RETENCION: el resumen de las 08:00 cuenta los fallos d
     expect((await cronFor(mxToday)).status).toBe('sent');
     expect(mine()[0].text).toContain('No se pudo actualizar la revisión de 100 precios retenidos. Siguen retenidos.');
   }, 180_000);
+
+  it.each(['es', 'en'] as const)('FR-13 (%s): el juicio que lanza, en dos corridas del mismo día ⇒ 1 precio, texto singular de `run`', async (locale) => {
+    const BOOM = 777_700;
+    await ownerLocale(locale);
+    const ingest = w.h.app.get(PriceIngestService);
+    const { id } = await card();
+    const today = new Date(`${ymd(new Date())}T00:00:00.000Z`);
+    await w.h.prisma.priceReference.create({
+      data: { cardId: id, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', source: 'tcgcsv_singles', priceMxnCents: BOOM, capturedDate: today, refKind: 'market' },
+    });
+    const real = robustMarket.decideLock;
+    jest.spyOn(robustMarket, 'decideLock').mockImplementation((r, base, dial) => {
+      if (r.robustMarketMxnCents === BOOM) throw new Error('juicio roto');
+      return real(r, base, dial);
+    });
+    const sweep = () =>
+      (ingest as unknown as { runPriceCandado(k: unknown[]): Promise<void> }).runPriceCandado([{ cardId: id, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal' }]);
+    await sweep();
+    await sweep();
+    expect(await w.h.prisma.auditLog.count({ where: { action: BRAKE, entityId: `${id}|raw|raw:NM|normal` } })).toBe(2);
+    expect((await cronFor(ymd(new Date(Date.now() - 6 * 3_600_000)))).status).toBe('sent');
+    expect(mine()[0].text).toContain(TEXTS[locale].run1);
+  });
 });

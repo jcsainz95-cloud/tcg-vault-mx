@@ -637,4 +637,30 @@ describe('E2E — §FRENO-RETENCION: una escritura fallida no suelta una retenci
     });
   });
 
+  it('FR-13: el juicio que lanza deja fila — con caso `held`, sin caso `run` — y la variante sana recibe su freno', async () => {
+    const BOOM = 777_700;
+    const withCase = await variant(BOOM);
+    const without = await variant(BOOM);
+    const good = await variant();
+    const old = await openCase(withCase);
+    const real = robustMarket.decideLock;
+    jest.spyOn(robustMarket, 'decideLock').mockImplementation((r, base, dial) => {
+      if (r.robustMarketMxnCents === BOOM) throw new Error('juicio roto');
+      return real(r, base, dial);
+    });
+    const errors = jest.spyOn(Logger.prototype, 'error');
+    await sweepRounds(withCase, without, good);
+    expect(waits).toEqual([5_000, 30_000]);
+    expect(await vigentes(good)).toHaveLength(1);
+    expect((await vigentes(withCase)).map((c) => c.id)).toEqual([old.id]);
+    const [heldRow, ...restHeld] = await failureRows(withCase);
+    const [runRow, ...restRun] = await failureRows(without);
+    expect([...restHeld, ...restRun]).toEqual([]);
+    expect(heldRow).toMatchObject({ entityType: 'PriceBrake', entityId: variantKey(keyOf(withCase)) });
+    expect(heldRow.after).toEqual({ state: 'held', cardId: withCase, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal' });
+    expect(runRow).toMatchObject({ entityType: 'PriceBrake', entityId: variantKey(keyOf(without)) });
+    expect(runRow.after).toEqual({ state: 'run', cardId: without, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', variants: 1 });
+    expect(errorsOf(errors, withCase)).toEqual([expect.stringContaining('falló tras 3 intento(s); conserva su caso y sigue retenida')]);
+    expect(errorsOf(errors, without)).toEqual([expect.stringContaining('falló tras 3 intento(s); no se pudo revisar: puede estar publicado sin revisar')]);
+  });
 });

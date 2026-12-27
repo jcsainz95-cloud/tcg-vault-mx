@@ -73,7 +73,7 @@ export interface BrakeVerdict {
 /** §FRENO-RETENCION R3: esperas POR RONDA (no por variante) de las corridas sin nadie esperando. */
 export const BRAKE_ROUND_WAITS_MS: readonly number[] = [5_000, 30_000];
 
-/** §FRENO-RETENCION §2: la fila `pricing.brake_failed` (`held`: conserva su caso; `unheld`: sin retención; `run`: no se leyó la tanda). */
+/** §FRENO-RETENCION §2: la fila `pricing.brake_failed` (`held`: conserva su caso; `unheld`: sin retención; `run`: no se leyó la tanda o no se juzgó la variante). */
 interface BrakeFailure {
   entityId: string;
   after: {
@@ -208,7 +208,8 @@ export class PriceReviewService {
 
   /**
    * §FRENO-RETENCION §2: agotados los intentos, un error en el servidor y una fila por variante (o una por tanda si no se pudo leer).
-   * Estado: `held` si la variante tiene caso vigente; `unheld` si no (o no se pudo consultar) y había que abrirlo; si no, sin fila.
+   * Estado: `held` si la variante tiene caso vigente (también si lo que lanzó fue su juicio, sin cifras); sin él, `run` si lanzó el
+   * juicio y `unheld` si no (o no se pudo consultar) y había que abrirlo; si no, sin fila.
    */
   private async reportBrakeFailures(
     origin: string,
@@ -232,15 +233,23 @@ export class PriceReviewService {
     for (const key of failed) {
       const vk = variantKey(key);
       let v: BrakeVerdict | null = null;
+      let judgeThrew = false;
       try {
         v = judge(key);
       } catch {
-        /* lo que falló fue el propio juicio: no hay cifras que anotar; el error de abajo lo dice */
+        judgeThrew = true; // lo que falló fue el propio juicio: no hay cifras que anotar
       }
-      const state = held?.has(vk) ? 'held' : v?.decision.openCase ? 'unheld' : null;
-      const tail = state === 'held' ? 'conserva su caso y sigue retenida' : state === 'unheld' ? 'SIN retención: puede leerse el precio nuevo' : 'no había retención que poner';
+      const state = held?.has(vk) ? 'held' : judgeThrew ? 'run' : v?.decision.openCase ? 'unheld' : null;
+      const tail =
+        state === 'held'
+          ? 'conserva su caso y sigue retenida'
+          : state === 'unheld'
+            ? 'SIN retención: puede leerse el precio nuevo'
+            : state === 'run'
+              ? 'no se pudo revisar: puede estar publicado sin revisar'
+              : 'no había retención que poner';
       this.logger.error(`${origin}: el candado de la variante ${vk} (${message((errors as Map<BrakeKey, unknown>).get(key))}) falló tras ${attempts} intento(s); ${tail}`);
-      if (!state || !v) continue;
+      if (!state) continue;
       await this.writeBrakeFailure({
         entityId: vk,
         after: {
@@ -249,8 +258,8 @@ export class PriceReviewService {
           productType: key.productType,
           gradeKey: key.gradeKey,
           finish: key.finish,
-          fromCents: v.decision.conservedMxnCents,
-          toCents: v.result.robustMarketMxnCents ?? 0,
+          ...(v ? { fromCents: v.decision.conservedMxnCents, toCents: v.result.robustMarketMxnCents ?? 0 } : {}),
+          ...(state === 'run' ? { variants: 1 } : {}),
         },
       });
     }
