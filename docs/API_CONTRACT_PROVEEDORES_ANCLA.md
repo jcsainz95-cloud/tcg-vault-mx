@@ -1,7 +1,7 @@
 # §PROVEEDORES-ANCLA — «Proveedores» con «Precios con evidencia» en «Activa» (CA-S1)
-Anexo de `API_CONTRACT_PROVEEDORES.md`; en esto manda sobre él. Turno 11. Solo depende de lo publicado (no de §CONSOLAS-ANCLA). Sin migración. Centavos MXN.
+Anexo de `API_CONTRACT_PROVEEDORES.md`; en esto manda sobre él. Sin migración. Centavos MXN.
 ## 1. Un número y un tope por (carta, acabado)
-`SupplyPricingService` devuelve `{ref, cap, basis}` con `PriceEvidenceService.readerForCards(…).variant()` (`price-evidence.service.ts:1075,1103`) y `buyAnchorUsdCents` al tipo de cambio, como `evidenceBuyRef` (`buylist.service.ts:1078-1100`). `crudo` = `getReference` de hoy.
+`SupplyPricingService` devuelve `{ref, cap, basis}` con `PriceEvidenceService.readerForCards(…).variant()` y `buyAnchorUsdCents` al tipo de cambio, como `evidenceBuyRef`. `crudo` = `getReference` de hoy.
 
 | Caso | `ref` (base del %) | `cap` (tope) | `basis` |
 |---|---|---|---|
@@ -9,25 +9,25 @@ Anexo de `API_CONTRACT_PROVEEDORES.md`; en esto manda sobre él. Turno 11. Solo 
 | `on`, ancla menor que el crudo | ancla | ancla | `checked` |
 | `on`, ancla no menor que el crudo | crudo | crudo | `market` |
 | `on`, información sin ancla (en pausa) | null | crudo | `unchecked` |
-| `on`, evidencia ilegible o sin tipo de cambio | null | crudo | `unchecked` + `signalUnreadable('compra')` (`:1109`) |
-- Solo baja: crudo null ⇒ `ref` y `cap` null y `basis:market` aunque haya ancla (fijo sin tope y textos «sin mercado», como hoy). Difiere de `evidenceBuyRef:1096` a propósito, para no heredar L4-S8.
+| `on`, evidencia ilegible o sin tipo de cambio | null | crudo | `unchecked` + `signalUnreadable('compra')` |
+- Solo baja: crudo null ⇒ `ref` y `cap` null y `basis:market` aunque haya ancla (fijo sin tope y textos «sin mercado», como hoy). Así no se hereda L4-S8.
 - Retenida (`sospechosa`): sin regla propia; cae arriba según su ancla. El candado de revisión y los bounties no rigen aquí hoy y no se añaden.
-- Sellado y gradeadas: no aplica. La solicitud no tiene tipo de producto y el precio es siempre `raw:NM`.
+- Sellado y gradeadas: no aplica (precio siempre `raw:NM`).
 ## 2. Cada superficie
 - **Consulta**: `marketCents`=ref, `capCents`=cap, `hasMarket`=ref≠null, sugerido sobre ref.
-- **Alta** (`:41-65`) y **edición** (`:68-97`): % sobre ref; fijo ≤ cap. `unchecked`: exige fijo; alta sin fijo o PATCH de `pctBps` ⇒ 422 `NO_CHECKED_PRICE`. PATCH sin precio: como hoy.
-- **Vista y oferta de la tienda** (`:159-163`, `supply-offer.service.ts:45-46`): % sobre ref; precio null o > cap ⇒ no se muestra / 409 `REQUEST_NOT_OPEN`.
-- **Aceptar** (`supply-offer.service.ts:155-161`): con `basis≠market`, el precio recalculado **y** `o.unitCents` deben ser ≤ cap; si no, 422 sin escrituras. Solicitud por % en `unchecked` ⇒ 422 `NO_CHECKED_PRICE`. Contraoferta: sigue apagada (`:139`); al existir, mismo tope.
-- **Sugeridas**: acabado, mínimo de MX$10, precio y publicación sola usan ref. Si el menor ref supera el crudo del acabado que hoy se elegiría (ese en pausa), no se salta: queda el de hoy, `unverified`. Ningún acabado con ref pero alguno con cap ⇒ `skipped`, `skipReason:'unverified'` (columna texto, `schema.prisma:5064`). La cuarentena por salto sigue sobre el historial crudo.
-- **Publicar a mano** (`:435-448`): `unchecked` ⇒ 409 `QUARANTINED {skipReason:'unverified'}`; tope = cap.
-- **Cupo abierto** (`:63-92`): precio con `ref ?? cap` (una pausa nunca cuenta 0). La precarga fuera de la transacción trae `{ref,cap,basis}`.
-- **Errores:** `checked` y precio > cap ⇒ 422 `ABOVE_CHECKED_CAP` (no `ABOVE_MARKET_CAP`). Él y `NO_CHECKED_PRICE` son nuevos en `common/error-codes.ts` (junto a `:1016`).
-- **Forma (solo admin, aditiva):** `priceBasis` en consulta, `SupplyRequestAdmin`, `SupplyOfferAdmin` y sugeridas. `SupplyOfferAdmin` añade `capCents` y `requestFixedPrice:boolean` (la solicitud tiene precio fijo); `aboveCap` se mide contra `capCents`; `pctOfMarketBps` sobre ref. Sugeridas `draft`/`skipped`: solo en «Activa» el GET calcula al leer precio, `marketCents` y `priceBasis` (con `market_jump`, `unitCents:null`); fuera, lo guardado con `market` (un número calculado en «Activa» dura hasta la corrida siguiente). `published`: lo guardado y `priceBasis:null`. Acuerdo admin añade `capNowCents:int|null` (solo sin pagar ni cancelar, `basis≠market` y acordado > cap). La tienda no recibe nada de esto (`supply-views.ts:3`).
-- **Lecturas:** una de evidencia por petición, en lote (hoy `supply-offer.service.ts:127-134,206-208` leen por fila).
+- **Alta** y **edición**: % sobre ref; fijo ≤ cap. `unchecked`: exige fijo; alta sin fijo o PATCH de `pctBps` ⇒ 422 `NO_CHECKED_PRICE`. PATCH sin precio: como hoy.
+- **Vista y oferta de la tienda**: % sobre ref; precio null o > cap ⇒ no se muestra / 409 `REQUEST_NOT_OPEN`.
+- **Aceptar**: con `basis≠market`, el precio recalculado **y** `o.unitCents` deben ser ≤ cap; si no, 422 sin escrituras. Solicitud por % en `unchecked` ⇒ 422 `NO_CHECKED_PRICE`. Contraoferta: sigue apagada; al existir, mismo tope.
+- **Sugeridas**: acabado, mínimo de MX$10, precio y publicación sola usan ref. Si el menor ref supera el crudo del acabado que hoy se elegiría (ese en pausa), no se salta: queda el de hoy, `unverified`. Ningún acabado con ref pero alguno con cap ⇒ `skipped`, `skipReason:'unverified'` (columna texto). La cuarentena por salto sigue sobre el historial crudo.
+- **Publicar a mano**: `unchecked` ⇒ 409 `QUARANTINED {skipReason:'unverified'}`; tope = cap.
+- **Cupo abierto**: precio con `ref ?? cap` (una pausa nunca cuenta 0). La precarga fuera de la transacción trae `{ref,cap,basis}`.
+- **Errores:** `checked` y precio > cap ⇒ 422 `ABOVE_CHECKED_CAP` (no `ABOVE_MARKET_CAP`). Él y `NO_CHECKED_PRICE` son nuevos en `common/error-codes.ts`.
+- **Forma (solo admin, aditiva):** `priceBasis` en consulta, `SupplyRequestAdmin`, `SupplyOfferAdmin` y sugeridas. `SupplyOfferAdmin` añade `capCents` y `requestFixedPrice:boolean`; `aboveCap` se mide contra `capCents`; `pctOfMarketBps` sobre ref. Sugeridas `draft`/`skipped`: solo en «Activa» el GET calcula al leer precio, `marketCents` y `priceBasis` (con `market_jump`, `unitCents:null`); fuera, lo guardado con `market` (un número calculado en «Activa» dura hasta la corrida siguiente). `published`: lo guardado y `priceBasis:null`. Acuerdo admin añade `capNowCents:int|null` (solo sin pagar ni cancelar, `basis≠market` y acordado > cap). La tienda no recibe nada de esto.
+- **Lecturas:** una de evidencia por petición, en lote.
 ## 3. Lo que ya está en curso cuando el número cambia
 - **Solicitudes por %:** se recalculan en cada lectura. **Fijas sobre el tope:** abiertas, ocultas a la tienda, con aviso rojo; vencen solas a 14 días.
 - **Ofertas hechas** sobre el tope: «Aceptar» apagado; vencen solas a 72 h y la tienda puede volver a ofertar. Bajo el tope: regla de hoy (se recalculan al aceptar).
-- **Acuerdos sin pagar:** se paga `agreedUnitCents` (`supply-purchase.service.ts:136`); no se re-topan. El dueño ve `capNow`.
+- **Acuerdos sin pagar:** se paga `agreedUnitCents`; no se re-topan. El dueño ve `capNow`.
 - **AUTO:** (a) se calcula en cada lectura; `supply-suggest` diario como hoy; (b) ilegible ⇒ cerrado, la siguiente lectura reintenta; (c) sin precio comprobado ⇒ pausa que se levanta sola; (d) sale de la evidencia de cada carta.
 ## 4. Textos (es / en), bajo `admin.suppliers.` salvo `supplier.errors`
 Las claves actuales rigen con `market` y sus avisos de tope también con `unchecked` (ahí el tope sí es el mercado). Lo demás, clave nueva.
@@ -42,8 +42,8 @@ Las claves actuales rigen con `market` y sus avisos de tope también con `unchec
 | `requests.pctCheckedLabel`, `offers.pctOfChecked` | {pct} % del precio comprobado | {pct}% of verified price |
 | `requests.checkedLabel` | precio comprobado {price} | verified price {price} |
 | `requests.uncheckedLabel` | sin precio comprobado | no verified price |
-| `requests.aboveCheckedWarn` | Este precio rebasa el precio comprobado ({cap}). Las tiendas ya no la ven ni se aceptan ofertas hasta que lo bajes. | This price is above the verified price ({cap}). Stores no longer see it and offers cannot be accepted until you lower it. |
-| `requests.aboveCapWarn` (cambia) | El mercado bajó: este precio rebasa el mercado de hoy ({cap}). Las tiendas ya no la ven ni se aceptan ofertas hasta que lo bajes. | The market dropped: this price is above today market ({cap}). Stores no longer see it and offers cannot be accepted until you lower it. |
+| `requests.aboveCheckedWarn` | Este precio rebasa el precio comprobado ({cap}). Las tiendas ya no la ven ni se aceptan ofertas hasta que lo bajes. Las ofertas arriba del tope no reviven. | This price is above the verified price ({cap}). Stores no longer see it and offers cannot be accepted until you lower it. Offers above the cap stay blocked. |
+| `requests.aboveCapWarn` (cambia) | El mercado bajó: este precio rebasa el mercado de hoy ({cap}). Las tiendas ya no la ven ni se aceptan ofertas hasta que lo bajes. Las ofertas arriba del tope no reviven. | The market dropped: this price is above today market ({cap}). Stores no longer see it and offers cannot be accepted until you lower it. Offers above the cap stay blocked. |
 | `requests.priceAbove` | Tu precio {price} c/u | Your price {price} each |
 | `requests.pctChecked`, `create.pctChecked` | Porcentaje del precio comprobado | Percent of verified price |
 | `requests.backToPctChecked` | Si escribes un porcentaje, la solicitud vuelve a calcularse sobre el precio comprobado en vez del precio fijo. | If you enter a percent, the request is priced on the verified price again instead of the fixed price. |
@@ -81,7 +81,7 @@ Las claves actuales rigen con `market` y sus avisos de tope también con `unchec
 15. Oferta `open` sin `marketCents` y `requestFixedPrice === false`: «Aceptar» apagado, «Rechazar» encendido y `offers.pausedUnchecked` (`unchecked`) o `pausedNoMarket`; con fijo, «Aceptar» encendido. Con `aboveCap` manda su aviso. Rojo: apagar solo por `aboveCap`.
 16. Avisos de tope («Ofertas» y «Solicitudes») solo en `open`; `unchecked` con fijo: `uncheckedNote`. Solicitud `open` con `aboveCap`: `priceAbove`, no «Pagamos». Sugerida no publicada `unchecked` (salvo `covered`): sin «Publicar» y con `suggest.skip.unverified`. Rojo: la pantalla de `30c70322`.
 ## 6. Reparto, medición, límites
-- **backend:** §1-§3, criterios 1-12, `requestFixedPrice`. **frontend:** las cuatro pestañas, `lib/api/suppliers.ts`, textos, criterios 13-16. **qa** y **seguridad-lead:** obligatorios (dinero).
+- **backend:** §1-§3, criterios 1-12, `requestFixedPrice`, §8. **frontend:** las cuatro pestañas, `lib/api/suppliers.ts`, textos, criterios 13-18. **qa** y **seguridad-lead:** obligatorios (dinero).
 - **NO MEDIDO (producción):** solicitudes, ofertas y acuerdos vivos; cartas que quedarían sin comprobar.
 - **NO cambia:** portal de la tienda, compra a clientes, «Precios con evidencia», %, plazos, cupo, `autoPublish`, mayoreo. **Fuera:** contraofertas (F3), candado de revisión, L4-S8. **Límite (ya existía):** sin crudo, el fijo que teclea el admin no tiene tope; lo automático no publica.
 - **Reversa:** revertir la PR; las filas `unverified` las reescribe la siguiente corrida de `supply-suggest`.
@@ -90,3 +90,11 @@ Las claves actuales rigen con `market` y sus avisos de tope también con `unchec
 2. Sin precio comprobado, ¿puedes poner tú un precio fijo hasta el mercado de hoy? **Sí**; lo automático espera. Riesgo: ese mercado no está respaldado.
 3. Lo que ya aceptaste a una tienda, ¿se paga como se acordó? **Sí**, con aviso.
 4. Una oferta anterior arriba del nuevo tope, ¿se deja vencer en vez de aceptarla más barata sin avisar a la tienda? **Sí.**
+## 8. «Aceptar» paga lo que se ve (manda sobre lo anterior)
+- **Solo admin, oferta `open` (si no, null):** `payUnitCents`, `payTotalCents`, `acceptBlock` (código que daría aceptar, `ABOVE_*`/`NO_*`, o null; la misma función que aceptar). Aceptar exige `expectedUnitCents`: falta ⇒ 400; no es el vigente ⇒ 409 `SUPPLY_PRICE_CHANGED`, 0 escrituras.
+- **Pantalla:** «Aceptar» encendido solo con `payTotalCents`, sin `acceptBlock` ni `aboveCap`: dice `acceptFor`, manda `payUnitCents`. Si difiere de `unitCents`: `payDiffers`, sin total ofertado. `ABOVE_*` sin `aboveCap`: `requestAboveCap`. Tras 409 recarga.
+- **es | en:** `offers.acceptFor` «Aceptar por {total}» | “Accept for {total}” · `offers.payDiffers` «La tienda ofreció {offered}; pagarás {pay} c/u (tu precio de hoy).» | “The store offered {offered}; you pay {pay} each (your price today).” · `offers.requestAboveCap` «Tu solicitud está en {price}, arriba del tope ({cap}). Bájala en «Solicitudes» para aceptar.» | “Your request is at {price}, above the cap ({cap}). Lower it in Requests to accept.” · `supplier.errors.SUPPLY_PRICE_CHANGED` «El precio cambió. Revisa el nuevo y vuelve a aceptar.» | “The price changed. Check the new one and accept again.”
+17. Oferta de 10300, solicitud luego fija en 14000 (o 500): se ve antes y el acuerdo nace en eso; `expectedUnitCents` falta o viejo ⇒ sin acuerdo. Rojo: pintar `unitCents`; ignorar el campo.
+18. Oferta bajo el tope, solicitud fija arriba: «Aceptar» apagado; `acceptBlock` = código del POST. Rojo: decidir solo con `aboveCap`.
+- **Pregunta 5:** si tu precio bajó tras la oferta, ¿aceptar paga el nuevo, menor? **Sí** (como hoy), viendo ambos. «No» = apagar «Aceptar».
+- **Pregunta 6:** la tienda ofreció MX$103 y tu precio hoy es MX$741.60: ¿al aceptar pagas MX$741.60? **Sí** (como hoy), viendo ambas cifras. «No» = pagar MX$103, lo que ella pidió.
