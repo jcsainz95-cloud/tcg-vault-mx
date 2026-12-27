@@ -51,6 +51,7 @@ import {
   INE_MAIL_FAILED_ACTION,
   INE_MAIL_MAX_ATTEMPTS,
   INE_MAIL_SENT_ACTION,
+  INE_REQUESTED_ACTION,
   ineStateOf,
   RAISE_HELD_ACTION,
   sendIneRequestMail,
@@ -156,7 +157,7 @@ export class BuylistSweepJobService {
     // §BUYLIST-PERSONA criterio 6 — regla 13: reintento del correo «en persona» fallido (máx. 3 intentos en total).
     const rule13 = await this.isolated('regla 13', () => this.retryPersonaMails(now));
     // §MESA-ALZA-TOTAL — reintento del correo que pide la INE (máx. 3 intentos en total).
-    const ineMails = await this.isolated('correo de INE', () => this.retryIneMails());
+    const ineMails = await this.isolated('correo de INE', () => this.retryIneMails(now));
 
     this.logger.log(
       `buylist-sweep: ${rule1} ofertas vencidas, ${rule2} envíos vencidos, ${reminders} recordatorios, ` +
@@ -843,19 +844,27 @@ export class BuylistSweepJobService {
   }
 
   /**
-   * §MESA-ALZA-TOTAL — el correo que pide la INE y falló (`buylist.ine.mail_failed` sin `mail_sent`) se reintenta, 1 por barrido y 3 en
-   * total, mientras la solicitud siga viva y sin INE válida (queda además la campana). Estado derivado de la bitácora.
+   * §MESA-ALZA-TOTAL — el correo que pide la INE se reintenta, 1 por barrido, mientras la solicitud siga viva y sin INE válida (queda
+   * además la campana). Dos entradas, derivadas de la bitácora:
+   *  - `buylist.ine.mail_failed` sin `mail_sent`: 3 intentos anotados en total;
+   *  - **sin resultado anotado** (corte, correo no disponible): `requested` de más de 1 h sin `mail_sent` ni `mail_failed`. Puede
+   *    repetir: el tope de 3 solo cuenta lo que quedó anotado.
    * @returns los correos entregados en este barrido.
    */
-  private async retryIneMails(): Promise<number> {
+  private async retryIneMails(now: Date): Promise<number> {
     const logs = await this.prisma.auditLog.findMany({
-      where: { action: { in: [INE_MAIL_FAILED_ACTION, INE_MAIL_SENT_ACTION] }, entityType: 'SellRequest' },
-      select: { entityId: true, action: true },
+      where: { action: { in: [INE_REQUESTED_ACTION, INE_MAIL_FAILED_ACTION, INE_MAIL_SENT_ACTION] }, entityType: 'SellRequest' },
+      select: { entityId: true, action: true, createdAt: true },
     });
     const sent = new Set(logs.filter((l) => l.action === INE_MAIL_SENT_ACTION).map((l) => l.entityId));
     const failed = new Map<string, number>();
     for (const l of logs) {
       if (l.action === INE_MAIL_FAILED_ACTION && l.entityId && !sent.has(l.entityId)) failed.set(l.entityId, (failed.get(l.entityId) ?? 0) + 1);
+    }
+    const oneHourAgo = now.getTime() - 3600 * 1000;
+    for (const l of logs) {
+      if (l.action !== INE_REQUESTED_ACTION || !l.entityId || sent.has(l.entityId) || failed.has(l.entityId)) continue;
+      if (l.createdAt.getTime() < oneHourAgo) failed.set(l.entityId, 0);
     }
     let delivered = 0;
     for (const [id, attempts] of failed) {

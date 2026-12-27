@@ -408,6 +408,54 @@ describe('E2E — §MESA-ALZA-TOTAL', () => {
     expect(actions).toEqual(['buylist.ine.requested', 'buylist.ine.mail_failed', 'buylist.ine.mail_sent']);
   });
 
+  /** El pedido quedó anotado hace `ageMs` y NINGÚN resultado del envío (corte, correo no disponible). */
+  async function requestedWithoutResult(ageMs: number): Promise<Made> {
+    await threshold(300_000);
+    await noIne();
+    const m = await k.received([{ p: 200_000 }, { p: 50_000, v: 200_000 }]);
+    expect(codeOf(await go('admin', m.items[1], 200_000))).toEqual([422, 'INE_REQUIRED']);
+    await k.h.prisma.auditLog.deleteMany({ where: { entityId: m.id, action: { in: ['buylist.ine.mail_sent', 'buylist.ine.mail_failed'] } } });
+    await k.h.prisma.auditLog.updateMany({ where: { entityId: m.id, action: 'buylist.ine.requested' }, data: { createdAt: new Date(Date.now() - ageMs) } });
+    k.mails.length = 0;
+    return m;
+  }
+  const HOUR = 3600 * 1000;
+  const mailsFor = (id: string) => ineMails().filter((x) => (x.text ?? '').includes(id));
+  const ineActions = async (id: string) =>
+    (await k.h.prisma.auditLog.findMany({ where: { entityId: id, action: { startsWith: 'buylist.ine.' } }, orderBy: { createdAt: 'asc' } })).map((a) => a.action);
+
+  it('10: `requested` de más de 1 h sin resultado anotado ⇒ el barrido lo envía UNA vez', async () => {
+    const m = await requestedWithoutResult(HOUR + 60_000);
+    await sweep();
+    await sweep();
+    expect(mailsFor(m.id)).toHaveLength(1);
+    expect(await ineActions(m.id)).toEqual(['buylist.ine.requested', 'buylist.ine.mail_sent']);
+  });
+
+  it.each<[string, number, (id: string) => Promise<unknown>]>([
+    ['reciente (menos de 1 h)', HOUR - 60_000, async () => undefined],
+    ['con la INE ya subida', 2 * HOUR, () => kyc()],
+    ['con la solicitud cerrada', 2 * HOUR, (id) => k.h.prisma.sellRequest.update({ where: { id }, data: { status: 'abandonada', closedAt: new Date() } })],
+  ])('10: `requested` sin resultado, %s ⇒ no sale', async (_n, ageMs, then) => {
+    const m = await requestedWithoutResult(ageMs);
+    await then(m.id);
+    await sweep();
+    expect(mailsFor(m.id)).toHaveLength(0);
+    expect(await ineActions(m.id)).toEqual(['buylist.ine.requested']);
+  });
+
+  it('10: sin resultado y el envío falla ⇒ cuenta para los 3 intentos anotados; ningún 4.º', async () => {
+    const m = await requestedWithoutResult(2 * HOUR);
+    const f = failMails();
+    try {
+      for (let i = 0; i < 5; i++) await sweep();
+      expect(f.tries()).toBe(3);
+    } finally {
+      f.restore();
+    }
+    expect(await ineActions(m.id)).toEqual(['buylist.ine.requested', 'buylist.ine.mail_failed', 'buylist.ine.mail_failed', 'buylist.ine.mail_failed']);
+  });
+
   it.each([
     ['es', INE_SUBJECT, 'Para continuar con tu venta necesitamos tu identificación oficial (INE). Súbela desde tu cuenta, en «Verificación de identidad». Tus cartas siguen con nosotros y no tienes que enviar nada más.'],
     ['en', 'TCG HUNT — We need your ID', 'To continue with your sale we need your official ID. Upload it from your account, under “Identity verification”. We still have your cards and you don\'t need to send anything else.'],
