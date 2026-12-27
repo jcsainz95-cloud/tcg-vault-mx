@@ -83,6 +83,10 @@ const phrase = (locale: 'es' | 'en', key: string) =>
 const toPayable = (page: Page, locale: 'es' | 'en') =>
   page.getByRole('tab', { name: new RegExp(`^${t(locale, 'admin.m5.tabs.por_pagar')}`) }).click();
 
+/** Criterio 20: la casilla «Leí la cifra» del aviso y su renglón entero (casilla + frase). */
+const readBox = (notice: Locator) => notice.getByRole('checkbox');
+const readRow = (notice: Locator) => notice.locator('label');
+
 const spanish = (row: Locator, id: string) => row.getByTestId(`received-version-${id}`).locator('button[data-lang="es"]').click();
 
 for (const width of [390, 1280]) {
@@ -111,6 +115,7 @@ for (const width of [390, 1280]) {
         await expect(bar.getByTestId('increase-payout')).toBeVisible();
         await expectUncovered(approve);
         await expectUncovered(notice.getByRole('alert'));
+        await expectUncovered(readRow(notice));
         await english.click();
         await spanish(row, 'sri-cyc-1');
       }
@@ -120,7 +125,9 @@ for (const width of [390, 1280]) {
       await expect(notice.getByRole('alert')).toHaveText(phrase(locale, 'admin.m5.flow.f2.increase.notice'));
       await expect(notice).toContainText('1,600.00');
       await expect(approve).toHaveText(phrase(locale, 'admin.m5.flow.f2.increase.confirm'));
-      await expect(approve).toBeFocused();
+      await expect(notice).toBeFocused();
+      await expect(approve).toBeDisabled();
+      await expect(readBox(notice)).not.toBeChecked();
       const line = bar.getByTestId('increase-payout');
       await expect(line).toContainText('1,501.00');
       await expect(bar.getByTestId('payout-net')).toHaveText(net!);
@@ -137,7 +144,15 @@ for (const width of [390, 1280]) {
       await approve.click();
       await expect(approve).toHaveText(phrase(locale, 'admin.m5.flow.f2.increase.confirm'));
 
-      // Con teclado: el foco ya está en el botón de la cifra.
+      // Con teclado: el foco está en el aviso; Tab llega a la casilla, la barra la marca y Shift+Tab vuelve al botón.
+      await expect(notice).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(readBox(notice)).toBeFocused();
+      await page.keyboard.press('Space');
+      await expect(approve).toBeEnabled();
+      for (let i = 0; i < 6 && !(await approve.evaluate((el) => el === document.activeElement)); i += 1) {
+        await page.keyboard.press('Shift+Tab');
+      }
       await expect(approve).toBeFocused();
       await page.keyboard.press('Enter');
       await toPayable(page, locale);
@@ -173,6 +188,7 @@ for (const width of [390, 1280]) {
       await spanish(row, 'sri-cyc-1');
       await approve.click();
       await expect(approve).toHaveText(phrase(locale, 'admin.m5.flow.f2.increase.confirm'));
+      await readBox(notice).check();
       await approve.click();
       await toPayable(page, locale);
       await expect(row.getByTestId('f2-approved-sri-cyc-1')).toContainText(t(locale, 'admin.m5.flow.f2.status.approvedArrived'));
@@ -196,7 +212,9 @@ for (const width of [390, 1280]) {
       await expect(approve).toHaveText(phrase(locale, 'admin.m5.flow.f2.increase.confirm'));
       await expect(request.getByTestId('increase-payout')).toBeVisible();
       await expectFits(notice, width);
+      await expectUncovered(readRow(notice));
       await shot(row, `05-no-llego-mas-cara-${locale}-${width}`);
+      await readBox(notice).check();
       await approve.click();
       await expect(row.getByTestId('f2-approved-sri-cyc-2')).toContainText(t(locale, 'admin.m5.flow.f2.status.approvedArrived'));
     });

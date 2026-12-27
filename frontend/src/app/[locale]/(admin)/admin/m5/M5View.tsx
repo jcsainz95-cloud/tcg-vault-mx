@@ -1,7 +1,7 @@
 'use client';
 
 import { ReceivedVersionSelector, completePick, isReappearedLine, pickDiffers, receivedPayload, type PartialPick, type ReceivedPick } from './ReceivedVersion';
-import { IncreasePayoutLine, PriceRiseNotice, priceRiseFrom, type PriceRise } from './price-increase';
+import { IncreasePayoutLine, PriceRiseNotice, priceRiseFrom, readCheckId, type PriceRise } from './price-increase';
 import { versionErrorCode, versionErrorText } from './version-errors';
 import { LanguageChip } from '@/components/domain/VersionChip';
 import { useEffect, useRef, useState } from 'react';
@@ -440,6 +440,8 @@ export function M5View() {
   const [priceRise, setPriceRise] = useState<PriceRise | null>(null);
   const rise = priceRise && priceRise.seenAt === query.dataUpdatedAt ? priceRise : null;
   const focusRiseFor = useRef<string | null>(null);
+  // Criterio 20: se guarda el AVISO cuya casilla se marcó, no la carta: otro `409` es otro aviso y llega sin marcar.
+  const [riseRead, setRiseRead] = useState<PriceRise | null>(null);
   const riseNoticeRef = useRef<HTMLDivElement>(null);
   const cardNoticeRef = useRef<HTMLDivElement>(null);
   const payoutBarRefs = useRef(new Map<string, HTMLDivElement>());
@@ -684,15 +686,14 @@ export function M5View() {
     },
   });
 
-  // §MESA-ALZA: el foco va al botón que cambió («Aprobar y pagar …») cuando deja de estar ocupado; con el tope, que apaga
-  // el botón, va al aviso. Y el aviso queda por encima de la barra, que acaba de crecer (`revealAboveBar`).
+  // §MESA-ALZA: con la respuesta ya puesta el foco va al aviso (el botón queda apagado: por el tope, o hasta marcar la
+  // casilla). Y el aviso queda por encima de la barra, que acaba de crecer (`revealAboveBar`).
   useEffect(() => {
     const id = focusRiseFor.current;
     if (!id || decisionMutation.isPending || rise?.itemId !== id) return;
     focusRiseFor.current = null;
     const notice = riseNoticeRef.current;
-    const target = rise.kind === 'confirm' ? document.querySelector<HTMLElement>(`[data-testid="f2-approve-${id}"]`) : notice;
-    target?.focus({ preventScroll: true });
+    notice?.focus({ preventScroll: true });
     revealAboveBar(notice, payoutBarRefs.current.get(rise.requestId));
   }, [rise, decisionMutation.isPending]);
 
@@ -2050,7 +2051,11 @@ export function M5View() {
                               approving={decisionPending && decisionMutation.variables?.decision === 'approve'}
                               // BES-1: hay que confirmar lo recibido (un toque, aunque coincida con lo declarado) antes de aprobar.
                               // §MESA-ALZA: sobre el tope no hay forma de insistir con la misma elección.
-                              approveDisabled={(needsPick && !sentPick) || (rise?.kind === 'cap' && rise.fromApprove && rise.itemId === it.id)}
+                              approveDisabled={
+                                (needsPick && !sentPick) ||
+                                (rise?.itemId === it.id && (rise.kind === 'cap' ? rise.fromApprove : riseRead !== rise))
+                              }
+                              approveDescribedBy={rise?.kind === 'confirm' && rise.itemId === it.id && riseRead !== rise ? readCheckId(it.id) : undefined}
                               confirmCents={rise?.kind === 'confirm' && rise.itemId === it.id ? rise.approveCents : null}
                               differs={needsPick && pickDiffers(it, receivedPicks[it.id])}
                               onApprove={() => {
@@ -2108,7 +2113,15 @@ export function M5View() {
                         </Banner>
                       </div>
                     )}
-                    {rise?.itemId === it.id && <PriceRiseNotice ref={riseNoticeRef} rise={rise} inlinePayout={!payBar && !hasReturned} />}
+                    {rise?.itemId === it.id && (
+                      <PriceRiseNotice
+                        ref={riseNoticeRef}
+                        rise={rise}
+                        inlinePayout={!payBar && !hasReturned}
+                        read={riseRead === rise}
+                        onRead={(read) => setRiseRead(read ? rise : null)}
+                      />
+                    )}
                     {versionIssue?.itemId === it.id && (
                       <div data-testid={`version-unavailable-${it.id}`}>
                       <Banner variant="warning" role="alert" className="mt-2">

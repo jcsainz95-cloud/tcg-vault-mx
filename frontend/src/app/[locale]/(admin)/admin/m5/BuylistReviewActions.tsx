@@ -79,6 +79,7 @@ export function ReviewItemActions({
   onApprove,
   approving,
   approveDisabled = false,
+  approveDescribedBy,
   hideNet = false,
   differs = false,
   confirmCents = null,
@@ -90,6 +91,8 @@ export function ReviewItemActions({
   approving: boolean;
   /** BES-1: sin confirmar el idioma/versión recibidos no se aprueba. */
   approveDisabled?: boolean;
+  /** §MESA-ALZA criterio 20: lo que explica por qué está apagado (la frase de la casilla). */
+  approveDescribedBy?: string;
   /** §NO-LLEGO-APROBADA regla 8: solicitud con una carta ya devuelta ⇒ ninguna cifra de depósito. */
   hideNet?: boolean;
   /** §MESA-ALZA: lo elegido no es lo declarado ⇒ el botón dice «lo que llegó», no «al pactado». */
@@ -129,7 +132,7 @@ export function ReviewItemActions({
           {t('waiting.cancelsNote')}
         </span>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="primary" loading={approving} disabled={approveDisabled} onClick={onApprove} data-testid={`f2-approve-${item.id}`}>
+          <Button size="sm" variant="primary" loading={approving} disabled={approveDisabled} aria-describedby={approveDescribedBy} onClick={onApprove} data-testid={`f2-approve-${item.id}`}>
             {confirmLabel ?? (differs ? t('actions.approveArrivedCancels') : t('actions.approveCancels'))}
           </Button>
           <Button
@@ -163,7 +166,7 @@ export function ReviewItemActions({
   const canRevise = item.offerDecision === 'buy';
   return (
     <>
-      <Button size="sm" variant="primary" loading={approving} disabled={approveDisabled} onClick={onApprove} data-testid={`f2-approve-${item.id}`}>
+      <Button size="sm" variant="primary" loading={approving} disabled={approveDisabled} aria-describedby={approveDescribedBy} onClick={onApprove} data-testid={`f2-approve-${item.id}`}>
         {confirmLabel ?? (differs ? t('actions.approveArrived') : t('actions.approve'))}
       </Button>
       {canRevise && (
