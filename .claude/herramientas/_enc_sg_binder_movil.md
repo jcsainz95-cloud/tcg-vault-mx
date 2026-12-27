@@ -1,0 +1,23 @@
+# Encargo: `seguridad-lead`, BINDER-MOVIL-PRECIOS — pasada CORTA y SIN pila (la sección «Precios» del panel de la carta)
+
+Eres un agente nuevo. Rol `seguridad-lead`: mides, atacas y dictas veredicto; no corriges. Lee primero ENTERO `/home/user/tcg-vault-mx/.claude/herramientas/_reglas_compuertas.md`.
+
+## Qué se revisa
+Copia compartida `/home/user/tcg-vault-mx/.claude/worktrees/binder-movil`, rama `claude/binder-movil`. Cabeza de CÓDIGO `b3d25af5f745e06aba0469e674c007a48a133d4a` (encima puede caer un commit de tablero de `qa`, `[skip ci]`, que solo toca `docs/STATUS.md`: compruébalo). SOLO el diff contra lo publicado `7b2954e3e03adcee57ec6a965ed26569aad55cb8` (7 archivos, +310 −11): `frontend/src/app/[locale]/(admin)/admin/m1/VariantDrawer.tsx`, la clave nueva `admin.drawer.pricesOwnerOnly` (es y en), dos archivos de prueba nuevos (`VariantDrawer.precios.test.tsx`, `frontend/e2e/admin-binder-precios.spec.ts`), el censo `scripts/e2e-skip-census.baseline` y el tablero.
+
+De dónde viene: el dueño no encontró en su pantalla la sección «Precios» (salía plegada con un «MOSTRAR» chico). El lote la vuelve un botón de renglón entero, hace que siga al rol hasta que la persona la toque, y a quien no es dueño le pone una línea: «Los precios de compra y de venta de la variante, y su bounty, solo se cambian con la cuenta del dueño.» Encargo del constructor: `/home/user/tcg-vault-mx/.claude/herramientas/_enc_fe_binder_movil.md`.
+
+## Tu carpeta
+`/tmp/claude-0/s/336600705582/scratchpad/sg-binder` (con `tmp` como `TMPDIR`). Pasada por LECTURA más vitest: NO levantes servidor ni base ni compiles la tienda (calidad tiene la única pila y mide por la API los rechazos al operador). Si crees que hace falta arrancar algo, dilo en el informe en vez de hacerlo. Puertos, solo si vitest abre alguno: 63500-63999.
+
+## Qué medir (k/N)
+1. **Alcance:** ¿el diff toca `backend/`, `frontend/src/lib/`, `frontend/src/components/`, peticiones o permisos? ¿`VariantPriceConsole.tsx` quedó idéntico a lo publicado (campos de escritura y bloque de bounty solo para el dueño: `:442`, `:477`, `:518`, `:546`)? ¿alguna prueba previa perdió un `expect`? ¿algún `skip`?
+2. **¿Cambia lo que ve o puede hacer quien no es dueño?** Antes del lote, ¿un operador ya podía abrir «Precios» y ver mercado, compra y venta en solo lectura? Cítalo. El candado real es del servidor (`pricing.controller.ts:222`, `:410`, `:718`): confirma que sigue igual a lo publicado.
+3. **¿La línea nueva dice la verdad?** Por lectura del servidor: todas las rutas que cambian el precio de compra o de venta de la VARIANTE o su bounty (también las de «Bounties», importaciones o cargas masivas, si las hay) y qué roles aceptan. Si un operador puede cambiarlos por otra ruta, la línea miente: dilo con `fichero:línea`. Aparte: el precio POR PIEZA lo puede poner un operador (`inventory.controller.ts:96`, `:801`; no hallé restricción en `inventory.service.ts`; NO MEDIDO): confírmalo por lectura, di si queda en bitácora y, si lo ves como riesgo, es ANTERIOR al lote: severidad y fila propia.
+4. **Las pruebas nuevas:** datos inventados (ningún nombre, correo ni monto real), ninguna cadena con forma de secreto, ningún `RegExp` armado con argumentos de función (regla `detect-non-literal-regexp` de Semgrep). El vitest usa el proveedor de rol REAL con `config.useMocks = false` y `setStoredUser`: ¿lo restaura?, ¿puede contaminar otras pruebas?, ¿puede pasar en falso? Rojo demostrado en TU copia: `VariantDrawer.tsx` de lo publicado ⇒ rojas k/N.
+5. **Calidad técnica:** el estado derivado `pricesChoice ?? isSuperAdmin`; el panel se pinta sin `key` (`M1View.tsx:444-450`), así que lo elegido persiste entre cartas mientras el panel siga montado: ¿es coherente con «su toque manda»?; ¿algún caso raro (cambio de cuenta en la misma pestaña)?; en el E2E, `shot` comprueba `toBeInViewport` con `timeout: 1`: ¿riesgo de rojo intermitente en la CI (1 trabajador, 2 reintentos, Chromium 141)?
+6. `./scripts/check-secret-defaults.sh`: lo corrió el orquestador sobre `767d0dd1` con rc=0 (el commit de encima solo toca el censo). Repítelo si quieres tu propia cifra (≈3 min).
+
+## Tablero e informe
+Tu sección `## Seguridad` de `docs/STATUS.md` en la copia compartida (150 líneas hoy; tope 150): SUSTITUYE, conserva compactos tus abiertos, commit propio `[skip ci]` solo de esa ruta, con `git status` limpio antes de editar (calidad commitea la suya en la misma copia).
+Informe (≤ 10 líneas): veredicto de seguridad y de calidad técnica, y si algo CONDICIONA publicar; cada punto con su k/N; hallazgos con id desde BM-S1 o BM-T1, severidad y rol dueño, diciendo cuáles son del lote y cuáles anteriores; NO MEDIDO; limpieza con `ps` y `lsof` pegados.
