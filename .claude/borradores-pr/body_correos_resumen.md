@@ -1,4 +1,4 @@
-<!-- BORRADOR, no es el cuerpo final. Puesto al día el 27-dic con la ronda 3 del servidor (`112a0666`), la enmienda 4 del contrato (`b2fa2916`) y la unión con lo publicado hasta la #228 (`f395d019`). Calidad y seguridad aprobaron con observaciones la versión anterior (`1ab3db56`); FALTAN sus pasadas cortas sobre los arreglos de la ronda 3 y la CI de la cabeza. Cada «AL ABRIR» se rellena con lo medido. Quitar este comentario al abrir. -->
+<!-- BORRADOR, no es el cuerpo final. Puesto al día el 27-dic con la ronda 4 del servidor (`04fff367`), la enmienda 5 del contrato (`fc4eef9d`) y la unión con lo publicado hasta la #228 (`f395d019`). Calidad y seguridad APROBARON con observaciones la cabeza `04fff367` (tableros `51dd64a5` y `c5a822f7`); sus revisiones automáticas: 52 de 52 en verde. Falta unir lo que se publique antes de su turno y leer la CI de la cabeza final. Cada «AL ABRIR» se rellena con lo medido. Quitar este comentario al abrir. -->
 ## Qué entra
 
 - **De dónde sale:** tu pedido del 26 de diciembre («Sí, pídeselo»): te llegaban demasiados correos internos y aprobaste juntarlos en el resumen que ya recibes a las 8:00 a. m.
@@ -7,7 +7,7 @@
   - «Precio retenido sin asentarse» (hoy, uno por carta).
   - «Nuevo VENDEDOR en Avísame del Card Show: …» (hoy, uno por vendedor).
 - **Ahora van dentro del resumen de las 8:00 a. m.**, en tres partes que solo aparecen cuando hay algo:
-  - **«Precios liberados»:** cuántos precios retenidos se publicaron el día anterior y los 5 cambios más grandes (por diferencia en pesos), con la carta, el acabado y «mercado antes → ahora». Termina diciéndote dónde cambiarlo: «Son precios de mercado; el de venta se calcula a partir de ellos. Si alguno no te parece: Inventario (editar) → Master Set → la carta → Precios → Venta → «Override» → «Guardar precios».», con la liga «Abrir Inventario». AL ABRIR: que calidad siguió esa ruta en pantalla, paso por paso.
+  - **«Precios liberados»:** cuántos precios retenidos se publicaron el día anterior y los 5 cambios más grandes (por diferencia en pesos), con la carta, el acabado y «mercado antes → ahora». Termina diciéndote dónde cambiarlo: «Son precios de mercado; el de venta se calcula a partir de ellos. Si alguno no te parece: Inventario (editar) → Master Set → la carta → Precios → Venta → «Override» → «Guardar precios». Ojo: lo que escribes en «Override» es antes de IVA y comisión de cobro; según tus ajustes, el cliente puede pagar más. «Efectivo» tampoco los incluye.», con la liga «Abrir Inventario». Dicho por calidad: siguió esa ruta en el navegador, paso por paso, y de ahí salió el «Ojo» (con los ajustes de su prueba, escribir 1,300 hace que la tienda cobre 1,574).
   - **«Vendedores del Card Show»:** los vendedores nuevos del día anterior en «Avísame del próximo», con el nombre del negocio y el juego. Sin teléfono ni correo: esos están en Card Show, pestaña Contactos, y el resumen trae la liga «Ver contactos».
   - **«Revisión de precios»:** un renglón, «Precios retenidos sin asentarse: N. El precio nuevo sigue retenido.», con la liga «Ver precios por revisar».
 - **El resumen sale aunque no haya gasto ni pedidos**, si hubo precios liberados o vendedores nuevos. Si no hay nada de nada, no sale.
@@ -43,6 +43,7 @@ Se revierte esta publicación desde GitHub y los tres avisos vuelven a llegar su
 1. ¿La otra dirección de la tienda sigue recibiendo un correo por cada vendedor? **Por defecto: sí.** Si esa dirección también la lees tú, dímelo y se quita de ahí también.
 2. Cuando enciendas «Precios con evidencia», ¿«Precios corregidos: N» se junta al resumen? **Por defecto: no** (sigue suelto, con sus 10 mayores cortes).
 3. ¿«Precios: mañana cambian N precios» sigue llegando suelto? **Por defecto: sí.**
+4. ¿Quieres que en «Override» se escriba el precio final que paga el cliente? **Por defecto: no.** Hoy lo que escribes ahí es antes de IVA y comisión de cobro, y el resumen ya te lo avisa. Cambiarlo, o rotularlo en la pantalla, va en una publicación aparte.
 
 ## Límites conocidos
 
@@ -50,7 +51,7 @@ Se revierte esta publicación desde GitHub y los tres avisos vuelven a llegar su
 - Solo los 5 cambios más grandes llevan detalle; de los demás, el resumen dice cuántos fueron. Lo que se muestra es el precio de mercado, no el de venta; por eso el cierre de esa parte lo aclara.
 - La primera mañana después de publicar puede repetir vendedores que ya te habían llegado sueltos (una sola vez).
 - **El primer día pueden llegarte resúmenes atrasados:** si algún resumen de los 7 días anteriores falló y nunca salió, te llega solo, uno por día (máximo 7, una sola vez), con su fecha en el asunto y «Ventas del (fecha)». No sé si hay alguno pendiente: eso no se puede leer desde aquí. No se evita a propósito: son resúmenes que no recibiste.
-- **Si un mismo resumen falla 6 veces, ya no se reintenta solo** y no te llega aviso de eso: queda en el registro del servidor. Alcanza para unos 3 días de proveedor de correo caído; después se puede reenviar a mano. AL ABRIR: lo que digan calidad y seguridad de este caso.
+- **Si un mismo resumen falla 6 veces, ya no se reintenta solo** y no te llega aviso de eso: queda en el registro del servidor. Dicho por seguridad: con el proveedor de correo caído 3 días, el resumen sale al cuarto; con 4 días o más, el de ese día ya no sale nunca, y en pantalla no hay botón para reenviarlo (el reenvío a mano existe en el servidor, sin pantalla). Se arregla aparte.
 - **El nombre del negocio sale tal como lo escribió el vendedor.** Si ahí puso un teléfono o una dirección de página sin «http», lo verás en el resumen. El formulario no deja escribir una arroba ni una liga en ese campo (leído en el código).
 - **Muchas altas falsas de vendedor el mismo día pueden tapar a las reales:** el resumen lista hasta 30 y dice «Y N más»; todas siguen en Contactos. Lo frena el límite de altas por hora que ya existe.
 - Las partes nuevas van arriba de las alarmas de gasto, y el asunto sigue diciendo «Resumen de gasto» aunque ese día no haya gasto (aceptado en el diseño el 27-dic).
@@ -60,7 +61,11 @@ Se revierte esta publicación desde GitHub y los tres avisos vuelven a llegar su
 - Si la configuración del servidor tuviera un tercer buzón para los avisos internos del Card Show, ese buzón dejaría de recibir el de vendedor. AL ABRIR: poner aquí a qué buzón llegaron los 13 avisos, si el otro chat lo contestó.
 - La liga del correo suelto de vendedor (el que sigue recibiendo la otra dirección) abre Card Show en la pestaña equivocada. Es de antes y se arregla aparte.
 - Queda una entrada anterior del registro de vendedores, sin pantalla, que avisa por el camino viejo y no pasa por el resumen. Es de antes y se arregla aparte.
-- AL ABRIR: hallazgos menores nuevos que dejen calidad y seguridad en su pasada corta.
+- El «Ojo» del resumen no dice qué hacer después (por ejemplo, comprobar el precio en la tienda tras guardar), y «Efectivo» es el nombre de un renglón de esa pantalla, no pago en efectivo.
+- Si en tus ajustes el IVA trasladado y la comisión de cobro están en 0, el cliente paga justo lo que escribes; por eso el aviso dice «puede pagar más».
+- Dicho por el arquitecto y sin medir en pantalla: en una carta cuya pieza tiene precio propio, el «Override» de la variante podría no mover lo que ve el cliente. Se revisa aparte.
+- Si la base de datos del servidor no estuviera en hora universal, el resumen diario no saldría. Es de antes de esta publicación y no se puede leer desde aquí en qué hora está la de la tienda. Señal para ti: si el resumen de las 8:00 a. m. te ha estado llegando, está bien.
+- Queda anotada para después una prueba interna que solo cuida uno de los caminos del candado contra el doble envío. No cambia nada de lo que ves.
 
 ## Orden
 
@@ -68,9 +73,9 @@ AL ABRIR: es el turno 12; decir qué publicaciones van antes y cuál sigue.
 
 ## Revisiones
 
-- **Calidad (qa):** aprobó con observaciones la versión anterior; de ahí salieron el texto del resumen atrasado y la ruta para cambiar un precio. AL ABRIR: su pasada corta sobre esos arreglos (la ruta seguida en pantalla).
-- **Seguridad (seguridad-lead):** aprobó con observaciones la versión anterior; de ahí salieron el tope de 6 copias y que un fallo con una carta no detenga a las demás. AL ABRIR: su pasada corta sobre esos arreglos.
-- **Revisiones automáticas de esta publicación:** AL ABRIR.
+- **Calidad (qa):** aprobó con observaciones la versión final (`04fff367`). De sus pasadas salieron el texto del resumen atrasado, la ruta para cambiar un precio y el «Ojo» sobre el IVA y la comisión de cobro.
+- **Seguridad (seguridad-lead):** aprobó la versión final (`04fff367`): seguridad con observaciones, calidad técnica aprobada, nada condiciona publicar. De sus pasadas salieron el tope de 6 copias, que un fallo con una carta no detenga a las demás y el candado contra el doble envío (dicho por ella: 30 intentos, 0 dobles con el candado y 30 sin él).
+- **Revisiones automáticas de esta publicación:** las de la versión revisada (`04fff367`), 52 de 52 en verde el 27-dic. AL ABRIR: las de la cabeza final, ya unida con lo publicado ese día.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
