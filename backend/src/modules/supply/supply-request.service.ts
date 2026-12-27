@@ -5,12 +5,14 @@ import { FINISH_VALUES } from '../../common/enum-values';
 import { parseEnumFilter } from '../../common/enum-filter';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
-import { SupplyPricingService } from './supply-pricing.service';
+import { SupplyPrice, SupplyPricingService } from './supply-pricing.service';
 import { DEFAULT_PCT_BPS, REQUEST_TTL_MS, SUPPLY_SETTINGS_ID, effectiveUnitCents } from './supply.constants';
 import { CreateSupplyRequestDto, PatchSupplyRequestDto, pageOf } from './supply.dto';
-import { CardWithSet, requestAdminView, requestSupplierView } from './supply-views';
+import { CardWithSet, PriceShown, requestAdminView, requestSupplierView } from './supply-views';
 
 const WITH_CARD = { card: { include: { set: true } } } as const;
+
+const noCheckedPrice = () => BusinessException.validation('NO_CHECKED_PRICE', 'This card has no verified price: only a fixed unit price applies');
 
 @Injectable()
 export class SupplyRequestService {
@@ -30,11 +32,11 @@ export class SupplyRequestService {
     const card = await this.prisma.card.findUnique({ where: { id: cardId } });
     if (!card) throw new BusinessException('CARD_NOT_FOUND', 404, 'Card not found');
     if (!(card.availableFinishes as string[]).includes(finish)) throw BusinessException.badRequest('FINISH_NOT_AVAILABLE', 'Finish not available');
-    const marketCents = await this.pricing.marketCents(cardId, finish);
+    const price = await this.pricing.quote(cardId, finish);
     const defaultPctBps = await this.defaultPctBps();
     return {
-      cardId, finish, marketCents, hasMarket: marketCents != null, capCents: marketCents, defaultPctBps,
-      suggestedUnitCents: effectiveUnitCents({ pctBps: defaultPctBps, fixedCents: null }, marketCents),
+      cardId, finish, marketCents: price.ref, hasMarket: price.ref != null, capCents: price.cap, priceBasis: price.basis, defaultPctBps,
+      suggestedUnitCents: effectiveUnitCents({ pctBps: defaultPctBps, fixedCents: null }, price.ref),
     };
   }
 
@@ -42,27 +44,30 @@ export class SupplyRequestService {
     const card = await this.prisma.card.findUnique({ where: { id: dto.cardId } });
     if (!card) throw new BusinessException('CARD_NOT_FOUND', 404, 'Card not found');
     if (!(card.availableFinishes as string[]).includes(dto.finish)) throw BusinessException.badRequest('FINISH_NOT_AVAILABLE', 'Finish not available');
-    const market = await this.pricing.marketCents(dto.cardId, dto.finish);
+    const price = await this.pricing.quote(dto.cardId, dto.finish);
     let pctBps: number | null = null;
     let fixedCents: number | null = null;
-    if (market == null) {
-      if (dto.fixedUnitCents == null) throw BusinessException.validation('FIXED_PRICE_REQUIRED', 'No market price: a fixed unit price is required');
+    if (price.ref == null) {
+      if (dto.fixedUnitCents == null) {
+        if (price.basis === 'unchecked') throw noCheckedPrice();
+        throw BusinessException.validation('FIXED_PRICE_REQUIRED', 'No market price: a fixed unit price is required');
+      }
       fixedCents = dto.fixedUnitCents;
     } else {
       pctBps = dto.pctBps ?? (dto.fixedUnitCents == null ? await this.defaultPctBps() : null);
       fixedCents = dto.fixedUnitCents ?? null;
       if (pctBps != null && pctBps > 10000) throw BusinessException.validation('ABOVE_MARKET_CAP', 'Percentage above 100% of market');
     }
-    const unit = effectiveUnitCents({ pctBps, fixedCents }, market);
+    const unit = effectiveUnitCents({ pctBps, fixedCents }, price.ref);
     if (unit == null) throw BusinessException.validation('FIXED_PRICE_REQUIRED', 'Price resolves to zero: use a fixed unit price');
-    this.pricing.assertWithinCap(unit, market);
+    this.pricing.assertWithinCap(unit, price);
     const expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : new Date(Date.now() + REQUEST_TTL_MS);
     if (expiresAt.getTime() <= Date.now()) throw BusinessException.badRequest('VALIDATION_ERROR', 'expiresAt must be in the future');
     const r = await this.prisma.supplyRequest.create({
       data: { cardId: dto.cardId, finish: dto.finish, minCondition: dto.minCondition, qtyWanted: dto.qty, pctBps, fixedCents, expiresAt, createdById: actorId, source: 'manual' },
       include: WITH_CARD,
     });
-    return requestAdminView(r, { unitCents: unit, marketCents: market, offersCount: 0, bestOfferUnitCents: null });
+    return requestAdminView(r, { unitCents: unit, price, offersCount: 0, bestOfferUnitCents: null });
   }
 
   async patch(id: string, dto: PatchSupplyRequestDto) {
@@ -75,12 +80,15 @@ export class SupplyRequestService {
     const r = await this.prisma.supplyRequest.findUnique({ where: { id }, include: WITH_CARD });
     if (!r) throw BusinessException.notFound();
     if (r.status !== 'open') throw BusinessException.conflict('INVALID_STATE', `Request is ${r.status}`);
-    const market = await this.pricing.marketCents(r.cardId, r.finish);
+    const price = await this.pricing.quote(r.cardId, r.finish);
 
     let pctBps = r.pctBps;
     let fixedCents = r.fixedCents;
     if (dto.pctBps !== undefined) {
-      if (market == null) throw BusinessException.validation('NO_MARKET', 'No market price: percentage cannot be set');
+      if (price.ref == null) {
+        if (price.basis === 'unchecked') throw noCheckedPrice();
+        throw BusinessException.validation('NO_MARKET', 'No market price: percentage cannot be set');
+      }
       if (dto.pctBps > 10000) throw BusinessException.validation('ABOVE_MARKET_CAP', 'Percentage above 100% of market');
       pctBps = dto.pctBps;
       if (dto.fixedUnitCents === undefined) fixedCents = null; // solo %: vuelve del precio fijo al %
@@ -90,10 +98,10 @@ export class SupplyRequestService {
       if (dto.pctBps === undefined) pctBps = null; // solo fijo: el % deja de aplicar (un solo modo de precio a la vez)
     }
     const priceTouched = dto.pctBps !== undefined || dto.fixedUnitCents !== undefined;
-    const unit = effectiveUnitCents({ pctBps, fixedCents }, market);
+    const unit = effectiveUnitCents({ pctBps, fixedCents }, price.ref);
     if (priceTouched) {
       if (unit == null) throw BusinessException.validation('NO_MARKET', 'Price cannot be resolved without a market');
-      this.pricing.assertWithinCap(unit, market);
+      this.pricing.assertWithinCap(unit, price);
     }
     if (dto.qtyWanted !== undefined && dto.qtyWanted < r.qtyReserved) {
       throw BusinessException.validation('QTY_BELOW_RESERVED', 'Quantity below reserved', { qtyReserved: r.qtyReserved });
@@ -119,7 +127,7 @@ export class SupplyRequestService {
         status = 'closed';
       }
     });
-    return this.getAdmin(id);
+    return this.getAdmin(id, price);
   }
 
   private async bestOffer(requestId: string): Promise<{ count: number; best: number | null }> {
@@ -128,16 +136,16 @@ export class SupplyRequestService {
     return { count, best: open[0]?.unitCents ?? null };
   }
 
-  private async adminRow(r: Prisma.SupplyRequestGetPayload<{ include: typeof WITH_CARD }>) {
-    const market = await this.pricing.marketCents(r.cardId, r.finish);
+  private async adminRow(r: Prisma.SupplyRequestGetPayload<{ include: typeof WITH_CARD }>, price: PriceShown) {
     const { count, best } = await this.bestOffer(r.id);
-    return requestAdminView(r, { unitCents: effectiveUnitCents(r, market), marketCents: market, offersCount: count, bestOfferUnitCents: best });
+    return requestAdminView(r, { unitCents: effectiveUnitCents(r, price.ref), price, offersCount: count, bestOfferUnitCents: best });
   }
 
-  async getAdmin(id: string) {
+  /** `price`: el ya calculado en esta petición (la misma carta/acabado), para no leer la evidencia dos veces. */
+  async getAdmin(id: string, price?: SupplyPrice) {
     const r = await this.prisma.supplyRequest.findUnique({ where: { id }, include: WITH_CARD });
     if (!r) throw BusinessException.notFound();
-    return this.adminRow(r);
+    return this.adminRow(r, price ?? (await this.pricing.quote(r.cardId, r.finish)));
   }
 
   async listAdmin(q: { status?: string; q?: string; page?: string; pageSize?: string }) {
@@ -150,7 +158,8 @@ export class SupplyRequestService {
       this.prisma.supplyRequest.findMany({ where, orderBy: { createdAt: 'desc' }, skip, take: pageSize, include: WITH_CARD }),
       this.prisma.supplyRequest.count({ where }),
     ]);
-    return { data: await Promise.all(rows.map((r) => this.adminRow(r))), page, pageSize, total };
+    const priceOf = await this.pricing.quoteRows(rows);
+    return { data: await Promise.all(rows.map((r) => this.adminRow(r, priceOf(r)))), page, pageSize, total };
   }
 
   // ---------------- lado proveedor: SOLO pesos por pieza ----------------

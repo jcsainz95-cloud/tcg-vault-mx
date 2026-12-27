@@ -2,9 +2,12 @@
  * §PROV F1 — proyecciones de respuesta. REGLA DE AISLAMIENTO: las vistas de proveedor (`*Supplier`) NO llevan `pctBps`,
  * `marketCents`, `capCents`, otras tiendas, clientes ni `adjustBps`. Un test de fuga lo ata (supply.views.spec.ts).
  */
+import type { SupplyPrice } from './supply-pricing.service';
 import { Card, CardSet, Finish, SupplyCondition, SupplyPurchase, SupplyPurchaseUnit, SupplyOffer, SupplyRequest, Supplier } from '@prisma/client';
 
 export type CardWithSet = Card & { set: CardSet };
+/** §PROVEEDORES-ANCLA: lo que las vistas de ADMIN enseñan del precio (`marketCents` = `ref`, `capCents` = `cap`). Las de proveedor no lo reciben. */
+export type PriceShown = Pick<SupplyPrice, 'ref' | 'cap' | 'basis'>;
 
 export function cardView(card: CardWithSet, finish: Finish) {
   return {
@@ -38,9 +41,9 @@ export function requestSupplierView(
 
 export function requestAdminView(
   r: SupplyRequest & { card: CardWithSet },
-  x: { unitCents: number | null; marketCents: number | null; offersCount: number; bestOfferUnitCents: number | null },
+  x: { unitCents: number | null; price: PriceShown; offersCount: number; bestOfferUnitCents: number | null },
 ) {
-  const aboveCap = x.unitCents != null && x.marketCents != null && x.unitCents > x.marketCents;
+  const aboveCap = x.unitCents != null && x.price.cap != null && x.unitCents > x.price.cap;
   return {
     id: r.id,
     card: cardView(r.card, r.finish),
@@ -52,8 +55,9 @@ export function requestAdminView(
     pctBps: r.pctBps,
     unitCents: x.unitCents,
     fixedPrice: r.fixedCents != null,
-    marketCents: x.marketCents,
-    capCents: x.marketCents,
+    marketCents: x.price.ref,
+    capCents: x.price.cap,
+    priceBasis: x.price.basis,
     aboveCap,
     status: r.status,
     source: r.source,
