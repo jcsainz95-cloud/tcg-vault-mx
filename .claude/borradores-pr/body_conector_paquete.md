@@ -109,7 +109,7 @@ Es la primera publicación «en paquete»: dos trabajos en una. No depende de ni
 
 - **El código es el que revisaron:** medido el 27 de diciembre comparando archivos: entre lo que midieron las últimas revisiones de calidad y seguridad (26 de diciembre) y esta publicación no cambió ninguna línea de servidor, de pantalla ni de pruebas del paquete (0 archivos distintos).
 - **Unión con lo publicado (27 de diciembre):** se unió todo lo publicado hasta «Binder en celular». Solo chocaron dos documentos internos (el tablero de estado y la bitácora de decisiones); ningún archivo de código. Sobre lo que hoy está publicado, esta publicación añade únicamente los 26 archivos del paquete, y la carpeta de la base de datos queda idéntica a la publicada.
-- **Revisiones automáticas de esta publicación:** corriendo al abrir esta publicación; aquí queda anotado el resultado en cuanto terminen.
+- **Revisiones automáticas de esta publicación:** terminaron, 105 de 105 en verde y ninguna roja, sobre la versión que se publica (`5b99c214`); medido el 27 de diciembre a las 02:24 a. m. de CDMX. Sin conflicto con lo publicado.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
