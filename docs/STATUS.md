@@ -139,10 +139,10 @@
 - Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2, NV-S1, NV-Q1, `deposit:null`, NL-S2..S6, ORDEN-CARTAS-SOLICITUD (2027-01-31); §CONSOLAS-ANCLA: su «por ratificar» y `ids-stamped-ingest` «22880» (no re-medidos).
 - NO MEDIDO: pantalla contra este servidor, CI (aquí Node 22 local), tienda, Stripe real, resto de la integración.
 
-## Frontend (frontend) — 2026-12-26 · §MESA-ALZA pantalla (`bf51e863`..`fa3fc3a3`) + arreglo MA-Q2/Q1/Q3 (`627f517e` y su candado Playwright) · rama `claude/mesa-alza`, sin push · el arreglo está pendiente de qa
-- MA-Q2 cerrado (tienda simulada; 390×844, 1280×720, 1280×900, es/en; alza en dos cartas y tope): botón entero antes 6/18 (solo tope), ahora 18/18; aviso antes 0/18, ahora 18/18. MA-Q1 cerrado. MA-Q3 solo el foco; la cifra a la vista sigue sin refrescarse sola.
-- Medido: vitest `admin/m5`+i18n 53 archivos, 1199/1199; tsc 0; lint 0 errores; claves es/en 10415/10415; censo E2E y secretos rc=0; Playwright `buylist-mesa-alza` 16/16 (rojo sobre el código anterior). NO MEDIDO: servidor real, lector de pantalla, teléfono físico, CI, `buylist-mesa-version` en esta vuelta.
-- POR RATIFICAR: neto sin barra usa la frase de la línea bajo la barra; `errors.cardChanged` vive en `flow.f2.revise.errors`; con el `403` de aprobar el botón queda apagado hasta cambiar la elección o recargar; versión YA escrita distinta conserva «al pactado» hasta el `409`. Abiertos de antes: §CONSOLAS-ANCLA, `revise.errors.notCheaper`, §NO-LLEGO avisos de «Entregada», SPEI-PANTALLA, BD-Q2, §BURBUJAS pasada 2 sin gate.
+## Frontend (frontend) — 2026-12-27 · §MESA-ALZA: arreglo del rojo de CI a 390 px + criterio 20 (`265b2b08`, `5b71a9c0`, `4a6b8b31`) · rama `claude/mesa-alza`, sin push · pendiente de qa
+- CI roja: el Chromium 141 de la CI no movía la página con `scrollIntoView` + `scroll-margin` (`M5View.tsx`); ahora se mide y se desplaza a mano (mecanismo interno del 141 NO MEDIDO: aquí 153/158). MA-S4: la mesa quedaba corrida a lo ancho. MA-Q6/MA-S3: casilla «Leí la cifra» antes del botón.
+- Medido (tienda simulada, Chromium 158): spec 160/160; criterio 20 56/56 (mutaciones 56/56 y 16/16 rojas); vitest `admin/m5` 514/514, i18n 820/820; tsc, lint, censo E2E y secretos rc=0. Desborde a 390 px: anterior al lote (801 contra 390, igual en `5c9e3bb9`, tabla «Colas del ciclo»). NO MEDIDO: CI, servidor real, lector, teléfono.
+- Abierto: doble clic tras desplazar puede caer en la casilla de la misma carta (no envía). POR RATIFICAR: neto sin barra usa la frase de la línea; `403` apaga hasta cambiar elección; versión ya escrita conserva «al pactado» hasta el `409`. Previos: §CONSOLAS-ANCLA, `revise.errors.notCheaper`, §NO-LLEGO, SPEI-PANTALLA, BD-Q2, §BURBUJAS p2.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
