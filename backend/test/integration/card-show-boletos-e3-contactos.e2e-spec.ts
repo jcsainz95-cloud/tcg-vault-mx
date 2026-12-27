@@ -62,6 +62,7 @@ describe('§CARDSHOW-BOLETOS E3 — contactos: la compra de pases no es de un ev
     expect(d.passes).toEqual([
       {
         number: pass.number,
+        status: 'paid',
         date: '2027-02-01T12:00:00.000Z',
         totalCents: 30000,
         paymentMethod: 'card',
@@ -88,5 +89,29 @@ describe('§CARDSHOW-BOLETOS E3 — contactos: la compra de pases no es de un ev
     const [c] = await contacts(`&eventId=${april.id}`);
     const d = await detail(c.id);
     expect([d.events[0].purchases.length, d.passes.length]).toEqual([1, 1]);
+  });
+
+  it('ficha: una compra sin `paidAt` nunca fue compra (ni en `passes` ni en boletos); las cobradas dicen su estado', async () => {
+    const april = await seed.event({ announceAt: new Date('2026-01-01T00:00:00Z') });
+    const s = await seed.season(2027);
+    const sat = april.days[0].id;
+    const who = buyer('estados');
+    const dayOf = (over: Record<string, unknown>) => seed.order(april.id, { tickets: [{ dayId: sat }], over: { ...who, ...over } });
+    const passOf = (over: Record<string, unknown>) => seed.order(april.id, { passes: [{ seasonId: s.id }], over: { ...who, ...over } });
+    const listed = [await dayOf({ status: 'paid' }), await dayOf({ status: 'disputed' })];
+    const passes = [await passOf({ status: 'refunded' }), await passOf({ status: 'cancelled' })];
+    // Apartado vivo, vencido y pago no honrado: ninguno fue compra.
+    for (const status of ['pending', 'expired', 'refunded']) {
+      await dayOf({ status, paidAt: null });
+      await passOf({ status, paidAt: null });
+    }
+    await sync.run(`${RUN}-estados`);
+    const [c] = await contacts(`&eventId=${april.id}`);
+    // La sincronía solo liga compras `paid`: las demás se ligan aquí, como quedan las que cambiaron de estado después.
+    await h.prisma.cardShowTicketOrder.updateMany({ where: { mailboxHmac: `${RUN}-estados` }, data: { contactId: c.id } });
+    const d = await detail(c.id);
+    const brief = (rows: unknown[]) => (rows as { number: string; status: string }[]).map((r) => [r.number, r.status]);
+    expect(brief(d.events[0].purchases)).toEqual([[listed[0].number, 'paid'], [listed[1].number, 'disputed']]);
+    expect(brief(d.passes)).toEqual([[passes[0].number, 'refunded'], [passes[1].number, 'cancelled']]);
   });
 });

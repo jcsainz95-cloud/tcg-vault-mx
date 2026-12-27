@@ -384,7 +384,9 @@ export class CardShowContactsService {
       const ev = CardShowContactsService.eventFor(s.createdAt, events);
       (ev ? block(ev).legacy : interestedInNext).push(rec);
     }
-    for (const o of orders.filter((x) => x.kind === 'day')) {
+    // Sin `paidAt` nunca fue una compra (apartado, vencido o pago no honrado): no se lista en ninguna de las dos listas.
+    const bought = orders.filter((o) => o.paidAt !== null);
+    for (const o of bought.filter((x) => x.kind === 'day')) {
       idx.eventIds.add(o.eventId);
       block(o.eventId).purchases.push({
         number: o.number,
@@ -439,10 +441,11 @@ export class CardShowContactsService {
       notAsked: this.notAskedOf(idx),
       createdAt: c.createdAt.toISOString(),
       events: ordered,
-      passes: orders
+      passes: bought
         .filter((o) => o.kind === 'pass')
         .map((o) => ({
           number: o.number,
+          status: o.status,
           date: (o.paidAt ?? o.createdAt).toISOString(),
           totalCents: o.totalCents,
           paymentMethod: o.paymentMethod,
