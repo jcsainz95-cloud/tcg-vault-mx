@@ -107,6 +107,8 @@ export function offerAdminView(
     capCents: x.price.cap,
     priceBasis: x.price.basis,
     aboveCap: x.price.cap != null && o.unitCents > x.price.cap,
+    // Con precio fijo, al aceptar se paga ese y no `unitCents` (§PROVEEDORES-ANCLA, ofertas en pausa).
+    requestFixedPrice: o.request.fixedCents != null,
     status: o.status,
     expiresAt: o.expiresAt,
     createdAt: o.createdAt,

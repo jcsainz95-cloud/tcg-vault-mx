@@ -203,7 +203,7 @@ describe('E2E §PROVEEDORES-ANCLA', () => {
     purchases: await h.prisma.supplyPurchase.count(),
     events: await h.prisma.supplyOfferEvent.count(),
   });
-  const forbidden = ['priceBasis', 'capCents', 'capNowCents', 'marketCents', 'pctBps', 'pctOfMarketBps', 'aboveCap'];
+  const forbidden = ['priceBasis', 'capCents', 'capNowCents', 'marketCents', 'pctBps', 'pctOfMarketBps', 'aboveCap', 'requestFixedPrice'];
   const noLeak = (body: unknown) => {
     const txt = JSON.stringify(body);
     for (const k of forbidden) expect(txt).not.toContain(k);
@@ -294,6 +294,65 @@ describe('E2E §PROVEEDORES-ANCLA', () => {
     noLeak((await A('GET', `/supplier/requests/${r.id}`, supplier)).body);
     noLeak((await offer(r.id)).body);
   });
+
+  // ─────────────────────────── 15, 16: ofertas en pausa (lo que los textos le prometen al dueño) ───────────────────────────
+
+  const offerRows = async () => (await A('GET', '/admin/supply-offers', admin)).body.data as Record<string, unknown>[];
+
+  it('15: `requestFixedPrice` en la oferta de admin (lista, detalle de la solicitud, aceptar y rechazar)', async () => {
+    const c = await card();
+    const r = await mk(c.cardId, {}, 3);
+    const o = await offer(r.id);
+    expect(await offerRows()).toMatchObject([{ id: o.body.id, requestFixedPrice: false }]);
+    expect((await get(r.id)).body.offers).toMatchObject([{ requestFixedPrice: false }]);
+    expect((await patch(r.id, { fixedUnitCents: CHECKED })).status).toBe(200);
+    expect(await offerRows()).toMatchObject([{ id: o.body.id, requestFixedPrice: true }]);
+    expect((await get(r.id)).body.offers).toMatchObject([{ requestFixedPrice: true }]);
+    noLeak((await A('GET', '/supplier/offers', supplier)).body);
+    noLeak((await A('GET', `/supplier/offers/${o.body.id}`, supplier)).body);
+    const rej = await A('POST', `/admin/supply-offers/${o.body.id}/respond`, admin, { action: 'reject' });
+    expect(rej.body.offer).toMatchObject({ status: 'rejected', requestFixedPrice: true });
+    const again = await offer(r.id);
+    expect((await accept(again.body.id)).body.offer).toMatchObject({ status: 'accepted', requestFixedPrice: true });
+  });
+
+  for (const [name, pause] of [
+    ['sin precio comprobado', async (c: { cardId: string; cardProductId: string }) => setAnchor(c, null)],
+    ['sin precio de mercado', async (c: { cardId: string; cardProductId: string }) => setRaw(c.cardId, null)],
+  ] as const) {
+    it(`15: oferta en pausa (${name}); con precio fijo, al aceptar se paga el fijo y no el de la oferta`, async () => {
+      const FIXED = 20000;
+      const c = await card();
+      const r = await mk(c.cardId, {}, 3);
+      const o = await offer(r.id);
+      expect([o.status, o.body.unitCents]).toEqual([201, PCT_CHECKED]);
+      await pause(c);
+      expect(await offerRows()).toMatchObject([{ marketCents: null, aboveCap: false, requestFixedPrice: false }]);
+      expect([(await accept(o.body.id)).status, await h.prisma.supplyPurchase.count()]).toEqual([422, 0]);
+      expect((await patch(r.id, { fixedUnitCents: FIXED })).status).toBe(200);
+      expect(await offerRows()).toMatchObject([{ unitCents: PCT_CHECKED, marketCents: null, aboveCap: false, requestFixedPrice: true }]);
+      const acc = await accept(o.body.id);
+      expect(acc.status).toBe(200);
+      expect(acc.body.offer).toMatchObject({ unitCents: FIXED });
+      expect(acc.body.purchase).toMatchObject({ agreedUnitCents: FIXED });
+      expect(await h.prisma.supplyPurchase.findFirstOrThrow({})).toMatchObject({ agreedUnitCents: FIXED });
+    });
+  }
+
+  for (const m of ['off', 'shadow'] as const) {
+    it(`16: \`${m}\`: el mercado baja y la solicitud fija sobre el tope deja de verse para la tienda`, async () => {
+      await mode(m);
+      const c = await card();
+      const r = await mk(c.cardId, { fixedUnitCents: RAW });
+      expect(await seen()).toMatchObject([{ id: r.id, unitCents: RAW }]);
+      await setRaw(c.cardId, RAW - 100);
+      expect((await get(r.id)).body).toMatchObject({ aboveCap: true, capCents: RAW - 100 });
+      expect(await seen()).toEqual([]);
+      expect((await A('GET', `/supplier/requests/${r.id}`, supplier)).status).toBe(404);
+      const o = await offer(r.id);
+      expect([o.status, code(o)]).toEqual([409, 'REQUEST_NOT_OPEN']);
+    });
+  }
 
   // ─────────────────────────── 6, 7, 8: sugeridas, publicar a mano y cupo abierto ───────────────────────────
 
