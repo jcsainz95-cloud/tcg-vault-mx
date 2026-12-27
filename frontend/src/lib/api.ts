@@ -5056,7 +5056,8 @@ export async function putVariantControls(
       throw new ApiClientError(422, {
         code: 'BOUNTY_BELOW_RULE',
         message: 'bounty price below rule suggestion',
-        details: { suggestedCents: suggested },
+        // La misma clave que manda el servidor (`variant-controls.service.ts`): la pantalla pinta esa tarifa.
+        details: { curveQuoteCents: suggested },
       });
     }
     if (req.bounty.targetQty != null && req.bounty.targetQty < 1) {

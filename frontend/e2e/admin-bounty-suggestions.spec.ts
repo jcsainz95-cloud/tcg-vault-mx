@@ -96,6 +96,50 @@ for (const locale of LOCALES) {
         await expect(listRow(page, 'Eevee').getByText('MX$999.00').first()).toBeVisible();
       });
 
+      test(`[${locale} ${width}] criterio 18 · precio que no supera la tarifa; escribirlo quita los avisos`, async ({
+        page,
+      }) => {
+        mockOnly(REASON);
+        await open(page, locale);
+        const create = page.getByRole('button', { name: createName(locale, 'Eevee', '51', 'normal') });
+        const form = page.getByRole('form');
+        const price = form.getByRole('textbox', { name: t(locale, 'admin.m2.bounties.edit.price') });
+        const notices = form.getByRole('alert');
+        const confirm = page.getByRole('button', { name: S(locale, 'confirm') });
+
+        // La tarifa sube por encima del precio escrito: aviso propio y botón apagado.
+        await create.click();
+        await price.fill('100');
+        await switches(page, {
+          patch: { 'c-eevee|normal': { curveQuoteCents: 12_000, marketCents: 150_000, suggestedPriceCents: 80_000 } },
+        });
+        await confirm.click();
+        const low = S(locale, 'changedKeptLow', { price: 'MX$100.00', rate: 'MX$120.00', suggested: 'MX$800.00' });
+        await expect(notices).toHaveText([low]);
+        await expect(price).toHaveValue('100');
+        await expect(confirm).toBeDisabled();
+        await noOverflow(page);
+        await price.fill('300');
+        await expect(notices).toHaveCount(0);
+        await expect(confirm).toBeEnabled();
+
+        // Rechazo del servidor: su aviso y el de cambio; la cantidad no los quita, el precio sí.
+        await form.getByRole('button', { name: t(locale, 'common.cancel') }).click();
+        await switches(page, { patch: { 'c-eevee|normal': { curveQuoteCents: 5_000, suggestedPriceCents: 15_800 } } });
+        await create.click();
+        await price.fill('90');
+        await confirm.click();
+        await expect(notices).toHaveText([
+          t(locale, 'error.BOUNTY_BELOW_RULE', { suggested: 'MX$94.60' }),
+          S(locale, 'changedKept', { price: 'MX$90.00', suggested: 'MX$158.00' }),
+        ]);
+        await page.getByLabel(S(locale, 'qty')).fill('3');
+        await expect(notices).toHaveCount(2);
+        await price.fill('200');
+        await expect(notices).toHaveCount(0);
+        await expect(price).toBeFocused();
+      });
+
       test(`[${locale} ${width}] criterios 8 y 7 · el primer toque no guarda; si cambió algo, tampoco`, async ({
         page,
       }) => {
