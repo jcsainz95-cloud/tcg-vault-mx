@@ -208,6 +208,9 @@ describe('CR-1 — 74 liberaciones en un día', () => {
   afterEach(() => jest.useRealTimers());
 
   it('0 correos al liberar, 74 filas y 1 resumen con «74»', async () => {
+    /** COR-Q8: la hora de la base (el reloj real, que el `Date` fingido no toca) antes y después de liberar. */
+    const dbNow = async () => (await w.h.prisma.$queryRaw<{ t: Date }[]>`SELECT (clock_timestamp() AT TIME ZONE 'UTC')::timestamp(3) AS t`)[0].t.getTime();
+    const before = await dbNow();
     const ids: string[] = [];
     for (let i = 0; i < 74; i += 1) ids.push(await held({ ageDays: 3 }));
     for (const id of ids) await sweep(id);
@@ -220,6 +223,10 @@ describe('CR-1 — 74 liberaciones en un día', () => {
     const row = rows.find((r) => r.entityId === first.id)!;
     expect(row).toMatchObject({ entityType: 'PriceReviewCase', actorUserId: null });
     expect(row.after).toEqual({ cardId: ids[0], productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', fromCents: BASE, toCents: CAND, days: 3 });
+
+    // COR-Q8: antes de fijar la hora, cada fila lleva la de AHORA (una fechada en otro momento caería en el resumen de otro día).
+    const after = await dbNow();
+    expect(rows.filter((x) => x.createdAt.getTime() < before - 60_000 || x.createdAt.getTime() > after + 60_000)).toEqual([]);
 
     await w.h.prisma.auditLog.updateMany({ where: { action: RELEASED }, data: { createdAt: mx(DAY, 12) } });
     const r = await cronFor(DAY);
