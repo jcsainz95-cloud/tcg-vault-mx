@@ -13,6 +13,7 @@ import { CardShowOrdersService } from '../../src/modules/card-show/eventos/card-
 import { CardShowOrderJobsService } from '../../src/modules/card-show/eventos/card-show-order-jobs.service';
 import { CardShowTokensService } from '../../src/modules/card-show/card-show-tokens.service';
 import { CreateCardShowOrderDto } from '../../src/modules/card-show/eventos/card-show-orders.dto';
+import { CardShowThrottleService } from '../../src/modules/card-show/card-show-throttle.service';
 import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
 import { AuditService } from '../../src/modules/audit/audit.service';
 
@@ -397,6 +398,120 @@ describe('§CARDSHOW-BOLETOS E2b — entregar: correo con QR, avisos, consulta d
       const both = await Promise.all([send('payment_intent.succeeded', piObject(pi)), send('payment_intent.succeeded', piObject(pi))]);
       expect(both.map((r) => r.status)).toEqual([200, 200]);
       expect(await rows(orderId)).toHaveLength(1);
+    });
+  });
+
+  describe('consulta pública del boleto (CSB-12, CSB-14, CSB-41)', () => {
+    const check = (code: unknown) => h.api<Record<string, unknown>>('POST', '/card-show/tickets/check', { json: { code } });
+    const TICKET_STATES = ['reserved', 'valid', 'cancelled', 'refunded', 'expired'] as const;
+    const ORDER_STATES = ['pending', 'paid', 'cancelled', 'refunded', 'expired', 'disputed'] as const;
+    const expected = (row: string, order: string) => (row === 'valid' && order === 'paid' ? 'paid' : row === 'reserved' && order === 'pending' ? 'pending' : 'void');
+    // Estas pruebas consultan cientos de veces: el límite por IP se mide aparte (la última).
+    let limit: jest.SpyInstance;
+    beforeEach(() => {
+      limit = jest.spyOn(h.app.get(CardShowThrottleService), 'hitTicketCheck').mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
+    });
+
+    it('CSB-14: el QR del correo capturado se decodifica y abre «Pagado»; solo los campos del contrato', async () => {
+      const ev = await mkEvent();
+      const o = await charge(await dayOrder(ev));
+      await queue();
+      const code = await codeInQr(sent[0].attachments![0].content);
+      const res = await check(code);
+      expect([res.status, res.headers['cache-control']]).toEqual([200, 'no-store']);
+      expect(res.body).toEqual({ status: 'paid', kind: 'day', attendee: 'Ana L.', event: `Evento ${RUN}`, venue: 'Sede de prueba', date: FIRST, arrivedAt: null, used: null, entries: null });
+      const arrivedAt = new Date();
+      await h.prisma.cardShowArrival.create({ data: { ticketId: o.tickets[0].id, dayId: ev.days[0].id, arrivedAt } });
+      expect((await check(code)).body.arrivedAt).toBe(arrivedAt.toISOString());
+    });
+
+    it('CSB-12: nunca correo, celular, monto ni apellido completo; no escribe nada; alterado o desconocido ⇒ 404', async () => {
+      await mkSeason();
+      const ev = await mkEvent();
+      const day = await charge(await dayOrder(ev));
+      const pass = await charge(await passOrder(ev));
+      const codes = [tokens.ticketCode(day.tickets[0].id), tokens.passCode(pass.passes[0].id)];
+      const snapshot = async () => JSON.stringify([await row(day.id), await row(pass.id), await h.prisma.auditLog.count()]);
+      const before = await snapshot();
+      const lines: string[] = [];
+      for (const level of ['log', 'warn', 'error', 'debug'] as const) {
+        jest.spyOn(Logger.prototype, level).mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' ')));
+      }
+      const bodies = [];
+      for (const code of codes) bodies.push((await check(code)).body);
+      expect(await snapshot()).toBe(before);
+      for (const code of codes) expect(lines.join('\n')).not.toContain(code);
+      expect(bodies[1]).toEqual({ status: 'paid', kind: 'pass', attendee: 'Ana L.', event: null, venue: null, date: null, arrivedAt: null, used: 0, entries: 3 });
+      for (const body of bodies) {
+        const all = JSON.stringify(body);
+        for (const secret of [day.buyerEmail, pass.buyerEmail, day.buyerPhone, '6000', '15000', 'Ledesma', day.number, ...codes]) expect(all).not.toContain(secret);
+      }
+      const altered = (codes[0][0] === 'A' ? 'B' : 'A') + codes[0].slice(1);
+      for (const code of [altered, 'x', tokens.orderToken(day.id)]) expect((await check(code)).status).toBe(404);
+      for (const bad of [undefined, '', 5, 'a'.repeat(129)]) expect((await check(bad)).status).toBe(400);
+      expect((await h.api('POST', '/card-show/tickets/check', { json: { code: codes[0], email: 'a@csb.local' } })).status).toBe(400);
+    });
+
+    it('CSB-41: boleto × compra: `paid` solo con `valid`+`paid`, `pending` solo `reserved`+`pending`; evento cancelado o de año pasado ⇒ `void`', async () => {
+      const ev = await mkEvent();
+      const o = await dayOrder(ev);
+      const code = tokens.ticketCode(o.tickets[0].id);
+      const run = async () => {
+        const got: string[] = [];
+        for (const t of TICKET_STATES) {
+          for (const s of ORDER_STATES) {
+            await h.prisma.cardShowTicket.update({ where: { id: o.tickets[0].id }, data: { status: t } });
+            await h.prisma.cardShowTicketOrder.update({ where: { id: o.id }, data: { status: s } });
+            got.push(`${t}+${s}=${(await check(code)).body.status}`);
+          }
+        }
+        return got;
+      };
+      const all = TICKET_STATES.flatMap((t) => ORDER_STATES.map((s) => [t, s]));
+      expect(await run()).toEqual(all.map(([t, s]) => `${t}+${s}=${expected(t, s)}`));
+      await h.prisma.cardShowEvent.update({ where: { id: ev.id }, data: { cancelledAt: new Date() } });
+      expect(await run()).toEqual(all.map(([t, s]) => `${t}+${s}=void`));
+      await h.prisma.cardShowEvent.update({ where: { id: ev.id }, data: { cancelledAt: null } });
+      await h.prisma.cardShowEventDay.update({ where: { id: ev.days[0].id }, data: { date: new Date(`${new Date().getUTCFullYear() - 1}-04-17T00:00:00Z`) } });
+      expect(await run()).toEqual(all.map(([t, s]) => `${t}+${s}=void`));
+      await h.prisma.cardShowTicket.update({ where: { id: o.tickets[0].id }, data: { status: 'valid', dayId: null } });
+      await h.prisma.cardShowTicketOrder.update({ where: { id: o.id }, data: { status: 'paid' } });
+      expect((await check(code)).body).toMatchObject({ status: 'void', date: null });
+    });
+
+    it('CSB-41: pase × compra igual; cancelar la edición de la que cuelga no lo anula; año pasado sí; las devueltas restan', async () => {
+      const season = await mkSeason();
+      const ev = await mkEvent();
+      const o = await charge(await passOrder(ev));
+      const passId = o.passes[0].id;
+      const code = tokens.passCode(passId);
+      for (const t of TICKET_STATES) {
+        for (const s of ORDER_STATES) {
+          await h.prisma.cardShowPass.update({ where: { id: passId }, data: { status: t } });
+          await h.prisma.cardShowTicketOrder.update({ where: { id: o.id }, data: { status: s } });
+          expect(`${t}+${s}=${(await check(code)).body.status}`).toBe(`${t}+${s}=${expected(t, s)}`);
+        }
+      }
+      await h.prisma.cardShowPass.update({ where: { id: passId }, data: { status: 'valid' } });
+      await h.prisma.cardShowTicketOrder.update({ where: { id: o.id }, data: { status: 'paid' } });
+      await h.prisma.cardShowEvent.update({ where: { id: ev.id }, data: { cancelledAt: new Date() } });
+      await h.prisma.cardShowPassEntry.create({ data: { passId, eventId: ev.id, dayId: ev.days[0].id } });
+      const refund = (stripeRefundId: string, over: Record<string, unknown>) =>
+        h.prisma.cardShowRefund.create({ data: { orderId: o.id, passId, amountCents: 5000, source: 'cancel', stripeRefundId, refundedAt: new Date(), ...over } });
+      await refund(`re_a_${o.id}`, { eventId: ev.id });
+      await refund(`re_b_${o.id}`, { source: 'manual' });
+      expect((await check(code)).body).toMatchObject({ status: 'paid', used: 1, entries: 2 });
+      await h.prisma.cardShowRefund.update({ where: { stripeRefundId: `re_a_${o.id}` }, data: { reversedAt: new Date() } });
+      expect((await check(code)).body).toMatchObject({ entries: 3 });
+      await h.prisma.cardShowPassSeason.update({ where: { id: season.id }, data: { year: new Date().getUTCFullYear() - 1 } });
+      expect((await check(code)).body.status).toBe('void');
+    });
+
+    it('60 por minuto por IP: la 61.ª ⇒ 429 con Retry-After', async () => {
+      limit.mockRestore();
+      let last = await check('nada');
+      for (let i = 0; i < 70 && last.status !== 429; i++) last = await check('nada');
+      expect([last.status, Number(last.headers['retry-after']) >= 1]).toEqual([429, true]);
     });
   });
 });

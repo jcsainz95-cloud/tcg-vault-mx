@@ -35,6 +35,7 @@ import { CardShowSettlementService } from './eventos/card-show-settlement.servic
 import { CardShowStripeEventsService } from './eventos/card-show-stripe-events.service';
 import { CardShowOrderJobsService } from './eventos/card-show-order-jobs.service';
 import { CardShowMailQueueService } from './eventos/card-show-mail-queue.service';
+import { CardShowTicketsService } from './eventos/card-show-tickets.service';
 
 /**
  * card-show.module.ts — v1.93⟨cardshow⟩ (API_CONTRACT §CARDSHOW). Landing del Card Show: captura
@@ -67,6 +68,7 @@ import { CardShowMailQueueService } from './eventos/card-show-mail-queue.service
     CardShowStripeEventsService,
     CardShowOrderJobsService,
     CardShowMailQueueService,
+    CardShowTicketsService,
     CardShowNoticesService,
     CardShowSignupService,
     CardShowNoticeTokenService,

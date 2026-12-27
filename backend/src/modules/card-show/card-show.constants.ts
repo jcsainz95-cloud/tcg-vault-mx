@@ -61,6 +61,7 @@ export const LINK_TTL_SIGNUP_MS = 72 * 60 * 60 * 1000; // 72 h (torneo)
 
 // ── Throttle por IP en Redis (C7, §CARDSHOW.4) ──
 export const THROTTLE = {
+  TICKET_CHECK_PER_MIN: 60, // §CARDSHOW-BOLETOS §5: `tickets/check`, 60/min por IP
   ORDERS_PER_10MIN: 30, // §CARDSHOW-BOLETOS §5: compras, 30/10 min por IP (⇒ 429 en la 31.ª)
   POST_PER_MIN: 5, // 5/min por IP en cada endpoint de POST
   POST_PER_HOUR: 20, // 20/h por IP en cada endpoint de POST

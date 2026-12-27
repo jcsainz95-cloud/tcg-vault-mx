@@ -5,7 +5,7 @@ import { Public } from '../../common/decorators/public.decorator';
 import { BusinessException } from '../../common/business.exception';
 import { StrictBodyPipe } from '../wishlist/dto/wishlist.dto';
 import { CardShowBodySizeGuard } from './body-size.guard';
-import { CardShowThrottleService } from './card-show-throttle.service';
+import { CardShowThrottleService, ThrottleDecision } from './card-show-throttle.service';
 import { ipThrottleKey } from './card-show-ip.util';
 import { NEUTRAL_BODY, NEUTRAL_STATUS } from './card-show.constants';
 import { NotifyDto } from './dto/card-show.dto';
@@ -14,6 +14,8 @@ import { CardShowBoletosService } from './eventos/card-show-boletos.service';
 import { CardShowNoticesService } from './eventos/card-show-notices.service';
 import { CardShowOrdersService } from './eventos/card-show-orders.service';
 import { CreateCardShowOrderDto } from './eventos/card-show-orders.dto';
+import { CardShowTicketsService } from './eventos/card-show-tickets.service';
+import { CheckTicketDto } from './eventos/card-show-tickets.dto';
 
 /**
  * card-show-public.controller.ts — §CARDSHOW-EVENTOS entrega 2 (docs/API_CONTRACT_CARDSHOW_EVENTOS.md §3.4). Rutas PÚBLICAS nuevas:
@@ -28,7 +30,24 @@ export class CardShowPublicController {
     private readonly notices: CardShowNoticesService,
     private readonly throttle: CardShowThrottleService,
     private readonly orders: CardShowOrdersService,
+    private readonly tickets: CardShowTicketsService,
   ) {}
+
+  /** §CARDSHOW-BOLETOS §5: lo que ve cualquiera que abra un QR. Solo lee; el código viaja en el cuerpo. 60/min por IP. */
+  @UseGuards(CardShowBodySizeGuard)
+  @HttpCode(HttpStatus.OK)
+  @Post('tickets/check')
+  async checkTicket(@Body(new StrictBodyPipe(CheckTicketDto)) dto: Record<string, unknown>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'no-store');
+    this.limit(await this.throttle.hitTicketCheck(ipThrottleKey(req.ip)), res);
+    return this.tickets.check((dto as unknown as CheckTicketDto).code);
+  }
+
+  private limit(d: ThrottleDecision, res: Response): void {
+    if (d.allowed) return;
+    res.setHeader('Retry-After', String(Math.max(1, d.retryAfterSeconds)));
+    throw new BusinessException('RATE_LIMITED', HttpStatus.TOO_MANY_REQUESTS, 'rate limited', { retryAfterSeconds: d.retryAfterSeconds });
+  }
 
   /** §CARDSHOW-BOLETOS §5: `201` compra nueva; `200` la misma (mismo `clientKey` y cuerpo). 30/10 min por IP. */
   @Post('orders')
