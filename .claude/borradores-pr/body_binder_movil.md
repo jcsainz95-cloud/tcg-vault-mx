@@ -43,12 +43,13 @@ Con «Revert» en esta publicación en GitHub: el renglón «Precios» vuelve a 
 ## Preguntas (rige la respuesta por defecto si no dices otra cosa)
 
 1. ¿Está bien que a quien no entra como dueño le salga esa línea en «Precios»? **Sí.**
-2. Un operador puede poner el precio de venta de una pieza en el momento de publicarla (ya era así antes de esta publicación). ¿Quieres que siga igual? **Sí, como hoy.**
+2. Un operador puede poner el precio de venta de una pieza en el momento de publicarla, sin mínimo ni máximo (ya era así antes de esta publicación). ¿Quién debe poder: tú y el operador, o solo tú? **Como hoy (los dos), hasta que digas otra cosa.**
 
 ## Límites conocidos
 
 - **No sé por qué la viste plegada.** Leyendo el código, a una cuenta de dueño la sección ya se le abría sola en cualquier tamaño de pantalla, y la tienda vuelve a preguntar quién eres cada vez que carga el panel. Lo que queda es que en ese aparato entres con otra cuenta, o que la hayas plegado. No lo puedo ver desde aquí: con esta publicación la pantalla misma te lo dirá.
 - **Con una carta sin piezas, «Alta rápida» se abre sola arriba de «Precios»** y trae su propio «Comprar». «Precios» queda debajo. No se cambió en esta publicación: AL ABRIR (lo que diga calidad).
+- **Hallazgo de seguridad anterior a esta publicación (medio, con fecha 31 de enero):** una cuenta de operador puede publicar una pieza al precio que escriba, desde un centavo. Si la publica sola, la bitácora guarda el precio de antes, el nuevo y quién fue; si publica varias de golpe, la bitácora guarda solo el resumen del lote. Seguridad lo leyó en el código; no es de este cambio y no se tocó aquí. Va en trabajo aparte: primero tu respuesta a la pregunta 2.
 - **No medido:** Safari de iPhone o iPad (las pruebas corren en otro navegador), ni lectores de pantalla.
 
 ## Orden
@@ -58,7 +59,7 @@ Va justo después de «Alta por lote» (la publicación anterior). Después sigu
 ## Revisiones
 
 - **Calidad (qa):** AL ABRIR.
-- **Seguridad y calidad de código (seguridad-lead):** AL ABRIR.
+- **Seguridad y calidad de código (seguridad-lead), 27 de diciembre:** dicho por ella: seguridad aprobada y calidad de código aprobada; nada condiciona publicar. El cambio no toca el servidor ni los permisos, y la consola de precios quedó idéntica a la publicada. La línea nueva dice la verdad: cambiar el precio o el bounty de la carta exige la cuenta del dueño. Las 11 pruebas chicas nuevas pasaron 3 de 3 veces y, contra la pantalla de antes, 8 de las 11 fallan (como debe ser). Dejó un hallazgo medio que ya existía antes (ver «Límites conocidos»). No midió: la tienda levantada, ni las revisiones automáticas.
 - **Construcción:** leí el cambio completo. Son 21 líneas de pantalla en un archivo, un texto nuevo por idioma y el resto son pruebas. Dicho por quien lo construyó: 1,534 de 1,534 pruebas chicas de esas pantallas, 9 de 9 fallos sembrados a propósito detectados y 4 de 4 pruebas de navegador, cada una a tres anchos (teléfono, pantalla ancha y computadora), con cuenta de dueño y de operador, en español y en inglés.
 - **Unión con lo publicado:** AL ABRIR.
 - **Revisiones automáticas de la construcción:** AL ABRIR.
