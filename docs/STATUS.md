@@ -138,11 +138,11 @@
 - Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
 - NO MEDIDO: pantalla, CI (aquí Node 22, CI 24), tienda, Stripe real, resto de la integración, `on` con evidencia real de corte.
 
-## Frontend (frontend) — 2026-12-26 · §PATRON-COMPRA criterios 18 y 19 (`1dd481e7` + interruptor de mock y `e2e/buylist-patron.spec.ts`) · rama `claude/patron-compra`, sin push · pendiente qa + seguridad-lead
-- PASO 0 (S8b, servidor anterior): mesa con 2 botones, «Normal» (declarado) y «Poké Ball», solo «Normal» completaba y viajaba `receivedProductId:null`; portal sin aviso. Ahora: portal y selector de la mesa usan `pattern.productId`/`receivedPattern` y el desempate 9c.
-- Medido: vitest (`admin/m5`, portal, `buylist-version`, i18n) 1218/1218; rojo 18 7/11 (solo `stamp`) y 9/11 (código anterior), 19 5/5 (sin `productId`), 9c selector 3/3; tsc y lint 0; `next build` 1/1; Playwright 8/8 `mockOnly` (es/en, 390/1280; falta el censo, devops).
-- Visto: el portal no nombra el patrón declarado fuera del aviso de diferencia (sin insignia en la línea). NO MEDIDO: servidor real, lector de pantalla, Safari/Firefox.
-- Sigue abierto de §NO-LLEGO-APROBADA (`claude/no-llego-aprobada`): avisos de «Entregada» en «Piezas rechazadas» y panel «No aceptar» (por lectura); SPEI-PANTALLA, BD-Q2; §BURBUJAS pasada 2 sin gate.
+## Frontend (frontend) — 2026-12-27 · BINDER-MOVIL-PRECIOS (`901dfac5` + `e2e/admin-binder-precios.spec.ts`) · rama `claude/binder-movil`, sin push · pendiente qa + seguridad-lead
+- «Precios» del panel de la carta: abierta para `super_admin` aunque el rol llegue tarde (el toque a mano manda); plegada, renglón ≥ 44 px con borde y galón; a otra cuenta, línea `admin.drawer.pricesOwnerOnly`. Sin cambios de peticiones ni permisos.
+- Medido: vitest (`admin/m1`, `master-set`, `m11`, i18n) 1534/1534; mutaciones 9/9 rojas; tsc y lint 0; Playwright 4/4 `mockOnly` nuevas (es/en, 390/1280; falta el censo, devops).
+- Observado, sin construir: el refresco de token no vuelve a guardar el usuario (rol viejo hasta `getMe` o nuevo inicio de sesión); en 390 px cabecera y botones ocupan ≈ 260 px y con 0 piezas «Alta rápida» queda encima de «Precios». NO MEDIDO: servidor real, Safari/iPhone, lector de pantalla.
+- Venían abiertos: §PATRON-COMPRA sin insignia del patrón en la línea del portal; avisos de «Entregada» en «Piezas rechazadas» y panel «No aceptar» (por lectura); SPEI-PANTALLA, BD-Q2; §BURBUJAS pasada 2 sin gate.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
