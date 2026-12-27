@@ -26,7 +26,7 @@ Mismo filtro que la tienda (`range()`, `admin.service.ts:494`): `from`/`to` `YYY
 | gastos | `paidCents` (lo planeado sin pagar no) | `paidAt` |
 | faltante | `max(0, esperado − contado)` de cada corte | `closedAt` |
 
-- Evento `isLegacy`: nunca suma. Fila revertida (disputa ganada, reembolso fallido): deja de restar también en el mes donde estaba. Fuera: cargo por disputa y cobro sin compra.
+- Evento `isLegacy`: nunca suma. Fila revertida (disputa ganada, reembolso fallido): deja de restar también en el mes donde estaba (la comisión de un pago no honrado se queda). Fuera: cargo por disputa y cobro sin compra.
 - **Comisión sin llegar:** se estima como en la tienda (`makeStripeCostOf`, `pnl-core.ts:341`), se suma en `cardFeeCents` y se declara en `cardFeeEstimated{Orders,Cents}`; efectivo, 0. El trabajo la reintenta 30 días; después sigue estimada y marcada. (Ventas de E3 sigue con solo lo recibido y `feeMissing`.)
 
 ## 3. IVA
