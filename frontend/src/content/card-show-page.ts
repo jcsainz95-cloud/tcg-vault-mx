@@ -53,6 +53,9 @@ export const PAGE_COPY = {
     access: 'Próximamente',
   },
   soon: 'La venta abre pronto',
+  /** §CARDSHOW-BOLETOS §5 «Sin venta» (literales del anexo). */
+  closed: 'La venta ya cerró',
+  unavailable: 'La venta en línea no está disponible por ahora',
   onSale: {
     buy: 'Comprar entradas',
     access: 'Venta abierta',
@@ -115,6 +118,7 @@ export const PAGE_COPY = {
     more: (n: number, year: number) => `${n === 1 ? '1 edición más' : `${n} ediciones más`} en ${year}: fecha y sede por confirmar`,
     soldOut: 'Agotado',
     closed: 'La venta del pase ya cerró',
+    buy: 'Comprar Pase anual',
   },
   tournaments: {
     eyebrow: 'Torneos',

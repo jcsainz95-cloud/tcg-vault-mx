@@ -11,7 +11,7 @@ export const RAW_EVENT = {
     { date: '2027-02-13', opensAt: '10:00', closesAt: '19:00' },
     { date: '2027-02-14', opensAt: '10:00', closesAt: '19:00' },
   ],
-  entry: { name: 'Entrada general', note: 'Vale sábado y domingo · menores entran con su tutor', priceCents: 15000, left: null },
+  entry: { name: 'Entrada general', note: 'Vale sábado y domingo · menores entran con su tutor', priceCents: 15000, left: null, reason: 'notOpenYet' },
   tournaments: [
     { id: 't1', name: 'Pokémon TCG', game: 'Pokémon TCG', format: 'Estándar', date: '2027-02-13', startsAt: '11:00', priceCents: 30000, left: 6, minorsPolicy: 'with_guardian', requiresPlayerId: false, prizesText: '1.º caja de sobres' },
     { id: 't2', name: 'Lorcana', game: 'Lorcana', format: 'Core', date: '2027-02-14', startsAt: '11:00', priceCents: 20000, left: 0, minorsPolicy: 'with_guardian', requiresPlayerId: false, prizesText: null },
@@ -60,6 +60,7 @@ export const RAW_AFTER = {
 export const RAW_PASS = {
   year: 2027,
   selling: false,
+  reason: 'notOpenYet',
   unitCents: 15000,
   left: 200,
   entries: 3,
@@ -76,7 +77,7 @@ export const RAW_BOLETOS = {
   event: {
     ...RAW_EVENT,
     days: [{ date: '2027-04-17', opensAt: '10:00', closesAt: '19:00' }, { date: '2027-04-18', opensAt: '10:00', closesAt: '18:00' }],
-    entry: { name: 'Entrada general', note: null, priceCents: 6000, left: null, tier: 'early', dayPriceCents: 10000, earlyLastDay: null },
+    entry: { name: 'Entrada general', note: null, priceCents: 6000, left: null, tier: 'early', dayPriceCents: 10000, earlyLastDay: null, reason: 'notOpenYet' },
     heroImageUrl: null,
     partners: [],
     tournaments: [],

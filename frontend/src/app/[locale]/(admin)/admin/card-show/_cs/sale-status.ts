@@ -39,13 +39,12 @@ export function passSaleStatus(s: CsPassSeason, now: Date): SaleStatus {
   if (!s.saved) return no('notSaved');
   if (s.sale) return fromServer(s.sale, s.salesOpenAt);
   const first = s.editions[0];
-  if (!first || first.announced === false) return no('noEdition');
-  if (first.cancelled && !s.lastSaleDay) return no('noEdition');
+  // Primera edición cancelada ⇒ `noEdition`, aun sin abrir (enmienda 4-bis), como el servidor.
+  if (!first || first.announced === false || first.cancelled) return no('noEdition');
   if (!s.salesOpenAt) return no('noDates');
   if (now.getTime() < Date.parse(s.salesOpenAt)) return no('notOpenYet', s.salesOpenAt);
   if (s.lastSaleDay && isoToLocalInput(now.toISOString()).slice(0, 10) > s.lastSaleDay) return no('closed');
   if (s.capacity !== null && s.sold + s.reserved >= s.capacity) return no('soldOut');
-  if (first.cancelled) return no('noEdition');
   if (s.onlineSalesEnabled !== true) return no('switchOff');
   return { selling: true };
 }

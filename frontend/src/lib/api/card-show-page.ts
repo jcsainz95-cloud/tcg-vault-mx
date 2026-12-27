@@ -41,6 +41,8 @@ export interface CsPubEntry {
   tier: 'early' | 'day' | null;
   dayPriceCents: number | null;
   earlyLastDay: string | null;
+  /** Por qué no se vende (solo con `onSale=false`, §5). Ausente ⇒ `null`. */
+  reason: string | null;
 }
 export interface CsPubPassEdition { dates: string[]; venueName: string | null; cancelled: boolean }
 /** Pase anual tal cual lo manda el servidor; solo trae ediciones anunciadas. */
@@ -194,6 +196,7 @@ function parseEvent(raw: unknown): CsPubEvent | null {
       tier: entry.tier === 'early' || entry.tier === 'day' ? entry.tier : null,
       dayPriceCents: int(entry.dayPriceCents),
       earlyLastDay: str(entry.earlyLastDay)?.slice(0, 10) ?? null,
+      reason: str(entry.reason),
     },
     tournaments: list(raw.tournaments)
       .filter(isRec)

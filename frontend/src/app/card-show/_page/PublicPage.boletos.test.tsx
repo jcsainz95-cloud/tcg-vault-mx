@@ -91,7 +91,7 @@ describe('Pase anual', () => {
     expect(pase(soldOut.container)).toHaveTextContent('Agotado');
     expect(pase(soldOut.container)).not.toHaveTextContent('abre pronto');
     soldOut.unmount();
-    for (const [reason, text] of [['soldOut', 'Agotado'], ['closed', 'La venta del pase ya cerró'], ['switchOff', 'La venta abre pronto']] as const) {
+    for (const [reason, text] of [['soldOut', 'Agotado'], ['closed', 'La venta del pase ya cerró'], ['switchOff', 'La venta en línea no está disponible por ahora']] as const) {
       const r = show(withEntry({}, { ...RAW_PASS, reason }));
       expect(pase(r.container)).toHaveTextContent(text);
       r.unmount();

@@ -4,6 +4,7 @@ import { LogoTcgHunt } from '@/components/domain/LogoTcgHunt';
 import { cn } from '@/lib/cn';
 import { CARD_SHOW } from '@/content/card-show';
 import { PAGE_COPY as C } from '@/content/card-show-page';
+import { notOnSaleKind, notOnSaleText } from './sale-text';
 import {
   whatsappLabel,
   whatsappUrl,
@@ -26,7 +27,7 @@ import { dayLong, dayMonth, dayShort, rangeLabel, rangeShort, startIso, todayMx 
  * previa «ver como» del panel (`embedded`: sin barra fija ni CTA fija, el formulario no envía).
  *
  * Reglas: precios con el formateador de la tienda, tal cual los manda el servidor (nunca se multiplican). Sin venta
- * abierta (`event.onSale=false`) se anuncia «La venta abre pronto» y NO hay botón de compra (agotado: se dice «Agotado»). Sin WhatsApp
+ * abierta (`event.onSale=false`) se anuncia lo que diga el motivo del servidor y NO hay botón de compra (el texto sale del motivo: `sale-text.ts`). Sin WhatsApp
  * configurado no hay ningún `wa.me` ni número de ejemplo. Los textos del dueño (portada, preguntas, nombres) se pintan
  * SIEMPRE como texto de React, nunca como HTML.
  */
@@ -39,9 +40,6 @@ const btnLight =
   'inline-flex min-h-[48px] items-center justify-center bg-accent px-7 font-mono text-xs uppercase leading-none tracking-label text-accent-fg hover:bg-[color:var(--hunt-red-hover)]';
 
 const money = (c: number | null): string | null => (c === null ? null : formatMoneyCents(c, 'es'));
-
-/** Sin venta abierta: «abre pronto», salvo que ya no quede lugar en ningún día (no se promete lo que no viene). */
-const notOnSaleText = (left: CsLeft): string => (left === 0 ? C.entry.soldOut : C.soon);
 
 /** Texto de lugares: nunca inventa un número (`"available"` no trae cifra). */
 export function leftLabel(left: CsLeft): string | null {
@@ -274,12 +272,12 @@ function Entry({ event, live, embedded }: { event: CsPubEvent; live: boolean; em
         <p className="mt-3 border-t border-border pt-3 text-sm">{C.entry.minors}</p>
       </div>
       <div className="mt-6 flex flex-wrap items-center gap-4">
-        {!live && event.onSale && !embedded ? (
+        {!live && event.onSale && e.left !== 0 && !embedded ? (
           <Link href="/card-show/comprar" className={btnLight}>
             {C.onSale.buy}
           </Link>
         ) : null}
-        {!live && !event.onSale ? <p className="font-mono text-sm uppercase tracking-label text-text">{notOnSaleText(e.left)}</p> : null}
+        {!live && !event.onSale ? <p className="font-mono text-sm uppercase tracking-label text-text">{notOnSaleText(e.reason, e.left)}</p> : null}
         {event.days.length > 0 && !embedded ? (
           <a href="/card-show/evento.ics" className="font-mono text-xs uppercase tracking-label text-text underline underline-offset-4 hover:text-accent">
             {C.entry.calendar}
@@ -294,12 +292,14 @@ function Entry({ event, live, embedded }: { event: CsPubEvent; live: boolean; em
  * §CARDSHOW-BOLETOS §3. Sin compra en esta etapa. Fecha y sede SOLO de las ediciones que manda el servidor (anunciadas);
  * «N ediciones más» es el `moreEditions` del servidor, «por confirmar» y sin escribir ningún mes.
  */
-function Pass({ pass, today }: { pass: CsPubPass; today: string }) {
+function Pass({ pass, today, canBuy }: { pass: CsPubPass; today: string; canBuy: boolean }) {
   const price = money(pass.unitCents);
   const more = pass.moreEditions ?? 0;
-  const closed = pass.reason === 'closed' || (pass.lastSaleDay !== null && today > pass.lastSaleDay);
-  const soldOut = pass.reason === 'soldOut' || pass.left === 0;
-  const state = closed ? C.pass.closed : soldOut ? C.pass.soldOut : pass.selling ? null : C.soon;
+  // Manda el motivo del servidor; la fecha solo cubre una página ya pintada cuando el último día quedó atrás.
+  const past = pass.lastSaleDay !== null && today > pass.lastSaleDay && notOnSaleKind(pass.reason) !== 'off';
+  const reason = past ? 'closed' : pass.reason;
+  const selling = pass.selling && !past && pass.left !== 0;
+  const state = selling ? null : notOnSaleText(reason, pass.left, 'pass');
   return (
     <section id="pase" className="gutter py-16">
       <Eyebrow>{C.pass.eyebrow}</Eyebrow>
@@ -329,6 +329,11 @@ function Pass({ pass, today }: { pass: CsPubPass; today: string }) {
         </ul>
       </div>
       {state && <p className="mt-6 font-mono text-sm uppercase tracking-label text-text">{state}</p>}
+      {selling && canBuy && (
+        <Link href="/card-show/comprar" className={cn(btnLight, 'mt-6')}>
+          {C.pass.buy}
+        </Link>
+      )}
     </section>
   );
 }
@@ -372,7 +377,7 @@ function Tournaments({ event, live, embedded }: { event: CsPubEvent; live: boole
         <p className="eyebrow mb-3">{C.tournaments.eyebrow}</p>
         <h2 className="font-serif text-3xl text-on-ink">{C.tournaments.title}</h2>
         <p className="mt-5 max-w-[56ch] text-sm text-on-ink-nav">
-          {C.tournaments.note} {event.onSale ? C.tournaments.limitedPlaces : live ? '' : C.soon + '.'}
+          {C.tournaments.note} {event.onSale ? C.tournaments.limitedPlaces : live ? '' : notOnSaleText(event.entry.reason) + '.'}
         </p>
       </div>
       <ul
@@ -554,7 +559,9 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
     </div>
   );
 
-  const passNode = page.pass ? <Pass key="pass" pass={page.pass} today={todayMx(now)} /> : null;
+  // §5: agotado (`left` 0) ⇒ sin botón aunque la venta siga abierta.
+  const buyable = !!page.event?.onSale && page.event.entry.left !== 0;
+  const passNode = page.pass ? <Pass key="pass" pass={page.pass} today={todayMx(now)} canBuy={stage !== 'live' && !embedded} /> : null;
 
   /* ───── antes del anuncio (sin evento vigente) ───── */
   if (stage === 'before' || (!event && stage !== 'after')) {
@@ -653,16 +660,16 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
           : [range, venueLine].filter(Boolean).join(' · '))
       }
       facts={facts}
-      access={live ? C.live.access : ev.onSale ? C.onSale.access : notOnSaleText(ev.entry.left)}
+      access={live ? C.live.access : buyable ? C.onSale.access : notOnSaleText(ev.entry.reason, ev.entry.left)}
       image={ev.heroImageUrl}
       actions={
         <>
-          {!live && ev.onSale && !embedded ? (
+          {!live && buyable && !embedded ? (
             <Link href="/card-show/comprar" className={btn}>
               {C.onSale.buy}
             </Link>
           ) : null}
-          {!live && !ev.onSale ? <p className="inline-flex min-h-[48px] items-center border border-on-ink-rule px-5 font-mono text-xs uppercase tracking-label">{notOnSaleText(ev.entry.left)}</p> : null}
+          {!live && !buyable ? <p className="inline-flex min-h-[48px] items-center border border-on-ink-rule px-5 font-mono text-xs uppercase tracking-label">{notOnSaleText(ev.entry.reason, ev.entry.left)}</p> : null}
           <WhatsappLink whatsapp={wa} className={btnOut} />
         </>
       }
@@ -708,7 +715,7 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
 
   return root(
     <>
-      {top(!live && ev.onSale ? { label: C.onSale.buy, href: '/card-show/comprar' } : null)}
+      {top(!live && buyable ? { label: C.onSale.buy, href: '/card-show/comprar' } : null)}
       <Main embedded={embedded}>
         {nodes}
         <NotifyBlock preview={embedded} eyebrow={C.notify.eyebrow} title={C.notify.title} lede={C.notify.lede} />
