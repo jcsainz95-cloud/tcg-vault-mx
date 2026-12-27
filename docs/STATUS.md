@@ -138,10 +138,10 @@
 - Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
 - NO MEDIDO: pantalla, CI (aquí Node 22, CI 24), tienda, Stripe real, resto de la integración, `on` con evidencia real de corte.
 
-## Frontend (frontend) — 2026-12-27 · BINDER-MOVIL-PRECIOS (`901dfac5`, texto exacto + `e2e/admin-binder-precios.spec.ts`) · rama `claude/binder-movil`, sin push · pendiente qa + seguridad-lead
-- «Precios» del panel de la carta: abierta para `super_admin` aunque el rol llegue tarde (el toque a mano manda); plegada, renglón ≥ 44 px con borde y galón; a otra cuenta, línea `admin.drawer.pricesOwnerOnly`. Sin cambios de peticiones ni permisos.
-- Medido: vitest (`admin/m1`, `master-set`, `m11`, i18n) 1534/1534; mutaciones 9/9 rojas; tsc y lint 0; Playwright 4/4 `mockOnly` nuevas (es/en, 390/820/1280; falta el censo, devops).
-- Observado, sin construir: el refresco de token no guarda el usuario, pero `AdminShell.tsx:119` vuelve a pedir el perfil (`getMe`) en cada carga del panel (por lectura); en 390 px cabecera y botones ocupan ≈ 260 px y con 0 piezas «Alta rápida» (con su propio «Comprar») queda encima de «Precios», también a 820. NO MEDIDO: servidor real, Safari/iPhone, lector de pantalla.
+## Frontend (frontend) — 2026-12-27 · BINDER-FOLIO-SIN-PRECIOS (BM-Q1; `e583dda0` + `e2e/admin-folio-precios.spec.ts`) · rama `claude/binder-folio`, sin push · pendiente qa + seguridad-lead
+- Panel abierto por folio (buscador o `?folio=`), pieza suelta: trae «Precios» leyendo `GET /admin/inventory/master-sets/:setId` (misma caché que el álbum; `FolioVariantDrawer.tsx`); cargando o fallo con reintento, sin presentar memoria previa. Álbum sin cambio (9 peticiones antes y después). BINDER-MOVIL-PRECIOS (`901dfac5`) intacto.
+- Medido: vitest `admin/m1`, `master-set`, i18n y paridades 1738/1738; mutaciones 12/12 rojas; tsc y lint 0; Playwright simulado 4/4 `mockOnly` nuevas (es/en, 390/1280; falta el censo, devops). NO MEDIDO: servidor real, Safari/iPhone, lector de pantalla, CI.
+- Observado, sin construir: por el álbum, guardar y luego plegar y abrir «Precios» enseña los valores de antes hasta reabrir el panel (medido en vitest, previo); «Alta rápida» abierta antes de que lleguen los precios deja vacía la compra sugerida (por lectura); acabado sin casilla en el set ⇒ sin «Precios», como el álbum. BM-Q2 a BM-Q4 siguen.
 - Venían abiertos: §PATRON-COMPRA sin insignia del patrón en la línea del portal; avisos de «Entregada» en «Piezas rechazadas» y panel «No aceptar» (por lectura); SPEI-PANTALLA, BD-Q2; §BURBUJAS pasada 2 sin gate.
 
 ## Cierre de stream / release (devops)
