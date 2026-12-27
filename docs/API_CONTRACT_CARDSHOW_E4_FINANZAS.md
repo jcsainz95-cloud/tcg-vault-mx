@@ -51,7 +51,7 @@ Mismo filtro que la tienda (`range()`, `admin.service.ts:494`): `from`/`to` `YYY
 
 ## 5. Pantalla (`/admin/m7`, solo `super_admin`; textos literales en `DECISIONES.md` §CARDSHOW-E4)
 - Pestaña del informe: sección **Card Show** visible (sin plegar) entre las 4 cifras (`PnlFigures`) y las preguntas; lee la consulta `pnl` que ya existe. Todo en 0 ⇒ una frase.
-- «Ver estado de resultados»: bajo el resultado neto de la tienda, «Resultado del Card Show» y «Tienda + Card Show».
+- «Ver estado de resultados completo» (`admin.reports.kit.foldStatement`; no «…por línea»): bajo el resultado neto de la tienda, «Resultado del Card Show» y «Tienda + Card Show».
 - La pantalla no suma ni resta; sin `cardShow` en la respuesta, no pinta nada. La pestaña «Finanzas» de `/admin/card-show` (CSE-6.5) es de **E8**.
 
 ## 6. Criterios (verde · **rojo**)
