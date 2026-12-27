@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest';
+import es from '../../messages/es.json';
+import en from '../../messages/en.json';
+
+/** §PROVEEDORES-ANCLA §4 (`docs/API_CONTRACT_PROVEEDORES_ANCLA.md`): los textos van EXACTOS, en es y en. */
+const TEXTS: [key: string, es: string, en: string][] = [
+  ["admin.suppliers.lead", "Compra a tiendas aliadas: solicitudes, ofertas, recogida, revisión y pago. Nunca se paga más del mercado del día; si «Precios con evidencia» está en «Activa» y el precio comprobado es menor, ese es el tope.", "Buying from partner stores: requests, offers, pickup, review and payment. We never pay more than the day's market price; with price evidence set to Active and a lower verified price, that is the cap."],
+  ["admin.suppliers.suggest.settings.defaultPct", "% por defecto", "Default %"],
+  ["admin.suppliers.requests.pctCheckedLabel", "{pct} % del precio comprobado", "{pct}% of verified price"],
+  ["admin.suppliers.offers.pctOfChecked", "{pct} % del precio comprobado", "{pct}% of verified price"],
+  ["admin.suppliers.requests.checkedLabel", "precio comprobado {price}", "verified price {price}"],
+  ["admin.suppliers.requests.uncheckedLabel", "sin precio comprobado", "no verified price"],
+  ["admin.suppliers.requests.aboveCheckedWarn", "Este precio rebasa el precio comprobado ({cap}). No se pueden aceptar ofertas hasta que lo bajes.", "This price is above the verified price ({cap}). Offers cannot be accepted until you lower it."],
+  ["admin.suppliers.requests.pctChecked", "Porcentaje del precio comprobado", "Percent of verified price"],
+  ["admin.suppliers.create.pctChecked", "Porcentaje del precio comprobado", "Percent of verified price"],
+  ["admin.suppliers.requests.backToPctChecked", "Si escribes un porcentaje, la solicitud vuelve a calcularse sobre el precio comprobado en vez del precio fijo.", "If you enter a percent, the request is priced on the verified price again instead of the fixed price."],
+  ["admin.suppliers.requests.aboveCheckedCap", "No puede pasar del precio comprobado ({cap}).", "It cannot exceed the verified price ({cap})."],
+  ["admin.suppliers.create.checked", "Precio comprobado {price} · tope {cap}", "Verified price {price} · cap {cap}"],
+  ["admin.suppliers.create.unchecked", "Esta carta no tiene precio comprobado: solo se puede publicar con un precio fijo en pesos. Tope: mercado sin comprobar {cap}.", "This card has no verified price: it can only be published with a fixed peso price. Cap: unverified market {cap}."],
+  ["admin.suppliers.create.modePctChecked", "Porcentaje del precio comprobado (normal {pct} %)", "Percent of verified price (default {pct}%)"],
+  ["admin.suppliers.create.aboveCheckedCap", "No puede pasar del precio comprobado ({cap}). Es un tope que nadie puede saltar.", "It cannot exceed the verified price ({cap}). This cap cannot be overridden."],
+  ["admin.suppliers.offers.aboveCheckedWarn", "Rebasa el precio comprobado: no se puede aceptar. La oferta vence sola y la tienda puede volver a ofertar.", "Above the verified price: it cannot be accepted. The offer expires on its own and the store can offer again."],
+  ["admin.suppliers.purchases.capNow", "Hoy el tope de esta carta sería {cap} por pieza. Se paga lo acordado.", "Today's cap for this card would be {cap} per piece. The agreed amount is paid."],
+  ["admin.suppliers.suggest.list.checked", "precio comprobado", "verified price"],
+  ["admin.suppliers.suggest.list.atPublish", "referencia al publicar", "reference when published"],
+  ["admin.suppliers.suggest.skip.unverified", "Sin precio comprobado; se revisa solo mañana", "No verified price; reviewed again tomorrow"],
+  ["supplier.errors.ABOVE_CHECKED_CAP", "Ese precio rebasa el precio comprobado de la carta. No se permite pagar más.", "That price is above the card's verified price. Paying more is not allowed."],
+  ["admin.suppliers.suggest.errors.ABOVE_CHECKED_CAP", "Ese precio rebasa el precio comprobado de la carta. No se permite pagar más.", "That price is above the card's verified price. Paying more is not allowed."],
+  ["supplier.errors.NO_CHECKED_PRICE", "Esta carta no tiene precio comprobado: solo vale un precio fijo en pesos.", "This card has no verified price: only a fixed peso price applies."],
+];
+
+const at = (messages: unknown, key: string) => key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], messages);
+
+describe('§PROVEEDORES-ANCLA · textos', () => {
+  it.each(TEXTS)('%s', (key, esText, enText) => {
+    expect(at(es, key)).toBe(esText);
+    expect(at(en, key)).toBe(enText);
+  });
+});
