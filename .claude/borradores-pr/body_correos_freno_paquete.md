@@ -11,7 +11,7 @@ Son dos trabajos de la misma zona, los avisos de precios y tu resumen de las 8:0
 
 1. Publicar con tu botón.
 2. A la mañana siguiente, leer el resumen de las 8:00 a. m. (ver «Qué revisar»).
-3. Si quieres cambiar alguna de las seis respuestas de «Preguntas», dímelo; si no contestas, rige la respuesta por defecto.
+3. Si quieres cambiar alguna de las siete respuestas de «Preguntas», dímelo; si no contestas, rige la respuesta por defecto.
 
 ## Qué entra
 
@@ -42,11 +42,14 @@ Son dos trabajos de la misma zona, los avisos de precios y tu resumen de las 8:0
 **Qué cambia.**
 - **Los dos pasos ahora van juntos:** o se hacen los dos o no se hace ninguno. Una escritura fallida nunca deja una carta con menos retención que antes del intento.
 - **Un salto nuevo que no se logra retener se reintenta solo** en la misma revisión automática (dos veces más, con esperas de 5 y 30 segundos). Las acciones que tú haces desde el panel no esperan: responden igual de rápido que hoy.
-- **Si aun así no se pudo, te enteras en el resumen de las 8:00 a. m.,** en la parte «Revisión de precios», con el renglón que corresponda:
-  - «No se pudo actualizar la revisión de (N) precios retenidos. Siguen retenidos.» No tienes que hacer nada: se vuelve a intentar sola.
-  - «No se pudieron retener (N) precios con un cambio grande; pueden estar publicados con el precio nuevo:», con hasta 5 cartas y la liga «Abrir Inventario» para que los revises.
-  - «La revisión de cambios grandes no pudo correr para (N) precios; alguno puede estar publicado sin revisar.»
-  - **Cada carta cuenta una sola vez por día:** si a la misma versión de una carta le pasó más de una cosa, sale solo en el renglón más grave (primero «No se pudieron retener…», después «…no pudo correr…» y al final «Siguen retenidos»), para que el número que lees sea el de cartas y no el de intentos.
+- **Si aun así no se pudo, te enteras en el resumen de las 8:00 a. m.,** en la parte «Revisión de precios». El correo mira cómo está cada carta en el momento de armarse y la pone en UNO de estos renglones:
+  - «No se pudo actualizar la revisión de (N) precios retenidos. Siguen retenidos. No tienes que hacer nada.»
+  - «(N) precios cuya revisión falló ya están retenidos. No tienes que hacer nada; puedes decidirlos en «Ver precios por revisar».» Es la carta que falló y que una revisión posterior sí alcanzó a retener.
+  - «No se pudieron retener (N) precios con un cambio grande; pueden estar publicados con el precio nuevo:» Debajo dice qué hacer («Qué hacer: mira cada precio de la lista. Si está bien, nada; si no: Inventario (editar) → Master Set → la carta → Precios → Venta (y Compra) → «Override» → «Guardar precios» (en Venta es antes de IVA y comisión; queda fijo hasta que lo quites). No cuentes con que se retenga solo.») y nombra las cartas, cada una con su mercado de antes y el de ahora.
+  - «No pude revisar si (N) precios cambiaron de golpe; pueden estar publicados sin revisar.» Debajo: «Qué hacer: no todos habrán cambiado. Mira primero los de arriba: son los que más cambiaron. Si uno no te cuadra:» y la misma ruta. Las cartas van ordenadas de mayor a menor cambio, suba o baje.
+  - **Si son más de 100 cartas entre esos dos últimos renglones,** el correo lleva las 100 de mayor cambio, lo dice («Aquí van (X) de esos (T) precios, los de mayor cambio. La lista completa está en el archivo adjunto «precios-por-revisar-(el día).csv».») y trae la lista completa en ese archivo adjunto, que abre en Excel o en Hojas de cálculo. Motivo: Gmail recorta los correos largos y esconde el final (pregunta 7).
+  - **Cada carta cuenta una sola vez.** Y un fallo de la madrugada sale en el resumen de esa misma mañana, no 26 horas después: los renglones del freno cuentan de 8:00 a 8:00.
+  - AL ABRIR: comprobar estos literales contra el código de la cabeza que se publica, y las cifras de tamaño del correo que mida el constructor.
 - **Nunca dos retenciones vivas para la misma versión de una carta,** aunque dos revisiones corran a la vez; y una retención que tú resolviste a mano no se vuelve a abrir por una revisión que venía atrasada.
 - **Una decisión tomada con datos viejos no suelta un precio:** si en un reintento lo que tocaría es liberar, no se libera; lo decide la revisión siguiente, con datos nuevos.
 - **Cuando nada falla, todo queda igual que hoy:** las mismas retenciones, con las mismas reglas y plazos.
@@ -73,7 +76,7 @@ Con «Revert» en esta publicación en GitHub: los tres avisos vuelven a llegar 
 1. A la mañana siguiente, el «Resumen de gasto» de las 8:00 a. m.: si el día anterior hubo precios liberados o vendedores nuevos, deben venir ahí.
 2. En la siguiente alta real de un vendedor en «Avísame del próximo»: a ti ya **no** te llega «Nuevo VENDEDOR…», a la otra dirección de la tienda sí, y a las 8:00 a. m. del día siguiente sale en tu resumen.
 3. Opcional, para verlo ya. Ojo: deja un contacto falso en Contactos y manda un aviso real a la otra dirección. En la página del Card Show, «Avísame del próximo»: «Soy» = «Vendedor», tu correo (uno que no esté registrado), «Nombre», «Apellidos», «Celular (10 dígitos)», «Nombre del negocio» = PRUEBA, «Tengo 18 años o más.», el aviso de privacidad y «Avísame». Debe responder «Recibimos tus datos. Te contactamos pronto.». AL ABRIR: comprobar que el formulario está visible ese día y poner la liga de la página.
-4. Del freno no hay nada que probar a mano: solo se nota si algo falla. Si un día ves en el resumen el renglón «No se pudieron retener…», abre «Abrir Inventario» y revisa esas cartas.
+4. Del freno no hay nada que probar a mano: solo se nota si algo falla. Si un día ves en el resumen el renglón «No se pudieron retener…» o «No pude revisar si…», el propio correo dice qué hacer con cada lista; la liga «Abrir Inventario» va al final.
 
 ## Preguntas (si no contestas, rige la respuesta por defecto)
 
@@ -83,6 +86,7 @@ Con «Revert» en esta publicación en GitHub: los tres avisos vuelven a llegar 
 4. ¿Quieres que en «Override» se escriba el precio final que paga el cliente? **Por defecto: no.** Hoy lo que escribes ahí es antes de IVA y comisión de cobro, y el resumen ya te lo avisa. Cambiarlo, o rotularlo en la pantalla, va en una publicación aparte.
 5. ¿El resumen de las 8:00 a. m. puede llevar los renglones nuevos del freno? **Por defecto: sí.**
 6. Queda un hueco (ver «Límites conocidos», el primero). ¿Se hace después el trabajo que lo cierra, revisando el precio antes de guardarlo? **Por defecto: sí, como publicación propia.**
+7. Cuando son más de 100 cartas sin retener o sin revisar, ¿vale recibir las 100 de mayor cambio en el correo y la lista completa en un archivo adjunto? **Por defecto: sí.**
 
 ## Límites conocidos
 
