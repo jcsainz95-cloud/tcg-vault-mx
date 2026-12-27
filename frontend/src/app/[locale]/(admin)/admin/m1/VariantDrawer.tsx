@@ -1,7 +1,7 @@
 'use client';
 
 import { CostFloorChip } from '@/components/inventory-cost-floor-chip';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { X, Copy, Megaphone, EyeOff, TriangleAlert, FileText, Info, ChevronDown, ChevronUp } from 'lucide-react';
@@ -246,6 +246,26 @@ export function VariantDrawer(props: VariantDrawerProps) {
   const pricesOpen = pricesChoice ?? isSuperAdmin;
   const [highlighted, setHighlighted] = useState<string[]>(highlightFolio ? [highlightFolio] : []);
 
+  // BF-Q3: «Reintentar» desaparece al pulsarlo. El foco pasa a la sección «Precios» mientras carga; después, al botón
+  // «Precios» si cargó o de vuelta a «Reintentar» si falló. Si la persona ya está en otro control, no se le mueve.
+  const retried = useRef(false);
+  const waitingRef = useRef<HTMLElement>(null);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const pricesReady = pricing != null;
+  const waitingTitleId = useId();
+  useEffect(() => {
+    if (!retried.current) return;
+    const active = document.activeElement;
+    const orphan = active === document.body || active === waitingRef.current;
+    if (pricingStatus === 'loading') {
+      if (orphan) waitingRef.current?.focus();
+      return;
+    }
+    retried.current = false;
+    if (orphan) (pricingStatus === 'error' ? retryRef : toggleRef).current?.focus();
+  }, [pricingStatus, pricesReady]);
+
   const specParts = [
     productType === 'raw'
       ? 'RAW · NM'
@@ -390,8 +410,14 @@ export function VariantDrawer(props: VariantDrawerProps) {
             )}
 
             {!pricing && pricingStatus && productType === 'raw' && (
-              <section className="flex flex-col gap-3 border-t border-border pt-4">
-                <h3 className="text-h3">
+              <section
+                ref={waitingRef}
+                tabIndex={-1}
+                role="group"
+                aria-labelledby={waitingTitleId}
+                className="flex flex-col gap-3 border-t border-border pt-4 focus-visible:shadow-focus focus-visible:outline-none"
+              >
+                <h3 id={waitingTitleId} className="text-h3">
                   {t('prices')}
                 </h3>
                 {pricingStatus === 'loading' ? (
@@ -403,7 +429,15 @@ export function VariantDrawer(props: VariantDrawerProps) {
                     <p role="alert" className="text-sm text-accent">
                       {t('pricesError')}
                     </p>
-                    <Button variant="secondary" className="self-start" onClick={onRetryPricing}>
+                    <Button
+                      ref={retryRef}
+                      variant="secondary"
+                      className="self-start"
+                      onClick={() => {
+                        retried.current = true;
+                        onRetryPricing?.();
+                      }}
+                    >
                       {t('pricesRetry')}
                     </Button>
                   </>
@@ -417,6 +451,7 @@ export function VariantDrawer(props: VariantDrawerProps) {
                 {/* BINDER-MOVIL-PRECIOS: en el celular el rótulo gris de 10 px no se reconocía como algo que se abre.
                     Todo el renglón es el botón (≥ 44 px), con borde, texto en tinta y galón. */}
                 <button
+                  ref={toggleRef}
                   type="button"
                   className="flex min-h-11 w-full items-center justify-between gap-3 border border-border-strong px-3 py-2 text-left hover:bg-surface-2 focus-visible:shadow-focus focus-visible:outline-none"
                   aria-expanded={pricesOpen}

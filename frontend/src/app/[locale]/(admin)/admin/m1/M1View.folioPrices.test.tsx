@@ -452,3 +452,51 @@ describe('«Precios» · BF-S1: «Guardar» cambia solo lo que la persona tocó'
     expect(puts[0]).toEqual({ productType: 'raw', bounty: { enabled: false } });
   });
 });
+
+describe('«Precios» · BF-Q3: el foco después de «Reintentar»', () => {
+  async function failed() {
+    binderMode = 'fail';
+    renderM1('super_admin');
+    const d = await searchFolio();
+    await within(d).findByText(es.admin.drawer.pricesError, undefined, { timeout: 4000 });
+    const retry = within(d).getByRole('button', { name: es.admin.drawer.pricesRetry });
+    retry.focus();
+    return { d, retry };
+  }
+
+  it('mientras carga queda en la sección «Precios» y al llegar, en su botón', async () => {
+    const { d, retry } = await failed();
+    binderMode = 'pending';
+    fireEvent.click(retry);
+    await within(d).findByText(es.admin.drawer.pricesLoading);
+    expect(document.activeElement).toBe(within(d).getByRole('group', { name: es.admin.drawer.prices }));
+    release.forEach((go) => go());
+    await region(d);
+    await waitFor(() => expect(document.activeElement).toBe(toggle(d)));
+  });
+
+  it('si vuelve a fallar, queda en «Reintentar»', async () => {
+    const { d, retry } = await failed();
+    binderMode = 'pending';
+    fireEvent.click(retry);
+    await within(d).findByText(es.admin.drawer.pricesLoading);
+    binderMode = 'fail';
+    release.forEach((go) => go());
+    await waitFor(
+      () => expect(document.activeElement).toBe(within(d).getByRole('button', { name: es.admin.drawer.pricesRetry })),
+      { timeout: 4000 },
+    );
+  });
+
+  it('si la persona ya se fue a otro control, no se le quita el foco', async () => {
+    const { d, retry } = await failed();
+    binderMode = 'pending';
+    fireEvent.click(retry);
+    await within(d).findByText(es.admin.drawer.pricesLoading);
+    const close = within(d).getByRole('button', { name: es.admin.drawer.close });
+    close.focus();
+    release.forEach((go) => go());
+    await region(d);
+    expect(document.activeElement).toBe(close);
+  });
+});
