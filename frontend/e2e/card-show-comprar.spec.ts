@@ -109,6 +109,7 @@ test.describe('Card Show · comprar boletos (400 px)', () => {
     state.status = 'paid';
     await page.getByRole('button', { name: 'Volver a consultar' }).click();
     await expect(page.getByRole('img', { name: /Código QR/ })).toHaveCount(2);
+    await expect(page.getByText('Si tu QR no se lee en la puerta, di tu nombre o tu número de compra.')).toHaveCount(2);
     expect(await overflow(page)).toBeLessThanOrEqual(0);
     await shot(page, 'mis-boletos-2-qr-390');
   });
