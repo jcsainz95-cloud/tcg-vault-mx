@@ -1,0 +1,16 @@
+# Encargo (arquitecto NUEVO): tres puntos «por ratificar» del servidor de boletos, antes de las compuertas de P1
+
+Lote «Boletos del Card Show con QR», publicación P1 «Vender». El `backend` terminó E4 y dejó tres decisiones suyas sin ratificar. Decide cada una: **se queda como está** o **se corrige** (y entonces qué debe hacer, con su criterio verde/rojo). Decide tú; yo no te dicto la solución. Es corto: las compuertas esperan tu respuesta.
+
+## Dónde lees y dónde escribes
+- Copia `/home/user/tcg-vault-mx/.claude/worktrees/cardshow-boletos` (rama `claude/cardshow-boletos`, cabeza `ec0d3372`). Rutas absolutas. No escribas en ninguna otra copia.
+- Escribes en `docs/DECISIONES.md` de esa copia (1364 de 1500 renglones): añade tus decisiones al FINAL de la sección «§CARDSHOW-E4» o en una sección corta nueva al final del archivo, 8 renglones como máximo. Los anexos casi no tienen sitio: `docs/API_CONTRACT_CARDSHOW_BOLETOS.md` mide 167 de 168 renglones y 35,378 de 35,400 bytes; `docs/API_CONTRACT_CARDSHOW_E4_FINANZAS.md` mide 70 de 70 renglones (si de verdad necesitas un renglón más ahí, dímelo y subo el tope). Si tu decisión cambia lo que dice un criterio del contrato, el contrato debe decir lo mismo que tu decisión.
+- Reglas de eficiencia: no leas enteros archivos de más de 120 líneas (`Grep` y `Read` con `offset`/`limit`); de `docs/DECISIONES.md` lee solo lo que necesites. No tienes Bash: yo mido, comparo tu diff y commiteo.
+
+## Los tres puntos (con lo que dice el código hoy)
+1. **Aviso de QR ilegible repetido (CSB-54).** `backend/src/modules/card-show/eventos/card-show-mail-queue.service.ts:109-125`: si el QR de algún boleto no se lee de vuelta, el correo sale igual y se escribe UN error en el registro por cada envío aceptado. Un reenvío pedido por el comprador (`card-show-tickets.service.ts:83-90` vuelve a poner la compra en la cola) repite el error. El criterio dice «1 error en log sin código» (anexo de boletos, renglón 167). ¿Uno por envío está bien, o debe ser uno por compra?
+2. **Comisión de un pago no honrado con la devolución revertida (CSB-61).** `backend/src/modules/admin/card-show-finance.ts:126-131`: una compra sin `paidAt` cuenta solo su comisión, en el mes de su primera fila `auto`, y hoy la cuenta aunque esa fila tenga `reversedAt` (el reembolso automático falló y hay que devolver a mano). El contrato E4 §2 dice «`refundedAt` de su primera fila `auto`» y, aparte, que una fila revertida «deja de restar». ¿Con la fila revertida la comisión se sigue contando en ese mes?
+3. **La ficha de contacto cuenta como comprador a quien no pagó.** `backend/src/modules/card-show/eventos/card-show-contacts.service.ts:350-353`: en la ficha, `sources` gana `order` y `attendee` pasa a verdadero con CUALQUIER compra ligada (`orders.length > 0`), aunque tu decisión de E3 fue que una compra sin `paidAt` no se lista (`:388`). La lista de contactos (`:293-300`) hace lo mismo con las que lee. Hoy la sincronía solo liga compras `paid` (`card-show-contacts-sync.service.ts:99` y `:230`), así que es un caso defensivo. ¿Se alinea o se queda?
+
+## Informe (8 líneas como máximo)
+Por cada punto: SE QUEDA o SE CORRIGE, con una frase de por qué; si se corrige, quién (`backend` o `frontend`), qué archivo y cuál es el rojo. Y los renglones de documento que tocaste.
