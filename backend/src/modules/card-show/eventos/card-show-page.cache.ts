@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { PublicPage } from './event-page.util';
+import type { PublicPage } from './card-show-page.service';
 
 /**
  * Caché en memoria de `GET /card-show/page` (§CARDSHOW-BOLETOS §5, CSB-30). Aparte del servicio de la página para que quien
