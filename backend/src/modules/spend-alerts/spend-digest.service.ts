@@ -17,7 +17,8 @@
  *    lo demás (o solo con el aviso) y «No pude leer las ventas…» en «Falta una parte» (§CORREOS-RESUMEN §3; sin marca ni
  *    recuperación). ⛔ Nada deja la fila en `sending`.
  *  - §CORREOS-RESUMEN (docs/API_CONTRACT_CORREOS_RESUMEN.md): el correo lleva además precios liberados, vendedores del Card Show y
- *    precios sin asentarse (cada bloque con su `try`); `run()` sin `day` reintenta los `failed`/atascados de los 7 días previos a ayer.
+ *    precios sin asentarse (cada bloque con su `try`); `run()` sin `day` reintenta los `failed`/atascados de los 7 días previos a ayer,
+ *    con tope de intentos (§3 «Tope»).
  */
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -64,6 +65,13 @@ const STUCK_SENDING_MS = 30 * 60 * 1000;
 const RETRY_DAYS = 7;
 /** Hasta este intento (excluido) un bloque (o las ventas sin avisos) ilegible deja el día en `failed`; desde él sale sin eso y con aviso. */
 const SEND_WITHOUT_BLOCK_ATTEMPT = 3;
+/**
+ * §CORREOS-RESUMEN §3 «Tope» (sin `day`): hasta `ATTEMPTS_ANY_TICK` intentos se reclama en cualquier tick; de ahí a `MAX_ATTEMPTS`,
+ * solo con 23 h desde la última reserva (o sin hora); con `MAX_ATTEMPTS`, nunca ⇒ máximo de copias por día resumido.
+ */
+const ATTEMPTS_ANY_TICK = 3;
+const MAX_ATTEMPTS = 6;
+const SPACED_RETRY_MS = 23 * 60 * 60 * 1000;
 
 type DigestResult = { day: string; status: SpendDigestStatus; alertCount: number };
 /** Lo que la transacción que marca `sent` anota en la bitácora. */
@@ -101,8 +109,8 @@ export class SpendDigestService {
     const explicit = opts.day !== undefined;
     if (explicit && !isYmd(opts.day)) throw new Error(`spend-digest: day '${String(opts.day)}' no es YYYY-MM-DD`);
     const yesterday = yesterdayMx(now);
-    if (explicit) return this.runDay(opts.day as string, now, { insert: false, recover: opts.day === yesterday });
-    const result = await this.runDay(yesterday, now, { insert: true, recover: true });
+    if (explicit) return this.runDay(opts.day as string, now, { insert: false, recover: opts.day === yesterday, capped: false });
+    const result = await this.runDay(yesterday, now, { insert: true, recover: true, capped: true });
     await this.retryOlderDays(yesterday, now);
     return result;
   }
@@ -117,13 +125,13 @@ export class SpendDigestService {
         orderBy: { day: 'asc' },
         select: { day: true },
       });
-      for (const r of rows) await this.runDay(r.day.toISOString().slice(0, 10), now, { insert: false, recover: false });
+      for (const r of rows) await this.runDay(r.day.toISOString().slice(0, 10), now, { insert: false, recover: false, capped: true });
     } catch (e) {
       this.logger.error(`spend-digest: el reintento de días atrasados falló: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 
-  private async runDay(day: string, now: Date, opts: { insert: boolean; recover: boolean }): Promise<DigestResult> {
+  private async runDay(day: string, now: Date, opts: { insert: boolean; recover: boolean; capped: boolean }): Promise<DigestResult> {
     const dayDate = new Date(`${day}T00:00:00.000Z`); // columna @db.Date: solo la fecha civil
     const range = mxDaysRange(day, day);
 
@@ -140,6 +148,7 @@ export class SpendDigestService {
         const row = await tx.spendDigestRun.findUnique({ where: { day: dayDate } });
         const stuck = row?.status === 'sending' && row.sentAt !== null && now.getTime() - row.sentAt.getTime() > STUCK_SENDING_MS;
         if (!row || (row.status !== 'failed' && !stuck)) return null;
+        if (opts.capped && !this.mayRetry(day, row, now)) return null;
         await tx.spendDigestRun.update({ where: { day: dayDate }, data: { status: 'sending', attempts: { increment: 1 }, sentAt: now } });
         return { attempts: row.attempts + 1 };
       }
@@ -200,6 +209,16 @@ export class SpendDigestService {
       await this.prisma.spendDigestRun.update({ where: { day: dayDate }, data: { status: 'failed', alertCount } });
       return { day, status: 'failed', alertCount };
     }
+  }
+
+  /** §3 «Tope»: ¿el reintento SOLO puede reclamar esta fila? (el re-envío manual con `day` no pasa por aquí). */
+  private mayRetry(day: string, row: { attempts: number; sentAt: Date | null }, now: Date): boolean {
+    if (row.attempts < ATTEMPTS_ANY_TICK) return true;
+    if (row.attempts >= MAX_ATTEMPTS) {
+      this.logger.error(`spend-digest ${day}: ${row.attempts} intentos; ya no se reintenta solo.`);
+      return false;
+    }
+    return row.sentAt === null || now.getTime() - row.sentAt.getTime() >= SPACED_RETRY_MS;
   }
 
   /**

@@ -484,6 +484,70 @@ describe('CR-4 — envío que falla, días atrasados y atascados', () => {
   });
 });
 
+describe('CR-12 — tope de intentos por día resumido', () => {
+  const HOURS = 8 * 24;
+  const subject = (day: string) => `Resumen de gasto del ${Number(day.slice(8))} de ${new Intl.DateTimeFormat('es-MX', { month: 'long', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00.000Z`))}`;
+  const tick = (day: string, i: number) => new Date(mx(plus(day, 1), 8).getTime() + i * 3_600_000);
+
+  /** El proveedor ACEPTA y la escritura posterior falla en la base (un disparador real sobre la fila de `day`). */
+  async function withBrokenWrite(day: string, statuses: string[], body: () => Promise<void>) {
+    const name = `cr12_${run}`;
+    await w.h.prisma.$executeRawUnsafe(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'CR-12: la base no anota'; END $$`);
+    await w.h.prisma.$executeRawUnsafe(
+      `CREATE TRIGGER ${name} BEFORE UPDATE ON "SpendDigestRun" FOR EACH ROW WHEN (NEW.day = DATE '${day}' AND NEW.status::text IN (${statuses.map((s) => `'${s}'`).join(',')})) EXECUTE FUNCTION ${name}()`,
+    );
+    try {
+      await body();
+    } finally {
+      await w.h.prisma.$executeRawUnsafe(`DROP TRIGGER ${name} ON "SpendDigestRun"`);
+      await w.h.prisma.$executeRawUnsafe(`DROP FUNCTION ${name}()`);
+    }
+  }
+
+  it.each([
+    ['queda `failed`', '2035-02-02', ['sent'], 'failed'],
+    ['queda atascada en `sending`', '2035-02-14', ['sent', 'failed'], 'sending'],
+  ])('el proveedor acepta y `sent` nunca se anota (la fila %s), un tick por hora 8 días ⇒ 6 copias', async (_n, day, broken, status) => {
+    await vendor(day, { brand: `Puesto Tope ${run}` });
+    const errors = jest.spyOn(Logger.prototype, 'error');
+    await withBrokenWrite(day, broken, async () => {
+      for (let i = 0; i < HOURS; i += 1) await digest.run({ now: tick(day, i) }).catch(() => undefined);
+    });
+    expect(mine().filter((m) => m.subject === subject(day))).toHaveLength(6);
+    expect((await rowOf(day))!).toMatchObject({ status, attempts: 6 });
+    expect(errors.mock.calls.some(([m]) => String(m).includes(day) && String(m).includes('6 intentos'))).toBe(true);
+    // El reenvío manual (`day`) no tiene tope.
+    if (status === 'failed') {
+      expect((await digest.run({ day, now: tick(day, HOURS) })).status).toBe('sent');
+      expect((await rowOf(day))!.attempts).toBe(7);
+    }
+  });
+
+  it('proveedor caído 3 intentos y sano al día siguiente ⇒ 1 copia (el 4.º espera 23 h desde el 3.º)', async () => {
+    const day = '2035-03-02';
+    await vendor(day, { brand: `Puesto Caído ${run}` });
+    w.mail.failNext = 3;
+    for (const h of [8, 9, 10]) expect((await cronFor(day, h)).status).toBe('failed');
+    expect((await cronFor(day, 11)).status).toBe('skipped');
+    const next = plus(day, 1);
+    await digest.run({ now: mx(plus(next, 1), 8) }); // 22 h después: todavía no
+    expect((await rowOf(day))!).toMatchObject({ status: 'failed', attempts: 3 });
+    await digest.run({ now: mx(plus(next, 1), 9) }); // 23 h
+    expect((await rowOf(day))!).toMatchObject({ status: 'sent', attempts: 4 });
+    expect(mine().filter((m) => m.subject === subject(day))).toHaveLength(1);
+  });
+
+  it('una fila `failed` sin `sentAt` con 3 a 5 intentos se reclama; con 6, nunca sola', async () => {
+    const day = '2035-03-12';
+    await vendor(day, { brand: `Puesto Sin Hora ${run}` });
+    const date = new Date(`${day}T00:00:00.000Z`);
+    await w.h.prisma.spendDigestRun.create({ data: { day: date, status: 'failed', alertCount: 0, attempts: 6, sentAt: null } });
+    expect((await cronFor(day)).status).toBe('skipped');
+    await w.h.prisma.spendDigestRun.update({ where: { day: date }, data: { attempts: 5 } });
+    expect((await cronFor(day)).status).toBe('sent');
+  });
+});
+
 describe('CR-5 — qué basta para que salga', () => {
   it('solo vendedores, solo liberados o solo sin asentarse ⇒ `sent`; con 0 de todo ⇒ `empty`', async () => {
     await vendor('2034-06-01');
