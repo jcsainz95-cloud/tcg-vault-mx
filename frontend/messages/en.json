@@ -9763,6 +9763,7 @@
       "prices": "Prices",
       "collapse": "Hide",
       "expand": "Show",
+      "pricesOwnerOnly": "The variant’s buy price, sell price and bounty can only be changed with the owner’s account.",
       "pieceOverridesVariant": "The per-piece price wins over the variant price.",
       "noPieces": "No pieces of this variant.",
       "truncated": "Showing {shown} of {total} pieces of this card (list truncated).",
