@@ -168,12 +168,15 @@ describe('§CARDSHOW-BOLETOS E3 — «Ventas» del evento', () => {
   it('CSB-67: devuelta entera y después disputada ⇒ se resta UNA vez (topada por compra); 10000 devueltos y 30000 disputados ⇒ 10000 y 20000', async () => {
     const full = await seed.event();
     const part = await seed.event();
-    const buy = (ev: typeof full, refunded: number) =>
-      seed.order(ev.id, {
+    const buy = async (ev: typeof full, refunded: number) => {
+      const o = await seed.order(ev.id, {
         tickets: [0, 1, 2].map(() => ({ dayId: ev.days[0].id, cents: 10000, status: 'refunded' as const })),
         refunds: [{ cents: refunded, source: 'manual' }, { cents: 30000, source: 'dispute' }],
         over: { status: 'disputed' },
       });
+      // «después»: el orden es `(refundedAt, id)`; la siembra pone la misma hora a todas.
+      await h.prisma.cardShowRefund.updateMany({ where: { orderId: o.id, source: 'dispute' }, data: { refundedAt: new Date('2027-02-05T12:00:00Z') } });
+    };
     await buy(full, 30000);
     await buy(part, 10000);
     expect((await sales(full.id)).totals).toMatchObject({ grossCents: 30000, refundedCents: 30000, disputedCents: 0, netCents: 0 });
