@@ -1080,6 +1080,10 @@ export const ErrorCode = {
   CS_ITEM_HAS_TICKETS: 'CS_ITEM_HAS_TICKETS',
   CS_CAPACITY_BELOW_SOLD: 'CS_CAPACITY_BELOW_SOLD',
   CS_TABLE_IN_USE: 'CS_TABLE_IN_USE',
+  // §CARDSHOW-BOLETOS E1. CS_EARLY_ABOVE_DAY (400) {field}: Early Bird > precio del día. CS_EVENT_HAS_PASSES (409): «Cuenta
+  // para el Pase anual» solo cambia antes de anunciar.
+  CS_EARLY_ABOVE_DAY: 'CS_EARLY_ABOVE_DAY',
+  CS_EVENT_HAS_PASSES: 'CS_EVENT_HAS_PASSES',
   // §REPORTES-A / API_CONTRACT_REPORTES §4 (gastos fijos; `super_admin`). NAME_TAKEN 409 (nombre repetido sin distinguir mayúsculas);
   // MONTH_LOCKED 422 (mes anterior a la última fila o al mes en curso); MONTH_TAKEN 409 (mismo mes, otro monto); AMOUNT_INVALID 422
   // (no entero o < 0); ARCHIVED 409 (cambiar el monto de un concepto archivado).

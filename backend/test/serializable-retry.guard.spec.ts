@@ -140,6 +140,8 @@ describe('⭐⭐ Candado — ninguna transacción `SERIALIZABLE` fuera del helpe
     // POST-commit y es idempotente por retiro, así que un reintento del 40001 no duplica ningún efecto.
     // §PROMO-NOMBRE · UNO más — `PromoNameCorrectionService.correct` (kind `promo → set_base` + acabados de la carta). Cuerpo solo `tx.*`, reconciliador y
     // auditoría con `tx`; el precio publicado se reencola POST-commit, así que un reintento no duplica nada.
-    expect(sitios).toHaveLength(37);
+    // §CARDSHOW-BOLETOS E1 · UNO más — `CardShowBoletosService.putSeason` (capacidad vs. vendidos + upsert de la temporada). Cuerpo solo `tx.*`
+    // + `audit(…, tx)`; sin efecto externo, así que un reintento no duplica nada.
+    expect(sitios).toHaveLength(38);
   });
 });

@@ -10,6 +10,7 @@ import { ipThrottleKey } from './card-show-ip.util';
 import { NEUTRAL_BODY, NEUTRAL_STATUS } from './card-show.constants';
 import { NotifyDto } from './dto/card-show.dto';
 import { CardShowPageService } from './eventos/card-show-page.service';
+import { CardShowBoletosService } from './eventos/card-show-boletos.service';
 import { CardShowNoticesService } from './eventos/card-show-notices.service';
 
 /**
@@ -21,6 +22,7 @@ import { CardShowNoticesService } from './eventos/card-show-notices.service';
 export class CardShowPublicController {
   constructor(
     private readonly page: CardShowPageService,
+    private readonly boletos: CardShowBoletosService,
     private readonly notices: CardShowNoticesService,
     private readonly throttle: CardShowThrottleService,
   ) {}
@@ -29,6 +31,13 @@ export class CardShowPublicController {
   async getPage(@Res({ passthrough: true }) res: Response) {
     res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60');
     return this.page.publicPage();
+  }
+
+  /** §CARDSHOW-BOLETOS §5: precio y cupo al instante. Sin caché. */
+  @Get('offer')
+  async getOffer(@Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'no-store');
+    return this.boletos.offer();
   }
 
   /** Siempre `202` `{ok:true}`: no revela si el correo ya existía y no manda ningún correo. 6.ª en 1 h por IP ⇒ `429`. */

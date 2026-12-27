@@ -10,6 +10,8 @@ import { CardShowEventsService } from './card-show-events.service';
 import { CardShowContactsService } from './card-show-contacts.service';
 import { CardShowPageService } from './card-show-page.service';
 import { CS_IMAGE_MAX_BYTES } from './card-show-image.util';
+import { CardShowBoletosService } from './card-show-boletos.service';
+import { PutPassSeasonDto } from './card-show-boletos.dto';
 import {
   CreateEventDto,
   CreateExpenseDto,
@@ -74,6 +76,7 @@ export class CardShowEventosController {
     private readonly events: CardShowEventsService,
     private readonly contacts: CardShowContactsService,
     private readonly page: CardShowPageService,
+    private readonly boletos: CardShowBoletosService,
   ) {}
 
   // ── ajuste de WhatsApp ──
@@ -85,6 +88,17 @@ export class CardShowEventosController {
   @Put('settings')
   putSettings(@Body(new StrictBodyPipe(SettingsDto)) raw: Record<string, unknown>, @CurrentUser('id') userId: string) {
     return this.events.putSettings((raw as unknown as SettingsDto).whatsapp, userId);
+  }
+
+  // ── temporada del Pase anual (§CARDSHOW-BOLETOS §5) ──
+  @Get('pass-seasons/:year')
+  getPassSeason(@Param('year') year: string) {
+    return this.boletos.getSeason(year);
+  }
+
+  @Put('pass-seasons/:year')
+  putPassSeason(@Param('year') year: string, @Body(new StrictBodyPipe(PutPassSeasonDto)) raw: Record<string, unknown>, @CurrentUser('id') userId: string) {
+    return this.boletos.putSeason(year, raw as unknown as PutPassSeasonDto, userId);
   }
 
   // ── eventos ──

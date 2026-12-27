@@ -48,6 +48,9 @@ abstract class EventFieldsDto {
   @IsOptional() @IsString() @MaxLength(300) @Matches(NO_ANGLE) entryNote?: string | null;
   @IsOptional() @IsInt() @Min(MIN_PRICE_CENTS) @Max(MAX_AMOUNT_CENTS) entryPriceCents?: number | null;
   @IsOptional() @IsInt() @Min(1) @Max(1_000_000) entryCapacity?: number | null;
+  // §CARDSHOW-BOLETOS §1: Early Bird (vacío = no hay). ⛔ `onlineSalesEnabled` no se acepta hasta la etapa E3.
+  @IsOptional() @IsInt() @Min(MIN_PRICE_CENTS) @Max(MAX_AMOUNT_CENTS) earlyPriceCents?: number | null;
+  @IsOptional() @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) earlyLastDay?: string | null;
   @IsOptional() @IsInt() @Min(1) @Max(10) maxPerOrder?: number;
   @IsOptional() @IsBoolean() doorCardEnabled?: boolean;
   @IsOptional() @IsBoolean() cashEnabled?: boolean;
@@ -64,6 +67,7 @@ export class CreateEventDto extends EventFieldsDto {
 export class PatchEventDto extends EventFieldsDto {
   @IsInt() @Min(1) version!: number;
   @IsOptional() @IsDateString() announceAt?: string | null;
+  @IsOptional() @IsBoolean() passEligible?: boolean; // §CARDSHOW-BOLETOS §3: «Cuenta para el Pase anual»
 }
 
 export class DuplicateEventDto {

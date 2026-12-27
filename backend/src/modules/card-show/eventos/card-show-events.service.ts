@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -23,6 +22,7 @@ import {
   PutTablesDto,
 } from './card-show-events.dto';
 import { computeStage, eventWindow, EventStage } from './event-stage.util';
+import { eventSaleState } from './event-sales.util';
 import { buildResult, CardShowResult, ResultInputs, ZERO_INPUTS } from './event-result.util';
 import { dayToIso, isRealIsoDay, isValidTimezone, todayInTz, zonedInstant } from './event-time.util';
 import { computeFollowUp, contactLabel } from './contact.util';
@@ -51,13 +51,8 @@ export class CardShowEventsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
-    private readonly config: ConfigService,
     private readonly mostrador: CardShowMostradorService,
   ) {}
-
-  private salesEnabled(): boolean {
-    return (this.config.get<string>('CS_SALES_ENABLED') ?? '').trim().toLowerCase() === 'true';
-  }
 
   // ───────────────────────────── lectura ─────────────────────────────
 
@@ -78,7 +73,7 @@ export class CardShowEventsService {
         name: e.name,
         shortName: e.shortName,
         isLegacy: e.isLegacy,
-        stage: computeStage(e, e.days, now, this.salesEnabled()),
+        stage: computeStage(e, e.days, now, e.onlineSalesEnabled),
         announceAt: iso(e.announceAt),
         firstDate: e.days.length ? dayToIso(e.days[0].date) : null,
         lastDate: e.days.length ? dayToIso(e.days[e.days.length - 1].date) : null,
@@ -117,6 +112,8 @@ export class CardShowEventsService {
     const salesOpenAt = this.parseDate('salesOpenAt', dto.salesOpenAt);
     const salesCloseAt = this.parseDate('salesCloseAt', dto.salesCloseAt);
     this.assertSalesPair(salesOpenAt ?? null, salesCloseAt ?? null);
+    const earlyLastDay = this.parseDay('earlyLastDay', dto.earlyLastDay);
+    this.assertEarlyBelowDay(dto.earlyPriceCents ?? null, dto.entryPriceCents ?? null);
     const base = dto.slug ?? this.slugify(dto.shortName as string);
     for (let attempt = 0; attempt < 6; attempt++) {
       const slug = attempt === 0 ? base : `${base}-${randomBytes(2).toString('hex')}`;
@@ -136,6 +133,8 @@ export class CardShowEventsService {
             ...(dto.entryName ? { entryName: dto.entryName } : {}),
             entryNote: dto.entryNote ?? null,
             entryPriceCents: dto.entryPriceCents ?? null,
+            earlyPriceCents: dto.earlyPriceCents ?? null,
+            earlyLastDay: earlyLastDay ?? null,
             entryCapacity: dto.entryCapacity ?? null,
             ...(dto.maxPerOrder !== undefined ? { maxPerOrder: dto.maxPerOrder } : {}),
             ...(dto.doorCardEnabled !== undefined ? { doorCardEnabled: dto.doorCardEnabled } : {}),
@@ -161,6 +160,7 @@ export class CardShowEventsService {
     const salesOpenAt = this.parseDate('salesOpenAt', dto.salesOpenAt);
     const salesCloseAt = this.parseDate('salesCloseAt', dto.salesCloseAt);
     if (dto.timezone !== undefined && !isValidTimezone(dto.timezone)) throw bad('timezone');
+    const earlyLastDay = this.parseDay('earlyLastDay', dto.earlyLastDay);
     const out = await runSerializable(
       this.prisma,
       async (tx) => {
@@ -176,19 +176,31 @@ export class CardShowEventsService {
           entryPriceCents: dto.entryPriceCents === undefined ? ev.entryPriceCents : dto.entryPriceCents,
         };
         this.assertSalesPair(post.salesOpenAt, post.salesCloseAt);
+        this.assertEarlyBelowDay(dto.earlyPriceCents === undefined ? ev.earlyPriceCents : dto.earlyPriceCents, post.entryPriceCents);
+        // §CARDSHOW-BOLETOS §3: la casilla del Pase anual solo cambia antes de anunciar.
+        if (dto.passEligible !== undefined && dto.passEligible !== ev.passEligible && ev.announceAt && ev.announceAt.getTime() <= now) throw conflict('CS_EVENT_HAS_PASSES');
+        // §7: con boletos vivos la zona no cambia (movería la hora de cada día vendido).
+        if (dto.timezone !== undefined && dto.timezone !== ev.timezone) {
+          const inUse = await this.daysWithLiveTickets(tx, id, ev.days);
+          if (inUse.length) throw conflict('CS_DAY_IN_USE', { dates: inUse });
+        }
         const ann = post.announceAt;
         if (ann) {
           await this.assertAnnounceable(tx, ev, { ...post, announceAt: ann, days: ev.days }, now);
         }
         const data: Prisma.CardShowEventUpdateManyMutationInput = { version: { increment: 1 } };
-        const copy = ['name', 'shortName', 'venueName', 'venueArea', 'venueAddress', 'timezone', 'entryName', 'entryNote', 'entryPriceCents', 'entryCapacity', 'maxPerOrder', 'doorCardEnabled', 'cashEnabled', 'tablePriceCents'] as const;
+        const copy = ['name', 'shortName', 'venueName', 'venueArea', 'venueAddress', 'timezone', 'entryName', 'entryNote', 'entryPriceCents', 'earlyPriceCents', 'passEligible', 'entryCapacity', 'maxPerOrder', 'doorCardEnabled', 'cashEnabled', 'tablePriceCents'] as const;
         for (const k of copy) if ((dto as unknown as Record<string, unknown>)[k] !== undefined) (data as Record<string, unknown>)[k] = (dto as unknown as Record<string, unknown>)[k];
         if (announceAt !== undefined) data.announceAt = announceAt;
         if (salesOpenAt !== undefined) data.salesOpenAt = salesOpenAt;
         if (salesCloseAt !== undefined) data.salesCloseAt = salesCloseAt;
+        if (earlyLastDay !== undefined) data.earlyLastDay = earlyLastDay;
         if (dto.rules !== undefined) data.rulesJson = dto.rules as unknown as Prisma.InputJsonValue;
         if (dto.entryCapacity !== undefined && dto.entryCapacity !== null) {
-          const sold = await tx.cardShowTicket.count({ where: { eventId: id, status: { in: ['reserved', 'valid'] } } });
+          // §CARDSHOW-BOLETOS §2: el cupo es POR DÍA; un boleto sin día ocupa lugar en todos.
+          const rows = await tx.cardShowTicket.groupBy({ by: ['dayId'], where: { eventId: id, status: { in: ['reserved', 'valid'] } }, _count: { _all: true } });
+          const noDay = rows.find((r) => r.dayId === null)?._count._all ?? 0;
+          const sold = noDay + Math.max(0, ...rows.filter((r) => r.dayId !== null).map((r) => r._count._all));
           if (dto.entryCapacity < sold) throw conflict('CS_CAPACITY_BELOW_SOLD', { sold });
         }
         const r = await tx.cardShowEvent.updateMany({ where: { id, version: dto.version }, data });
@@ -235,6 +247,7 @@ export class CardShowEventsService {
             entryName: src.entryName,
             entryNote: src.entryNote,
             entryPriceCents: src.entryPriceCents,
+            earlyPriceCents: src.earlyPriceCents,
             entryCapacity: src.entryCapacity,
             maxPerOrder: src.maxPerOrder,
             doorCardEnabled: src.doorCardEnabled,
@@ -298,8 +311,13 @@ export class CardShowEventsService {
         const removed = [...existing.entries()].filter(([date]) => !incoming.has(date));
         const inUse: string[] = [];
         for (const [date, day] of removed) {
-          const [tn, arr] = await Promise.all([tx.cardShowTournament.count({ where: { dayId: day.id } }), tx.cardShowArrival.count({ where: { dayId: day.id } })]);
-          if (tn + arr > 0) inUse.push(date);
+          const [tn, arr, tk, pe] = await Promise.all([
+            tx.cardShowTournament.count({ where: { dayId: day.id } }),
+            tx.cardShowArrival.count({ where: { dayId: day.id } }),
+            tx.cardShowTicket.count({ where: { dayId: day.id, status: { in: ['reserved', 'valid'] } } }),
+            tx.cardShowPassEntry.count({ where: { dayId: day.id } }),
+          ]);
+          if (tn + arr + tk + pe > 0) inUse.push(date);
         }
         if (inUse.length) throw conflict('CS_DAY_IN_USE', { dates: inUse });
         if (ev.announceAt) {
@@ -634,13 +652,13 @@ export class CardShowEventsService {
 
   async summary(id: string, now: number = Date.now()) {
     const ev = await this.loadEvent(this.prisma, id);
-    const stage = computeStage(ev, ev.days, now, this.salesEnabled());
+    const stage = computeStage(ev, ev.days, now, ev.onlineSalesEnabled);
     const [tournaments, tables, sponsorships, expenses, orders, cuts, tickets] = await Promise.all([
       this.prisma.cardShowTournament.findMany({ where: { eventId: id } }),
       this.prisma.cardShowTable.findMany({ where: { eventId: id }, select: { contactId: true, paidAt: true } }),
       this.prisma.cardShowSponsorship.findMany({ where: { eventId: id }, select: { amountCents: true, paidAt: true, showOnPage: true, logoKey: true } }),
       this.prisma.cardShowExpense.findMany({ where: { eventId: id } }),
-      this.prisma.cardShowTicketOrder.findMany({ where: { eventId: id, status: 'paid' }, select: { totalCents: true, paymentMethod: true, stripeFeeCents: true } }),
+      this.prisma.cardShowTicketOrder.findMany({ where: { eventId: id, status: 'paid', kind: 'day' }, select: { totalCents: true, paymentMethod: true, stripeFeeCents: true } }),
       this.prisma.cardShowCashCut.findMany({ where: { eventId: id }, select: { expectedCents: true, countedCents: true } }),
       this.prisma.cardShowTicket.count({ where: { eventId: id, status: 'valid' } }),
     ]);
@@ -768,6 +786,25 @@ export class CardShowEventsService {
     return d;
   }
 
+  /** `YYYY-MM-DD` real → `Date` de columna `@db.Date`; `null` borra; `undefined` no toca. */
+  private parseDay(field: string, v: string | null | undefined): Date | null | undefined {
+    if (v === undefined) return undefined;
+    if (v === null) return null;
+    if (!isRealIsoDay(v)) throw bad(field);
+    return new Date(`${v}T00:00:00Z`);
+  }
+
+  private assertEarlyBelowDay(early: number | null, day: number | null): void {
+    if (early !== null && day !== null && early > day) throw BusinessException.badRequest('CS_EARLY_ABOVE_DAY', 'CS_EARLY_ABOVE_DAY', { field: 'earlyPriceCents' });
+  }
+
+  /** Fechas (ISO) con boletos `reserved|valid`; un boleto sin día cuenta para todos los días del evento. */
+  private async daysWithLiveTickets(tx: Tx, eventId: string, days: EventWithDays['days']): Promise<string[]> {
+    const rows = await tx.cardShowTicket.groupBy({ by: ['dayId'], where: { eventId, status: { in: ['reserved', 'valid'] } }, _count: { _all: true } });
+    const all = rows.some((r) => r.dayId === null);
+    return days.filter((d) => all || rows.some((r) => r.dayId === d.id)).map((d) => dayToIso(d.date));
+  }
+
   private assertSalesPair(open: Date | null, close: Date | null): void {
     if (open && close && open.getTime() >= close.getTime()) throw bad('salesCloseAt', 'salesCloseAt must be after salesOpenAt');
   }
@@ -851,8 +888,8 @@ export class CardShowEventsService {
     if (days.length < 1) missing.push('days');
     if (!ev.venueName || !ev.venueName.trim()) missing.push('venue');
     if (ev.entryPriceCents === null || ev.entryPriceCents < 1000) missing.push('entryPrice');
-    const { start } = eventWindow(ev, days);
-    const coherent = !!ev.salesOpenAt && !!ev.salesCloseAt && ev.salesOpenAt.getTime() < ev.salesCloseAt.getTime() && (start === null || ev.salesCloseAt.getTime() <= start);
+    const { end } = eventWindow(ev, days);
+    const coherent = !!ev.salesOpenAt && !!ev.salesCloseAt && ev.salesOpenAt.getTime() < ev.salesCloseAt.getTime() && (end === null || ev.salesCloseAt.getTime() <= end); // §CARDSHOW-BOLETOS §1: la venta sigue durante el evento
     if (!coherent) missing.push('salesWindow');
     if (tournaments.some((t) => t.active && t.dayId === null)) missing.push('tournamentDay');
     return missing;
@@ -884,7 +921,7 @@ export class CardShowEventsService {
   }
 
   private eventView(ev: EventWithDays, now: number) {
-    const stage: EventStage = computeStage(ev, ev.days, now, this.salesEnabled());
+    const stage: EventStage = computeStage(ev, ev.days, now, ev.onlineSalesEnabled);
     return {
       id: ev.id,
       slug: ev.slug,
@@ -901,6 +938,11 @@ export class CardShowEventsService {
       entryName: ev.entryName,
       entryNote: ev.entryNote,
       entryPriceCents: ev.entryPriceCents,
+      earlyPriceCents: ev.earlyPriceCents,
+      earlyLastDay: ev.earlyLastDay ? dayToIso(ev.earlyLastDay) : null,
+      passEligible: ev.passEligible,
+      onlineSalesEnabled: ev.onlineSalesEnabled,
+      sale: eventSaleState(ev, ev.days, now),
       entryCapacity: ev.entryCapacity,
       maxPerOrder: ev.maxPerOrder,
       doorCardEnabled: ev.doorCardEnabled,
