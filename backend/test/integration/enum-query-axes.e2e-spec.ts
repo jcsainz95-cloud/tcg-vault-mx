@@ -346,6 +346,11 @@ const OBS_CONTACTS: Obs = {
   huella: (res) => JSON.stringify(((res.body as unknown as { items?: { id: string }[] })?.items ?? []).filter((i) => (i as { name?: string }).name?.startsWith('CEQ1')).map((i) => i.id)),
   hayDatos: (res) => ((res.body as unknown as { items?: unknown[] })?.items?.length ?? 0) > 0,
 };
+/** §BOUNTY-SUGERENCIAS — `{ generatedAt, …, rows }`: se observan las filas (`generatedAt` cambia en cada llamada). */
+const OBS_BOUNTY_SUGGESTIONS: Obs = {
+  huella: (res) => JSON.stringify((res.body as unknown as { rows?: unknown[] })?.rows ?? null),
+  hayDatos: (res) => ((res.body as unknown as { rows?: unknown[] })?.rows?.length ?? 0) > 0,
+};
 /**
  * `GET /admin/inventory/export.xlsx` — el cuerpo es un XLSX binario: se observa su TAMAÑO, **con
  * suelo de ruido**.
@@ -730,6 +735,8 @@ const REGISTRO: readonly AxisRow[] = [
     },
   },
   { route: 'GET /admin/pricing/bounties', param: 'finish', clazz: 'E', allowed: Object.values(Finish), valid: 'normal', alterno: 'reverse_holo', auth: 'admin', echoValue: false },
+  // §BOUNTY-SUGERENCIAS §3 (enmienda 1) — fila transcrita del anexo.
+  { route: 'GET /admin/pricing/bounty-suggestions', param: 'finish', clazz: 'E', allowed: Object.values(Finish), valid: 'holofoil', alterno: 'normal', obs: OBS_BOUNTY_SUGGESTIONS, auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
   {
     // §0-Q punto 6: un `?sort=` **no es un filtro**, es un ORDEN CON DEFAULT. Su fila 1 es distinta
     // (vacío ⇒ el default declarado, no «no filtra»), pero observable igual: `200`. Las otras dos
@@ -1209,6 +1216,10 @@ async function limpiarFixture(h: E2EHarness): Promise<void> {
   // ⭐ §PISO-COSTO F3 — los dos SKU del fixture (s), por prefijo de `skuKey`.
   await h.prisma.costFloorSku.deleteMany({ where: { skuKey: { startsWith: 'CEQ1-CF-' } } });
   await h.prisma.inventoryItem.deleteMany({ where: { folio: { startsWith: 'CEQ1-' } } });
+  // §BOUNTY-SUGERENCIAS — las búsquedas de sus dos cartas (`SearchDemandDaily` no tiene FK) y sus mercados, antes de las cartas.
+  const bsCards = await h.prisma.card.findMany({ where: { externalId: { startsWith: 'CEQ1-BS-' } }, select: { id: true } });
+  await h.prisma.searchDemandDaily.deleteMany({ where: { cardId: { in: bsCards.map((c) => c.id) } } });
+  await h.prisma.priceReference.deleteMany({ where: { card: { externalId: { startsWith: 'CEQ1-BS-' } } } });
   // ⭐ `EQ-D1` LOTE 2 — cartas del índice master set: DESPUÉS de sus piezas (FK `cardId`), ANTES de sus
   //    sets (FK `setId`). Barrido por `externalId` prefijo `CEQ1-`.
   // 💰 rev v1.87⟨wishlist⟩ — (m): deseos y mercados de las cartas CEQ1-WSH (FK `cardId` RESTRICT) antes de las cartas; las
@@ -1635,6 +1646,18 @@ async function sembrarFixture(h: E2EHarness): Promise<Ctx> {
   await h.prisma.wishlistItem.createMany({
     data: wshCards.flatMap((c) => wshUsers.slice(0, c.wanted).map((u) => ({ userId: u.id, cardId: c.id, finish: 'normal' as const, maxPct: 10 }))),
   });
+
+  // §BOUNTY-SUGERENCIAS · `GET /admin/pricing/bounty-suggestions?finish=` — una carta buscada solo en `holofoil` y otra solo en
+  // `normal`, sin piezas y con mercado sobre la tarifa: sin filtro salen ambas, con cada acabado la suya.
+  for (const finish of ['holofoil', 'normal'] as const) {
+    const c = await h.prisma.card.create({
+      data: { externalId: `CEQ1-BS-${finish}`, setId: set.id, name: `CEQ1 sugerida ${finish}`, number: `BS-${finish}`, rarity: 'Common', rarityCanonical: 'Common', availableFinishes: [finish] },
+    });
+    await h.prisma.priceReference.create({ data: { cardId: c.id, productType: 'raw', gradeKey: 'raw:NM', finish, source: 'manual', isManualOverride: true, priceMxnCents: 50_000, capturedDate: new Date('2026-10-01') } });
+    await h.prisma.searchDemandDaily.createMany({
+      data: [1, 2].map((ago) => ({ cardId: c.id, day: new Date(new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10)), people: 5 })),
+    });
+  }
 
   // (n) 💰 rev v1.86⟨accesorios⟩ · `?category=` de `GET /accessories` y `GET /admin/accessories` — tres accesorios ACTIVOS
   //     (el público solo lista activos): dos `sleeves` y un `playmats`. `photoVersion` sentinela sin fila de foto: el CHECK
@@ -2367,7 +2390,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // §BOVEDA-WA-ACC 2.6f BWA-42 — 136 → **137** y 26 fijo: `state` de `GET /admin/vault-accessory-missing` (clase L, `transcrita`: contrato §2.6f).
     // §CS-CONTACTOS-ORDEN CSC-5 — 134 → **136** y 26 fijo: `sort` de `GET /admin/card-show/contacts` y de su `export.csv` (clase ORDEN, anexo ⇒ `transcrita`).
     // ⭐ C-EQ-1 §SPEI-NADA-SALE-SOLO — 137 → **139** y 26 fijo: `status` y `reason` de `GET /admin/spei-excesses` (clase E, `transcrita`: API_CONTRACT_SPEI_EXCEDENTE §3, 9a7a249e).
-    expect(REGISTRO.length).toBe(139);
+    // §BOUNTY-SUGERENCIAS enmienda 1 — 139 → **140** y 26 fijo: `GET /admin/pricing/bounty-suggestions::finish` (clase E, `transcrita`: API_CONTRACT_BOUNTY_SUGERENCIAS §3).
+    expect(REGISTRO.length).toBe(140);
     expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(26);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
     // Medido el 2026-09-13 (`D-EQ-2`): 22 ejes de dominio cerrado sin clase en §0-Q, y 2 rutas con

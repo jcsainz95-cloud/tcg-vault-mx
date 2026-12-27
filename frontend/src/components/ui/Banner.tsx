@@ -27,7 +27,8 @@ export interface BannerProps {
   dismissible?: boolean;
   action?: React.ReactNode;
   className?: string;
-  role?: 'status' | 'alert';
+  /** `none` = sin región viva: el texto ya lo anuncia el contenedor que recibe el foco. */
+  role?: 'status' | 'alert' | 'none';
 }
 
 export function Banner({

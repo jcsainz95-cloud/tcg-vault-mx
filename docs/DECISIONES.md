@@ -1447,3 +1447,15 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 ## §PATRON-COMPRA · Ratificados el desempate 9c y el catálogo completo en `versions[]` (2026-12-26)
 - **9c:** como lo construyó `backend`; la pantalla usa el mismo texto en el empate (anexo, 9c). Sin empate, la pantalla sigue pintando el rótulo de la liga y el correo «De liga». **Descartado:** igualar también ese caso (cambia textos publicados que no confunden y quita detalle en pantalla).
 - **9d:** nombrar toda versión congelada se ratifica. Sin ello el selector de la mesa dependía de la caché y podía no ofrecer la liga que llegó, y la carta se aprobaba como otra. **Descartado:** nombrar solo declarada y recibida.
+
+## §BOUNTY-SUGERENCIAS · «Bounties» sugiere qué pedir (2026-12-27; pedido del dueño 2026-12-26; contrato `API_CONTRACT_BOUNTY_SUGERENCIAS.md`; `pricing` ⇒ gates qa + seguridad-lead; sin migración)
+- **Elegido (defectos, sin respuesta aún del dueño):** señales = ventas de 90 días y demanda publicada; hueco = menos de 2 en inventario; precio = mitad entre tarifa y mercado; 2 piezas; todas las sugeribles, 5 a la vista y «Ver más» (no hay descartar).
+- **Evidencia en `on`:** una variante con evidencia de compra no se sugiere (el alta valida contra el mercado crudo y el cotizador ancla o pausa); descartado repetir el ancla en la sugerencia.
+- **Sin escritura nueva:** se confirma con el `PUT` de variante; el navegador vuelve a pedir la fila antes de guardar. Descartado un alta propia con candado de versión: el pago ya está topado al mercado y la tarifa la valida el `PUT`.
+- **Enm. 1, tiempo:** lector ligero de señales en `demand` y lectura por carta; lista p95 ≤ 3 s, fila ≤ 1 s; sin migración. Descartado subir el tope, cachear o tocar `report`.
+- **Enm. 1, hallazgo aparte PERF-DEMANDA (BAJA, solo admin):** lista de deseos 8.0 s y «Demanda sin stock» 8.7 s con 3,000 deseos sembrados (medición de `backend`); sube a MEDIA si se mide > 3 s en la tienda.
+- **Enm. 1, C-EQ-1:** `finish` clase E y la pareja obligatoria desaparece; descartado SELECTOR (ausente da `200`) y `SIN_CLASE_DECLARADA`.
+- **Enm. 1, pantalla:** 5 a la vista para que la lista de bounties no quede enterrada, y el precio que escribió el dueño nunca se sustituye. Ratificados: revisión de precio y producto aparte no se sugieren, demanda sin encolar precios.
+- **Enm. 2, ratificación:** `skipped` sigue al filtro; tras un rechazo salen los dos avisos; precio conservado que no supera la tarifa usa `changedKeptLow` (sin «confirma otra vez»); escribir el precio quita los avisos. Descartado actualizar el aviso mientras se escribe.
+- **Enm. 3, compuertas:** guardado sin respuesta = resultado desconocido (se dice, se recarga, sin reenvío); enlace a la lista en vez de prometer que queda a la vista; `cardId` inválido por forma, no por existencia. Descartado que la pantalla deduzca si se creó, bajar el bloque o exigir UUID.
+- **Fuera:** sin mercado confiable, tarifa ≥ mercado o precio de compra a mano (se cuentan); ocultar sugerencias (pediría tabla); huecos de álbum sin venta ni demanda.

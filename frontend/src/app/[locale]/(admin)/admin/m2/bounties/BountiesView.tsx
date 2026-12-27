@@ -1,7 +1,7 @@
 'use client';
 
 import { FolioHint } from '@/components/domain/FolioHint';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
@@ -31,6 +31,7 @@ import type {
 import type { AppLocale } from '@/i18n/routing';
 import { BountyRowEditor } from './BountyRowEditor';
 import {
+  BOUNTY_FILTERS_ID,
   BOUNTY_CHIP_ORDER,
   BOUNTY_SORTS,
   bountyDeleteOutcome,
@@ -76,7 +77,8 @@ import {
  *    nadie tomó una por una.* Candado: **B-13(b)** de §M2-B.6.
  *
  * ## Lo que esta pantalla NO hace (§28.1, §M2-B.5, criterio 184(f))
- * ⛔ No da de alta bounties (el alta vive en el binder) · ⛔ no hay tablero, KPIs ni gráficas ·
+ * ⛔ La LISTA no da de alta bounties: el alta vive en el binder y en el bloque «Sugerencias»
+ * (§BOUNTY-SUGERENCIAS), que entra por `suggestions` y lo compone `page.tsx` · ⛔ no hay tablero, KPIs ni gráficas ·
  * ⛔ no hay reportes de avance contra objetivo · ⛔ no manda correo, push ni tarjeta de dashboard ·
  * ⛔ no muestra posición de inventario · ⛔ no muestra ninguna antigüedad del rebasado (el dato no
  * existe y **no se aproxima con `updatedAt`**) · ⛔ no aplica la escalera de redondeo (es del eje de
@@ -91,7 +93,12 @@ interface EditingState {
   turnOnIntent: boolean;
 }
 
-export function BountiesView() {
+export function BountiesView({
+  suggestions,
+}: {
+  /** §BOUNTY-SUGERENCIAS: el bloque «Sugerencias», arriba de la lista. Trae su propia petición. */
+  suggestions?: ReactNode;
+} = {}) {
   const t = useTranslations('admin.m2.bounties');
   const tModules = useTranslations('admin.modules'); // §37.2: h1 = rótulo del menú
   const tcs = useTranslations('common.cardSearch');
@@ -383,64 +390,75 @@ export function BountiesView() {
         <p className="max-w-3xl text-sm leading-relaxed text-muted">{t('lead')}</p>
       </header>
 
-      {/* ── Los CINCO chips (§28.2a). Son el filtro `state` (repetible) y su número viene de
-          `counts`, que IGNORA el filtro de estado y RESPETA los de identidad ⇒ el número NO cambia
-          al seleccionarlos, y eso es correcto: así siguen sirviendo de mapa mientras se usan.
-          ⛔ Ninguno se esconde al llegar a cero. ── */}
-      <div
-        className="flex flex-wrap gap-2 overflow-x-auto"
-        role="group"
-        aria-label={query.isLoading ? t('counts.loadingAria') : t('col.state')}
-        aria-busy={query.isLoading || undefined}
-      >
-        {BOUNTY_CHIP_ORDER.map((s) => {
-          const n = counts?.[s] ?? null;
-          const selected = states.includes(s);
-          return (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={selected}
-              // Un chip en cero se deshabilita, pero NO desaparece: un chip que se esfuma convierte
-              // «no hay» en «no se está mirando» (§28.5).
-              // ⚠️ Con la lista cortada **no se deshabilita ninguno**: ahí un `0` no es un cero, es
-              // un «no lo sé» (§28.2b), y filtrar es justo la palanca que el banner recomienda —
-              // apagar el chip cerraría la única puerta para averiguarlo.
-              disabled={!truncated && n === 0 && !selected}
-              onClick={() => toggleState(s)}
-              {...(truncated && n != null ? { 'aria-description': t('counts.atLeastAria', { count: n }) } : {})}
-              className={cn(
-                'min-h-[44px] whitespace-nowrap border px-3 font-mono text-[11px] uppercase tracking-[0.06em]',
-                selected ? 'border-text bg-text text-primary-fg' : 'border-border-strong text-text',
-                'disabled:border-border disabled:text-muted',
-              )}
-            >
-              {/* Mientras carga, `—` — jamás un `0` provisional sobre el único número que importa. */}
-              {t(`counts.${s}`, { count: n == null ? '—' : countText(n) })}
-            </button>
-          );
-        })}
-      </div>
+      {suggestions}
 
-      <div className="flex flex-wrap items-end gap-6">
-        <div className="min-w-[16rem] flex-1">
-          <Input
-            label={t('filters.searchLabel')}
-            placeholder={tcs('placeholder')}
-            maxLength={CARD_SEARCH_MAX}
-            value={qInput}
-            onChange={(e) => setQInput(e.target.value)}
-          />
-          <FolioHint query={qInput} />
+      {/* Ancla de «Ir a tus bounties» (§BOUNTY-SUGERENCIAS §4). `scroll-mt-20`: la barra del admin es fija. */}
+      <div
+        id={BOUNTY_FILTERS_ID}
+        tabIndex={-1}
+        role="group"
+        aria-label={t('filters.regionLabel')}
+        className="flex scroll-mt-20 flex-col gap-8"
+      >
+        {/* ── Los CINCO chips (§28.2a). Son el filtro `state` (repetible) y su número viene de
+            `counts`, que IGNORA el filtro de estado y RESPETA los de identidad ⇒ el número NO cambia
+            al seleccionarlos, y eso es correcto: así siguen sirviendo de mapa mientras se usan.
+            ⛔ Ninguno se esconde al llegar a cero. ── */}
+        <div
+          className="flex flex-wrap gap-2 overflow-x-auto"
+          role="group"
+          aria-label={query.isLoading ? t('counts.loadingAria') : t('col.state')}
+          aria-busy={query.isLoading || undefined}
+        >
+          {BOUNTY_CHIP_ORDER.map((s) => {
+            const n = counts?.[s] ?? null;
+            const selected = states.includes(s);
+            return (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={selected}
+                // Un chip en cero se deshabilita, pero NO desaparece: un chip que se esfuma convierte
+                // «no hay» en «no se está mirando» (§28.5).
+                // ⚠️ Con la lista cortada **no se deshabilita ninguno**: ahí un `0` no es un cero, es
+                // un «no lo sé» (§28.2b), y filtrar es justo la palanca que el banner recomienda —
+                // apagar el chip cerraría la única puerta para averiguarlo.
+                disabled={!truncated && n === 0 && !selected}
+                onClick={() => toggleState(s)}
+                {...(truncated && n != null ? { 'aria-description': t('counts.atLeastAria', { count: n }) } : {})}
+                className={cn(
+                  'min-h-[44px] whitespace-nowrap border px-3 font-mono text-[11px] uppercase tracking-[0.06em]',
+                  selected ? 'border-text bg-text text-primary-fg' : 'border-border-strong text-text',
+                  'disabled:border-border disabled:text-muted',
+                )}
+              >
+                {/* Mientras carga, `—` — jamás un `0` provisional sobre el único número que importa. */}
+                {t(`counts.${s}`, { count: n == null ? '—' : countText(n) })}
+              </button>
+            );
+          })}
         </div>
-        <div className="min-w-[14rem]">
-          <Select
-            label={t('sort.label')}
-            value={sort}
-            onChange={(e) => setSort(e.target.value as AdminBountySort)}
-            // ⛔ Solo las TRES del endpoint: ordenar en el cliente sobre una página rompería el eje.
-            options={BOUNTY_SORTS.map((s) => ({ value: s, label: t(`sort.${s}`) }))}
-          />
+
+        <div className="flex flex-wrap items-end gap-6">
+          <div className="min-w-[16rem] flex-1">
+            <Input
+              label={t('filters.searchLabel')}
+              placeholder={tcs('placeholder')}
+              maxLength={CARD_SEARCH_MAX}
+              value={qInput}
+              onChange={(e) => setQInput(e.target.value)}
+            />
+            <FolioHint query={qInput} />
+          </div>
+          <div className="min-w-[14rem]">
+            <Select
+              label={t('sort.label')}
+              value={sort}
+              onChange={(e) => setSort(e.target.value as AdminBountySort)}
+              // ⛔ Solo las TRES del endpoint: ordenar en el cliente sobre una página rompería el eje.
+              options={BOUNTY_SORTS.map((s) => ({ value: s, label: t(`sort.${s}`) }))}
+            />
+          </div>
         </div>
       </div>
 
@@ -516,14 +534,14 @@ export function BountiesView() {
       {!query.isLoading && !query.isError && rows.length === 0 && !clearFiltersLiveInZeroLine && (
         <EmptyState
           title={filtersActive ? t('empty.filteredTitle') : t('empty.title')}
-          body={filtersActive ? undefined : t('empty.body')}
+          body={filtersActive ? undefined : t('suggestions.emptyBody')}
           action={
             filtersActive ? (
               <Button size="sm" variant="secondary" onClick={clearFilters}>
                 {tRoot('common.clearFilters')}
               </Button>
             ) : (
-              // El estado vacío manda al binder con todas las letras: el ALTA no vive aquí.
+              // El estado vacío manda al binder; el otro camino de alta es el bloque «Sugerencias», arriba.
               <Link href="/admin/m1" className="border-b border-accent pb-1 text-sm text-accent">
                 {t('empty.cta')}
               </Link>
