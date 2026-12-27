@@ -148,6 +148,9 @@ describe('precios del boleto', () => {
 
 describe('fechas de venta propuestas', () => {
   it('propone abrir el 15-ene-2027 y cerrar al fin del evento; no guarda hasta que el dueño guarde', async () => {
+    // La propuesta es la mayor entre 15-ene-2027 y hoy (§8): reloj fijo antes del 15.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-10T12:00:00Z'));
     const u = userEvent.setup();
     open('data');
     const openAt = (await screen.findByLabelText('Abre la venta en línea')) as HTMLInputElement;

@@ -95,11 +95,11 @@ function EditorBody({ event, initialTab }: { event: CsEvent; initialTab: EdTab }
   );
 }
 
-function DateTimeField({ label, iso, onCommit, proposal }: { label: string; iso: string | null; onCommit: (iso: string | null) => void; proposal?: string }) {
+function DateTimeField({ label, iso, onCommit, proposal, revertKey = 0 }: { label: string; iso: string | null; onCommit: (iso: string | null) => void; proposal?: string; revertKey?: number }) {
   const shown = iso ? isoToLocalInput(iso) : (proposal ?? '');
   const [v, setV] = useState(shown);
   const [touched, setTouched] = useState(false);
-  useEffect(() => { setV(shown); setTouched(false); }, [iso, shown]);
+  useEffect(() => { setV(shown); setTouched(false); }, [iso, shown, revertKey]);
   return (
     <Input
       label={label}
@@ -120,6 +120,13 @@ function DataTab({ api }: { api: EditorApi }) {
   const t = useTranslations('admin.csx.ed');
   const { event: e, patch } = api;
   const proposed = proposedSalesWindow(e);
+  // §3 `CS_EVENT_HAS_SALES`: solo lo provocan el anuncio y los días; se recuerda cuál se intentó.
+  const { errorCode, message, resetKey } = useSaver();
+  const [attempt, setAttempt] = useState<'announce' | 'days'>('announce');
+  const salesBlock = (where: 'announce' | 'days') =>
+    errorCode === 'CS_EVENT_HAS_SALES' && attempt === where ? (
+      <p role="alert" className="border-l-2 border-accent pl-3 text-sm text-text">{message}</p>
+    ) : null;
   return (
     <div className="flex flex-col gap-6">
       <FormGrid>
@@ -129,9 +136,20 @@ function DataTab({ api }: { api: EditorApi }) {
         <TextField label={t('venueArea')} value={e.venueArea ?? ''} onCommit={(v) => patch({ venueArea: v })} />
         <TextField label={t('venueAddress')} value={e.venueAddress ?? ''} onCommit={(v) => patch({ venueAddress: v })} />
       </FormGrid>
-      <DaysEditor api={api} />
+      <div data-testid="cs-sales-block-days" className="flex flex-col gap-3">
+        <DaysEditor api={api} onAttempt={() => setAttempt('days')} />
+        {salesBlock('days')}
+      </div>
       <FormGrid>
-        <DateTimeField label={t('announceAt')} iso={e.announceAt} onCommit={(v) => patch({ announceAt: v })} />
+        <div data-testid="cs-sales-block-announce" className="flex min-w-0 flex-col gap-2">
+          <DateTimeField
+            label={t('announceAt')}
+            iso={e.announceAt}
+            revertKey={errorCode === 'CS_EVENT_HAS_SALES' ? resetKey : 0}
+            onCommit={(v) => { setAttempt('announce'); void patch({ announceAt: v }); }}
+          />
+          {salesBlock('announce')}
+        </div>
         <span />
         <DateTimeField label={t('salesOpenAt')} iso={e.salesOpenAt} proposal={proposed.open} onCommit={(v) => patch({ salesOpenAt: v })} />
         <DateTimeField label={t('salesCloseAt')} iso={e.salesCloseAt} proposal={proposed.close} onCommit={(v) => patch({ salesCloseAt: v })} />
@@ -164,7 +182,7 @@ function DataTab({ api }: { api: EditorApi }) {
 const EMPTY_DAY: CsDay = { date: '', opensAt: '10:00', closesAt: '19:00' };
 const dayKey = (d: CsDay) => `${d.date}|${d.opensAt}|${d.closesAt}`;
 
-function DaysEditor({ api }: { api: EditorApi }) {
+function DaysEditor({ api, onAttempt }: { api: EditorApi; onAttempt: () => void }) {
   const t = useTranslations('admin.csx.ed');
   const { event: e, refresh } = api;
   const { track, resetKey } = useSaver();
@@ -177,6 +195,7 @@ function DaysEditor({ api }: { api: EditorApi }) {
     const full = next.filter((d) => d.date && d.opensAt && d.closesAt);
     if (full.length !== next.length) return; // falta completar un día: no se manda a medias
     if (full.map(dayKey).join(';') === sig) return;
+    onAttempt();
     void track(() => putCsDays(e.id, full)).then((r) => { if (r !== undefined) refresh(); });
   };
   const set = (i: number, k: keyof CsDay, v: string) => setRows((rs) => rs.map((d, j) => (j === i ? { ...d, [k]: v } : d)));

@@ -35,6 +35,8 @@ const price = () => screen.findByLabelText('Precio del pase') as Promise<HTMLInp
 
 describe('Pase anual', () => {
   it('sin temporada guardada propone 150, 200 y 15-ene-2027, y no guarda hasta que el dueño guarde', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-10T12:00:00Z'));
     const u = userEvent.setup();
     renderWithProviders(<PassSeasonPanel />, 'es');
     expect((await price()).value).toBe('150');

@@ -29,6 +29,8 @@ export interface CsPassSeason {
   editions: CsPassEdition[];
   shareCents: number | null;
   sale?: CsSaleState;
+  /** `false` = la página pública todavía no enseña el pase (§3). Ausente = el servidor no lo dice. */
+  public?: boolean;
 }
 export interface CsPassSeasonInput {
   priceCents: number;
@@ -69,6 +71,7 @@ export function parseCsPassSeason(year: number, raw: Raw | null): CsPassSeason {
     editions: parseEditions(r.editions),
     shareCents: num(r.shareCents),
     ...(r.sale ? { sale: r.sale } : {}),
+    ...(typeof r.public === 'boolean' ? { public: r.public } : {}),
   };
 }
 

@@ -50,12 +50,18 @@ export function passSaleStatus(s: CsPassSeason, now: Date): SaleStatus {
   return { selling: true };
 }
 
-/** Propuesta de ventana de venta: abre el 15-ene-2027 00:00 y cierra al fin del evento. Solo para lo que está vacío. */
-export function proposedSalesWindow(e: CsEvent): { open?: string; close?: string } {
+/** Apertura propuesta (CSB-32): la mayor entre el 15-ene-2027 y hoy, a las 00:00 de la zona en que el panel lee la hora. */
+export function proposedOpenAt(now: Date): string {
+  const today = isoToLocalInput(now.toISOString()).slice(0, 10);
+  return `${today > '2027-01-15' ? today : '2027-01-15'}T00:00`;
+}
+
+/** Propuesta de ventana de venta: abre según `proposedOpenAt` y cierra al fin del evento. Solo para lo que está vacío. */
+export function proposedSalesWindow(e: CsEvent, now: Date = new Date()): { open?: string; close?: string } {
   if (e.isLegacy) return {};
   const last = e.days[e.days.length - 1];
   const end = last ? `${last.date.slice(0, 10)}T${last.closesAt.slice(0, 5)}` : undefined;
-  const openProposal = '2027-01-15T00:00';
+  const openProposal = proposedOpenAt(now);
   return {
     open: !e.salesOpenAt && (!end || openProposal < end) ? openProposal : undefined,
     close: !e.salesCloseAt ? end : undefined,

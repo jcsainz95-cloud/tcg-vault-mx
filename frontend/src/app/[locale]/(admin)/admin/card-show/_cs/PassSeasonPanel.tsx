@@ -15,11 +15,11 @@ import { getCsPassSeason, putCsPassSeason, type CsPassCancelRule, type CsPassSea
 import { formatMoneyCents } from '@/lib/format';
 import type { AppLocale } from '@/i18n/routing';
 import { SaleStatusLine } from './SaleStatusLine';
-import { passSaleStatus } from './sale-status';
+import { passSaleStatus, proposedOpenAt } from './sale-status';
 import { H3, isoToLocalInput, localInputToIso, shortDate } from './shared';
 
 /** Propuestas del contrato (§CARDSHOW-BOLETOS §3): nada se guarda hasta que el dueño guarde. */
-const PROPOSED = { priceCents: 15000, capacity: 200, salesOpenAt: '2027-01-15T00:00' };
+const PROPOSED = { priceCents: 15000, capacity: 200 };
 const FIRST_SEASON = 2027;
 const RULES: readonly CsPassCancelRule[] = ['share', 'all', 'none'];
 
@@ -52,7 +52,7 @@ interface Draft { price: string; capacity: string; openAt: string; lastDay: stri
 const draftOf = (s: CsPassSeason): Draft => ({
   price: centsToPesos(s.priceCents ?? (s.saved ? null : PROPOSED.priceCents)),
   capacity: s.capacity != null ? String(s.capacity) : s.saved ? '' : String(PROPOSED.capacity),
-  openAt: s.salesOpenAt ? isoToLocalInput(s.salesOpenAt) : s.saved ? '' : PROPOSED.salesOpenAt,
+  openAt: s.salesOpenAt ? isoToLocalInput(s.salesOpenAt) : s.saved ? '' : proposedOpenAt(new Date()),
   lastDay: (s.salesLastDay ?? '').slice(0, 10),
   onCancel: s.onCancel,
 });
@@ -101,6 +101,13 @@ function PassForm({ season }: { season: CsPassSeason }) {
     all: PASS_TERMS.all,
     none: PASS_TERMS.none,
   };
+  // §3: `public:false` = la página aún no enseña el pase; se dice por qué con lo que el servidor ya manda.
+  const hidden = season.public === false
+    ? [
+        season.saved ? null : t('notVisibleSave'),
+        season.editions.some((e) => e.announced !== false) ? null : t('notVisibleEdition', { year: String(season.year) }),
+      ].filter(Boolean)
+    : null;
   const failed = save.isError && asApiError(save.error)?.code !== 'CS_CAPACITY_BELOW_SOLD';
 
   return (
@@ -134,6 +141,12 @@ function PassForm({ season }: { season: CsPassSeason }) {
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" size="sm" loading={save.isPending}>{t('save')}</Button>
           <span role="status" className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted">{saved ? t('saved') : ''}</span>
+          {hidden && (
+            <p data-testid="cs-pass-hidden" className="min-w-0 border-l-2 border-accent pl-3 text-sm text-text">
+              <span className="block font-medium">{t('notVisible')}</span>
+              {hidden.length > 0 && <span className="block text-muted">{hidden.join(' ')}</span>}
+            </p>
+          )}
         </div>
         {failed && <Banner variant="danger" role="alert">{t('saveError')}</Banner>}
       </form>

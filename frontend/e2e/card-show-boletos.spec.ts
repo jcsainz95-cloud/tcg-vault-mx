@@ -41,6 +41,8 @@ for (const width of WIDTHS) {
       test(`panel (${locale}): precios propuestos sin guardar y Pase anual sin interruptores`, async ({ page }) => {
         mockOnly('evento y temporada de prueba del modo mocks');
         const es = locale === 'es';
+        // La apertura propuesta es la mayor entre 15-ene-2027 y hoy (§8): reloj del navegador fijo antes del 15.
+        await page.clock.setFixedTime(new Date('2027-01-10T12:00:00Z'));
         await loginAs(page, 'admin');
         await page.goto(`/${locale}/admin/card-show`);
 
