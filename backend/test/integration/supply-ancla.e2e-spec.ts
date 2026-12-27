@@ -4,6 +4,7 @@ import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { MAIL_PORT } from '../../src/modules/mail/mail.port';
 import { PricingService } from '../../src/modules/pricing/pricing.service';
 import { PriceEvidenceService } from '../../src/modules/pricing/price-evidence.service';
+import { SupplyExpiryService } from '../../src/modules/supply/supply-expiry.service';
 import { SupplySuggestService } from '../../src/modules/supply/supply-suggest.service';
 import { resetEvidenceSignal } from '../../src/modules/pricing/price-evidence-signal';
 import { Fixture, addProduct, cleanup, newFixture } from './helpers/price-evidence-kit';
@@ -455,7 +456,7 @@ describe('E2E §PROVEEDORES-ANCLA', () => {
     expect((await offerRows())[0]).toMatchObject(NONE);
   });
 
-  // Paso 0 (a): HOY puede quedar una oferta `open` sobre una solicitud cubierta o vencida. `acceptBlock` es solo de precio (§8): no la marca.
+  // Una oferta `open` puede quedar sobre una solicitud cubierta o vencida: `acceptBlock` lo anuncia (§8, criterio 19).
   for (const [name, expected, arrange] of [
     ['cubierta (todo reservado)', 'COVERED', async (requestId: string) => {
       await h.prisma.supplyRequest.update({ where: { id: requestId }, data: { qtyReserved: 2, status: 'filled' } });
@@ -473,11 +474,107 @@ describe('E2E §PROVEEDORES-ANCLA', () => {
       const r = await mk(c.cardId, {}, 2);
       const o = await offer(r.id);
       await arrange(r.id);
-      expect((await offerRows())[0]).toMatchObject({ status: 'open', payUnitCents: PCT_CHECKED, acceptBlock: null });
+      expect((await offerRows())[0]).toMatchObject({ status: 'open', payUnitCents: PCT_CHECKED, acceptBlock: expected });
       const before = await written();
       const res = await accept(o.body.id, PCT_CHECKED);
       expect([res.status, code(res)]).toEqual([409, expected]);
       expect(await written()).toEqual(before);
+    });
+  }
+
+  // ─────────────────────────── 19 (§8): la oferta abierta que ya no cabe también bloquea «Aceptar» ───────────────────────────
+
+  const past = () => new Date(Date.now() - 1000);
+  const dbOfferPast = (id: string) => h.prisma.supplyOffer.update({ where: { id }, data: { expiresAt: past() } });
+  const dbRequestSet = (id: string, data: Record<string, unknown>) => h.prisma.supplyRequest.update({ where: { id }, data });
+  const rowFor = async (requestId: string, offerId: string) => [
+    (await offerRows()).find((x) => x.id === offerId),
+    (await get(requestId)).body.offers.find((x: { id: string }) => x.id === offerId),
+  ];
+  let rival = '';
+  /** Otra tienda (la base admite una sola oferta viva por tienda y solicitud). */
+  const rivalToken = async () => {
+    if (rival) return rival;
+    const email = 'prov-ancla-2@e2e.local';
+    await A('POST', '/admin/suppliers/invite', admin, { businessName: 'Tienda Ancla Dos', email });
+    const token = decodeURIComponent(/token=([^\s&]+)/.exec([...mails].reverse().find((m) => m.to === email)!.text)![1]);
+    const acc = await h.api('POST', '/auth/supplier/accept-invite', { json: { token, password: 'Proveedor123!' } });
+    rival = (acc.body as any).accessToken as string;
+    return rival;
+  };
+  /** La oferta de la otra tienda, aceptada de verdad: reserva sus piezas y nace el acuerdo. */
+  const coverWithAnother = async (requestId: string, qty: number) => {
+    const other = await A('POST', `/supplier/requests/${requestId}/offers`, await rivalToken(), { qty, condition: 'NM' });
+    expect(other.status).toBe(201);
+    const res = await accept(other.body.id, PCT_CHECKED);
+    expect(res.status).toBe(200);
+    return res.body.purchase.id as string;
+  };
+  type Ids = { requestId: string; offerId: string };
+  /** [caso, código, estado HTTP, piezas pedidas, piezas de la oferta, cómo se llega] */
+  const stale: [string, string, number, number, number, (x: Ids) => Promise<unknown>][] = [
+    ['cubierta por la oferta de otro acuerdo', 'COVERED', 409, 2, 1, (x) => coverWithAnother(x.requestId, 2)],
+    ['aún `open` con menos piezas abiertas que las de la oferta', 'COVERED', 409, 2, 2, async (x) => {
+      await coverWithAnother(x.requestId, 1);
+      expect((await dbRequest(x.requestId)).status).toBe('open');
+    }],
+    ['pasada de su fecha y sin barrer', 'INVALID_STATE', 409, 2, 1, (x) => dbRequestSet(x.requestId, { expiresAt: past() })],
+    ['marcada `expired`', 'INVALID_STATE', 409, 2, 1, (x) => dbRequestSet(x.requestId, { status: 'expired' })],
+    ['cerrada', 'INVALID_STATE', 409, 2, 1, (x) => dbRequestSet(x.requestId, { status: 'closed' })],
+    ['vencida y además cubierta (manda la vencida)', 'INVALID_STATE', 409, 2, 1, (x) => dbRequestSet(x.requestId, { status: 'filled', qtyReserved: 2, expiresAt: past() })],
+    ['viva, con la oferta pasada de su fecha y sin barrer', 'OFFER_EXPIRED', 410, 2, 1, (x) => dbOfferPast(x.offerId)],
+    ['vencida y oferta vencida (manda la oferta)', 'OFFER_EXPIRED', 410, 2, 1, async (x) => {
+      await dbRequestSet(x.requestId, { status: 'filled', qtyReserved: 2, expiresAt: past() });
+      await dbOfferPast(x.offerId);
+    }],
+  ];
+  for (const [name, block, status, wanted, qty, arrange] of stale) {
+    for (const [priceName, fixedCents] of [['precio dentro del tope', null], ['precio además arriba del tope', 40000]] as const) {
+      it(`19: solicitud ${name}; ${priceName} ⇒ \`acceptBlock\` ${block} = código del POST, 0 escrituras`, async () => {
+        const c = await card();
+        const r = await mk(c.cardId, {}, wanted);
+        const o = await offer(r.id, qty);
+        const ids = { requestId: r.id as string, offerId: o.body.id as string };
+        await arrange(ids);
+        // Una solicitud cubierta o vencida ya no se edita: el precio se pone por la base.
+        if (fixedCents != null) await dbRequestSet(r.id, { fixedCents });
+        const pay = fixedCents ?? PCT_CHECKED;
+        for (const v of await rowFor(ids.requestId, ids.offerId)) {
+          expect(v).toMatchObject({ status: 'open', payUnitCents: pay, payTotalCents: qty * pay, acceptBlock: block, aboveCap: false });
+        }
+        const before = await written();
+        for (const expected of [pay, 1]) {
+          const res = await accept(ids.offerId, expected);
+          expect([res.status, code(res)]).toEqual([status, block]);
+        }
+        expect(await written()).toEqual(before);
+      });
+    }
+  }
+
+  const releases: [string, (purchaseId: string) => Promise<unknown>][] = [
+    ['verificar sin haber recibido nada', async (id) => {
+      expect((await A('POST', `/admin/supply-purchases/${id}/receive`, admin, { units: [] }, { 'idempotency-key': `rcv-${id}` })).status).toBe(200);
+      expect((await A('POST', `/admin/supply-purchases/${id}/verify`, admin, { units: [] }, { 'idempotency-key': `ver-${id}` })).status).toBe(200);
+    }],
+    ['el job cancela el acuerdo no recogido', async (id) => {
+      await h.prisma.supplyPurchase.update({ where: { id }, data: { pickupDueAt: past() } });
+      expect(await h.app.get(SupplyExpiryService).run()).toMatchObject({ purchases: 1 });
+    }],
+  ];
+  for (const [name, release] of releases) {
+    it(`19: al liberarse la reserva (${name}) la oferta que seguía abierta vuelve a ser aceptable`, async () => {
+      const c = await card();
+      const r = await mk(c.cardId, {}, 2);
+      const o = await offer(r.id);
+      const purchaseId = await coverWithAnother(r.id, 2);
+      for (const v of await rowFor(r.id, o.body.id)) expect(v).toMatchObject({ acceptBlock: 'COVERED' });
+      await release(purchaseId);
+      for (const v of await rowFor(r.id, o.body.id)) expect(v).toMatchObject({ status: 'open', payUnitCents: PCT_CHECKED, acceptBlock: null });
+      const res = await accept(o.body.id, PCT_CHECKED);
+      expect(res.status).toBe(200);
+      expect(res.body.purchase).toMatchObject({ agreedUnitCents: PCT_CHECKED, qty: 1 });
+      expect(await h.prisma.supplyPurchase.count({ where: { status: 'agreed' } })).toBe(1);
     });
   }
 

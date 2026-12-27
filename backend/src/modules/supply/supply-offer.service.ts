@@ -6,7 +6,7 @@ import { BusinessException } from '../../common/business.exception';
 import { runSerializable } from '../../common/serializable-retry';
 import { AuditService } from '../audit/audit.service';
 import { SupplierAccessService } from './supplier-access.service';
-import { acceptTerms, SupplyPricingService } from './supply-pricing.service';
+import { acceptDecision, isPastDue, SupplyPricingService } from './supply-pricing.service';
 import { SupplyRequestService } from './supply-request.service';
 import { OFFER_TTL_MS, PICKUP_TTL_MS, conditionAtLeast } from './supply.constants';
 import { AdminRespondDto, CreateSupplyOfferDto, SupplierRespondDto, pageOf } from './supply.dto';
@@ -139,7 +139,7 @@ export class SupplyOfferService {
     if (dto.action === 'counter') throw BusinessException.validation('COUNTER_NOT_ENABLED', 'Counter-offers are not enabled yet');
     const o = await this.prisma.supplyOffer.findUnique({ where: { id }, include: OFFER_ADMIN_INCLUDE });
     if (!o) throw BusinessException.notFound();
-    if (o.status === 'expired' || (o.status === 'open' && o.expiresAt.getTime() <= Date.now())) throw new BusinessException('OFFER_EXPIRED', 410, 'Offer expired');
+    if (o.status === 'expired' || (o.status === 'open' && isPastDue(o.expiresAt, new Date()))) throw new BusinessException('OFFER_EXPIRED', 410, 'Offer expired');
     if (o.status !== 'open') throw BusinessException.conflict('INVALID_STATE', `Offer is ${o.status}`);
 
     if (dto.action === 'reject') {
@@ -155,7 +155,7 @@ export class SupplyOfferService {
     const req = o.request;
     const price = await this.pricing.quote(req.cardId, req.finish);
     // El motivo de bloqueo va primero: es el mismo código que la lista anuncia en `acceptBlock`, con cualquier precio confirmado.
-    const terms = acceptTerms(req, o.unitCents, price);
+    const terms = acceptDecision(req, o, price);
     if (terms.block) throw terms.block;
     const unit = terms.unit;
     // §8: se paga lo que se vio. Si el precio vigente ya es otro, nada se escribe y la pantalla recarga.

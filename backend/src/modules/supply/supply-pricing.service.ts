@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Finish } from '@prisma/client';
+import { Finish, SupplyRequestStatus } from '@prisma/client';
 import { PricingService } from '../pricing/pricing.service';
 import { PriceEvidenceService, type EvidenceReader } from '../pricing/price-evidence.service';
 import { BusinessException } from '../../common/business.exception';
@@ -44,10 +44,7 @@ export function assertWithinCap(unitCents: number, price: Pick<SupplyPrice, 'cap
 
 export type AcceptTerms = { unit: number; block: null } | { unit: number | null; block: BusinessException };
 
-/**
- * §PROVEEDORES-ANCLA §8 — lo que «Aceptar» pagaría por pieza y, si no se puede, con qué error. La usan aceptar y la lista del panel:
- * no pueden discrepar. Manda el precio vigente de la SOLICITUD, no el de la oferta.
- */
+/** La parte de PRECIO de `acceptDecision`. Manda el precio vigente de la SOLICITUD, no el de la oferta. */
 export function acceptTerms(
   req: { pctBps: number | null; fixedCents: number | null },
   offerUnitCents: number,
@@ -67,6 +64,33 @@ export function acceptTerms(
     throw e;
   }
   return { unit, block: null };
+}
+
+/** La fecha de la propia fila ya pasó (en el instante exacto también), la haya barrido el job o no. */
+export const isPastDue = (expiresAt: Date, now: Date): boolean => expiresAt.getTime() <= now.getTime();
+
+/**
+ * §PROVEEDORES-ANCLA §8 — lo que «Aceptar» pagaría por pieza y, si no se puede, con qué error. La usan aceptar y la lista del panel:
+ * no pueden discrepar. Orden: oferta vencida → solicitud vencida o cerrada → faltan piezas → precio. `unit` es el mismo en todos.
+ * Es la lectura previa; las carreras las decide la reserva atómica de aceptar.
+ */
+export function acceptDecision(
+  req: { status: SupplyRequestStatus; expiresAt: Date; qtyWanted: number; qtyReserved: number; pctBps: number | null; fixedCents: number | null },
+  offer: { unitCents: number; qty: number; expiresAt: Date },
+  price: Pick<SupplyPrice, 'ref' | 'cap' | 'basis'>,
+  now: Date = new Date(),
+): AcceptTerms {
+  const terms = acceptTerms(req, offer.unitCents, price);
+  const stop = (block: BusinessException): AcceptTerms => ({ unit: terms.unit, block });
+  if (isPastDue(offer.expiresAt, now)) return stop(new BusinessException('OFFER_EXPIRED', 410, 'Offer expired'));
+  if (req.status === 'closed' || req.status === 'expired' || isPastDue(req.expiresAt, now)) {
+    return stop(BusinessException.conflict('INVALID_STATE', 'Request is no longer open'));
+  }
+  const qtyOpen = req.qtyWanted - req.qtyReserved;
+  if (req.status === 'filled' || qtyOpen < offer.qty) {
+    return stop(BusinessException.conflict('COVERED', 'Request already covered', { qtyOpen: Math.max(0, qtyOpen) }));
+  }
+  return terms;
 }
 
 /** Precio (MXN centavos) de una carta/acabado en NM para «Proveedores». Lo usa el TOPE DURO 100 %. */
