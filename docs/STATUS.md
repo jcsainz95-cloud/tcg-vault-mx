@@ -131,10 +131,10 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-27 · §BOUNTY-SUGERENCIAS enmienda 1, **LISTO** · rama `claude/bounty-sugerencias`, sin push · pendiente frontend + qa + seguridad-lead
-- `GET /admin/pricing/bounty-suggestions`: lector ligero `demand/demand-card-signals.service.ts` (ya no corre los reportes), `cardId`/`finish` independientes, censo C-EQ-1 140/26 verde (`931b5222`, `2d942c72`, `89546fe4`). Sin migración.
-- Tiempo (siembra §7, `backend/test/perf/bounty-suggestions.perf-spec.ts`, p95 de 20): lista 7.0 s ⇒ 0.37 s; fila 8.3 s ⇒ 0.02 s. Comando en la cabecera del fichero. Tienda real NO MEDIDA.
-- Medido: suite de sugerencias 47/47; integración `pric|demand|wishlist|enum-query` 1814/1814; unitarias 12112/12112; `tsc`, lint y secretos 0.
+## Backend (backend) — 2026-12-27 · §BOUNTY-SUGERENCIAS enmienda 3, **LISTO** · rama `claude/bounty-sugerencias`, sin push · pendiente qa + seguridad-lead
+- BS-S1 = BS-Q3 cerrado (criterio 21): `cardId` con carácter de control ⇒ `400`, mirado antes de recortar (`a2c55c8c`). BS-T1 cerrado: `DemandModule` ya no exporta `DemandGapsService` (sin consumidor). BS-S2 sigue abierto, va aparte.
+- Medido: criterio 21 rojo sin arreglo (`%00` ⇒ 500) y mirando tras recortar; integración `bounty-suggestions|enum-query|demand-gaps` 1274/1274 (censo 140); unitarias `pric|demand` 1448/1448; `tsc` y lint 0.
+- `GET /admin/pricing/bounty-suggestions`: lector ligero `demand/demand-card-signals.service.ts` (ya no corre los reportes), `cardId`/`finish` independientes, censo C-EQ-1 140/26 verde (`931b5222`, `2d942c72`, `89546fe4`). Sin migración Tiempo (siembra §7, `backend/test/perf/bounty-suggestions.perf-spec.ts`, p95 de 20): lista 7.0 s ⇒ 0.37 s; fila 8.3 s ⇒ 0.02 s. Tienda real NO MEDIDA.
 - **PERF-DEMANDA (BAJA, solo admin, abierto):** lista de deseos 8.0 s y «Demanda sin stock» 8.7 s con 3,000 deseos sembrados (`DECISIONES.md`, enmienda 1); sube a MEDIA si en la tienda pasa de 3 s. No se tocó `report`.
 - Previos abiertos (2027-01-31): §NETO-VENDEDOR NV-S1, NV-Q1; «No llegó» NL-S2, NL-S3, NL-S4, NL-S6; L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
 
