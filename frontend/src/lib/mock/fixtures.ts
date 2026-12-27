@@ -5334,6 +5334,25 @@ export const mockPnl: PnlDTO = {
   buylistGuideMarginCents: 1_517,
   buylistGuideCostMissingCount: 1,
   profitCents: 1_250_000 + 52_500 - 640_000 + 18_000 - 21_552 - 48_300 - 31_800 - 35_000 - 1_400 - 12_000,
+  // §CARDSHOW-BOLETOS E4 (MOCK, el servidor de E4 aún no existe): cifras inventadas que cumplen las 4 identidades de §1.
+  cardShow: {
+    passCents: 45_000,
+    ticketsCardCents: 120_000,
+    ticketsCashCents: 0,
+    tablesCents: 232_000,
+    sponsorshipsCents: 116_000,
+    refundsCents: 5_000,
+    shortfallCents: 0,
+    grossCents: 508_000,
+    ivaCents: 70_069,
+    incomeCents: 437_931,
+    expensesCents: 150_000,
+    cardFeeCents: 8_200,
+    cardFeeEstimatedOrders: 0,
+    cardFeeEstimatedCents: 0,
+    resultCents: 279_731,
+  },
+  withCardShow: { contributionCents: 1_250_000 + 52_500 - 640_000 + 18_000 - 21_552 - 48_300 - 31_800 - 35_000 - 1_400 - 12_000 + 279_731 },
 };
 
 // v1.28 (P-24): breakdown por tipo — campos top-level = Σ del breakdown (invariante del contrato).

@@ -8352,6 +8352,33 @@
       }
     },
     "m7": {
+      "cardShow": {
+        "title": "Card Show",
+        "intro": "Boletos, pases, mesas y patrocinios, sin IVA, menos gastos del evento y comisiones. Va aparte de las ventas de la tienda.",
+        "empty": "Sin movimientos del Card Show en este periodo.",
+        "rows": {
+          "tickets": "Boletos del día",
+          "ticketsCash": "Boletos del día en efectivo",
+          "pass": "Pase anual",
+          "tables": "Mesas",
+          "sponsorships": "Patrocinios",
+          "refunds": "Devuelto o reclamado al banco",
+          "shortfall": "Faltante de caja",
+          "gross": "Cobrado (con IVA)",
+          "iva": "IVA incluido en lo cobrado",
+          "income": "Ingreso sin IVA",
+          "expenses": "Gastos del evento pagados",
+          "fee": "Comisiones Stripe",
+          "result": "Resultado del Card Show"
+        },
+        "feeEstimated": "{count, plural, one {Incluye # compra con comisión estimada ({amount}): Stripe aún no entrega la cifra real.} other {Incluye # compras con comisión estimada ({amount}): Stripe aún no entrega la cifra real.}}",
+        "negative": "El Card Show va en negativo en este periodo: entre devoluciones, gastos y comisiones salió más de lo que entró.",
+        "statementResult": "Resultado del Card Show",
+        "statementTotal": "Tienda + Card Show",
+        "statementHelp": "Antes de gastos fijos.",
+        "ivaNote": "Incluye {amount} de IVA del Card Show.",
+        "scope": "El resultado por línea, los consolidados y el archivo descargado del estado de resultados son solo de la tienda."
+      },
       "lines": {
         "title": "Resultado por línea de negocio",
         "intro": "Cuánto vendiste, cuánto te costó y cuánto te quedó en cada línea. Las cinco columnas suman el total, al centavo.",

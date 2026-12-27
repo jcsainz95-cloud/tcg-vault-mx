@@ -8352,6 +8352,33 @@
       }
     },
     "m7": {
+      "cardShow": {
+        "title": "Card Show",
+        "intro": "Tickets, passes, tables and sponsorships, without VAT, minus event expenses and fees. Kept apart from store sales.",
+        "empty": "No Card Show activity in this period.",
+        "rows": {
+          "tickets": "Day tickets",
+          "ticketsCash": "Day tickets paid in cash",
+          "pass": "Annual pass",
+          "tables": "Tables",
+          "sponsorships": "Sponsorships",
+          "refunds": "Refunded or disputed",
+          "shortfall": "Cash shortfall",
+          "gross": "Charged (VAT included)",
+          "iva": "VAT included in charges",
+          "income": "Revenue without VAT",
+          "expenses": "Event expenses paid",
+          "fee": "Stripe fees",
+          "result": "Card Show result"
+        },
+        "feeEstimated": "{count, plural, one {Includes # purchase with an estimated fee ({amount}): Stripe has not sent the actual figure yet.} other {Includes # purchases with an estimated fee ({amount}): Stripe has not sent the actual figure yet.}}",
+        "negative": "Card Show is negative for this period: refunds, expenses and fees exceeded what came in.",
+        "statementResult": "Card Show result",
+        "statementTotal": "Store + Card Show",
+        "statementHelp": "Before fixed costs.",
+        "ivaNote": "Includes {amount} of Card Show VAT.",
+        "scope": "Results by line, consolidated periods and the downloaded P&L file cover the store only."
+      },
       "lines": {
         "title": "Result by line of business",
         "intro": "How much you sold, what it cost and what was left in each line. The five columns add up to the total, to the cent.",

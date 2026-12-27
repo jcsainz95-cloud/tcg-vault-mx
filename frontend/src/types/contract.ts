@@ -8131,6 +8131,28 @@ export interface AuditLogDTO {
   after?: unknown;
 }
 
+/**
+ * §CARDSHOW-BOLETOS E4 §1 — las 15 cifras del Card Show, centavos MXN, calculadas en el servidor. Las restas viajan
+ * positivas; `grossCents`, `ivaCents`, `incomeCents` y `resultCents` pueden ser negativos. ⛔ La pantalla no suma ni resta.
+ */
+export interface PnlCardShowDTO {
+  passCents: number;
+  ticketsCardCents: number;
+  ticketsCashCents: number;
+  tablesCents: number;
+  sponsorshipsCents: number;
+  refundsCents: number;
+  shortfallCents: number;
+  grossCents: number;
+  ivaCents: number;
+  incomeCents: number;
+  expensesCents: number;
+  cardFeeCents: number;
+  cardFeeEstimatedOrders: number;
+  cardFeeEstimatedCents: number;
+  resultCents: number;
+}
+
 // ---- M7: Finanzas (contrato §M7) ----
 // GET /admin/finance/pnl?from=&to= (contrato §M7, v1.4-finance; forma completa §M10-IVA.8 / §M4-SHIP.19.36.1):
 // profitCents = incomeCents + shippingRevenueCents − cogsCents − stripeFeesCents − shippingCostCents
@@ -8198,6 +8220,13 @@ export interface PnlDTO {
    * ⛔ El cliente NO re-suma: pinta los subtotales tal cual (`netResultCents ≡ profitCents`).
    */
   statement?: PnlStatementDTO;
+  /**
+   * §CARDSHOW-BOLETOS E4 (`API_CONTRACT_CARDSHOW_E4_FINANZAS.md` §1) — el Card Show como línea aparte. El servidor las
+   * manda siempre; son opcionales en el tipo porque la tienda y el servidor no se publican a la vez.
+   * ⛔ No están dentro de `profitCents`. El periodo anterior no las trae.
+   */
+  cardShow?: PnlCardShowDTO;
+  withCardShow?: { contributionCents: number };
   /**
    * §REPORTES-CEO F2a — solo con `from`/`to` `YYYY-MM-DD`; sin ellos («Todo») o con servidor anterior: `null`/ausente.
    * ⛔ El cliente no calcula el periodo anterior ni las variaciones: pinta `comparison.figures` tal cual.
