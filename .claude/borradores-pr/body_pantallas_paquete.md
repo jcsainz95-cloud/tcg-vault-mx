@@ -78,7 +78,7 @@ Sobre tu pregunta de cómo se da de alta un bounty: desde el panel de la carta, 
 - **Si lo que vas a pagar no es lo que ofreció la tienda, la fila lo avisa antes,** por ejemplo: «La tienda ofreció MX$103.00; pagarás MX$140.00 c/u (tu precio de hoy).», y deja de enseñar el total ofertado.
 - **Se acepta solo la cifra que viste.** Si el precio cambia entre que abriste la pantalla y tocaste «Aceptar», no se guarda nada, sale «El precio cambió. Revisa el nuevo y vuelve a aceptar.» y la lista se recarga con la cifra nueva.
 - **Si tu solicitud quedó por encima del tope,** «Aceptar» se apaga y dice dónde se arregla, por ejemplo: «Tu solicitud está en MX$519.00, arriba del tope (MX$148.32). Bájala en «Solicitudes» para aceptar.»
-- **Si la oferta ya no cabe,** «Aceptar» se apaga con un solo aviso. Cuando otras ofertas ya cubrieron las piezas: «La solicitud ya no tiene piezas suficientes para esta oferta. Puedes rechazarla; si no, vence sola.» Cuando la solicitud o la oferta ya no están vigentes: «La solicitud o la oferta ya no está vigente. No tienes que hacer nada: se cierra sola.» Si el acuerdo que cubría las piezas se cancela, la oferta vuelve a poder aceptarse.
+- **Si la oferta ya no cabe,** «Aceptar» se apaga con un solo aviso. Cuando otras ofertas ya cubrieron las piezas: «La solicitud ya no tiene piezas suficientes para esta oferta. Puedes rechazarla; si no, vence sola.» Cuando la solicitud o la oferta ya no están vigentes: «La solicitud o la oferta ya no está vigente. No tienes que hacer nada: se cierra sola.» Si el acuerdo que cubría las piezas se cancela mientras la oferta sigue vigente (una oferta dura 72 horas), vuelve a poder aceptarse; si ya venció, no.
 - **En «Solicitudes»,** los dos avisos de precio por encima del tope ahora terminan en «Las ofertas arriba del tope no reviven.»: bajar tu precio no revive una oferta que se hizo por encima del tope; esa vence sola y la tienda puede volver a ofertar.
 - **No cambia cuánto se paga:** sigue siendo el precio de tu solicitud (preguntas 9 y 10). Cambia que lo ves antes de aceptar.
 
@@ -148,7 +148,7 @@ Observaciones menores de las revisiones; ninguna condiciona publicar y todas que
 - **«Bounties» en celular:** al confirmar la primera sugerencia de la lista, la barra fija de abajo tapa parte del aviso de resultado (calidad, 4 de 4).
 - **En el álbum, al rechazarte un bounty por pagar menos que la tarifa,** el aviso puede citar la tarifa anterior en vez de la vigente (calidad, 2 de 2; ya era así).
 - **«Ofertas», en los minutos de la publicación:** la pantalla y el servidor no se actualizan en el mismo minuto. Si en esos minutos «Aceptar» sale apagado sin motivo o falla, recarga la página.
-- AL ABRIR: lo que diga la confirmación de calidad sobre «Rechazar» en una oferta pasada de fecha que el cierre de cada hora aún no cerró, y sus demás observaciones.
+- AL ABRIR (confirmar con lo que mida calidad; por lectura del código es así): **una oferta que ya venció y todavía no se cerró sola** (se cierran cada hora) sale con «Aceptar» apagado y su aviso; «Rechazar» sigue encendido y, si lo tocas, sale «El plazo para responder esta oferta ya venció, así que no pudimos registrar tu respuesta.» y no se guarda nada: se cierra sola. No mueve dinero. Y las demás observaciones de la confirmación.
 - **No medido:** tu tienda real con tus datos (nadie lee tu base desde aquí: no sabemos cuántas solicitudes, ofertas o compras abiertas tienes), Safari de iPhone ni lectores de pantalla.
 
 ## Orden
