@@ -154,8 +154,8 @@ Un correo por contacto y evento al cruzar `announceAt`, con baja de un clic; bas
   preinscripciones, compras cuando existan) y, si no hay otro, el `createdAt` de su alta manual; `null` solo si
   nada la tiene (si la alta manual es anterior a su primer registro, gana el registro: «si no hay otro»). La lista muestra la columna «Registro» (fecha CDMX). `q` busca en `nameNorm`, marca y correo, sin acentos ni
   mayúsculas. Contacto con baja ⇒ correo enmascarado en la lista.
-- GET `…/contacts/:id` → ficha: datos, `notAsked[]`, y por evento: compras (número, fecha, canal, forma de pago,
-  total, asistentes con entrada, torneos y llegada), registros viejos (tipo, interés, rifa, preinscripción;
+- GET `…/contacts/:id` → ficha: datos, `notAsked[]`, y por evento: compras (solo con `paidAt`: número, fecha, canal, forma de pago,
+  total, `status` —si no es `paid`, sufijo: DECISIONES §CARDSHOW-E4—, asistentes con entrada, torneos y llegada), registros viejos (tipo, interés, rifa, preinscripción;
   llegada «sin dato»; cada uno con su fecha `createdAt`, visible en la ficha), mesas, patrocinios, `followUp`, notas `[{text, followUpOn, author, createdAt}]`, e `interestedInNext: LegacyEntry[]` (mismas formas
   `{kind, type, createdAt, …}` que los registros viejos por evento; los de §2.3 fuera de toda ventana; `[]` si no hay,
   nunca boolean). La ficha los pinta en un bloque «Interesado en el próximo Card Show» con la fecha de cada registro.
