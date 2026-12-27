@@ -137,12 +137,12 @@
 - ABIERTO: contactos (`card-show-contacts.service.ts`) aún no filtran `kind=day` (E3). Previos (§PATRON-COMPRA y «No llegó»): NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón sin ancla.
 - NO MEDIDO: CI (aquí Node 22, CI 24), S3 real, pantalla contra este servidor, tienda, Stripe real.
 
-## Frontend (frontend) — 2026-12-27 · §CARDSHOW-BOLETOS E2, pantallas 1 y 2 y enmienda 4-ter · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
-- Hecho: comprar, pago, «mis boletos» con «Qué sigue», `/card-show/boleto` (lo que abre el QR), `/card-show/reenviar`, `?pase`, casilla atada al texto visto e imagen al compartir neutra. Falta E3: interruptores, ventas, asistentes, liga de prueba.
-- Medido: vitest 8295 en verde (13 saltados) antes del último ajuste de color (después, `boleto` en verde), tsc 0, lint sin errores, Playwright `card-show*` 16/16 con API servida por el recorrido. `mockOnly` nuevas: 0.
-- **BLOQUEA LA VENTA (backend):** en `06d85f29`, `tickets/check` y `tickets/resend` responden 404 (no existen) y `offer.pass` no manda `shareCents` (con la regla `share` el pase no se vende).
-- POR RATIFICAR (arquitecto, lo sigue backend): campos de `check` que lee la pantalla: `status` (`paid|pending|void`), `kind`, `attendee` abreviado, `event`, `venue`, `date`, `arrivedAt`, `used`, `entries`. Textos en `content/card-show-ticket.ts` y «Qué sigue». Dueño: `public/card-show/og.png`.
-- NO MEDIDO: pantallas contra el servidor real, Stripe real, escaneo del QR con un teléfono, lector de pantalla, Safari/iPhone, CI.
+## Frontend (frontend) — 2026-12-27 · §CARDSHOW-BOLETOS E2, pantallas 1 y 2 y enmiendas 4-ter y 5 · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
+- Hecho: comprar, pago, «mis boletos» con «Qué sigue», `/card-show/boleto` (lo que abre el QR), `/card-show/reenviar`, `?pase`, casilla atada al texto visto e imagen neutra al compartir. Enmienda 5: reenvío sin aviso por buzón, textos ratificados y liga fija «Reenviar mis boletos» en `/card-show`. Falta E3: interruptores, ventas, asistentes, liga de prueba.
+- Medido (enmienda 5): vitest `app/card-show` + `content` 353 en verde (13 saltados, previos), tsc 0, lint sin errores. Antes de la enmienda 5: suite entera 8295 en verde y Playwright `card-show*` 16/16. `mockOnly` nuevas: 0.
+- **BLOQUEA LA VENTA (backend):** en `8f102a8e` ningún controlador de `backend/src` publica `tickets/check` ni `tickets/resend` (`git grep tickets` en `*.controller.ts`: sin resultados).
+- Contrato y textos ratificados en la enmienda 5 (la pantalla lee justo los campos de §5). Dueño: `public/card-show/og.png`.
+- NO MEDIDO: Playwright y `next build` con la enmienda 5, pantallas contra el servidor real, Stripe real, escaneo del QR con un teléfono, lector de pantalla, Safari/iPhone, CI.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
