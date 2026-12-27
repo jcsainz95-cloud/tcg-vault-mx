@@ -1,0 +1,130 @@
+<!-- BORRADOR DEL PAQUETE 4 «Correos y freno de precios» (27-dic). Funde `body_correos_resumen.md` (su texto de «Qué entra», «Preguntas» y «Límites» va tal cual: ya estaba comprobado contra la cabeza `04fff367`) y añade el freno (§FRENO-RETENCION, anexo `docs/API_CONTRACT_FRENO_RETENCION.md` ratificado en `4e939b44`; las frases del resumen que cita la parte 2 son las del anexo, apartado 2: releerlas en el código de la cabeza final). Rama `claude/freno-retencion` (nace de `claude/correos-resumen`). Estado al escribirlo: el servidor del freno está en su quinta ronda (regla R5, criterios FR-11 a FR-13) y FALTAN sus dos compuertas. ANTES DE ABRIR: unir lo publicado, sustituir cada «AL ABRIR» y quitar este comentario. Título: «Resumen de las 8:00: menos correos sueltos, y un precio retenido ya no se suelta por una falla (2 trabajos en una publicación)». -->
+
+## De dónde sale esto
+
+Son dos trabajos de la misma zona, los avisos de precios y tu resumen de las 8:00 a. m., y van juntos porque el 27 de diciembre dijiste «Sí, que los junten».
+
+1. **Menos correos sueltos.** Es tu pedido del 26 de diciembre («Sí, pídeselo»): te llegaban demasiados correos internos y aprobaste juntarlos en el resumen que ya recibes a las 8:00 a. m.
+2. **Un precio retenido ya no se suelta por una falla.** No es un pedido tuyo: lo encontró seguridad al revisar el trabajo 1. Cuando el precio de mercado de una carta da un salto grande, la tienda lo retiene (sigue vendiendo y comprando con el anterior) hasta que se asienta o tú decides. Si en ese momento fallaba una escritura en la base de datos, la retención podía perderse y el precio nuevo quedar publicado sin que nadie lo revisara ni te avisara.
+
+## Lo que te toca a ti
+
+1. Publicar con tu botón.
+2. A la mañana siguiente, leer el resumen de las 8:00 a. m. (ver «Qué revisar»).
+3. Si quieres cambiar alguna de las seis respuestas de «Preguntas», dímelo; si no contestas, rige la respuesta por defecto.
+
+## Qué entra
+
+### 1. Menos correos sueltos: tres avisos pasan al resumen de las 8:00 a. m.
+
+- **Dejan de llegarte sueltos tres avisos:**
+  - «Precio retenido liberado» (hoy, uno por carta).
+  - «Precio retenido sin asentarse» (hoy, uno por carta).
+  - «Nuevo VENDEDOR en Avísame del Card Show: …» (hoy, uno por vendedor).
+- **Ahora van dentro del resumen de las 8:00 a. m.**, en tres partes que solo aparecen cuando hay algo:
+  - **«Precios liberados»:** cuántos precios retenidos se publicaron el día anterior y los 5 cambios más grandes (por diferencia en pesos), con la carta, el acabado y «mercado antes → ahora». Termina diciéndote dónde cambiarlo: «Son precios de mercado; el de venta se calcula a partir de ellos. Si alguno no te parece: Inventario (editar) → Master Set → la carta → Precios → Venta → «Override» → «Guardar precios». Ojo: lo que escribes en «Override» es antes de IVA y comisión de cobro; según tus ajustes, el cliente puede pagar más. «Efectivo» tampoco los incluye.», con la liga «Abrir Inventario». Dicho por calidad: siguió esa ruta en el navegador, paso por paso, y de ahí salió el «Ojo» (con los ajustes de su prueba, escribir 1,300 hace que la tienda cobre 1,574).
+  - **«Vendedores del Card Show»:** los vendedores nuevos del día anterior en «Avísame del próximo», con el nombre del negocio y el juego. Sin teléfono ni correo: esos están en Card Show, pestaña Contactos, y el resumen trae la liga «Ver contactos».
+  - **«Revisión de precios»:** un renglón, «Precios retenidos sin asentarse: N. El precio nuevo sigue retenido.», con la liga «Ver precios por revisar».
+- **El resumen sale aunque no haya gasto ni pedidos**, si hubo precios liberados o vendedores nuevos. Si no hay nada de nada, no sale.
+- **Si el envío de las 8:00 a. m. falla, se reintenta solo cada hora** hasta las 11:00 p. m. Hasta hoy un envío fallido solo se reenviaba a mano (leído en el código).
+- **El reintento tiene tope: un mismo resumen se intenta como máximo 6 veces** (las tres primeras en horas seguidas; las otras tres, con un día de por medio). Así, aunque el correo salga y falle la anotación de que ya salió, no recibes más de 6 copias del mismo día. Dicho por el constructor: en su prueba de ese caso salieron 6 copias; antes del arreglo, 184. Reenviarlo a mano no tiene tope.
+- **Un resumen que llega atrasado lo dice:** en vez de «Ventas de ayer» pone «Ventas del (fecha)», y no trae los pedidos por recoger ni las devoluciones, que son de hoy y van en el resumen de ayer.
+- **Si una parte no se puede leer, el resumen no se queda atorado:** tras dos reintentos sale sin esa parte y lo dice arriba («Falta una parte»: «No pude leer … Lo vuelvo a intentar cada mañana durante 7 días.»). Cuando se logra leer, llega en un resumen posterior con su fecha; si no había nada, o pasan los 7 días, también te lo dice. Con las ventas pasa parecido: si no se pueden leer y ese día no hubo avisos de gasto, tras dos reintentos el resumen sale con lo demás y dice «No pude leer las ventas del (fecha); este resumen va sin ellas.»
+- **Si al revisar los precios retenidos algo falla con una carta, las demás siguen su curso:** esa carta se queda retenida y se vuelve a intentar en la siguiente vuelta. Sin este arreglo, un fallo con una carta dejaba sin revisar a las que venían después en esa vuelta (leído en el código).
+- **Lo que NO cambia:** «Precios: mañana cambian N precios» sigue llegando suelto (tiene plazo: es para que alcances a apagar antes del cambio); «Precios corregidos: N» sigue suelto, con sus 10 mayores cortes; los avisos de gasto, las alarmas, las transferencias, el resumen semanal de los lunes, el aviso de patrocinador nuevo y todos los correos a clientes y a vendedores.
+- **La otra dirección de la tienda sigue recibiendo un correo por cada vendedor**, igual que hoy.
+- También entran notas del proyecto (registro de decisiones, tablero de estado y el documento de diseño). No cambian nada en la tienda.
+
+### 2. Un precio retenido ya no se suelta por una falla
+
+**El problema.** Para cambiar la retención de una carta la tienda hacía dos pasos seguidos: cerrar la anterior y abrir la nueva. Si el segundo fallaba, la carta se quedaba sin ninguna. AL ABRIR: la medición del constructor y de seguridad, con sus cifras.
+
+**Qué cambia.**
+- **Los dos pasos ahora van juntos:** o se hacen los dos o no se hace ninguno. Una escritura fallida nunca deja una carta con menos retención que antes del intento.
+- **Un salto nuevo que no se logra retener se reintenta solo** en la misma revisión automática (dos veces más, con esperas de 5 y 30 segundos). Las acciones que tú haces desde el panel no esperan: responden igual de rápido que hoy.
+- **Si aun así no se pudo, te enteras en el resumen de las 8:00 a. m.,** en la parte «Revisión de precios», con el renglón que corresponda:
+  - «No se pudo actualizar la revisión de (N) precios retenidos. Siguen retenidos.» No tienes que hacer nada: se vuelve a intentar sola.
+  - «No se pudieron retener (N) precios con un cambio grande; pueden estar publicados con el precio nuevo:», con hasta 5 cartas y la liga «Abrir Inventario» para que los revises.
+  - «La revisión de cambios grandes no pudo correr para (N) precios; alguno puede estar publicado sin revisar.»
+- **Nunca dos retenciones vivas para la misma versión de una carta,** aunque dos revisiones corran a la vez; y una retención que tú resolviste a mano no se vuelve a abrir por una revisión que venía atrasada.
+- **Una decisión tomada con datos viejos no suelta un precio:** si en un reintento lo que tocaría es liberar, no se libera; lo decide la revisión siguiente, con datos nuevos.
+- **Cuando nada falla, todo queda igual que hoy:** las mismas retenciones, con las mismas reglas y plazos.
+
+## Qué no cambia
+
+Cómo se decide qué precio se retiene y cuándo se libera, los plazos de retención, «Precios con evidencia» (sigue como la tengas) y todo lo que el trabajo 1 lista como «Lo que NO cambia».
+
+## Base de datos
+
+No cambia la estructura; no hay migración. Se guardan renglones nuevos en la bitácora interna: uno por precio liberado, uno por aviso de «sin asentarse» y uno por cada falla del freno; de ahí arma el resumen sus listas. AL ABRIR: medir que la carpeta de la base de datos es idéntica a lo publicado ese día.
+
+## Dinero
+
+- El trabajo 1 no mueve dinero ni cambia ningún precio: solo cambia cuándo te enteras.
+- El trabajo 2 no cambia ningún precio cuando nada falla. Cuando algo falla, hace que la tienda siga con el precio anterior (el retenido) en vez de pasar al nuevo sin revisión.
+
+## Cómo se revierte
+
+Con «Revert» en esta publicación en GitHub: los tres avisos vuelven a llegar sueltos y las retenciones vuelven a escribirse en dos pasos. Los renglones nuevos de la bitácora se quedan y no estorban. Lo que haya pasado ese día y aún no saliera en un resumen no se reenvía suelto: los vendedores siguen en Contactos y los precios ya están publicados.
+
+## Qué revisar en la tienda después de publicar
+
+1. A la mañana siguiente, el «Resumen de gasto» de las 8:00 a. m.: si el día anterior hubo precios liberados o vendedores nuevos, deben venir ahí.
+2. En la siguiente alta real de un vendedor en «Avísame del próximo»: a ti ya **no** te llega «Nuevo VENDEDOR…», a la otra dirección de la tienda sí, y a las 8:00 a. m. del día siguiente sale en tu resumen.
+3. Opcional, para verlo ya. Ojo: deja un contacto falso en Contactos y manda un aviso real a la otra dirección. En la página del Card Show, «Avísame del próximo»: «Soy» = «Vendedor», tu correo (uno que no esté registrado), «Nombre», «Apellidos», «Celular (10 dígitos)», «Nombre del negocio» = PRUEBA, «Tengo 18 años o más.», el aviso de privacidad y «Avísame». Debe responder «Recibimos tus datos. Te contactamos pronto.». AL ABRIR: comprobar que el formulario está visible ese día y poner la liga de la página.
+4. Del freno no hay nada que probar a mano: solo se nota si algo falla. Si un día ves en el resumen el renglón «No se pudieron retener…», abre «Abrir Inventario» y revisa esas cartas.
+
+## Preguntas (si no contestas, rige la respuesta por defecto)
+
+1. ¿La otra dirección de la tienda sigue recibiendo un correo por cada vendedor? **Por defecto: sí.** Si esa dirección también la lees tú, dímelo y se quita de ahí también.
+2. Cuando enciendas «Precios con evidencia», ¿«Precios corregidos: N» se junta al resumen? **Por defecto: no** (sigue suelto, con sus 10 mayores cortes).
+3. ¿«Precios: mañana cambian N precios» sigue llegando suelto? **Por defecto: sí.**
+4. ¿Quieres que en «Override» se escriba el precio final que paga el cliente? **Por defecto: no.** Hoy lo que escribes ahí es antes de IVA y comisión de cobro, y el resumen ya te lo avisa. Cambiarlo, o rotularlo en la pantalla, va en una publicación aparte.
+5. ¿El resumen de las 8:00 a. m. puede llevar los renglones nuevos del freno? **Por defecto: sí.**
+6. Queda un hueco (ver «Límites conocidos», el primero). ¿Se hace después el trabajo que lo cierra, revisando el precio antes de guardarlo? **Por defecto: sí, como publicación propia.**
+
+## Límites conocidos
+
+- **Un hueco que esta publicación no cierra:** si un salto nuevo falla todos sus intentos, el precio nuevo queda publicado sin retención y te llega el renglón «No se pudieron retener…». Y si el servidor se apaga justo entre guardar un precio y revisarlo, ese precio queda sin retención y sin aviso. Cerrarlo pide revisar el precio antes de guardarlo: es la pregunta 6.
+- **Con la base de datos caída por completo,** el resumen no sale hasta que vuelva, y los avisos del freno que estuvieran esperando se pierden si el servidor se reinicia.
+- AL ABRIR: las observaciones de calidad y de seguridad del freno.
+- **Un precio liberado lo verás hasta 32 horas después** (hoy te llega al momento). Cuando lo lees, el precio ya está publicado; si alguno no te parece, se corrige en la ruta que el propio resumen te dice.
+- Solo los 5 cambios más grandes llevan detalle; de los demás, el resumen dice cuántos fueron. Lo que se muestra es el precio de mercado, no el de venta; por eso el cierre de esa parte lo aclara.
+- La primera mañana después de publicar puede repetir vendedores que ya te habían llegado sueltos (una sola vez).
+- **El primer día pueden llegarte resúmenes atrasados:** si algún resumen de los 7 días anteriores falló y nunca salió, te llega solo, uno por día (máximo 7, una sola vez), con su fecha en el asunto y «Ventas del (fecha)». No sé si hay alguno pendiente: eso no se puede leer desde aquí. No se evita a propósito: son resúmenes que no recibiste.
+- **Si un mismo resumen falla 6 veces, ya no se reintenta solo** y no te llega aviso de eso: queda en el registro del servidor. Dicho por seguridad: con el proveedor de correo caído 3 días, el resumen sale al cuarto; con 4 días o más, el de ese día ya no sale nunca, y en pantalla no hay botón para reenviarlo (el reenvío a mano existe en el servidor, sin pantalla). Se arregla aparte.
+- **El nombre del negocio sale tal como lo escribió el vendedor.** Si ahí puso un teléfono o una dirección de página sin «http», lo verás en el resumen. El formulario no deja escribir una arroba ni una liga en ese campo (leído en el código).
+- **Muchas altas falsas de vendedor el mismo día pueden tapar a las reales:** el resumen lista hasta 30 y dice «Y N más»; todas siguen en Contactos. Lo frena el límite de altas por hora que ya existe.
+- Las partes nuevas van arriba de las alarmas de gasto, y el asunto sigue diciendo «Resumen de gasto» aunque ese día no haya gasto (aceptado en el diseño el 27-dic).
+- En celular, los renglones de cifras del resumen pueden partirse en dos líneas. Casi todo es de antes; se arregla aparte.
+- El resumen sale a las 8:00 a. m. Si algún día se cambiara esa hora en la configuración del servidor a después de las 9:00 a. m., saldría a las 9:00 a. m.
+- Si el servidor estuviera caído de las 8:00 a. m. a las 11:00 p. m., el resumen de ese día no sale.
+- Si la configuración del servidor tuviera un tercer buzón para los avisos internos del Card Show, ese buzón dejaría de recibir el de vendedor. AL ABRIR: poner aquí a qué buzón llegaron los 13 avisos, si el otro chat lo contestó.
+- La liga del correo suelto de vendedor (el que sigue recibiendo la otra dirección) abre Card Show en la pestaña equivocada. Es de antes y se arregla aparte.
+- Queda una entrada anterior del registro de vendedores, sin pantalla, que avisa por el camino viejo y no pasa por el resumen. Es de antes y se arregla aparte.
+- El «Ojo» del resumen no dice qué hacer después (por ejemplo, comprobar el precio en la tienda tras guardar), y «Efectivo» es el nombre de un renglón de esa pantalla, no pago en efectivo.
+- Si en tus ajustes el IVA trasladado y la comisión de cobro están en 0, el cliente paga justo lo que escribes; por eso el aviso dice «puede pagar más».
+- Dicho por el arquitecto y sin medir en pantalla: en una carta cuya pieza tiene precio propio, el «Override» de la variante podría no mover lo que ve el cliente. Se revisa aparte.
+- Si la base de datos del servidor no estuviera en hora universal, el resumen diario no saldría. Es de antes de esta publicación y no se puede leer desde aquí en qué hora está la de la tienda. Señal para ti: si el resumen de las 8:00 a. m. te ha estado llegando, está bien.
+- Queda anotada para después una prueba interna que solo cuida uno de los caminos del candado contra el doble envío. No cambia nada de lo que ves.
+
+## Orden
+
+AL ABRIR.
+
+## Revisiones
+
+**Trabajo 1 (correos):**
+- **Calidad (qa):** aprobó con observaciones la versión final (`04fff367`). De sus pasadas salieron el texto del resumen atrasado, la ruta para cambiar un precio y el «Ojo» sobre el IVA y la comisión de cobro.
+- **Seguridad (seguridad-lead):** aprobó la versión final (`04fff367`): seguridad con observaciones, calidad técnica aprobada, nada condiciona publicar. De sus pasadas salieron el tope de 6 copias, que un fallo con una carta no detenga a las demás y el candado contra el doble envío (dicho por ella: 30 intentos, 0 dobles con el candado y 30 sin él).
+- **Revisiones automáticas de esta publicación:** las de la versión revisada (`04fff367`), 52 de 52 en verde el 27-dic. AL ABRIR: las de la cabeza final, ya unida con lo publicado ese día.
+
+**Trabajo 2 (freno):**
+- **Calidad (qa):** AL ABRIR.
+- **Seguridad y calidad de código (seguridad-lead):** AL ABRIR.
+
+**Del paquete:** AL ABRIR: unión con lo publicado y revisiones automáticas de la cabeza final.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01S6V7FxVDCBhLduwdp4Jv4R
