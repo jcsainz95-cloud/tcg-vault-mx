@@ -3916,7 +3916,7 @@ export async function getKyc(params: GetKycParams = {}): Promise<KycInfoDTO> {
       query: { quotedTotalCents: params.quotedTotalCents },
     });
   }
-  return delay(fx.mockKycFor(params.quotedTotalCents));
+  return delay(mockMesaAlza.mockKycWithoutFile(fx.mockKycFor(params.quotedTotalCents)));
 }
 
 export interface UpdateKycInput {

@@ -12,10 +12,11 @@
  *  - `tcg.mock.mesaAlzaTope='1'`: máximo por solicitud (inventado) por debajo del total; el tope del operador no frena antes.
  *  - `tcg.mock.mesaAlzaAjuste='1'`: `sri-cyc-1` es de una solicitud sin oferta (se puede «Ajustar»).
  *  - Cada envío queda en `window.__mesaAlzaSends` y cada INE «pedida» en `window.__mesaAlzaIneRequests`.
+ *  - `tcg.mock.kycSinArchivo='pending'|'verified'`: la cuenta del vendedor queda en ese estado SIN archivo de INE.
  * Sin la llave no cambia nada. Todos los montos son inventados; la proyección del depósito la presta `fixtures.ts`.
  */
 import { ApiClientError } from '@/lib/api-client';
-import type { AdminBuylistDTO, BuylistItemDecisionInput, SellItemDTO } from '@/types/contract';
+import type { AdminBuylistDTO, BuylistItemDecisionInput, KycInfoDTO, SellItemDTO } from '@/types/contract';
 
 /** Lo que vale cada carta cuando llega en español. */
 const SPANISH_CENTS: Record<string, number> = { 'sri-cyc-1': 160_000, 'sri-cyc-2': 30_000 };
@@ -68,6 +69,11 @@ export function mockMesaAlzaSeed(rows: Row[]): void {
       } satisfies Partial<SellItemDTO>);
     }
   }
+}
+
+export function mockKycWithoutFile(dto: KycInfoDTO): KycInfoDTO {
+  const status = typeof window === 'undefined' ? null : window.localStorage.getItem('tcg.mock.kycSinArchivo');
+  return status === 'pending' || status === 'verified' ? { ...dto, kycStatus: status, ineOnFile: false } : dto;
 }
 
 type MockWindow = Window & { __mesaAlzaSends?: unknown[]; __mesaAlzaIneRequests?: string[] };
