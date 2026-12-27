@@ -16,6 +16,7 @@ import { DemandMatchService } from './demand-match.service';
   imports: [CatalogModule, WishlistModule, MarketingModule, DemandCoreModule],
   providers: [DemandGapsService, DemandMatchService],
   controllers: [DemandController],
-  exports: [DemandMatchService],
+  // §LECTURA-2 lote C: el conector de lectura usa el reporte del panel (en modo solo lectura).
+  exports: [DemandMatchService, DemandGapsService],
 })
 export class DemandModule {}
