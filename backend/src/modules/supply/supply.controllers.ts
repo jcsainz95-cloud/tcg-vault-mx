@@ -115,7 +115,8 @@ export class AdminSupplyController {
   @Roles(...STAFF) @Get('supply-requests/:id')
   async getRequest(@Param('id') id: string) {
     const r = await this.requests.getAdmin(id);
-    return { ...r, offers: await this.offers.offersOfRequest(id) };
+    // Las ofertas son de la misma carta/acabado: se reutiliza el precio ya leído (una lectura de evidencia por petición).
+    return { ...r, offers: await this.offers.offersOfRequest(id, { ref: r.marketCents, cap: r.capCents, basis: r.priceBasis }) };
   }
 
   // ---- ofertas ----

@@ -12,7 +12,8 @@ import { CardWithSet, PriceShown, requestAdminView, requestSupplierView } from '
 
 const WITH_CARD = { card: { include: { set: true } } } as const;
 
-const noCheckedPrice = () => BusinessException.validation('NO_CHECKED_PRICE', 'This card has no verified price: only a fixed unit price applies');
+type PricedRequest = { cardId: string; finish: Finish; pctBps: number | null; fixedCents: number | null };
+export const noCheckedPrice = () => BusinessException.validation('NO_CHECKED_PRICE', 'This card has no verified price: only a fixed unit price applies');
 
 @Injectable()
 export class SupplyRequestService {
@@ -164,11 +165,11 @@ export class SupplyRequestService {
 
   // ---------------- lado proveedor: SOLO pesos por pieza ----------------
 
-  /** Precio visible al proveedor, o null si no hay precio válido (sin mercado ni fijo, o por encima del tope). */
-  async supplierUnit(r: { cardId: string; finish: Finish; pctBps: number | null; fixedCents: number | null }): Promise<number | null> {
-    const market = await this.pricing.marketCents(r.cardId, r.finish);
-    const unit = effectiveUnitCents(r, market);
-    if (unit == null || (market != null && unit > market)) return null;
+  /** Precio visible al proveedor, o null si no hay precio válido (sin base ni fijo, o por encima del tope). */
+  async supplierUnit(r: PricedRequest, price?: PriceShown): Promise<number | null> {
+    const { ref, cap } = price ?? (await this.pricing.quote(r.cardId, r.finish));
+    const unit = effectiveUnitCents(r, ref);
+    if (unit == null || (cap != null && unit > cap)) return null;
     return unit;
   }
 
@@ -179,9 +180,10 @@ export class SupplyRequestService {
     const rows = await this.prisma.supplyRequest.findMany({ where, orderBy: { createdAt: 'desc' }, include: WITH_CARD });
     const mine = await this.prisma.supplyOffer.findMany({ where: { supplierId, requestId: { in: rows.map((r) => r.id) } }, orderBy: { createdAt: 'desc' } });
     const visible: ReturnType<typeof requestSupplierView>[] = [];
-    for (const r of rows) {
-      if (r.qtyWanted - r.qtyReserved <= 0) continue;
-      const unit = await this.supplierUnit(r);
+    const open = rows.filter((r) => r.qtyWanted - r.qtyReserved > 0);
+    const priceOf = await this.pricing.quoteRows(open);
+    for (const r of open) {
+      const unit = await this.supplierUnit(r, priceOf(r));
       if (unit == null) continue;
       visible.push(requestSupplierView(r as typeof r & { card: CardWithSet }, unit, mine.find((o) => o.requestId === r.id)?.status ?? null));
     }

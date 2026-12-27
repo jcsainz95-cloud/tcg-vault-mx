@@ -4,7 +4,6 @@ import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { MAIL_PORT } from '../../src/modules/mail/mail.port';
 import { PricingService } from '../../src/modules/pricing/pricing.service';
 import { PriceEvidenceService } from '../../src/modules/pricing/price-evidence.service';
-import { SupplySuggestService } from '../../src/modules/supply/supply-suggest.service';
 import { resetEvidenceSignal } from '../../src/modules/pricing/price-evidence-signal';
 import { Fixture, addProduct, cleanup, newFixture } from './helpers/price-evidence-kit';
 
@@ -30,6 +29,7 @@ describe('E2E §PROVEEDORES-ANCLA', () => {
   let pricing: PricingService;
   let admin: string;
   let supplier = '';
+  let operator = '';
   let fx: Fixture;
   let prevMode: { valueJson: unknown } | null = null;
   let fxSpy: jest.SpyInstance;
@@ -93,6 +93,13 @@ describe('E2E §PROVEEDORES-ANCLA', () => {
     pricing = h.app.get(PricingService);
     fxSpy = jest.spyOn(pricing, 'fxSnapshotSafe');
     admin = await h.login(E2E_USERS.admin.email, E2E_USERS.admin.password);
+    operator = await h.login(E2E_USERS.operator.email, E2E_USERS.operator.password);
+    const email = 'prov-ancla@e2e.local';
+    await A('POST', '/admin/suppliers/invite', admin, { businessName: 'Tienda Ancla', email });
+    const token = decodeURIComponent(/token=([^\s&]+)/.exec([...mails].reverse().find((m) => m.to === email)!.text)![1]);
+    const acc = await h.api('POST', '/auth/supplier/accept-invite', { json: { token, password: 'Proveedor123!' } });
+    supplier = (acc.body as any).accessToken as string;
+    expect(typeof supplier).toBe('string');
     prevMode = await h.prisma.configSetting.findUnique({ where: { key: 'price_evidence_mode' }, select: { valueJson: true } });
     fx = await newFixture(h.prisma, 'prov-ancla');
   });
@@ -171,5 +178,108 @@ describe('E2E §PROVEEDORES-ANCLA', () => {
     expect([p.status, code(p)]).toEqual([422, 'NO_CHECKED_PRICE']);
     expect(await dbRequest(r.id)).toEqual(before);
     expect((await patch(r.id, { qtyWanted: 4 })).status).toBe(200); // PATCH sin precio: como hoy
+  });
+
+  // ─────────────────────────── 3, 4, 5: la tienda, «Aceptar» y los acuerdos ───────────────────────────
+
+  const offer = (requestId: string, qty = 1) => A('POST', `/supplier/requests/${requestId}/offers`, supplier, { qty, condition: 'NM' });
+  const accept = (offerId: string) => A('POST', `/admin/supply-offers/${offerId}/respond`, admin, { action: 'accept' });
+  const seen = async () => ((await A('GET', '/supplier/requests', supplier)).body.data as { id: string; unitCents: number }[]);
+  const snapshot = async () => ({
+    offers: await h.prisma.supplyOffer.findMany({ orderBy: { id: 'asc' } }),
+    requests: await h.prisma.supplyRequest.findMany({ orderBy: { id: 'asc' } }),
+    purchases: await h.prisma.supplyPurchase.count(),
+    events: await h.prisma.supplyOfferEvent.count(),
+  });
+  const forbidden = ['priceBasis', 'capCents', 'capNowCents', 'marketCents', 'pctBps', 'pctOfMarketBps', 'aboveCap'];
+  const noLeak = (body: unknown) => {
+    const txt = JSON.stringify(body);
+    for (const k of forbidden) expect(txt).not.toContain(k);
+  };
+
+  it('3 (tienda y aceptar): sin ancla la solicitud por % no se ve ni admite oferta o aceptación; al aparecer el ancla vuelve sin escrituras', async () => {
+    const c = await card();
+    const r = await mk(c.cardId, {}, 3);
+    const o = await offer(r.id);
+    expect([o.status, o.body.unitCents]).toEqual([201, PCT_CHECKED]);
+    await setAnchor(c, null);
+    const before = await snapshot();
+    expect(await seen()).toEqual([]);
+    expect((await get(r.id)).body).toMatchObject({ unitCents: null, marketCents: null, capCents: RAW, priceBasis: 'unchecked' });
+    const acc = await accept(o.body.id);
+    expect([acc.status, code(acc)]).toEqual([422, 'NO_CHECKED_PRICE']);
+    await A('POST', `/supplier/offers/${o.body.id}/respond`, supplier, { action: 'withdraw' });
+    const again = await offer(r.id);
+    expect([again.status, code(again)]).toEqual([409, 'REQUEST_NOT_OPEN']);
+    await setAnchor(c, ANCHOR_USD);
+    expect(await seen()).toMatchObject([{ id: r.id, unitCents: PCT_CHECKED }]);
+    expect((await dbRequest(r.id))).toEqual(before.requests[0]);
+  });
+
+  it('3: fija sobre el precio comprobado ⇒ oculta a la tienda y sin ofertas', async () => {
+    const c = await card();
+    await mode('shadow');
+    const r = await mk(c.cardId, { fixedUnitCents: PCT_RAW });
+    await mode('on');
+    expect(await seen()).toEqual([]);
+    const o = await offer(r.id);
+    expect([o.status, code(o)]).toEqual([409, 'REQUEST_NOT_OPEN']);
+  });
+
+  it('4: oferta de 51900 creada en «Vigilando»; en «Activa» aceptar ⇒ 422, sin acuerdo ni reserva', async () => {
+    const c = await card();
+    await mode('shadow');
+    const r = await mk(c.cardId, {}, 3);
+    const o = await offer(r.id);
+    expect([o.status, o.body.unitCents]).toEqual([201, PCT_RAW]);
+    await mode('on');
+    const listed = await A('GET', '/admin/supply-offers', admin);
+    expect(listed.body.data[0]).toMatchObject({ unitCents: PCT_RAW, marketCents: CHECKED, capCents: CHECKED, priceBasis: 'checked', aboveCap: true, pctOfMarketBps: Math.round((PCT_RAW * 10000) / CHECKED) });
+    expect((await get(r.id)).body.offers[0]).toMatchObject({ capCents: CHECKED, priceBasis: 'checked', aboveCap: true });
+    const before = await snapshot();
+    const acc = await accept(o.body.id);
+    expect([acc.status, code(acc)]).toEqual([422, 'ABOVE_CHECKED_CAP']);
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it('4: una oferta bajo el tope se acepta con la regla de hoy y la respuesta trae la forma de admin', async () => {
+    const c = await card();
+    const r = await mk(c.cardId, {}, 3);
+    const o = await offer(r.id);
+    const acc = await accept(o.body.id);
+    expect(acc.status).toBe(200);
+    expect(acc.body.offer).toMatchObject({ unitCents: PCT_CHECKED, capCents: CHECKED, priceBasis: 'checked', aboveCap: false, pctOfMarketBps: Math.round((PCT_CHECKED * 10000) / CHECKED) });
+    expect(acc.body.purchase).toMatchObject({ agreedUnitCents: PCT_CHECKED, capNowCents: null });
+  });
+
+  it('5: acuerdo previo de 51900: revisión y pago por 51900; `capNowCents`=14832 en admin y nada para la tienda', async () => {
+    const c = await card();
+    await mode('shadow');
+    const r = await mk(c.cardId, {}, 1);
+    const o = await offer(r.id);
+    const acc = await accept(o.body.id);
+    expect(acc.body.purchase).toMatchObject({ agreedUnitCents: PCT_RAW, capNowCents: null });
+    const id = acc.body.purchase.id as string;
+    await mode('on');
+    const admins = async () => [(await A('GET', `/admin/supply-purchases/${id}`, operator)).body, (await A('GET', '/admin/supply-purchases', admin)).body.data[0]];
+    for (const v of await admins()) expect(v).toMatchObject({ agreedUnitCents: PCT_RAW, capNowCents: CHECKED });
+    noLeak((await A('GET', '/supplier/purchases', supplier)).body);
+    noLeak((await A('GET', `/supplier/purchases/${id}`, supplier)).body);
+    noLeak((await A('GET', '/supplier/offers', supplier)).body);
+    noLeak((await A('GET', `/supplier/offers/${o.body.id}`, supplier)).body);
+    const rec = await A('POST', `/admin/supply-purchases/${id}/receive`, operator, { units: [{ n: 1, condition: 'NM' }] });
+    expect(rec.body).toMatchObject({ capNowCents: CHECKED });
+    const ver = await A('POST', `/admin/supply-purchases/${id}/verify`, operator, { units: [{ n: 1, result: 'ok' }] });
+    expect(ver.body).toMatchObject({ status: 'verified', payableCents: PCT_RAW, capNowCents: CHECKED });
+    const paid = await A('POST', `/admin/supply-purchases/${id}/pay`, admin, { method: 'cash' });
+    expect(paid.body).toMatchObject({ status: 'paid', payableCents: PCT_RAW, capNowCents: null });
+  });
+
+  it('la tienda no recibe campos nuevos en sus solicitudes ni ofertas', async () => {
+    const c = await card();
+    const r = await mk(c.cardId, {}, 3);
+    noLeak((await A('GET', '/supplier/requests', supplier)).body);
+    noLeak((await A('GET', `/supplier/requests/${r.id}`, supplier)).body);
+    noLeak((await offer(r.id)).body);
   });
 });
