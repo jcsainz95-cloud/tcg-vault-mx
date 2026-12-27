@@ -137,12 +137,12 @@
 - ABIERTO: contactos (`card-show-contacts.service.ts`) aún no filtran `kind=day` (E3). Previos (§PATRON-COMPRA y «No llegó»): NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón sin ancla.
 - NO MEDIDO: CI (aquí Node 22 y npm 10, CI Node 24; `npm ci` con el lock nuevo), Resend real, lectura del QR con cámara, Stripe y S3 reales, pantalla contra este servidor, tienda.
 
-## Frontend (frontend) — 2026-12-27 · §CARDSHOW-BOLETOS E3 «ver ventas» (sobre E2) con los textos ratificados · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
-- Hecho E3: liga de prueba en comprar, interruptores «Venta en línea» y «Venta del Pase anual», «Comprar antes de abrir», pestañas «Ventas» y «Asistentes» (con CSV) y Pases en la ficha de contacto. E2 sigue igual. Aplicados los 11 textos ratificados es/en (aviso de comisión con singular y plural); la ficha con pases ya no dice «Sin eventos todavía.».
-- Construido contra el contrato §11 con respuestas de prueba: en `3bd024d7` ningún controlador publica `sales`, `attendees`, `export.csv` ni `preview-link`, y los DTO de evento y temporada rechazan `onlineSalesEnabled` (sin el backend, hasta «Guardar Pase anual» daría 400).
-- Medido (textos E3): vitest panel Card Show, `app/card-show`, `content`, `i18n` 504 en verde (13 saltados, previos) y pruebas de mensajes 1105 en verde; tsc 0, lint rc 0. `mockOnly` nuevas: 0. Antes: 1672 en verde con `lib/api`, `measurement`, `consent`, `test`.
-- **BLOQUEA LA VENTA (backend):** en `150e1f85` ningún controlador de `backend/src` publica `tickets/check` ni `tickets/resend` (`git grep`: sin resultados).
-- NO MEDIDO: Playwright (incl. `card-show-boletos.spec.ts` cambiado) y `next build`, capturas, pantallas contra el servidor real, Stripe real, escaneo del QR, lector de pantalla, Safari/iPhone, CI.
+## Frontend (frontend) — 2026-12-27 · §CARDSHOW-BOLETOS E2/E3 + QR de «mis boletos» (CSB-38) · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
+- Hecho: E3 «ver ventas» (textos ratificados es/en). CSB-38: el QR web usa la misma lista y orden de variantes que el servidor (`a90ed239`) y junto a cada QR va el texto de DECISIONES E2b-2 (`1b25e63e`).
+- Medido CSB-38: 2000/2000 códigos de semilla fija se leen (M/4 fijo falla 88/2000); elegir 6 boletos: mediana 14 ms, p95 20 ms aquí; vitest 8358 en verde (13 saltados), tsc 0, lint rc 0; Playwright `card-show-comprar` y `-boletos` en verde. `mockOnly` nuevas: 0.
+- **ABIERTO CSB38-ESCALA (arquitecto):** la lectura solo está asegurada a 8 px/módulo (la del servidor). El mismo lector sobre el dibujo reescalado deja sin leer: ×10 8/2000, ×16 2/2000, ×7.3 258/2000 (M/4 fijo: 95, 90, 281). Cubre el texto de la puerta.
+- Cerrado: el aviso «BLOQUEA LA VENTA» (`tickets/check`/`resend`) ya no aplica: publicados en `card-show-public.controller.ts:39,52`; `sales`, `attendees` y `preview-link` también existen.
+- NO MEDIDO: escaneo con cámara o celular real (ni su tiempo), pantallas contra el servidor real, Stripe real, lector de pantalla, Safari/iPhone, CI.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
