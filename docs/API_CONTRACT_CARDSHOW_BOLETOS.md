@@ -79,25 +79,25 @@ Manda sobre §CARDSHOW-EVENTOS (`…_EVENTOS.md` y `…_CRITERIOS.md`, «EV», r
 - Un boleto previo sin `dayId` ocupa cupo en todos los días y al escanear da `unknown` con alerta interna.
 - Días con boletos `reserved|valid` no se borran ni cambian de fecha o zona (`409 CS_DAY_IN_USE`); `PUT …/days` conserva los `id`. «Duplicar» no copia `earlyLastDay` ni interruptores.
 
-## 8. Dos publicaciones; etapas en orden (`backend` y `frontend` en paralelo, commit al cerrar cada etapa)
+## 8. Dos publicaciones; etapas en orden (en paralelo, commit por etapa)
 | Etapa | `backend` | `frontend` | Espera |
 |---|---|---|---|
 | **P1 «Vender»**, antes del 15-ene ||||
 | E2 comprar | compras, cupos, webhook, reembolsos, trabajos, `check`, `resend` | comprar, boletos, boleto | E1 |
-| E3 ver ventas | EV §3.3 `sales`, `attendees`, pases vendidos, interruptores | esas pantallas | E2 |
+| E3 ver ventas | §11 | §11 | E2 |
 | E4 finanzas | línea `pnl`, desglose IVA | Finanzas | E2 |
 | **P2 «Puerta»**, antes del 17-abr ||||
 | E5 cancelar | reembolsos de §3 y EV §5 | botón y aviso | pregunta 5 |
 | E6 escanear | `scan`, búsqueda, lista de respaldo | mostrador y lector | E2 |
-| E7 cobrar en puerta | EV §3.5 y §G (tarjeta, efectivo, corte), solo boletos del día | EV §B | E6 |
-| E8 resto de finanzas | EV §F restante (mesas, patrocinios, gastos, Ventas) | EV §B | E4 |
+| E7 cobrar en puerta | EV §3.5 y §G, solo boletos del día | EV §B | E6 |
+| E8 resto de finanzas | EV §F restante | EV §B | E4 |
 
 - **P1: una publicación con E1 a E4** (si E4 se atrasa, sale aparte), con la venta apagada y veredicto de que el aviso de privacidad cubre la compra. Fuera: torneos, «Mis boletos», «Así fue».
-- **E2 además:** `frontend`, «Último día de venta: {date}», sin «Hoy se vende», apertura propuesta = la mayor entre 15-ene-2027 y hoy (CDMX, zona fija del panel), 00:00; `card-show/layout.tsx` sin fechas de diciembre ni «Entrada libre»; `/card-show` solo en español. «Comprar Pase anual» abre `/card-show/comprar?pase`. `/card-show` enlaza siempre «¿Ya compraste? Reenviar mis boletos».
+- **E2 además:** `frontend`, «Último día de venta: {date}», apertura propuesta y «Hoy se vende» como CSB-32 (00:00 CDMX); `card-show/layout.tsx` sin fechas de diciembre ni «Entrada libre»; `/card-show` solo en español. «Comprar Pase anual» abre `/card-show/comprar?pase`. `/card-show` enlaza siempre «¿Ya compraste? Reenviar mis boletos».
 - **Textos:** en `docs/DECISIONES.md`.
 - **Hasta P2** no hay botón de cancelar: se apaga la venta y se reembolsa en Stripe (excepción temporal a AUTO). El lector usa librería, no el nativo.
-- **Revisa el dueño** (PR). Antes del 15-ene: anunciar abril con sede, precios y pase; con «Comprar antes de abrir» pagar 1 boleto, leer su QR con otro teléfono, reembolsarlo en Stripe: a los 5 min dice «No válido» (si no, avisar sin prender la venta); prender ambos interruptores; ver §10, 8. Antes del 17-abr: cada teléfono del personal lee un QR, hay internet en la puerta y llegó la lista.
-## 9. Criterios (verde esperado · **rojo** = lo que debe hacer fallar la prueba). Reloj y Stripe de prueba inyectados.
+- **Revisa el dueño** (PR). Antes del 15-ene: anunciar abril con sede, precios y pase; con «Comprar antes de abrir» pagar 1 boleto, leer su QR con otro teléfono y reembolsarlo en Stripe: a los 5 min dice «No válido» (si no, avisar sin prender la venta); prender ambos interruptores; §10, 8. Antes del 17-abr: cada teléfono del personal lee un QR, hay internet en la puerta y llegó la lista.
+## 9. Criterios (verde esperado · **rojo** = lo que la hace fallar). Reloj y Stripe de prueba inyectados.
 De EV siguen CSE-3.x (salvo torneos y boleto sin día), 4.x, 5.x y 6.x, por etapa.
 - CSB-1 (E1) Víspera 23:59:59 ⇒ 6000 `early`; primer día 00:00 ⇒ 10000 `day`; `earlyLastDay` entero es `early`. **Rojo:** UTC o fecha del boleto.
 - CSB-2 (E1) Sin Early Bird ⇒ `day`; Early > día, decimal o < 1000 ⇒ `400`. **Rojo:** sin validación.
@@ -146,3 +146,18 @@ De EV siguen CSE-3.x (salvo torneos y boleto sin día), 4.x, 5.x y 6.x, por etap
 Contestadas 5 y 7 (HECHOS:692).
 6. ¿Menos de 3 ediciones en 2027 sin cancelación formal? Lo mismo, automático el 1-ene-2028: por pase, max(0, `entries` − realizadas − devueltas); se construye antes de dic-2027.
 8. ¿Se queda la imagen al compartir (sin fecha, sede ni precio)? Defecto: sí.
+
+## 11. E3 (sobre EV §3.3). Solo `super_admin`; operador `403`
+- GET `…/events/:id/sales` → `{days:[{dayId, date, capacity|null, left|null, valid, reserved, early:Q, day:Q}], totals:{early:Q, day:Q, …M}, pass:{year, capacity, left, valid, reserved, qty, …M}|null}`; `Q={qty,cents}`, `M={grossCents, cardCents, cashCents, refundedCents, disputedCents, netCents, feeCents, feeMissing, pendingCents}`. Solo `kind=day`. Salvo `reserved|pending`, todo sale de compras con `paidAt`: la `auto` y sus filas no entran en nada (su comisión, en finanzas). `qty|cents|gross`: lo cobrado, aunque se devuelva. `card + cash = gross` (según `paymentMethod`, antes de devoluciones). `refunded` (`source≠dispute`) y `disputed`: filas sin `reversedAt`; `net = gross − refunded − disputed`, sin restar comisión. `fee`: las recibidas; `feeMissing`: compras de tarjeta cobradas aún sin ella (el trabajo la reintenta 30 días); si >0, junto a la cifra «Comisión incompleta: faltan {n} compras». `valid`: hoy entran; `reserved|pending`: apartado vivo, fuera de `gross`. `pass`: la del año del evento; no suma en él.
+- GET `…/events/:id/attendees?kind=day|pass&dayId&tier&origin&arrived=yes|no&q&page` → `{total, page, pageSize:50, items:[{kind, id, attendee, isMinor, date|null, tier|null, priceCents, origin:'online'|'door', paymentMethod, arrivals:[ISO], used|null, entries|null, order:{number, buyerName}}]}`; solo `valid` de compra `paid`; sin correo ni celular. Defecto `day`; `pass`: los del año si es `passEligible`, llegadas de esta edición. `q`: nombre o número. Menores de 12: no se registran. `…/export.csv` (mismos filtros, sin `page`; `purpose`, 10/h y fórmulas como EV §3.2; `purpose` no filtra): `tipo, asistente, es_menor, fecha, tarifa, precio_mxn, origen, pago, llegadas, entradas_usadas, entradas, numero_compra, comprador`; sin correo, celular, id, token ni QR. Auditoría `card_show.attendees_export {purpose, kind, filas}`, sin nombres ni `q`. Sin reenvío.
+- PATCH `…/events/:id` `{onlineSalesEnabled, version}`; prender un evento incompleto para anunciar ⇒ `409 CS_EVENT_INCOMPLETE {missing[]}` (claves y textos `missingKey` de hoy). Pase: el PUT de §5.
+- Prueba: `url` = `<sitio>/card-show/comprar#preview=<token>` (pase: el panel inserta `?pase`). Comprar lo guarda en `sessionStorage`, limpia la URL antes de medir y manda `X-CS-Preview` solo en `offer` y POST `orders`. `offer` trae entonces `preview`: `true` ⇒ sin interruptores ni apertura, «Compra de prueba: se cobra de verdad.»; `false` (vencido o alterado) ⇒ como al público, «Tu liga de prueba no sirve. Genera otra en el panel.» y se borra.
+- Contactos: la compra de pases crea el contacto sin ligarlo a evento (por evento: solo `kind=day`); la ficha gana `passes:[{number, date, totalCents, paymentMethod, holders:[{name, used, entries}]}]`.
+- CSB-43 (E3) Parcial, disputa, `auto` y pase ⇒ Σ días = `gross`. **Rojo:** sumar por `valid`, o meter pase o `auto`.
+- CSB-44 (E3) [SEG] Sin `kind`, ningún pase; sin correo; operador `403`. **Rojo:** ruta sin rol.
+- CSB-45 (E3) Prender sin sede ⇒ `409`, apagado. **Rojo:** prender incompleto.
+- CSB-46 (E3) [F] Liga vencida ⇒ su aviso; `page_view` sin token. **Rojo:** token medido.
+- CSB-47 (E3) Solo un pase ⇒ fuera del filtro de abril. **Rojo:** contarlo en abril.
+- CSB-48 (E3) Pagada 30000 y `auto` 18000 ⇒ `gross=card=net=30000`, `refunded=0`. **Rojo:** restar la fila `auto`.
+- CSB-49 (E3) [F] Cobrada sin comisión ⇒ `feeMissing=1` y su aviso; al llegar, 0 y sin él. **Rojo:** sumar 0 sin avisar.
+- CSB-50 (E3) [SEG] CSV con las columnas de §11 y ninguna más; sin `purpose` ⇒ `400`; operador `403`. **Rojo:** correo, o `q` en la auditoría.
