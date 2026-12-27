@@ -57,10 +57,10 @@ describe('C-AV-7 — el predicado de `identity_action_required`, en sus dos clá
   });
 
   it('(b) la cláusula de la solicitud viva (`ineRequired ∧ sin las dos llaves`) ⇒ UN pendiente', async () => {
-    // ⚠️ Hoy esta cláusula es, casi con certeza, VACÍA: el intake lanza `422 INE_REQUIRED`, así que
-    // `POST /buylist/requests` no puede crear una fila que la satisfaga. **Se conserva** porque el
-    // predicado nombra **la obligación**, no la alcanzabilidad de hoy. Por eso aquí se prueba con la
-    // fila **inyectada**, y en E2E se siembra **por SQL** (§R.2.3).
+    // ⚠️ Esta cláusula SÍ se alcanza (§MESA-ALZA-TOTAL): un alza confirmada que pide la INE enciende
+    // `ineRequired` sobre una solicitud viva sin las dos llaves. El intake sigue sin crear esa fila
+    // (lanza `422 INE_REQUIRED`). Aquí se prueba con la fila **inyectada**; el recorrido real, en
+    // `test/integration/mesa-alza-total.e2e-spec.ts` (criterio 12).
     const { svc, prisma } = buildService({
       kyc: { kycStatus: 'pending', reviewedAt: null, updatedAt: new Date() },
       sellRequest: { createdAt: CREATED },
