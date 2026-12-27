@@ -72,7 +72,7 @@ describe('Pase anual', () => {
   });
 
   it('sin ninguna edición anunciada no hay ningún mes escrito', () => {
-    const { container } = show(withEntry({}, { ...RAW_PASS, editions: [], lastSaleDay: null }));
+    const { container } = show(withEntry({}, { ...RAW_PASS, editions: [], lastSaleDay: null, moreEditions: 3 }));
     const s = pase(container);
     expect(s).toHaveTextContent('3 ediciones más en 2027: fecha y sede por confirmar');
     expect(s.textContent).not.toMatch(/enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre/i);

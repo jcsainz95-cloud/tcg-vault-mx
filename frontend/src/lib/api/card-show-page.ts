@@ -54,6 +54,8 @@ export interface CsPubPass {
   entries: number;
   earlyMinutes: number | null;
   lastSaleDay: string | null;
+  /** «N ediciones más»: lo calcula el servidor (§3); la pantalla no resta. */
+  moreEditions: number | null;
   editions: CsPubPassEdition[];
 }
 export interface CsPubTournament {
@@ -259,6 +261,7 @@ function parsePass(raw: unknown): CsPubPass | null {
     left: int(raw.left),
     earlyMinutes: int(raw.earlyMinutes),
     lastSaleDay: str(raw.lastSaleDay)?.slice(0, 10) ?? null,
+    moreEditions: int(raw.moreEditions),
     editions: list(raw.editions)
       .filter(isRec)
       .map((e) => ({
@@ -303,15 +306,12 @@ export function whatsappLabel(whatsapp: string): string {
 const url = (path: string) => `${config.apiBaseUrl}/card-show${path}`;
 
 /**
- * `GET /card-show/page` (caché de 60 s en el servidor). Desde el servidor de Next se cachea 30 s más: un precio
- * cambiado en el panel se ve en ≤ 2 min sin desplegar (CSE-2.8). Un fallo de red devuelve `null` (no tira la página).
+ * `GET /card-show/page`. La web la pide sin caché (§CARDSHOW-BOLETOS §5, CSB-30): la única caché es la de 60 s del
+ * servidor, que se limpia al guardar evento, días o temporada. Un fallo de red devuelve `null` (no tira la página).
  */
-export async function fetchCardShowPage(init?: { revalidate?: number }): Promise<CsPublicPage | null> {
+export async function fetchCardShowPage(): Promise<CsPublicPage | null> {
   try {
-    const res = await fetch(url('/page'), {
-      headers: { Accept: 'application/json' },
-      ...(typeof window === 'undefined' ? { next: { revalidate: init?.revalidate ?? 30 } } : {}),
-    } as RequestInit);
+    const res = await fetch(url('/page'), { headers: { Accept: 'application/json' }, cache: 'no-store' });
     if (!res.ok) return null;
     return parseCardShowPage(await res.json());
   } catch {

@@ -21,7 +21,7 @@ describe('Card Show · página pública (CSE-2.8 a CSE-2.12)', () => {
     expect(html(container)).not.toContain('wa.me');
   });
 
-  it('en venta con CS_SALES_ENABLED=false: «La venta abre pronto», sin botón de compra, precios con el formateador', () => {
+  it('en venta con onSale=false: «La venta abre pronto», sin botón de compra, precios con el formateador', () => {
     const { container } = render(<PublicPage page={page(RAW_ON_SALE_SOON)} now={NOW} />);
     expect(screen.getAllByText('La venta abre pronto').length).toBeGreaterThan(0);
     expect(screen.queryByRole('link', { name: /Comprar entradas/ })).toBeNull();

@@ -66,6 +66,7 @@ export const RAW_PASS = {
   earlyMinutes: 30,
   lastSaleDay: '2027-04-18',
   onCancel: 'share',
+  moreEditions: 2,
   editions: [{ dates: ['2027-04-17', '2027-04-18'], venueName: 'Sede de prueba', cancelled: false }],
 };
 

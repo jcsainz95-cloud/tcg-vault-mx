@@ -67,12 +67,12 @@ const brand = localFont({
   adjustFontFallback: false,
 });
 
-const OG_DESCRIPTION =
-  'Card Show CDMX · 5 y 6 de diciembre de 2026 · San José Insurgentes. Entrada libre, torneos y la mejor compra-venta de cartas.';
+/** Sin evento vigente es lo que se comparte: sin fechas, sin sede y sin prometer el precio (§CARDSHOW-BOLETOS §8). */
+const OG_DESCRIPTION = 'Card Show CDMX: compra-venta de cartas y comunidad.';
 // Imagen de compartir (BLOQ-10): placeholder de marca; marketing la reemplaza (ver FRONTEND_NOTES).
 const OG_IMAGE_URL = '/card-show/og.png';
 
-/** CSR-15: con `brand.jakomi=false` no queda mención de Jakomi ni en las etiquetas de compartir (caché de 30 s de la página). */
+/** CSR-15: con `brand.jakomi=false` no queda mención de Jakomi ni en las etiquetas de compartir (la página se pide sin caché). */
 export async function generateMetadata(): Promise<Metadata> {
   const jakomi = (await fetchCardShowPage())?.brand.jakomi !== false;
   const who = jakomi ? 'TCG HUNT × Jakomi' : 'TCG HUNT';

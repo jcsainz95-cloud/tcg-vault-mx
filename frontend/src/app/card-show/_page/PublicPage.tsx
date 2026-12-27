@@ -25,8 +25,8 @@ import { dayLong, dayMonth, dayShort, rangeLabel, rangeShort, startIso, todayMx 
  * a partir de `GET /card-show/page`. Componente PURO (sin hooks): lo pinta `app/card-show/page.tsx` y también la vista
  * previa «ver como» del panel (`embedded`: sin barra fija ni CTA fija, el formulario no envía).
  *
- * Reglas: precios con el formateador de la tienda, tal cual los manda el servidor (nunca se multiplican). Sin
- * `CS_SALES_ENABLED` (`event.onSale=false`) se anuncia «La venta abre pronto» y NO hay botón de compra. Sin WhatsApp
+ * Reglas: precios con el formateador de la tienda, tal cual los manda el servidor (nunca se multiplican). Sin venta
+ * abierta (`event.onSale=false`) se anuncia «La venta abre pronto» y NO hay botón de compra (agotado: se dice «Agotado»). Sin WhatsApp
  * configurado no hay ningún `wa.me` ni número de ejemplo. Los textos del dueño (portada, preguntas, nombres) se pintan
  * SIEMPRE como texto de React, nunca como HTML.
  */
@@ -39,6 +39,9 @@ const btnLight =
   'inline-flex min-h-[48px] items-center justify-center bg-accent px-7 font-mono text-xs uppercase leading-none tracking-label text-accent-fg hover:bg-[color:var(--hunt-red-hover)]';
 
 const money = (c: number | null): string | null => (c === null ? null : formatMoneyCents(c, 'es'));
+
+/** Sin venta abierta: «abre pronto», salvo que ya no quede lugar en ningún día (no se promete lo que no viene). */
+const notOnSaleText = (left: CsLeft): string => (left === 0 ? C.entry.soldOut : C.soon);
 
 /** Texto de lugares: nunca inventa un número (`"available"` no trae cifra). */
 export function leftLabel(left: CsLeft): string | null {
@@ -276,7 +279,7 @@ function Entry({ event, live, embedded }: { event: CsPubEvent; live: boolean; em
             {C.onSale.buy}
           </Link>
         ) : null}
-        {!live && !event.onSale ? <p className="font-mono text-sm uppercase tracking-label text-text">{C.soon}</p> : null}
+        {!live && !event.onSale ? <p className="font-mono text-sm uppercase tracking-label text-text">{notOnSaleText(e.left)}</p> : null}
         {event.days.length > 0 && !embedded ? (
           <a href="/card-show/evento.ics" className="font-mono text-xs uppercase tracking-label text-text underline underline-offset-4 hover:text-accent">
             {C.entry.calendar}
@@ -289,11 +292,11 @@ function Entry({ event, live, embedded }: { event: CsPubEvent; live: boolean; em
 
 /**
  * §CARDSHOW-BOLETOS §3. Sin compra en esta etapa. Fecha y sede SOLO de las ediciones que manda el servidor (anunciadas);
- * lo que falta hasta `entries` se dice «por confirmar» sin escribir ningún mes.
+ * «N ediciones más» es el `moreEditions` del servidor, «por confirmar» y sin escribir ningún mes.
  */
 function Pass({ pass, today }: { pass: CsPubPass; today: string }) {
   const price = money(pass.unitCents);
-  const missing = Math.max(0, pass.entries - pass.editions.filter((x) => !x.cancelled).length);
+  const more = pass.moreEditions ?? 0;
   const closed = pass.reason === 'closed' || (pass.lastSaleDay !== null && today > pass.lastSaleDay);
   const soldOut = pass.reason === 'soldOut' || pass.left === 0;
   const state = closed ? C.pass.closed : soldOut ? C.pass.soldOut : pass.selling ? null : C.soon;
@@ -322,7 +325,7 @@ function Pass({ pass, today }: { pass: CsPubPass; today: string }) {
               {x.cancelled && <span className="mt-1 block font-mono text-[11px] uppercase tracking-label text-accent">{C.pass.cancelled}</span>}
             </li>
           ))}
-          {missing > 0 && <li className="border-b border-border py-3 text-sm text-muted">{C.pass.more(missing, pass.year)}</li>}
+          {more > 0 && <li className="border-b border-border py-3 text-sm text-muted">{C.pass.more(more, pass.year)}</li>}
         </ul>
       </div>
       {state && <p className="mt-6 font-mono text-sm uppercase tracking-label text-text">{state}</p>}
@@ -650,7 +653,7 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
           : [range, venueLine].filter(Boolean).join(' · '))
       }
       facts={facts}
-      access={live ? C.live.access : ev.onSale ? C.onSale.access : C.soon}
+      access={live ? C.live.access : ev.onSale ? C.onSale.access : notOnSaleText(ev.entry.left)}
       image={ev.heroImageUrl}
       actions={
         <>
@@ -659,7 +662,7 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
               {C.onSale.buy}
             </Link>
           ) : null}
-          {!live && !ev.onSale ? <p className="inline-flex min-h-[48px] items-center border border-on-ink-rule px-5 font-mono text-xs uppercase tracking-label">{C.soon}</p> : null}
+          {!live && !ev.onSale ? <p className="inline-flex min-h-[48px] items-center border border-on-ink-rule px-5 font-mono text-xs uppercase tracking-label">{notOnSaleText(ev.entry.left)}</p> : null}
           <WhatsappLink whatsapp={wa} className={btnOut} />
         </>
       }

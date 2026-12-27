@@ -15,7 +15,8 @@ import { rangeLabel } from './_page/format';
  * Sin evento vigente la página sigue indexable y SIN JSON-LD de evento. Un evento sin anunciar nunca llega aquí: el servidor no
  * lo manda (CSE-2.14).
  *
- * `fetch` con `revalidate: 30` + caché de 60 s del servidor ⇒ un precio cambiado en el panel se ve en ≤ 2 min sin desplegar.
+ * `fetch` con `no-store`: la ruta ya se pinta por petición (nonce de la CSP) y cada visita pide `/card-show/page`; la única caché
+ * es la de 60 s del servidor, que se limpia al guardar en el panel (CSB-30).
  */
 export async function generateMetadata(): Promise<Metadata> {
   const page: CsPublicPage = (await fetchCardShowPage()) ?? CS_EMPTY_PAGE;
