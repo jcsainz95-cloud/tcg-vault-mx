@@ -225,10 +225,11 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
   };
 
   const header = (
-    <header className="bg-bg-contrast text-on-ink">
+    <header className="bg-ink text-on-ink">
       <div className="mx-auto flex max-w-2xl items-center justify-between gap-4 px-5 py-4">
-        <Link href="/card-show" className="inline-flex min-h-[44px] items-center" aria-label={C.back}>
-          <LogoTcgHunt />
+        <Link href="/card-show" className="inline-flex min-h-[44px] items-center gap-2" aria-label="TCG HUNT — Card Show">
+          <LogoTcgHunt variant="mark-dark" size={30} decorative className="shrink-0" />
+          <span className="font-brand text-sm font-bold uppercase leading-none tracking-wordmark text-on-ink">TCG&nbsp;HUNT</span>
         </Link>
         <Link href="/card-show" className="inline-flex min-h-[44px] items-center font-mono text-xs uppercase tracking-label underline underline-offset-4">
           {C.back}

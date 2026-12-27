@@ -130,12 +130,13 @@ export function TicketsClient() {
 
   return (
     <div className="min-h-dvh bg-bg text-text">
-      <header className="bg-bg-contrast text-on-ink">
+      <header className="bg-ink text-on-ink">
         <div className="mx-auto flex max-w-md items-center justify-between gap-4 px-5 py-4">
           {/* Enlace con carga completa: de esta pantalla (con secreto) no se navega del lado del cliente. */}
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-          <a href="/card-show" className="inline-flex min-h-[44px] items-center" aria-label="Volver al Card Show">
-            <LogoTcgHunt />
+          <a href="/card-show" className="inline-flex min-h-[44px] items-center gap-2" aria-label="Volver al Card Show">
+            <LogoTcgHunt variant="mark-dark" size={30} decorative className="shrink-0" />
+            <span className="font-brand text-sm font-bold uppercase leading-none tracking-wordmark text-on-ink">TCG&nbsp;HUNT</span>
           </a>
         </div>
       </header>
