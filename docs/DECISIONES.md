@@ -1005,6 +1005,7 @@ Origen: pedido urgente del dueño 2026-12-04 (`HECHOS.md`, última fila). **Sin 
 - **Preguntas abiertas para el DUEÑO:** solo Q1 (arriba). Default recomendado: **A**. La pregunta pendiente de §PRECIO-SIN-ENLACE sobre piezas ya dadas de alta como Normal sobre cartas que resultan Holofoil sigue vigente tal cual.
 
 ## §CARDSHOW-EVENTOS · Decisiones técnicas del módulo (2026-12-08; HECHOS 2026-12-07/08 líneas 448-460; contrato `API_CONTRACT_CARDSHOW_EVENTOS.md` + `…_CRITERIOS.md`; dinero y datos personales ⇒ gates qa + seguridad-lead en las 6 entregas)
+- 2026-12-27 (HECHOS:684; `API_CONTRACT_CARDSHOW_BOLETOS.md`): boleto por persona y día, Early Bird y precio del día según el reloj, menores de 12 sin costo (sustituye «entrada única de todos los días»); código del QR derivado por HMAC, solo el hash en BD; migración aditiva.
 - Una sola entrada ⇒ va como columnas del evento (`entry*`), sin tabla de tipos; si un día hay más tipos, tabla aditiva.
 - Boleto = uno por asistente; cada torneo es una `CardShowTournamentEntry` colgada del boleto (un mismo QR sirve para entrada y torneos).
 - Sin columna de estado ni botón «publicar evento»: la etapa se calcula por fechas y fijar `announceAt` exige evento completo; un solo evento vigente a la vez (`CS_EVENT_OVERLAP`).

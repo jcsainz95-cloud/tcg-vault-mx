@@ -8,7 +8,7 @@ Regla de conflicto: PROJECT.md > este contrato > código.
 ## 0. Decisiones cerradas del dueño (literales en `HECHOS.md`, líneas 448-460)
 - Todo se paga; sin registro gratis ni doble opt-in; precios desde el panel.
 - **Una sola «Entrada general»** (vale todos los días); los torneos son agregados opcionales y exigen la entrada
-  de quien juega. Sin «entrada niño».
+  de quien juega. Sin «entrada niño». **SUSTITUIDO (por día, dos precios, <12 no paga): `API_CONTRACT_CARDSHOW_BOLETOS.md`.**
 - Quien paga da celular y correo; cada asistente solo nombre, apellido y «Es menor de edad» (autoriza quien paga).
   **Todos los QR van al correo de quien paga**; solo él entra a la base de avisos.
 - Avisos del próximo evento a todos, sin casilla: finalidad en el aviso de privacidad y baja en cada correo.
