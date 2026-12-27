@@ -89,6 +89,42 @@ describe('§PROVEEDORES-ANCLA · solicitudes', () => {
   });
 });
 
+describe('§PROVEEDORES-ANCLA · criterio 14: sin precio por pieza no se pinta «Pagamos»', () => {
+  const noUnit = { unitCents: null, marketCents: null, capCents: null };
+  it.each([
+    ['es', 'market', '70 % del mercado · sin precio de mercado', 'Pagamos', 'MX$0.00'],
+    ['en', 'market', '70% of market · no market price', 'We pay', 'MX$0.00'],
+    ['es', 'unchecked', '70 % del precio comprobado · sin precio comprobado', 'Pagamos', 'MX$0.00'],
+    ['en', 'unchecked', '70% of verified price · no verified price', 'We pay', 'MX$0.00'],
+  ] as const)('por %% sin precio (%s, %s): la línea gris dice por qué y no hay «Pagamos» ni cero', async (locale, basis, why, pay, zero) => {
+    const over = basis === 'market' ? noUnit : {};
+    vi.spyOn(api, 'listSupplyRequests').mockResolvedValue(paged([req(basis, over)]));
+    mount(<RequestsTab />, locale);
+    const li = await row();
+    expect(li.textContent).toContain(why);
+    expect(li.textContent).not.toContain(pay);
+    expect(li.textContent).not.toContain(zero);
+  });
+
+  it.each([
+    ['es', 'Pagamos MX$519.00 c/u'],
+    ['en', 'We pay MX$519.00 each'],
+  ] as const)('precio fijo sin mercado (%s): sí se pinta', async (locale, text) => {
+    vi.spyOn(api, 'listSupplyRequests').mockResolvedValue(paged([req('market', { ...noUnit, unitCents: 51900, pctBps: null, fixedPrice: true })]));
+    mount(<RequestsTab />, locale);
+    expect((await row()).textContent).toContain(text);
+  });
+
+  it.each([
+    ['es', 'Pagamos MX$519.00 c/u'],
+    ['en', 'We pay MX$519.00 each'],
+  ] as const)('por %% con precio (%s): como hoy', async (locale, text) => {
+    vi.spyOn(api, 'listSupplyRequests').mockResolvedValue(paged([req('market')]));
+    mount(<RequestsTab />, locale);
+    expect((await row()).textContent).toContain(text);
+  });
+});
+
 async function openForm(basis: api.PriceBasis) {
   vi.spyOn(api, 'listSupplyRequests').mockResolvedValue(paged<api.SupplyRequestAdmin>([]));
   vi.spyOn(api, 'searchSupplyCards').mockResolvedValue([{ cardId: 'c1', name: 'Carta de muestra', number: '1', setName: 'Set', imageUrl: null, finishes: ['holofoil'] }]);
