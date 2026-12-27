@@ -34,7 +34,8 @@
 # 2026-12-26 · fusión de §EVIDENCIA-L5 (679ae8df) con lo publicado (6090228d: §M5-POR-PAGAR, §BUSCADOR-MOVIL y PR 223): unión de los techos mockOnly de ambos lados (L5 +2 en 1 fichero; lo publicado +5 en 2), cifras recontadas por este script sobre el árbol fusionado, sin elegir a mano
 # 2026-12-27 · frontend/e2e/admin-bounty-suggestions.spec.ts (§BOUNTY-SUGERENCIAS, fichero nuevo): mockOnly 201→206 (49→50) = import + 4 pruebas de pantalla (criterios 13, 18, 8/7 y 6) que dependen de las sugerencias de la semilla simulada (Eevee, Blastoise, 25 filas) y, tres de ellas, del interruptor tcg.mock.bountySuggestions, que solo existen en mocks; el servidor real lo cubre backend/test/integration/pricing.bounty-suggestions.e2e-spec.ts (no corrido por devops)
 # 2026-12-27 · §BOUNTY-SUGERENCIAS enmienda 2: 1 prueba mockOnly nueva (criterio 18, precio que no supera la tarifa)
-mockOnly 207 50
+# 2026-12-27 · §BOUNTY-SUGERENCIAS enmienda 3: frontend/e2e/admin-bounty-suggestions.spec.ts, 3 llamadas mockOnly nuevas (criterio 20 «Ir a tus bounties»; criterio 19 guardado lost/http500; criterio 19 gone). Solo miden contra la tienda simulada: la respuesta perdida del guardado y la fila que deja de sugerirse solo se pueden forzar ahí (tcg.mock.bountySuggestions), y el criterio 20 parte de las sugerencias sembradas del simulador
+mockOnly 210 50
 needsSeed 33 9
 harnessLimit 5 3
 skipIfSeedMissing 15 7
