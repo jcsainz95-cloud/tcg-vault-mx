@@ -15,6 +15,8 @@ const FIXTURE = 'binder admin del simulador: casilla «Pikachu ex» de Surging S
 const SHOT_DIR = process.env.E2E_SHOT_DIR;
 const VIEWPORTS = [
   { width: 390, height: 844 },
+  // Panel a todo lo ancho (por debajo de `lg`): tableta o página ampliada; el rótulo quedaba lejos del título.
+  { width: 820, height: 1180 },
   { width: 1280, height: 800 },
 ];
 type Locale = 'es' | 'en';
@@ -27,16 +29,26 @@ async function openDrawer(page: Page, locale: Locale) {
   await grid.getByRole('button', { name: /Pikachu ex/ }).first().click();
   const drawer = page.getByRole('dialog', { name: /Pikachu ex/ });
   await expect(drawer).toBeVisible();
+  // La casilla no tiene piezas: al resolver la lista, «Alta rápida» se abre sola y EMPUJA «Precios» hacia abajo. Se
+  // espera a que la lista y el alta estén pintadas antes de medir o capturar.
+  await expect(drawer.getByText(t(locale, 'admin.drawer.noPieces'))).toBeVisible();
+  await expect(drawer.getByRole('region', { name: t(locale, 'admin.quickAdd.title') }).getByTestId('ids-price')).toBeVisible();
   return drawer;
 }
 
+/** El botón que contiene el título «Precios» exacto (no «Guardar precios»). */
 const toggleOf = (drawer: Locator, locale: Locale) =>
-  drawer.getByRole('button', { name: new RegExp(`^${t(locale, 'admin.drawer.prices')}`) });
+  drawer
+    .locator('button[aria-expanded]')
+    .filter({ has: drawer.page().getByRole('heading', { name: t(locale, 'admin.drawer.prices'), exact: true }) });
 
 async function shot(page: Page, toggle: Locator, name: string) {
   await toggle.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await expect(toggle).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: test.info().outputPath(`${name}.png`) });
   if (SHOT_DIR) await page.screenshot({ path: path.join(SHOT_DIR, `${name}.png`) });
+  // Sigue entero en pantalla DESPUÉS de capturar: nada lo movió mientras se tomaba.
+  await expect(toggle).toBeInViewport({ ratio: 1, timeout: 1 });
 }
 
 /** El renglón entero se toca: alto ≥ 44 px, ancho el de la sección, galón visible dentro. */
@@ -59,7 +71,7 @@ for (const locale of ['es', 'en'] as const) {
       await expect(toggle).toHaveAttribute('aria-expanded', 'true');
       const console_ = drawer.getByRole('region', { name: t(locale, 'admin.pricing.console.title') });
       await expect(console_.getByText(t(locale, 'admin.pricing.console.buyLong'), { exact: true })).toBeVisible();
-      const bounty = console_.getByRole('switch', { name: new RegExp(t(locale, 'admin.bounty.toggle')) });
+      const bounty = console_.getByRole('switch', { name: t(locale, 'admin.bounty.toggle') });
       await bounty.scrollIntoViewIfNeeded();
       await expect(bounty).toBeVisible();
       await expect(drawer.getByText(t(locale, 'admin.drawer.pricesOwnerOnly'))).toHaveCount(0);
