@@ -1,5 +1,3 @@
-<!-- BORRADOR. Título propuesto: «Card Show: las tres fechas de 2027 en la página y en la vista previa del enlace». Antes de abrir: resolver los AL ABRIR y comprobar cada texto entre «» contra la cabeza que se publica. -->
-
 ## De dónde sale esto
 
 De tu pedido del 27 de diciembre: «En la página, cambiar «Fechas: por anunciar» por las tres fechas de 2027: 17 y 18 de abril, 21 y 22 de agosto, 27 y 28 de noviembre», y «En la vista previa que sale al compartir el enlace, quitar «5 y 6 de diciembre de 2026» y «Entrada libre», y poner las tres fechas de 2027. […] No anunciar todavía precios ni venta de boletos».
@@ -47,7 +45,7 @@ Deshaciendo esta publicación la página vuelve a «Por anunciar» y la vista pr
 ## Dos cosas que conviene que sepas
 
 - **Si mueves o cancelas una de las tres fechas, dilo.** Están escritas en la página, no salen de tu panel, así que cambiarlas es un arreglo chico de desarrollo.
-- **Cuando anuncies una edición en tu panel del Card Show, la página cambia sola**: deja de enseñar este aviso y enseña la edición con su precio, o «La venta abre pronto». Mientras no quieras que se vea ningún precio, no la anuncies todavía en el panel.
+- **Cuando anuncies una edición en tu panel del Card Show, la página cambia sola**: deja de enseñar este aviso y enseña esa edición con su sede y su precio de entrada, más el letrero «La venta abre pronto» mientras la venta esté apagada. Mientras no quieras que se vea ningún precio, no la anuncies todavía en el panel.
 
 ## Pregunta (si no contestas, se queda como está)
 
@@ -56,13 +54,19 @@ Deshaciendo esta publicación la página vuelve a «Por anunciar» y la vista pr
 ## Límites conocidos
 
 - Las aplicaciones guardan la vista previa de una liga que ya se compartió y no se puede saber desde aquí cuánto tardan en refrescarla. Por eso la liga con `?v=2027` para el anuncio.
-- AL ABRIR: hallazgos bajos de las revisiones, si los hay.
+- En las vistas que recortan la imagen a un cuadro chico, el título «Card Show CDMX 2027» puede salir cortado en las orillas; las fechas sí caben. Se dedujo de las medidas de la imagen, no se vio en una aplicación. A tamaño completo la imagen no se corta.
+- El año 2027 está escrito a mano en los rótulos. Cuando haya fechas de 2028 hay que cambiarlo junto con la lista; es un arreglo chico.
+- Si anuncias una edición en tu panel sin ponerle imagen de portada, la vista previa usa la imagen de las fechas de 2027 aunque los días de esa edición fueran otros.
+- La prueba automática comprueba que las cuatro imágenes existen y miden lo correcto, no lo que dicen. Las de esta publicación las miraron una por una las dos revisiones.
 
 ## Revisiones
 
-- AL ABRIR: revisión automática (cuántas en verde sobre la cabeza que se publica).
-- AL ABRIR: veredicto de calidad y veredicto de seguridad, con lo que midió cada una.
-- AL ABRIR: qué se unió de lo ya publicado (la PR 232) y que la unión no añade nada más.
+- **Revisión automática:** 52 de 52 en verde sobre el código de esta publicación (`759cc886`). Los dos commits de encima solo anotan los veredictos de las revisiones en el tablero; la revisión de esa cabeza (`9cb75783`) está corriendo y aviso aquí cuando termine.
+- **Calidad: aprobado.** Con la tienda compilada: la página en celular y en computadora sin cortes, las tres fechas enteras y a la vista sin bajar; las etiquetas de la vista previa llegan bien a WhatsApp, Facebook, X y Telegram, 10 de 10 intentos, también con la liga `?v=2027`; las fechas se quitan a la medianoche de la Ciudad de México (18 de abril 23:59, tres; 19 de abril 00:00, dos; 23 de agosto, una; 29 de noviembre, ninguna); las cuatro imágenes cargan y miden 1200 × 630; el formulario se envió contra un servidor de prueba y la página contestó el mensaje nuevo.
+- **Seguridad: aprobado**, sin hallazgos críticos, altos ni medios. No hay rutas, permisos ni paquetes nuevos; nada con forma de llave; la dirección de la imagen siempre sale de `tcghunt.mx` aunque alguien falsee la petición.
+- **En la tienda publicada hoy** (todavía con lo viejo) medí que las etiquetas de la vista previa llegan completas a WhatsApp, Facebook, X, Telegram, iMessage y un iPhone. Cuando publiques lo vuelvo a medir con lo nuevo.
+- **Sin medir:** cuánto tardan WhatsApp, Facebook, Instagram y X en soltar la vista previa vieja que ya tengan guardada.
+- Esta rama ya trae unido lo último que publicaste (la PR 232). Sobre eso añade solo 13 archivos: la página y la vista previa del Card Show, sus cuatro imágenes, sus pruebas y dos documentos. No trae cambios de base de datos ni toca el servidor.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
