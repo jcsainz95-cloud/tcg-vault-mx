@@ -5,7 +5,7 @@
  */
 import { Logger } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'crypto';
-import { BinaryBitmap, DecodeHintType, HybridBinarizer, QRCodeReader, RGBLuminanceSource } from '@zxing/library';
+import { BinaryBitmap, DecodeHintType, HybridBinarizer, NotFoundException, QRCodeReader, RGBLuminanceSource } from '@zxing/library';
 import sharp from 'sharp';
 import { E2EHarness } from './helpers/e2e-app';
 import { FakeIntent, FakeRefund, FakeStripe } from './helpers/card-show-fake-stripe';
@@ -17,6 +17,8 @@ import { CardShowThrottleService } from '../../src/modules/card-show/card-show-t
 import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
 import { AuditService } from '../../src/modules/audit/audit.service';
 
+/** Letra por letra (DECISIONES, E2b-2 · QR, 3-bis). */
+const NO_QR_PHRASE = 'Si tu QR no se lee en la puerta, di tu nombre o tu número de compra.';
 const RUN = `csb4-${randomBytes(3).toString('hex')}`;
 const INTERNAL = 'equipo@csb.local';
 const DAY_MS = 86_400_000;
@@ -261,6 +263,43 @@ describe('§CARDSHOW-BOLETOS E2b — entregar: correo con QR, avisos, consulta d
       expect(mail.attachments!.map((a) => a.filename)).toEqual(['qr-1-Ana-Ledesma-pase.png']);
       const pass = await h.prisma.cardShowPass.findFirstOrThrow({ where: { codeHash: CardShowTokensService.hash(await codeInQr(mail.attachments![0].content)) } });
       expect(pass.firstName).toBe('Ana');
+    });
+
+    it('CSB-54: ningún QR se lee de vuelta ⇒ el correo sale igual, sin reintento, con UN error en el registro por compra y sin datos; dice cómo entrar sin QR', async () => {
+      const errors: string[] = [];
+      jest.spyOn(Logger.prototype, 'error').mockImplementation((...args: unknown[]) => void errors.push(args.map(String).join(' ')));
+      const ev = await mkEvent();
+      const o = await charge(await dayOrder(ev, 2));
+      const unreadable = jest.spyOn(QRCodeReader.prototype, 'decode').mockImplementation(() => {
+        throw new NotFoundException();
+      });
+      expect(await queue()).toMatchObject({ sent: 1, failed: 0 });
+      await queue(2);
+      // 7 variantes por cada uno de los 2 boletos: se probaron todas.
+      expect(unreadable.mock.calls.length).toBe(14);
+      unreadable.mockRestore();
+      expect([attempts.length, sent.length]).toEqual([1, 1]);
+      expect((await row(o.id)).mailNextAttemptAt).toBeNull();
+      const mail = sent[0];
+      expect(mail.attachments!.length).toBe(2);
+      const codes = o.tickets.map((t) => tokens.ticketCode(t.id));
+      expect((await Promise.all(mail.attachments!.map((a) => codeInQr(a.content)))).sort()).toEqual([...codes].sort());
+      for (const body of [mail.text, mail.html]) expect(body).toContain(NO_QR_PHRASE);
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toContain(o.id);
+      const private_ = [...codes, tokens.orderToken(o.id), o.buyerEmail, 'Ana', 'Beto', 'Ledesma'];
+      expect(private_.filter((x) => errors[0].includes(x))).toEqual([]);
+    });
+
+    it('CSB-54: con QR legible no hay error en el registro, y la frase de la puerta va igual', async () => {
+      const errors: string[] = [];
+      jest.spyOn(Logger.prototype, 'error').mockImplementation((...args: unknown[]) => void errors.push(args.map(String).join(' ')));
+      await mkSeason();
+      const ev = await mkEvent();
+      await charge(await passOrder(ev));
+      await queue();
+      expect([sent.length, errors.length]).toEqual([1, 0]);
+      for (const body of [sent[0].text, sent[0].html]) expect(body).toContain(NO_QR_PHRASE);
     });
 
     it('ni el código ni el token aparecen en logs ni en la bitácora, también cuando el envío falla', async () => {

@@ -28,7 +28,8 @@ describe('§CARDSHOW-BOLETOS §4 — QR del boleto', () => {
   it('CSB-38: el PNG se decodifica a la URL exacta; 200 de 200 con el lector por omisión (el de la puerta)', async () => {
     const bad: number[] = [];
     for (let i = 0; i < 200; i++) {
-      const png = await ticketQrPng(fixedCode(i));
+      const { png, readable } = await ticketQrPng(fixedCode(i));
+      expect(readable).toBe(true);
       expect(png.subarray(0, 4).toString('latin1')).toBe('\x89PNG');
       const url = `https://tcghunt.mx/card-show/boleto#${fixedCode(i)}`;
       if ((await decode(png, false)) !== url) bad.push(i);

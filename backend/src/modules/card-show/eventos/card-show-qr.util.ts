@@ -57,21 +57,28 @@ function readable(img: { pixels: Uint8ClampedArray; side: number }, text: string
   }
 }
 
-export async function ticketQrPng(code: string): Promise<Buffer> {
+/**
+ * `readable: false` (CSB-54): ninguna variante se leyó de vuelta. El PNG es el de la primera y se manda igual (el código es
+ * determinista: reintentar no cambia nada); quien lo envía lo deja en el registro.
+ */
+export async function ticketQrPng(code: string): Promise<{ png: Buffer; readable: boolean }> {
   const url = ticketQrUrl(code);
   let chosen: { pixels: Uint8ClampedArray; side: number } | undefined;
+  let ok = false;
   for (const [level, margin] of ATTEMPTS) {
     const img = render(url, level, margin);
     chosen ??= img;
     if (readable(img, url)) {
       chosen = img;
+      ok = true;
       break;
     }
   }
   const { pixels, side } = chosen as { pixels: Uint8ClampedArray; side: number };
-  return sharp(Buffer.from(pixels.buffer), { raw: { width: side, height: side, channels: 1 } })
+  const png = await sharp(Buffer.from(pixels.buffer), { raw: { width: side, height: side, channels: 1 } })
     .png({ compressionLevel: 9, palette: true, colours: 2 })
     .toBuffer();
+  return { png, readable: ok };
 }
 
 /** `qr-<n>-<nombre>-<día|pase>.png`: del nombre solo letras y números sin acento, separados por guion. */

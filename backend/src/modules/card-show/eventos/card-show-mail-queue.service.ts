@@ -106,8 +106,11 @@ export class CardShowMailQueueService {
       await this.prisma.cardShowTicketOrder.update({ where: { id: o.id }, data: { accessTokenHash: CardShowTokensService.hash(token) } });
     }
     const attachments = [];
+    let unreadableQr = false;
     for (const [i, item] of items.entries()) {
-      attachments.push({ filename: qrFilename(i + 1, item.attendee, item.tail), content: await ticketQrPng(item.code), contentType: 'image/png' as const });
+      const qr = await ticketQrPng(item.code);
+      unreadableQr ||= !qr.readable;
+      attachments.push({ filename: qrFilename(i + 1, item.attendee, item.tail), content: qr.png, contentType: 'image/png' as const });
     }
     const params: TicketMailParams = {
       number: o.number,
@@ -118,6 +121,8 @@ export class CardShowMailQueueService {
       ...(o.kind === 'day' ? { event: { name: tickets[0].event.name, venueName: tickets[0].event.venueName }, terms: [DAY_TERMS] } : await this.passSection(passes, nowMs)),
     };
     if (!(await this.mail.sendTickets(o.buyerEmail, params, attachments))) return false;
+    // CSB-54: una línea por compra enviada (no por QR ni por intento fallido), sin código, liga, correo ni nombre.
+    if (unreadableQr) this.logger.error(`Card Show: QR que no se lee de vuelta en la compra ${o.id}; el correo salió con la primera variante.`);
     await done();
     if (tickets.length) await this.prisma.cardShowTicket.updateMany({ where: { id: { in: tickets.map((t) => t.id) } }, data: { emailSentAt: new Date(nowMs) } });
     return true;
