@@ -125,9 +125,9 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-27 · §FRENO-RETENCION, tope del correo (FR-18) e inicio de ventana (FR-19) sobre FR-1..17 · rama `claude/freno-retencion`, sin push · pendiente qa + seguridad-lead
-- Hecho (`23c772cf`, `6876803b`, `21ad6fc4`): adjunto `text/csv`; tope de cartas por CORREO con aviso y un CSV por bloque recortado; las filas del freno del día D empiezan según la corrida de D−1. Sin migración; R1..R5 y clasificación sin tocar. Antes: `99e21b82`, `21dd6197`.
-- Medido: unit de spend-alerts, mail y pricing 1103/1103 (76 suites); integración 186/186 (12: freno, resumen, ventas, jobs, avisos, adjuntos), sin cambiar ningún `expect`; `tsc` y lint 0. Unit e integración completas NO MEDIDAS.
+## Backend (backend) — 2026-12-27 · §FRENO-RETENCION, FR-1..19 + COR-Q14 (texto) y COR-Q16 (frontera del tope) · rama `claude/freno-retencion`, sin push · pendiente qa + seguridad-lead
+- Hecho (`23c772cf`, `6876803b`, `21ad6fc4`): adjunto `text/csv`; tope por CORREO con aviso y CSV; inicio de ventana según D−1. Sin migración. COR-Q14 (`3b6fa845`): el aviso de IVA, comisión y precio fijo sale de una sola constante para `unheld` y `run`. COR-Q16: prueba de 2 bloques con 100 cartas justas (roja con `<=`→`<`).
+- Medido (2026-12-27): integración de freno, resumen, ventas y jobs 233/233 (16 suites); unit completa 696/697 suites, y `pii-crypto` 25/25 aparte (falló solo por exportar yo llaves PII); `tsc` y lint 0. Integración completa NO MEDIDA.
 - POR RATIFICAR (arquitecto): con 8 bloques y el resto del correo cargado, HTML = 100 314 bytes con rótulos de 86 bytes y 107 369 con rótulos de 161 (tope 102 000); 1 bloque 79 728 / 88 443. Muestra armada a mano con la plantilla real.
 - LÍMITE (contrato «Inicio»): dos días seguidos sin corrida pierden el más viejo; una fila escrita entre el arranque del resumen y su lectura puede salir dos veces. Bloque C sin leer: vuelve «(del día …)» hasta 7 días. FRENO-D3 sigue.
 - ABIERTO (previo): `ids-stamped-ingest.e2e-spec.ts:89` roja local (causa NO MEDIDA). §CORREOS por ratificar: renglón de ventas tras los de bloques en «Falta una parte»; `sending` sin `sentAt` no se toca.
