@@ -3179,3 +3179,4 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 03:06 UTC del 27: Correos: seguridad APROBÓ la ronda 3 (tablero `4a696de7` subido); nuevo COR-S6 MEDIO previo en fila propia FRENO-RETENCION-PERDIDA; falta `qa`. Turno 10: ronda 2 verificada y subida (`c65cf23b`); el arquitecto decide el tope del reenvío del correo de INE.
 - 03:08 UTC del 27: Turno 10: tope del correo de INE en el contrato (`e748b982`) y `backend` reanudado para la ronda 3 mínima. Correos: `qa` corta a3ced961203220034 lanzada.
 - 03:18 UTC del 27: Turno 9 COMPLETO: `qa` y `seguridad-lead` aprobaron `e9a80dbb` (tableros `33fcee72` y `68d9674f` subidos), CI 51 de 51; espera su turno. Falta unir esa cabeza en el turno 10 cuando termine la ronda 3 del servidor.
+- 03:22 UTC del 27: Turno 13 (sugerencias de bounties): rama unida con lo publicado (`c93d4bce`, subida) y `backend` a9a94538ea20942df construyendo; falta lanzar `frontend` cuando haya hueco.
