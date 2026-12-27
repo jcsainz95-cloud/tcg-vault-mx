@@ -29,12 +29,14 @@ Con el botón «Revert» de esta PR. Vuelve lo de «Antes»; no hay datos que de
 
 Nada distinto a la vista.
 
-**«Activa» todavía no.** Este arreglo y el cuarto son dos de las condiciones, pero las revisiones dejaron otras que siguen en fila:
+**«Activa» todavía no.** Este arreglo es una de las condiciones (el cuarto, otra, ya está publicado), pero las revisiones dejaron seis más que siguen en fila:
 
-1. En la mesa de compra, poder aprobar una carta que llega en otra versión como lo que es.
-2. Al comprar una carta normal que no tiene precio de mercado, no cotizarla con la referencia de su versión promo.
-3. Un aviso que pide la INE con un motivo que no es, en cartas con el bounty en pausa.
-4. Una pieza con la información en duda que conserva un precio que venía de otra versión.
+1. En la mesa de compra, poder aprobar una carta que llega en otra versión como lo que es. Ya está construido y revisado; va en fila.
+2. Que tus paneles hagan sus cuentas con el precio comprobado y no con el de mercado sin comprobar. Ya está construido y revisado; va en fila.
+3. Al comprar una carta normal que no tiene precio de mercado, no cotizarla con la referencia de su versión promo.
+4. Un aviso que pide la INE con un motivo que no es, en cartas con el bounty en pausa.
+5. Una pieza con la información en duda que conserva un precio que venía de otra versión.
+6. La pantalla «Proveedores», que con «Activa» sigue proponiendo precio contra el mercado sin comprobar.
 
 Te aviso cuando estén. Encenderla sigue siendo decisión tuya.
 
@@ -51,14 +53,15 @@ Te aviso cuando estén. Encenderla sigue siendo decisión tuya.
 
 ## Orden
 
-Va después de la #223, del cuarto arreglo (AL ABRIR: su número) y del quinto (AL ABRIR: su número). Su rama trae dentro el cuarto y el quinto: si se publican antes, aquí solo queda lo propio.
+El cuarto arreglo (#225) y el quinto (#227) ya están publicados, igual que la #223. Esta es la única publicación abierta. Lo siguiente en fila: «Cartas con patrón en la mesa de compra».
 
 ## Revisiones
 
 - **Servidor (backend):** dicho por él: reprodujo el defecto en pruebas (de 106000 a 3700 y a 1035100 centavos) y lo dejó en 106000. La suite propia del arreglo pasa 60 de 60.
 - **Seguridad (seguridad-lead):** aprobado, sobre la unión con el quinto arreglo (`8cffeb3d`). Dicho por ella: con los procesos reales de precios (importar, barrer y la corrida diaria), la carta normal tomó el precio de una versión hermana 0 de 60 veces, con el modo apagado y con el activo, y 0 de 300 con información barata o cara de la hermana; sin el arreglo, 10 de 20. Con «Apagada» y «Vigilando», 0 lecturas de esa información. 5 de 5 mutaciones salen rojas. Deja dos detalles menores de orden del código, anotados con fecha 31 de enero.
 - **Calidad (qa):** aprobado con observaciones, sobre la misma unión. Dicho por ella: 328 de 328 pruebas en los dos órdenes; con «Apagada» y «Vigilando», 294 precios en cuatro lugares (ficha, carrito, cobro y fila del inventario) iguales con y sin el arreglo; con «Activa», la carta normal en MX$1,060.00 donde antes daba MX$37.00 o MX$10,351.00; la compra, 18 de 18 igual que antes. Sin navegador: este arreglo no tiene pantalla. Sus observaciones son dos detalles menores de las pruebas, anotados con fecha.
-- **Revisiones automáticas:** AL ABRIR (las de la cabeza de la PR). Las de la rama, sobre la unión `8cffeb3d`: 51 de 51 en verde.
+- **Después de esas pasadas** publicaste de la #223 a la #227. Al unirlas aquí no hubo ningún choque, y el código de este arreglo quedó idéntico al que revisaron calidad y seguridad (medido archivo por archivo). Sobre lo publicado, esta publicación añade solo lo de este arreglo: 11 archivos. La carpeta de la base de datos quedó igual a la publicada.
+- **Revisiones automáticas de esta publicación:** en curso sobre esta versión; te aviso cuando terminen. Las de la rama antes de unir lo publicado (`8cffeb3d`): 51 de 51 en verde.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
