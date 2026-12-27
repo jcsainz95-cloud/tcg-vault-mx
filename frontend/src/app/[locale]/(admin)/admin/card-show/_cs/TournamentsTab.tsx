@@ -1,15 +1,19 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
-import { createCsTournament, deleteCsTournament, patchCsTournament, pesosToCents, type CsTournament, type CsTournamentInput } from '@/lib/api/card-show-events';
+import { createCsTournament, deleteCsTournament, patchCsTournament, pesosToCents, centsToPesos, type CsTournament, type CsTournamentInput } from '@/lib/api/card-show-events';
 import type { AppLocale } from '@/i18n/routing';
 import type { EditorApi } from './EventEditor';
 import { CheckField, FormGrid, H3, IntField, MoneyField, TextField, shortDate, useSaver } from './shared';
+
+/** Propuesta del contrato (§CARDSHOW-BOLETOS §1): nada se guarda hasta que el dueño guarde. */
+const PROPOSED_EARLY_CENTS = 6000;
+const PROPOSED_DAY_CENTS = 10000;
 
 const GAMES = ['Pokémon TCG', 'Magic: The Gathering', 'Lorcana', 'Riftbound', 'One Piece', 'Yu-Gi-Oh!'];
 
@@ -31,10 +35,8 @@ export function TournamentsTab({ api }: { api: EditorApi }) {
         <FormGrid>
           <TextField label={t('entryName')} value={e.entryName} onCommit={(v) => patch({ entryName: v })} />
           <TextField label={t('entryNote')} value={e.entryNote ?? ''} onCommit={(v) => patch({ entryNote: v })} />
-          <MoneyField label={t('entryPrice')} cents={e.entryPriceCents} min={1000} errorText={t('priceMin')} onCommit={(c) => c != null && patch({ entryPriceCents: c })} />
-          <IntField label={t('entryCapacity')} value={e.entryCapacity} nullable onCommit={(n) => patch({ entryCapacity: n })} />
         </FormGrid>
-        <p className="text-sm text-muted">{t('priceNote')}</p>
+        <TicketPrices api={api} />
       </section>
 
       <section className="flex flex-col gap-4" aria-labelledby="cs-tours">
@@ -72,6 +74,94 @@ export function TournamentsTab({ api }: { api: EditorApi }) {
         ))}
         {dayOpts.length === 0 ? <p className="text-sm text-muted">{t('pickDay')}</p> : <NewTournament dayOpts={dayOpts} onCreate={(b) => track(() => createCsTournament(e.id, b)).then((r) => { if (r) refresh(); return r; })} />}
       </section>
+    </div>
+  );
+}
+
+/**
+ * §CARDSHOW-BOLETOS §1 y §2: Early Bird, precio del día, hasta cuándo, cupo por día y si cuenta para el Pase anual.
+ * Con los dos precios vacíos se PROPONEN 60 y 100 pesos como borrador: nada se guarda hasta pulsar «Guardar precios».
+ */
+function TicketPrices({ api }: { api: EditorApi }) {
+  const t = useTranslations('admin.csx.ed');
+  const { event: e, patch } = api;
+  const [crossError, setCrossError] = useState<'early' | 'day' | null>(null);
+  const early = e.earlyPriceCents ?? null;
+  const day = e.entryPriceCents;
+  const proposing = early === null && day === null && !e.isLegacy;
+  const [lastDay, setLastDay] = useState((e.earlyLastDay ?? '').slice(0, 10));
+  useEffect(() => setLastDay((e.earlyLastDay ?? '').slice(0, 10)), [e.earlyLastDay]);
+
+  const commitPrice = (which: 'early' | 'day', c: number | null) => {
+    const nextEarly = which === 'early' ? c : early;
+    const nextDay = which === 'day' ? c : day;
+    if (nextEarly !== null && nextDay !== null && nextEarly > nextDay) { setCrossError(which); return; }
+    setCrossError(null);
+    void patch(which === 'early' ? { earlyPriceCents: c } : { entryPriceCents: c });
+  };
+
+  return (
+    <>
+      {proposing ? (
+        <ProposedPrices onSave={(p) => void patch(p)} />
+      ) : (
+        <FormGrid>
+          <MoneyField
+            label={t('earlyPrice')} cents={early} nullable min={1000} max={100000000} errorText={t('priceMin')}
+            error={crossError === 'early' ? t('earlyAboveDay') : undefined}
+            hint={t('earlyHint')}
+            onCommit={(c) => commitPrice('early', c)}
+          />
+          <MoneyField
+            label={t('entryPrice')} cents={day} min={1000} max={100000000} errorText={t('priceMin')}
+            error={crossError === 'day' ? t('earlyAboveDay') : undefined}
+            hint={t('dayHint')}
+            onCommit={(c) => c != null && commitPrice('day', c)}
+          />
+        </FormGrid>
+      )}
+      <FormGrid>
+        <Input
+          label={t('earlyLastDay')} type="date" value={lastDay} hint={t('earlyLastDayHint')}
+          onChange={(ev) => setLastDay(ev.target.value)}
+          onBlur={() => { if (lastDay !== (e.earlyLastDay ?? '').slice(0, 10)) void patch({ earlyLastDay: lastDay === '' ? null : lastDay }); }}
+        />
+        <IntField label={t('entryCapacity')} value={e.entryCapacity} nullable hint={t('capacityHint')} onCommit={(n) => patch({ entryCapacity: n })} />
+      </FormGrid>
+      <CheckField label={t('passEligible')} checked={e.passEligible !== false} onChange={(v) => patch({ passEligible: v })} />
+      <p className="text-sm text-muted">{t('priceNote')}</p>
+    </>
+  );
+}
+
+const priceOk = (c: number | null): c is number => c !== null && c >= 1000 && c <= 100000000;
+
+/** Borrador de los precios propuestos: salir de un campo no guarda nada; el botón guarda los dos a la vez. */
+function ProposedPrices({ onSave }: { onSave: (p: { earlyPriceCents: number | null; entryPriceCents: number }) => void }) {
+  const t = useTranslations('admin.csx.ed');
+  const [early, setEarly] = useState(centsToPesos(PROPOSED_EARLY_CENTS));
+  const [day, setDay] = useState(centsToPesos(PROPOSED_DAY_CENTS));
+  const [errors, setErrors] = useState<{ early?: string; day?: string }>({});
+  const save = () => {
+    const d = pesosToCents(day);
+    const b = early.trim() === '' ? null : pesosToCents(early);
+    const next: { early?: string; day?: string } = {};
+    if (!priceOk(d)) next.day = t('priceMin');
+    if (early.trim() !== '' && !priceOk(b)) next.early = t('priceMin');
+    else if (b !== null && d !== null && b > d) next.early = t('earlyAboveDay');
+    setErrors(next);
+    if (priceOk(d) && !next.early) onSave({ earlyPriceCents: b, entryPriceCents: d });
+  };
+  return (
+    <div className="flex flex-col items-start gap-3 border-l-2 border-border-strong pl-3">
+      <p className="text-sm text-muted">{t('pricesProposal')}</p>
+      <div className="w-full">
+        <FormGrid>
+          <Input label={t('earlyPrice')} inputMode="decimal" value={early} hint={t('earlyHint')} error={errors.early} onChange={(ev) => { setErrors({}); setEarly(ev.target.value); }} />
+          <Input label={t('entryPrice')} inputMode="decimal" value={day} hint={t('dayHint')} error={errors.day} onChange={(ev) => { setErrors({}); setDay(ev.target.value); }} />
+        </FormGrid>
+      </div>
+      <Button variant="secondary" size="sm" onClick={save}>{t('savePrices')}</Button>
     </div>
   );
 }

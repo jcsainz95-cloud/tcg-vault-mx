@@ -13,6 +13,8 @@ import { TournamentsTab } from './TournamentsTab';
 import { TablesTab } from './TablesTab';
 import { ExpensesTab } from './ExpensesTab';
 import { RulesTab } from './RulesTab';
+import { SaleStatusLine } from './SaleStatusLine';
+import { eventSaleStatus, proposedSalesWindow } from './sale-status';
 
 export interface EditorApi {
   event: CsEvent;
@@ -77,6 +79,7 @@ function EditorBody({ event, initialTab }: { event: CsEvent; initialTab: EdTab }
       </div>
       {event.isLegacy && <Banner variant="info">{t('legacy')}</Banner>}
       <SaveError />
+      {!event.isLegacy && <SaleStatusLine testId="cs-sale-status" status={eventSaleStatus(event, new Date())} />}
       {state === 'conflict' && (
         <div><Button variant="secondary" size="sm" onClick={() => { void qc.invalidateQueries({ queryKey: ['cs-event', event.id] }); }}>{t('reload')}</Button></div>
       )}
@@ -92,16 +95,19 @@ function EditorBody({ event, initialTab }: { event: CsEvent; initialTab: EdTab }
   );
 }
 
-function DateTimeField({ label, iso, onCommit }: { label: string; iso: string | null; onCommit: (iso: string | null) => void }) {
-  const [v, setV] = useState(isoToLocalInput(iso));
-  useEffect(() => setV(isoToLocalInput(iso)), [iso]);
+function DateTimeField({ label, iso, onCommit, proposal }: { label: string; iso: string | null; onCommit: (iso: string | null) => void; proposal?: string }) {
+  const shown = iso ? isoToLocalInput(iso) : (proposal ?? '');
+  const [v, setV] = useState(shown);
+  const [touched, setTouched] = useState(false);
+  useEffect(() => { setV(shown); setTouched(false); }, [iso, shown]);
   return (
     <Input
       label={label}
       type="datetime-local"
       value={v}
-      onChange={(e) => setV(e.target.value)}
+      onChange={(e) => { setTouched(true); setV(e.target.value); }}
       onBlur={() => {
+        if (proposal && !iso && !touched) return;
         const next = v === '' ? null : localInputToIso(v);
         if (v !== '' && next === null) return;
         if (v !== isoToLocalInput(iso)) onCommit(next);
@@ -113,6 +119,7 @@ function DateTimeField({ label, iso, onCommit }: { label: string; iso: string | 
 function DataTab({ api }: { api: EditorApi }) {
   const t = useTranslations('admin.csx.ed');
   const { event: e, patch } = api;
+  const proposed = proposedSalesWindow(e);
   return (
     <div className="flex flex-col gap-6">
       <FormGrid>
@@ -126,10 +133,25 @@ function DataTab({ api }: { api: EditorApi }) {
       <FormGrid>
         <DateTimeField label={t('announceAt')} iso={e.announceAt} onCommit={(v) => patch({ announceAt: v })} />
         <span />
-        <DateTimeField label={t('salesOpenAt')} iso={e.salesOpenAt} onCommit={(v) => patch({ salesOpenAt: v })} />
-        <DateTimeField label={t('salesCloseAt')} iso={e.salesCloseAt} onCommit={(v) => patch({ salesCloseAt: v })} />
+        <DateTimeField label={t('salesOpenAt')} iso={e.salesOpenAt} proposal={proposed.open} onCommit={(v) => patch({ salesOpenAt: v })} />
+        <DateTimeField label={t('salesCloseAt')} iso={e.salesCloseAt} proposal={proposed.close} onCommit={(v) => patch({ salesCloseAt: v })} />
         <IntField label={t('maxPerOrder')} value={e.maxPerOrder} min={1} max={10} onCommit={(n) => n != null && patch({ maxPerOrder: n })} />
       </FormGrid>
+      {(proposed.open || proposed.close) && (
+        <div className="flex flex-col items-start gap-2 border-l-2 border-border-strong pl-3">
+          <p className="text-sm text-muted">{t('datesProposal')}</p>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => patch({
+              ...(proposed.open ? { salesOpenAt: localInputToIso(proposed.open) } : {}),
+              ...(proposed.close ? { salesCloseAt: localInputToIso(proposed.close) } : {}),
+            })}
+          >
+            {t('saveDates')}
+          </Button>
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row sm:gap-8">
         <CheckField label={t('doorCard')} checked={e.doorCardEnabled} onChange={(v) => patch({ doorCardEnabled: v })} />
         <CheckField label={t('cash')} checked={e.cashEnabled} onChange={(v) => patch({ cashEnabled: v })} />

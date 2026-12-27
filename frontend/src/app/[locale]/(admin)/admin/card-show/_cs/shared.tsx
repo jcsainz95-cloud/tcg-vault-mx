@@ -49,9 +49,11 @@ export function TextField({
 
 /** Campo de pesos: se escribe en pesos, se manda en centavos enteros. Vacío ⇒ `null` si `nullable`. */
 export function MoneyField({
-  label, cents, onCommit, nullable = false, min = 0, hint, errorText,
+  label, cents, onCommit, nullable = false, min = 0, max, hint, errorText, error,
 }: {
-  label: string; cents: number | null; onCommit: (c: number | null) => void; nullable?: boolean; min?: number; hint?: string; errorText?: string;
+  label: string; cents: number | null; onCommit: (c: number | null) => void; nullable?: boolean; min?: number; max?: number; hint?: string; errorText?: string;
+  /** Error de una regla entre campos (p. ej. Early Bird > precio del día), pintado junto a este campo. */
+  error?: string;
 }) {
   const [v, setV] = useState(centsToPesos(cents));
   const [err, setErr] = useState<string | undefined>();
@@ -62,12 +64,12 @@ export function MoneyField({
       inputMode="decimal"
       value={v}
       hint={hint}
-      error={err}
+      error={err ?? error}
       onChange={(e) => setV(e.target.value)}
       onBlur={() => {
         if (v.trim() === '' && nullable) { setErr(undefined); if (cents !== null) onCommit(null); return; }
         const c = pesosToCents(v);
-        if (c === null || c < min) { setErr(errorText ?? '—'); return; }
+        if (c === null || c < min || (max != null && c > max)) { setErr(errorText ?? '—'); return; }
         setErr(undefined);
         if (c !== cents) onCommit(c);
       }}
@@ -179,6 +181,8 @@ export function SaveProvider({ children, onFail }: { children: React.ReactNode; 
       }
       case 'CS_TABLE_IN_USE': return { text: t('tableInUse', { numbers: Array.isArray(d.numbers) ? (d.numbers as number[]).join(', ') : '' }), conflict: false };
       case 'CS_CAPACITY_BELOW_SOLD': return { text: t('capBelow', { sold: Number(d.sold ?? 0) }), conflict: false };
+      case 'CS_EARLY_ABOVE_DAY': return { text: t('earlyAboveDay'), conflict: false };
+      case 'CS_EVENT_HAS_PASSES': return { text: t('hasPasses'), conflict: false };
       case 'CS_ITEM_HAS_TICKETS': return { text: t('tDeactivated'), conflict: false };
       default: return { text: t('saveError'), conflict: false };
     }

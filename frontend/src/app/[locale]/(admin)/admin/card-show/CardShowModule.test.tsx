@@ -230,8 +230,7 @@ describe('evento: Resumen · Editar', () => {
   it('Entradas: el precio se teclea en pesos y viaja en centavos; menos de MX$10 se rechaza', async () => {
     const u = userEvent.setup();
     await openEditor(u, 'Entradas y torneos');
-    const price = await screen.findByLabelText('Precio MX$', { selector: 'input' }).catch(() => null);
-    const entry = price ?? screen.getAllByLabelText('Precio MX$')[0];
+    const entry = await screen.findByLabelText('Precio del día');
     await u.clear(entry);
     await u.type(entry, '300.50');
     await u.tab();
