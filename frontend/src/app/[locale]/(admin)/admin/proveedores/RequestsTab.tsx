@@ -272,7 +272,7 @@ function RequestRow({ r, canEdit }: { r: SupplyRequestAdmin; canEdit: boolean })
         {t('qtys', { wanted: r.qtyWanted, reserved: r.qtyReserved, received: r.qtyReceived, open: r.qtyOpen })} · {t('offersCount', { count: r.offersCount })}
         {r.bestOfferUnitCents != null ? ` · ${t('best', { price: formatMoneyCents(r.bestOfferUnitCents, locale) })}` : ''}
       </p>
-      {r.aboveCap && <Banner variant="danger">{t(checked ? 'aboveCheckedWarn' : 'aboveCapWarn', { cap: formatMoneyCents(r.capCents ?? 0, locale) })}</Banner>}
+      {active && r.aboveCap && <Banner variant="danger">{t(checked ? 'aboveCheckedWarn' : 'aboveCapWarn', { cap: formatMoneyCents(r.capCents ?? 0, locale) })}</Banner>}
       {active && <Expiry iso={r.expiresAt} />}
       <ApiErrorBanner error={m.error} />
       {canEdit && active && !editing && (

@@ -409,3 +409,23 @@ describe('§PROVEEDORES-ANCLA · criterio 16', () => {
     expect(within(await row()).getByRole('button', { name: 'Publicar' })).toBeTruthy();
   });
 });
+
+describe('§PROVEEDORES-ANCLA · criterio 16: el aviso de tope solo en solicitudes abiertas', () => {
+  const unseen = { es: 'Las tiendas ya no la ven', en: 'Stores no longer see it' } as const;
+  const one = async (status: api.SupplyRequestAdmin['status'], locale: 'es' | 'en') => {
+    vi.spyOn(api, 'listSupplyRequests').mockResolvedValue(paged([{ ...fixedAbove('unchecked', 80000), status }]));
+    mount(<RequestsTab />, locale);
+    return row();
+  };
+
+  it.each(['es', 'en'] as const)('open (%s): sale el aviso', async (locale) => {
+    expect((await one('open', locale)).textContent).toContain(unseen[locale]);
+  });
+
+  it.each([
+    ['es', 'closed'], ['es', 'filled'], ['es', 'expired'],
+    ['en', 'closed'], ['en', 'filled'], ['en', 'expired'],
+  ] as const)('%s · %s: sin aviso', async (locale, status) => {
+    expect((await one(status, locale)).textContent).not.toContain(unseen[locale]);
+  });
+});
