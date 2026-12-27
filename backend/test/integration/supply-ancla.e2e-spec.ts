@@ -390,6 +390,18 @@ describe('E2E §PROVEEDORES-ANCLA', () => {
     expect([pub.out.body.unitCents, pub.readers]).toEqual([PCT_CHECKED, 1]); // criterio 12: publicar a mano también lee una vez
   });
 
+  it('8: una sugerida `skipped` por `market_jump` se lee sin precio por pieza', async () => {
+    const c = await card();
+    await deck([c.cardId]);
+    await mode('shadow');
+    await suggest.run();
+    // La cuarentena por salto, tal como la deja la corrida: sin precio por pieza y con el mercado guardado.
+    await h.prisma.supplySuggestion.updateMany({ where: { cardId: c.cardId }, data: { status: 'skipped', skipReason: 'market_jump', unitCents: null } });
+    expect(await listed(c.cardId)).toMatchObject({ skipReason: 'market_jump', unitCents: null, marketCents: RAW, priceBasis: 'market' });
+    await mode('on');
+    expect(await listed(c.cardId)).toMatchObject({ status: 'skipped', skipReason: 'market_jump', unitCents: null, marketCents: CHECKED, priceBasis: 'checked' });
+  });
+
   // ─────────────────────────── 9, 10, 11, 12 en las superficies ───────────────────────────
 
   /** Cuenta las lecturas de `PriceEvidence` y las llamadas a `readerForCards` que hace `fn`. */
