@@ -28,13 +28,13 @@ Con `T` = tarifa vigente (curva de compra) y `M` = mercado, del mismo cuerpo que
 **Censo C-EQ-1:** `finish`, clase E, ya transcrito (`REGISTRO.length` 140).
 
 ## 4. Pantalla y paso a bounty
-En «Bounties» (`/admin/m2/bounties`), bloque nuevo **arriba** de la lista, con su propia petición: la lista no lo espera. Junto al título, siempre, «Ir a tus bounties» / «Go to your bounties» (`goToList`): baja a los filtros de la lista y les da el foco. Dos toques: «Crear bounty» abre el formulario en la fila (precio y cantidad llenos, editables) y «Confirmar bounty» guarda.
+En «Bounties» (`/admin/m2/bounties`), bloque nuevo **arriba** de la lista, con su propia petición: la lista no lo espera. Junto al título, siempre, «Ir a tus bounties» / «Go to your bounties» (`goToList`): baja a los filtros de la lista y les da el foco (bloque llamado «Filtros de tus bounties» / «Your bounty filters», `admin.m2.bounties.filters.regionLabel`). Dos toques: «Crear bounty» abre el formulario en la fila (precio y cantidad llenos, editables) y «Confirmar bounty» guarda.
 1. Al abrir y al confirmar, el navegador vuelve a pedir esa fila (`cardId`+`finish`).
 2. Al confirmar, si cambió `curveQuoteCents`, `marketCents`, `onHandQty` o `priorAcquiredQty`: **no guarda**, pinta lo nuevo y exige otro toque. Si el dueño **no** tocó el precio, pasa al sugerido nuevo (`changed`); si escribió el suyo, **se conserva** (`changedKept`; si no supera la nueva `T`, `changedKeptLow`), también tras `BOUNTY_BELOW_RULE`, junto al aviso del rechazo. Escribir en el precio quita ambos avisos. Si ya no viene la fila (al abrir o confirmar): no guarda, avisa `gone` y recarga sugerencias **y lista**.
 3. Si no cambió: `PUT /admin/pricing/variant-controls/:cardId/:finish` con solo `{ bounty: { enabled:true, priceCents, targetQty } }` (`frontend/src/lib/api.ts:5013`); los precios a mano no se tocan. Con `422 BOUNTY_BELOW_RULE` se avisa y recarga.
 4. Precio ≤ `T`: botón apagado con `admin.bounty.mustBeHigherHint`. Precio > `M`: se permite, con «capHint».
 
-Tras guardar se refrescan sugerencias y lista. **Guardado sin respuesta** (`PUT` sin respuesta legible o `5xx`; no un `4xx`): cierra el formulario, avisa `saveUnknown` fuera de la fila, recarga ambas y no reenvía. Tras `BOUNTY_BELOW_RULE` sin cifras nuevas, solo sale el rechazo. `error.BOUNTY_BELOW_RULE` (previo, tres pantallas): «Un bounty tiene que pagar más que la tarifa vigente ({suggested}).» / «A bounty must pay more than the current rate ({suggested}).». El texto `admin.m2.bounties.empty.body` cambia a `emptyBody`.
+Tras guardar se refrescan sugerencias y lista. **Guardado sin respuesta** (`PUT` sin respuesta legible, `2xx` sin `pricing` o `5xx`; no un `4xx`): cierra el formulario, avisa `saveUnknown` fuera de la fila, recarga ambas y no reenvía. Tras `BOUNTY_BELOW_RULE` sin cifras nuevas, solo sale el rechazo. `error.BOUNTY_BELOW_RULE` (previo, tres pantallas): «Un bounty tiene que pagar más que la tarifa vigente ({suggested}).» / «A bounty must pay more than the current rate ({suggested}).». El texto `admin.m2.bounties.empty.body` cambia a `emptyBody`.
 
 Textos (`admin.m2.bounties.suggestions.*`):
 
@@ -68,7 +68,7 @@ Textos (`admin.m2.bounties.suggestions.*`):
 | loadError | No se pudieron cargar las sugerencias. | Suggestions could not be loaded. |
 | emptyBody | Un bounty es una oferta de compra premium: pagas por encima de tu tarifa hasta juntar las piezas que quieras. Créalo desde una sugerencia o desde la variante, en el binder. | A bounty is a premium buy offer: you pay above your rate until you get the copies you want. Create it from a suggestion or from the variant, in the binder. |
 
-`{date}` nulo ⇒ se omite el paréntesis. Acabado: rótulos `finish.*`. «Cancelar» y «Reintentar»: `common.cancel` y `common.retry` ya existentes.
+`{date}` nulo ⇒ se omite el paréntesis. Acabado: rótulos `finish.*`. «Cancelar» y «Reintentar»: `common.cancel` y `common.retry` ya existentes. Un aviso de resultado (guardado, rechazo, cambio, `gone`, `saveUnknown`) se anuncia una vez: recibe el foco su contenedor, nombrado con el texto, sin `role="alert"` ni `status`.
 
 ## 5. Costo, fallas, permisos
 - Se calcula al abrir el bloque, sin job ni caché; la tienda no lo llama. Candidatas: hasta 200 variantes más vendidas + 200 cartas pedidas. Lecturas en lote, sin N+1, y sin encolar precios.
