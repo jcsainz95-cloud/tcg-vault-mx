@@ -35,7 +35,7 @@ Sobre §MESA-ALZA (`API_CONTRACT_MESA_ALZA.md`, «MA»). `BS` = `backend/src/mod
   - **LÍMITE (2026-12-27):** si falla escribir la marca, solo queda en el log; el freno responde igual y la regla 6 puede cerrar la solicitud hasta que otro intento frenado la escriba.
   - **Excepción AUTO:** si nadie confirma, el vendedor no se entera; la marca guarda sus cartas.
 - **Campana** (`pendings.service.ts:108-121`): la cláusula (b) pasa de `ineProvided` a «`ineRequired` y sin las dos llaves».
-- **Cuenta del vendedor, solo qué se muestra** (`KycSection.tsx`; imprescindible): la retención borra llaves, no estado (`ine-retention.service.ts:85-88`). Sin archivo leen «Ya tenemos tu INE» (`pending`) o «No volveremos a pedirte la INE» (`verified`). Con `pending` o `verified` **y** `ineOnFile === false`, **toda** la sección se pinta como `none` (también «Estado», `:97`). NO se toca la subida (`PhotoUploader`, `updateKyc`, almacenamiento, retención) ni los demás casos.
+- **Cuenta del vendedor, solo qué se muestra** (`KycSection.tsx`; imprescindible): la retención borra llaves, no estado (`ine-retention.service.ts:85-88`). Sin archivo leen «Ya tenemos tu INE» (`pending`) o «No volveremos a pedirte la INE» (`verified`). Con `pending` o `verified` **y** `ineOnFile === false`, **toda** la sección se pinta como `none` (también «Estado»; su texto, criterio 14). NO se toca la subida (`PhotoUploader`, `updateKyc`, almacenamiento, retención) ni los demás casos.
 
 ## Errores y respuestas
 - `422 INE_REQUIRED` (alza) `details:{ sellRequestId, grossCents, itemId, agreedCents, approveCents, reason:'missing'|'rejected' }`. En `receive`: la primera línea en alza. Nunca el umbral.
@@ -44,11 +44,13 @@ Sobre §MESA-ALZA (`API_CONTRACT_MESA_ALZA.md`, «MA»). `BS` = `backend/src/mod
 - **Bitácora** `buylist.item.approve|adjust` (MA): se suman `requestCapCents` y `overRequestCap` (boolean) en alza; si no, `null`.
 
 ## Pantalla (no calcula dinero)
-- En la fila, por el camino de MA (`priceRiseFrom`). Con `ineMissing` (manda sobre `overRequestCap`): su texto, casilla `increase.readCheckIne` y botón, que reenvía la MISMA decisión (`approve`, o `adjust` con su monto) solo con `expectedApprovedCents`. ⛔ El de hoy manda siempre `approve` (`M5View.tsx:2064-2070`): tras un `adjust` guardaría lo pactado. Con `overRequestCap`: 2ª frase, casilla `increase.readCheckCap` y «Aprobar y pagar {amount}» reenvía ambos campos. `422` y tope del operador: sin botón.
-- **Doble toque, los dos botones:** apagados hasta marcar su casilla y mientras viaja (también `adjust`; hoy no, `:2051`); todo `409` nuevo (también si cambió `G`) llega sin marcar; foco al aviso. El servidor no cambia (`BS:7769-7785`, `BS:9850`).
+- En la fila, por el camino de MA (`priceRiseFrom`). Con `ineMissing` (manda sobre `overRequestCap`): su texto, casilla `increase.readCheckIne` y botón, que reenvía la MISMA decisión (`approve`, o `adjust` con su monto) solo con `expectedApprovedCents`. Con `overRequestCap`: 2ª frase, casilla `increase.readCheckCap` y «Aprobar y pagar {amount}» reenvía ambos campos. `422` y tope del operador: sin botón.
+- **Doble toque, los dos botones:** apagados hasta marcar su casilla y mientras viaja (también `adjust`); todo `409` nuevo (también si cambió `G`) llega sin marcar; foco al aviso. El servidor no cambia (`BS:7769-7785`, `BS:9850`).
+- «Aprobar» sigue apagado tras confirmar, hasta recargar la lista; y tras `422` de INE o tope que respondió al botón de la FILA (también si reenvió `adjust`), mientras dure el aviso. Un clic a <24 px y <600 ms del último botón no marca la casilla. Rojo: encendido; marcada.
 - `error-audience.ts:70`: `per_request_raise` es del operador. `INE_REQUIRED` en oferta/autorización elige texto por `details.reason`.
 
 ## Textos (`messages/{es,en}.json`; correo en backend). Al vendedor, sin cifras ni topes
+`error-audience.test.ts` LEE la fila «Oferta sin INE»: conservar su comienzo y la forma «a» → «b» con `;`.
 | Dónde | es | en |
 |---|---|---|
 | Fila, `409` con `ineMissing` | «Esta carta se pagaría en {amount} (pactado {agreed}) y la solicitud sumaría {gross}: falta la INE del vendedor en su expediente. No se guardó nada y este toque no le envió ningún aviso.» | «This card would be paid at {amount} (agreed {agreed}) and the request would add up to {gross}: the seller's ID is not on file. Nothing was saved and this tap sent them nothing.» |
@@ -60,15 +62,15 @@ Sobre §MESA-ALZA (`API_CONTRACT_MESA_ALZA.md`, «MA»). `BS` = `backend/src/mod
 | Casilla `…increase.readCheckCap` | «Leí las cifras: quiero pagar {amount} y autorizo pasar el máximo por solicitud.» | «I read the amounts: I want to pay {amount} and I authorize going over the per-request maximum.» |
 | Súper-admin, 2ª frase | «Además, la solicitud contaría {gross} y pasa el máximo por solicitud de este vendedor ({cap}). Si confirmas, lo autorizas tú.» | «Also, the request would count {gross}, above this seller's per-request maximum ({cap}). If you confirm, you are authorizing it.» |
 | Oferta sin INE (`es.json:11931`): cambian tres frases | «él no recibió aviso» → «este intento no le envió ningún aviso»; «desde su perfil» → «desde su cuenta, en «Verificación de identidad»,»; «por este monto se lo tenemos que pedir» → «esta solicitud la requiere» | “the seller was not notified” → “this attempt sent them nothing”; “from their profile” → “from their account, under “Identity verification”,”; “at this amount we have to ask for it” → “this request requires it” |
-| Oferta/autorización, INE rechazada | «La oferta no salió: la INE del vendedor está rechazada y esta solicitud la requiere. No se guardó nada. Cuando la vuelva a subir, emite otra vez.» | «The offer was not sent: the seller's ID was rejected and this request requires it. Nothing was saved. Once they upload it again, send it again.» |
+| Oferta/autorización, INE rechazada (`admin.m5.flow.f2.increase.offerIneRejected`) | «La oferta no salió: la INE del vendedor está rechazada y esta solicitud la requiere. No se guardó nada. Cuando la vuelva a subir, emite otra vez.» | «The offer was not sent: the seller's ID was rejected and this request requires it. Nothing was saved. Once they upload it again, send it again.» |
 | Campana, `body` (`es.json:97`; también sin venta) | «Sube tu INE desde tu cuenta. Si rechazamos la anterior, ahí ves por qué.» | «Upload your ID from your account. If we rejected the last one, you'll see why there.» |
 | Correo, asunto | «TCG HUNT — Necesitamos tu identificación» | «TCG HUNT — We need your ID» |
 | Correo: título · antetítulo · botón | «Necesitamos tu identificación» · «TU IDENTIDAD» · «SUBIR MI IDENTIFICACIÓN» | «We need your ID» · «YOUR IDENTITY» · «UPLOAD MY ID» |
 | Correo, cuerpo (folio y botón a `account`) | «Para continuar con tu venta necesitamos tu identificación oficial (INE). Súbela desde tu cuenta, en «Verificación de identidad». Tus cartas siguen con nosotros y no tienes que enviar nada más.» | «To continue with your sale we need your official ID. Upload it from your account, under “Identity verification”. We still have your cards and you don't need to send anything else.» |
 
 ## Paso 0 y pruebas previas
-- S4 (ratificado 2026-12-27). Lista cerrada de pruebas previas tocadas: `buylist.m5a-offer-aml` (siembra), `mesa-alza.e2e`, `mesa-alza-kit`, `avisos.pendings`, `buylist-sweep.closedat`, `mail.privacy-footer`, `refund-review`; en esta, solo `+2 −0` (`'sellRequestIneRequestedTemplate'` en su orden y un comentario). Otra ⇒ PARAR.
-- S6 (`frontend`, SUPUESTO) Apagado, el botón no recibe doble toque ni Enter; existe en toda fila con `adjust`.
+- S4 (ratificado). Lista cerrada de pruebas previas tocadas: `buylist.m5a-offer-aml` (siembra), `mesa-alza.e2e`, `mesa-alza-kit`, `avisos.pendings`, `buylist-sweep.closedat`, `mail.privacy-footer`, `refund-review`; en esta, solo `+2 −0` (`'sellRequestIneRequestedTemplate'` en su orden y un comentario). Otra ⇒ PARAR.
+- S6 (corregido) La línea ya aprobada tiene «Ajustar» sin «Aprobar»: con un `409`, el botón que confirma va junto a la insignia. Rojo: sin él; que reenvíe `approve`.
 - **NO MEDIBLE:** diales reales, cuentas de operador, alzas aprobadas sin pagar.
 
 ## Aceptación (fábrica: INE y solicitud 300000, operador 150000, mensual 1000000; en 1-3 el `422` `missing` es tras confirmar)
@@ -85,7 +87,7 @@ Sobre §MESA-ALZA (`API_CONTRACT_MESA_ALZA.md`, «MA»). `BS` = `backend/src/mod
 11. Marcada (también por `409` sin confirmar), recibida hace 31 días con línea sin veredicto ⇒ no se abandona, sin o con INE; sin marca, o decidida y no pagable, como hoy. Rojo: quitar la exclusión. Con marcas en la base, una lista para pagarse y sin pagar (marcada ella u otra), a 31 días ⇒ no se abandona. Rojo: con marcas, excluir solo las marcadas.
 12. Campana: aparece al confirmar, se apaga al subir las dos fotos; quien subió tras el alta no la ve; su texto no habla de venta. Rojo: `ineProvided`; «tu venta».
 13. `frontend` **Navegador** es/en 390/1280: INE antes y después de confirmar, rechazada, operador, súper-admin, cifras del servidor. Con `ineMissing` (tras `approve` y `adjust`) y con `overRequestCap`, el criterio 20 de MA: doble toque, doble Enter o Enter sostenido ⇒ un envío, nada guardado ni pedido; marcar y tocar (también con teclado) ⇒ un envío con la decisión y campos del aviso. Rojo: texto genérico; botón donde no toca; «pedida» antes de confirmar; «por este monto» en oferta; botón encendido sin marcar; conservar la marca; tras `adjust`, reenviar `approve`.
-14. `frontend` Cuenta `pending` o `verified` sin archivo: dice «Sin INE», nunca «verificada», y se puede subir; con archivo, igual que hoy. Rojo: condición solo por estado; omitir `verified`.
+14. `frontend` Cuenta `pending` o `verified` sin archivo: dice «Sin INE», nunca «verificada», y se puede subir; con archivo, igual que hoy. Sin archivo, en vez de `noneBody` va `account.kyc.noFileBody`: «Tu expediente no tiene las fotos de tu INE. Algunas ventas la requieren: puedes subirlas aquí.» / “Your ID photos are not on file. Some sales require them: you can upload them here.” Rojo: condición solo por estado; omitir `verified`; `noneBody`.
 
 ## Reparto, reversa
 - `backend` 1-12; `frontend` 13-14 y su mock; `qa` 1-14. `seguridad-lead`: cobrar sobre umbral o tope sin INE (orden de actos, carreras, `receive`, `adjust`, «No llegó») y que la regla 6 cierre lo no marcado.
