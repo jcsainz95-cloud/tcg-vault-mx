@@ -54,6 +54,26 @@ describe('«Mis boletos»', () => {
     expect(qrs.map(decode)).toEqual(TICKETS.map((t) => `https://tcghunt.mx/card-show/boleto#${t.code}`));
   });
 
+  it('CSB-38: junto a cada QR, a la vista y sin abrir nada, qué decir si no se lee en la puerta', async () => {
+    open();
+    const qrs = await screen.findAllByRole('img', { name: /Código QR/ });
+    const texts = screen.getAllByText('Si tu QR no se lee en la puerta, di tu nombre o tu número de compra.');
+    expect(texts).toHaveLength(qrs.length);
+    texts.forEach((t, i) => {
+      // En la misma tarjeta que su QR (una captura de ese boleto lo incluye) y sin nada que lo esconda al imprimir.
+      expect(t.closest('li')).toBe(qrs[i].closest('li'));
+      expect(t.closest('details, [hidden], [aria-hidden="true"]')).toBeNull();
+      expect(t.className).not.toMatch(/hidden|sr-only/);
+    });
+  });
+
+  it('CSB-38: sin QR (sin pago) no se habla de la puerta', async () => {
+    answers = [() => json({ ...ORDER, status: 'expired' })];
+    open();
+    await screen.findByText('Esta compra venció y no tiene boletos.');
+    expect(screen.queryByText(/no se lee en la puerta/)).toBeNull();
+  });
+
   it('pagada: «Qué sigue» con correo y spam, reenviar a cada quien, puerta y el contacto de la página (EV §5)', async () => {
     window.history.replaceState(null, '', '/card-show/boletos?o=o-1#t=TOK-SECRETO');
     render(<TicketsClient contact={{ email: 'ayuda@ejemplo.test', whatsapp: '525500000000' }} />);

@@ -38,6 +38,8 @@ function Ticket({ t, isPass }: { t: CsOrderTicket; isPass: boolean }) {
         <>
           <QrCode code={t.code as string} label={C.qrAlt(t.label, what)} />
           <p className="text-sm text-muted">{C.show}</p>
+          {/* Dentro de la tarjeta: sale en la captura de pantalla y al imprimir (CSB-38). */}
+          <p className="text-sm">{C.unreadable}</p>
         </>
       ) : (
         <p className="font-mono text-sm uppercase tracking-label text-accent">{C.voidTicket}</p>

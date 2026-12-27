@@ -114,6 +114,8 @@ export const TICKETS_COPY = {
   disputed: 'Esta compra está en aclaración con el banco. Sus boletos no sirven.',
   unknown: 'Esta compra no está disponible.',
   show: 'Enseña este código en la entrada.',
+  /** Literal de `docs/DECISIONES.md` (E2b-2, CSB-38). */
+  unreadable: 'Si tu QR no se lee en la puerta, di tu nombre o tu número de compra.',
   keep: 'Guarda esta liga: con ella vuelves a ver tus códigos.',
   sentTo: (email: string) => `Comprado con el correo ${email}.`,
   pass: 'Pase anual',
