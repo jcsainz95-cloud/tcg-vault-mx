@@ -138,10 +138,10 @@
 - Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
 - NO MEDIDO: pantalla, CI (aquí Node 22, CI 24), tienda, Stripe real, resto de la integración, `on` con evidencia real de corte.
 
-## Frontend (frontend) — 2026-12-27 · BINDER-MOVIL-PRECIOS (`901dfac5`, texto exacto + `e2e/admin-binder-precios.spec.ts`) · rama `claude/binder-movil`, sin push · pendiente qa + seguridad-lead
-- «Precios» del panel de la carta: abierta para `super_admin` aunque el rol llegue tarde (el toque a mano manda); plegada, renglón ≥ 44 px con borde y galón; a otra cuenta, línea `admin.drawer.pricesOwnerOnly`. Sin cambios de peticiones ni permisos.
-- Medido: vitest (`admin/m1`, `master-set`, `m11`, i18n) 1534/1534; mutaciones 9/9 rojas; tsc y lint 0; Playwright 4/4 `mockOnly` nuevas (es/en, 390/820/1280; falta el censo, devops).
-- Observado, sin construir: el refresco de token no guarda el usuario, pero `AdminShell.tsx:119` vuelve a pedir el perfil (`getMe`) en cada carga del panel (por lectura); en 390 px cabecera y botones ocupan ≈ 260 px y con 0 piezas «Alta rápida» (con su propio «Comprar») queda encima de «Precios», también a 820. NO MEDIDO: servidor real, Safari/iPhone, lector de pantalla.
+## Frontend (frontend) — 2026-12-27 · §CARDSHOW-FECHAS-2027 (`1759c3ca`) · rama `claude/cardshow-fechas-2027`, sin push · pendiente qa + seguridad-lead
+- `/card-show` (`before` y `after`), etiquetas de compartir e imagen con las fechas vigentes (lista en `content/card-show-page.ts`, hora de CDMX); imágenes: `scripts/card-show-og.mjs`. `card-show-cdmx.ics` sigue con diciembre 2026 (correos viejos; la página `before` no lo enlaza).
+- Medido: vitest 8151/8151 (13 omitidas previas), tsc y lint rc 0; tienda compilada con sustituto local: 4 imágenes `200` `image/png` 1200×630, sin desplazamiento a 390. NO MEDIDO: producción, Playwright, WhatsApp/redes reales, Safari.
+- BINDER-MOVIL-PRECIOS (`901dfac5`, publicado): observado sin construir, a 390 y 820 «Alta rápida» queda encima de «Precios» con 0 piezas; 4 `mockOnly` sin censo (devops). NO MEDIDO: servidor real, Safari/iPhone, lector de pantalla.
 - Venían abiertos: §PATRON-COMPRA sin insignia del patrón en la línea del portal; avisos de «Entregada» en «Piezas rechazadas» y panel «No aceptar» (por lectura); SPEI-PANTALLA, BD-Q2; §BURBUJAS pasada 2 sin gate.
 
 ## Cierre de stream / release (devops)
