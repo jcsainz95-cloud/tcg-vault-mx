@@ -70,6 +70,14 @@ export function representativeSourceOf(quotesSnapshot: unknown, proposedMxnCents
   return exact?.source ?? admitted[0]?.source ?? 'tcgcsv_singles';
 }
 
+/**
+ * §FRENO-RETENCION R4: espacio de llaves del candado por variante y eje (`pg_advisory_xact_lock(int, int)`). Todo «cerrar el vigente
+ * + dar de alta el nuevo» de la cola pasa por él, así que no quedan dos casos vigentes de la misma variante.
+ */
+export const PRICE_REVIEW_GATE_NAMESPACE = 118_125_040;
+/** La transacción del freno solo toca la base; espera a otra corrida de la misma variante o a un `resolve` que tenga la fila. */
+const BRAKE_TX = { timeout: 15_000, maxWait: 10_000 } as const;
+
 /** Aviso «sin asentarse» diferido al final del barrido de la variante (FRENO-16). */
 interface StuckNotice {
   nk: string;
@@ -116,8 +124,10 @@ export class PriceReviewService {
    * - Abrir o renovar ⇒ encola `review_open` (§DYN.5.3/.9): cierra la ventana entre que el barrido escribió el
    *   pico y que el caso existe. Solo retiene, así que no adelanta ningún movimiento de mercado.
    *
-   * Devuelve el id del caso abierto (o null). Idempotente por el `findFirst` de dedupe (doctrina de la
-   * casa, SIN índice único).
+   * §FRENO-RETENCION R1/R4: cerrar el vigente y dar de alta el nuevo van en UNA transacción (si el alta falla, el cierre se deshace y la
+   * retención sigue), con candado por variante+eje. Encolar y «sin asentarse» van DESPUÉS de confirmar.
+   *
+   * Devuelve el id del caso abierto (o null). Idempotente por el `findFirst` de dedupe y la relectura bajo candado (SIN índice único).
    */
   async recordArbiterDecision(
     key: ReviewVariantKey,
@@ -131,15 +141,13 @@ export class PriceReviewService {
       orderBy: { createdAt: 'desc' },
     });
     // §PRECIO-EVIDENCIA PE-8 (c): un caso vigente cuyo candidato ya no es la referencia de hoy (±10 %) se cierra solo, sin correo por carta.
+    // §FRENO-RETENCION R1: ese cierre NO va solo: se aplaza a la transacción del alta del nuevo.
+    let stale: { id: string } | null = null;
     if (existing && evidence?.resolveStale && decision.openCase) {
       const today = robust.robustMarketMxnCents ?? 0;
       if (today > 0 && Math.abs(existing.proposedMxnCents - today) * 100 > 10 * today) {
-        const closed = await this.prisma.priceReviewCase.updateMany({
-          where: { id: existing.id, status: vigenteStatusWhere() },
-          data: { status: PriceReviewStatus.superseded, resolvedAction: 'evidence_resolved', resolvedAt: new Date() },
-        });
-        if (closed.count !== 1) return null;
-        existing = null;
+        stale = existing;
+        existing = null; // sin caducidad y cadena nueva
       }
     }
 
@@ -166,56 +174,80 @@ export class PriceReviewService {
       stuck = expired.stuck;
     }
 
-    if (existing) {
-      // Mismo candidato ⇒ nada que hacer (idempotente). Candidato distinto ⇒ el viejo pasa a
-      // `superseded` y nace otro `open` (ARCHITECTURE §4.PRE (d), transición «llega un candidato nuevo»).
-      if (existing.proposedMxnCents === proposed) {
-        if (stuck) await this.sendStuck(key, stuck, existing.id);
-        return existing.id;
-      }
-      const sup = await this.prisma.priceReviewCase.updateMany({
-        where: { id: existing.id, status: vigenteStatusWhere() },
-        data: { status: PriceReviewStatus.superseded, resolvedAt: new Date() },
-      });
-      // Carrera humano/barrido: el dueño resolvió el caso entre la lectura y este cierre ⇒ no reabrir con la base vieja.
-      if (sup.count !== 1) return null;
+    // Mismo candidato ⇒ nada que hacer (idempotente). Candidato distinto ⇒ el viejo pasa a `superseded` y nace otro `open`
+    // (ARCHITECTURE §4.PRE (d), transición «llega un candidato nuevo»).
+    if (existing && existing.proposedMxnCents === proposed) {
+      if (stuck) await this.sendStuck(key, stuck, existing.id);
+      return existing.id;
     }
 
-    // §FRENO-CADUCA (carrera humano/barrido): el caso vigente se resolvió (a mano o por caducidad) DESPUÉS de que este barrido leyó
-    // la base congelada. Decidir con ella abriría otro caso con la base vieja y resucitaría la retención: no-op (mañana reevalúa).
-    if (!existing && decision.conservedMxnCents != null) {
-      const justClosed = await this.prisma.priceReviewCase.findFirst({
-        where: {
+    const prior = stale ?? existing;
+    const chainStart = existing ? (existing.chainStartedAt ?? existing.createdAt) : null;
+    const lockKey = JSON.stringify([key.cardId, key.productType, key.gradeKey, key.finish, key.cardProductId ?? null, key.sealedProductId ?? null, axis]);
+    // §FRENO-RETENCION R1/R4: dentro, solo base de datos. Si el alta falla, el cierre se deshace con ella.
+    const outcome = await this.prisma.$transaction(async (tx): Promise<{ id: string; born: boolean } | null> => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${PRICE_REVIEW_GATE_NAMESPACE}::int, hashtext(${lockKey}))`;
+      const closePrior = async (): Promise<boolean> => {
+        const closed = await tx.priceReviewCase.updateMany({
+          where: { id: prior!.id, status: vigenteStatusWhere() },
+          data: { status: PriceReviewStatus.superseded, resolvedAt: new Date(), ...(stale ? { resolvedAction: 'evidence_resolved' } : {}) },
+        });
+        return closed.count === 1;
+      };
+      if (!prior) {
+        // R4: sin caso previo se relee DENTRO del candado; si otra corrida ya lo abrió, no nace un segundo.
+        const current = await tx.priceReviewCase.findFirst({
+          where: { ...this.whereKey(key), axis, status: vigenteStatusWhere() },
+          orderBy: { createdAt: 'desc' },
+          select: { id: true },
+        });
+        if (current) return { id: current.id, born: false };
+      }
+      // §FRENO-CADUCA (carrera humano/barrido): el caso vigente se resolvió (a mano o por caducidad) DESPUÉS de que este barrido leyó
+      // la base congelada. Decidir con ella abriría otro caso con la base vieja y resucitaría la retención: no-op (mañana reevalúa).
+      if (!existing && decision.conservedMxnCents != null) {
+        const justClosed = await tx.priceReviewCase.findFirst({
+          where: {
+            ...this.whereKey(key),
+            axis,
+            baselineMxnCents: decision.conservedMxnCents,
+            resolvedAt: { gte: new Date(Date.now() - 5 * 60_000) },
+            OR: [{ status: { in: [PriceReviewStatus.accepted, PriceReviewStatus.manual] } }, { resolvedAction: 'auto_expire' }],
+          },
+          select: { id: true },
+        });
+        if (justClosed) {
+          if (stale) await closePrior(); // referencia vieja: el cierre va solo, como siempre
+          return null;
+        }
+      }
+      // Carrera humano/barrido: el dueño resolvió el caso entre la lectura y este cierre ⇒ no reabrir con la base vieja.
+      if (prior && !(await closePrior())) return null;
+
+      const born = new Date();
+      const created = await tx.priceReviewCase.create({
+        data: {
           ...this.whereKey(key),
           axis,
+          proposedMxnCents: proposed,
           baselineMxnCents: decision.conservedMxnCents,
-          resolvedAt: { gte: new Date(Date.now() - 5 * 60_000) },
-          OR: [{ status: { in: [PriceReviewStatus.accepted, PriceReviewStatus.manual] } }, { resolvedAction: 'auto_expire' }],
+          jumpFactorMilli: decision.jumpFactorMilli,
+          sourceCount: robust.sourceCount,
+          familyCount: robust.familyCount,
+          consensus: robust.consensus,
+          quotesSnapshot: robust.quotes as unknown as object,
+          status: PriceReviewStatus.open,
+          // §FRENO-CADUCA: el caso que nace al sustituir a otro de la MISMA variante hereda su cadena; el primero = ahora.
+          createdAt: born,
+          chainStartedAt: chainStart ?? born,
         },
         select: { id: true },
       });
-      if (justClosed) return null;
-    }
+      return { id: created.id, born: true };
+    }, BRAKE_TX);
+    if (!outcome) return null;
+    if (!outcome.born) return outcome.id;
 
-    const born = new Date();
-    const created = await this.prisma.priceReviewCase.create({
-      data: {
-        ...this.whereKey(key),
-        axis,
-        proposedMxnCents: proposed,
-        baselineMxnCents: decision.conservedMxnCents,
-        jumpFactorMilli: decision.jumpFactorMilli,
-        sourceCount: robust.sourceCount,
-        familyCount: robust.familyCount,
-        consensus: robust.consensus,
-        quotesSnapshot: robust.quotes as unknown as object,
-        status: PriceReviewStatus.open,
-        // §FRENO-CADUCA: el caso que nace al sustituir a otro de la MISMA variante hereda su cadena; el primero = ahora.
-        createdAt: born,
-        chainStartedAt: existing ? (existing.chainStartedAt ?? existing.createdAt) : born,
-      },
-      select: { id: true },
-    });
     // §DYN.5.9: la venta de la variante pasa a retener YA (no al siguiente `daily`). Solo las variantes que lee el cuerpo
     // (sin producto separado ni sellado) y solo las piezas que ya tienen fila: una sin fila se precia en vivo, ya retenida.
     if (key.cardProductId == null && key.sealedProductId == null) {
@@ -225,8 +257,8 @@ export class PriceReviewService {
         { onlyWithRow: true },
       );
     }
-    if (stuck) await this.sendStuck(key, stuck, created.id);
-    return created.id;
+    if (stuck) await this.sendStuck(key, stuck, outcome.id);
+    return outcome.id;
   }
 
   /** §PRECIO-EVIDENCIA PE-9: reprecia las piezas PROPIAS de las variantes cortadas tras la corrida que corta (sin esperar al `daily` de mañana). */

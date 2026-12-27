@@ -22,6 +22,8 @@ function makeService(prismaOverrides: any = {}, listingPrices?: any) {
     // v1.91 errata (A): resolve() corre en UNA transacción (guard-first). El mock ejecuta el callback
     // con el mismo cliente (tx = prisma), así los `tx.priceReviewCase.*` caen en los mismos jest.fn.
     $transaction: jest.fn(async (cb: any) => cb(prisma)),
+    // §FRENO-RETENCION R4: el candado por variante del alta (`pg_advisory_xact_lock`).
+    $executeRaw: jest.fn().mockResolvedValue(1),
   };
   const audit: any = { log: jest.fn().mockResolvedValue(undefined) };
   const pricing: any = {
