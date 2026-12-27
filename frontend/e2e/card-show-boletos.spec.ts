@@ -38,7 +38,7 @@ for (const width of WIDTHS) {
     });
 
     for (const locale of ['es', 'en'] as const) {
-      test(`panel (${locale}): precios propuestos sin guardar y Pase anual sin interruptores`, async ({ page }) => {
+      test(`panel (${locale}): precios propuestos sin guardar y Pase anual con la venta apagada`, async ({ page }) => {
         mockOnly('evento y temporada de prueba del modo mocks');
         const es = locale === 'es';
         // La apertura propuesta es la mayor entre 15-ene-2027 y hoy (§8): reloj del navegador fijo antes del 15.
@@ -50,7 +50,7 @@ for (const width of WIDTHS) {
         await expect(price).toHaveValue('150');
         await expect(page.getByLabel(es ? 'Cupo de pases' : 'Passes available')).toHaveValue('200');
         await expect(page.getByTestId('cs-pass-status')).toContainText(es ? 'No se está vendiendo' : 'Not on sale');
-        await expect(page.getByRole('switch', { name: /Pase anual|Annual Pass/ })).toHaveCount(0);
+        await expect(page.getByRole('switch', { name: /Pase anual|Annual Pass/ })).toHaveAttribute('aria-checked', 'false');
         await shot(page, `panel-pase-${locale}-${width}`);
         await page.getByRole('button', { name: es ? 'Guardar Pase anual' : 'Save Annual Pass' }).click();
         await expect(page.getByText(es ? '✓ Guardado' : '✓ Saved')).toBeVisible();
