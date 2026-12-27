@@ -4,6 +4,7 @@ import localFont from 'next/font/local';
 import { headers } from 'next/headers';
 import { NONCE_HEADER } from '@/security/csp';
 import { CARD_SHOW } from '@/content/card-show';
+import { cardShowShare } from '@/content/card-show-page';
 import { fetchCardShowPage } from '@/lib/api/card-show-page';
 import { CardShowMeasurement } from '@/components/consent/CardShowMeasurement';
 import { VisitOriginCapture } from '@/components/consent/VisitOriginCapture';
@@ -67,17 +68,13 @@ const brand = localFont({
   adjustFontFallback: false,
 });
 
-const OG_DESCRIPTION =
-  'Card Show CDMX · 5 y 6 de diciembre de 2026 · San José Insurgentes. Entrada libre, torneos y la mejor compra-venta de cartas.';
-// Imagen de compartir (BLOQ-10): placeholder de marca; marketing la reemplaza (ver FRONTEND_NOTES).
-const OG_IMAGE_URL = '/card-show/og.png';
-
 /** CSR-15: con `brand.jakomi=false` no queda mención de Jakomi ni en las etiquetas de compartir (caché de 30 s de la página). */
 export async function generateMetadata(): Promise<Metadata> {
   const jakomi = (await fetchCardShowPage())?.brand.jakomi !== false;
   const who = jakomi ? 'TCG HUNT × Jakomi' : 'TCG HUNT';
-  const description = `${OG_DESCRIPTION} ${who}.`;
-  const title = `Card Show CDMX — ${who}`;
+  // §CARDSHOW-FECHAS-2027: fechas vigentes y su imagen, calculadas en cada petición.
+  const { title, description, alt, image } = cardShowShare(who);
+  const imageUrl = `/card-show/${image}`;
   return {
     // Resuelve URLs relativas de OG/twitter a absolutas (lo exige Next para `openGraph.images`).
     metadataBase: new URL(CARD_SHOW.homeUrl),
@@ -93,9 +90,9 @@ export async function generateMetadata(): Promise<Metadata> {
       type: 'website',
       locale: 'es_MX',
       url: CARD_SHOW.canonicalUrl,
-      images: [{ url: OG_IMAGE_URL, width: 1200, height: 630, alt: `Card Show CDMX · ${who}` }],
+      images: [{ url: imageUrl, width: 1200, height: 630, alt }],
     },
-    twitter: { card: 'summary_large_image', title, description, images: [OG_IMAGE_URL] },
+    twitter: { card: 'summary_large_image', title, description, images: [imageUrl] },
   };
 }
 
