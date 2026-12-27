@@ -131,13 +131,12 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-26 · §MESA-ALZA reglas 1 a 6, 8 a 12 (`9730cbb3`, `eab4f91f`, `4778e585`, `cebb4428`, `5e1ab60f`) · rama `claude/mesa-alza`, sin push, sin migración · pendiente qa + seguridad-lead
-- Criterios 1-11 y 15-18 en `mesa-alza` 36/36 (incluye `receive` contra `approve` a la vez, 20/20), cada uno visto rojo con su mutación; 53 suites de la mesa 1100/1100; unitarias 12097/12106 (9 rojas solo con mi entorno de llaves inventadas: `pii-crypto`, `health.stripe-mode`, 35/35 sin ellas); `tsc` y lint 0. Una decisión que no es alza hace las mismas consultas que antes (19/18/22/21).
-- Medido (S7): súper-admin lleva 250000 a 320000 (sin o con INE) y paga; operador con override por solicitud 100000 lleva 90000 a 120000 y se paga ⇒ hueco §MESA-ALZA-TOTAL.
-- Pruebas previas cambiadas: `expectedApprovedCents` en `buylist-es-f3`, `buylist-es-gate-cierre`, `no-llego-aprobada`, `patron-compra`; `mesa-version:250` espera `version_mismatch` (regla 12).
-- Por ratificar (arquitecto): líneas `skip` fuera del bruto; la comprobación de la regla 11 va antes de las de la versión; criterio 16(b) medido con 4000 (5000 choca con el tope ×2); con oferta, `approvedPriceCents` en el cuerpo ya era `422`.
-- Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2, NV-S1, NV-Q1, `deposit:null`, NL-S2..S6, ORDEN-CARTAS-SOLICITUD (2027-01-31); §CONSOLAS-ANCLA: su «por ratificar» y `ids-stamped-ingest` «22880» (no re-medidos).
-- NO MEDIDO: pantalla contra este servidor, CI (aquí Node 22 local), tienda, Stripe real, resto de la integración.
+## Backend (backend) — 2026-12-27 · §MESA-ALZA-TOTAL criterios 1 a 12 (`c0829e2e`, `fb5b483d`, `88fdf352`, `20fad412`, `bed56acf`) sobre §MESA-ALZA · rama `claude/mesa-alza-total`, sin push, sin migración · pendiente frontend (13-14), qa y seguridad-lead
+- `mesa-alza` + `mesa-alza-total` 74/74; 33 suites e2e (mesa, KYC, avisos) 770/775, las 5 rojas = la foto de `mesa-alza` contaba la marca nueva, corregida en su kit; unitarias de lo tocado 103/103 suites (2481/2481); `tsc` y lint 0. Mutaciones 20/20 caen; carrera del criterio 10: 40 rondas, `422+422+422`, 1 correo siempre.
+- Pruebas previas cambiadas: `mesa-alza` :154, :315, :325, :334 (claves nuevas) y su kit (`photo` excluye `buylist.raise.held`); `avisos.pendings` :73; `buylist.m5a` :416 (siembra INE); `sweep.closedat` (doble con `auditLog`); `privacy-footer` (render nuevo).
+- Por ratificar (arquitecto): la oferta con `ineRequired` ya encendida exige INE también bajo el umbral; `overRequestCap` es `null` al súper-admin con monto tecleado; título y botón del correo; una marca fallida solo se anota en log.
+- MA-Q5 («Bajar precio» con `receivedLanguage` contra un alza, simultáneos): `503` en la cabeza previa 33/120, con el lote 15/120; sigue abierto. Previos abiertos: L3-S-2, L3-S-5, QA-L3-2, NV-S1, NV-Q1, `deposit:null`, NL-S2..S6, ORDEN-CARTAS-SOLICITUD (2027-01-31).
+- NO MEDIDO: pantalla contra este servidor, CI (aquí Node 22 local), tienda, Stripe real, subida real de INE (sin almacén de archivos), resto de la integración.
 
 ## Frontend (frontend) — 2026-12-26 · §MESA-ALZA pantalla (`bf51e863`..`fa3fc3a3`) + arreglo MA-Q2/Q1/Q3 (`627f517e` y su candado Playwright) · rama `claude/mesa-alza`, sin push · el arreglo está pendiente de qa
 - MA-Q2 cerrado (tienda simulada; 390×844, 1280×720, 1280×900, es/en; alza en dos cartas y tope): botón entero antes 6/18 (solo tope), ahora 18/18; aviso antes 0/18, ahora 18/18. MA-Q1 cerrado. MA-Q3 solo el foco; la cifra a la vista sigue sin refrescarse sola.
