@@ -126,11 +126,11 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-27 · §CORREOS-RESUMEN ronda 2 (enmienda 3) construida y medida · rama `claude/correos-resumen`, sin push · pendiente qa + seguridad-lead
-- «Liberado», «sin asentarse» y vendedores del Card Show van en el resumen de las 08:00; reintento cada hora (09-23 MX); el aviso suelto de vendedor, solo a `INTERNAL_NOTICE_CC`. `prisma` = `279efabb`.
-- Ronda 2: candado de sellados al día; 6 liberados dicen «El otro…»; ventas ilegibles sin avisos salen con aviso desde el 3.er intento (CR-10).
-- Medido: unit 12102/12102 (696 suites); integración del encargo 92/92 (8 suites); `tsc`, lint y secretos 0; mutaciones de la ronda 7/7 caen.
-- Por ratificar: dentro de «Falta una parte», el renglón de ventas va después de los de bloques (§5 no fija ese orden).
+## Backend (backend) — 2026-12-27 · §CORREOS-RESUMEN ronda 3 (enmienda 4) construida y medida · rama `claude/correos-resumen`, sin push · pendiente qa + seguridad-lead
+- Freno: error atrapado por variante en sus dos recorridos (CR-11); reintento solo con tope de 6 intentos por día resumido (CR-12); atrasado: «Ventas del {fecha}» sin línea operativa (CR-13); cierre nuevo de liberados con enlace a Inventario; CR-1 con hora fija. `prisma` = `79358b57`.
+- Medido: unit 12102/12102 (696 suites); integración del encargo 486/487 (30/31 suites); `tsc`, lint y secretos 0; mutaciones 5/5 caen.
+- ABIERTO (previo a esta ronda): `ids-stamped-ingest.e2e-spec.ts:89` roja local también con el código de `f395d019` (`colgados` 0, esperado 1); causa NO MEDIDA.
+- Por ratificar: el renglón de ventas va después de los de bloques en «Falta una parte»; un `sending` sin `sentAt` no se toca («Atascado» sobre «Tope»).
 - ABIERTO §NETO-VENDEDOR (backend, 2027-01-31): NV-S1 (candado de vencida); NV-Q1 (+arquitecto: la mesa cuenta la baja vencida sin barrer, `pay-spei` 409); fila viva con `closedAt`/`paidAt` debe dar `deposit:null`; la lista aún dice «propuesta esperando» en la vencida. Por ratificar: versión menor con baja retirada `422 OVER_VERSION_CAP`; NL-6 rechazada con baja aceptada `200` con 40000.
 - ABIERTO «No llegó» (2027-01-31): `POST /admin/inventory/items` crea pieza de una línea devuelta (NL-S3, arquitecto); NL-S2 (devuelta y convertida: ni se paga ni se quita); NL-S4, NL-S6; rechazar `other` y aprobar no sirve si es la única carta; ORDEN-CARTAS-SOLICITUD.
 - Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
