@@ -1396,7 +1396,11 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Enter antes de cargar:** el envío nativo lleva solo `q`; filtros, pestaña y orden de la URL se pierden. Se acepta como límite conocido, sin deuda: la búsqueda funciona y conservarlos exige más código en la barra de todas las páginas.
 
 ## §BOUNTY-SUGERENCIAS · «Bounties» sugiere qué pedir (2026-12-27; pedido del dueño 2026-12-26; contrato `API_CONTRACT_BOUNTY_SUGERENCIAS.md`; `pricing` ⇒ gates qa + seguridad-lead; sin migración)
-- **Elegido (defectos, sin respuesta aún del dueño):** señales = ventas de 90 días y demanda publicada; hueco = menos de 2 en inventario; precio = mitad entre tarifa y mercado; 2 piezas; todas las sugeribles, 20 a la vista y «Ver más» (no hay descartar).
+- **Elegido (defectos, sin respuesta aún del dueño):** señales = ventas de 90 días y demanda publicada; hueco = menos de 2 en inventario; precio = mitad entre tarifa y mercado; 2 piezas; todas las sugeribles, 5 a la vista y «Ver más» (no hay descartar).
 - **Evidencia en `on`:** una variante con evidencia de compra no se sugiere (el alta valida contra el mercado crudo y el cotizador ancla o pausa); descartado repetir el ancla en la sugerencia.
 - **Sin escritura nueva:** se confirma con el `PUT` de variante; el navegador vuelve a pedir la fila antes de guardar. Descartado un alta propia con candado de versión: el pago ya está topado al mercado y la tarifa la valida el `PUT`.
+- **Enm. 1, tiempo:** lector ligero de señales en `demand` y lectura por carta; lista p95 ≤ 3 s, fila ≤ 1 s; sin migración. Descartado subir el tope, cachear o tocar `report`.
+- **Enm. 1, hallazgo aparte PERF-DEMANDA (BAJA, solo admin):** lista de deseos 8.0 s y «Demanda sin stock» 8.7 s con 3,000 deseos sembrados (medición de `backend`); sube a MEDIA si se mide > 3 s en la tienda.
+- **Enm. 1, C-EQ-1:** `finish` clase E y la pareja obligatoria desaparece; descartado SELECTOR (ausente da `200`) y `SIN_CLASE_DECLARADA`.
+- **Enm. 1, pantalla:** 5 a la vista para que la lista de bounties no quede enterrada, y el precio que escribió el dueño nunca se sustituye. Ratificados: revisión de precio y producto aparte no se sugieren, demanda sin encolar precios.
 - **Fuera:** sin mercado confiable, tarifa ≥ mercado o precio de compra a mano (se cuentan); ocultar sugerencias (pediría tabla); huecos de álbum sin venta ni demanda.

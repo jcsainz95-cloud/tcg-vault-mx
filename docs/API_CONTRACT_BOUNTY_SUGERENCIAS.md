@@ -4,17 +4,17 @@ Pedido: «en el apartado de bounty me sugieras con base a lo vendido y los hueco
 ## 1. Qué es una sugerencia
 Una variante (carta + acabado), suelta sin gradear, inglés sin sello de liga (`common/card-version.ts:78`; `HECHOS.md:250`), con **señal** y **hueco**.
 - **Vendida** (`soldPieces`): renglones de pedidos con `settledAt` en los últimos **90 días** (constante), estado `settled` o `chargeback`; `refunded` fuera (criterio de `modules/sales-analytics/sales-analytics.service.ts:120,128-134,377-412`). Acabado `OrderItem.finish ?? inventoryItem.finish`; idioma y sello del renglón (`backend/prisma/schema.prisma:1907-1912`). Consulta propia: `top()` corta a 10 por importe.
-- **Pedida**: filas `kind:'card'` y `lowSignal:false` de `DemandGapsService.report` (`modules/demand/demand-gaps.service.ts:131,208-231,249-270,303-326`): clientes con la carta en su lista de deseos y personas que la buscaron (ventana del ajuste que ya usa «Demanda sin stock»). Solo existen si no hay ninguna pieza a la venta de la carta (`:305-307`). Es por carta: se cuelga del acabado más vendido; sin ventas, del de la lista de deseos; sin ninguno, del primero de `Card.availableFinishes` en orden normal, holofoil, reverse holo, resto.
+- **Pedida:** cartas (no términos ni Pokémon) con `lowSignal:false`, con el significado de «Demanda sin stock» (`modules/demand/demand-gaps.service.ts:208-270,305-307`): cuentas activas con la carta en su lista de deseos, personas que la buscaron, y ninguna pieza a la venta de la carta. Las da un **lector ligero** de `demand` (sin precios ni cotizaciones); `report` no se llama ni cambia. Tope de 200 **cartas** por score ↓, clientes + personas ↓, `cardId`. Es por carta: se cuelga del acabado más vendido; sin ventas, del de la lista de deseos; sin ninguno, del primero de `Card.availableFinishes` en orden normal, holofoil, reverse holo, resto.
 - **Hueco** (`onHandQty < 2`): piezas propias (`ownerType='platform'`) en `in_stock` o `listed` (`schema.prisma:133-144`), misma variante, idioma y versión. El 2 es el objetivo por defecto del dueño (`modules/pricing/variant-controls.service.ts:64`). Lo apartado o vendido no cuenta.
-- **No se sugiere:** sellado, gradeadas, otro idioma o liga; acabado fuera de `availableFinishes`; bounty encendido en cualquier estado (ya está en la lista); precio de compra a mano (`buyOverrideCents`); sin precio de mercado, o retenido por el candado de carta rara (`variant-pricing.ts:199,221-223`); tarifa ≥ mercado (un bounty pagaría igual o menos, `HECHOS.md:29`); términos sueltos o nombres de Pokémon; huecos del álbum sin venta ni demanda.
-- **Orden:** vendidas ↓, clientes + personas ↓, en inventario ↑, mercado ↓, `cardId`+acabado. La respuesta trae **todas** las sugeribles; la pantalla pinta **20** y «showMore» añade otras 20 sin pedir de nuevo, así que las que no interesan no tapan al resto.
+- **No se sugiere:** sellado, gradeadas, otro idioma o liga, producto aparte (`promo`, `deck_exclusive`); acabado fuera de `availableFinishes`; bounty encendido en cualquier estado (ya está en la lista); precio de compra a mano (`buyOverrideCents`); sin precio de mercado, o retenido por el candado de carta rara (`variant-pricing.ts:199,221-223`); tarifa ≥ mercado (un bounty pagaría igual o menos, `HECHOS.md:29`); términos sueltos o nombres de Pokémon; huecos del álbum sin venta ni demanda.
+- **Orden:** vendidas ↓, clientes + personas ↓, en inventario ↑, mercado ↓, `cardId`+acabado. La respuesta trae **todas** las sugeribles; la pantalla pinta **5** (la lista actual queda a la vista) y «showMore», que cuenta todas las ocultas, añade 20 sin pedir de nuevo.
 
 ## 2. Precio y cantidad (centavos enteros)
 Con `T` = tarifa vigente (curva de compra) y `M` = mercado, del mismo cuerpo que valida el alta (`variant-controls.service.ts:519-533`), solo si `T < M`: `mitad = ceil((T + M) / 2)` y `precio = min(M, ceil(mitad / 100) × 100)`. Así `T < precio ≤ M`: pasa `isBountyEffective` (`common/pricing-curve.ts:750-758`) y se paga completo (`common/money.ts:258-260`). La función vive una vez, en el servidor.
 - El servidor además compone la fila con `composeVariantPricing` y un bounty hipotético; solo la emite si queda `effective` con `payoutCents` no nulo.
-- **«Precios con evidencia»:** en `on` el cotizador ancla `M` o pausa el bounty (`buylist.service.ts:1078-1100,1689-1704`; `API_CONTRACT_EVIDENCIA_L4.md` reglas 1, 4 y 4b), pero el alta valida contra el mercado crudo (`variant-controls.service.ts:519-527`). Por eso, si `PriceEvidenceService.readerForCards(…).variant(cardId, finish)` (`modules/pricing/price-evidence.service.ts:1049-1078`) devuelve evidencia, la variante **no se sugiere** y cuenta en `noMarket`. En las emitidas `T`, `M` y pago son los del cotizador y la mesa. En `off`/`shadow` el lector es `null` y no excluye nada.
-- **Cantidad:** 2 («Cuántas quieres conseguir»). El alta manda `targetQty = priorAcquiredQty + cantidad`, porque el contador de compras no se reinicia (`variant-controls.service.ts:534-538`; `modules/buylist/buylist.service.ts:12074-12088`). Límite aceptado con historial: el aviso «no comprar» de la mesa compara inventario contra ese total (`buylist.service.ts:5143-5151`); el gasto lo frena el apagado solo.
-- Sin precio de mercado o sin bounty válido: no aparece y se **cuenta** en `skipped`. El alta a mano desde el binder sigue igual (sin mercado paga el bounty completo).
+- **«Precios con evidencia»:** en `on` el cotizador ancla `M` o pausa el bounty (`buylist.service.ts:1078-1100,1689-1704`), pero el alta valida contra el mercado crudo. Por eso, si `PriceEvidenceService.readerForCards(…).variant(cardId, finish)` devuelve evidencia, la variante **no se sugiere** y cuenta en `noMarket`. En `off`/`shadow` el lector es `null` y no excluye nada.
+- **Cantidad:** 2. El alta manda `targetQty = priorAcquiredQty + cantidad`: el contador de compras no se reinicia (`variant-controls.service.ts:534-538`). Límite aceptado: el aviso «no comprar» de la mesa compara inventario contra ese total (`buylist.service.ts:5143-5151`); el gasto lo frena el apagado solo.
+- Sin precio de mercado, con revisión de precio vigente o sin bounty válido: no aparece y se **cuenta** en `skipped`. El alta a mano desde el binder sigue igual.
 
 ## 3. Contrato de la lectura
 `GET /api/v1/admin/pricing/bounty-suggestions[?cardId=&finish=]` — `super_admin`, solo lectura, controlador propio (no el de `admin/pricing/bounties`).
@@ -24,12 +24,13 @@ Con `T` = tarifa vigente (curva de compra) y `M` = mercado, del mismo cuerpo que
   skipped: { noMarket, ruleAboveMarket, manualBuyPrice }, rows: [{ cardId, finish, name, number, setName, imageSmallUrl?, soldPieces, onHandQty, wishlistCustomers, searchPeople,
            marketCents, marketCapturedDate: string|null, curveQuoteCents, suggestedPriceCents, wantedQty: 2, priorAcquiredQty }] }
 ```
-`cardId` y `finish` van juntos (uno solo ⇒ `400 VALIDATION_ERROR`; `finish` fuera de enum ⇒ `400`): devuelve 0 o 1 fila. Sin ellos, todas las sugeribles (a lo más 400 candidatas, §5), ya ordenadas.
+`cardId` y `finish` son filtros opcionales e independientes; vacío ≡ ausente; `finish` fuera de enum o `cardId` inválido ⇒ `400 VALIDATION_ERROR`. Con `cardId`, ventas y demanda se leen solo de esa carta, sin topes. Sin filtros, todas las sugeribles, ya ordenadas.
+**Censo C-EQ-1** (`enum-query-axes.e2e-spec.ts`, fila a transcribir, sin excepciones): `{ route:'GET /admin/pricing/bounty-suggestions', param:'finish', clazz:'E', allowed:Object.values(Finish), valid:'holofoil', alterno:'normal', obs:` propio sobre `rows`, `auth:'admin', echoValue:false, filaEn0Q:'transcrita' }`. `REGISTRO.length` 139 → **140** (`:2370`, entra un eje); no se mueven 26 pendientes ni el tope 14.
 
 ## 4. Pantalla y paso a bounty
 En «Bounties» (`/admin/m2/bounties`), bloque nuevo **arriba** de la lista, con su propia petición: la lista no lo espera. Dos toques: «Crear bounty» abre el formulario en la fila (precio y cantidad llenos, editables) y «Confirmar bounty» guarda.
 1. Al abrir y al confirmar, el navegador vuelve a pedir esa fila (`cardId`+`finish`).
-2. Al confirmar, si cambió `curveQuoteCents`, `marketCents`, `onHandQty` o `priorAcquiredQty`: **no guarda**, pinta lo nuevo, repone el precio sugerido y exige otro toque. Si ya no viene la fila: no guarda, avisa y recarga.
+2. Al confirmar, si cambió `curveQuoteCents`, `marketCents`, `onHandQty` o `priorAcquiredQty`: **no guarda**, pinta lo nuevo y exige otro toque. Si el dueño **no** tocó el precio, pasa al sugerido nuevo (`changed`); si escribió el suyo, **se conserva** (`changedKept`), también tras `BOUNTY_BELOW_RULE`. Si ya no viene la fila: no guarda, avisa y recarga.
 3. Si no cambió: `PUT /admin/pricing/variant-controls/:cardId/:finish` con solo `{ bounty: { enabled:true, priceCents, targetQty } }` (`frontend/src/lib/api.ts:5013`); los precios a mano no se tocan. Con `422 BOUNTY_BELOW_RULE` se avisa y recarga.
 4. Precio ≤ `T`: botón apagado con `admin.bounty.mustBeHigherHint`. Precio > `M`: se permite, con «capHint».
 
@@ -52,7 +53,8 @@ Textos (`admin.m2.bounties.suggestions.*`):
 | history | Ya compraste {count} con un bounty anterior. Esta cantidad es adicional. | You already bought {count} with an earlier bounty. This quantity is on top. |
 | capHint | Pagarás como máximo {market}, el precio de mercado. | You will pay at most {market}, the market price. |
 | confirm | Confirmar bounty | Confirm bounty |
-| changed | Cambió el precio o tu inventario. Revisa los datos nuevos y confirma otra vez. | The price or your stock changed. Check the new figures and confirm again. |
+| changed | Cambió el precio o tu inventario. El campo ya tiene el sugerido nuevo: revísalo y confirma otra vez. | The price or your stock changed. The new suggestion is filled in: check it and confirm again. |
+| changedKept | Cambió el precio o tu inventario. Se conserva tu precio ({price}); el sugerido ahora es {suggested}. Confirma otra vez. | The price or your stock changed. Your price ({price}) is kept; the suggestion is now {suggested}. Confirm again. |
 | gone | Esta carta ya no se sugiere. No se creó nada. | This card is no longer suggested. Nothing was created. |
 | empty | Por ahora no hay cartas que sugerir. | No cards to suggest right now. |
 | skipped | No se sugieren: {noMarket} sin precio de mercado confiable, {ruleAboveMarket} donde tu tarifa ya paga el mercado o más y {manualBuyPrice} con precio de compra puesto por ti. | Not suggested: {noMarket} without a reliable market price, {ruleAboveMarket} where your rate already pays market or more, and {manualBuyPrice} with a buy price you set. |
@@ -65,7 +67,8 @@ Textos (`admin.m2.bounties.suggestions.*`):
 `{date}` nulo ⇒ se omite el paréntesis. Acabado: rótulos `finish.*`. «Cancelar» y «Reintentar»: `common.cancel` y `common.retry` ya existentes.
 
 ## 5. Costo, fallas, permisos
-- Se calcula al abrir el bloque, sin job ni caché; la tienda no lo llama. Candidatas: hasta 200 variantes más vendidas + hasta 200 filas de demanda. Ventas, inventario, overrides, referencias (`modules/pricing/pricing.service.ts:1528`) y curva en lote, sin N+1.
+- Se calcula al abrir el bloque, sin job ni caché; la tienda no lo llama. Candidatas: hasta 200 variantes más vendidas + 200 cartas pedidas. Lecturas en lote, sin N+1, y sin encolar precios.
+- **Tiempo** (p95 de 20 llamadas, siembra de §7): lista ≤ **3 s**, una fila ≤ **1 s**. Si no se logra, parar y avisar con el reparto del tiempo; no se sube el tope.
 - Falla ventas o demanda: se muestra la otra y se avisa. Fallan ambas, o fallan inventario, precios, evidencia (en `on`) o bounties: error; **nunca** se sugiere sin saber precio y existencia. Reintento: el del cliente al reabrir o con «Reintentar».
 - Precio atrasado: se muestra su fecha; rigen las reglas de frescura que ya aplica la lectura de referencias.
 - Regla AUTO: (a) sin job; (b) `GET` idempotente; (c) dato dudoso ⇒ fuera y contado, sin lista de pendientes; (d) cartas y sets salen de ventas y catálogo.
@@ -84,16 +87,21 @@ Textos (`admin.m2.bounties.suggestions.*`):
 10. Falla de una fuente ⇒ `200` con su aviso; falla de precios o inventario ⇒ error, sin filas. **Rojo:** tragar la falla y devolver `onHandQty:0`.
 11. El número de consultas propias no crece con el de filas. **Rojo:** leer referencia o inventario fila por fila.
 12. Los criterios 4 y 6 valen en `off`, `shadow` y `on`: en los tres, `suggestedPriceCents` de cada fila es lo que paga el cotizador tras el alta. En `on`, una variante con evidencia no sale y se cuenta; en los otros dos sí sale. **Rojo:** no consultar el lector de evidencia.
-13. Con 25 sugeribles la respuesta trae 25, se ven 20 y «showMore» enseña las 5 restantes. **Rojo:** cortar a 20 en el servidor.
-**Reparto:** backend (módulo y controlador nuevos; exportar `DemandGapsService`, `modules/demand/demand.module.ts:19`; criterios 1-6, 9-13); frontend (bloque en `BountiesView.tsx`, textos es/en, mock; 6-8 y 13); `qa` y `seguridad-lead`.
-## 7. Paso 0: MEDIR antes (SUPUESTOS)
-- S1: el módulo nuevo importa `demand` y `pricing` sin ciclo de dependencias.
-- S2: hay un lector reutilizable de los productos con sello para `pieceVersionOf` (`card-version.ts:110`).
-- S3: las ventas y el inventario sueltos sin gradear equivalen a `raw:NM` (no hay otra condición que excluir).
-- S4: tiempo de respuesta y número de sugerencias con datos sembrados a escala del catálogo; si pasa de 3 s, parar y avisar.
-- S5: el lote «demanda» del conector no cambia la firma de `report` ni choca en `demand.module.ts`.
+13. Con 25 sugeribles la respuesta trae 25, se ven 5 y «showMore» (20) enseña el resto. **Rojo:** cortar en el servidor.
+14. Ni la lista ni la fila ejecutan los reportes de demanda o de deseos. **Rojo:** volver a llamar `report`.
+15. El lector da las mismas cartas, conteos y acabado deseado que las filas `card` sin `lowSignal` de `report` sin tope; 200 términos con más score no desplazan a una carta. **Rojo:** contar cuentas inactivas o cartas con pieza a la venta; topar antes de filtrar a cartas.
+16. `cardId`+`finish` da la misma fila que la lista leyendo solo esa carta. **Rojo:** calcular todo y filtrar al final.
+17. `finish` o `cardId` solos ⇒ `200` filtrado y censo verde. **Rojo:** restaurar el `400` de pareja.
+18. Con precio escrito y un cambio, el campo lo conserva, avisa con `changedKept` y hace cero `PUT`; el toque siguiente manda ese precio. **Rojo:** reponer siempre el sugerido.
+**Reparto** (lo ya construido se ajusta): backend, lector ligero, lectura por carta, filtros, censo y tiempos (1-6, 9-12, 14-17); frontend, 5 visibles y precio conservado (6-8, 13, 18); `qa` y `seguridad-lead`.
+## 7. Medido (Paso 0) y supuestos
+- Dicho por `backend`: sin ciclo; sellos con `PricingService.findStampedProducts` (`pricing.service.ts:1411`); solo hay NM; `report` sin cambio de firma. Siembra: 20,000 cartas, 200,021 referencias, 40,025 piezas, 10,003 renglones, 3,000 deseos, 6,000 búsquedas; 400 sugerencias; con `report`, p95 12.7 s y 11.2 s; sin deseos 0.42 s. Tienda real: NO MEDIBLE.
+- S6: el tiempo está en precios y cotizaciones del reporte de deseos (`wishlist-demand.service.ts:105-114`); sin ellos la lista baja de 3 s.
+- S7: `cardIdsWithSellable` (`catalog.service.ts:823`) sobre todas las cartas pedidas cabe en ese tiempo.
+- S8: el arnés del censo puede sembrar sugerencias `holofoil` y `normal`.
 
-**NO cambia:** cómo paga o se apaga un bounty, el tablero público, el alta desde el binder, la lista actual, «Demanda sin stock», `schema.prisma`, el conector. **No depende** del lote «demanda»: usa lo publicado. **Fuera:** descartar u ocultar sugerencias, alta en bloque, avisos por correo, huecos de álbum, contar compras en camino como inventario. **Reversa:** revertir el commit; los bounties creados quedan como cualquier otro y se apagan en la lista.
+**Ratificado:** sin miniatura; con los tres contadores en 0 no hay línea de omitidas; aviso «Bounty guardado»; el botón nombra el acabado; el candado de carta rara queda sin prueba mientras no dispare (`common/pricing-curve.ts:578-579`); «ni alta» (184(f)) rige para la LISTA, el bloque sí da de alta, de una en una.
+**NO cambia:** cómo paga o se apaga un bounty, el tablero público, el alta desde el binder, la lista actual, los reportes de demanda, `schema.prisma`, el conector. **Fuera:** descartar u ocultar sugerencias, alta en bloque, avisos por correo, huecos de álbum, contar compras en camino como inventario. **Reversa:** revertir el commit; los bounties creados quedan como cualquier otro y se apagan en la lista.
 
 ## 8. Preguntas al dueño (rige el defecto)
 1. ¿Qué son para ti los «huecos»? Defecto: cartas que se vendieron o te piden y de las que tienes menos de 2; no las casillas vacías del álbum que nadie ha pedido.
