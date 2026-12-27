@@ -129,13 +129,13 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-27 · §CARDSHOW-BOLETOS E2b parte 1 de 2 (COBRAR) · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
-- Hecho: desvío único de avisos de Stripe a `card-show/`; compra pagada; pago tardío `auto`; reembolsos y disputas; relojes de vencimiento (cada minuto) y conciliación (cada 5 min); `clientSecret` nunca vacío; `entry.reason`; `pass.shareCents`; candado C-REF-1 con la puerta del Card Show (6-ter). `prisma/` sin cambio.
-- Medido: integración completa 6223/6226 (6 tandas; 2 saltadas previas; 1 rojo `ids-stamped-ingest`, ya rojo antes); después, `e2b` 38/38 con CSB-52; unitarias 12108/12108; `tsc` y lint 0; `check-stripe-webhook-events.sh` rc 0.
-- POR RATIFICAR (arquitecto): la alerta de un cobro `card_show` SIN compra no tiene fila donde marcarse (queda en bitácora `card_show.payment_without_order`); la consulta `warning_*` se guarda como fila `dispute` ya revertida (no mueve dinero); con dos temporadas, el público ve la primera con edición anunciada no pasada.
-- FALTA (parte 2): enviar correos (boletos con QR, aviso de reembolso, alertas internas: filas de `CardShowRefund` con `noticeNextAttemptAt` y compras con `mailNextAttemptAt`), QR, `tickets/check`, `tickets/resend` (enmienda 5).
+## Backend (backend) — 2026-12-27 · §CARDSHOW-BOLETOS E2b completa (cobrar y ENTREGAR) · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
+- Hecho (parte 2): QR PNG propio (`@zxing/library` 0.21.3), correo de boletos, avisos de devolución, alertas internas (con cobro sin compra), trabajo `card-show-order-mail` cada minuto, `tickets/check` y `tickets/resend`. `prisma/`, `payments/`, `orders/`, `inventory/` sin cambio.
+- Medido: unitarias 12117/12117; integración 336 specs en 6 tandas + repetición: rojos que quedan `ids-stamped-ingest` (ya rojo antes) y `kyc-ine-links` ×2 (aquí sin s3rver: sustituto sin firmas); `tsc` y lint 0.
+- POR RATIFICAR: `tickets/resend` con `formToken` malo o vencido da `400` (no `202`); un cobro a mano avisa a quien pagó Y a internos; el QR se elige entre 7 variantes hasta que el lector de `@zxing` lo lee; el rótulo de cada QR va en el nombre del adjunto y en el cuerpo, no dentro de la imagen.
+- Para qa: decodificar el PNG con `PURE_BARCODE` o el lector por omisión; variable `CARD_SHOW_INTERNAL_RECIPIENTS` para los destinatarios. El correo de boletos no usa llave de idempotencia del proveedor (un corte tras aceptar puede duplicarlo).
 - ABIERTO: contactos (`card-show-contacts.service.ts`) aún no filtran `kind=day` (E3). Previos (§PATRON-COMPRA y «No llegó»): NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón sin ancla.
-- NO MEDIDO: CI (aquí Node 22, CI 24), Stripe real, S3 real, Redis real con dos procesos, pantalla contra este servidor, tienda.
+- NO MEDIDO: CI (aquí Node 22 y npm 10, CI Node 24; `npm ci` con el lock nuevo), Resend real, lectura del QR con cámara, Stripe y S3 reales, pantalla contra este servidor, tienda.
 
 ## Frontend (frontend) — 2026-12-27 · §CARDSHOW-BOLETOS E3 «ver ventas» (sobre E2) con los textos ratificados · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
 - Hecho E3: liga de prueba en comprar, interruptores «Venta en línea» y «Venta del Pase anual», «Comprar antes de abrir», pestañas «Ventas» y «Asistentes» (con CSV) y Pases en la ficha de contacto. E2 sigue igual. Aplicados los 11 textos ratificados es/en (aviso de comisión con singular y plural); la ficha con pases ya no dice «Sin eventos todavía.».
