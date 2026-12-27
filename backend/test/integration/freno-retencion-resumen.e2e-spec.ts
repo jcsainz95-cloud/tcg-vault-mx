@@ -40,11 +40,13 @@ describe('E2E — §FRENO-RETENCION: el resumen de las 08:00 cuenta los fallos d
     cardIds.push(c.id);
     return { id: c.id, label: `Carta Aviso ${run} ${seq} ${seq} (Set Aviso ${run})` };
   }
-  async function row(day: string, entityId: string, after: object) {
-    await w.h.prisma.auditLog.create({ data: { action: BRAKE, entityType: 'PriceBrake', entityId, createdAt: mx(day, 12), after } });
+  async function row(day: string, entityId: string, after: object, hour = 12) {
+    await w.h.prisma.auditLog.create({ data: { action: BRAKE, entityType: 'PriceBrake', entityId, createdAt: mx(day, hour), after } });
   }
-  const variantRow = (day: string, cardId: string, state: 'held' | 'unheld', from: number | null, to: number) =>
-    row(day, `${cardId}|raw|raw:NM|normal`, { state, cardId, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', fromCents: from, toCents: to });
+  const variantRow = (day: string, cardId: string, state: 'held' | 'unheld', from: number | null, to: number, hour = 12) =>
+    row(day, `${cardId}|raw|raw:NM|normal`, { state, cardId, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', fromCents: from, toCents: to }, hour);
+  const variantRunRow = (day: string, cardId: string, hour: number) =>
+    row(day, `${cardId}|raw|raw:NM|normal`, { state: 'run', cardId, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', variants: 1 }, hour);
 
   beforeAll(async () => {
     w = await createSpendWorld();
@@ -153,6 +155,89 @@ describe('E2E — §FRENO-RETENCION: el resumen de las 08:00 cuenta los fallos d
     w.mail.reset();
     expect((await cronFor(plus(day, 4))).status).toBe('sent');
     expect(mine()[0].text).toContain(t.run1);
+  });
+
+  // FR-14: el mismo día, la misma variante cuenta UNA vez (`unheld` > `run` > `held`), llegue en el orden que llegue.
+  const DEDUP = {
+    es: {
+      run2: 'La revisión de cambios grandes no pudo correr para 2 precios; alguno puede estar publicado sin revisar.',
+      run3: 'La revisión de cambios grandes no pudo correr para 3 precios; alguno puede estar publicado sin revisar.',
+      unheld3: 'No se pudieron retener 3 precios con un cambio grande; pueden estar publicados con el precio nuevo:',
+      anyHeld: 'No se pudo actualizar la revisión',
+      anyUnheld: ' retener ',
+      anyRun: 'no pudo correr',
+    },
+    en: {
+      run2: 'The big-change check could not run for 2 prices; some may be published unchecked.',
+      run3: 'The big-change check could not run for 3 prices; some may be published unchecked.',
+      unheld3: '3 prices with a big change could not be held; they may be published at the new price:',
+      anyHeld: 'could not be updated',
+      anyUnheld: 'could not be held',
+      anyRun: 'could not run',
+    },
+  } as const;
+
+  it.each([
+    ['es', '2036-06-02'],
+    ['en', '2036-06-12'],
+  ] as const)('FR-14 (%s): `held` + `run` de la misma variante ⇒ solo el renglón `run`, en los dos órdenes', async (locale, day) => {
+    const d = DEDUP[locale];
+    await ownerLocale(locale);
+    const heldFirst = await card();
+    const runFirst = await card();
+    const onlyHeld = await card();
+    await variantRow(day, heldFirst.id, 'held', 10_000, 100_000, 10);
+    await variantRunRow(day, heldFirst.id, 11);
+    await variantRunRow(day, runFirst.id, 10);
+    await variantRow(day, runFirst.id, 'held', 10_000, 100_000, 11);
+    await variantRow(day, onlyHeld.id, 'held', 10_000, 100_000);
+    expect((await cronFor(day)).status).toBe('sent');
+    const text = mine()[0].text;
+    expect(text).toContain(TEXTS[locale].held1); // K=1: solo la que no tiene otra fila
+    expect(text).toContain(d.run2); // V=2
+    expect(text).not.toContain(d.anyUnheld); // M=0
+  });
+
+  it.each([
+    ['es', '2036-07-02'],
+    ['en', '2036-07-12'],
+  ] as const)('FR-14 (%s): `run` + `unheld` de la misma variante ⇒ solo `unheld` con su renglón de carta, en los dos órdenes', async (locale, day) => {
+    const d = DEDUP[locale];
+    await ownerLocale(locale);
+    const runFirst = await card();
+    const unheldFirst = await card();
+    const three = await card(); // las tres filas: gana `unheld`
+    await variantRunRow(day, runFirst.id, 10);
+    await variantRow(day, runFirst.id, 'unheld', 10_000, 100_000, 11);
+    await variantRow(day, unheldFirst.id, 'unheld', 10_000, 200_000, 10);
+    await variantRunRow(day, unheldFirst.id, 11);
+    await variantRow(day, three.id, 'held', 10_000, 100_000, 9);
+    await variantRunRow(day, three.id, 10);
+    await variantRow(day, three.id, 'unheld', 10_000, 300_000, 11);
+    expect((await cronFor(day)).status).toBe('sent');
+    const text = mine()[0].text;
+    expect(text).toContain(d.unheld3); // M=3
+    const lines = text.split('\n').filter((l) => l.includes(`Carta Aviso ${run}`));
+    expect(lines).toHaveLength(3);
+    for (const c of [runFirst, unheldFirst, three]) expect(text).toContain(c.label);
+    expect(text).not.toContain(d.anyRun); // V=0
+    expect(text).not.toContain(d.anyHeld); // K=0
+  });
+
+  it.each([
+    ['es', '2036-08-02'],
+    ['en', '2036-08-12'],
+  ] as const)('FR-14 (%s), control: la fila de tanda `run:{uuid}` no se resta: `run` dice 3 y `unheld` dice 1', async (locale, day) => {
+    const d = DEDUP[locale];
+    await ownerLocale(locale);
+    const c = await card();
+    await row(day, `run:${randomUUID()}`, { state: 'run', variants: 3 });
+    await variantRow(day, c.id, 'unheld', 10_000, 100_000);
+    expect((await cronFor(day)).status).toBe('sent');
+    const text = mine()[0].text;
+    expect(text).toContain(d.run3);
+    expect(text).toContain(TEXTS[locale].unheld1);
+    expect(text).not.toContain(d.anyHeld);
   });
 
   it('sin filas, como hoy: `empty`; con «sin asentarse», su renglón va primero', async () => {

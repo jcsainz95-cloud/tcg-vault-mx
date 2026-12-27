@@ -223,7 +223,7 @@ interface Unheld {
   toCents: number;
 }
 
-/** §FRENO-RETENCION §2: las filas `pricing.brake_failed` del día, por `entityId` distinto (`unheld` gana a `held`). */
+/** §FRENO-RETENCION §2: las filas `pricing.brake_failed` del día, por `entityId` distinto: cada uno cuenta una vez (`unheld` > `run` > `held`). */
 async function brakeFailures(prisma: PrismaService, createdAt: Range): Promise<{ held: number; unheld: Unheld[]; run: number }> {
   const audit = await prisma.auditLog.findMany({
     where: { action: AUDIT_BRAKE_FAILED, createdAt },
@@ -241,7 +241,12 @@ async function brakeFailures(prisma: PrismaService, createdAt: Range): Promise<{
     else if (f?.state === 'unheld' && typeof f.cardId === 'string' && Number.isSafeInteger(f.toCents)) unheld.set(id, { ...(f as Unheld), entityId: id });
     else throw new Error(`fallo del freno ${id || '?'} sin datos legibles`);
   }
-  for (const id of unheld.keys()) held.delete(id);
+  // La fila `run:{uuid}` de tanda no dice variantes: su id no choca con ninguna y se suma aparte.
+  for (const id of unheld.keys()) {
+    held.delete(id);
+    run.delete(id);
+  }
+  for (const id of run.keys()) held.delete(id);
   return { held: held.size, unheld: [...unheld.values()], run: [...run.values()].reduce((s, v) => s + v, 0) };
 }
 
