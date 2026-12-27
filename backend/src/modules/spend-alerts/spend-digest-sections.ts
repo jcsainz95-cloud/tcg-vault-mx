@@ -158,8 +158,12 @@ async function releasedBlock(prisma: PrismaService, createdAt: Range): Promise<L
     }
     rows.push({
       kind: 'prose',
-      text: en ? 'If you disagree with one, set a manual price on that card.' : 'Si alguno no te parece, ponle «Precio a mano» a esa carta.',
+      text: en
+        ? 'These are market prices; the selling price is worked out from them. If you disagree with one: Inventory (edit) → Master Set → the card → Prices → Sell → “Override” → “Save prices”.'
+        : 'Son precios de mercado; el de venta se calcula a partir de ellos. Si alguno no te parece: Inventario (editar) → Master Set → la carta → Precios → Venta → «Override» → «Guardar precios».',
     });
+    const url = appUrl('admin/m1', l);
+    if (url) rows.push({ kind: 'link', label: en ? 'Open Inventory' : 'Abrir Inventario', url });
     return { id: 'A' as const, title: en ? 'Released prices' : 'Precios liberados', rows };
   });
 }

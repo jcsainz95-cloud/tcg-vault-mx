@@ -241,7 +241,7 @@ describe('CR-2 — los 5 cambios más grandes', () => {
     const text = mine()[0].text!;
     const set = `Set Resumen ${run}`;
     const ln = (n: string, a: string, b: string) => `${made[n].name} ${made[n].number} (${set}) · Normal · mercado ${a} → ${b}`;
-    const block = text.slice(text.indexOf('Precios liberados'), text.indexOf('Si alguno no te parece'));
+    const block = text.slice(text.indexOf('Precios liberados'), text.indexOf('Son precios de mercado'));
     expect(block.split('\n').map((s) => s.trim()).filter(Boolean)).toEqual([
       'Precios liberados',
       'Se publicaron 7 precios que estaban retenidos.',
@@ -253,7 +253,11 @@ describe('CR-2 — los 5 cambios más grandes', () => {
       ln('Quinta', 'MX$900.00', 'MX$1,300.00'),
       'Los otros 2 también quedaron publicados.',
     ]);
-    expect(text).toContain('Si alguno no te parece, ponle «Precio a mano» a esa carta.');
+    expect(text).toContain('Son precios de mercado; el de venta se calcula a partir de ellos. Si alguno no te parece: Inventario (editar) → Master Set → la carta → Precios → Venta → «Override» → «Guardar precios».');
+    const link = text.split('\n').find((s) => s.startsWith('Abrir Inventario: '))!;
+    expect(link).toMatch(/\/es\/admin\/m1$/);
+    expect(mine()[0].html).toContain('Abrir Inventario');
+    expect(mine()[0].html).toContain(`href="${link.slice('Abrir Inventario: '.length)}"`);
   });
 
   it.each([
@@ -306,7 +310,11 @@ describe('CR-2 — los 5 cambios más grandes', () => {
     expect(text).toContain('Released prices');
     expect(text).toContain('4 held prices were published.');
     expect(text).toContain('Biggest changes:');
-    expect(text).toContain('If you disagree with one, set a manual price on that card.');
+    expect(text).toContain('These are market prices; the selling price is worked out from them. If you disagree with one: Inventory (edit) → Master Set → the card → Prices → Sell → “Override” → “Save prices”.');
+    const link = text.split('\n').find((s) => s.startsWith('Open Inventory: '))!;
+    expect(link).toMatch(/\/en\/admin\/m1$/);
+    expect(mine()[0].html).toContain('Open Inventory');
+    expect(mine()[0].html).toContain(`href="${link.slice('Open Inventory: '.length)}"`);
     expect(text).not.toContain('were published too');
 
     const one = '2034-03-18';
