@@ -13,8 +13,9 @@ import enMessages from '../../../../../../messages/en.json';
  * §MESA-ALZA-TOTAL (docs/API_CONTRACT_MESA_ALZA_TOTAL.md), lo de la mesa. El spy HACE DE SERVIDOR con las formas de
  * `buylist.service.ts` (`assertRaiseBrakes`); montos inventados.
  */
+const who = vi.hoisted(() => ({ role: 'super_admin' as 'super_admin' | 'vault_operator' }));
 vi.mock('@/lib/role', () => ({
-  useRole: () => ({ role: 'super_admin', setRole: () => {}, isSuperAdmin: true, canSwitchRole: false }),
+  useRole: () => ({ role: who.role, setRole: () => {}, isSuperAdmin: who.role === 'super_admin', canSwitchRole: false }),
 }));
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ href, children, ...rest }: { href: unknown; children: ReactNode }) => (
@@ -26,6 +27,7 @@ vi.mock('@/i18n/navigation', () => ({
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  who.role = 'super_admin';
 });
 
 type Patches = Record<string, Partial<AdminSellItemDTO>>;
@@ -85,6 +87,19 @@ const eCap = () =>
     message: 'x',
     details: { scope: 'per_request_raise', capCents: 250000, wouldBeCents: 320000, ...line },
   });
+const eOperator = () =>
+  new ApiClientError(403, {
+    code: 'OVER_OPERATOR_CAP',
+    message: 'x',
+    details: { capCents: 250000, grossCents: 320000, ...line },
+  });
+/** Los dos topes que un operador puede recibir: el suyo (`403`) y el máximo por solicitud (`422`). */
+const CAPS = [
+  ['403 del operador', eOperator, 'overCap'],
+  ['422 por solicitud', eCap, 'overRequestCap'],
+] as const;
+/** El principio de la casilla de INE, tal como lo lee un lector de pantalla desde el botón. */
+const CHECK_INE_START = { es: /^Leí la cifra: confirmo/, en: /^I read the amount: I confirm/ };
 const server = () => vi.spyOn(api, 'decideBuylistItem');
 const shown = () => waitFor(() => expect(notice()).not.toBeNull());
 
@@ -99,7 +114,7 @@ describe('409 con ineMissing · su texto, su casilla, su botón', () => {
     expect(money(approve().textContent)).toBe(txt(l, 'confirmIne'));
     expect(approve()).toBeDisabled();
     expect(box()).not.toBeChecked();
-    expect(approve()).toHaveAccessibleDescription(new RegExp(l === 'es' ? '^Leí la cifra: confirmo' : '^I read the amount: I confirm'));
+    expect(approve()).toHaveAccessibleDescription(CHECK_INE_START[l]);
     fireEvent.click(approve());
     expect(decide).toHaveBeenCalledTimes(1);
     fireEvent.click(box()!);
@@ -260,6 +275,38 @@ describe('422 y tope del operador · se explica, sin botón de confirmar', () =>
     await shown();
     expect(alertText()).toBe(txt('es', 'ineRejected'));
     expect(screen.queryByRole('button', { name: esMessages.admin.m5.adjustConfirm })).toBeNull();
+    expect(approve()).not.toBeDisabled();
+  });
+});
+
+describe('tope que respondió al `adjust` reenviado desde la FILA: «Aprobar» apagado mientras dure el aviso', () => {
+  it.each(CAPS)('%s: apagado, y el segundo toque no manda nada', async (_name, cap, key) => {
+    who.role = 'vault_operator';
+    const decide = server().mockRejectedValueOnce(e409(INE)).mockRejectedValue(cap());
+    await open(PRE_CYCLE);
+    pickEs();
+    await adjustTo('es', '1500');
+    await shown();
+    fireEvent.click(box()!);
+    fireEvent.click(approve());
+    await waitFor(() => expect(alertText()).toBe(txt('es', key)));
+    expect(decide.mock.calls[1]![1]).toMatchObject({ decision: 'adjust', expectedApprovedCents: 150000 });
+    await waitFor(() => expect(notice()).toHaveFocus());
+    expect(box()).toBeNull();
+    expect(approve()).toBeDisabled();
+    fireEvent.click(approve());
+    await act(async () => {});
+    expect(decide).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(CAPS)('%s al DIÁLOGO «Ajustar»: «Aprobar» sigue encendido', async (_name, cap, key) => {
+    who.role = 'vault_operator';
+    server().mockRejectedValue(cap());
+    await open(PRE_CYCLE);
+    pickEs();
+    await adjustTo('es', '1500');
+    await shown();
+    expect(alertText()).toBe(txt('es', key));
     expect(approve()).not.toBeDisabled();
   });
 });

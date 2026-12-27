@@ -113,13 +113,12 @@ export function priceRiseFrom(
 /**
  * ¿El botón de la fila queda apagado mientras está este aviso?
  *  - por confirmar: hasta marcar la casilla de ESTE aviso;
- *  - tope (operador o por solicitud): si el tope fue de «Aprobar» con esta elección (el de un monto tecleado no lo apaga);
- *  - INE (`422`): si lo mandó el botón de la fila. Sin esto, el segundo toque de un doble toque sobre «Confirmar…» caería
- *    en «Aprobar al pactado», que tras un `adjust` sí guardaría.
+ *  - tope (operador o por solicitud) e INE (`422`): si respondió al botón de la FILA, también cuando reenvió un `adjust`
+ *    (el que respondió al diálogo «Ajustar» no lo apaga). Sin esto, el segundo toque de un doble toque sobre «Confirmar…»
+ *    caería en «Aprobar al pactado».
  */
 export function riseBlocksApprove(rise: PriceRise, read: boolean): boolean {
   if (rise.kind === 'confirm') return !read;
-  if (rise.kind === 'cap' || rise.kind === 'requestCap') return rise.fromApprove;
   return rise.fromRow;
 }
 
