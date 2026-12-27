@@ -437,7 +437,7 @@ describe('§CARDSHOW-BOLETOS E1 — precios, oferta, temporada del Pase anual y 
       expect((await pass(mx('2027-04-18T19:59:59'))).selling).toBe(true);
       expect(await pass(mx('2027-04-18T20:00:00'))).toMatchObject({ selling: false, reason: 'closed' });
       await h.prisma.cardShowEvent.update({ where: { id: april.id }, data: { cancelledAt: new Date(mx('2027-02-01T00:00:00')) } });
-      expect(await pass(mx('2027-03-01T12:00:00'))).toMatchObject({ selling: false, reason: 'noEdition', lastSaleDay: '2027-04-18' });
+      expect(await pass(mx('2027-03-01T12:00:00'))).toMatchObject({ selling: false, reason: 'closed', lastSaleDay: '2027-04-18' });
       await h.prisma.cardShowEvent.update({ where: { id: april.id }, data: { cancelledAt: null } });
       await h.prisma.cardShowPassSeason.updateMany({ where: { year: 2027 }, data: { salesLastDay: new Date('2027-03-31T00:00:00Z') } });
       expect((await pass(mx('2027-03-31T23:59:59'))).selling).toBe(true); // ya es 1-abr en UTC
@@ -465,7 +465,21 @@ describe('§CARDSHOW-BOLETOS E1 — precios, oferta, temporada del Pase anual y 
   // ─────────────────────────── enmienda 3: CSB-28, CSB-29 y CSB-30 ───────────────────────────
   describe('CSB-28/29 — ediciones por confirmar, edición cancelada y cuándo se publica el pase', () => {
     const NOW = mx('2027-02-01T12:00:00');
+    const CANCELLED = new Date(mx('2027-01-20T00:00:00'));
     const passes = async () => [(await boletos.offer(NOW)).pass, (await page.publicPage(NOW)).pass];
+
+    it('abril cancelada y agosto anunciada ⇒ «1 edición más» y ya cerró; noviembre cancelada sin anunciar cuenta y no viaja', async () => {
+      await mkEvent({ cancelledAt: CANCELLED });
+      await mkEvent({}, [{ date: '2027-08-07' }]);
+      await putSeason();
+      await switchPassOn();
+      for (const p of await passes()) expect(p).toMatchObject({ moreEditions: 1, selling: false, reason: 'closed' });
+      await mkEvent({ venueName: 'Sede secreta', announceAt: null, cancelledAt: CANCELLED }, [{ date: '2027-11-06' }]);
+      for (const p of await passes()) {
+        expect(p).toMatchObject({ moreEditions: 0 });
+        expect(JSON.stringify(p)).not.toMatch(/2027-11|secreta/);
+      }
+    });
 
     it('sin canceladas cuenta las anunciadas; la no anunciada no resta; nunca baja de cero', async () => {
       await mkEvent();
@@ -474,6 +488,14 @@ describe('§CARDSHOW-BOLETOS E1 — precios, oferta, temporada del Pase anual y 
       for (const p of await passes()) expect(p).toMatchObject({ moreEditions: 2 });
       for (const date of ['2027-09-04', '2027-10-02', '2027-11-06']) await mkEvent({}, [{ date }]);
       for (const p of await passes()) expect(p).toMatchObject({ moreEditions: 0 });
+    });
+
+    it('primera edición cancelada: antes de abrir manda `notOpenYet` (prioridad de §5); ya abierta, `closed`', async () => {
+      await mkEvent({ cancelledAt: CANCELLED });
+      await putSeason();
+      await switchPassOn();
+      expect((await boletos.offer(mx('2027-01-14T23:59:59'))).pass!.reason).toBe('notOpenYet');
+      expect((await boletos.offer(mx('2027-01-15T00:00:00'))).pass!.reason).toBe('closed');
     });
   });
 
