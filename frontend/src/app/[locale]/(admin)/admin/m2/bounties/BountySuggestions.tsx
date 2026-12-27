@@ -22,15 +22,19 @@ import { bountyRowKey, parsePesos, parseQty } from './bounty-view-model';
  * # Bloque «Sugerencias» de M2 › Bounties (§BOUNTY-SUGERENCIAS §4)
  *
  * Solo sugiere. Tiene su propia petición (la lista de abajo no lo espera) y trae TODAS las filas:
- * se pintan 20 y «Ver más» enseña otras 20 sin volver a pedir (criterio 13).
+ * se pintan 5 (la lista queda a la vista) y «Ver más», que cuenta todas las ocultas, añade 20 sin
+ * volver a pedir (criterio 13).
  * ⛔ Ninguna cifra de dinero se calcula aquí; ⛔ ningún dato de clientes, solo los conteos del servidor.
  *
  * ## De sugerencia a bounty: DOS toques (§4 pasos 1-4)
  * «Crear bounty» re-lee ESA fila y abre el formulario; «Confirmar bounty» la re-lee otra vez y solo
  * guarda si tarifa, mercado, inventario e historial siguen igual que lo que el dueño está viendo.
  * ⛔ Nunca se guarda al primer toque ni se reenvía solo.
+ * Si algo cambió (o el servidor rechaza con `BOUNTY_BELOW_RULE`), el precio que el dueño escribió SE
+ * CONSERVA; solo el que no tocó pasa al sugerido nuevo (criterio 18).
  */
 export const BOUNTY_SUGGESTIONS_KEY = ['admin-bounty-suggestions'] as const;
+export const SUGGESTIONS_INITIAL = 5;
 export const SUGGESTIONS_STEP = 20;
 
 /** Lo que, si cambia entre abrir y confirmar, obliga a otro toque (§4 paso 2). */
@@ -41,9 +45,21 @@ interface OpenForm {
   /** La fila tal como el dueño la está viendo: contra ella se compara al confirmar. */
   shown: BountySuggestionRowDTO;
   price: string;
+  /** El dueño escribió en el precio: a partir de ahí ya no se le repone el sugerido. */
+  priceTouched: boolean;
   qty: string;
-  changed: boolean;
+  change?: PriceChange;
   error?: unknown;
+}
+
+/** Qué pasó con el precio al cambiar las cifras. `kept` guarda las del momento del aviso. */
+type PriceChange = { kind: 'changed' } | { kind: 'kept'; priceCents: number; suggestedCents: number };
+
+/** El precio del formulario tras ver cifras nuevas (§4 paso 2). */
+function repriced(form: OpenForm, fresh: BountySuggestionRowDTO, priceCents: number): Pick<OpenForm, 'price' | 'change'> {
+  return form.priceTouched
+    ? { price: form.price, change: { kind: 'kept', priceCents, suggestedCents: fresh.suggestedPriceCents } }
+    : { price: String(fresh.suggestedPriceCents / 100), change: { kind: 'changed' } };
 }
 
 type Notice = { kind: 'gone' } | { kind: 'saved' } | { kind: 'error'; error: unknown; rowKey?: string };
@@ -56,7 +72,7 @@ export function BountySuggestions() {
   const tBounties = useTranslations('admin.m2.bounties');
   const tFinish = useTranslations('finish');
   const queryClient = useQueryClient();
-  const [visible, setVisible] = useState(SUGGESTIONS_STEP);
+  const [visible, setVisible] = useState(SUGGESTIONS_INITIAL);
   const [open, setOpen] = useState<OpenForm | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -135,8 +151,8 @@ export function BountySuggestions() {
           key,
           shown: fresh,
           price: String(fresh.suggestedPriceCents / 100),
+          priceTouched: false,
           qty: String(fresh.wantedQty),
-          changed: false,
         });
       } catch (error) {
         setNotice({ kind: 'error', error, rowKey: key });
@@ -148,7 +164,7 @@ export function BountySuggestions() {
   function confirm(form: OpenForm) {
     void exclusively(form.key, async () => {
       setNotice(null);
-      setOpen({ ...form, changed: false, error: undefined });
+      setOpen({ ...form, change: undefined, error: undefined });
       const priceCents = parsePesos(form.price);
       const qty = parseQty(form.qty);
       if (priceCents == null || qty == null) return;
@@ -157,18 +173,12 @@ export function BountySuggestions() {
       try {
         fresh = await reread(form.shown);
       } catch (error) {
-        setOpen({ ...form, changed: false, error });
+        setOpen({ ...form, change: undefined, error });
         return;
       }
       if (!fresh) return gone();
       if (WATCHED.some((f) => fresh[f] !== form.shown[f])) {
-        setOpen({
-          ...form,
-          shown: fresh,
-          price: String(fresh.suggestedPriceCents / 100),
-          changed: true,
-          error: undefined,
-        });
+        setOpen({ ...form, ...repriced(form, fresh, priceCents), shown: fresh, error: undefined });
         return;
       }
 
@@ -184,7 +194,7 @@ export function BountySuggestions() {
           void queryClient.invalidateQueries({ queryKey: ['admin-bounties'] });
           const again = await reread(fresh).catch(() => null);
           if (again) {
-            setOpen({ ...form, shown: again, price: String(again.suggestedPriceCents / 100), changed: false, error });
+            setOpen({ ...form, ...repriced(form, again, priceCents), shown: again, error });
           } else {
             setOpen(null);
             setNotice({ kind: 'error', error });
@@ -192,7 +202,7 @@ export function BountySuggestions() {
           }
           return;
         }
-        setOpen({ ...form, shown: fresh, changed: false, error });
+        setOpen({ ...form, shown: fresh, change: undefined, error });
         return;
       }
       setOpen(null);
@@ -406,8 +416,8 @@ function SuggestionForm({ form, saving, errorText, onChange, onCancel, onConfirm
   }, [saving]);
 
   useEffect(() => {
-    if (form.changed || form.error) messageRef.current?.focus();
-  }, [form.changed, form.error, form.shown, saving]);
+    if (form.change || form.error) messageRef.current?.focus();
+  }, [form.change, form.error, form.shown, saving]);
 
   const priceCents = parsePesos(form.price);
   const qty = parseQty(form.qty);
@@ -434,14 +444,19 @@ function SuggestionForm({ form, saving, errorText, onChange, onCancel, onConfirm
         if (e.key === 'Escape' && !saving) onCancel();
       }}
     >
-      {form.changed && (
-        <div ref={messageRef} tabIndex={-1} className="outline-none">
-          <Banner variant="warning" role="alert">{t('changed')}</Banner>
-        </div>
-      )}
-      {errorText && (
-        <div ref={messageRef} tabIndex={-1} className="outline-none">
-          <Banner variant="danger" role="alert">{errorText}</Banner>
+      {(form.change || errorText) && (
+        <div ref={messageRef} tabIndex={-1} className="flex flex-col gap-2 outline-none">
+          {errorText && <Banner variant="danger" role="alert">{errorText}</Banner>}
+          {form.change && (
+            <Banner variant="warning" role="alert">
+              {form.change.kind === 'kept'
+                ? t('changedKept', {
+                    price: money(form.change.priceCents),
+                    suggested: money(form.change.suggestedCents),
+                  })
+                : t('changed')}
+            </Banner>
+          )}
         </div>
       )}
       <div className="grid gap-5 sm:grid-cols-2">
@@ -454,7 +469,7 @@ function SuggestionForm({ form, saving, errorText, onChange, onCancel, onConfirm
             className="font-mono tabular-nums text-base"
             value={form.price}
             disabled={saving}
-            onChange={(e) => onChange({ price: e.target.value })}
+            onChange={(e) => onChange({ price: e.target.value, priceTouched: true })}
             error={priceError}
             hint={rateHint}
           />

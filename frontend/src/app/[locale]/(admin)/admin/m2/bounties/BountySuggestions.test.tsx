@@ -94,14 +94,32 @@ describe('el bloque: lo que se ve', () => {
     expect(screen.getByText(en.admin.m2.bounties.suggestions.lead)).toBeInTheDocument();
   });
 
-  it('criterio 13: 25 sugeribles ⇒ 20 a la vista, «Ver más (5)» enseña las 5 SIN volver a pedir', async () => {
-    const spy = serve(res({ rows: Array.from({ length: 25 }, (_, i) => row({ cardId: `x${i}`, name: `Carta ${i}` })) }));
+  const many = (n: number) =>
+    serve(res({ rows: Array.from({ length: n }, (_, i) => row({ cardId: `x${i}`, name: `Carta ${i}` })) }));
+
+  it('criterio 13: 25 sugeribles ⇒ 5 a la vista, «Ver más (20)» enseña el resto SIN volver a pedir', async () => {
+    const spy = many(25);
     renderWithProviders(<BountySuggestions />, 'es');
     await screen.findByText('Carta 0');
-    expect(rowsShown()).toHaveLength(20);
-    fireEvent.click(screen.getByRole('button', { name: 'Ver más (5)' }));
+    expect(rowsShown()).toHaveLength(5);
+    fireEvent.click(screen.getByRole('button', { name: 'Ver más (20)' }));
     expect(rowsShown()).toHaveLength(25);
     expect(screen.queryByRole('button', { name: /Ver más/ })).toBeNull();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('criterio 13: el contador son TODAS las ocultas y cada toque añade 20', async () => {
+    const spy = many(50);
+    renderWithProviders(<BountySuggestions />, 'es');
+    await screen.findByText('Carta 0');
+    expect(rowsShown()).toHaveLength(5);
+    fireEvent.click(screen.getByRole('button', { name: 'Ver más (45)' }));
+    expect(rowsShown()).toHaveLength(25);
+    fireEvent.click(screen.getByRole('button', { name: 'Ver más (25)' }));
+    expect(rowsShown()).toHaveLength(45);
+    fireEvent.click(screen.getByRole('button', { name: 'Ver más (5)' }));
+    expect(rowsShown()).toHaveLength(50);
     await new Promise((r) => setTimeout(r, 20));
     expect(spy).toHaveBeenCalledTimes(1);
   });
@@ -261,9 +279,12 @@ describe('§4 paso 4: el precio frente a la tarifa y al mercado', () => {
   });
 });
 
-describe('criterio 7: cambió algo entre abrir y confirmar ⇒ cero `PUT` y aviso', () => {
+const kept = (price: string, suggested: string) =>
+  T.changedKept.replace('{price}', price).replace('{suggested}', suggested);
+
+describe('criterios 7 y 18: cambió algo entre abrir y confirmar ⇒ cero `PUT` y aviso', () => {
   it.each(['curveQuoteCents', 'marketCents', 'onHandQty', 'priorAcquiredQty'] as const)(
-    '%s',
+    '%s, con precio escrito: se conserva, `changedKept`, y el toque siguiente manda ESE precio',
     async (field) => {
       const state = res();
       const { put } = spies(state);
@@ -273,15 +294,38 @@ describe('criterio 7: cambió algo entre abrir y confirmar ⇒ cero `PUT` y avis
       fireEvent.change(qty(), { target: { value: '4' } });
       state.rows = [{ ...state.rows[0], [field]: state.rows[0][field] + 1, suggestedPriceCents: 8_100 }];
       fireEvent.click(confirmButton());
-      expect(await screen.findByText(T.changed)).toBeInTheDocument();
+      expect(await screen.findByText(kept('MX$95.00', 'MX$81.00'))).toBeInTheDocument();
+      expect(screen.queryByText(T.changed)).toBeNull();
       expect(put).not.toHaveBeenCalled();
-      expect(price()).toHaveValue('81');
+      expect(price()).toHaveValue('95');
       expect(qty()).toHaveValue('4');
       // Otro toque, sobre lo nuevo, sí guarda: nunca solo.
       await tick();
       expect(put).not.toHaveBeenCalled();
       fireEvent.click(confirmButton());
       await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+      expect(put.mock.calls[0][2].bounty).toMatchObject({ priceCents: 9_500 });
+    },
+  );
+
+  it.each(['curveQuoteCents', 'marketCents', 'onHandQty', 'priorAcquiredQty'] as const)(
+    '%s, sin tocar el precio: pasa al sugerido nuevo con `changed`',
+    async (field) => {
+      const state = res();
+      const { put } = spies(state);
+      renderWithProviders(<BountySuggestions />, 'es');
+      await openFirst();
+      // La cantidad no es el precio: tocarla no lo convierte en «escrito».
+      fireEvent.change(qty(), { target: { value: '4' } });
+      state.rows = [{ ...state.rows[0], [field]: state.rows[0][field] + 1, suggestedPriceCents: 8_100 }];
+      fireEvent.click(confirmButton());
+      expect(await screen.findByText(T.changed)).toBeInTheDocument();
+      expect(price()).toHaveValue('81');
+      await tick();
+      expect(put).not.toHaveBeenCalled();
+      fireEvent.click(confirmButton());
+      await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+      expect(put.mock.calls[0][2].bounty).toMatchObject({ priceCents: 8_100 });
     },
   );
 
@@ -349,4 +393,42 @@ describe('criterio 7: cambió algo entre abrir y confirmar ⇒ cero `PUT` y avis
     await tick();
     expect(put).toHaveBeenCalledTimes(1);
   });
+  function rejectOnceMovingRate(state: BountySuggestionsResponse) {
+    const { put } = spies(state);
+    put.mockImplementationOnce(async () => {
+      state.rows = [row({ curveQuoteCents: 8_500, suggestedPriceCents: 9_300 })];
+      throw new ApiClientError(422, { code: 'BOUNTY_BELOW_RULE', message: 'x', details: { curveQuoteCents: 8_500 } });
+    });
+    return put;
+  }
+  const belowRule = es.error.BOUNTY_BELOW_RULE.replace('{suggested}', 'MX$85.00');
+
+  it('`BOUNTY_BELOW_RULE` con precio escrito: se conserva con `changedKept` y el toque siguiente lo manda', async () => {
+    const put = rejectOnceMovingRate(res());
+    renderWithProviders(<BountySuggestions />, 'es');
+    await openFirst();
+    fireEvent.change(price(), { target: { value: '90' } });
+    fireEvent.click(confirmButton());
+    expect(await screen.findByText(belowRule)).toBeInTheDocument();
+    expect(screen.getByText(kept('MX$90.00', 'MX$93.00'))).toBeInTheDocument();
+    expect(price()).toHaveValue('90');
+    await tick();
+    expect(put).toHaveBeenCalledTimes(1);
+    fireEvent.click(confirmButton());
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
+    expect(put.mock.calls[1][2].bounty).toMatchObject({ priceCents: 9_000 });
+  });
+
+  it('`BOUNTY_BELOW_RULE` sin tocar el precio: pasa al sugerido nuevo con `changed`', async () => {
+    const put = rejectOnceMovingRate(res());
+    renderWithProviders(<BountySuggestions />, 'es');
+    await openFirst();
+    fireEvent.click(confirmButton());
+    expect(await screen.findByText(belowRule)).toBeInTheDocument();
+    expect(screen.getByText(T.changed)).toBeInTheDocument();
+    expect(price()).toHaveValue('93');
+    await tick();
+    expect(put).toHaveBeenCalledTimes(1);
+  });
+
 });
