@@ -37,7 +37,7 @@ const SEEDS: Seed[] = [
   ['c-eevee', 'reverse_holo', 2, 1, 0, 0],
   ['c-machamp', 'reverse_holo', 1, 1, 0, 0],
   ['c-blastoise', 'normal', 0, 0, 2, 1],
-  // Relleno hasta 25 sugeribles (criterio 13: 20 a la vista y 5 más).
+  // Relleno hasta 25 sugeribles (criterio 13: 5 a la vista y «Ver más (20)»).
   ...Array.from({ length: 19 }, (_, i): Seed => [`c-cel25-${i + 1}`, 'holofoil', 1, 1, 0, 0]),
 ];
 
@@ -71,7 +71,8 @@ function toRow([cardId, finish, soldPieces, onHandQty, wishlistCustomers, search
   return row;
 }
 
-export function mockBountySuggestions(one?: { cardId: string; finish: Finish }): BountySuggestionsResponse {
+/** `cardId` y `finish` filtran por separado; vacío es como ausente (§3). */
+export function mockBountySuggestions(one?: { cardId?: string; finish?: Finish }): BountySuggestionsResponse {
   const { scenario, patch = {}, gone = [] } = switches();
   if (scenario === 'error') throw new ApiClientError(500, { code: 'INTERNAL', message: 'mock' });
   const rows = (scenario === 'empty' ? [] : SEEDS)
@@ -79,7 +80,8 @@ export function mockBountySuggestions(one?: { cardId: string; finish: Finish }):
     .filter((r): r is BountySuggestionRowDTO => r !== null)
     .filter((r) => !gone.includes(`${r.cardId}|${r.finish}`))
     .map((r) => ({ ...r, ...patch[`${r.cardId}|${r.finish}`] }))
-    .filter((r) => !one || (r.cardId === one.cardId && r.finish === one.finish));
+    .filter((r) => !one?.cardId || r.cardId === one.cardId)
+    .filter((r) => !one?.finish || r.finish === one.finish);
   const warn = scenario === 'warnings';
   return {
     generatedAt: new Date().toISOString(),
