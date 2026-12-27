@@ -513,6 +513,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     if (this.cardShowOrders) {
       await this.queue.add('card-show-order-expiry', {}, this.repeatEvery('card-show-order-expiry', '* * * * *'));
       await this.queue.add('card-show-order-reconcile', {}, this.repeatEvery('card-show-order-reconcile', '*/5 * * * *'));
+      await this.queue.add('card-show-order-mail', {}, this.repeatEvery('card-show-order-mail', '* * * * *'));
     } else {
       this.logger.error('Scheduler: CardShowOrderJobsService NO está inyectado; los cobros del Card Show no se vencen ni concilian.');
     }
@@ -779,6 +780,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
         return this.cardShowOrders?.expireOrders() ?? null;
       case 'card-show-order-reconcile':
         return this.cardShowOrders?.reconcile() ?? null;
+      case 'card-show-order-mail':
+        return this.cardShowOrders?.sendMail() ?? null;
       case 'batch-publish-retry':
         return this.inventory?.retryBatchPublications() ?? null;
       case 'listing-price-formula':

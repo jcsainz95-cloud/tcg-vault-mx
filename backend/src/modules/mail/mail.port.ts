@@ -6,13 +6,14 @@
 export const MAIL_PORT = 'MAIL_PORT';
 
 /**
- * ⭐ rev BSD-1 (API_CONTRACT §BSD.8.2): un adjunto. Hoy solo la etiqueta PDF de la guía de entrada en AV-7 (a lo sumo uno,
- * ≤ 5 MB por `downloadLabelPdf`). `ResendMailAdapter` lo pasa; `NoopMailAdapter` lo ignora (solo lo cuenta en el log).
+ * ⭐ rev BSD-1 (API_CONTRACT §BSD.8.2): un adjunto: la etiqueta PDF de la guía de entrada en AV-7 (a lo sumo uno, ≤ 5 MB por
+ * `downloadLabelPdf`) o los QR en PNG del correo de boletos del Card Show (§CARDSHOW-BOLETOS §6; uno por boleto o pase).
+ * `ResendMailAdapter` lo pasa; `NoopMailAdapter` lo ignora (solo lo cuenta en el log).
  */
 export interface MailAttachment {
   filename: string;
   content: Buffer;
-  contentType: 'application/pdf';
+  contentType: 'application/pdf' | 'image/png';
 }
 
 export interface MailMessage {
@@ -21,6 +22,8 @@ export interface MailMessage {
   html: string;
   text: string;
   attachments?: MailAttachment[];
+  /** El cuerpo lleva un secreto (p. ej. la liga a unos boletos): `NoopMailAdapter` no lo escribe en el log. No viaja al proveedor. */
+  redactBody?: boolean;
   /**
    * ⭐ v1.93⟨cardshow⟩ (API_CONTRACT §CARDSHOW.9, C3): remitente POR MENSAJE. El Card Show manda desde
    * su SUBDOMINIO de envío propio (`CARD_SHOW_MAIL_FROM`), distinto del `From` general de la tienda.

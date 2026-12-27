@@ -59,3 +59,22 @@ describe('§CARDSHOW-BOLETOS §6 — relojes de las compras en el planificador',
     await svc.onModuleDestroy();
   });
 });
+
+describe('§CARDSHOW-BOLETOS §6 — la cola de correos en el planificador', () => {
+  it('cada minuto, y el worker la enruta', async () => {
+    addMock.mockClear();
+    const jobs = { expireOrders: jest.fn(), reconcile: jest.fn(), sendMail: jest.fn().mockResolvedValue({}) };
+    const args: unknown[] = [new ConfigService({ REDIS_URL: 'redis://localhost:6379' }), ...Array.from({ length: SchedulerService.length - 3 }, () => undefined), jobs, undefined];
+    for (let i = 1; i <= 20; i++) args[i] = stub();
+    args[10] = { run: jest.fn(), runMetadataImport: jest.fn() };
+    args[11] = priceIngest;
+    const svc = new (SchedulerService as unknown as new (...a: unknown[]) => SchedulerService)(...args);
+    await svc.onModuleInit();
+    await svc.setupDone;
+    const call = addMock.mock.calls.find((c) => c[0] === 'card-show-order-mail');
+    expect([call?.[2]?.repeat, call?.[2]?.jobId]).toEqual([{ pattern: '* * * * *' }, 'card-show-order-mail-cron']);
+    await workerProcessor!({ name: 'card-show-order-mail' });
+    expect(jobs.sendMail.mock.calls.length).toBe(1);
+    await svc.onModuleDestroy();
+  });
+});

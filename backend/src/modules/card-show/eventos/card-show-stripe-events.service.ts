@@ -6,10 +6,16 @@
  */
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import type Stripe from 'stripe';
+import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditService } from '../../audit/audit.service';
 import { CardShowStripeHandler, CardShowStripePort } from '../card-show-stripe.port';
+import { inCardShowOrdersTx } from './card-show-order-lock.util';
 import { CardShowPaymentsService } from './card-show-payments.service';
 import { CardShowSettlementService, DisputeLite } from './card-show-settlement.service';
+
+/** Bitácora de un cobro `card_show` sin compra y la de su alerta ya enviada (la cola de correos cruza las dos). */
+export const ORPHAN_CHARGE = 'card_show.payment_without_order';
+export const ORPHAN_CHARGE_ALERTED = 'card_show.payment_without_order_alerted';
 
 interface EventObject {
   id: string;
@@ -26,6 +32,7 @@ export class CardShowStripeEventsService implements CardShowStripeHandler, OnMod
     private readonly settlement: CardShowSettlementService,
     private readonly payments: CardShowPaymentsService,
     private readonly audit: AuditService,
+    private readonly prisma: PrismaService,
   ) {}
 
   onModuleInit(): void {
@@ -82,26 +89,41 @@ export class CardShowStripeEventsService implements CardShowStripeHandler, OnMod
   }
 
   /**
-   * Cobro `card_show` sin compra: se devuelve entero (`re-cs-<orderId>`) con alerta. No hay compra donde colgar una fila: la
-   * alerta queda en la bitácora (`card_show.payment_without_order`).
+   * Cobro `card_show` sin compra: se anota la alerta y se devuelve entero (`re-cs-<orderId>`). No hay compra donde colgar una
+   * fila: el estado vive en la bitácora, y se anota ANTES de devolver (después, un reaviso ya no vuelve a pasar por aquí).
    */
   private async refundWithoutOrder(pi: Stripe.PaymentIntent): Promise<void> {
     const orderId = pi.metadata?.orderId || pi.id;
+    const received = pi.amount_received ?? pi.amount;
+    await this.noteOrphanCharge(orderId, pi, received);
     const refunds = await this.payments.listRefunds(orderId, pi.id);
     const returned = refunds.filter((r) => r.status !== 'failed' && r.status !== 'canceled').reduce((sum, r) => sum + r.amountCents, 0);
-    const received = pi.amount_received ?? pi.amount;
     if (returned >= received) return;
     // La llave del contrato; si la compra existe pero con OTRO cobro, se le añade éste para no chocar con su devolución.
     const other = await this.settlement.intentOfOrder(orderId);
     await this.payments.refundRemaining(orderId, pi.id, other ? `re-cs-${orderId}-${pi.id}` : `re-cs-${orderId}`);
     this.logger.error(`Card Show: cobro sin compra devuelto (${pi.id}, ${received - returned} centavos). Revisar.`);
-    await this.audit.log({
-      actorUserId: null,
-      actorRole: null,
-      action: 'card_show.payment_without_order',
-      entityType: 'CardShowTicketOrder',
-      entityId: orderId,
-      after: { paymentIntentId: pi.id, refundedCents: received - returned, currency: pi.currency },
+  }
+
+  /** UNA sola anotación por cobro, también con dos avisos a la vez (se mira y se escribe bajo el candado de las compras). */
+  private async noteOrphanCharge(orderId: string, pi: Stripe.PaymentIntent, amountCents: number): Promise<void> {
+    await inCardShowOrdersTx(this.prisma, 'orphan-charge', async (tx) => {
+      const prior = await tx.auditLog.findFirst({
+        where: { action: ORPHAN_CHARGE, entityId: orderId, after: { path: ['paymentIntentId'], equals: pi.id } },
+        select: { id: true },
+      });
+      if (prior) return;
+      await this.audit.log(
+        {
+          actorUserId: null,
+          actorRole: null,
+          action: ORPHAN_CHARGE,
+          entityType: 'CardShowTicketOrder',
+          entityId: orderId,
+          after: { paymentIntentId: pi.id, amountCents, currency: pi.currency },
+        },
+        tx,
+      );
     });
   }
 }

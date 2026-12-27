@@ -1,12 +1,13 @@
 /**
- * card-show-order-jobs.service.ts — §CARDSHOW-BOLETOS §6 «Trabajos» (enmienda 4-ter). Dos relojes, los dos repetibles: dos
+ * card-show-order-jobs.service.ts — §CARDSHOW-BOLETOS §6 «Trabajos» (enmienda 4-ter). Tres relojes, todos repetibles: dos
  * procesos a la vez no hacen nada dos veces (cada transición va bajo el candado y con su condición; las llamadas a Stripe son
  * idempotentes). El fallo de una compra no detiene a las demás.
- *  - cada minuto: compras vencidas por reloj y devoluciones pendientes;
+ *  - cada minuto: compras vencidas por reloj y devoluciones pendientes; y la cola de correos (`card-show-mail-queue.service.ts`);
  *  - cada 5 min: conciliación de las `pending` contra Stripe (un aviso que nunca llegó se cobra por aquí) y costo de Stripe.
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { CardShowMailQueueService } from './card-show-mail-queue.service';
 import { ORDER_NO_CAPACITY_MS } from './card-show-order-lock.util';
 import { CardShowPaymentsService } from './card-show-payments.service';
 import { AUTO_REFUND_PENDING, CardShowSettlementService } from './card-show-settlement.service';
@@ -23,7 +24,13 @@ export class CardShowOrderJobsService {
     private readonly prisma: PrismaService,
     private readonly payments: CardShowPaymentsService,
     private readonly settlement: CardShowSettlementService,
+    private readonly mailQueue: CardShowMailQueueService,
   ) {}
+
+  /** La cola de correos (cada minuto): boletos, avisos de devolución y alertas de dinero. */
+  sendMail(nowMs: number = Date.now()): Promise<{ sent: number; failed: number }> {
+    return this.mailQueue.run(nowMs);
+  }
 
   /**
    * Compras vencidas: se consulta su PaymentIntent. `succeeded` ⇒ pago tardío; `processing` ⇒ espera; si no, se CANCELA en

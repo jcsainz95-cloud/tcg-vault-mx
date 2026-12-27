@@ -1,0 +1,402 @@
+/**
+ * card-show-boletos-e2b-entregar.e2e-spec.ts — §CARDSHOW-BOLETOS E2b (2 de 2) contra la aplicación armada: correo de boletos con
+ * QR (CSB-11, CSB-38), avisos de dinero devuelto y alertas internas (CSB-31), cobro sin compra (CSB-53), consulta pública del
+ * boleto (CSB-12, CSB-14, CSB-41) y «Reenviar mis boletos» (CSB-42). Stripe es un doble y el correo se captura: nada sale.
+ */
+import { Logger } from '@nestjs/common';
+import { randomBytes, randomUUID } from 'crypto';
+import { BinaryBitmap, DecodeHintType, HybridBinarizer, QRCodeReader, RGBLuminanceSource } from '@zxing/library';
+import sharp from 'sharp';
+import { E2EHarness } from './helpers/e2e-app';
+import { FakeIntent, FakeRefund, FakeStripe } from './helpers/card-show-fake-stripe';
+import { CardShowOrdersService } from '../../src/modules/card-show/eventos/card-show-orders.service';
+import { CardShowOrderJobsService } from '../../src/modules/card-show/eventos/card-show-order-jobs.service';
+import { CardShowTokensService } from '../../src/modules/card-show/card-show-tokens.service';
+import { CreateCardShowOrderDto } from '../../src/modules/card-show/eventos/card-show-orders.dto';
+import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
+import { AuditService } from '../../src/modules/audit/audit.service';
+
+const RUN = `csb4-${randomBytes(3).toString('hex')}`;
+const INTERNAL = 'equipo@csb.local';
+const DAY_MS = 86_400_000;
+const HOUR = 3_600_000;
+const isoDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+const near = Date.now() + 100 * DAY_MS;
+const base = isoDay(near).slice(0, 4) === isoDay(near + 40 * DAY_MS).slice(0, 4) ? near : near + 40 * DAY_MS;
+const FIRST = isoDay(base);
+const SECOND = isoDay(base + DAY_MS);
+const YEAR = Number(FIRST.slice(0, 4));
+
+async function decodeQr(png: Buffer): Promise<string> {
+  const { data, info } = await sharp(png).greyscale().raw().toBuffer({ resolveWithObject: true });
+  const lum = new Uint8ClampedArray(info.width * info.height);
+  for (let i = 0; i < lum.length; i++) lum[i] = data[i * info.channels];
+  const bitmap = new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(lum, info.width, info.height)));
+  return new QRCodeReader().decode(bitmap, new Map([[DecodeHintType.PURE_BARCODE, true]])).getText();
+}
+const codeInQr = async (png: Buffer): Promise<string> => (await decodeQr(png)).replace('https://tcghunt.mx/card-show/boleto#', '');
+
+describe('§CARDSHOW-BOLETOS E2b — entregar: correo con QR, avisos, consulta del boleto y reenvío', () => {
+  let h: E2EHarness;
+  let orders: CardShowOrdersService;
+  let jobs: CardShowOrderJobsService;
+  let tokens: CardShowTokensService;
+  let stripe = new FakeStripe();
+  const eventIds: string[] = [];
+  const orphanIds: string[] = [];
+  let seq = 0;
+  /** Correos aceptados por el transporte y cuántos de los siguientes debe rechazar. */
+  let sent: MailMessage[] = [];
+  let attempts: MailMessage[] = [];
+  let failNext = 0;
+
+  const mkEvent = async (over: Record<string, unknown> = {}, dates: string[] = [FIRST, SECOND]) => {
+    const ev = await h.prisma.cardShowEvent.create({
+      data: {
+        slug: `${RUN}-${++seq}`,
+        name: `Evento ${RUN}`,
+        shortName: 'CSB',
+        venueName: 'Sede de prueba',
+        entryPriceCents: 10000,
+        earlyPriceCents: 6000,
+        announceAt: new Date('2026-01-01T00:00:00Z'),
+        salesOpenAt: new Date('2026-01-01T00:00:00Z'),
+        salesCloseAt: new Date(`${dates[dates.length - 1]}T23:00:00Z`),
+        onlineSalesEnabled: true,
+        ...over,
+        days: { create: dates.map((d) => ({ date: new Date(`${d}T00:00:00Z`), opensAt: '10:00', closesAt: '20:00' })) },
+      },
+      include: { days: { orderBy: { date: 'asc' } } },
+    });
+    eventIds.push(ev.id);
+    return ev;
+  };
+  type Ev = Awaited<ReturnType<typeof mkEvent>>;
+  const mkSeason = (over: Record<string, unknown> = {}) =>
+    h.prisma.cardShowPassSeason.create({ data: { year: YEAR, priceCents: 15000, capacity: 200, salesOpenAt: new Date('2026-01-01T00:00:00Z'), onlineSalesEnabled: true, ...over } });
+
+  const row = (id: string) => h.prisma.cardShowTicketOrder.findUniqueOrThrow({ where: { id }, include: { tickets: true, passes: true, refunds: true } });
+  type Row = Awaited<ReturnType<typeof row>>;
+  const NAMES = ['Ana', 'Beto', 'Cira', 'Dora'];
+  const place = async (over: Record<string, unknown>) => {
+    const made = await orders.create({
+      clientKey: randomUUID(),
+      payer: { attendeeIndex: 0 },
+      phone: '55 0000 0000',
+      email: `${RUN}-${++seq}@csb.local`,
+      consent: true,
+      formToken: tokens.issueFormToken('leads', Date.now() - 5000),
+      ...over,
+    } as unknown as CreateCardShowOrderDto);
+    return row(made.order.orderId);
+  };
+  const dayOrder = (ev: Ev, n = 1, over: Record<string, unknown> = {}) =>
+    place({ kind: 'day', eventId: ev.id, attendees: NAMES.slice(0, n).map((firstName) => ({ firstName, lastName: 'Ledesma', isMinor: false, dayIds: [ev.days[0].id] })), expectedTotalCents: 6000 * n, ...over });
+  const passOrder = (ev: Ev, over: Record<string, unknown> = {}) =>
+    place({ kind: 'pass', eventId: ev.id, attendees: [{ firstName: 'Ana', lastName: 'Ledesma', isMinor: false }], expectedTotalCents: 15000, expectedOnCancel: 'share', ...over });
+
+  const send = (type: string, object: Record<string, unknown>) => h.sendStripeWebhook({ type, data: { object } });
+  const piObject = (pi: FakeIntent) => ({ id: pi.id, object: 'payment_intent', amount: pi.amount, amount_received: pi.amount, currency: pi.currency, status: pi.status, metadata: pi.metadata });
+  const charge = async (o: Row) => {
+    const pi = stripe.get(o.stripePaymentIntentId as string);
+    pi.status = 'succeeded';
+    expect((await send('payment_intent.succeeded', piObject(pi))).status).toBe(200);
+    return row(o.id);
+  };
+  const chargeRefunded = (o: Row) => send('charge.refunded', { id: `ch_${o.id}`, object: 'charge', payment_intent: o.stripePaymentIntentId, metadata: {} });
+  const refundEvent = (type: string, r: FakeRefund) => send(type, { id: r.id, object: 'refund', payment_intent: r.payment_intent, status: r.status, amount: r.amount, metadata: r.metadata });
+  const dispute = (type: string, o: Row, id: string, status: string) =>
+    send(`charge.dispute.${type}`, { id, object: 'dispute', payment_intent: o.stripePaymentIntentId, status, amount: o.totalCents, created: Math.floor(Date.now() / 1000) });
+
+  /** La cola de correos, `hours` horas después de ahora. */
+  const queue = (hours = 0) => jobs.sendMail(Date.now() + 1000 + hours * HOUR);
+  const to = (addr: string) => sent.filter((m) => m.to === addr);
+
+  const wipe = async () => {
+    const p = h.prisma;
+    const where = { order: { eventId: { in: eventIds } } };
+    await p.cardShowRefund.deleteMany({ where });
+    await p.cardShowPass.deleteMany({ where });
+    await p.cardShowTicket.deleteMany({ where });
+    await p.cardShowTicketOrder.deleteMany({ where: { eventId: { in: eventIds } } });
+    await p.cardShowPassSeason.deleteMany({ where: { year: { in: [YEAR - 1, YEAR, YEAR + 1] } } });
+    await p.cardShowEvent.deleteMany({ where: { id: { in: eventIds } } });
+    await p.cardShowContact.deleteMany({ where: { email: { startsWith: RUN } } });
+    await p.auditLog.deleteMany({ where: { entityId: { in: orphanIds } } });
+    eventIds.length = 0;
+    orphanIds.length = 0;
+    stripe = new FakeStripe();
+  };
+
+  beforeAll(async () => {
+    process.env.CARD_SHOW_INTERNAL_RECIPIENTS = INTERNAL;
+    h = await E2EHarness.create();
+    Object.defineProperty(h.stripe, 'stripe', { configurable: true, get: () => stripe });
+    orders = h.app.get(CardShowOrdersService);
+    jobs = h.app.get(CardShowOrderJobsService);
+    tokens = h.app.get(CardShowTokensService);
+    // Lo que otras suites dejaron en cola no es de aquí.
+    await h.prisma.cardShowTicketOrder.updateMany({ data: { mailNextAttemptAt: null } });
+    await h.prisma.cardShowRefund.updateMany({ data: { noticeNextAttemptAt: null } });
+    await h.prisma.auditLog.deleteMany({ where: { action: { startsWith: 'card_show.payment_without_order' } } });
+  });
+  beforeEach(() => {
+    sent = [];
+    attempts = [];
+    failNext = 0;
+    jest.spyOn(h.app.get<MailPort>(MAIL_PORT), 'send').mockImplementation(async (msg: MailMessage) => {
+      attempts.push(msg);
+      if (failNext > 0) {
+        failNext--;
+        throw new Error('proveedor caído');
+      }
+      sent.push(msg);
+      return { id: 'x' };
+    });
+  });
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    await wipe();
+  });
+  afterAll(async () => {
+    delete process.env.CARD_SHOW_INTERNAL_RECIPIENTS;
+    await h.close();
+  });
+
+  describe('correo de boletos (CSB-11, CSB-38)', () => {
+    it('falla 3 veces ⇒ sale al 4.º, una sola vez, a quien paga, con total, liga y un QR por boleto', async () => {
+      const ev = await mkEvent();
+      const o = await charge(await dayOrder(ev, 2));
+      failNext = 3;
+      for (const hours of [0, 2, 4]) expect((await queue(hours)).failed).toBe(1);
+      await queue(6);
+      await queue(8);
+      expect([attempts.length, sent.length]).toEqual([4, 1]);
+      const mail = sent[0];
+      expect([mail.to, mail.redactBody, mail.cc]).toEqual([o.buyerEmail, true, undefined]);
+      expect(mail.text).toContain('MX$120.00');
+      expect(mail.text).toContain(`/card-show/boletos?o=${o.id}#t=${tokens.orderToken(o.id)}`);
+      expect(mail.text).toContain('Sin devoluciones, salvo que el evento se cancele.');
+      expect(mail.text).toContain('QR 2: Beto Ledesma');
+      expect(mail.attachments!.map((a) => [a.filename, a.contentType])).toEqual([
+        [`qr-1-Ana-Ledesma-${FIRST}.png`, 'image/png'],
+        [`qr-2-Beto-Ledesma-${FIRST}.png`, 'image/png'],
+      ]);
+      // El QR lleva el código de SU boleto, el mismo en cada intento, y es el que vale en la base.
+      const after = await row(o.id);
+      const byName = (name: string) => after.tickets.find((t) => t.firstName === name)!;
+      for (const [i, name] of ['Ana', 'Beto'].entries()) {
+        const code = await codeInQr(mail.attachments![i].content);
+        expect(code).toBe(tokens.ticketCode(byName(name).id));
+        expect(CardShowTokensService.hash(code)).toBe(byName(name).codeHash);
+        expect(mail.subject).not.toContain(code);
+        expect(await codeInQr(attempts[0].attachments![i].content)).toBe(code);
+      }
+      expect([after.mailNextAttemptAt, after.tickets.every((t) => t.emailSentAt !== null)]).toEqual([null, true]);
+      expect(mail.subject).not.toContain(tokens.orderToken(o.id));
+    });
+
+    it('el reintento espera: antes de su hora no hay otro intento; dos corridas a la vez mandan un solo correo', async () => {
+      const ev = await mkEvent();
+      await charge(await dayOrder(ev));
+      failNext = 1;
+      const now = Date.now() + 1000;
+      await jobs.sendMail(now);
+      await jobs.sendMail(now + 30_000);
+      expect(attempts.length).toBe(1);
+      await Promise.all([jobs.sendMail(now + HOUR), jobs.sendMail(now + HOUR)]);
+      expect([attempts.length, sent.length]).toEqual([2, 1]);
+    });
+
+    it('se reintenta hasta el fin del evento y después se deja de intentar; con el evento cancelado no sale', async () => {
+      const ev = await mkEvent();
+      const late = await charge(await dayOrder(ev));
+      const other = await mkEvent();
+      const cancelled = await charge(await dayOrder(other));
+      await h.prisma.cardShowEvent.update({ where: { id: other.id }, data: { cancelledAt: new Date() } });
+      failNext = 1;
+      await queue();
+      await jobs.sendMail(Date.parse(`${SECOND}T00:00:00Z`) + 3 * DAY_MS);
+      expect([attempts.length, sent.length]).toEqual([1, 0]);
+      expect([(await row(late.id)).mailNextAttemptAt, (await row(cancelled.id)).mailNextAttemptAt]).toEqual([null, null]);
+    });
+
+    it('en disputa no sale y sigue en cola; si se gana, sale', async () => {
+      const ev = await mkEvent();
+      const o = await charge(await dayOrder(ev));
+      await dispute('created', o, `dp_${o.id}`, 'needs_response');
+      await queue();
+      expect(to(o.buyerEmail)).toHaveLength(0);
+      expect((await row(o.id)).mailNextAttemptAt).not.toBeNull();
+      await dispute('closed', o, `dp_${o.id}`, 'won');
+      await queue(2);
+      expect(to(o.buyerEmail)).toHaveLength(1);
+    });
+
+    it('si el secreto cambió, se reescribe el hash para que valga lo que se manda', async () => {
+      const ev = await mkEvent();
+      const o = await charge(await dayOrder(ev));
+      await h.prisma.cardShowTicket.update({ where: { id: o.tickets[0].id }, data: { codeHash: CardShowTokensService.hash(`viejo-${o.id}`) } });
+      await h.prisma.cardShowTicketOrder.update({ where: { id: o.id }, data: { accessTokenHash: CardShowTokensService.hash(`viejo-${o.id}`) } });
+      await queue();
+      const after = await row(o.id);
+      expect(after.tickets[0].codeHash).toBe(CardShowTokensService.hash(await codeInQr(sent[0].attachments![0].content)));
+      expect(after.accessTokenHash).toBe(CardShowTokensService.hash(tokens.orderToken(o.id)));
+    });
+
+    it('Pase anual: año, entradas, precio, minutos, SOLO ediciones anunciadas, las que faltan y el texto aceptado', async () => {
+      await mkSeason();
+      const ev = await mkEvent();
+      await mkEvent({ venueName: 'Sede escondida', announceAt: null }, [isoDay(base + 20 * DAY_MS)]);
+      await charge(await passOrder(ev));
+      await queue();
+      const mail = sent[0];
+      for (const piece of [`Pase anual ${YEAR}: 3 entradas, MX$150.00`, '30 minutos antes', 'Sede de prueba', `2 ediciones más en ${YEAR}: fecha y sede por confirmar.`, 'te devolvemos MX$50.00 por esa entrada.']) {
+        expect(mail.text).toContain(piece);
+      }
+      expect(mail.text).not.toContain('Sede escondida');
+      expect(mail.attachments!.map((a) => a.filename)).toEqual(['qr-1-Ana-Ledesma-pase.png']);
+      const pass = await h.prisma.cardShowPass.findFirstOrThrow({ where: { codeHash: CardShowTokensService.hash(await codeInQr(mail.attachments![0].content)) } });
+      expect(pass.firstName).toBe('Ana');
+    });
+
+    it('ni el código ni el token aparecen en logs ni en la bitácora, también cuando el envío falla', async () => {
+      const lines: string[] = [];
+      for (const level of ['log', 'warn', 'error', 'debug'] as const) {
+        jest.spyOn(Logger.prototype, level).mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' ')));
+      }
+      const ev = await mkEvent();
+      const o = await charge(await dayOrder(ev));
+      failNext = 1;
+      await queue();
+      await queue(2);
+      const code = tokens.ticketCode(o.tickets[0].id);
+      const audit = JSON.stringify(await h.prisma.auditLog.findMany({ where: { entityId: o.id } }));
+      const all = lines.join('\n') + audit;
+      expect(lines.length).toBeGreaterThan(0);
+      expect([all.includes(code), all.includes(tokens.orderToken(o.id)), all.includes(o.buyerEmail)]).toEqual([false, false, false]);
+    });
+  });
+
+  describe('dinero devuelto y alertas internas (CSB-31)', () => {
+    it('pago tardío sin lugar: fila `auto`, sin `paidAt`; su aviso falla 3 veces y sale 1 vez al 4.º', async () => {
+      const ev = await mkEvent();
+      const o = await dayOrder(ev);
+      await h.prisma.cardShowEvent.update({ where: { id: ev.id }, data: { cancelledAt: new Date() } });
+      await h.prisma.cardShowTicketOrder.update({ where: { id: o.id }, data: { reservedUntil: new Date(Date.now() - 1000) } });
+      const after = await charge(o);
+      expect([after.paidAt, after.refunds.map((r) => r.source)]).toEqual([null, ['auto']]);
+      failNext = 3;
+      for (const hours of [0, 2, 4, 6, 8]) await queue(hours);
+      expect([attempts.length, sent.length, sent[0].to]).toEqual([4, 1, o.buyerEmail]);
+      expect(sent[0].text).toContain('MX$60.00');
+      expect(sent[0].text).toContain('no se emitieron boletos');
+      const r = (await row(o.id)).refunds[0];
+      expect([r.noticeSentAt !== null, r.noticeNextAttemptAt, r.noticeAttempts]).toEqual([true, null, 4]);
+    });
+
+    it('reembolso a mano: avisa a quien pagó y alerta interna sin copia ni datos personales, una vez cada uno', async () => {
+      const ev = await mkEvent();
+      const o = await charge(await dayOrder(ev, 2));
+      await queue();
+      sent = [];
+      stripe.addRefund(o.stripePaymentIntentId as string, 2500);
+      expect((await chargeRefunded(o)).status).toBe(200);
+      await queue(1);
+      await queue(3);
+      expect([to(o.buyerEmail).length, to(INTERNAL).length, sent.length]).toEqual([1, 1, 2]);
+      const alert = to(INTERNAL)[0];
+      expect([alert.cc, alert.subject.includes('a mano'), alert.text.includes('MX$25.00'), alert.text.includes(o.number)]).toEqual([undefined, true, true, true]);
+      const all = alert.subject + alert.text + alert.html;
+      for (const pii of [o.buyerEmail, o.buyerPhone, 'Ledesma', 'Beto']) expect(all).not.toContain(pii);
+      expect(to(o.buyerEmail)[0].text).not.toContain('ya no valen');
+    });
+
+    it('si a quien pagó no le sale, se reintenta y la fila no queda marcada como avisada', async () => {
+      const ev = await mkEvent();
+      const o = await charge(await dayOrder(ev));
+      await queue();
+      sent = [];
+      stripe.addRefund(o.stripePaymentIntentId as string, 6000);
+      await chargeRefunded(o);
+      jest.spyOn(h.app.get<MailPort>(MAIL_PORT), 'send').mockImplementation(async (msg: MailMessage) => {
+        if (msg.to !== INTERNAL) throw new Error('rechazado');
+        sent.push(msg);
+        return { id: 'x' };
+      });
+      await queue(1);
+      expect((await row(o.id)).refunds[0].noticeSentAt).toBeNull();
+    });
+
+    it('reembolso fallido: alerta interna con el monto y nada al comprador', async () => {
+      const ev = await mkEvent();
+      const o = await charge(await dayOrder(ev));
+      await queue();
+      sent = [];
+      const r = stripe.addRefund(o.stripePaymentIntentId as string, 6000, { status: 'failed' });
+      expect((await refundEvent('refund.failed', r)).status).toBe(200);
+      await queue(1);
+      expect(sent.map((m) => m.to)).toEqual([INTERNAL]);
+      expect([sent[0].subject.includes('FALLIDO'), sent[0].subject.includes('MX$60.00'), sent[0].text.includes('otra vía')]).toEqual([true, true, true]);
+    });
+
+    it.each([['needs_response'], ['warning_needs_response']])('disputa o consulta (%s): solo alerta interna, nunca «reembolso fallido»', async (status) => {
+      const ev = await mkEvent();
+      const o = await charge(await dayOrder(ev));
+      await queue();
+      sent = [];
+      expect((await dispute('created', o, `dp_${o.id}`, status)).status).toBe(200);
+      await queue(1);
+      await queue(3);
+      expect(sent.map((m) => m.to)).toEqual([INTERNAL]);
+      expect(sent[0].subject + sent[0].text).not.toContain('FALLIDO');
+      expect(sent[0].subject).toContain('disputa o consulta');
+    });
+  });
+
+  describe('cobro `card_show` sin compra (CSB-53)', () => {
+    const orphan = () => {
+      const orderId = randomUUID();
+      orphanIds.push(orderId);
+      return { orderId, pi: stripe.seed({ status: 'succeeded', amount: 6000, metadata: { kind: 'card_show', orderId } }) };
+    };
+    const rows = (orderId: string, action = 'card_show.payment_without_order') => h.prisma.auditLog.findMany({ where: { action, entityId: orderId } });
+
+    it('el correo falla 3 veces ⇒ sale 1 al 4.º, a internos sin copia; dice «se ordenó devolver»', async () => {
+      const { orderId, pi } = orphan();
+      expect((await send('payment_intent.succeeded', piObject(pi))).status).toBe(200);
+      failNext = 3;
+      for (let i = 0; i < 6; i++) await queue();
+      expect([attempts.length, sent.length, sent[0].to, sent[0].cc]).toEqual([4, 1, INTERNAL, undefined]);
+      expect(sent[0].text).toContain('se ordenó devolver');
+      expect(sent[0].text).not.toContain('devuelto');
+      expect([sent[0].text.includes('MX$60.00'), sent[0].text.includes(pi.id), sent[0].text.includes(orderId)]).toEqual([true, true, true]);
+      expect((await rows(orderId, 'card_show.payment_without_order_alerted')).map((x) => x.after)).toEqual([{ paymentIntentId: pi.id }]);
+    });
+
+    it('si falla la devolución, la alerta sale igual y el reaviso devuelve sin anotar otra vez', async () => {
+      const { orderId, pi } = orphan();
+      stripe.refundDown = true;
+      expect((await send('payment_intent.succeeded', piObject(pi))).status).toBeGreaterThanOrEqual(500);
+      expect(await rows(orderId)).toHaveLength(1);
+      await queue();
+      expect(sent.map((m) => m.to)).toEqual([INTERNAL]);
+      stripe.refundDown = false;
+      expect((await send('payment_intent.succeeded', piObject(pi))).status).toBe(200);
+      expect([(await rows(orderId)).length, stripe.refundCreates.length]).toEqual([1, 1]);
+    });
+
+    it('dos avisos de Stripe a la vez ⇒ una sola anotación', async () => {
+      const { orderId, pi } = orphan();
+      const audit = h.app.get(AuditService);
+      const real = audit.log.bind(audit);
+      jest.spyOn(audit, 'log').mockImplementation(async (entry, tx) => {
+        await new Promise((r) => setTimeout(r, 300));
+        return real(entry, tx);
+      });
+      const both = await Promise.all([send('payment_intent.succeeded', piObject(pi)), send('payment_intent.succeeded', piObject(pi))]);
+      expect(both.map((r) => r.status)).toEqual([200, 200]);
+      expect(await rows(orderId)).toHaveLength(1);
+    });
+  });
+});

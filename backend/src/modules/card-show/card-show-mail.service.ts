@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { promises as dns } from 'dns';
-import { MAIL_PORT, MailPort } from '../mail/mail.port';
+import { MAIL_PORT, MailAttachment, MailPort } from '../mail/mail.port';
 import { ctaRows, headingRow, mailShell, proseRow, smallLinkRow, spacerRow } from '../buylist/mail-shell';
 import {
   CONFIRM_SUBJECT,
@@ -24,6 +24,7 @@ import {
   renderLeadsSummary,
   renderVisitorDailySummary,
 } from './card-show-internal.templates';
+import { BuyerRefundParams, MoneyAlert, renderBuyerRefund, renderMoneyAlert, renderTicketMail, TicketMailParams } from './eventos/card-show-ticket.templates';
 
 /**
  * card-show-mail.service.ts — v1.93⟨cardshow⟩ (API_CONTRACT §CARDSHOW.9, C3; §CARDSHOW.11 MX).
@@ -351,6 +352,39 @@ export class CardShowMailService {
   /** Expuesto para pruebas: render del resumen periódico. */
   renderLeadsSummary(params: LeadsSummaryParams): { subject: string; html: string; text: string } {
     return renderLeadsSummary(params);
+  }
+
+  // ───────────────────────────── §CARDSHOW-BOLETOS §6: boletos, devoluciones y alertas de dinero ─────────────────────────────
+
+  /** El correo de boletos, con los QR adjuntos. El cuerpo lleva la liga con token: fuera del log. */
+  async sendTickets(to: string, params: TicketMailParams, attachments: MailAttachment[]): Promise<boolean> {
+    const r = renderTicketMail(params);
+    return this.deliver('boletos', { to, ...r, from: this.from(), headers: { 'Reply-To': this.replyTo() }, attachments, redactBody: true });
+  }
+
+  /** Aviso a quien pagó de que se le devuelve dinero. */
+  async sendBuyerRefund(to: string, params: BuyerRefundParams, idempotencyKey: string): Promise<boolean> {
+    const r = renderBuyerRefund(params);
+    return this.deliver('aviso de devolución', { to, ...r, from: this.from(), headers: { 'Reply-To': this.replyTo() }, idempotencyKey });
+  }
+
+  /** Alerta interna de dinero: a `internalTo()`, SIN copia; un buzón `@jakomi.mx` (tercero) se descarta siempre. */
+  async sendMoneyAlert(alert: MoneyAlert, idempotencyKey: string): Promise<boolean> {
+    const r = renderMoneyAlert(alert);
+    const own = this.internalTo().split(',').map((a) => a.trim()).filter((a) => a !== '' && !/@(?:[a-z0-9-]+\.)*jakomi\.mx\s*>?\s*$/i.test(a));
+    const to = own.length ? own.join(', ') : DEFAULT_INTERNAL_TO;
+    return this.deliver('alerta de dinero', { to, ...r, from: this.from(), idempotencyKey });
+  }
+
+  /** `true` si el transporte lo aceptó. El fallo se anota solo con el tipo de error (el mensaje puede traer la dirección). */
+  private async deliver(what: string, msg: Parameters<MailPort['send']>[0]): Promise<boolean> {
+    try {
+      await this.mail.send(msg);
+      return true;
+    } catch (e) {
+      this.logger.error(`Card Show: envío de ${what} falló (${e instanceof Error ? e.name : 'error'}); se reintenta.`);
+      return false;
+    }
   }
 
   from_(): string {
