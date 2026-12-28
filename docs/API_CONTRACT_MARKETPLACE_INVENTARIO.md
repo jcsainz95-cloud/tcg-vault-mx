@@ -79,14 +79,13 @@ Modifica HECHOS:342 y DECISIONES:561 solo para proveedores con vitrina. **Opcion
 | Mínimo MX$1,500 (DECISIONES:547,607) vs sueltas NM baratas | **Al dueño** (§7-4) |
 | `PENDIENTES.md:272` SPEI-STRIPE sigue listado; ya existe (`stripe.service.ts:416,478`) | **Orquestador** (fila suya) |
 ## 7. Preguntas al dueño (lista única; si no contestas rige el default)
-Ya contestado, no se repregunta: ~~1. mini sitio~~ (A+B) · ~~2. comisión con página~~ (11.5 %) · ~~precio libre, incluso más barato que la tienda~~ · ~~textos sin «revisamos»~~ · ~~banner a juego con el estilo del vendedor~~ · ~~bandeja de avisos~~ (pedida) · tandas del 2026-11-22 (HECHOS:339-349: invitación, envío directo, guía que paga el cliente, quincena, seguro, faltas).
+Ya contestado, no se repregunta: ~~1. mini sitio~~ (A+B) · ~~2. comisión con página~~ (11.5 %) · ~~precio libre, incluso más barato que la tienda~~ · ~~textos sin «revisamos»~~ · ~~banner a juego con el estilo del vendedor~~ · ~~bandeja de avisos~~ (pedida) · tandas del 2026-11-22 (HECHOS:339-349: invitación, envío directo, guía que paga el cliente, quincena, seguro, faltas) · ~~10a bandeja~~ (solo avisos, sin chat; dueño 2026-12-28).
 **L1** = **Sí**: se necesita antes de construir la primera publicación. «no (Ln)»: espera a ese lote.
 
 | # | Pregunta | Default recomendado | L1 |
 |---|---|---|---|
 | 0 | ¿Arranco la primera publicación (alta e invitación) y después los pasos sin dinero? | Sí, con la venta apagada | **Sí** |
 | 7 | ¿Pedimos INE al vendedor al darse de alta? | No; basta CLABE con titular. Solo se pediría si le ofrecemos comprar por MX$3,000 o más (18) | **Sí** |
-| 10a | En su bandeja, ¿solo avisos o también chat contigo? | Solo avisos | **Sí** |
 | 10b | ¿El vendedor puede apagar correos? | Solo el resumen diario; no los de plazos, dinero o seguridad | no (L1, va con default) |
 | 10c | ¿A qué hora le llega su resumen diario? | 9:00 de México, solo si hay algo sin leer | no (L1, dial) |
 | 23 | ¿Quiénes son los 15 o más vendedores y con qué comisión cada uno? | 10 % sugerido (mínimo 7.4 %); tú la cambias al invitar | no (L1, se usa al invitar) |
