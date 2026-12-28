@@ -31,7 +31,7 @@ Especificación para la maqueta (HECHOS:584 «ver todo los correos las pantallas
 | P50 | Esto buscan tus clientes · `/demand` | L8 | Cartas con búsquedas y listas de deseos (agregados) | Ir a publicar esa carta | **vacío** (menos de 5 personas por carta, no se muestra) | D :344 |
 | P51 | Modo evento · botón fijo en P10 | L8 | Interruptor y fecha de reanudación | Pausar todo / reanudar | encendido (se reanuda solo a 7 días); ventas apartadas siguen | D :342 |
 | P52 | Invitación a evento · `/events/:id` | L8 | Pack de información del evento | «Me interesa esta edición» | sin responder; registrado. Nada más (sin cupos ni pagos) | D :343 |
-| P60 | Mi vitrina · `/brand` | L9 | Nombre, texto corto, logo, color, tipo de letra, enlace público y vista previa | Encender/apagar, guardar | **apagada** (comisión normal); encendida (11.5 %); sin indexar / indexable (≥ 5 piezas y 0 reportes); **devuelta al tema neutro por 3 reportes**; **bloqueada por faltas graves**; error: texto con enlace o teléfono se rechaza | D :573; detalles P |
+| P60 | Mi vitrina · `/brand` | L9 | Nombre, texto corto, logo, **estilo (6)**, **foto de encabezado opcional** (PNG/JPG ≤ 4 MB, ≥ 1200 × 400; recorte arriba/centro/abajo; aviso «sin teléfonos, redes ni QR»), color, tipo de letra, enlace público y vista previa (INVENTARIO §5) | Encender/apagar, guardar, subir/cambiar/quitar foto | **apagada** (comisión normal); encendida (11.5 %); sin indexar / indexable (≥ 5 piezas y 0 reportes); **devuelta al tema neutro por 3 reportes**; **bloqueada por faltas graves**; error: texto con enlace o teléfono se rechaza; foto con formato, peso o medidas inválidas (se queda la anterior); foto quitada por la tienda | D :573; detalles P |
 
 ## 2. Correos al vendedor (43; todos con la cola de correo existente y reintento)
 Pie fijo: «Cómo trabajamos» (P05). Botón = ruta de §1.
@@ -77,7 +77,7 @@ Pie fijo: «Cómo trabajamos» (P05). Botón = ruta de §1.
 | E35 | Evento: reserva tu lugar en la próxima edición | el admin invita | pack de información; botón de interés | P52 | L8 | Bandeja | P (era D :343; HECHOS:590) |
 | E36 | Tu vitrina está encendida | enciende | enlace, 11.5 % en todas tus ventas nuevas, sin teléfono ni enlaces | P60 | L9 | Bandeja | D :573 (canal P; texto P) |
 | E37 | Tu vitrina se apagó | tú o por falta grave | tus ventas nuevas vuelven a tu comisión normal; las anteriores no cambian | P60 | L9 | Bandeja | P |
-| E38 | Tu vitrina volvió al estilo neutro | 3 reportes distintos | motivo; queda como evidencia de falta; cómo corregirlo | P60 | L9 | Ambos | P |
+| E38 | Tu vitrina volvió al estilo neutro | 3 reportes distintos, o la tienda quitó tu foto (entonces solo cambia la foto) | motivo; queda como evidencia de falta; cómo corregirlo | P60 | L9 | Ambos | P |
 | E39 | Tienes avisos nuevos en tu panel | cron diario 9:00 (México), una vez por vendedor y día, solo si hay avisos **sin leer de canal Bandeja**; sin humano; reintento de la cola | lista de asuntos (máx. 10, «y N más»), sin montos ni datos del cliente; nunca repite uno ya listado | P07 | L1 | Correo | P (absorbe «E07 en resumen diario») |
 | E40 | Suspendimos tu cuenta de vendedor | botón Suspender | motivo; piezas ocultas, ventas sin enviar canceladas, lo que te toca se paga en su fecha (con montos) | sin botón | L1 | Correo | D (dueño 2026-12-28; texto P) |
 | E41 | Dimos de baja tu cuenta de vendedor | botón Eliminar | motivo; definitivo; piezas retiradas; pagos pendientes y descuentos con su desglose | sin botón | L1 | Correo | D (dueño 2026-12-28; texto P) |
