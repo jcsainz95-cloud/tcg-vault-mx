@@ -27,7 +27,7 @@ vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string
 vi.mock('next/navigation', () => ({ usePathname: () => '/card-show/comprar' }));
 vi.mock('@/content/legal/measurement-disclosure', () => ({ MEASUREMENT_DISCLOSURE: null }));
 
-const TOKEN = 'tok.prueba-SECRETO_1';
+const TOKEN = 'liga-de-prueba-inventada';
 const OK = 'Compra de prueba: se cobra de verdad.';
 const BAD = 'Tu liga de prueba no sirve. Genera otra en el panel.';
 const D1 = 'd1111111-1111-4111-8111-111111111111';
