@@ -4428,12 +4428,13 @@
       },
       "externalTracking": {
         "waiting": "Automatic tracking: waiting for the carrier's first scan.",
-        "following": "Automatic tracking is on. It will move to “shipped” and “delivered” on its own.",
-        "unsupported_carrier": "We can't track this label: we don't recognize the carrier “{carrier}”. Check the name; if it's right, mark it as delivered by hand when it arrives.",
+        "following": "Automatic tracking is on. This shipment updates on its own as the carrier reports.",
+        "unsupported_carrier": "We can't track this label: we don't recognize the carrier “{carrier}”. Check the name; if it's right, update the shipment by hand with its buttons.",
         "not_found": "Skydropx can't find this label yet. Check the carrier and number; we keep trying.",
-        "carrier_unavailable": "Skydropx can't track {carrier} labels on your account. Mark it as delivered by hand when it arrives.",
-        "old_events": "This number's scans are older than this shipment, so they weren't applied. Check the tracking number.",
-        "stopped": "We stopped checking this label after 60 days without delivery. If it arrived, mark it as delivered by hand.",
+        "carrier_unavailable": "Skydropx can't track {carrier} labels on your account. Update the shipment by hand with its buttons.",
+        "old_events": "This number has scans too old for this shipment, so they weren't applied. Check the number; if it's right, update the shipment by hand with its buttons.",
+        "stopped": "We stopped checking this label (60 days without delivery, or we no longer recognize the carrier). Check the name; if it's right, update the shipment by hand with its buttons.",
+        "duplicate_number": "This tracking number is also on shipment {folio}. We aren't applying its scans or emailing the customer. Fix the wrong one; if they share a box, update them by hand.",
         "off": "Automatic tracking is off: Skydropx is disconnected.",
         "lastScan": "Last scan: {status} · {date}"
       },

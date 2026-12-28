@@ -95,6 +95,9 @@ export const POLL_SLOW_MS = 30_000;
 export const VERIFY_GRACE_MS = 60_000;
 /** §43.3a: a los 10 s sin respuesta cambia el TEXTO (no decide nada). */
 export const QUOTE_SLOW_MS = 10_000;
+/** §RASTREO-GUIAS-FUERA §2: mismos topes que `TrackingDto` (más largo ⇒ `400`). */
+const CARRIER_MAX = 60;
+const TRACKING_NUMBER_MAX = 64;
 
 interface ShownError extends SdxErrorView {
   /** Texto genérico cuando el código no tiene copy propio. */
@@ -952,6 +955,7 @@ export function CaptureLabelDialog({
         <Input
           label={isInbound ? tm5('shipment.carrier') : tm4('tracking.carrierLabel')}
           type="text"
+          maxLength={CARRIER_MAX}
           value={carrierValue}
           onChange={(e) => setCarrierValue(e.target.value)}
         />
@@ -964,6 +968,7 @@ export function CaptureLabelDialog({
           autoCapitalize="characters"
           autoCorrect="off"
           spellCheck={false}
+          maxLength={TRACKING_NUMBER_MAX}
           value={trackingNumberValue}
           onChange={(e) => setTrackingNumberValue(e.target.value)}
           data-testid="m4-tracking-number"

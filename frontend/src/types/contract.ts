@@ -1911,12 +1911,15 @@ export type ExternalTrackingState =
   | 'not_found'
   | 'carrier_unavailable'
   | 'old_events'
-  | 'stopped';
+  | 'stopped'
+  | 'duplicate_number';
 export interface ExternalTrackingDTO {
   state: ExternalTrackingState;
   lastStatus: CarrierStatus | null;
   lastStatusAt: string | null;
   checkedAt: string | null;
+  /** Folio de otro envío con el mismo número de guía; solo con `duplicate_number`. */
+  duplicateFolio: string | null;
 }
 
 /** §19.27.9 / §19.28.11 — cómo se soltó el último reclamo de compra. */

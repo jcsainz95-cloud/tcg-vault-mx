@@ -2944,7 +2944,7 @@ export async function saveShipmentTracking(
     throw translateFixtureError(e);
   }
   m4ship.mockSetShipStatus(shipmentId, 'guia');
-  const externalTracking = mockExternalTrackingFor(input.carrier);
+  const externalTracking = mockExternalTrackingFor(input.carrier, input.trackingNumber);
   const adminIdx = fx.mockAdminShipments.findIndex((s) => s.id === shipmentId);
   if (adminIdx >= 0) {
     fx.mockAdminShipments[adminIdx] = {

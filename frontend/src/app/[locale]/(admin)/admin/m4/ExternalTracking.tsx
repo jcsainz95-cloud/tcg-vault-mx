@@ -13,7 +13,7 @@ import type { AdminShipmentDTO, ExternalTrackingDTO, ExternalTrackingState } fro
  * guía hecha fuera del panel. El estado lo deriva el servidor; aquí solo se traduce. ⛔ No quita ningún botón:
  * la entrega a mano sigue disponible en todos los estados.
  */
-const NEEDS_ATTENTION: readonly ExternalTrackingState[] = ['unsupported_carrier', 'not_found', 'carrier_unavailable', 'old_events', 'stopped'];
+const NEEDS_ATTENTION: readonly ExternalTrackingState[] = ['unsupported_carrier', 'not_found', 'carrier_unavailable', 'old_events', 'stopped', 'duplicate_number'];
 const needsAttention = (s: ExternalTrackingState) => NEEDS_ATTENTION.includes(s);
 
 /** En la tarjeta del envío (sin región viva: hay una por fila). */
@@ -38,7 +38,7 @@ export function ExternalTrackingLines({ shipment }: { shipment: AdminShipmentDTO
         data-testid={`external-tracking-${shipment.id}`}
         data-attention={attention}
       >
-        {!closed && <p>{t(tracking.state, { carrier: shipment.carrier ?? '—' })}</p>}
+        {!closed && <p>{t(tracking.state, { carrier: shipment.carrier ?? '—', folio: tracking.duplicateFolio ?? '—' })}</p>}
         {tracking.lastStatus && (
           <p className="text-muted">
             {t('lastScan', { status: statusLabel(tracking.lastStatus), date: formatDateTimeMx(tracking.lastStatusAt, locale) })}
@@ -69,7 +69,7 @@ export function ExternalTrackingNotice({ tracking, carrier }: { tracking: Extern
   return (
     <div ref={ref} data-testid="external-tracking-notice" role={attention ? 'alert' : 'status'}>
       <Banner variant={attention ? 'warning' : 'info'} role="none">
-        <p className="text-text">{t(tracking.state, { carrier })}</p>
+        <p className="text-text">{t(tracking.state, { carrier, folio: tracking.duplicateFolio ?? '—' })}</p>
       </Banner>
     </div>
   );
