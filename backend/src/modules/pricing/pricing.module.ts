@@ -47,6 +47,8 @@ import { ManualVersionMergeService } from './manual-version-merge.service';
 import { PatternReclassifyService } from './pattern-reclassify.service';
 import { PromoNameCorrectionService } from './promo-name-correction.service';
 import { ListingPriceService } from './listing-price.service';
+import { DecksFloorService } from './decks-floor.service';
+import { DecksFloorController } from './decks-floor.controller';
 import { PriceIngestJobService } from '../../jobs/price-ingest.service';
 // v1.19-sealed-tcgcsv (§4.19): referencia de mercado del SELLADO vía TCGCSV.
 import { TcgcsvSealedBulkProvider } from './providers/tcgcsv-sealed.provider';
@@ -105,6 +107,8 @@ import { SpendAlertsModule } from '../spend-alerts/spend-alerts.module';
     SaleDecisionService,
     PatrimonyValuationService,
     ListingPriceService,
+    // §PISO-DECKS: dial y pertenencia del piso de decks.
+    DecksFloorService,
     // §PISO-COSTO F1-F3: el freno por costo (contexto/evaluación, y las operaciones del dueño).
     CostFloorService,
     CostFloorAdminService,
@@ -135,6 +139,8 @@ import { SpendAlertsModule } from '../spend-alerts/spend-alerts.module';
     AdminBountiesController,
     // §PISO-COSTO F3: `super_admin`.
     CostFloorController,
+    // §PISO-DECKS §5: `super_admin`.
+    DecksFloorController,
   ],
   exports: [
     PricingService,
@@ -149,6 +155,7 @@ import { SpendAlertsModule } from '../spend-alerts/spend-alerts.module';
     SaleDecisionService,
     PatrimonyValuationService,
     ListingPriceService,
+    DecksFloorService,
     CostFloorService,
     StampedIngestService,
     AutoLinkPriceGate,
