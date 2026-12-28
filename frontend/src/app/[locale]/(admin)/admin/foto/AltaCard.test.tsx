@@ -8,7 +8,7 @@ vi.mock('@/i18n/navigation', () => ({ Link: ({ children, href }: { children: Rea
 
 import { AltaCard } from './AltaCard';
 import { statusKey } from './ShotParts';
-import { editsFor } from '@/lib/photo/use-photo-shots';
+import { editsFor, shotErrorReason } from '@/lib/photo/use-photo-shots';
 
 const single = {
   rank: 1, kind: 'single', cardId: 'c1', name: 'Umbreon', setName: 'PRE', setCode: 'PRE', number: '1', language: 'en', finish: 'holofoil', stampType: null, imageUrl: null, confidence: 90,
@@ -96,5 +96,56 @@ describe('§FOTO · AltaCard', () => {
     expect(statusKey({ status: 'ready' })).toBe('ready');
     render(<Wrap chosen={single} over={{ status: 'queued', queuedWhy: 'cap', response: null }} />);
     expect(document.body.textContent).toContain((es as unknown as { admin: { photo: { status: Record<string, string> } } }).admin.photo.status.queuedCap);
+  });
+});
+
+/** §CONSOLAS-ANCLA (criterio 16): con mercado y `buy:null`, el súper-admin no confirma sin teclear el costo. */
+describe('§CONSOLAS-ANCLA · AltaCard', () => {
+  const noAnchor = { ...single, versions: single.versions.map((v) => ({ ...v, buySuggestedCents: null })) };
+  const confirmButton = () => screen.getByTestId('confirm') as HTMLButtonElement;
+  const cost = () => screen.getByLabelText('Costo de compra') as HTMLInputElement;
+
+  it('súper-admin sin precio comprobado: campo vacío, su frase, y confirmar solo con costo escrito', () => {
+    render(<Wrap chosen={noAnchor} />);
+    expect(screen.getByTestId('market').textContent).toContain('1,000');
+    expect(cost().value).toBe('');
+    expect(screen.getByText('Sin precio comprobado: teclea el costo.')).toBeTruthy();
+    expect(confirmButton().disabled).toBe(true);
+    fireEvent.change(cost(), { target: { value: '400' } });
+    expect(confirmButton().disabled).toBe(false);
+    fireEvent.change(cost(), { target: { value: '' } });
+    expect(confirmButton().disabled).toBe(true);
+  });
+
+  it('con sugerido: como hoy', () => {
+    render(<Wrap chosen={single} />);
+    expect(screen.queryByText(/Sin precio comprobado/)).toBeNull();
+    expect(confirmButton().disabled).toBe(false);
+  });
+
+  it('operador: el rechazo del servidor manda a «Alta por lote», sin cifras', () => {
+    const ops = single.versions.map(({ marketCents: _m, buySuggestedCents: _b, ...r }) => r);
+    render(<Wrap chosen={{ ...single, versions: ops }} isSuperAdmin={false} over={{ confirm: { state: 'error', reason: 'noVerified' } }} />);
+    expect(screen.getByTestId('confirm-error').textContent).toBe('Sin precio comprobado: súbela con «Alta por lote» y escribe lo que pagaste.');
+    expect(screen.queryByRole('button', { name: 'Confirmar de todos modos' })).toBeNull();
+  });
+
+  it('súper-admin: rechazo al confirmar por falta de precio comprobado ⇒ pide el costo una sola vez', () => {
+    render(<Wrap chosen={{ ...single, versions: undefined, prefill: { marketCents: 100000, buySuggestedCents: 70000 } }} over={{ confirm: { state: 'error', reason: 'noVerified' } }} />);
+    expect(screen.getAllByText('Sin precio comprobado: teclea el costo.')).toHaveLength(1);
+    expect(screen.queryByTestId('confirm-error')).toBeNull();
+  });
+
+  it('costo por encima del precio comprobado: su aviso y «confirmar de todos modos»', () => {
+    render(<Wrap chosen={single} over={{ confirm: { state: 'error', reason: 'aboveVerified' } }} />);
+    expect(screen.getByTestId('confirm-error').textContent).toBe('El costo está por encima del precio comprobado.');
+    expect(screen.getByRole('button', { name: (es as unknown as { admin: { photo: { card: { confirmAnyway: string } } } }).admin.photo.card.confirmAnyway })).toBeTruthy();
+  });
+
+  it('el motivo sale de `details.reason`, no del código solo', () => {
+    expect(shotErrorReason('PHOTO_MARKET_UNAVAILABLE', { reason: 'no_verified_price' })).toBe('noVerified');
+    expect(shotErrorReason('PHOTO_MARKET_UNAVAILABLE', {})).toBe('noMarket');
+    expect(shotErrorReason('COST_ABOVE_MARKET', { reason: 'above_verified_price' })).toBe('aboveVerified');
+    expect(shotErrorReason('COST_ABOVE_MARKET', { marketCents: 1 })).toBe('aboveMarket');
   });
 });

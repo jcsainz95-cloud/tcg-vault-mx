@@ -7,6 +7,7 @@ import * as recoveryTpl from '../src/modules/orders/mail/order-recovery.template
 import * as orderTpl from '../src/modules/orders/mail/order-notice.templates';
 import * as speiTpl from '../src/modules/payments/spei/spei.templates';
 import * as buylistTpl from '../src/modules/buylist/buylist-mail.templates';
+import * as ineTpl from '../src/modules/buylist/buylist-ine-mail.templates';
 import * as personaTpl from '../src/modules/buylist/buylist-persona-mail.templates';
 import * as flujoTpl from '../src/modules/buylist/buylist-flujo-mail.templates';
 import * as buylistNoticeTpl from '../src/modules/buylist/buylist-notice.templates';
@@ -202,6 +203,8 @@ const RENDERS: Record<string, Render> = {
   sellRequestNotContinuedTemplate: (l) =>
     buylistTpl.sellRequestNotContinuedTemplate({ folio: 'BL-1', portalUrl: PORTAL }, 'Ana', l),
   // §BUYLIST-PERSONA: los dos correos de la entrega en persona (vendedor ⇒ `customer`).
+  // §MESA-ALZA-TOTAL — pedir la INE tras confirmar un alza.
+  sellRequestIneRequestedTemplate: (l) => ineTpl.sellRequestIneRequestedTemplate({ folio: 'BL-1' }, 'Ana', l),
   sellRequestPersonaMarkedTemplate: (l) =>
     personaTpl.sellRequestPersonaMarkedTemplate({ folio: 'BL-1', netCents: 150000, deadlineDays: 7, guideCancelled: false, portalUrl: PORTAL }, 'Ana', l),
   sellRequestPersonaClosedTemplate: (l) => personaTpl.sellRequestPersonaClosedTemplate({ folio: 'BL-1', deadlineDays: 7, portalUrl: PORTAL }, 'Ana', l),

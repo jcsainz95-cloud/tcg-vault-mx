@@ -94,8 +94,13 @@ export function KycSection() {
   }
 
   const data = query.data;
-  const statusLabel = data ? tAll(getBadgeSpec('kyc', data.kycStatus).i18nKey) : '';
-  const status = data?.kycStatus ?? 'none';
+  /**
+   * §MESA-ALZA-TOTAL criterio 14: la retención borra el archivo y no el estado. «En revisión» o «verificada» SIN archivo se
+   * pinta entera como `none` («Sin INE», y se puede subir). Solo lo que se muestra: la subida no cambia.
+   */
+  const fileGone = (data?.kycStatus === 'pending' || data?.kycStatus === 'verified') && data.ineOnFile === false;
+  const status = fileGone ? 'none' : (data?.kycStatus ?? 'none');
+  const statusLabel = data ? tAll(getBadgeSpec('kyc', status).i18nKey) : '';
 
   /**
    * Al aterrizar con `#kyc` (el enlace que le mandamos cuando le rechazamos la INE), el bloque
@@ -205,6 +210,7 @@ export function KycSection() {
           <div className="mt-8">
             <KycStateBlock
               kycStatus={status}
+              fileGone={fileGone}
               rejectionReason={data.rejectionReason}
               focusable
               blockRef={blockRef}

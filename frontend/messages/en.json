@@ -94,7 +94,7 @@
       "codes": {
         "identity_action_required": {
           "title": "Your ID is missing",
-          "body": "Upload your ID again from your account. We tell you there what happened with the last one.",
+          "body": "Upload your ID from your account. If we rejected the last one, you'll see why there.",
           "action": "Go to my account"
         }
       }
@@ -187,6 +187,7 @@
       "ineFront": "ID (INE) — front",
       "ineBack": "ID (INE) — back",
       "noneBody": "We only ask for it when a sale goes over our limit. Upload it now and we won't ask again.",
+      "noFileBody": "Your ID photos are not on file. Some sales require them: you can upload them here.",
       "uploadTitle": "Upload your ID (INE)",
       "uploadAgain": "Upload my ID again",
       "ineReceived": "ID (INE) received",
@@ -1865,7 +1866,8 @@
       "fixCard": "Fix {name}",
       "newLot": "Start another batch",
       "failuresRest": "The rest are already listed above and won't be sent again.",
-      "stillInLot": "{count, plural, one {# line is still in your batch: it wasn't uploaded.} other {# lines are still in your batch: they weren't uploaded.}}"
+      "stillInLot": "{count, plural, one {# line is still in your batch: it wasn't uploaded.} other {# lines are still in your batch: they weren't uploaded.}}",
+      "noVerifiedPrice": "No verified price today: enter what you paid."
     },
     "csx": {
       "sub": "Card Show events, contacts and finances.",
@@ -4568,6 +4570,7 @@
       },
       "searchLabel": "Search request",
       "listChanged": "The list changed while loading. Refresh the page.",
+      "payableLowered": "Request {id}: the decrease was sent to the seller, who decides within 7 days. The request is back in “Verifying”.",
       "payUnconfirmed": "Couldn’t confirm what is ready to pay. Refresh the page.",
       "readyToPay": {
         "notice": "Request {id} is ready to pay.",
@@ -4667,6 +4670,7 @@
         "f2": {
           "status": {
             "approvedAgreed": "Approved at agreed price",
+            "approvedArrived": "Approved for what arrived",
             "approvedRevised": "Approved with the accepted reduction",
             "retired": "Reduction withdrawn"
           },
@@ -4676,6 +4680,8 @@
             "reject": "Don't accept",
             "notReceived": "Not received",
             "approveCancels": "Approve at agreed price (withdraws the reduction)",
+            "approveArrived": "Approve what arrived",
+            "approveArrivedCancels": "Approve what arrived (withdraws the reduction)",
             "rejectCancels": "Don't accept (withdraws the reduction)"
           },
           "waiting": {
@@ -4693,12 +4699,15 @@
             "en": "English",
             "es": "Spanish",
             "declared": "declared",
-            "mismatch": "Differs from declared ({declared}): approving re-prices it and, if it is worth less, the seller decides within 7 days.",
+            "mismatch": "Differs from declared ({declared}): approving re-prices it. If it is worth less, the seller decides within 7 days; if it is worth more, you'll see how much before paying it.",
             "confirmHint": "Confirm the language that arrived before approving.",
             "lowered": "The decrease was sent to the seller, who decides within 7 days. The card stays unapproved.",
+            "itemFinalRejected": "This card is rejected and what arrived is worth less: it can't be paid from here. Don't approve it as declared or transfer for it; report it.",
+            "reappeared": "Marked “Not received”: confirm what arrived.",
             "differentCard": "Different card",
             "errors": {
               "unavailable": "There is no price for the version that arrived. If it is not the card they declared, use “Different card”.",
+              "unavailableManual": "No price for the version that arrived. If it's the same card in another version, use “Lower price”: enter what you'll pay and the seller decides. If it's a different card, use “Different card”.",
               "overVersionCap": "The amount cannot exceed the offer for the received version{cap}. Nothing was saved.",
               "notConfirmed": "The server requires confirming the received language/version before approving. Pick it on the row and approve again.",
               "wrongCard": "That version is not among this card's versions. If it is not the card they declared, use “Different card”.",
@@ -4708,18 +4717,36 @@
               "capOf": " ({amount})"
             }
           },
+          "increase": {
+            "notice": "The version that arrived is worth more: this card will be paid at {amount} (agreed {agreed}).",
+            "confirm": "Approve and pay {amount}",
+            "readCheck": "I read the amount: I want to pay {amount}.",
+            "payout": "If you approve the increase: {gross} − {fee} = {net} would be deposited",
+            "overCap": "This card would be paid at {amount} (agreed {agreed}). Against your limit the request counts {gross} and your limit is {cap}. Nothing was saved: ask the owner to approve it.",
+            "noticeIne": "This card would be paid at {amount} (agreed {agreed}) and the request would add up to {gross}: the seller's ID is not on file. Nothing was saved and this tap sent them nothing.",
+            "confirmIne": "Confirm {amount} and request their ID",
+            "ineRequested": "The card was not approved: the seller's ID is missing. It has been requested in their account; once they upload it, approve again.",
+            "ineRejected": "The request would add up to {gross} and the seller's ID was rejected. Nothing was saved. Once they upload it again, approve again.",
+            "overRequestCap": "This card would be paid at {amount} (agreed {agreed}). The request would count {gross} and this seller's per-request maximum is {cap}. Nothing was saved: ask the owner to approve it.",
+            "readCheckIne": "I read the amount: I confirm {amount} and request their ID. If they already uploaded it, that amount is saved.",
+            "readCheckCap": "I read the amounts: I want to pay {amount} and I authorize going over the per-request maximum.",
+            "overRequest": "Also, the request would count {gross}, above this seller's per-request maximum ({cap}). If you confirm, you are authorizing it.",
+            "offerIneRejected": "The offer was not sent: the seller's ID was rejected and this request requires it. Nothing was saved. Once they upload it again, send it again."
+          },
           "revisionPendingPay": "A price reduction is waiting for the seller: payment is blocked until they answer (or it expires).",
           "revise": {
             "newPrice": "New price (MX$)",
             "agreedHint": "Agreed: {amount}",
             "invalidAmount": "Enter a valid amount, e.g. 5700.00",
             "why": "Why lower it",
+            "reasonFixed": "Reason: a different version arrived. That's what the seller will be told.",
             "reasons": {
               "condition_mismatch": "Arrived in a different condition",
               "wrong_card": "Not the card they declared",
               "other": "Other reason"
             },
             "noteLabel": "Explain the reason (3 to 500 characters)",
+            "noteOptional": "Note to the seller (optional)",
             "noteInvalid": "Enter between 3 and 500 characters.",
             "netLabel": "With this reduction we would deposit",
             "netNote": "Calculated by the system; other pending reductions count at their proposed value.",
@@ -4728,6 +4755,7 @@
             "netLoading": "Calculating…",
             "netNone": "Enter a price below the agreed one to see the net.",
             "hint": "The seller gets an email and has 7 days to accept or decline.",
+            "ceiling": "What you send becomes this card's ceiling: it can only go lower afterwards.",
             "send": "Send proposal to the seller",
             "cancel": "Cancel",
             "sent": "Proposal for {card} sent to the seller. We are waiting for their answer.",
@@ -4735,6 +4763,10 @@
               "invalid": "The proposal is not valid: check the amount and the reason.",
               "pending": "A reduction is already waiting for the seller's answer.",
               "resolved": "This card is already resolved; reload the request.",
+              "cardChanged": "This card changed while you were looking at it and nothing was saved. It has been refreshed: check it before deciding again.",
+              "cardChangedGone": "Nothing was saved: the card changed while you were looking at it and its request is no longer on this tab. Check where it went before deciding again.",
+              "manualNotApplicable": "Nothing was sent: a hand-entered price no longer applies to this card. Cancel and approve the card again.",
+              "notCheaper": "No reduction was proposed. Reload the request. If the card is still marked “Not received”, what arrived is not worth less than the offer: approve it. If it has changed, check its current state before deciding.",
               "notLower": "The new price must be above zero and below the agreed one ({offered}).",
               "notOffered": "This card is not part of the offer; its price cannot be lowered.",
               "notReceived": "The request is not marked as received yet; receive it before lowering a price."
@@ -5004,7 +5036,8 @@
           "reasonBounty": "you already hold {total} and the bounty targeted {threshold}.",
           "reasonBountyOk": "{total} of {threshold} for the bounty.",
           "legacyBountyNote": "This bounty has no target; it is being measured against the cap.",
-          "none": "No suggestion."
+          "none": "No suggestion.",
+          "bountyPausedNote": "Bounty paused: no verified price."
         },
         "override": {
           "action": "Adjust the price",
@@ -6353,7 +6386,8 @@
           "despublicada": "UNPUBLISHED {count}",
           "atLeast": "{label} ≥ {count}",
           "atLeastAria": "At least {count}; the list is incomplete.",
-          "loadingAria": "Counting bounties"
+          "loadingAria": "Counting bounties",
+          "en_pausa": "PAUSED {count}"
         },
         "filters": {
           "regionLabel": "Your bounty filters",
@@ -6369,10 +6403,12 @@
           "attention": "NEEDS ATTENTION",
           "attentionCounts": "OUTBID {outbid} · NO PRICE {noPrice}",
           "attentionHint": "These are on and paying no premium. Each one needs a decision.",
+          "attentionHintPaused": "These are on and paying no premium. Paused ones resume by themselves; outbid and no-price ones need a decision.",
           "activa": "ACTIVE · {count}",
           "completada": "COMPLETED · {count}",
           "apagada": "OFF · {count}",
-          "despublicada": "UNPUBLISHED · {count}"
+          "despublicada": "UNPUBLISHED · {count}",
+          "en_pausa": "PAUSED {count}"
         },
         "list": {
           "truncated": "This list is incomplete: there are more bounties than one query returns, so the counts are minimums, not totals. Filter by status or search for a card to see them all."
@@ -6403,7 +6439,9 @@
           "completadaAria": "Completed on {date}: it turned itself off when it hit the target.",
           "apagadaAria": "Off: someone turned it off. Not published and no premium paid. The counter is kept.",
           "despublicadaAria": "Unpublished: this bounty was deleted once it already had purchases, so the record is kept but it leaves the board and the showcase. It pays nothing and isn't published; you can publish it again with Turn on.",
-          "unknownAria": "Status not recognised by this screen. We can't say whether it's paying; open it in the binder."
+          "unknownAria": "Status not recognised by this screen. We can't say whether it's paying; open it in the binder.",
+          "en_pausa": "PAUSED",
+          "en_pausaAria": "Paused: this bounty has a price, but today the card has no verified price. It pays nothing and isn't in Top Bounties. It resumes by itself; meanwhile you can set a manual buy price."
         },
         "premium": {
           "above": "+{amount} · +{pct}%",
@@ -6434,7 +6472,10 @@
           "payoutRetained": "PENDING · held",
           "payoutRetainedAria": "Pending: the market capped this bounty and the guardrail flagged that market as suspicious. It is neither paid nor shown in Top Bounties until the market is corrected or you set the price in the queue.",
           "deletedToast": "Bounty deleted · {card}. Nothing had been bought under it, so it was removed.",
-          "unpublishedToast": "Bounty unpublished · {card}. It already had purchases under it, so the record is kept and it leaves the board."
+          "unpublishedToast": "Bounty unpublished · {card}. It already had purchases under it, so the record is kept and it leaves the board.",
+          "payoutCappedByAnchor": "Pays {amount} · capped by the verified price",
+          "payoutCappedByAnchorAria": "Pays {amount} · capped by the verified price",
+          "payoutPaused": "Bounty not paying · no verified price"
         },
         "progress": {
           "value": "{acquired} of {target}",
@@ -9888,7 +9929,11 @@
       "outbidTitle": "Bounty outbid",
       "outbidYours": "Your offer {amount}",
       "outbidCurrent": "current rate {amount}",
-      "outbidBody": "While it stays below, the current rate is paid and the card does not show in \"Top Bounties\". Raise it above {amount} or turn it off."
+      "outbidBody": "While it stays below, the current rate is paid and the card does not show in \"Top Bounties\". Raise it above {amount} or turn it off.",
+      "cappedByAnchor": "Pays {amount} · capped by the verified price",
+      "cappedByAnchorAria": "Pays {amount} · capped by the verified price",
+      "paused": "Paused",
+      "en_pausaAria": "Paused: this bounty has a price, but today the card has no verified price. It pays nothing and isn't in Top Bounties. It resumes by itself; meanwhile you can set a manual buy price."
     },
     "sealedAdd": {
       "title": "Add sealed product",
@@ -11476,7 +11521,10 @@
         "errGeneric": "Could not confirm. Try again.",
         "errCert": "The store did not accept the certificate: check the digits or leave it empty.",
         "certInvalid": "The certificate must be 6 to 12 digits, or leave it empty.",
-        "notPublishedNoCert": "Created unpublished: no certificate."
+        "notPublishedNoCert": "Created unpublished: no certificate.",
+        "noVerifiedOperator": "No verified price: add it with “Batch intake” and enter what you paid.",
+        "noVerifiedOwner": "No verified price: enter the cost.",
+        "errAboveVerified": "The cost is above the verified price."
       },
       "fields": {
         "versionEn": "English",
@@ -11971,7 +12019,7 @@
     "RESET_TOKEN_INVALID": "The reset link is invalid or expired.",
     "STAMP_NOT_AVAILABLE": "This league version is not available.",
     "APPROVED_PRICE_CAP_EXCEEDED": "The amount you are approving does not fit this card's cap: it cannot go over twice the quoted price, nor over the most we can buy from this seller in a month. Lower the approved amount, or reject the card with a reason. Nothing was saved.",
-    "INE_REQUIRED_OPERATOR": "The offer was not sent: the seller has no INE (ID) on file, and at this amount we have to ask for it. Nothing was saved and the seller was not notified. Call them so they upload it from their profile and issue the offer again, or decline the request. No role can skip this requirement.",
+    "INE_REQUIRED_OPERATOR": "The offer was not sent: the seller has no INE (ID) on file, and this request requires it. Nothing was saved and this attempt sent them nothing. Call them so they upload it from their account, under “Identity verification”, and issue the offer again, or decline the request. No role can skip this requirement.",
     "BUYLIST_LIMIT_EXCEEDED_OPERATOR": "This offer would put the seller over the most we can buy from them this month, so it was not sent and nothing was saved. Buy fewer cards from this request, or decline it; no role can lift this limit.",
     "BUYLIST_LIMIT_EXCEEDED_OPERATOR_WITH_DETAILS": "This offer would put the seller at {wouldBeAmount} this month, and the most we can buy from them is {capAmount}: it was not sent and nothing was saved. Buy fewer cards from this request, or decline it; no role can lift this limit.",
     "APPROVED_PRICE_CAP_EXCEEDED_OFFER_CYCLE": "This card's price was frozen when the offer went out and is now binding: it cannot be changed. What it hits is the most we can buy from this seller in a month, so this card cannot be approved or paid. Do not try to re-price it: escalate the request to a super-admin. Nothing was saved.",

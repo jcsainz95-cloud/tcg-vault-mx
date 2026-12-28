@@ -30,7 +30,7 @@ for (const width of [390, 1280]) {
       await page.getByRole('tab', { name: new RegExp(`^${t(locale, 'admin.m5.tabs.verificando')}`) }).click();
       const row = page.getByTestId('m5-request-sr-3005').getByTestId('m5-item-sri-cyc-1');
       const selector = row.getByTestId('received-version-sri-cyc-1');
-      const approve = row.getByRole('button', { name: t(locale, 'admin.m5.flow.f2.actions.approve'), exact: true });
+      const approve = row.getByTestId('f2-approve-sri-cyc-1');
       const declared = selector.locator('button[data-stamp="610001"]');
       await expect(declared).toHaveText(`Poké Ball${t(locale, 'admin.m5.flow.f2.version.declared')}`);
       await expect(selector.locator('button[data-stamp="610002"]')).toHaveText('Master Ball');
@@ -42,6 +42,8 @@ for (const width of [390, 1280]) {
         await option.click();
         await expect(option).toHaveAttribute('aria-pressed', 'true');
         await expect(approve).toBeEnabled();
+        // §MESA-ALZA: con otra versión el botón deja de decir «al pactado».
+        await expect(approve).toHaveText(t(locale, `admin.m5.flow.f2.actions.${value === '610001' ? 'approve' : 'approveArrived'}`));
         await expect(mismatch).toHaveCount(value === '610001' ? 0 : 1);
         if (value !== '610001') await expect(mismatch).toContainText('Poké Ball');
         await expectFits(selector, width);

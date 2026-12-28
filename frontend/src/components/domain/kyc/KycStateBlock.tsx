@@ -6,6 +6,8 @@ import type { KycStatus } from '@/types/contract';
 
 export interface KycStateBlockProps {
   kycStatus: KycStatus;
+  /** §MESA-ALZA-TOTAL criterio 14: se pinta como `none` porque el archivo ya no está, no porque nunca lo subiera. */
+  fileGone?: boolean;
   /** Texto LITERAL del revisor. Solo llega en `rejected` (contrato §M6-K.5). */
   rejectionReason?: string;
   /** `true` cuando el bloque tiene que poder recibir el foco al aterrizar con `#kyc` (P-4). */
@@ -30,6 +32,7 @@ export interface KycStateBlockProps {
  */
 export function KycStateBlock({
   kycStatus,
+  fileGone,
   rejectionReason,
   focusable,
   blockRef,
@@ -62,7 +65,7 @@ export function KycStateBlock({
   const eyebrow =
     kycStatus === 'pending' ? t('pending.eyebrow') : kycStatus === 'verified' ? t('verified.eyebrow') : null;
   const body =
-    kycStatus === 'pending' ? t('pending.body') : kycStatus === 'verified' ? t('verified.body') : t('noneBody');
+    kycStatus === 'pending' ? t('pending.body') : kycStatus === 'verified' ? t('verified.body') : t(fileGone ? 'noFileBody' : 'noneBody');
 
   return (
     <div ref={blockRef} tabIndex={focusable ? -1 : undefined} className="flex flex-col gap-4 outline-none">

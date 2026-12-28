@@ -68,7 +68,7 @@ export class PendingsService {
    * ```
    * (a) KycProfile.kycStatus === 'rejected'                       → since = reviewedAt
    * (b) ≥1 SellRequest VIVA (no terminal) con closedAt IS NULL,
-   *     ineRequired = true y ineProvided = false                  → since = createdAt de la más antigua
+   *     ineRequired = true y SIN las dos llaves de INE             → since = createdAt de la más antigua
    * las dos                                                        → la MÁS ANTIGUA
    * ```
    *
@@ -81,12 +81,9 @@ export class PendingsService {
    *   cuya acción es esperar no es suyo: es nuestro.**
    * - **`verified`**: no produce nada — ni campana ni correo (pregunta 71).
    *
-   * ### ⚠️ La cláusula (b) es hoy, casi con certeza, VACÍA — y se DECLARA en vez de omitirse
-   * El intake lanza `422 INE_REQUIRED` cuando `ineRequired && !ineProvided`, así que
-   * `POST /buylist/requests` **no puede crear** una fila que la satisfaga. **Se conserva igual**
-   * porque el predicado debe nombrar **la obligación**, no la alcanzabilidad de hoy: el día que ese
-   * intake cambie, la campana ya está bien. ⛔ **QA no debe perseguirla**: `C-AV-7` la prueba
-   * **sembrando la fila por SQL**.
+   * ### ⚠️ La cláusula (b) se enciende desde §MESA-ALZA-TOTAL
+   * El intake no puede crear una solicitud así (`422 INE_REQUIRED`), pero un alza confirmada en la mesa sí: enciende
+   * `ineRequired` cuando falta el archivo. Se mira el EXPEDIENTE (no `ineProvided`, foto del alta): al subir las dos fotos se apaga.
    */
   async list(userId: string): Promise<MePendingsResponse> {
     const kyc = await this.prisma.kycProfile.findUnique({
@@ -112,7 +109,9 @@ export class PendingsService {
         status: { in: [...SELL_REQUEST_LIVE_STATES] },
         closedAt: null,
         ineRequired: true,
-        ineProvided: false,
+        // §MESA-ALZA-TOTAL: «y sin las dos llaves» en el EXPEDIENTE, no `ineProvided` (foto del alta: quien subió después no debe
+        // nada). Va en el `where`: las llaves no se cargan.
+        user: { OR: [{ kycProfile: null }, { kycProfile: { is: { OR: [{ ineFrontKey: null }, { ineBackKey: null }] } } }] },
       },
       orderBy: { createdAt: 'asc' },
       select: { createdAt: true },

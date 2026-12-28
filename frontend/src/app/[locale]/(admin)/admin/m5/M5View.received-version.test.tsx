@@ -56,7 +56,7 @@ describe('M5 recepción · idioma recibido (§BUYLIST-ES F3)', () => {
     fireEvent.click(group.querySelector('button[data-lang="es"]')!);
     expect(group.querySelector('button[data-lang="es"]')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getAllByTestId(/^received-version-mismatch-/)[0].textContent).toContain('Distinto de lo declarado (Inglés)');
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Aprobar al pactado' }))[0]);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Aprobar lo que llegó' }))[0]);
     await waitFor(() => expect(spy).toHaveBeenCalled());
     expect(spy.mock.calls[0][1]).toMatchObject({ decision: 'approve', receivedLanguage: 'es' });
   });
@@ -68,7 +68,7 @@ describe('M5 recepción · idioma recibido (§BUYLIST-ES F3)', () => {
     await openVerifying('es');
     const group = (await screen.findAllByRole('group', { name: /Idioma recibido de/ }))[0];
     fireEvent.click(group.querySelector('button[data-lang="es"]')!);
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Aprobar al pactado' }))[0]);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Aprobar lo que llegó' }))[0]);
     const alert = await screen.findByText(/No hay precio para la versión que llegó/);
     expect(alert).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: 'Carta distinta' })[0]);
@@ -101,7 +101,7 @@ describe('M5 recepción · idioma recibido (§BUYLIST-ES F3)', () => {
     await openVerifying('es');
     const group = (await screen.findAllByRole('group', { name: /Idioma recibido de/ }))[0];
     fireEvent.click(group.querySelector('button[data-lang="es"]')!);
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Aprobar al pactado' }))[0]);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Aprobar lo que llegó' }))[0]);
     expect(await screen.findByText(/La baja se envió al vendedor/)).toBeInTheDocument();
     expect(screen.queryByText('Ítem aprobado.')).toBeNull();
   });

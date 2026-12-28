@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import type { AdminSellItemDTO, BuylistPatternDTO, BuylistStampDTO, CardLanguage } from '@/types/contract';
+import type { AdminSellItemDTO, BuylistPatternDTO, BuylistStampDTO, CardLanguage, SellRequestStatus } from '@/types/contract';
 import { usePatternLabel } from '@/components/domain/PatternText';
 import { versionNames, withRef, type LineVersion } from '@/lib/buylist-version';
 import { cn } from '@/lib/cn';
@@ -18,6 +18,24 @@ export interface ReceivedPick {
    * «Versión» no existe y NO se manda `receivedProductId`, para no convertir una promo/deck_exclusive declarada en «normal»).
    */
   productId?: number | null;
+}
+
+/**
+ * §MESA-VERSION «Señales (b)» · línea REAPARECIDA: se marcó «No llegó», la solicitud sigue en recepción y nadie la recogió ni
+ * resolvió. Se trata como no vista (hay que elegir qué llegó, aunque haya versión escrita). Solo campos del DTO admin.
+ */
+export function isReappearedLine(
+  requestStatus: SellRequestStatus,
+  item: Pick<AdminSellItemDTO, 'itemStatus' | 'rejectionCode' | 'offerDecision' | 'revision' | 'pickup'>,
+): boolean {
+  return (
+    (requestStatus === 'recibida' || requestStatus === 'verificacion') &&
+    item.itemStatus === 'rechazada' &&
+    item.rejectionCode === 'not_received' &&
+    item.offerDecision === 'buy' &&
+    (item.revision == null || item.revision.state === 'cancelled') &&
+    item.pickup == null
+  );
 }
 
 /** Ligas que ofrece el selector «Versión»: las de `versions[]` (valoradas al cotizar) y la declarada. Vacío ⇒ sin fila de versión. */
@@ -75,6 +93,20 @@ export function declaredPick(item: Pick<AdminSellItemDTO, 'language' | 'stamp' |
   };
 }
 
+/**
+ * §MESA-ALZA «Señales»: lo elegido es DISTINTO de lo declarado (elección completa). Gobierna el aviso de la fila y el rótulo
+ * del botón de aprobar, que entonces no promete «al pactado».
+ */
+export function pickDiffers(
+  item: Pick<AdminSellItemDTO, 'language' | 'stamp' | 'pattern' | 'versions' | 'versionOptions'>,
+  pick: PartialPick | null | undefined,
+): boolean {
+  const done = completePick(item, pick);
+  if (done == null) return false;
+  const declared = declaredPick(item);
+  return done.language !== declared.language || (done.productId ?? null) !== (declared.productId ?? null);
+}
+
 export function ReceivedVersionSelector({
   item,
   pick,
@@ -102,7 +134,7 @@ export function ReceivedVersionSelector({
   ];
   const cur: PartialPick = pick ?? {};
   const done = completePick(item, pick);
-  const differs = done != null && (done.language !== declared.language || (done.productId ?? null) !== (declared.productId ?? null));
+  const differs = pickDiffers(item, pick);
   const sideOf = (lang: CardLanguage, productId: number | null | undefined): LineVersion => {
     const o = stamps.find((c) => c.productId === productId);
     return { language: lang, stamp: o && !o.pattern ? o : null, pattern: o?.pattern ?? null };

@@ -15,7 +15,11 @@ import {
   SellExpiredKind,
 } from '../modules/buylist/buylist-mail.templates';
 import { addBusinessDays, businessDaysSince } from '../common/business-days';
-import { payableUnpaidWhere, unansweredAdjustmentWhere } from '../common/sell-request-states';
+import {
+  payableUnpaidWhere,
+  SELL_ITEM_VERDICT_STATES,
+  unansweredAdjustmentWhere,
+} from '../common/sell-request-states';
 import { SELL_REQUEST_LIVE_ADJUSTMENT_STATES } from '../modules/buylist/buylist-reject.constants';
 import { closeInboundShipment, InboundCloseResult, needsGuideCancelTask } from '../modules/shipments/inbound-close';
 import { afterAutoCloseVia } from '../modules/shipments/label-auto-close';
@@ -42,6 +46,12 @@ import {
   recordPersonaMail,
   shortMailError,
 } from '../modules/buylist/buylist-persona-mail-log';
+import {
+  INE_MAIL_SENT_ACTION,
+  INE_REQUESTED_ACTION,
+  RAISE_HELD_ACTION,
+  sendIneRequestMail,
+} from '../modules/buylist/buylist-ine';
 
 /** 💰 rev BSD-1 (§BSD.7.5): una cancelación de Skydropx sin confirmar pasada esta ventana abre la tarea (regla 10). */
 export const INBOUND_CANCEL_RECONCILE_MS = 60 * 60 * 1000;
@@ -142,12 +152,14 @@ export class BuylistSweepJobService {
     const rule12 = await this.isolated('regla 12', () => this.closeUndeliveredPersona(now));
     // §BUYLIST-PERSONA criterio 6 — regla 13: reintento del correo «en persona» fallido (máx. 3 intentos en total).
     const rule13 = await this.isolated('regla 13', () => this.retryPersonaMails(now));
+    // §MESA-ALZA-TOTAL — reintento del correo que pide la INE (máx. 3 intentos en total).
+    const ineMails = await this.isolated('correo de INE', () => this.retryIneMails(now));
 
     this.logger.log(
       `buylist-sweep: ${rule1} ofertas vencidas, ${rule2} envíos vencidos, ${reminders} recordatorios, ` +
         `${rule5} ajustes sin responder, ${rule6} abandonadas, ${rule7} sin oferta (no procederemos), ` +
         `${rule9} avisos AG-23, ${rule8} sin guía (no continuamos), ${rule10} tareas de cancelación abiertas, ` +
-        `${rule11} bajas de precio vencidas, ${rule11r} recordatorios de baja, ${rule12} entregas en persona vencidas, ${rule13} correos de persona reintentados.`,
+        `${rule11} bajas de precio vencidas, ${rule11r} recordatorios de baja, ${rule12} entregas en persona vencidas, ${rule13} correos de persona reintentados, ${ineMails} correos de INE reintentados.`,
     );
     return {
       // `rejected` conserva su nombre y su significado histórico (la regla 5) para no romper a
@@ -436,15 +448,37 @@ export class BuylistSweepJobService {
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 3600 * 1000);
     // ⚠️ B-1: el MISMO predicado lee y escribe. Sin `status` en la escritura, un `pagada` que
     // commiteara entre las dos mitades quedaba **abandonada con `closedAt`** — encima del SPEI.
-    const where: Prisma.SellRequestWhereInput = {
+    // §MESA-ALZA-TOTAL «La espera»: una solicitud con un alza que frenamos NOSOTROS (marcada) no se cierra mientras tenga una línea
+    // comprada (o sin oferta) sin veredicto. `held` = las marcadas; la escritura las relee bajo el candado de la fila.
+    const undecided = { notIn: [...SELL_ITEM_VERDICT_STATES] };
+    const where = (held: string[]): Prisma.SellRequestWhereInput => ({
       status: { in: ['recibida', 'verificacion', 'aprobada'] },
       closedAt: null,
       receivedAt: { not: null, lte: thirtyDaysAgo },
       // §AJUSTE-LEGADO regla 7: lo que ya está listo para pagarse no es abandono del vendedor: le debemos nosotros.
-      NOT: payableUnpaidWhere(),
+      NOT:
+        held.length === 0
+          ? payableUnpaidWhere()
+          : [
+              payableUnpaidWhere(),
+              {
+                id: { in: held },
+                OR: [
+                  { offerSentAt: null, items: { some: { itemStatus: undecided } } },
+                  { offerSentAt: { not: null }, items: { some: { offerDecision: 'buy', itemStatus: undecided } } },
+                ],
+              },
+            ],
+    });
+    const heldOf = async (db: Pick<Prisma.TransactionClient, 'auditLog'>, id?: string): Promise<string[]> => {
+      const marks = await db.auditLog.findMany({
+        where: { action: RAISE_HELD_ACTION, entityType: 'SellRequest', ...(id ? { entityId: id } : {}) },
+        select: { entityId: true },
+      });
+      return [...new Set(marks.flatMap((m) => (m.entityId ? [m.entityId] : [])))];
     };
-    return this.closeEachUnderRowLock('regla 6', where, (tx, id) =>
-      tx.sellRequest.updateMany({ where: { ...where, id }, data: { status: 'abandonada', closedAt: now } }),
+    return this.closeEachUnderRowLock('regla 6', where(await heldOf(this.prisma)), async (tx, id) =>
+      tx.sellRequest.updateMany({ where: { ...where(await heldOf(tx, id)), id }, data: { status: 'abandonada', closedAt: now } }),
     );
   }
 
@@ -801,6 +835,27 @@ export class BuylistSweepJobService {
         continue;
       }
       if (await this.sendPersonaMailTracked(g.id, req.user, { kind: g.kind, eventKey: g.eventKey, params: g.params }, g.failed + 1)) delivered += 1;
+    }
+    return delivered;
+  }
+
+  /**
+   * §MESA-ALZA-TOTAL — el correo que pide la INE se reintenta, 1 por barrido, mientras la solicitud siga viva y sin INE válida (queda
+   * además la campana). Parte de cada `buylist.ine.requested` sin `mail_sent` (haya o no resultado anotado); el tope de 3 intentos, la
+   * hora de espera y el candado viven en `sendIneRequestMail`, que anota el intento antes de enviar.
+   * @returns los correos entregados en este barrido.
+   */
+  private async retryIneMails(now: Date): Promise<number> {
+    const logs = await this.prisma.auditLog.findMany({
+      where: { action: { in: [INE_REQUESTED_ACTION, INE_MAIL_SENT_ACTION] }, entityType: 'SellRequest' },
+      select: { entityId: true, action: true },
+    });
+    const sent = new Set(logs.filter((l) => l.action === INE_MAIL_SENT_ACTION).map((l) => l.entityId));
+    const oneHourAgo = new Date(now.getTime() - 3600 * 1000);
+    let delivered = 0;
+    for (const l of logs) {
+      if (l.action !== INE_REQUESTED_ACTION || !l.entityId || sent.has(l.entityId)) continue;
+      if (await sendIneRequestMail({ db: this.prisma, mail: this.mail, logger: this.logger }, l.entityId, oneHourAgo)) delivered += 1;
     }
     return delivered;
   }

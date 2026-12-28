@@ -50,7 +50,7 @@ export interface ShotEdits {
 export type ConfirmState =
   | { state: 'idle' }
   | { state: 'saving' }
-  | { state: 'error'; reason: 'offline' | 'noMarket' | 'aboveMarket' | 'cert' | 'patternRequired' | 'patternNotFound' | 'patternMismatch' | 'generic' }
+  | { state: 'error'; reason: 'offline' | 'noMarket' | 'aboveMarket' | 'noVerified' | 'aboveVerified' | 'cert' | 'patternRequired' | 'patternNotFound' | 'patternMismatch' | 'generic' }
   | { state: 'done'; folios: string[]; published: boolean | null; alreadyApplied: boolean };
 
 export interface Shot {
@@ -108,8 +108,11 @@ export interface NewShot {
 }
 
 /** Motivo del fallo al confirmar, por `code`/campo (nunca el `message` del servidor, que viene en inglés). */
-export function shotErrorReason(code: string, details?: unknown): 'aboveMarket' | 'noMarket' | 'cert' | 'patternRequired' | 'patternNotFound' | 'patternMismatch' | 'generic' {
-  if (code === 'COST_ABOVE_MARKET') return 'aboveMarket';
+export function shotErrorReason(code: string, details?: unknown): 'aboveMarket' | 'noMarket' | 'noVerified' | 'aboveVerified' | 'cert' | 'patternRequired' | 'patternNotFound' | 'patternMismatch' | 'generic' {
+  // §CONSOLAS-ANCLA: `details.reason` distingue el precio comprobado del mercado.
+  const why = (details as { reason?: unknown } | undefined)?.reason;
+  if (code === 'COST_ABOVE_MARKET') return why === 'above_verified_price' ? 'aboveVerified' : 'aboveMarket';
+  if (why === 'no_verified_price') return 'noVerified';
   if (code === 'PATTERN_CHOICE_REQUIRED') return 'patternRequired';
   if (code === 'PATTERN_NOT_FOUND') return 'patternNotFound';
   if (code === 'PATTERN_FINISH_MISMATCH') return 'patternMismatch';

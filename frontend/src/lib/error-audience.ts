@@ -38,6 +38,7 @@ export type ErrorAudience = 'seller' | 'operator';
  * | `per_month` | intake (`POST /buylist/requests`) | el vendedor | **el vendedor** |
  * | `per_month_offer` | emisión (`POST /admin/buylist/:id/offer`) | el vendedor | **el operador** |
  * | `per_month_payout` | `pay-spei` | el vendedor | **el súper-admin** |
+ * | `per_request_raise` | alza en la mesa | el vendedor | **el operador** |
  *
  * ⚠️ **`per_request` y `per_request_offer` NO están aquí, y es deliberado.** El contrato los retiró
  * del vocabulario en v1.59/D47 (el tope por solicitud ya no rechaza, identifica) y §26.2 es
@@ -48,6 +49,8 @@ export const ERROR_SCOPE_AUDIENCE: Readonly<Record<string, ErrorAudience>> = {
   per_month: 'seller',
   per_month_offer: 'operator',
   per_month_payout: 'operator',
+  // §MESA-ALZA-TOTAL: el alza que pasa el máximo por solicitud; la lee quien aprueba.
+  per_request_raise: 'operator',
 };
 
 /**

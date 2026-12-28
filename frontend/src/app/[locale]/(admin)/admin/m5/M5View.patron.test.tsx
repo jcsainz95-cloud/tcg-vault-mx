@@ -66,7 +66,7 @@ async function openRow(locale: 'es' | 'en') {
   fireEvent.click(await screen.findByRole('tab', { name: locale === 'es' ? /^Verificando/ : /^Verifying/ }));
   const box = await waitFor(() => screen.getByTestId(`received-version-${target || 'sin-fila'}`), { timeout: 8000 });
   const approve = () =>
-    screen.getAllByRole('button', { name: locale === 'es' ? 'Aprobar al pactado' : 'Approve at agreed price' })[0] as HTMLButtonElement;
+    screen.getAllByRole('button', { name: locale === 'es' ? /^Aprobar (al pactado|lo que llegó)$/ : /^Approve (at agreed price|what arrived)$/ })[0] as HTMLButtonElement;
   const option = (v: number | 'normal') => box.querySelector<HTMLButtonElement>(`button[data-stamp="${v}"]`)!;
   return { spy, box, approve, option };
 }
@@ -91,16 +91,17 @@ describe('M5 recepción · línea declarada con patrón (§PATRON-COMPRA 19)', (
     ['el declarado', 610001 as const, 610001, false],
     ['el otro patrón', 610002 as const, 610002, true],
     ['Normal', 'normal' as const, null, true],
-  ])('elegir %s habilita «Aprobar al pactado» y viaja su producto', async (_n, pick, sent, differs) => {
+  ])('elegir %s habilita aprobar (al pactado o lo que llegó) y viaja su producto', async (_n, pick, sent, differs) => {
     const { spy, box, approve, option } = await openRow('es');
     fireEvent.click(box.querySelector('button[data-lang="en"]')!);
     fireEvent.click(option(pick));
     expect(option(pick)).toHaveAttribute('aria-pressed', 'true');
     expect(box.textContent?.includes('Distinto de lo declarado (Inglés · Poké Ball)')).toBe(differs);
     expect(approve()).not.toBeDisabled();
+    expect(approve().textContent).toBe(differs ? 'Aprobar lo que llegó' : 'Aprobar al pactado');
     fireEvent.click(approve());
     await waitFor(() => expect(spy).toHaveBeenCalled());
-    expect(spy.mock.calls[0][1]).toEqual({ decision: 'approve', receivedLanguage: 'en', receivedProductId: sent });
+    expect(spy.mock.calls[0][1]).toEqual({ decision: 'approve', receivedLanguage: 'en', receivedProductId: sent, expectedRevisionProposedAt: null });
   });
 });
 

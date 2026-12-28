@@ -19,7 +19,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { MoneyOut } from '../../common/decorators/money-out.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { parseAdminListFilters } from '../../common/admin-list-filters';
-import { BuylistService, parseDeclineAcceptedBody } from './buylist.service';
+import { BuylistService, parseDeclineAcceptedBody, DecisionContext } from './buylist.service';
 import { AuditService } from '../audit/audit.service';
 import { BusinessException } from '../../common/business.exception';
 import { isUUID } from 'class-validator';
@@ -575,7 +575,7 @@ export class AdminBuylistController {
   @HttpCode(HttpStatus.OK)
   async receive(@Param('id') id: string, @Body() dto: ReceiveRequestDto, @CurrentUser() user: { id: string; role: Role }) {
     // §BUYLIST-ES F3 §4.1: `items[]` OPCIONAL con lo recibido por línea; sin él, la recepción de siempre.
-    const res = await this.buylist.receive(id, dto?.items, { actorId: user.id, receivedVia: dto?.receivedVia, idChecked: dto?.idChecked });
+    const res = await this.buylist.receive(id, dto?.items, { actorId: user.id, actorRole: user.role, receivedVia: dto?.receivedVia, idChecked: dto?.idChecked });
     await this.audit.log({
       actorUserId: user.id,
       actorRole: user.role,
@@ -673,6 +673,7 @@ export class AdminBuylistController {
         field: 'reasonCode',
       });
     }
+    const ctx: DecisionContext = { actor: user, expectedApprovedCents: dto.expectedApprovedCents, expectedRequestGrossCents: dto.expectedRequestGrossCents, expectedRevisionProposedAt: dto.expectedRevisionProposedAt };
     const res = await this.buylist.itemDecision(
       itemId,
       dto.decision,
@@ -680,6 +681,7 @@ export class AdminBuylistController {
       dto.reason,
       dto.decision === 'reject' ? dto.reasonCode : undefined,
       dto.decision === 'reject' ? undefined : { receivedLanguage: dto.receivedLanguage, receivedProductId: dto.receivedProductId },
+      ctx,
     );
     await this.audit.log({
       actorUserId: user.id,
@@ -691,7 +693,8 @@ export class AdminBuylistController {
       after:
         dto.decision === 'reject'
           ? { reason: dto.reason, reasonCode: dto.reasonCode }
-          : { approvedPriceCents: dto.approvedPriceCents },
+          : // §MESA-ALZA: las claves las pone el servidor con lo GUARDADO.
+            { ...ctx.after },
     });
     return res;
   }
@@ -714,14 +717,21 @@ export class AdminBuylistController {
     @Body() dto: ReviseItemPriceDto,
     @CurrentUser() user: { id: string; role: Role },
   ) {
-    const res = await this.buylist.reviseItemPrice(itemId, dto, user);
+    const ctx: { after?: { revisedPriceCents: number | null; reasonCode: string | null } } = {};
+    const res = await this.buylist.reviseItemPrice(itemId, dto, user, ctx);
     await this.audit.log({
       actorUserId: user.id,
       actorRole: user.role,
       action: 'buylist.item.revise_price',
       entityType: 'SellRequestItem',
       entityId: itemId,
-      after: { revisedPriceCents: dto.revisedPriceCents, reasonCode: dto.reasonCode },
+      after: {
+        // §MESA-ALZA regla 12: lo que quedó en la línea (p. ej. `version_mismatch` en la salida a mano), no lo enviado.
+        ...ctx.after,
+        // §MESA-VERSION regla 5: la bitácora suma lo recibido que se envió.
+        ...(dto.receivedLanguage !== undefined ? { receivedLanguage: dto.receivedLanguage } : {}),
+        ...(dto.receivedProductId !== undefined ? { receivedProductId: dto.receivedProductId } : {}),
+      },
     });
     return res;
   }
