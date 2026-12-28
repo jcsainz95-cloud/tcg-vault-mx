@@ -134,9 +134,22 @@ export class ShipmentTrackingPollJob {
         .sort((a, b) => (a.carrierPolledAt?.getTime() ?? -1) - (b.carrierPolledAt?.getTime() ?? -1) || (a.id < b.id ? -1 : 1))
         .slice(0, TRACKING_POLL_BATCH);
       // §RASTREO-GUIAS-FUERA §5: las hechas fuera van APARTE de los 50 (≤ 20 por ciclo, mismo cuerpo de efectos).
-      await this.external?.prepare();
-      const outside = this.external ? await this.external.due(minutes) : [];
-      return await this.pollRows([...rows, ...outside]);
+      // RGF-S4: un fallo de ese lado ⛔ no deja sin sondeo a las compradas en el panel (ni es un `500` del job).
+      let failed = 0;
+      const guarded = async <T>(step: string, run: () => Promise<T>, fallback: T): Promise<T> => {
+        try {
+          return await run();
+        } catch (e) {
+          failed += 1;
+          this.logger.warn(`external_guides_${step}_failed: ${e instanceof Error ? e.message : String(e)}`);
+          return fallback;
+        }
+      };
+      await guarded('prepare', async () => this.external?.prepare(), undefined);
+      const outside = await guarded<ShipmentRequest[]>('due', async () => (this.external ? this.external.due(minutes) : []), []);
+      const out = await this.pollRows([...rows, ...outside]);
+      out.errors += failed;
+      return out;
     } finally {
       this.running = false;
     }

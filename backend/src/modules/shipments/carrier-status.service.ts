@@ -64,6 +64,11 @@ export interface CarrierEventInput {
    * número mientras tanto) no se aplica nada. ⛔ Obligatoria para una guía hecha fuera.
    */
   guideKey?: string;
+  /**
+   * §RASTREO-GUIAS-FUERA §4 «Entrega vieja» (RGF-S5): la lectura trae un `delivered` de hace más de 7 días. El envío
+   * avanza y mueve piezas igual, pero ⛔ ningún correo al cliente (AV-5, 17, 18, 19), ni después: los sellos se ponen.
+   */
+  muteCustomer?: boolean;
 }
 
 export interface ApplyResult {
@@ -264,6 +269,12 @@ export class ShipmentCarrierService {
         if (external) await this.advanceCarrierStatus(tx, shipmentId, event);
         return { applied: false, reason: 'duplicate', notices: [] } as ApplyResult;
       }
+      const muted = external && event.muteCustomer === true;
+      if (muted) {
+        for (const column of ['deliveredNoticeSentAt', 'branchNoticeSentAt', 'lastDeliveryAttemptAt'] as const) {
+          await tx.shipmentRequest.updateMany({ where: { id: shipmentId, [column]: null }, data: { [column]: now } });
+        }
+      }
       // 4. 🔒 SEC-SDX-9: un evento más viejo que el último cambio NO retrocede `carrierStatus` (los efectos de 5 siguen).
       //    ⭐ D2e (§19.33.4): `created` es el MÍNIMO del orden — desde `created` (lo escribió la compra con NUESTRO reloj) avanza
       //    cualquier estado aunque venga fechado unos segundos antes (desfase de relojes). Para todo lo demás, SEC-SDX-9 intacta.
@@ -417,9 +428,11 @@ export class ShipmentCarrierService {
     // AV-4 (su sello); ⭐ rev BSD-1: la guía de entrada manda AV-7 con la etiqueta (⛔ nunca AV-4, §BSD.3).
     if (res.labeled && res.labelNotice === 'AV-7') await this.inboundNotice?.notifyLabeled(shipmentId);
     else if (res.labeled) await this.shipments.notifyLabelCaptured(shipmentId);
-    if (res.shipped) await this.shipments.notifyShipped(shipmentId); // AV-5 al ganador del CAS
+    // §RASTREO-GUIAS-FUERA «Entrega vieja»: de una lectura muda no sale ningún aviso al cliente.
+    const muted = event.muteCustomer === true;
+    if (res.shipped && !muted) await this.shipments.notifyShipped(shipmentId); // AV-5 al ganador del CAS
     if (res.reopenedSellRequestId) await this.sendReopenNotice(res.reopenedSellRequestId);
-    for (const notice of res.notices) {
+    for (const notice of muted ? [] : res.notices) {
       try {
         await this.notices.notify(shipmentId, notice, {
           status: event.status,

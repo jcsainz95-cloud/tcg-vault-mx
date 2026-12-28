@@ -128,7 +128,8 @@ describe('§RASTREO-GUIAS-FUERA — las guías hechas fuera se siguen solas', ()
     expect(after.status).toBe('entregado');
     expect(after.deliveredAt).not.toBeNull();
     expect(after.deliveredNoticeSentAt).not.toBeNull();
-    expect(after.trackingNumber).toBe(s.number.trim() === s.number ? s.number : after.trackingNumber);
+    // Se guarda como se escribió (§2): espacios y guiones solo se quitan para consultar.
+    expect(after.trackingNumber).toBe(s.number);
     expect(after.providerShipmentId).toBeNull();
     const pieces = await h.prisma.shipmentItem.findMany({ where: { shipmentRequestId: s.id }, include: { inventoryItem: true } });
     expect(pieces.map((p) => p.inventoryItem.status)).toEqual(['delivered', 'delivered']);
@@ -218,6 +219,16 @@ describe('§RASTREO-GUIAS-FUERA — las guías hechas fuera se siguen solas', ()
     for (const to of ['enviado', 'entregado']) expect(errCode(await db.status(a.id, to))).toBe('200');
     expect((await row(a.id)).status).toBe('entregado');
     expect((await detail(a.id)).externalTracking).toBeNull();
+  });
+
+  it('RGF-Q4: ya avisada «entregado» y corregida a un texto que no se reconoce ⇒ `stopped` y ninguna consulta', async () => {
+    const s = await manual('DHL');
+    await h.prisma.shipmentRequest.update({ where: { id: s.id }, data: { deliveredNoticeSentAt: new Date() } });
+    const r = await capture(s.id, 'Paquetería rara', s.number);
+    expect(r.body.externalTracking.state).toBe('stopped');
+    fake.calls.length = 0;
+    await cycle();
+    expect(calls()).toHaveLength(0);
   });
 
   // ================================================================ RGF-5
@@ -597,6 +608,68 @@ describe('§RASTREO-GUIAS-FUERA — las guías hechas fuera se siguen solas', ()
     await h.prisma.shipmentRequest.update({ where: { id: d.shipment.id }, data: { carrier: 'resto-de-otra-suite' } });
   });
 
+  // ================================================================ RGF-13 (candado) — entrega vieja sin correo
+
+  it('RGF-13: `delivered` de hace > 7 días ⇒ `entregado`, piezas movidas y CERO correos al cliente, también en ciclos posteriores', async () => {
+    const s = await manual('DHL');
+    await h.prisma.shipmentRequest.update({ where: { id: s.id }, data: { requestedAt: new Date(clock.now().getTime() - 30 * D), labelCapturedAt: new Date(clock.now().getTime() - 10 * D) } });
+    bandeja = [];
+    notices.calls.length = 0;
+    fake.setExternal('dhl', s.number, [
+      { status: 'in_transit', occurredAt: at(-9 * D) },
+      { status: 'delivery_attempt', occurredAt: at(-9 * D + H) },
+      { status: 'delivered_to_branch', occurredAt: at(-8 * D - H) },
+      { status: 'delivered', occurredAt: at(-8 * D) },
+    ]);
+    for (let i = 0; i < 3; i += 1) await cycle();
+    const after = await row(s.id);
+    expect(after.status).toBe('entregado');
+    expect(after.deliveredAt).not.toBeNull();
+    const pieces = await h.prisma.shipmentItem.findMany({ where: { shipmentRequestId: s.id }, include: { inventoryItem: true } });
+    expect(pieces.map((p) => p.inventoryItem.status)).toEqual(['delivered', 'delivered']);
+    expect(bandeja.filter((m) => m.to === s.to)).toEqual([]);
+    expect(notices.calls).toHaveLength(0);
+    // Los sellos quedan puestos: ni después pueden salir.
+    expect([after.deliveredNoticeSentAt, after.branchNoticeSentAt, after.lastDeliveryAttemptAt].every((x) => x !== null)).toBe(true);
+    expect((await detail(s.id)).externalTracking).toMatchObject({ state: 'following', lastStatus: 'delivered' });
+  });
+
+  it('RGF-13: `delivered` de 6 días ⇒ avisos de siempre (un AV-5 y un AV-17)', async () => {
+    const s = await manual('DHL');
+    await h.prisma.shipmentRequest.update({ where: { id: s.id }, data: { requestedAt: new Date(clock.now().getTime() - 30 * D), labelCapturedAt: new Date(clock.now().getTime() - 5 * D) } });
+    bandeja = [];
+    fake.setExternal('dhl', s.number, [{ status: 'delivered', occurredAt: at(-6 * D) }]);
+    await cycle();
+    await cycle();
+    expect((await row(s.id)).status).toBe('entregado');
+    expect(mailsTo(s.to, AV5)).toHaveLength(1);
+    expect(mailsTo(s.to, AV17)).toHaveLength(1);
+  });
+
+  // ================================================================ RGF-S4
+
+  it('RGF-S4: si preparar (o elegir) las guías de fuera falla, las compradas en el panel se sondean igual y el job no da 500', async () => {
+    const bought = await db.mkDirect();
+    await ready(db, bought.shipment.id);
+    const external = h.app.get(ExternalGuideService);
+    for (const method of ['prepare', 'due'] as const) {
+      await h.prisma.shipmentRequest.update({
+        where: { id: bought.shipment.id },
+        data: { status: 'guia', labelSource: 'skydropx', providerShipmentId: `panel-${RUN}`, carrier: 'DHL', trackingNumber: `${RUN}P`, carrierPolledAt: null, labelPurchasedAt: new Date(), providerRateId: 'r-inventada', chosenRateJson: { carrierName: 'dhl', carrierLabel: 'DHL' }, rateChosenByUserId: db.operatorId, rateChosenAt: new Date(), packageCode: '4G', declaredValueCents: 0, insuredValueCents: 0 },
+      });
+      const spy = jest.spyOn(external, method).mockRejectedValue(new Error('boom'));
+      try {
+        const out = await job();
+        expect(out.polled).toBeGreaterThanOrEqual(1);
+        expect(out.errors).toBeGreaterThanOrEqual(1);
+      } finally {
+        spy.mockRestore();
+      }
+      expect((await row(bought.shipment.id)).carrierPolledAt).not.toBeNull();
+    }
+    await h.prisma.shipmentRequest.update({ where: { id: bought.shipment.id }, data: { status: 'cancelado' } });
+  });
+
   // ================================================================ RGF-10
 
   it('RGF-10: lo que se recoge en Lak no se sigue (entrada y compradas en el panel: sus suites de siempre); «en persona» sigue funcionando', async () => {
@@ -679,6 +752,25 @@ describe('§RASTREO-GUIAS-FUERA — las guías hechas fuera se siguen solas', ()
       expect(posts(s.number)).toHaveLength(0);
     });
 
+    it('RGF-14: lista de la cuenta truncada o ilegible ⇒ cero POST aun con el interruptor encendido', async () => {
+      await on();
+      const s = await manual('DHL');
+      for (const listing of [
+        { readable: true, coversFrom: false, shipments: [] },
+        { readable: false, coversFrom: false, shipments: [] },
+        { readable: false, coversFrom: true, shipments: [] },
+      ]) {
+        (h.app.get(ExternalGuideService) as unknown as { listing: unknown }).listing = null;
+        fake.recentOverride = () => listing;
+        await aDayLater();
+      }
+      expect(posts(s.number)).toHaveLength(0);
+      (h.app.get(ExternalGuideService) as unknown as { listing: unknown }).listing = null;
+      fake.recentOverride = null;
+      await aDayLater();
+      expect(posts(s.number)).toHaveLength(1);
+    });
+
     it(`ciclos simultáneos: como mucho un POST por guía, ${N} rondas (proporción)`, async () => {
       await on();
       const external = h.app.get(ExternalGuideService);
@@ -689,7 +781,7 @@ describe('§RASTREO-GUIAS-FUERA — las guías hechas fuera se siguen solas', ()
         clock.advance(25 * H);
         const before = await row(s.id);
         // La lista ya leída (vacía): así las 5 lecturas llegan TODAS al alta y lo que las frena es el candado y el sello.
-        (external as unknown as { listing: unknown }).listing = { at: clock.now().getTime(), shipments: [] };
+        (external as unknown as { listing: unknown }).listing = { at: clock.now().getTime(), shipments: [], complete: true };
         await Promise.all(Array.from({ length: 5 }, () => external.poll(before, { register: true })));
         if (posts(s.number).length === 1) ok += 1;
         await h.prisma.shipmentRequest.update({ where: { id: s.id }, data: { externalTrackingIssue: 'stopped' } });

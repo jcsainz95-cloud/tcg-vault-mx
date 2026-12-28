@@ -52,6 +52,8 @@ const REGISTER_RELEASED_ACTION = 'shipment.external_register_released';
  */
 const EVENT_SLACK_MS = DAY;
 const EVENT_BEFORE_CAPTURE_MS = 7 * DAY;
+/** §4 «Entrega vieja»: una entrega de hace más que esto ya no se le avisa al cliente. */
+const OLD_DELIVERY_MS = 7 * DAY;
 
 /** §6: ¿el fallo demuestra que el alta NO se procesó? `401`, `429`, o ni siquiera salió (candado, token). */
 function notProcessed(e: unknown): boolean {
@@ -68,8 +70,11 @@ const sameNumber = (a: string, b: string) => queryTrackingNumber(a).toUpperCase(
 export class ExternalGuideService {
   private readonly logger = new Logger(ExternalGuideService.name);
 
-  /** §5: la lista de la cuenta, a lo sumo UNA lectura por hora, compartida. `shipments: null` ⇔ no se pudo leer. */
-  private listing: { at: number; shipments: RecentProviderShipment[] | null } | null = null;
+  /**
+   * §5: la lista de la cuenta, a lo sumo UNA lectura por hora, compartida. `shipments: null` ⇔ no se pudo leer;
+   * `complete` ⇔ además llega hasta la fecha pedida (`readable ∧ coversFrom`).
+   */
+  private listing: { at: number; shipments: RecentProviderShipment[] | null; complete?: boolean } | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -209,8 +214,11 @@ export class ExternalGuideService {
     const { events, old } = await this.credible(row, raw);
     let applied = 0;
     const guideKey = guideKeyOf(row) as string;
+    // §4 «Entrega vieja»: se decide por la LECTURA entera (sus avisos anteriores a la entrega tampoco salen).
+    const stale = this.clock.now().getTime() - OLD_DELIVERY_MS;
+    const muteCustomer = events.some((e) => e.status === 'delivered' && e.occurredAt.getTime() < stale);
     for (const ev of events) {
-      const r = await this.carrier.applyCarrierStatus(row.id, { ...ev, guideKey });
+      const r = await this.carrier.applyCarrierStatus(row.id, { ...ev, guideKey, muteCustomer });
       // Se capturó el mismo número mientras se leía: la marca y el sello ya quedaron bajo el candado.
       if (r.reason === 'duplicate_number') return none;
       if (r.applied) applied += 1;
@@ -281,17 +289,21 @@ export class ExternalGuideService {
   }
 
   /**
-   * §4: el envío de la CUENTA con este número y esta paquetería. `searched` ⇔ la lista se leyó y no hay ninguno parecido.
+   * §4: el envío de la CUENTA con este número y esta paquetería. `searched` ⇔ la lista se leyó COMPLETA y no hay ninguno
+   * parecido.
    * Dos candidatos, otra paquetería o un envío que ya es de una guía nuestra ⇒ no se adopta.
    */
   private async findInAccount(code: string, number: string): Promise<{ id: string | null; searched: boolean }> {
     const now = this.clock.now().getTime();
     if (!this.listing || now - this.listing.at >= ACCOUNT_LIST_TTL_MS) {
-      const slot: { at: number; shipments: RecentProviderShipment[] | null } = { at: now, shipments: null };
+      const slot: { at: number; shipments: RecentProviderShipment[] | null; complete?: boolean } = { at: now, shipments: null };
       this.listing = slot;
       try {
         const r = await this.selection.port.recentShipments(new Date(now - EXTERNAL_STOP_MS));
-        if (r.readable) slot.shipments = r.shipments;
+        if (r.readable) {
+          slot.shipments = r.shipments;
+          slot.complete = r.coversFrom;
+        }
       } catch {
         slot.shipments = null;
       }
@@ -299,7 +311,8 @@ export class ExternalGuideService {
     const list = this.listing.shipments;
     if (!list) return { id: null, searched: false };
     const same = list.filter((s) => s.trackingNumber && sameNumber(s.trackingNumber, number));
-    if (same.length === 0) return { id: null, searched: true };
+    // §6 (RGF-S3): de una lista truncada no se puede decir «no está» ⇒ ⛔ sin alta.
+    if (same.length === 0) return { id: null, searched: this.listing.complete === true };
     const pairs: CarrierPair[] = await loadCarrierPairs(this.prisma);
     const match = same.filter(
       (s) => !s.hasError && (s.carrierName?.trim().toLowerCase() === code || resolveCarrierCode(s.carrierName, pairs) === code),
