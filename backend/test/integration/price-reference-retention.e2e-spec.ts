@@ -14,6 +14,7 @@ import { ListingPriceService } from '../../src/modules/pricing/listing-price.ser
 import { SetValueService } from '../../src/modules/catalog/set-value.service';
 import { SettingsService } from '../../src/modules/settings/settings.service';
 import { SEALED_SALE_PRICE_INCLUDE } from '../../src/common/money';
+import { variantKey } from '../../src/common/variant-key';
 import type { SaleItem } from '../../src/modules/pricing/sale-decision.service';
 
 jest.setTimeout(120_000);
@@ -187,8 +188,22 @@ describe('E2E — §PRECIOS-RETENCION: job price-reference-retention', () => {
     expect(await alive([gone])).toEqual([false]);
   });
 
+  it('punto 1: la fila EXACTAMENTE en el día del corte se conserva, por captura y por evidencia (RET-Q2)', async () => {
+    const c = await card();
+    // Cada víctima está dominada y solo UNA de sus dos fechas cae en el día del corte: la otra ya es anterior (o el par quedaría cubierto).
+    const onCapture = await row(c.cardId, { ago: 14, evidenceAgo: 20, finish: 'normal' });
+    await row(c.cardId, { ago: 2, evidenceAgo: 2, finish: 'normal' });
+    const onEvidence = await row(c.cardId, { ago: 20, evidenceAgo: 14, finish: 'holofoil' });
+    await row(c.cardId, { ago: 2, evidenceAgo: 2, finish: 'holofoil' });
+    await job.run();
+    expect(await alive([onCapture, onEvidence])).toEqual([true, true]);
+  });
+
   it('RET-4: ningún precio se mueve (lectores, valor del set y precio de venta idénticos antes y después)', async () => {
-    const c = await card(['normal', 'holofoil']);
+    const c = await card(['normal', 'holofoil', 'reverse_holo']);
+    // RET-9: serie empatada (tcgdex y cardmarket sin cotizar hace > 7 días, mismo día), insertada en orden inverso al preferido.
+    for (const [source, price] of [['cardmarket', 42_400], ['tcgdex', 27_900]] as const)
+      for (const ago of [10, 30]) await row(c.cardId, { ago, evidenceAgo: ago, finish: 'reverse_holo', source, price: price + ago });
     const ball = await h.prisma.cardProduct.create({
       data: { cardId: c.cardId, tcgplayerProductId: c.productId + 5_000_000, kind: 'variant', pattern: 'poke_ball', name: 'Ret ball', finishes: ['holofoil'] },
     });
@@ -200,14 +215,14 @@ describe('E2E — §PRECIOS-RETENCION: job price-reference-retention', () => {
     await row(c.cardId, { ago: 16, evidenceAgo: 2, finish: 'normal', source: 'tcgdex', price: 12_345 });
     for (const ago of [2, 50, 80]) await row(c.cardId, { ago, finish: 'holofoil', source: 'tcgdex', cardProductId: ball.id, price: 80_000 - ago * 100 });
     const items: string[] = [];
-    for (const finish of ['normal', 'holofoil'] as const) {
+    for (const finish of ['normal', 'holofoil', 'reverse_holo'] as const) {
       const it = await h.prisma.inventoryItem.create({
         data: { folio: `RET-${randomUUID().slice(0, 8)}`, cardId: c.cardId, productType: 'raw', rawCondition: 'NM', finish, ownerType: 'platform', status: 'listed', acquisitionType: 'compra', acquisitionCostCents: 1000, firstListedAt: new Date() },
       });
       items.push(it.id);
     }
 
-    const keys = (['normal', 'holofoil'] as const).map((finish) => ({ cardId: c.cardId, productType: 'raw' as const, gradeKey: 'raw:NM', finish }));
+    const keys = (['normal', 'holofoil', 'reverse_holo'] as const).map((finish) => ({ cardId: c.cardId, productType: 'raw' as const, gradeKey: 'raw:NM', finish }));
     const read = async () => {
       const loaded = await h.prisma.inventoryItem.findMany({ where: { id: { in: items } }, orderBy: { id: 'asc' }, include: { card: { include: { set: true } }, ...SEALED_SALE_PRICE_INCLUDE } });
       const lp = h.app.get(ListingPriceService);
@@ -229,6 +244,7 @@ describe('E2E — §PRECIOS-RETENCION: job price-reference-retention', () => {
     };
     const before = await read();
     expect(before.refs.length).toBeGreaterThan(0);
+    expect((await pricing.getReferencesBatch([keys[2]])).get(variantKey(keys[2]))).toMatchObject({ referenceMxnCents: 27_910, source: 'tcgdex' });
     expect(before.byProduct.length).toBeGreaterThan(0);
     expect(before.quotes.length).toBeGreaterThan(0);
     expect(before.finishes.length).toBeGreaterThan(0);
@@ -238,6 +254,62 @@ describe('E2E — §PRECIOS-RETENCION: job price-reference-retention', () => {
     const res = await job.run();
     expect(res.deleted).toBeGreaterThanOrEqual(16);
     expect(await read()).toEqual(before);
+  });
+
+  it('RET-9: empate de fuentes ⇒ gana tcgdex en lotes de 1, 40 y 80, en el valor del set y en la venta, antes y después de limpiar', async () => {
+    const fx = await newFixture(h.prisma, 'ret9');
+    fixtures.push(fx);
+    const finishes = ['normal', 'holofoil'] as const;
+    const cards: string[] = [];
+    for (let i = 0; i < 40; i++) cards.push((await addProduct(h.prisma, fx, `Ret9 ${i}`, [...finishes])).cardId);
+    const keys = cards.flatMap((cardId) => finishes.map((finish) => ({ cardId, productType: 'raw' as const, gradeKey: 'raw:NM', finish })));
+    const winner = new Map<string, number>();
+    const items: string[] = [];
+    let setExpected = 0;
+    for (const [i, k] of keys.entries()) {
+      const tcgdex = 27_900 + i;
+      const cardmarket = 42_400 + i;
+      // Cuatro formas del empate: mismo día efectivo (hace 10) y, en la mitad, además con `capturedDate` distinto a favor de cardmarket.
+      const tcgdexRow: RowSpec = { ago: i % 4 < 2 ? 10 : 20, evidenceAgo: 10, finish: k.finish, source: 'tcgdex', price: tcgdex };
+      const cardmarketRow: RowSpec = { ago: 10, evidenceAgo: 10, finish: k.finish, source: 'cardmarket', price: cardmarket };
+      // Orden de inserción en los dos sentidos (el preferido entra al final en la mitad de las claves).
+      for (const spec of i % 2 === 0 ? [cardmarketRow, tcgdexRow] : [tcgdexRow, cardmarketRow]) await row(k.cardId, spec);
+      // Historia vieja que la limpieza sí borra.
+      for (const source of ['cardmarket', 'tcgdex'] as const) await row(k.cardId, { ago: 40, evidenceAgo: 40, finish: k.finish, source, price: 90_000 });
+      winner.set(variantKey(k), tcgdex);
+      if (k.finish === 'normal') setExpected += tcgdex;
+      items.push(
+        (
+          await h.prisma.inventoryItem.create({
+            data: { folio: `RET9-${randomUUID().slice(0, 8)}`, cardId: k.cardId, productType: 'raw', rawCondition: 'NM', finish: k.finish, ownerType: 'platform', status: 'listed', acquisitionType: 'compra', acquisitionCostCents: 1000, firstListedAt: new Date() },
+          })
+        ).id,
+      );
+    }
+    const chunks = <T,>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, (i + 1) * n));
+    const expected = [...winner].sort();
+    const check = async (moment: string) => {
+      const dials = await settings.getIvaDials();
+      const lp = h.app.get(ListingPriceService);
+      for (const size of [1, 40, 80]) {
+        const refs: [string, number | undefined][] = [];
+        for (const part of chunks(keys, size))
+          for (const [vk, ref] of await pricing.getReferencesBatch(part)) refs.push([vk, ref.referenceMxnCents]);
+        expect([moment, size, refs.sort()]).toEqual([moment, size, expected]);
+        const sale: [string, number | null][] = [];
+        for (const part of chunks(items, size)) {
+          const loaded = await h.prisma.inventoryItem.findMany({ where: { id: { in: part } }, include: { card: { include: { set: true } }, ...SEALED_SALE_PRICE_INCLUDE } });
+          const decided = await lp.previewLive(loaded as unknown as SaleItem[], dials);
+          for (const it of loaded) sale.push([variantKey({ cardId: it.cardId!, productType: 'raw', gradeKey: 'raw:NM', finish: it.finish }), decided.get(it.id)?.reference.referenceMxnCents ?? null]);
+        }
+        expect([moment, size, sale.sort()]).toEqual([moment, size, expected]);
+      }
+      const set = await h.app.get(SetValueService, { strict: false }).computeSetValue(fx.setId);
+      expect([moment, set.totalValueMxnCents]).toEqual([moment, setExpected]);
+    };
+    await check('antes');
+    expect((await job.run()).deleted).toBeGreaterThanOrEqual(160);
+    await check('después');
   });
 
   it('RET-5: frescura 7 ⇒ plazo 14; 30 ⇒ 37', async () => {

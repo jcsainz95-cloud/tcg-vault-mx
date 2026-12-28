@@ -88,6 +88,8 @@ export class PriceReferenceRetentionService {
       cutoff = retentionCutoffDay(retentionDays, new Date());
 
       let lastCardId = '';
+      // Respiro solo tras un lote que borró algo: recorrer cartas sin nada que borrar no ocupa la cola de más.
+      let pauseNext = false;
       scan: for (;;) {
         const cards = await this.prisma.card.findMany({
           where: { id: { gt: lastCardId } },
@@ -104,7 +106,7 @@ export class PriceReferenceRetentionService {
             capReached = true;
             break scan;
           }
-          if (batches > 0) await new Promise((r) => setTimeout(r, RETENTION_PAUSE_MS));
+          if (pauseNext) await new Promise((r) => setTimeout(r, RETENTION_PAUSE_MS));
           const limit = Math.min(batchRows, maxRows - deleted);
           const gone = await this.deleteBatch(cardIds, cutoff, limit);
           batches += 1;
@@ -114,6 +116,7 @@ export class PriceReferenceRetentionService {
             n += g.n;
           }
           deleted += n;
+          pauseNext = n > 0;
           if (n < limit) break;
         }
       }

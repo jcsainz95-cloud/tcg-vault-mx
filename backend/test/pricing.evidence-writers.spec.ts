@@ -150,6 +150,11 @@ describe('§PRECIO-EVIDENCIA PE-8: escritores de PriceReference clasificados (AS
       expect(callsEvidencePoint(fs.readFileSync(path.join(BACKEND, file), 'utf8'), file, name)).toBe(true);
     }
   });
+  it('§PRECIOS-RETENCION (PR-S1): la exención de `deleteDominated` vale SOLO para su único SQL de borrado', () => {
+    const file = 'src/modules/pricing/price-reference-retention.service.ts';
+    const reasons = scanSource(fs.readFileSync(path.join(BACKEND, file), 'utf8'), file).get('deleteDominated');
+    expect(reasons).toEqual(['SQL crudo de escritura sobre PriceReference']);
+  });
   it('los exentos llevan motivo', () => {
     for (const c of Object.values(CLASSIFIED)) if ('exento' in c) expect(c.exento.length).toBeGreaterThan(15);
   });
