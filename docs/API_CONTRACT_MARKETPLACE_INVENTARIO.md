@@ -46,6 +46,7 @@ Solo documento; **no se construye** («Todavía no arranques»). Citas contrasta
 | L7 | Ofertas | Oferta nueva, vendida, retirada, aceptada, sin envío, pagada (la vencida va solo en panel; catálogo completo en `…_PANEL.md`) | Opcional | Buylist | Cooldown, tope |
 | L8 | Demanda, evento | Evento | Pack | — | N ≥ 5 |
 L9 (vitrina): pantalla, texto y prueba en §5.
+Además (dueño 2026-12-28): suspender y eliminar cierran por lote según contrato §4b; fotos (§6c) y guía de regreso (§5b) en L5-L6; un envío por tienda (§6d, PANEL §5) en L4-L5.
 
 ## 4. Flujo del proveedor invitado
 | # | Paso | Proveedor ve | Cliente ve | Dueño | Dinero |
@@ -58,15 +59,15 @@ L9 (vitrina): pantalla, texto y prueba en §5.
 | 6 | Guía y envío | Etiqueta (remitente TCG HUNT, dirección real del proveedor) y foto del paquete; 2 días hábiles | Guía y rastreo de TCG HUNT | — | Guía la paga el cliente; seguro hasta MX$10,000 |
 | 7 | Entrega | 7 días de ventana, luego «liberable» | Puede reclamar con fotos | Solo reclamos dudosos | Retenido, luego `release` |
 | 8 | Pago quincenal | Estado de cuenta con trío por venta | — | **Excepción declarada:** días 15 y fin de mes descarga el lote SPEI y marca pagado, solo `super_admin` (DECISIONES:642) | Precio − comisión (el costo de cobro sale de ella) |
-**Ramas.** *No confirma (12 h) o no envía (2 días hábiles):* se cancela, se reembolsa sola y es falta (paquetería retrasada no). *Reclamo:* 72 h para responder; sin respuesta ⇒ reembolso y falta; regresa a la tienda con guía nueva (HECHOS:346). *Contracargo:* **HUECO** (§7-6). *Faltas:* 3 puntos pausa, 5 retención, 8 baja; caducan a 180 días; contactar al cliente suma 3. *Oferta directa:* 72 h; si acepta, buylist y SPEI al aprobar la revisión; rechazar no castiga. *Compra garantizada:* sin venta tras N días ofrece sola (L7). Correo fallido: cola con reintento. Dato dudoso: se rechaza o va a cuarentena, nunca a lista de pendientes.
+**Ramas.** *No confirma (12 h) o no envía (2 días hábiles):* se cancela, se reembolsa sola y es falta (paquetería retrasada no). *Reclamo:* 72 h para responder; sin respuesta ⇒ reembolso y falta; regresa a la tienda con guía nueva (HECHOS:346). *Contracargo:* **HUECO** (§7-6). *Venta por fuera con evidencia:* el dueño suspende o elimina (contrato §4b); la falta sigue. *Faltas:* 3 puntos pausa, 5 retención, 8 baja; caducan a 180 días; contactar al cliente suma 3. *Oferta directa:* 72 h; si acepta, buylist y SPEI al aprobar la revisión; rechazar no castiga. *Compra garantizada:* sin venta tras N días ofrece sola (L7). Correo fallido: cola con reintento. Dato dudoso: se rechaza o va a cuarentena, nunca a lista de pendientes.
 
 ## 5. §MARKET-VITRINA · mini sitio del proveedor (**decidido A+B**, dueño 2026-12-19, HECHOS última fila)
 Modifica HECHOS:342 y DECISIONES:561 solo para proveedores con vitrina. **Opcional por proveedor** (a confirmar). No cambia: datos del cliente ocultos, cobro, garantía, guía y correos con TCG HUNT.
 - **A:** vitrina `/es/t/<slug>` con tema acotado, franja fija «Compra protegida por TCG HUNT», pie con razón social; mismo origen (carrito `lib/cart.ts:110`, sesión, CSP, CORS).
-- **B:** `seller{displayName, slug}` en el DTO del catálogo y la ficha **solo con vitrina activa** (enlaza a ella); nunca `supplierId`. Sin vitrina: sin nombre. Dominio propio descartado.
+- **B:** `seller{displayName, slug}` en el DTO del catálogo y la ficha **solo con vitrina activa** (enlaza a ella); nunca `supplierId`. Sin vitrina: sin nombre. En carrito, pedido, rastreo y correos el nombre agrupa el paquete (contrato §6d; §7-29). Dominio propio descartado.
 - **Comisión (a confirmar):** con vitrina activa, **11.5 % (1150 bps) sustituye** la comisión por proveedor en todas sus ventas (no solo las del enlace; `viaSlug` solo mide). Piso 740: 1150 ≥ 740, sin conflicto; si `cardCostBps` sube y el piso supera 1150, el servidor eleva a ese piso (nunca vende bajo margen mínimo). Al apagarla, las ventas **nuevas** vuelven a su comisión normal; las ya creadas conservan la suya (congelada en `MarketSale`). Apagar por falta grave o 3 reportes también aplica solo.
 - **Indexación (a confirmar):** nace `noindex`; pasa a indexable sola con ≥ 5 piezas live y 0 reportes. B no entra al feed de Google.
-- **Fiscal:** el cliente ve quién vende ⇒ pregunta para el contador (DECISIONES:641). **Venta por fuera:** la marca ayuda a encontrarlo; se mitiga sin contacto ni enlaces en la vitrina y 3 puntos por contactar al cliente; no se cierra del todo.
+- **Fiscal:** el cliente ve quién vende ⇒ pregunta para el contador (DECISIONES:641). **Venta por fuera:** la marca ayuda a encontrarlo; se mitiga sin contacto ni enlaces en la vitrina, 3 puntos por contactar al cliente y, con evidencia, suspensión o baja por el dueño (contrato §4b); no se cierra del todo.
 
 **A en detalle.** Ruta `[locale]/(merchant-site)/t/[slug]` con layout propio (`(storefront)/layout.tsx:28-41` fija cabecera y pie de TCG HUNT; precedente `card-show/layout.tsx`). `SupplierBrand{supplierId, slug, displayName, tagline ≤ 140, logoUrl, coverUrl, accentHex, fontKey}`. API: `GET /market/vitrina/:slug` ⇒ `VitrinaDTO` (sin `supplierId`) y `…/listings`; `GET/PUT /supplier/market/brand` (+ logo); `POST …/report` (anónimo, con throttle).
 - **Reutiliza:** variables CSS (`globals.css:14`: `--color-accent`, `--color-ink`, `--color-bg` en un contenedor), `CatalogTile`, `GradedCertChip`, `PriceTag`, carrito y checkout. **Crea:** ruta, `SupplierBrand`, pestaña «Mi vitrina», ficha ligera, subida de logo (`PhotoUploader` es solo INE y accesorios), metadata propia (`[locale]/layout.tsx:128-134`).
@@ -79,7 +80,7 @@ Modifica HECHOS:342 y DECISIONES:561 solo para proveedores con vitrina. **Opcion
 | Mínimo MX$1,500 (DECISIONES:547,607) vs sueltas NM baratas | **Al dueño** (§7-4) |
 | `PENDIENTES.md:272` SPEI-STRIPE sigue listado; ya existe (`stripe.service.ts:416,478`) | **Orquestador** (fila suya) |
 ## 7. Preguntas al dueño (lista única; si no contestas rige el default)
-Ya contestado, no se repregunta: ~~1. mini sitio~~ (A+B) · ~~2. comisión con página~~ (11.5 %) · ~~precio libre, incluso más barato que la tienda~~ · ~~textos sin «revisamos»~~ · ~~banner a juego con el estilo del vendedor~~ · ~~bandeja de avisos~~ (pedida) · tandas del 2026-11-22 (HECHOS:339-349: invitación, envío directo, guía que paga el cliente, quincena, seguro, faltas) · ~~10a bandeja~~ (solo avisos, sin chat; dueño 2026-12-28) · ~~7 INE al alta~~ (no: solo CLABE con titular; dueño 2026-12-28).
+Ya contestado, no se repregunta: ~~1. mini sitio~~ (A+B) · ~~2. comisión con página~~ (11.5 %) · ~~precio libre, incluso más barato que la tienda~~ · ~~textos sin «revisamos»~~ · ~~banner a juego con el estilo del vendedor~~ · ~~bandeja de avisos~~ (pedida) · tandas del 2026-11-22 (HECHOS:339-349: invitación, envío directo, guía que paga el cliente, quincena, seguro, faltas) · ~~10a bandeja~~ (solo avisos, sin chat; dueño 2026-12-28) · ~~7 INE al alta~~ (no: solo CLABE con titular; dueño 2026-12-28) · ~~27 colchón de la última quincena~~ (**NO**, «No retener el dinero»; contrato §5; dueño 2026-12-28) · ~~28 guía de regreso~~ (el default: el vendedor si procede, la tienda si no; §5b; dueño 2026-12-28) · suspender y eliminar vendedor, fotos de evidencia y un envío por tienda (contrato §4b, §6c, §6d; dueño 2026-12-28).
 **L1** = **Sí**: se necesita antes de construir la primera publicación. «no (Ln)»: espera a ese lote.
 
 | # | Pregunta | Default recomendado | L1 |
@@ -104,15 +105,16 @@ Ya contestado, no se repregunta: ~~1. mini sitio~~ (A+B) · ~~2. comisión con p
 | 25 | ¿Qué teléfono va en la guía, el del cliente o el de la tienda? | El del cliente; lo confirmas al ver una guía real | no (L5) |
 | 20 | Si la paquetería nunca marca «entregado», ¿cuándo se le paga al vendedor? | A los 15 días de enviado, sin reclamo ni aviso de extravío o devolución | no (L5) |
 | 6 | Contracargo de una venta ya pagada al vendedor: ¿quién pierde? | El vendedor: se descuenta de su siguiente pago y se pausa hasta saldar | no (L5) |
-| 28 | Guía de regreso en un reclamo: ¿quién la paga? | El vendedor si el reclamo procede; la tienda si no | no (L5) |
+| 29 | ¿Se muestra el nombre de todos los vendedores en el carrito y el pedido, o solo de los que pagan mini sitio? | Solo los de mini sitio; los demás «Vendedor seleccionado por TCG HUNT», numerados si hay varios | no (L4) |
+| 30 | Si un vendedor también es tu tienda de mayoreo, ¿suspenderlo o eliminarlo le quita las dos cosas? | Sí, y la confirmación te lo avisa | no (L1, va con default) |
+| 31 | En un reclamo que procede, ¿cuándo se le devuelve el dinero al cliente? | Cuando la paquetería registra la pieza de regreso; si no la entrega en 7 días, se cierra sin reembolso; «no llegó»: al resolver | no (L5) |
 | 3 | Compra garantizada: ¿a los cuántos días sin vender le compramos? | 60 días, máximo 100 % del mercado | no (L7) |
 | 18 | ¿Las compras a vendedores respetan tus topes de «te compramos» (MX$3,000 por solicitud, MX$10,000 al mes)? | No cuentan para esos topes; INE obligatoria desde MX$3,000 | no (L7) |
 | 19 | Si le compras una pieza, ¿el envío a tu tienda lo pagas tú y él recibe limpio lo ofrecido? | Sí | no (L7) |
 | 26 | ¿Retoque de fotos, «esto buscan tus clientes» y modo evento salen antes de vender? | Después del paso 3, en los huecos | no (L8) |
 | 2a | ¿La página propia es opcional y sus 11.5 % aplican a todas las ventas de ese vendedor? | Sí | no (L9) |
-| 2b | ¿«Vendido por» solo en catálogo, ficha y carrito (nunca en correos ni guía)? | Sí | no (L9) |
+| 2b | ¿El nombre del vendedor con mini sitio sale también en pedido, rastreo y correos? (en la guía nunca) | Sí, por «un envío por tienda»; ver 29 | no (L9) |
 | 2c | ¿Su página aparece en Google solo con 5 o más piezas y sin reportes? | Sí | no (L9) |
 | 11 | ¿Por dónde entra el cliente al marketplace desde tu portada: A, B, C o A + B? | A + B, más el enlace en el menú | no (L9) |
 | 14 | ¿Qué frase lleva el sello: «Vendedor seleccionado por TCG HUNT» o «compra garantizada»? | «Vendedor seleccionado por TCG HUNT» | no (L9) |
-| 27 | ¿Retenemos siempre la última quincena de cada vendedor como colchón para contracargos y reclamos tardíos? | Sí | no (L6) |
 | 8 | ¿Cuándo hablas con contador y abogado (facturas, retenciones, términos)? | Queda en Pendientes; la venta no se puede encender sin su visto bueno | no (frena L6) |
