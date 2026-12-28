@@ -56,11 +56,11 @@ describe('C-AV-7 — el predicado de `identity_action_required`, en sus dos clá
     await expect(svc.list('u1')).resolves.toEqual({ pendings: [] });
   });
 
-  it('(b) la cláusula de la solicitud viva (`ineRequired ∧ ¬ineProvided`) ⇒ UN pendiente', async () => {
-    // ⚠️ Hoy esta cláusula es, casi con certeza, VACÍA: el intake lanza `422 INE_REQUIRED`, así que
-    // `POST /buylist/requests` no puede crear una fila que la satisfaga. **Se conserva** porque el
-    // predicado nombra **la obligación**, no la alcanzabilidad de hoy. Por eso aquí se prueba con la
-    // fila **inyectada**, y en E2E se siembra **por SQL** (§R.2.3).
+  it('(b) la cláusula de la solicitud viva (`ineRequired ∧ sin las dos llaves`) ⇒ UN pendiente', async () => {
+    // ⚠️ Esta cláusula SÍ se alcanza (§MESA-ALZA-TOTAL): un alza confirmada que pide la INE enciende
+    // `ineRequired` sobre una solicitud viva sin las dos llaves. El intake sigue sin crear esa fila
+    // (lanza `422 INE_REQUIRED`). Aquí se prueba con la fila **inyectada**; el recorrido real, en
+    // `test/integration/mesa-alza-total.e2e-spec.ts` (criterio 12).
     const { svc, prisma } = buildService({
       kyc: { kycStatus: 'pending', reviewedAt: null, updatedAt: new Date() },
       sellRequest: { createdAt: CREATED },
@@ -70,7 +70,10 @@ describe('C-AV-7 — el predicado de `identity_action_required`, en sus dos clá
     });
     // …y el `where` es exactamente el del contrato: viva, sin cerrar, exige INE y no lo tiene.
     const where = prisma.sellRequest.findFirst.mock.calls[0][0].where;
-    expect(where).toMatchObject({ userId: 'u1', closedAt: null, ineRequired: true, ineProvided: false });
+    expect(where).toMatchObject({ userId: 'u1', closedAt: null, ineRequired: true });
+    // §MESA-ALZA-TOTAL: «sin las dos llaves» del expediente, ⛔ ya no `ineProvided` (foto del alta).
+    expect(where).not.toHaveProperty('ineProvided');
+    expect(where.user).toEqual({ OR: [{ kycProfile: null }, { kycProfile: { is: { OR: [{ ineFrontKey: null }, { ineBackKey: null }] } } }] });
     expect(where.status.in).toEqual(expect.arrayContaining(['cotizada', 'ofertada', 'aceptada']));
     // ⛔ Y NINGÚN estado terminal entra en la cláusula «viva».
     for (const terminal of ['pagada', 'rechazada', 'abandonada', 'expirada']) {

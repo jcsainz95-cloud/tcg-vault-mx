@@ -117,6 +117,8 @@ export function CostBox({ view, actions, disabled, contribution }: { view: LineV
   const { line, pricing } = view;
   const missing = !contribution && !view.loading && view.cost == null;
   const value = line.gift ? '0' : costText(line, pricing.suggested);
+  // §CONSOLAS-ANCLA: la nota acompaña al campo mientras nadie haya tecleado y no sea regalo.
+  const noVerified = !contribution && !view.loading && !line.gift && !line.costTouched && pricing.noVerified;
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <div
@@ -129,7 +131,7 @@ export function CostBox({ view, actions, disabled, contribution }: { view: LineV
         <input
           aria-label={t('costPerPiece')}
           aria-invalid={missing || undefined}
-          aria-describedby={`${id}-note`}
+          aria-describedby={noVerified ? `${id}-note ${id}-unverified` : `${id}-note`}
           inputMode="decimal"
           className="w-full min-w-0 bg-transparent font-mono text-sm text-text outline-none disabled:opacity-50"
           value={value}
@@ -140,6 +142,11 @@ export function CostBox({ view, actions, disabled, contribution }: { view: LineV
       <p id={`${id}-note`} className={cn('font-mono text-[11px]', missing ? 'font-bold text-accent' : 'text-muted')}>
         {contribution ? t('contributionCost') : missing ? t('missing') : !view.loading && isSuggested(line, pricing.suggested) ? t('suggested') : ' '}
       </p>
+      {noVerified && (
+        <p id={`${id}-unverified`} className="text-xs leading-[1.5] text-text">
+          {t('noVerifiedPrice')}
+        </p>
+      )}
       {!contribution && (
         <label className="flex min-h-11 cursor-pointer items-center gap-2 text-xs text-text">
           <input

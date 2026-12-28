@@ -209,7 +209,7 @@ describe('E2E — §BUYLIST-ES F3 (recepción con idioma recibido)', () => {
       expect(it.receivedBreakdown.finalOfferCents).toBeLessThanOrEqual(it.receivedBreakdown.marketMxnCents);
       expect(mails.filter((m) => /Te pagamos|We pay/.test(m.text ?? '')).length).toBe(1);
       expect((await h.api('POST', `/admin/buylist/${srId}/verify`, { token: operator })).status).toBe(200);
-      const ap = await h.api<any>('PATCH', `/admin/buylist/items/${ids[0]}/decision`, { token: operator, json: { decision: 'approve' } });
+      const ap = await h.api<any>('PATCH', `/admin/buylist/items/${ids[0]}/decision`, { token: operator, json: { decision: 'approve', expectedApprovedCents: 50_000 } });
       expect(ap.status).toBe(200);
       expect(ap.body.approvedPriceCents).toBe(50_000);
       const loc = await h.prisma.vaultLocation.create({ data: { zone: 'platform_stock', box: `F3${Date.now()}`, row: '1', slot: '1', label: 'F3-1' } });
@@ -229,7 +229,7 @@ describe('E2E — §BUYLIST-ES F3 (recepción con idioma recibido)', () => {
       const down = await patch(t.ids[0], { receivedLanguage: 'es' });
       expect([down.status, down.body.itemStatus, down.body.approvedPriceCents ?? null]).toEqual([200, 'ajustada', null]);
       expect((await itemOf(t.srId, t.ids[0])).revision).toMatchObject({ state: 'pending', proposedCents: 42_500, reasonCode: 'version_mismatch' });
-      const up = await patch(t.ids[1], { receivedLanguage: 'en' });
+      const up = await patch(t.ids[1], { receivedLanguage: 'en', expectedApprovedCents: 50_000 });
       expect([up.status, up.body.itemStatus, up.body.approvedPriceCents]).toEqual([200, 'aprobada', 50_000]);
       const same = await patch(t.ids[2], { receivedLanguage: 'en' });
       expect([same.status, same.body.approvedPriceCents]).toEqual([200, 50_000]);

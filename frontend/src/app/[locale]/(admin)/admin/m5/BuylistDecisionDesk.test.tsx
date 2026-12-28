@@ -940,3 +940,24 @@ describe('Mesa de decisión — B-L1 rejilla y textos EN', () => {
 
 });
 
+
+/** §CONSOLAS-ANCLA: la mesa dice que el bounty está en pausa (regla `variant_cap`, `bountyActive:false`). */
+describe('§CONSOLAS-ANCLA · mesa de decisión', () => {
+  const suggestion = { verdict: 'buy' as const, rule: 'variant_cap' as const, thresholdQty: 10, bountyActive: false };
+
+  it('bounty en pausa: su frase (es)', async () => {
+    render(table({ lines: [line({ suggestion: { ...suggestion, bountyPaused: true } })] }));
+    expect(await screen.findByText(/Bounty en pausa: sin precio comprobado\./)).toBeInTheDocument();
+  });
+
+  it('en inglés', async () => {
+    render(table({ lines: [line({ suggestion: { ...suggestion, bountyPaused: true } })] }), 'en');
+    expect(await screen.findByText(/Bounty paused: no verified price\./)).toBeInTheDocument();
+  });
+
+  it('sin la señal, sin frase', async () => {
+    render(table({ lines: [line({ suggestion })] }));
+    await screen.findByTestId('suggestion');
+    expect(screen.queryByText(/en pausa/)).toBeNull();
+  });
+});

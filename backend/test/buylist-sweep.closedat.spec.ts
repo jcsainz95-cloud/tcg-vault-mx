@@ -28,6 +28,7 @@ describe('BuylistSweepJobService.run — closedAt en transiciones terminales', (
       // `closeInboundShipment` (sin fila de entrada aquí ⇒ `$queryRaw` vacío); la regla 10 lee `shipmentRequest`.
       $transaction: jest.fn(async (fn: any) => fn(prisma)),
       $queryRaw: jest.fn(async () => []),
+      auditLog: { findMany: jest.fn(async () => []) }, // §MESA-ALZA-TOTAL: la regla 6 lee las marcas `buylist.raise.held`.
       shipmentRequest: { findMany: jest.fn(async () => []) },
       sellRequest: {
         // El fake responde por REGLA (según el `status` pedido), no por orden de llamada: un mock

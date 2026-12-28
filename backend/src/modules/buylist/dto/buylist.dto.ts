@@ -14,8 +14,7 @@ import {
   MaxLength,
   Min,
   ValidateIf,
-  ValidateNested,
-} from 'class-validator';
+  ValidateNested, IsISO8601 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { CardLanguage, Finish, ProductType, RawCondition } from '@prisma/client';
 import { CARD_LANGUAGE_VALUES, FINISH_VALUES, PRODUCT_TYPE_VALUES } from '../../../common/enum-values';
@@ -326,6 +325,12 @@ export class ItemDecisionDto {
   // BES-9: `null` NO es «igual a lo declarado» (§4.7 exige un valor): se valida SI viene (ValidateIf sobre `undefined`), así `null` ⇒ 400.
   @ValidateIf((_o, v) => v !== undefined) @IsIn(CARD_LANGUAGE_VALUES) receivedLanguage?: CardLanguage;
   @IsOptional() @IsInt() @Min(1) @Max(2147483647) receivedProductId?: number | null;
+  /** §MESA-ALZA regla 6: la cifra que la persona vio y confirma. Obligatoria cuando `approve` guardaría más que lo pactado (la exige el servicio). */
+  @IsOptional() @IsInt() @Min(0) @Max(2147483647) expectedApprovedCents?: number;
+  /** §MESA-ALZA-TOTAL regla 5: el total de la solicitud que el súper-admin confirma cuando pasa del tope por solicitud. */
+  @IsOptional() @IsInt() @Min(0) @Max(2147483647) expectedRequestGrossCents?: number;
+  /** §MESA-ALZA regla 11: el `revision.proposedAt` de la baja viva que la pantalla mostraba; `null` = no mostraba ninguna; ausente = como antes. */
+  @IsOptional() @IsISO8601({ strict: true }) expectedRevisionProposedAt?: string | null;
 }
 
 /** §BUYLIST-ES F3 §4.1: lo recibido de UNA línea en `POST /admin/buylist/:id/receive`. */
@@ -399,6 +404,8 @@ export class ReviseItemPriceDto {
   @IsOptional() @IsInt() @Min(1) @Max(2147483647) receivedProductId?: number | null;
   @IsIn(['condition_mismatch', 'wrong_card', 'other']) reasonCode!: 'condition_mismatch' | 'wrong_card' | 'other';
   @IsOptional() @IsString() @MaxLength(500) note?: string;
+  /** §MESA-VERSION regla 9: la pantalla lo envía solo con la marca. `true` ⇒ salida a mano o 409; si viene y no es booleano (`null` incluido) ⇒ 400. */
+  @ValidateIf((_o, v) => v !== undefined) @IsBoolean() manualPrice?: boolean;
 }
 
 /**

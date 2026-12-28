@@ -42,6 +42,8 @@ export function BuylistBreakdown({
   const tv = useTranslations('sellerFlujo.version');
   const locale = useLocale() as AppLocale;
   if (!breakdown || !breakdown.languagePenalty || breakdown.source === 'pending') return null;
+  // §MESA-VERSION S2: un desglose `received` sin mercado no tiene cadena que contar (saldría «−MX$0.00» y renglones vacíos).
+  if (breakdown.source === 'received' && breakdown.marketMxnCents == null) return null;
   const { languagePenalty: pen } = breakdown;
   const money = (c: number | null) => (c == null ? '—' : formatMoneyCents(c, locale));
   const bp = breakdown.curveBp;
