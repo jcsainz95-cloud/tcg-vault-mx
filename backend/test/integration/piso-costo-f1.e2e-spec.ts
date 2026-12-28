@@ -419,10 +419,16 @@ describe('PC-12 / PC-15 — cost_change del SKU afectado; proveedor caído conse
     await mode('shadow');
     await run([...a.ids, ...b.ids]);
     const bBefore = await Promise.all(b.ids.map(row));
+    const setupRunId = (await row(a.ids[0]))!.runId;
     await lp.enqueueSkuOfItems([a.ids[0]]);
     await lp.idle();
-    const last = await w.h.prisma.listingPriceRun.findFirst({ where: { trigger: 'cost_change' }, orderBy: { startedAt: 'desc' } });
-    expect(last!.scopeItemCount).toBe(3);
+    // ⛔ «La última corrida `cost_change`» no es la mía: un aviso durable de una prueba anterior (reservas de PC-6d, 2 s de
+    // espera) puede drenarse aquí, y su reclamo reescribe `startedAt` en filas de 1 pieza. La corrida se identifica por las filas de A.
+    const aRunIds = (await Promise.all(a.ids.map(row))).map((r) => r!.runId);
+    expect(aRunIds[0]).not.toBe(setupRunId);
+    expect(aRunIds).toEqual(Array(3).fill(aRunIds[0]));
+    const mine = await w.h.prisma.listingPriceRun.findUniqueOrThrow({ where: { id: aRunIds[0]! } });
+    expect(mine).toMatchObject({ trigger: 'cost_change', status: 'ok', scopeItemCount: 3 });
     const bAfter = await Promise.all(b.ids.map(row));
     expect(bAfter.map((r) => r!.computedAt)).toEqual(bBefore.map((r) => r!.computedAt));
   });

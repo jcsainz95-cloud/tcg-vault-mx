@@ -44,7 +44,7 @@ describe('«Avísame del próximo»', () => {
     await u.click(screen.getByRole('checkbox'));
     await u.click(screen.getByRole('button', { name: 'Avísame' }));
     await waitFor(() => expect(postNotify).toHaveBeenCalledWith({ email: 'ana@correo.mx', consent: true, formToken: 'tok', website: '', kind: 'attendee' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('Listo. Te avisaremos al correo cuando se anuncie.');
+    expect(await screen.findByRole('status')).toHaveTextContent('Listo. Te avisaremos al correo sobre el próximo Card Show.');
   });
 
   it('un honeypot lleno viaja en `website` y el mensaje sigue siendo el mismo', async () => {

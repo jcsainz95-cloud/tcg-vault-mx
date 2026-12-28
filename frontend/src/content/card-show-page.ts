@@ -1,4 +1,64 @@
 /**
+ * §CARDSHOW-FECHAS-2027 (docs/DECISIONES.md): lista ÚNICA de las ediciones de 2027. Una edición sigue «vigente» mientras hoy,
+ * en hora de CDMX, no pase de su segundo día; se calcula en cada petición y nadie tiene que retirar nada. Mover o cancelar
+ * una fecha es cambiar esta lista y regenerar las imágenes (`scripts/card-show-og.mjs`, que importa este archivo: por eso
+ * no tiene `import`).
+ */
+export const CARD_SHOW_EDITIONS = [
+  { days: ['2027-04-17', '2027-04-18'], label: '17 y 18 de abril', image: 'og-2027-abril.png' },
+  { days: ['2027-08-21', '2027-08-22'], label: '21 y 22 de agosto', image: 'og-2027-agosto.png' },
+  { days: ['2027-11-27', '2027-11-28'], label: '27 y 28 de noviembre', image: 'og-2027-noviembre.png' },
+] as const;
+
+type CardShowEdition = (typeof CARD_SHOW_EDITIONS)[number];
+
+export function currentEditions(now: Date = new Date()): CardShowEdition[] {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  return CARD_SHOW_EDITIONS.filter((e) => today <= e.days[1]);
+}
+
+/** Etiquetas de compartir e imagen según las ediciones vigentes; sin ninguna, la versión sin fechas. */
+export function cardShowShare(who: string, now: Date = new Date()) {
+  const editions = currentEditions(now);
+  const labels = editions.map((e) => e.label);
+  const [next] = editions;
+  if (!next) {
+    return {
+      title: `Card Show CDMX — ${who}`,
+      description: `Card Show CDMX: compra-venta de cartas y comunidad. ${who}.`,
+      alt: `Card Show CDMX · ${who}`,
+      image: 'og.png',
+      imageLines: ['Card Show CDMX'],
+    };
+  }
+  const dated = `Card Show CDMX 2027: ${labels.join(' · ')}`;
+  return {
+    title: `Card Show CDMX 2027 — ${who}`,
+    description: `${dated}. ${who}.`,
+    alt: `${dated} · ${who}`,
+    image: next.image,
+    imageLines: ['Card Show CDMX 2027', ...labels],
+  };
+}
+
+/** Renglones de la ficha de la etapa `before`; `null` sin ediciones vigentes (quedan los textos sin fecha). */
+export function beforeDates(now: Date = new Date()) {
+  const labels = currentEditions(now).map((e) => e.label);
+  if (labels.length === 0) return null;
+  return {
+    facts: [[labels.length === 1 ? 'Fecha 2027' : 'Fechas 2027', labels.join('\n')]] as const,
+    lede: `Ya hay ${labels.length === 1 ? 'fecha' : 'fechas'} para 2027. Deja tu correo y te avisamos antes que a nadie.`,
+  };
+}
+
+/** Entradilla de «Lo que sigue» en la etapa `after`; `null` sin ediciones vigentes. */
+export function afterNextLede(now: Date = new Date()): string | null {
+  const labels = currentEditions(now).map((e) => e.label);
+  if (labels.length === 0) return null;
+  return `${labels.length === 1 ? 'Próxima fecha' : 'Próximas fechas'}: ${labels.join(' · ')} de 2027. Deja tu correo y te avisamos.`;
+}
+
+/**
  * Textos de la página pública `/card-show` (entrega 2). Vive FUERA de `messages/*.json` a propósito: la página está fuera
  * del i18n (un solo idioma, `lang="es-MX"`, igual que la landing anterior) y así no infla `layout.messages` del home.
  * Referencia de estructura y textos: prototipo aprobado por el dueño.
@@ -41,7 +101,7 @@ export const PAGE_COPY = {
     consentLink: 'aviso de privacidad',
     consentPost: 'Usaremos tu correo solo para avisarte de los próximos Card Show; te puedes dar de baja con un clic en cada correo.',
     submit: 'Avísame',
-    done: 'Listo. Te avisaremos al correo cuando se anuncie.',
+    done: 'Listo. Te avisaremos al correo sobre el próximo Card Show.',
     doneBiz: 'Recibimos tus datos. Te contactamos pronto.',
   },
   before: {
