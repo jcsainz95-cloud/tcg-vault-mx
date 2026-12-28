@@ -112,8 +112,18 @@ Dos botones en «Marketplace → Proveedores», solo `super_admin`, desde L1. So
 - Un reclamo por pieza (repetir ⇒ 200 con el existente); ventana de 7 días tras entrega; mientras está abierto esa pieza no se libera al vendedor. **Cuándo sale el reembolso respecto al regreso de la pieza:** INVENTARIO §7-31.
 
 ## 6d. Un envío por tienda (dueño 2026-12-28: «el cliente debe saber que es un envío por tienda como lo hace Uber Eats»)
-- Un solo pago; el pedido se parte en **paquetes**: uno de TCG HUNT y uno por vendedor. Cotización, checkout, pedido, `track` y correos devuelven `shipGroups[] = {groupId, kind:'store'|'seller', label, sellerSlug|null, items[], shippingFeeCents, shipBy, status, tracking|null}` (sin `supplierId`); el envío total es la suma. Pantallas: PANEL §5.
-- `label`: propio = «TCG HUNT»; vendedor con mini sitio = su nombre; sin él = «Vendedor seleccionado por TCG HUNT», con 1, 2… si hay más de uno (INVENTARIO §7-29). Se congela en el pedido. La guía sigue saliendo a nombre de TCG HUNT.
+- Un solo pago; el pedido se parte en **paquetes**, uno por origen (la tienda y cada vendedor; nunca se juntan). Cotización, checkout, pedido, `track` y correos devuelven `shipGroups[] = {groupId, kind:'store'|'seller', label, sellerSlug|null, otherLocation:boolean, items[], shippingFeeCents, shipBy, status, tracking|null}` (sin `supplierId`); el envío total es la suma. Pantallas: PANEL §5.
+- **Marca blanca** (dueño 2026-12-28, «Solo de las que pagan mini sitio las demas son white label»; lo que sigue es lectura del orquestador): sin mini sitio, la pieza y su paquete salen como «TCG HUNT» en catálogo, ficha, carrito, pago, pedido, rastreo, correos y reclamo, sin nombre, sin sello y sin la palabra «vendedor».
+
+| Paquete | `kind` | `label` | `sellerSlug` | `otherLocation` |
+|---|---|---|---|---|
+| Tienda | `store` | «TCG HUNT» | null | false |
+| Marca blanca | `store` | «TCG HUNT» | null | true |
+| Con mini sitio (vitrina activa) | `seller` | su nombre | su slug | true |
+
+- Lo que cambia para el cliente (sin bóveda ni Lak, solo tarjeta, envío propio sin gratis; §7-15/16/17) se decide por `otherLocation`, **nunca** por `kind`; con `true` se rotula «Sale de otra ubicación» (el DTO de catálogo y ficha también lo trae). `groupId` es aleatorio por cotización o pedido, no derivado del vendedor. `kind`, `label` y slug se congelan en el pedido. La guía sigue saliendo a nombre de TCG HUNT.
+- **Estado para el cliente:** `preparing|shipped|delivered|cancelled|refunded`, sin código de causa; «sin confirmar» se ve como `preparing`. Si cae porque no confirmó, no envió o fue suspendido: «No pudimos enviar este paquete; te reembolsamos MX$ X», mismo texto con o sin mini sitio (propuesta). La resolución de un reclamo tampoco menciona al vendedor ni su silencio.
+- **Prueba de contrato:** con un paquete de marca blanca, ninguna respuesta ni correo al cliente trae `kind:'seller'`, `seller`, slug, nombre ni «vendedor» (FAQ, términos y privacidad: según el abogado, §7-8). Límite: la paquetería puede mostrar el origen en la etiqueta o en su propio rastreo (NO MEDIDO).
 - Cada paquete tiene una guía, un rastreo y un seguro por la suma de sus piezas (tope por paquete). El vendedor confirma y envía **por paquete** (`/supplier/market/sales/:id` = su paquete); la venta, comisión, liberación y reclamo son **por pieza**. Si no tiene una pieza, esa se cancela y reembolsa; el envío se reembolsa solo si cae el paquete completo. Un paquete sin confirmar o sin enviar = una falta, no una por pieza.
 
 ## 6b. Tandas 3.ª a 6.ª (HECHOS 2026-11-22; **no se construye todavía**; razones en DECISIONES «Tandas 3.ª a 6.ª»)

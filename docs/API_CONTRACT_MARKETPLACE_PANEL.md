@@ -86,19 +86,19 @@ Pie fijo: «Cómo trabajamos» (P05). Botón = ruta de §1.
 Sin correo ni aviso a propósito (P, contrato §2): oferta vencida (solo estado en P40), cambio de precio, interés en evento registrado. Corrige INVENTARIO §3 L7 («vencida»).
 
 ## 3. Apéndice: correos que cambian para otros por una pieza de vendedor (solo nombrarlos)
-- **Cliente (agrupados por tienda, nombre del paquete según contrato §6d):** confirmación de pedido con sus paquetes, envío y fecha de cada uno; guía y rastreo por paquete (remitente TCG HUNT); paquete entregado; cancelación y reembolso por paquete o pieza (el vendedor no confirmó o no envió, o fue suspendido; sin decir esto último); reclamo recibido y resuelto, con guía de regreso; aviso de lista de deseos al pasar a en vivo (sin vendedor).
+- **Cliente (agrupados por paquete; rótulo y texto neutro de cancelación según contrato §6d):** confirmación de pedido con sus paquetes, envío y fecha de cada uno; guía y rastreo por paquete (remitente TCG HUNT); paquete entregado; cancelación y reembolso por paquete o pieza (causas internas: sin confirmar, sin enviar o suspensión; al cliente no se le dice cuál); reclamo recibido y resuelto, con guía de regreso; aviso de lista de deseos al pasar a en vivo (sin vendedor).
 - **Dueño:** sección de marketplace dentro de su resumen diario de las 8:00 (`marketDigestEnabled`; contrato §4); alertas de reclamo urgente y de lote de la quincena (recordatorio a 3 días); aviso de venta de tercero (ingreso = comisión, con desglose); oferta aceptada y recibida; contracargo de pieza de vendedor.
 
 ## 4. Preguntas al dueño sobre la bandeja (HECHOS:590)
 En la lista única: `API_CONTRACT_MARKETPLACE_INVENTARIO.md` §7-10b/c. 10a decidida: solo avisos, sin chat (D, dueño 2026-12-28).
 
 ## 5. Pantallas del cliente: un envío por tienda (D, dueño 2026-12-28; detalle P; L4 compra, L5 pedido y reclamo)
-Como Uber Eats: **una tarjeta por tienda**, con su nombre (contrato §6d), sus piezas, su envío, su fecha y su rastreo. A diferencia de Uber Eats, se paga todo junto. Siempre visible: «Tu pedido llega en N paquetes».
+Como Uber Eats: **una tarjeta por paquete** («Paquete 1 de N»), con su rótulo («TCG HUNT» o el nombre del mini sitio) y, si `otherLocation`, «Sale de otra ubicación» (contrato §6d), sus piezas, su envío, su fecha y su rastreo. A diferencia de Uber Eats, se paga todo junto. Siempre visible: «Tu pedido llega en N paquetes».
 
 | Id | Pantalla | Muestra | Estados y acciones |
 |---|---|---|---|
-| C01 | Carrito | Tarjeta por tienda: piezas, subtotal, envío de ese paquete, «Sale en ≤ N días»; abajo suma de envíos y total; envío gratis solo en la de TCG HUNT (§7-17) | Quitar pieza (si era la única, se va la tarjeta y su envío); pieza ya no disponible |
-| C02 | Checkout | Una dirección; las mismas tarjetas con envío y fecha; un cobro; nota «cada tienda envía por separado»; sin bóveda, Lak ni transferencia (§7-15/16) | Cambió un precio o salió una pieza: se avisa antes de cobrar |
+| C01 | Carrito | Tarjeta por paquete: piezas, subtotal, envío de ese paquete, «Sale en ≤ N días»; abajo suma de envíos y total; envío gratis solo en el que no es de otra ubicación (§7-17) | Quitar pieza (si era la única, se va la tarjeta y su envío); pieza ya no disponible |
+| C02 | Checkout | Una dirección; las mismas tarjetas con envío y fecha; un cobro; nota «cada paquete se envía por separado»; sin bóveda, Lak ni transferencia (§7-15/16) | Cambió un precio o salió una pieza: se avisa antes de cobrar |
 | C03 | Confirmación | Número de pedido y «N paquetes», cada uno con piezas, envío pagado y fecha límite de salida | Enlace a C04 |
 | C04 | Pedido | Total pagado y una tarjeta por paquete con su estado propio | Preparando, enviado, entregado, cancelado y reembolsado (con monto); uno puede ir entregado y otro cancelado |
 | C05 | Rastreo de un paquete | Paquetería, número, línea de tiempo y las piezas de ese paquete | Sin guía aún («aún no sale»); en camino; entregado; con problema |

@@ -1026,7 +1026,7 @@ const stateBtn=(it,kind)=>{const n=qty(it.id),full=n>=it.st,inn=n>0;
  return `<button type="button" class="btn${inn?' in':''}" data-add="${it.id}"${full?' aria-disabled="true"':''}>${inn?ic('check')+'En tu carrito'+(n>1?` (${n})`:''):'Añadir al carrito'}</button>`};
 const hrefOf=it=>'#pieza-'+it.id;
 const hrefS=s=>'#tienda-'+s.slug;
-const chipOf=s=>s.anon?`<span class="vchip cx-vchip" style="box-shadow:inset 0 0 0 2px #1a1a18">${ic('shield')}<span class="t"><b>Vendedor seleccionado por TCG HUNT</b></span></span>`:`<a class="vchip" href="${hrefS(s)}" style="box-shadow:inset 0 0 0 2px ${s.accent}">${logoHTML(s,true)}<span class="t"><small>Vendido por</small><b>${esc(s.name)}</b></span></a>`;
+const chipOf=s=>s.anon?`<span class="vchip cx-vchip" style="box-shadow:inset 0 0 0 2px #1a1a18"><span class="logo cx-logo" aria-hidden="true"><svg style="color:var(--tred)"><use href="#i-mark"/></svg></span><span class="t"><b>TCG HUNT</b><small>Sale de otra ubicación</small></span></span>`:`<a class="vchip" href="${hrefS(s)}" style="box-shadow:inset 0 0 0 2px ${s.accent}">${logoHTML(s,true)}<span class="t"><small>Vendido por</small><b>${esc(s.name)}</b></span></a>`;
 /* tarjeta de catálogo de TCG HUNT (piezas propias y de vendedores) */
 function tile(it){const s=sOf(it);
  const media=it.k==='slab'?`<span class="slabwrap" aria-hidden="true">${slabHTML(it,'')}</span>`:`<img src="${img(it.img,'S')}" alt="" width="260" height="364">`;
@@ -1114,7 +1114,7 @@ function renderMGrid(){const el=$('#mgrid');if(!el)return;const l=listFilter(),s
  el.innerHTML=l.length?`<p class="mcount" aria-live="polite">${l.length} ${l.length===1?'pieza':'piezas'}</p><div class="cgrid">${shown.map(tile).join('')}</div>${l.length>shown.length?`<p style="margin-top:28px"><button class="bt" type="button" data-more>Ver más piezas</button></p>`:''}`:`<p class="emptyp">No encontramos piezas con ese filtro. Prueba con otra tienda o con otro nombre.</p>`}
 function viewCatalog(){
  return `<div class="tp">${hd('catalogo')}
- <section class="mhead"><div class="wrap"><p class="eyebrow">Tienda de cartas Pokémon</p><h1 class="h1z">Catálogo</h1><p class="lede">Piezas de TCG HUNT y de vendedores seleccionados. Donde ves «Vendido por», la pieza es de una tienda del marketplace.</p></div></section>
+ <section class="mhead"><div class="wrap"><p class="eyebrow">Tienda de cartas Pokémon</p><h1 class="h1z">Catálogo</h1><p class="lede">Piezas de TCG HUNT y de las tiendas del marketplace. Donde ves «Vendido por», la pieza es de una de esas tiendas.</p></div></section>
  <section class="pg"><div class="wrap"><div class="fbar"><div class="sf2">${ic('search')}<input id="cq" type="search" placeholder="Busca una carta" aria-label="Busca una carta" autocomplete="off" value="${esc(S.cq)}"></div></div><div id="cgrid"></div></div></section>${pfoot()}</div>`}
 const CAT=['o-mew','sm-gengar','cp-umbreon-vmax','sj-mewtwo','o-charizard-tg','tp-charizard-sir','cp-charizard-ex','tp-gengar-vmax','o-lugia-v','sj-umbreon-v'];
 function renderCGrid(){const el=$('#cgrid');if(!el)return;const q=norm(S.cq.trim());const l=CAT.map(byId).filter(i=>!q||norm(i.nm+' '+i.set).includes(q));
@@ -1123,7 +1123,7 @@ function renderCGrid(){const el=$('#cgrid');if(!el)return;const q=norm(S.cq.trim
 function totals(){let n=0,t=0;for(const id in S.cart){const it=byId(id);for(let i=0;i<S.cart[id];i++){n++;t+=it.p}}return{n,t}}
 function groups(){const g={};for(const id in S.cart){const n=S.cart[id];if(!n)continue;const it=byId(id);(g[it.store]=g[it.store]||[]).push([it,n])}
  return ['tcg','cp','sj','tp','sm'].filter(k=>g[k]).map(k=>({key:k,store:SBK[k],lines:g[k],sub:g[k].reduce((a,[it,n])=>a+it.p*n,0)}))}
-const senderName=g=>g.key==='tcg'?'Envía TCG HUNT':g.store.anon?g.store.name:'Envía '+g.store.name;
+const senderName=g=>g.key==='tcg'?'Envía TCG HUNT':g.store.anon?'Envía TCG HUNT, desde otra ubicación':'Envía '+g.store.name;
 /* ===== tiendas (estilo del vendedor, con TCG HUNT a juego) ===== */
 const stripHTML=(s)=>`<div class="strip tcgf"><div class="sin"><svg class="i sg" aria-hidden="true"><use href="#i-shield"/></svg><span class="stx"><span class="s1">Vendedor seleccionado por</span><a class="wm" href="#home" aria-label="TCG HUNT, ir al inicio">TCG HUNT</a></span><a class="smp" href="#marketplace">Marketplace</a><button class="sinfo" type="button" data-sheet="trust" aria-haspopup="dialog" aria-label="Más información sobre la compra garantizada">${ic('info')}</button></div></div>`;
 const footHTML=(s)=>`<footer class="tfoot tcgf"><span class="wm">TCG HUNT</span><b>Operado y cobrado por TCG HUNT</b><p>Pagas a TCG HUNT y tu compra está garantizada. Los vendedores de esta tienda son invitados por TCG HUNT.</p><div class="fl"><a href="#marketplace">Marketplace</a><a href="#home">Inicio de TCG HUNT</a></div><span class="rs">[Razón social de TCG HUNT]</span></footer>`;
@@ -1215,7 +1215,7 @@ function openSheet(kind){const sh=$('#sheet');lastF=document.activeElement;
  if(kind==='trust')sh.innerHTML=`<div class="sh">${ic('shield')}<span class="wm">TCG HUNT</span></div><h2 id="shT">Vendedor seleccionado por TCG HUNT</h2><p>Solo venden aquí vendedores invitados por TCG HUNT. Pagas a TCG HUNT y tu compra está garantizada: si la pieza no llega o no es la que compraste, te devolvemos tu dinero.</p><button class="x" type="button" data-close>Entendido</button>`;
  else{const {n,t}=totals(),gs=groups();
   const rows=gs.map(g=>`<p class="grp">${esc(senderName(g))}</p><ul>${g.lines.map(([it,q])=>`<li><span>${esc(it.nm)} <small>${esc(gradeTxt(it))}, ${esc(setTxt(it))}${q>1?`, ${q} piezas`:''}</small></span><button type="button" data-rm="${it.id}" aria-label="Quitar ${esc(it.nm)} del carrito">Quitar</button></li>`).join('')}</ul>`).join('');
-  sh.innerHTML=`<div class="sh">${ic('wallet')}<span class="wm">TCG HUNT</span></div><h2 id="shT">Carrito TCG HUNT</h2>${n?`${rows}<div class="sum"><span>Subtotal</span><span>${MXN(t)}</span></div><p class="note">${gs.length===1?'Llega en 1 paquete.':`Llega en ${gs.length} paquetes, uno por tienda.`} Cada paquete paga su envío.</p><a class="x" href="#carrito" data-close>Ir al carrito</a><button class="x alt" type="button" data-close>Seguir viendo piezas</button>`:`<p>Tu carrito está vacío.</p><button class="x" type="button" data-close>Seguir viendo piezas</button>`}`}
+  sh.innerHTML=`<div class="sh">${ic('wallet')}<span class="wm">TCG HUNT</span></div><h2 id="shT">Carrito TCG HUNT</h2>${n?`${rows}<div class="sum"><span>Subtotal</span><span>${MXN(t)}</span></div><p class="note">Llega en ${nPk(gs.length)}. Cada paquete paga su envío.</p><a class="x" href="#carrito" data-close>Ir al carrito</a><button class="x alt" type="button" data-close>Seguir viendo piezas</button>`:`<p>Tu carrito está vacío.</p><button class="x" type="button" data-close>Seguir viendo piezas</button>`}`}
  $('#sbg').hidden=false;sh.querySelector('button,a').focus()}
 function closeSheet(){$('#sbg').hidden=true;if(lastF&&document.contains(lastF))lastF.focus()}
 document.addEventListener('keydown',e=>{if($('#sbg').hidden)return;if(e.key==='Escape'){closeSheet();return}
@@ -1241,7 +1241,7 @@ document.addEventListener('click',e=>{if(S.route!=='vend')return;const t=e.targe
 document.addEventListener('input',e=>{const t=e.target;if(S.route!=='vend'||!t.matches('[data-vpi]')||!VD.x.pp)return; const pp=VD.x.pp;pp.price=Math.round((parseFloat(String(t.value).replace(/[^\d.]/g,''))||0)*100);$('#vpp').innerHTML=ppHTML(pp);$('#vsl').innerHTML='';$('.pphone').classList.remove('dimmed');t.setAttribute('aria-invalid',String(pp.price>0&&pp.price<pp.min))});
 /* ===== CLIENTE: un paquete por tienda (maqueta). Importes, fechas y guías de ejemplo ===== */
 const SHIPPK=10000,FREEFROM=400000; /* envío por paquete: MX$100; gratis desde MX$4,000 solo en el paquete de TCG HUNT */
-const ANON={key:'sm',name:'Vendedor seleccionado por TCG HUNT',anon:true,accent:'#1a1a18',ship:'Sale en 2 días hábiles o menos'};SBK.sm=ANON;
+const ANON={key:'sm',name:'TCG HUNT',anon:true,accent:'#1a1a18',ship:'Sale en 2 días hábiles o menos'};SBK.sm=ANON;
 ITEMS.push({id:'sm-gengar',store:'sm',k:'raw',nm:'Gengar VMAX',set:'Fusion Strike',no:'271/264',c:'Near Mint',p:145000,img:'swsh8-271',hue:'#b05ad0',st:1});
 const isSeller=k=>k!=='tcg';
 const shipOf=g=>g.key==='tcg'&&g.sub>=FREEFROM?0:SHIPPK;
@@ -1249,17 +1249,17 @@ const shipTxt=v=>v?MXN(v):'Gratis';
 const whenOf=g=>g.key==='tcg'?'Sale en 2 días hábiles o menos':g.store.ship;
 const pkName=g=>g.key==='tcg'?'TCG HUNT':g.store.name;
 const nPk=n=>`${n} ${n===1?'paquete':'paquetes'}`;
-const pkLogo=g=>g.key==='tcg'?`<span class="cx-logo" aria-hidden="true"><svg style="color:var(--tred)"><use href="#i-mark"/></svg></span>`:g.store.anon?`<span class="cx-logo anon" aria-hidden="true">${ic('shield')}</span>`:logoHTML(g.store,true);
-const pkHead=(g,i,n,extra='')=>`<div class="cx-ph">${pkLogo(g)}<div><p class="cx-k">Paquete ${i+1} de ${n}</p><h2>${esc(pkName(g))}</h2>${g.key!=='tcg'&&!g.store.anon?'<p class="cx-s">Vendedor seleccionado por TCG HUNT</p>':''}</div>${extra}</div>`;
+const isWL=g=>!!(g.store&&g.store.anon),pkAlt=g=>pkName(g)+(isWL(g)?', otra ubicación':'');const pkLogo=g=>g.key==='tcg'||isWL(g)?`<span class="cx-logo" aria-hidden="true"><svg style="color:var(--tred)"><use href="#i-mark"/></svg></span>`:logoHTML(g.store,true);
+const pkHead=(g,i,n,extra='')=>`<div class="cx-ph">${pkLogo(g)}<div><p class="cx-k">Paquete ${i+1} de ${n}</p><h2>${esc(pkName(g))}</h2>${g.key!=='tcg'?`<p class="cx-s">${isWL(g)?'Sale de otra ubicación':'Vendedor seleccionado por TCG HUNT'}</p>`:''}</div>${extra}</div>`;
 const pkLines=(g,rm)=>g.lines.map(([it,q])=>`<div class="cline"><img class="th" src="${img(it.img,'S')}" alt="" width="64" height="90"><div><b>${esc(it.nm)}</b><small>${esc(gradeTxt(it))}, ${esc(setTxt(it))}${q>1?`, ${q} piezas`:''}</small></div><div><div class="pr">${MXN(it.p*q)}</div>${rm?`<button class="rm" type="button" data-rm="${it.id}" aria-label="Quitar ${esc(it.nm)} del carrito">Quitar</button>`:''}</div></div>`).join('');
 const pkFoot=g=>`<dl class="cx-pf"><div><dt>Piezas</dt><dd>${MXN(g.sub)}</dd></div><div><dt>Envío de este paquete</dt><dd>${shipTxt(shipOf(g))}</dd></div></dl>`;
-const pkBlock=(g,i,n,rm)=>`<section class="cx-pk" aria-label="Paquete ${i+1} de ${n}: ${esc(pkName(g))}">${pkHead(g,i,n)}<p class="cx-when">${ic('box')}${esc(whenOf(g))}</p>${pkLines(g,rm)}${pkFoot(g)}</section>`;
+const pkBlock=(g,i,n,rm)=>`<section class="cx-pk" aria-label="Paquete ${i+1} de ${n}: ${esc(pkAlt(g))}">${pkHead(g,i,n)}<p class="cx-when">${ic('box')}${esc(whenOf(g))}</p>${pkLines(g,rm)}${pkFoot(g)}</section>`;
 const sumOf=gs=>{const sub=gs.reduce((a,g)=>a+g.sub,0),env=gs.reduce((a,g)=>a+shipOf(g),0);return{sub,env,tot:sub+env}};
-const sumRows=gs=>{const s=sumOf(gs);return `<div class="r"><span>Piezas</span><span>${MXN(s.sub)}</span></div>${gs.map(g=>`<div class="r sm"><span>Envío de ${esc(g.key!=='tcg'&&g.store.anon?'vendedor seleccionado':pkName(g))}</span><span>${shipTxt(shipOf(g))}</span></div>`).join('')}<div class="r tt"><span>Total</span><span>${MXN(s.tot)}</span></div>`};
-const pkBanner=gs=>`<div class="cx-banner" role="note">${ic('box')}<div><b>${gs.length===1?'Recibirás 1 paquete':`Recibirás ${gs.length} paquetes, uno por tienda`}</b><p>${gs.length===1?'Todo sale de una sola tienda.':'Cada tienda manda el suyo y pueden llegar en días distintos.'}</p></div></div>`;
+const sumRows=gs=>{const s=sumOf(gs);return `<div class="r"><span>Piezas</span><span>${MXN(s.sub)}</span></div>${gs.map(g=>`<div class="r sm"><span>Envío de ${esc(isWL(g)?'TCG HUNT (otra ubicación)':pkName(g))}</span><span>${shipTxt(shipOf(g))}</span></div>`).join('')}<div class="r tt"><span>Total</span><span>${MXN(s.tot)}</span></div>`};
+const pkWhy=gs=>gs.length===1?(isWL(gs[0])?'Todo llega junto.':'Todo sale de una sola tienda.'):gs.some(isWL)&&gs.some(g=>g.key==='tcg')?'Cada tienda manda el suyo; TCG HUNT manda dos porque salen de ubicaciones distintas. Pueden llegar en días distintos.':'Cada tienda manda el suyo y pueden llegar en días distintos.';const pkBanner=gs=>`<div class="cx-banner" role="note">${ic('box')}<div><b>Recibirás ${nPk(gs.length)}</b><p>${pkWhy(gs)}</p></div></div>`;
 const SAMPLE={'o-mew':1,'o-gengar-tg':1,'cp-mew-205':1,'cp-blastoise':1,'sj-umbreon-v':1,'sj-gengar-exp':1,'sm-gengar':1};
 const groupsOf=cart=>{const keep=S.cart;S.cart=cart;const g=groups();S.cart=keep;return g};
-const EXG=()=>groupsOf(SAMPLE);
+const EXG=()=>S.order&&S.order.length===1&&S.order[0].key==='sm'?S.order:groupsOf(SAMPLE);
 const cxWrap=(eyebrow,h1,body,cls='')=>`<div class="tp">${hd('pedidos')}<section class="cartpg cx ${cls}"><div class="wrap"><p class="eyebrow">${eyebrow}</p><h1 class="h1z" style="margin-top:8px">${h1}</h1>${body}</div></section>${pfoot()}</div>`;
 const cases=(route,list,cur)=>`<nav class="cx-cases" aria-label="Maqueta: otros casos de esta pantalla"><p>Maqueta · ver otros casos</p><div>${list.map(([k,t])=>`<a href="#c-${route}${k?'.'+k:''}"${k===cur?' aria-current="true"':''}>${t}</a>`).join('')}</div></nav>`;
 function viewCart(){const gs=groups();
@@ -1274,7 +1274,7 @@ function viewPay(){const gs=groups();
  const sel=gs.some(g=>isSeller(g.key)),s=sumOf(gs);
  const f=(id,l,v,type='text',ac='')=>`<div class="cx-f"><label for="${id}">${l}</label><input id="${id}" type="${type}" value="${v}" autocomplete="${ac}"></div>`;
  return cxWrap('Un solo pago a TCG HUNT','Pago',`${pkBanner(gs)}<div class="cols"><div>
-  <section class="cx-box"><h2 class="cx-h">Entrega</h2><div class="cx-opt on">${ic('check')}<div><b>Envío a domicilio</b><p>${sel?'Con piezas de vendedores solo hay envío a domicilio y pago con tarjeta: cada tienda manda su paquete, así que no se guardan en bóveda ni se recogen en Lak.':'Con solo piezas de TCG HUNT siguen tus opciones de siempre (bóveda, recoger en Lak, transferencia); no se dibujan en esta maqueta.'}</p></div></div>
+  <section class="cx-box"><h2 class="cx-h">Entrega</h2><div class="cx-opt on">${ic('check')}<div><b>Envío a domicilio</b><p>${sel?`${gs.some(g=>isSeller(g.key)&&!isWL(g))?'Con piezas de otras tiendas':'Con piezas que salen de otra ubicación'} solo hay envío a domicilio y pago con tarjeta: no se guardan en bóveda ni se recogen en Lak.`:'Con solo piezas de TCG HUNT siguen tus opciones de siempre (bóveda, recoger en Lak, transferencia); no se dibujan en esta maqueta.'}</p></div></div>
    ${f('cxN','Nombre de quien recibe','Ana Ejemplo','text','name')}${f('cxW','WhatsApp (10 dígitos)','55 0000 0000','tel','tel')}${f('cxM','Correo','ana@example.com','email','email')}${f('cxD','Calle, número, colonia, ciudad y C.P.','Calle Ejemplo 12, Col. Centro, CDMX, 06000','text','street-address')}
    <p class="cx-s">Los paquetes llegan a esta misma dirección.</p></section>
   <section class="cx-box"><h2 class="cx-h">Tarjeta</h2><div class="cx-card" role="img" aria-label="Aquí va el formulario de tarjeta">${ic('lock')}<span>Tarjeta de crédito o débito. Aquí va el formulario seguro de pago.</span></div></section>
@@ -1282,8 +1282,8 @@ function viewPay(){const gs=groups();
   <aside class="csum" aria-label="Resumen del pago">${sumRows(gs)}<p>Se hace un solo cargo de ${MXN(s.tot)} a nombre de TCG HUNT.</p>
   <button class="bt red" type="button" data-dopay>Pagar ${MXN(s.tot)}</button><a class="cx-lk" href="#carrito">Volver al carrito</a></aside></div>`)}
 function viewDone(){const gs=S.order||EXG(),s=sumOf(gs),n=gs.length;
- return cxWrap('Pedido TH-EJEMPLO-1042 · lun 21 dic','Pedido confirmado',`<div class="cx-banner ok">${ic('check')}<div><b>Pagaste ${MXN(s.tot)}. Recibirás ${n===1?'1 paquete':`${n} paquetes, uno por tienda`}.</b><p>Te mandamos un correo y un aviso cada vez que un paquete avance.</p></div></div>
- ${gs.map((g,i)=>`<section class="cx-pk">${pkHead(g,i,n)}<p class="cx-when">${ic('box')}Sale a más tardar el <b>mié 23 dic</b></p>${isSeller(g.key)?'<p class="cx-s">El vendedor tiene 12 horas para confirmar. Si no confirma, cancelamos este paquete y te devolvemos su importe y su envío.</p>':''}${pkLines(g)}${pkFoot(g)}</section>`).join('')}
+ return cxWrap('Pedido TH-EJEMPLO-1042 · lun 21 dic','Pedido confirmado',`<div class="cx-banner ok">${ic('check')}<div><b>Pagaste ${MXN(s.tot)}. Recibirás ${nPk(n)}.</b><p>Te mandamos un correo y un aviso cada vez que un paquete avance.</p></div></div>
+ ${gs.map((g,i)=>`<section class="cx-pk">${pkHead(g,i,n)}<p class="cx-when">${ic('box')}Sale a más tardar el <b>mié 23 dic</b></p>${isSeller(g.key)?`<p class="cx-s">${isWL(g)?'Este paquete se prepara. Si no se puede surtir en 12 horas, lo cancelamos':'El vendedor tiene 12 horas para confirmar. Si no confirma, cancelamos este paquete'} y te devolvemos su importe y su envío.</p>`:''}${pkLines(g)}${pkFoot(g)}</section>`).join('')}
  <p class="cx-btns"><a class="bt red" href="#c-pedido">Ver mi pedido</a><a class="bt" href="#marketplace">Seguir viendo piezas</a></p>`,'narrow')}
 /* pedido de ejemplo, visto el miércoles 23 dic */
 const STEPS=['Pagado','Confirmado','Enviado','Entregado'];
@@ -1291,29 +1291,29 @@ const PKST={tcg:{st:'camino',tag:'En camino',at:2,line:'Llega mañana, jue 24 di
  cp:{st:'entregado',tag:'Entregado',at:3,line:'Entregado hoy, mié 23 dic, 11:40',guide:'EJEMPLO-7702'},
  sj:{st:'cancelado',tag:'Cancelado y reembolsado',at:-1,line:'La tienda no confirmó a tiempo'},
  sm:{st:'salir',tag:'Por salir',at:1,line:'Sale a más tardar hoy, mié 23 dic'}};
-const bar=(at,label)=>`<ol class="cx-bar" aria-label="Avance de ${esc(label)}">${STEPS.map((t,i)=>`<li class="${i<=at?'on':''}"${i===at?' aria-current="step"':''}><i></i><span>${t}</span></li>`).join('')}</ol>`;
+const solo=()=>!!(S.order&&S.order.length===1&&isWL(S.order[0])),wlDone=()=>!!(S.wlDone||S.claim&&S.claim.rk==='sm');const stOf=k=>k==='sm'&&wlDone()?{st:'entregado',tag:'Entregado',at:3,line:'Entregado hoy, mié 23 dic, 13:05',guide:'EJEMPLO-7704'}:PKST[k];const bar=(at,label)=>`<ol class="cx-bar" aria-label="Avance de ${esc(label)}">${STEPS.map((t,i)=>`<li class="${i<=at?'on':''}"${i===at?' aria-current="step"':''}><i></i><span>${t}</span></li>`).join('')}</ol>`;
 function viewOrder(k){if(k==='vacio')return cxWrap('Mis pedidos','Aún no tienes pedidos',`<div class="cempty"><p class="lede">Cuando compres, aquí verás cada paquete y por dónde va.</p><p class="cx-btns"><a class="bt dark" href="#marketplace">Ir al marketplace</a></p></div>${cases('pedido',[['','Con paquetes'],['vacio','Sin pedidos']],'vacio')}`,'narrow');
- const gs=EXG(),n=gs.length,s=sumOf(gs),ref=gs.filter(g=>PKST[g.key].st==='cancelado').reduce((a,g)=>a+g.sub+shipOf(g),0);
- return cxWrap('Pedido TH-EJEMPLO-1042 · lun 21 dic','Mi pedido',`<p class="lede" style="margin-top:10px">${n} paquetes, uno por tienda. Cada uno avanza por su cuenta.</p>
- ${gs.map((g,i)=>{const p=PKST[g.key],c=p.st==='cancelado';const claim=g.key==='cp'&&S.claim;
+ if(solo())S.wlDone=k==='entregado';const gs=EXG(),n=gs.length,s=sumOf(gs),ref=gs.filter(g=>PKST[g.key].st==='cancelado').reduce((a,g)=>a+g.sub+shipOf(g),0);
+ return cxWrap('Pedido TH-EJEMPLO-1042 · lun 21 dic','Mi pedido',`<p class="lede" style="margin-top:10px">${n===1?'1 paquete.':`${n} paquetes. Cada uno avanza por su cuenta.`}</p>
+ ${gs.map((g,i)=>{const p=stOf(g.key),c=p.st==='cancelado';const claim=S.claim&&g.key===(S.claim.rk||'cp');
   return `<section class="cx-pk ${p.st}">${pkHead(g,i,n)}<p class="cx-state"><span class="cx-tag ${p.st}">${p.tag}</span></p><p class="cx-line">${p.line}</p>
-  ${c?`<div class="cx-refund">${ic('wallet')}<div><b>Te devolvimos ${MXN(g.sub+shipOf(g))} a tu tarjeta</b><p>Piezas ${MXN(g.sub)} y envío ${MXN(shipOf(g))}, el mar 22 dic. Cuándo lo ves en tu estado de cuenta depende de tu banco. Los otros paquetes siguen igual.</p></div></div>`:bar(p.at,'paquete de '+pkName(g))}
+  ${c?`<div class="cx-refund">${ic('wallet')}<div><b>Te devolvimos ${MXN(g.sub+shipOf(g))} a tu tarjeta</b><p>Piezas ${MXN(g.sub)} y envío ${MXN(shipOf(g))}, el mar 22 dic. Cuándo lo ves en tu estado de cuenta depende de tu banco. Los otros paquetes siguen igual.</p></div></div>`:bar(p.at,'paquete de '+pkAlt(g))}
   ${pkLines(g)}
-  <p class="cx-btns">${c?'<a class="bt" href="#marketplace">Buscar otra igual</a>':`<a class="bt${p.st==='camino'?' dark':''}" href="#c-rastreo.${g.key}">${p.st==='salir'?'Ver detalle':'Rastrear'}</a>`}${p.st==='entregado'?(claim?'<a class="bt dark" href="#c-reclamo">Ver mi reclamo</a>':'<a class="bt" href="#c-reportar">Reportar un problema</a>'):''}</p>
+  <p class="cx-btns">${c?'<a class="bt" href="#marketplace">Buscar otra igual</a>':`<a class="bt${p.st==='camino'?' dark':''}" href="#c-rastreo.${g.key}">${p.st==='salir'?'Ver detalle':'Rastrear'}</a>`}${p.st==='entregado'?(claim?'<a class="bt dark" href="#c-reclamo">Ver mi reclamo</a>':`<a class="bt" href="#c-reportar${isWL(g)?'.sm':''}">Reportar un problema</a>`):''}</p>
   ${p.st==='entregado'&&!claim?'<p class="cx-s">Puedes reportar hasta el mié 30 dic (7 días desde la entrega).</p>':''}</section>`}).join('')}
- <div class="csum">${sumRows(gs)}<div class="r"><span>Reembolsado</span><span>−${MXN(ref)}</span></div><div class="r tt"><span>Pagado neto</span><span>${MXN(s.tot-ref)}</span></div></div>
+ <div class="csum">${sumRows(gs)}${ref?`<div class="r"><span>Reembolsado</span><span>−${MXN(ref)}</span></div><div class="r tt"><span>Pagado neto</span><span>${MXN(s.tot-ref)}</span></div>`:''}</div>
  <p class="cx-s" style="margin-top:14px">¿Algo no cuadra? Todo se ve con TCG HUNT: <button type="button" class="cx-lk" data-todo>escríbenos</button>.</p>
- ${cases('pedido',[['','Con paquetes'],['vacio','Sin pedidos']],'')}`,'narrow')}
+ ${cases('pedido',solo()?[['','Por salir'],['entregado','Entregado'],['vacio','Sin pedidos']]:[['','Con paquetes'],['vacio','Sin pedidos']],solo()&&k==='entregado'?k:'')}`,'narrow')}
 const TRACK={tcg:[['Mié 23 dic, 17:05','En camino a tu ciudad'],['Mié 23 dic, 10:12','La paquetería recogió tu paquete'],['Lun 21 dic, 18:02','Pago recibido']],
  cp:[['Mié 23 dic, 11:40','Entregado'],['Mié 23 dic, 07:55','En reparto'],['Mar 22 dic, 16:20','La paquetería recogió tu paquete'],['Lun 21 dic, 19:14','El vendedor confirmó la venta'],['Lun 21 dic, 18:02','Pago recibido']],
- sm:[['Lun 21 dic, 21:30','El vendedor confirmó la venta'],['Lun 21 dic, 18:02','Pago recibido']]};
-function viewTrack(k){const gs=EXG(),n=gs.length;let i=gs.findIndex(g=>g.key===k&&TRACK[k]);if(i<0)i=0;const g=gs[i],p=PKST[g.key];
- return cxWrap('Pedido TH-EJEMPLO-1042','Rastreo',`<section class="cx-pk ${p.st}">${pkHead(g,i,n)}<p class="cx-state"><span class="cx-tag ${p.st}">${p.tag}</span></p><p class="cx-big">${p.line}</p>${bar(p.at,'paquete de '+pkName(g))}
+ sm:[['Lun 21 dic, 21:30','Tu paquete se prepara'],['Lun 21 dic, 18:02','Pago recibido']]};
+function viewTrack(k){const gs=EXG(),n=gs.length;let i=gs.findIndex(g=>g.key===k&&TRACK[k]);if(i<0)i=0;const g=gs[i],p=stOf(g.key),ev=g.key==='sm'&&wlDone()?[['Mié 23 dic, 13:05','Entregado'],['Mié 23 dic, 09:10','En reparto'],['Mar 22 dic, 17:40','La paquetería recogió tu paquete'],...TRACK.sm]:TRACK[g.key];
+ return cxWrap('Pedido TH-EJEMPLO-1042','Rastreo',`<section class="cx-pk ${p.st}">${pkHead(g,i,n)}<p class="cx-state"><span class="cx-tag ${p.st}">${p.tag}</span></p><p class="cx-big">${p.line}</p>${bar(p.at,'paquete de '+pkAlt(g))}
   ${p.guide?`<dl class="cx-pf"><div><dt>Paquetería</dt><dd>FedEx</dd></div><div><dt>Número de guía</dt><dd>${p.guide}</dd></div><div><dt>Remitente en la guía</dt><dd>TCG HUNT</dd></div></dl><p class="cx-btns"><button class="bt dark" type="button" data-copyg="${p.guide}">Copiar guía</button><button class="bt" type="button" data-todo>Ver en la paquetería</button></p>`:'<p class="cx-note">Todavía no sale. Cuando la paquetería lo recoja, aquí aparece el número de guía.</p>'}
-  <h3 class="cx-h">Movimientos</h3><ol class="cx-ev">${TRACK[g.key].map(([d,t],j)=>`<li class="${j?'':'now'}"><b>${t}</b><span>${d}</span></li>`).join('')}</ol>
+  <h3 class="cx-h">Movimientos</h3><ol class="cx-ev">${ev.map(([d,t],j)=>`<li class="${j?'':'now'}"><b>${t}</b><span>${d}</span></li>`).join('')}</ol>
   <h3 class="cx-h">Qué trae</h3>${pkLines(g)}</section>
-  <p class="cx-btns">${p.st==='entregado'?`<a class="bt" href="${S.claim?'#c-reclamo':'#c-reportar'}">${S.claim?'Ver mi reclamo':'Reportar un problema'}</a>`:''}<a class="bt" href="#c-pedido">Volver a mi pedido</a></p>
-  ${cases('rastreo',[['cp','Entregado'],['tcg','En camino'],['sm','Por salir']],g.key)}`,'narrow')}
+  <p class="cx-btns">${p.st==='entregado'?`<a class="bt" href="${S.claim&&g.key===(S.claim.rk||'cp')?'#c-reclamo':isWL(g)?'#c-reportar.sm':'#c-reportar'}">${S.claim&&g.key===(S.claim.rk||'cp')?'Ver mi reclamo':'Reportar un problema'}</a>`:''}<a class="bt" href="#c-pedido">Volver a mi pedido</a></p>
+  ${cases('rastreo',solo()?[['sm',p.tag]]:[['cp','Entregado'],['tcg','En camino'],['sm','Por salir']],g.key)}`,'narrow')}
 /* ===== fotos de evidencia (cliente y vendedor) ===== */
 const PHOTOS={},MAXMB=10;
 document.addEventListener('change',e=>{const r=$('#rerr');if(r)r.textContent=''});
@@ -1329,8 +1329,8 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.datase
 const MOTIVOS=['No es la pieza que compré','El estado no es el de la publicación','Llegó dañada','No venía en el paquete','Dice entregado, pero no me llegó'];
 const NR=MOTIVOS[MOTIVOS.length-1];
 const RDRAFT={pz:'cp-blastoise',mo:'',txt:''};
-function viewReport(k){const g=EXG().find(x=>x.key==='cp'),head=`<section class="cx-pk">${pkHead(g,1,4)}<p class="cx-line">Entregado el mié 23 dic</p>`;
- const cs=cases('reportar',[['','Normal'],['foto','Una foto no sube'],['vencido','Plazo vencido']],k||'');
+function viewReport(k){const rk=solo()||k==='sm'?'sm':k?RDRAFT.rk||'cp':'cp';if(rk!==(RDRAFT.rk||'cp'))RDRAFT.pz=rk==='sm'?'sm-gengar':'cp-blastoise';RDRAFT.rk=rk;const all=EXG(),g=all.find(x=>x.key===rk),head=`<section class="cx-pk">${pkHead(g,all.indexOf(g),all.length)}<p class="cx-line">Entregado el mié 23 dic</p>`;
+ const cs=cases('reportar',[['','Normal'],['sm','Paquete de otra ubicación'],['foto','Una foto no sube'],['vencido','Plazo vencido']],k||'');
  if(k==='vencido')return cxWrap('Reportar un problema','El plazo ya venció',`${head}${pkLines(g)}</section><div class="cx-note warn">${ic('lock')}<div><b>Los 7 días terminaron el mié 30 dic</b><p>Ya no se puede abrir un reclamo de este paquete desde aquí. Si tienes una duda, escribe a TCG HUNT.</p></div></div><p class="cx-btns"><button class="bt dark" type="button" data-todo>Escribir a TCG HUNT</button><a class="bt" href="#c-pedido">Volver a mi pedido</a></p>${cs}`,'narrow');
  return cxWrap('Reportar un problema','¿Qué pasó con tu paquete?',`<div class="cx-note">${ic('info')}<div><b>Tienes hasta el mié 30 dic</b><p>Son 7 días desde la entrega. Todo se resuelve con TCG HUNT.</p></div></div>
  ${head}</section>
@@ -1338,27 +1338,27 @@ function viewReport(k){const g=EXG().find(x=>x.key==='cp'),head=`<section class=
  <div class="cx-note" id="rnr"${RDRAFT.mo===NR?'':' hidden'}>${ic('box')}<div><b>Se reporta el paquete completo</b><p>No tienes que elegir pieza ni mandar fotos. Revisamos el rastreo y te avisamos.</p></div></div>
  <fieldset class="cx-fs" id="fsPz"${RDRAFT.mo===NR?' hidden':''}><legend>2. ¿Cuál pieza?</legend>${g.lines.map(([it])=>`<label class="cx-radio"><input type="radio" name="rpz" value="${it.id}"${RDRAFT.pz===it.id?' checked':''}><img src="${img(it.img,'S')}" alt=""><span><b>${esc(it.nm)}</b><small>${esc(gradeTxt(it))}, ${esc(setTxt(it))} · ${MXN(it.p)}</small></span></label>`).join('')}</fieldset>
  <div class="cx-f"><label for="rtx">Cuéntanos qué viste (opcional)</label><textarea id="rtx" rows="3" maxlength="500">${esc(RDRAFT.txt)}</textarea></div>
- <fieldset class="cx-fs" id="fsPh"${RDRAFT.mo===NR?' hidden':''}><legend>3. Fotos de evidencia</legend><p class="cx-s">Al menos una de la pieza. JPG o PNG. No fotografíes tus datos.</p><div class="cx-slots">${slot('c1','La pieza completa','Frente, con buena luz')}${slot('c2','El detalle','El daño o la diferencia de cerca',k==='foto')}${slot('c3','La caja o el sobre','Opcional. Solo la ve TCG HUNT')}</div></fieldset>
+ <fieldset class="cx-fs" id="fsPh"${RDRAFT.mo===NR?' hidden':''}><legend>3. Fotos de evidencia</legend><p class="cx-s">Al menos una de la pieza. JPG o PNG. No fotografíes tus datos.</p><div class="cx-slots">${slot('c1','La pieza completa','Frente, con buena luz')}${slot('c2','El detalle','El daño o la diferencia de cerca',k==='foto')}${slot('c3','La caja o el sobre',rk==='sm'?'Opcional':'Opcional. Solo la ve TCG HUNT')}</div></fieldset>
  <p class="cx-err" id="rerr" role="alert"></p><p class="cx-btns"><button class="bt red" type="button" data-report>Enviar reporte</button><a class="bt" href="#c-pedido">Cancelar</a></p>${cs}`,'narrow')}
 const CLST={enviado:{tag:'Esperando al vendedor',c:'salir',at:1},respondio:{tag:'TCG HUNT está decidiendo',c:'camino',at:2},reembolso:{tag:'Procede: te reembolsamos',c:'entregado',at:3},favor:{tag:'No procede',c:'cancelado',at:3},sin:{tag:'Reembolsado: el vendedor no respondió',c:'entregado',at:3}};
-function viewClaim(k){const cs=c=>cases('reclamo',[['enviado','Esperando al vendedor'],['respondio','Ya respondió'],['reembolso','A tu favor'],['favor','No procede'],['sin','Sin respuesta en 72 h'],['vacio','Sin reclamos']],c);
+function viewClaim(k){const w=S.claim?S.claim.rk==='sm':solo(),cs=c=>cases('reclamo',[['enviado',w?'En revisión':'Esperando al vendedor'],['respondio',w?'Ya revisado':'Ya respondió'],['reembolso','A tu favor'],['favor','No procede'],['sin',w?'Reembolso automático':'Sin respuesta en 72 h'],['vacio','Sin reclamos']],c);
  if(k==='vacio')return cxWrap('Mis reclamos','No tienes reclamos',`<div class="cempty"><p class="lede">Si algo llega mal, repórtalo desde tu pedido dentro de los 7 días.</p><p class="cx-btns"><a class="bt dark" href="#c-pedido">Ir a mi pedido</a></p></div>${cs('vacio')}`,'narrow');
- k=CLST[k]?k:'enviado';const st=CLST[k],c=S.claim||{pz:'cp-blastoise',mo:'El estado no es el de la publicación',txt:'La esquina superior llegó doblada.',ph:[]},it=byId(c.pz),m=MXN(it.p),nr=!!c.nr,pk=EXG().find(x=>x.key==='cp');
+ k=CLST[k]?k:'enviado';const rk=S.claim?S.claim.rk||'cp':solo()?'sm':'cp',wl=rk==='sm';const st=wl&&k==='enviado'?{tag:'En revisión',c:'salir',at:1}:wl&&k==='sin'?{...CLST.reembolso,at:3}:CLST[k],c=S.claim||{pz:wl?'sm-gengar':'cp-blastoise',mo:'El estado no es el de la publicación',txt:'La esquina superior llegó doblada.',ph:[]},it=byId(c.pz),m=MXN(it.p),nr=!!c.nr,pk=EXG().find(x=>x.key===rk);
  const ph=(l,u)=>`<figure class="cx-th">${u?`<img src="${u}" alt="Foto: ${esc(l)}">`:`<div role="img" aria-label="Foto de ejemplo: ${esc(l)}">${ic('cam')}</div>`}<figcaption>${l}</figcaption></figure>`;
  const mine_=nr?'':c.ph.length?c.ph.map(([l,u])=>ph(l,u)).join(''):ph('La pieza completa')+ph('El detalle');
- const reply=k==='enviado'?'El vendedor todavía no responde. Tiene hasta el <b>sáb 26 dic, 19:00</b> (72 horas).':k==='sin'?'El vendedor no respondió dentro de las 72 horas.':'El vendedor ya respondió.';
+ const reply=wl?(k==='enviado'?'Tu reporte está en revisión.':k==='respondio'?'La revisión terminó; falta la decisión.':'La revisión terminó.'):k==='enviado'?'El vendedor todavía no responde. Tiene hasta el <b>sáb 26 dic, 19:00</b> (72 horas).':k==='sin'?'El vendedor no respondió dentro de las 72 horas.':'El vendedor ya respondió.';
  const why={reembolso:nr?'No pudimos confirmar que el paquete te haya llegado, así que el reclamo procede.':'La pieza que recibiste no coincide con lo publicado, así que el reclamo procede.',
   favor:nr?'La paquetería confirmó la entrega en tu domicilio, así que el reclamo no procede.':'La pieza que recibiste corresponde con lo publicado, así que el reclamo no procede.',
-  sin:'El vendedor no respondió dentro del plazo, así que resolvimos a tu favor.'}[k];
+  sin:wl?'Resolvimos tu caso a tu favor.':'El vendedor no respondió dentro del plazo, así que resolvimos a tu favor.'}[k];
  const back=nr?'Te reembolsamos el paquete completo a tu tarjeta.':`Te reembolsamos ${m} a tu tarjeta y te mandamos una guía para devolver la pieza; no te cuesta.`;
- const next={enviado:['Qué sigue',`El vendedor responde a más tardar el sáb 26 dic. Si no responde, te reembolsamos. Si responde, decide TCG HUNT. No tienes que hacer nada.`],
+ const next={enviado:['Qué sigue',wl?'TCG HUNT decide y te avisa por correo. No tienes que hacer nada.':`El vendedor responde a más tardar el sáb 26 dic. Si no responde, te reembolsamos. Si responde, decide TCG HUNT. No tienes que hacer nada.`],
   respondio:['Qué sigue',`TCG HUNT ${nr?'revisa el rastreo':'revisa el caso'}, decide y te avisa por correo. No tienes que hacer nada.`],
   reembolso:['Qué sigue',back],
   favor:['Qué sigue',`${nr?'No hay reembolso.':'Te quedas con la pieza y no hay reembolso.'} Si tienes más pruebas, escribe a TCG HUNT.`],
   sin:['Qué sigue',back]}[k];
- const steps=['Enviaste tu reporte','Responde el vendedor','Decide TCG HUNT','Resultado'];
- return cxWrap('Reclamo del pedido TH-EJEMPLO-1042','Tu reclamo',`<div class="cx-hero">${nr?`<div><b>Paquete completo de ${esc(pkName(pk))}</b><small>${pk.lines.map(([x])=>esc(x.nm)).join(', ')}</small>`:`<img src="${img(it.img,'S')}" alt="" width="64" height="90"><div><b>${esc(it.nm)}</b><small>${esc(gradeTxt(it))}, ${esc(setTxt(it))}</small>`}<p><span class="cx-tag ${st.c}">${st.tag}</span></p></div></div>
- <ol class="cx-tl" aria-label="Avance del reclamo">${steps.map((t,i)=>{const skip=k==='sin'&&(i===1||i===2);return `<li class="${skip?'skip':i<st.at||st.at===3?'done':i===st.at?'cur':''}"${i===st.at?' aria-current="step"':''}><i></i><span>${t}${skip?' (no hubo)':''}</span></li>`}).join('')}</ol>
+ const steps=['Enviaste tu reporte',wl?'Se revisa el caso':'Responde el vendedor','Decide TCG HUNT','Resultado'];
+ return cxWrap('Reclamo del pedido TH-EJEMPLO-1042','Tu reclamo',`<div class="cx-hero">${nr?`<div><b>Paquete completo de ${esc(pkAlt(pk))}</b><small>${pk.lines.map(([x])=>esc(x.nm)).join(', ')}</small>`:`<img src="${img(it.img,'S')}" alt="" width="64" height="90"><div><b>${esc(it.nm)}</b><small>${esc(gradeTxt(it))}, ${esc(setTxt(it))}</small>`}<p><span class="cx-tag ${st.c}">${st.tag}</span></p></div></div>
+ <ol class="cx-tl" aria-label="Avance del reclamo">${steps.map((t,i)=>{const skip=!wl&&k==='sin'&&(i===1||i===2);return `<li class="${skip?'skip':i<st.at||st.at===3?'done':i===st.at?'cur':''}"${i===st.at?' aria-current="step"':''}><i></i><span>${t}${skip?' (no hubo)':''}</span></li>`}).join('')}</ol>
  <div class="cx-next"><h2>${next[0]}</h2><p>${next[1]}</p></div>
  ${why?`<h2 class="cx-h">La decisión de TCG HUNT</h2><p class="cx-quote">${why}</p>`:''}
  <p class="cx-line">${reply}</p>
@@ -1366,14 +1366,14 @@ function viewClaim(k){const cs=c=>cases('reclamo',[['enviado','Esperando al vend
  <p class="cx-btns"><a class="bt dark" href="#c-pedido">Volver a mi pedido</a><button class="bt" type="button" data-todo>Escribir a TCG HUNT</button></p>${cs(k)}`,'narrow')}
 function viewIndex(){const L=(h,k,t,d)=>`<li><a href="${h}"><span class="cx-k">${k}</span><span><b>${t}</b><small>${d}</small></span>${ic('right')}</a></li>`;
  return cxWrap('Maqueta','Pantallas del cliente',`<p class="lede" style="margin-top:10px">Cómo se ve comprar a varias tiendas: cada una manda su propio paquete.</p><p class="cx-btns"><button class="bt red" type="button" data-sample data-goto="#carrito">Hacer el recorrido completo</button></p>
- <ul class="cx-idx">${L('#carrito','1','Carrito por tienda','Un bloque y un envío por paquete')}${L('#c-pago','2','Pago','Solo tarjeta y domicilio con piezas de vendedor')}${L('#c-confirmado','3','Pedido confirmado','Cuántos paquetes y cuándo salen')}${L('#c-pedido','4','Mi pedido','Cuatro paquetes en estados distintos')}${L('#c-rastreo.tcg','5','Rastreo de un paquete','Avance, guía y movimientos')}${L('#c-reportar','6','Reportar un problema','Pieza, motivo y fotos; 7 días')}${L('#c-reclamo','7','Estado del reclamo','Lo tuyo, la decisión y qué sigue')}${L('#pieza-sm-gengar','+','Vendedor sin mini sitio','Sale sin nombre')}${L('#p-P21.envio','V1','Vendedor: fotos al enviar','Detalle de venta')}${L('#p-P22.abierto','V2','Vendedor: responder un reclamo','Con sus fotos')}${L('#p-P11.ver','V3','Vendedor: elegir versión de la carta','Al publicar una pieza')}</ul>`,'narrow')}
+ <ul class="cx-idx">${L('#carrito','1','Carrito por tienda','Un bloque y un envío por paquete')}${L('#c-pago','2','Pago','Solo tarjeta y domicilio con piezas de vendedor')}${L('#c-confirmado','3','Pedido confirmado','Cuántos paquetes y cuándo salen')}${L('#c-pedido','4','Mi pedido','Cuatro paquetes en estados distintos')}${L('#c-rastreo.tcg','5','Rastreo de un paquete','Avance, guía y movimientos')}${L('#c-reportar','6','Reportar un problema','Pieza, motivo y fotos; 7 días')}${L('#c-reclamo','7','Estado del reclamo','Lo tuyo, la decisión y qué sigue')}${L('#pieza-sm-gengar','+','Vendedor sin mini sitio','Sale como TCG HUNT')}${L('#p-P21.envio','V1','Vendedor: fotos al enviar','Detalle de venta')}${L('#p-P22.abierto','V2','Vendedor: responder un reclamo','Con sus fotos')}${L('#p-P11.ver','V3','Vendedor: elegir versión de la carta','Al publicar una pieza')}</ul>`,'narrow')}
 function cliView(h){if(h==='cliente')return viewIndex();const [r,k]=h.slice(2).split('.');
  return {pago:viewPay,confirmado:viewDone,pedido:()=>viewOrder(k),rastreo:()=>viewTrack(k),reportar:()=>viewReport(k),reclamo:()=>viewClaim(k)}[r]()}
 const CLT={cliente:'Pantallas del cliente',pago:'Pago',confirmado:'Pedido confirmado',pedido:'Mi pedido',rastreo:'Rastreo',reportar:'Reportar un problema',reclamo:'Tu reclamo'};
 /* ficha de un vendedor sin mini sitio: sin nombre ni tienda propia */
 function viewFichaAnon(it){return `<div class="tp">${hd('catalogo')}<section class="cartpg cx narrow"><div class="wrap"><a class="cx-lk" href="#catalogo">Volver al catálogo</a>
- <div class="cx-anon"><img src="${img(it.img)}" alt="" width="500" height="700"><div><h1 class="h1z">${esc(it.nm)}</h1><p class="cx-s">${esc(it.c)} en ${esc(setTxt(it))}</p><p class="cx-big">${MXN(it.p)}</p><p class="cx-when">${ic('box')}${esc(ANON.ship)}</p>${stateBtn(it,'cta')}
- <div class="cx-note">${ic('shield')}<div><b>Vendedor seleccionado por TCG HUNT</b><p>Llega en su propio paquete. Pagas a TCG HUNT y tu compra está garantizada: si la pieza no llega o no es la que compraste, te devolvemos tu dinero.</p></div></div></div></div></div></section>${pfoot()}</div>`}
+ <div class="cx-anon"><img src="${img(it.img)}" alt="" width="500" height="700"><div><div class="cx-ph" style="margin-bottom:12px">${pkLogo({key:it.store,store:ANON})}<div><h2>TCG HUNT</h2><p class="cx-s">Sale de otra ubicación</p></div></div><h1 class="h1z">${esc(it.nm)}</h1><p class="cx-s">${esc(it.c)} en ${esc(setTxt(it))}</p><p class="cx-big">${MXN(it.p)}</p><p class="cx-when">${ic('box')}${esc(ANON.ship)}</p>${stateBtn(it,'cta')}
+ <div class="cx-note">${ic('shield')}<div><p>Llega en su propio paquete. Pagas a TCG HUNT y tu compra está garantizada: si la pieza no llega o no es la que compraste, te devolvemos tu dinero.</p></div></div></div></div></div></section>${pfoot()}</div>`}
 document.addEventListener('click',e=>{const t=e.target;let m;
  if(m=t.closest('[data-sample]')){S.cart=Object.assign({},SAMPLE);S.claim=null;const go=m.dataset.goto;if(go&&location.hash!==go)location.hash=go;else render();return}
  if(t.closest('[data-dopay]')){const bad=['cxN','cxW','cxM','cxD'].map(i=>$('#'+i)).find(i=>!i.value.trim());if(bad){bad.setAttribute('aria-invalid','true');bad.focus();toast('Falta un dato de entrega');return}S.order=groups();S.cart={};S.claim=null;for(const k in PHOTOS)delete PHOTOS[k];location.hash='#c-confirmado';return}
@@ -1382,7 +1382,7 @@ document.addEventListener('click',e=>{const t=e.target;let m;
  if(t.closest('[data-report]')){const nr=RDRAFT.mo===NR,names={c1:'La pieza completa',c2:'El detalle',c3:'La caja o el sobre'},ph=nr?[]:Object.keys(names).filter(k=>PHOTOS[k]&&PHOTOS[k].url).map(k=>[names[k],PHOTOS[k].url]);
   const miss=!RDRAFT.mo?['fsMo','Elige el motivo.']:nr?null:!RDRAFT.pz?['fsPz','Elige la pieza.']:![PHOTOS.c1,PHOTOS.c2].some(v=>v&&v.url)?['fsPh','Agrega al menos una foto de la pieza.']:null;
   if(miss){$('#rerr').innerHTML=ic('alert')+miss[1];const f=$('#'+miss[0]+' input');if(f)f.focus();$('#'+miss[0]).scrollIntoView({block:'center'});return}
-  S.claim={nr,pz:RDRAFT.pz,mo:RDRAFT.mo,txt:RDRAFT.txt.trim(),ph};location.hash='#c-reclamo.enviado'}});
+  S.claim={rk:RDRAFT.rk||'cp',nr,pz:RDRAFT.pz,mo:RDRAFT.mo,txt:RDRAFT.txt.trim(),ph};location.hash='#c-reclamo.enviado'}});
 document.addEventListener('change',e=>{const t=e.target;if(t.name==='rpz')RDRAFT.pz=t.value;else if(t.name==='rmo'){RDRAFT.mo=t.value;const nr=t.value===NR;for(const [i,h] of [['rnr',!nr],['fsPz',nr],['fsPh',nr]]){const el=$('#'+i);if(el)el.hidden=h}}});
 document.addEventListener('input',e=>{if(e.target.id==='rtx')RDRAFT.txt=e.target.value});
 /* ===== enrutador por hash simple ===== */
