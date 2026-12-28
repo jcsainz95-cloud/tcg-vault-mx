@@ -113,6 +113,9 @@ export const PAGE_COPY = {
     access: 'Próximamente',
   },
   soon: 'La venta abre pronto',
+  /** §CARDSHOW-BOLETOS §5 «Sin venta» (literales del anexo). */
+  closed: 'La venta ya cerró',
+  unavailable: 'La venta en línea no está disponible por ahora',
   onSale: {
     buy: 'Comprar entradas',
     access: 'Venta abierta',
@@ -148,7 +151,35 @@ export const PAGE_COPY = {
     skip: 'Saltar el mapa',
   },
   when: { eyebrow: 'Cuándo y dónde', title: 'Dónde y cuándo', day: 'Día', doors: 'Puertas', address: 'Dirección', howTo: 'Cómo llegar' },
-  entry: { eyebrow: 'Entradas', title: 'Tu entrada', price: 'Precio', soldOut: 'Agotado', calendar: 'Agregar al calendario' },
+  entry: {
+    eyebrow: 'Entradas',
+    title: 'Tu entrada',
+    price: 'Precio',
+    soldOut: 'Agotado',
+    calendar: 'Agregar al calendario',
+    perDay: 'Un boleto por persona, por día',
+    early: 'Early Bird',
+    dayPrice: 'Precio del día',
+    earlyUntil: (date: string) => `Early Bird hasta el ${date}`,
+    earlyUntilEve: 'Early Bird hasta un día antes del evento',
+    minors: 'A los niños menores de 12 años no se les cobra',
+  },
+  /** §CARDSHOW-BOLETOS §3. Año, entradas, precio y minutos salen de la temporada; fecha y sede, solo de ediciones anunciadas. */
+  pass: {
+    eyebrow: 'Pase anual',
+    title: (year: number) => `Pase anual ${year}`,
+    entries: (n: number, year: number) => `${n} entradas, una por edición de ${year} (sábado o domingo, al llegar).`,
+    early: (minutes: number) => `Con el pase entras ${minutes} minutos antes.`,
+    oneQr: 'Es personal y usa un solo código QR.',
+    price: 'Precio del pase',
+    editions: 'Ediciones',
+    venueTbc: 'Sede por confirmar',
+    cancelled: 'Cancelada',
+    more: (n: number, year: number) => `${n === 1 ? '1 edición más' : `${n} ediciones más`} en ${year}: fecha y sede por confirmar`,
+    soldOut: 'Agotado',
+    closed: 'La venta del pase ya cerró',
+    buy: 'Comprar Pase anual',
+  },
   tournaments: {
     eyebrow: 'Torneos',
     title: 'Compite en tu juego',
@@ -190,4 +221,15 @@ export const PAGE_COPY = {
     error: 'No pudimos procesar la baja. Inténtalo de nuevo en un momento.',
     back: 'Volver al Card Show',
   },
+} as const;
+
+/**
+ * Texto que acepta quien compra el Pase anual, según la regla si se cancela una edición (§CARDSHOW-BOLETOS §3, literal).
+ * Lo enseña el panel tal cual; la compra (etapa E2) usa estas mismas cadenas.
+ */
+const PASS_TERMS_PREFIX = 'Sin devoluciones. Si una edición se cancela o no se realiza y te deja sin fecha para una de tus entradas,';
+export const PASS_TERMS = {
+  share: (amount: string) => `${PASS_TERMS_PREFIX} te devolvemos ${amount} por esa entrada.`,
+  all: `${PASS_TERMS_PREFIX} te devolvemos lo que no se te haya devuelto del pase y deja de valer.`,
+  none: 'Sin devoluciones, aunque una edición se cancele o no se realice.',
 } as const;

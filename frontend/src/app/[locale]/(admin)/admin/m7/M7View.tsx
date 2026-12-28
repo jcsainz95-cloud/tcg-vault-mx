@@ -26,6 +26,7 @@ import { useRole } from '@/lib/role';
 import { PnlByLine } from './PnlByLine';
 import { Consolidated } from './Consolidated';
 import { FinanceQuestions } from './FinanceQuestions';
+import { CardShowIvaNote, CardShowSection, CardShowStatement } from './CardShowPnl';
 import { FixedCosts } from './FixedCosts';
 import { ReportHeadline } from '@/components/reports/ReportHeadline';
 import { PnlFigures } from '@/components/reports/PnlFigures';
@@ -223,6 +224,8 @@ export function M7View({ initialPeriod = periodFor('month'), initialNotice = nul
           <QueryState isLoading={lines.isLoading} isError={lines.isError} error={lines.error} onRetry={() => lines.refetch()}>
             {lines.data && <PnlFigures pnl={lines.data} headline={headline.data} series={cum.data} />}
           </QueryState>
+          {/* §CARDSHOW-BOLETOS E4 §5: a la vista, de la MISMA consulta `finance-pnl`; sin `cardShow` no pinta nada. */}
+          <CardShowSection data={pnl.data?.cardShow} />
           <FinanceQuestions query={lines} />
           <Consolidated />
           <TableFold id="pnl-lines" label={tk('foldLines')}>
@@ -394,6 +397,7 @@ export function M7View({ initialPeriod = periodFor('month'), initialNotice = nul
                       <span className="text-text">{t('statement.ivaNet')}</span>
                       <span data-testid="pnl-iva-net" className="tabular text-text">{formatMoneyCents(pnl.data.statement.iva.ivaNetCents, locale)}</span>
                     </div>
+                    {isSuperAdmin && <CardShowIvaNote data={pnl.data.cardShow} />}
                   </div>
                 </div>
               )}
@@ -412,6 +416,7 @@ export function M7View({ initialPeriod = periodFor('month'), initialNotice = nul
                   <CompareCells d={cmp.figures.netResultCents} basis={cmp.basis} inline />
                 </div>
               )}
+              {isSuperAdmin && <CardShowStatement data={pnl.data.cardShow} total={pnl.data.withCardShow} />}
               {pnl.data.feeIncludedSince && formatDateLongMx(pnl.data.feeIncludedSince, locale) && (
                 <p data-testid="pnl-fee-included-since" className="text-xs text-muted">
                   {t('pnl.feeIncludedSince', { date: formatDateLongMx(pnl.data.feeIncludedSince, locale) })}
@@ -446,6 +451,12 @@ export function M7View({ initialPeriod = periodFor('month'), initialNotice = nul
                 sub={t('iva.note')}
                 icon={<ReceiptText size={18} />}
               />
+              {/* La cifra de arriba ya trae el IVA del Card Show; la tabla de abajo no (DECISIONES «Puntos de pantalla»). */}
+              {isSuperAdmin && !!iva.data.cardShow?.ivaCollectedCents && (
+                <p data-testid="iva-cardshow-note" className="col-span-full text-xs text-muted">
+                  {t('iva.cardShowNote', { amount: formatMoneyCents(iva.data.cardShow.ivaCollectedCents, locale) })}
+                </p>
+              )}
             </div>
           )}
         </QueryState>

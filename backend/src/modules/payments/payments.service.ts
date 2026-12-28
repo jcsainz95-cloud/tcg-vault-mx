@@ -3,6 +3,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { MovementReason, Order, OrderItem, Prisma } from '@prisma/client';
 import Stripe from 'stripe';
 import { SpeiService } from './spei/spei.service';
+import { CardShowStripePort, routeCardShowStripeEvent } from '../card-show/card-show-stripe.port';
 import { LAK_PICKUP, pickupWhatsappUrl } from '../orders/lak-pickup';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StripeService } from './stripe.service';
@@ -70,6 +71,8 @@ export class PaymentsService {
     @Optional() private readonly reconcile?: SettleReconciliationService,
     // §SPEI (API_CONTRACT_LAK_SPEI §B.2): parciales, saldo del cliente y devoluciones. Al final y `@Optional()` (listas posicionales de los specs).
     @Optional() private readonly spei?: SpeiService,
+    // §CARDSHOW-BOLETOS §6: puerto hacia `card-show/`. Al final y `@Optional()` (listas posicionales de los specs).
+    @Optional() private readonly cardShow?: CardShowStripePort,
   ) {}
 
   /**
@@ -223,6 +226,8 @@ export class PaymentsService {
     }
 
     try {
+      // §CARDSHOW-BOLETOS §6: único desvío — lo del Card Show lo atiende `card-show/` y la tienda no lo ve.
+      if (await routeCardShowStripeEvent(this.cardShow, event)) return;
       switch (event.type as string) {
         case 'payment_intent.succeeded':
           await this.onPaymentSucceeded(event.data.object as Stripe.PaymentIntent);

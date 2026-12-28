@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { BusinessException } from '../../../common/business.exception';
@@ -21,6 +20,9 @@ import {
   validateRecap,
 } from './event-page.util';
 import { processCardShowImage } from './card-show-image.util';
+import { CardShowPageCache } from './card-show-page.cache';
+import { CardShowBoletosService, PublicPass, takenByDay } from './card-show-boletos.service';
+import { dayIsOpen, dayPrice, eventSaleState } from './event-sales.util';
 
 const IMAGE_PATH = '/api/v1/card-show/images';
 const CACHE_MS = 60_000;
@@ -42,6 +44,8 @@ export type PublicPage = {
   sections: { id: string; visible: true; texts: Record<string, unknown> }[];
   notifyOpen: boolean;
   recap: Record<string, unknown> | null;
+  /** §CARDSHOW-BOLETOS §5: el mismo Pase anual que `offer` (también en `before`/`after`). */
+  pass: PublicPass | null;
 };
 
 /**
@@ -49,25 +53,20 @@ export type PublicPage = {
  *  - Panel: constructor de la página (borrador con guardado automático, publicar, vista previa «ver como»), portada y logos.
  *  - Público: `GET /card-show/page` (caché 60 s) y las imágenes. La etapa SE CALCULA al leer con el reloj inyectable.
  * Reglas que hace cumplir: un evento sin anunciar, cancelado o legado NUNCA viaja a un lector sin sesión; jamás montos de mesas,
- * patrocinios ni gastos, ni datos de contactos (solo marca/etiqueta de quien tiene mesa pagada o `showOnPage`); `CS_SALES_ENABLED`
- * apagado ⇒ `onSale=false` siempre. Dinero en centavos enteros.
+ * patrocinios ni gastos, ni datos de contactos (solo marca/etiqueta de quien tiene mesa pagada o `showOnPage`); el interruptor
+ * «Venta en línea» del evento apagado ⇒ `onSale=false` siempre (§CARDSHOW-BOLETOS §1). Dinero en centavos enteros.
  */
 @Injectable()
 export class CardShowPageService {
-  private cache: { at: number; value: PublicPage } | null = null;
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
-    private readonly config: ConfigService,
+    private readonly boletos: CardShowBoletosService,
+    private readonly cache: CardShowPageCache,
   ) {}
 
-  private salesEnabled(): boolean {
-    return (this.config.get<string>('CS_SALES_ENABLED') ?? '').trim().toLowerCase() === 'true';
-  }
-
   clearCache(): void {
-    this.cache = null;
+    this.cache.clear();
   }
 
   /** «Evento vigente» (§2.1): lo usan los formularios viejos para cerrarse (`403 REGISTRO_CERRADO`). */
@@ -184,11 +183,13 @@ export class CardShowPageService {
 
   // ───────────────────────────── público ─────────────────────────────
 
-  /** `GET /card-show/page`. Sin `now` explícito se sirve de una caché de 60 s (un precio cambiado en el panel se ve en ≤ 2 min). */
+  /** `GET /card-show/page`. Sin `now` explícito se sirve de una caché de 60 s, que se limpia al guardar evento, días o temporada (§5). */
   async publicPage(nowArg?: number): Promise<PublicPage> {
     const useCache = nowArg === undefined;
     const now = nowArg ?? Date.now();
-    if (useCache && this.cache && now - this.cache.at < CACHE_MS) return this.cache.value;
+    const cached = useCache ? this.cache.get(now, CACHE_MS) : null;
+    if (cached) return cached;
+    const generation = this.cache.begin();
     const evs = await this.prisma.cardShowEvent.findMany({ where: { isLegacy: false, cancelledAt: null, announceAt: { not: null, lte: new Date(now) } }, include: pageEventInclude });
     const { stage, current, last } = computePageStage(evs as PageEventLite[], now);
     const byId = new Map(evs.map((e) => [e.id, e]));
@@ -197,7 +198,7 @@ export class CardShowPageService {
     const published: PageDoc = cur ? readPage(cur.pageJson, cur.name) : { sections: [] };
     const recap = lst?.recapJson ? (lst.recapJson as unknown as RecapDoc) : { winners: [] };
     const value = await this.assemble(stage, cur, lst, published, recap, now);
-    if (useCache) this.cache = { at: now, value };
+    if (useCache) this.cache.set(generation, now, value);
     return value;
   }
 
@@ -225,6 +226,7 @@ export class CardShowPageService {
       sections: [],
       notifyOpen: stage === 'before' || stage === 'after',
       recap: null,
+      pass: await this.boletos.publicPass(now),
     };
     if (cur) {
       base.event = await this.eventView(cur, now);
@@ -249,17 +251,22 @@ export class CardShowPageService {
   private async eventView(ev: EventWithDays, now: number): Promise<Record<string, unknown>> {
     const nowDate = new Date(now);
     const live = { OR: [{ status: 'valid' as const }, { status: 'reserved' as const, order: { reservedUntil: { gt: nowDate } } }] };
-    const [tournaments, tables, sponsorships, entryTaken, entriesByTournament] = await Promise.all([
+    const openDays = ev.days.filter((d) => dayIsOpen(ev, d, now));
+    const refDays = openDays.length ? openDays : ev.days;
+    const [tournaments, tables, sponsorships, takenDays, entriesByTournament] = await Promise.all([
       this.prisma.cardShowTournament.findMany({ where: { eventId: ev.id, active: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], include: { day: true } }),
       this.prisma.cardShowTable.findMany({ where: { eventId: ev.id }, select: { contactId: true, paidAt: true, contact: { select: { brand: true } } } }),
       this.prisma.cardShowSponsorship.findMany({ where: { eventId: ev.id, showOnPage: true }, orderBy: { id: 'asc' }, select: { label: true, logoKey: true, contact: { select: { brand: true } } } }),
-      ev.entryCapacity === null ? Promise.resolve(0) : this.prisma.cardShowTicket.count({ where: { eventId: ev.id, ...live } }),
+      ev.entryCapacity === null ? Promise.resolve(new Map<string, number>()) : takenByDay(this.prisma, ev.id, refDays.map((d) => d.id), now),
       this.prisma.cardShowTournamentEntry.groupBy({ by: ['tournamentId'], where: { tournament: { eventId: ev.id }, ...live }, _count: { _all: true } }),
     ]);
     const taken = new Map(entriesByTournament.map((r) => [r.tournamentId, r._count._all]));
     const { start, end } = eventWindow(ev, ev.days);
-    // `CS_SALES_ENABLED=false` ⇒ `onSale=false` SIEMPRE; con venta encendida: ventana de venta abierta y antes del inicio.
-    const salesOn = this.salesEnabled() && !!ev.salesOpenAt && !!ev.salesCloseAt && ev.salesOpenAt.getTime() <= now && now < ev.salesCloseAt.getTime() && (start === null || now < start);
+    const sale = eventSaleState(ev, ev.days, now);
+    const salesOn = sale.selling;
+    // Precio vigente del primer día que aún se puede comprar; el cupo (por día) enseña el día con más lugares.
+    const price = refDays.length ? dayPrice(ev, ev.days, refDays[0], now) : null;
+    const entryTaken = takenDays.size ? Math.min(...takenDays.values()) : 0;
     const vendors = [
       ...new Set(
         tables
@@ -280,7 +287,16 @@ export class CardShowPageService {
       startsAt: start === null ? null : new Date(start).toISOString(),
       endsAt: end === null ? null : new Date(end).toISOString(),
       heroImageUrl: ev.heroImageKey ? `${IMAGE_PATH}/${ev.heroImageKey}` : null,
-      entry: { name: ev.entryName, note: ev.entryNote, priceCents: ev.entryPriceCents, left: formatLeft(ev.entryCapacity, entryTaken) },
+      entry: {
+        name: ev.entryName,
+        note: ev.entryNote,
+        priceCents: price ? price.unitCents : ev.entryPriceCents,
+        tier: price?.tier ?? 'day',
+        dayPriceCents: refDays[0]?.entryPriceCents ?? ev.entryPriceCents,
+        earlyLastDay: ev.earlyLastDay ? dayToIso(ev.earlyLastDay) : null,
+        left: formatLeft(ev.entryCapacity, entryTaken),
+        ...(sale.selling ? {} : { reason: sale.reason }),
+      },
       tournaments: tournaments.map((t) => ({
         id: t.id,
         date: t.day ? dayToIso(t.day.date) : null,

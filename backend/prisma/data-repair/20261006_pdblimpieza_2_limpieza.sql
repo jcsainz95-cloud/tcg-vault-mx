@@ -345,6 +345,10 @@ SELECT t, 'conservar' FROM unnest(ARRAY[
   -- personas/dinero REALES del Card Show (el evento no es la tienda: ninguna fila se creó con pedidos de prueba). Todas las FK son entre
   -- ellas (ninguna a `Order`, `User` ni a tablas que esta limpieza borra) ⇒ nada que ajustar. Como `CardShowLead`: CONSERVAR, nunca borrar a ciegas.
   'CardShowEvent', 'CardShowEventDay', 'CardShowTournament', 'CardShowTable', 'CardShowSponsorship', 'CardShowExpense', 'CardShowContact', 'CardShowContactNote', 'CardShowTicketOrder', 'CardShowTicket', 'CardShowTournamentEntry', 'CardShowArrival', 'CardShowCashCut', 'CardShowNoticeSend',
+  -- Card Show BOLETOS (20270118000000, G-8; clasificación de backend a ratificar por el arquitecto): temporada del Pase anual (CONFIGURACIÓN del dueño),
+  -- pases con nombre de persona (PII, y menores), sus usos en la puerta y los reembolsos (DINERO real devuelto). FK solo entre tablas del Card Show ⇒
+  -- nada que ajustar. Mismo criterio que `CardShowLead`: CONSERVAR, nunca borrar a ciegas.
+  'CardShowPassSeason','CardShowPass','CardShowPassEntry','CardShowRefund',
   -- Card Show E2 (20261225100100, G-8): portada y logos ya recodificados de eventos del Card Show = contenido del evento (sin FK a tablas de la limpieza).
   'CardShowImage',
   -- Card Show RECUPERA (20261227100000, G-8): cola de correos de la preinscripción («Avísame») = PII real (correo del contacto) con consentimiento,

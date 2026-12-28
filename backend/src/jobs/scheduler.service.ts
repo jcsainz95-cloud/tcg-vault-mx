@@ -41,6 +41,7 @@ import { SpeiJobsService } from '../modules/payments/spei/spei-jobs.service';
 import { ShipmentPrepService } from '../modules/shipments/shipment-prep.service';
 import { CardShowContactsSyncService } from '../modules/card-show/eventos/card-show-contacts-sync.service';
 import { CardShowNoticesService } from '../modules/card-show/eventos/card-show-notices.service';
+import { CardShowOrderJobsService } from '../modules/card-show/eventos/card-show-order-jobs.service';
 import { IndexInspectionService } from '../modules/marketing/index-inspection.service';
 import { SpendDigestService } from '../modules/spend-alerts/spend-digest.service';
 import { ManualVersionMergeService } from '../modules/pricing/manual-version-merge.service';
@@ -221,8 +222,10 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     @Optional() private readonly shipmentPrep?: ShipmentPrepService,
     // §PROMO-NOMBRE: corrige productos `promo` por su propio nombre; corre dentro de `pattern-reclassify`. Al final y `@Optional()`.
     @Optional() private readonly promoNameCorrection?: PromoNameCorrectionService,
-    // §PISO-DECKS §4: `decks-floor-sync` cada hora. Al final (listas posicionales de los specs).
+    // §PISO-DECKS §4: `decks-floor-sync` cada hora. Antes de `cardShowOrders` e `inventory` (listas posicionales de los specs).
     @Optional() private readonly decksFloorSync?: DecksFloorSyncService,
+    // §CARDSHOW-BOLETOS: compras del Card Show. ANTES de `inventory`, que sigue siendo el último (listas posicionales de los specs).
+    @Optional() private readonly cardShowOrders?: CardShowOrderJobsService,
     // §ALTA-LOTE AL-23: reintento de publicación de los lotes que no terminaron. Al final y `@Optional()`.
     @Optional() private readonly inventory?: InventoryService,
   ) {}
@@ -518,6 +521,14 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     } else {
       this.logger.error('Scheduler: CardShowNoticesService NO está inyectado; card-show-announce-notice no queda programado.');
     }
+    // §CARDSHOW-BOLETOS §6: compras vencidas cada minuto y conciliación contra Stripe cada 5 min.
+    if (this.cardShowOrders) {
+      await this.queue.add('card-show-order-expiry', {}, this.repeatEvery('card-show-order-expiry', '* * * * *'));
+      await this.queue.add('card-show-order-reconcile', {}, this.repeatEvery('card-show-order-reconcile', '*/5 * * * *'));
+      await this.queue.add('card-show-order-mail', {}, this.repeatEvery('card-show-order-mail', '* * * * *'));
+    } else {
+      this.logger.error('Scheduler: CardShowOrderJobsService NO está inyectado; los cobros del Card Show no se vencen ni concilian.');
+    }
 
     // §ENV3 (DECISIONES punto 6): `ship-quote-calibrate` 03:30 UTC (idempotente; solo cotiza, 0 guías).
     if (this.shipQuoteCalibration) {
@@ -778,6 +789,12 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
         return this.cardShowContactsSync?.run() ?? null;
       case 'card-show-announce-notice':
         return this.cardShowNotices?.run() ?? null;
+      case 'card-show-order-expiry':
+        return this.cardShowOrders?.expireOrders() ?? null;
+      case 'card-show-order-reconcile':
+        return this.cardShowOrders?.reconcile() ?? null;
+      case 'card-show-order-mail':
+        return this.cardShowOrders?.sendMail() ?? null;
       case 'batch-publish-retry':
         return this.inventory?.retryBatchPublications() ?? null;
       case 'decks-floor-sync':
