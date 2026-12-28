@@ -137,12 +137,11 @@
 - ABIERTO previos (§PATRON-COMPRA y «No llegó»): NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón sin ancla.
 - NO MEDIDO: CI, Resend, Stripe y S3 reales, lectura del QR con cámara, pantalla contra este servidor, navegador, tienda, volumen grande.
 
-## Frontend (frontend) — 2026-12-27 · §CARDSHOW-BOLETOS E2/E3, QR de «mis boletos» (CSB-38) y E4 en Finanzas (CSB-65/66) · rama `claude/cardshow-boletos`, sin push · pendiente qa + seguridad-lead
-- Hecho: E3 «ver ventas» (textos ratificados es/en). CSB-38: el QR web usa la misma lista y orden de variantes que el servidor (`a90ed239`) y junto a cada QR va el texto de DECISIONES E2b-2 (`1b25e63e`). E4 (`58c2b309`): sección «Card Show» y dos renglones en el estado de resultados de `/admin/m7`, **construida contra respuestas de prueba** (contra el servidor de E4: NO MEDIDO); 16 pruebas, vitest 8374 en verde (13 saltados), tsc 0, lint rc 0; 390/400/1280 px sin desplazamiento; `mockOnly` nuevas: 0.
-- Ajustes del arquitecto (`f047f7d5`): IVA negativo con «+», rótulo y nota propios; nota del Card Show bajo «IVA acumulado»; compras y pases no pagados dicen su estado en la ficha. Vitest 8393 en verde (13 saltados), tsc 0, lint rc 0; capturas a 390/1280 en es/en con datos de prueba, sin desplazamiento; `mockOnly` nuevas: 0.
-- Medido CSB-38: 2000/2000 códigos de semilla fija se leen (M/4 fijo falla 88/2000); elegir 6 boletos: mediana 14 ms, p95 20 ms aquí; vitest 8358 en verde (13 saltados), tsc 0, lint rc 0; Playwright `card-show-comprar` y `-boletos` en verde. `mockOnly` nuevas: 0.
-- Cerrado: el aviso «BLOQUEA LA VENTA» (`tickets/check`/`resend`) ya no aplica: publicados en `card-show-public.controller.ts:39,52`; `sales`, `attendees` y `preview-link` también existen.
-- NO MEDIDO: escaneo con cámara o celular real (ni su tiempo), pantallas contra el servidor real, Stripe real, lector de pantalla, Safari/iPhone, CI, E4 contra su servidor.
+## Frontend (frontend) — 2026-12-28 · §CARDSHOW-BOLETOS §12 (CSB-71, 73, 74) sobre E2–E4 · rama `claude/project-thread-bgww94`, sin push · pendiente qa + seguridad-lead
+- Hecho §12.1/12.3/12.4: `429 CS_HOLD_LIMIT` con su texto y minutos; el apartado se cuenta con `holdSeconds` del servidor (ya no con `reservedUntil` contra la hora del teléfono), al llegar a 0 se cierra la ventana y no hay «Pagar»; a media confirmación no se cierra (ni con X/Esc); `503 CS_BUSY` ya daba «Reintentar» con el mismo `clientKey` (prueba nueva). `StripePaymentModal` gana `onConfirmingChange` opcional; la tienda no lo usa.
+- Medido: CSB-71 rojo 4/4, CSB-73 rojo 3/3, CSB-74 rojo 2/2 antes del arreglo; vitest `card-show` + modal + checkout/envíos 818 en verde (1 saltado), tsc 0, lint rc 0, `next build` (mocks) y Playwright `card-show-comprar` 5/5; captura 390×844 en `gates/capturas-arreglos/`; `mockOnly` nuevas: 0.
+- Antes (E2/E3, QR CSB-38, E4 en `/admin/m7`): en sus commits (`a90ed239`, `1b25e63e`, `58c2b309`, `f047f7d5`); E4 se construyó contra respuestas de prueba.
+- NO MEDIDO: `holdSeconds` contra el servidor real (lo construye backend a la vez; si faltara, no se enseña cuenta atrás), Stripe real y 3-D Secure, iPhone con pantalla apagada, escaneo de QR con cámara, lector de pantalla, CI.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
