@@ -85,6 +85,17 @@ describe('⭐💰 D2a (M-66 = `M-SDX-D`): esquema, CHECKs, seeds y diales de Sky
       await expect(sx(d.shipment.id, set)).rejects.toThrow(new RegExp(check));
     });
 
+    it('§RASTREO-GUIAS-FUERA §3: los dos CHECK se ensanchan SOLO para la guía a mano con paquetería reconocida', async () => {
+      const followed = await db.mkDirect();
+      await expect(
+        sx(followed.shipment.id, `"labelSource"='manual', carrier='DHL', "trackingNumber"='F-${RUN}', "trackingCarrierCode"='dhl', "carrierStatus"='delivered', "carrierStatusAt"=now(), "deliveredNoticeSentAt"=now()`),
+      ).resolves.toBe(1);
+      const unfollowed = await db.mkDirect();
+      await expect(sx(unfollowed.shipment.id, `"labelSource"='manual', "carrierStatus"='delivered', "carrierStatusAt"=now()`)).rejects.toThrow(/shipment_carrier_status_requires_provider/);
+      // Con código pero sin origen declarado, el aviso de «entregado» sigue mordiendo (`NULL` no se cuela).
+      await expect(sx(unfollowed.shipment.id, `"trackingCarrierCode"='dhl', "deliveredNoticeSentAt"=now()`)).rejects.toThrow(/shipment_delivered_notice_skydropx_only/);
+    });
+
     it('las formas legales pasan: compra en vuelo (reclamo sin id), guía Skydropx en proceso, con número + estado, cancelada y confirmada, manual con número', async () => {
       const ok = [
         // reclamo de §19.7 paso 7 (sin id): «compra en vuelo» — §19.20.2 `in_flight`, PS-104 fila D2a

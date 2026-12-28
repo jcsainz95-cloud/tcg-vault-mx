@@ -22,6 +22,8 @@ export class ShippingProviderError extends Error {
    * (nunca viaja al cliente) ni al log.
    */
   providerBody?: unknown;
+  /** §RASTREO-GUIAS-FUERA §6: el `400`/`422` que dio el proveedor (distinguir «paquetería no disponible»). ⛔ No va a `details`. */
+  providerStatus?: number;
 
   constructor(
     public readonly code: ShippingProviderErrorCode,

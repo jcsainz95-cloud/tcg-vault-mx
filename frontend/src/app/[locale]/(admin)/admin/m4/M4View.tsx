@@ -12,6 +12,7 @@ import { ShipmentsQueue } from './ShipmentsQueue';
 import { ReplacementCasesPanel } from './ReplacementCasesPanel';
 import { M4_TABS, type M4Tab } from './tabs';
 import { DepartureBoard } from './DepartureBoard';
+import { ExternalTrackingNotice } from './ExternalTracking';
 
 
 /**
@@ -73,6 +74,13 @@ export function M4View({
   const [trackingTarget, setTrackingTarget] = useState<CaptureTarget | null>(null);
   const [openSeq, setOpenSeq] = useState(0);
   const [saved, setSaved] = useState<CaptureSaved | null>(null);
+
+  // RGF-Q6: la ventana se cierra al guardar y su foco no tiene a dónde volver; se lleva a lo que se anuncia (y el
+  // navegador lo trae a la vista si se guardó desde una tarjeta de abajo).
+  const savedRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (saved?.kind === 'manual') savedRef.current?.focus();
+  }, [saved]);
 
   function openTracking(target: CaptureTarget) {
     setSaved(null);
@@ -150,13 +158,18 @@ export function M4View({
       </div>
 
       {saved && (
-        <Banner variant="success" role="status">
-          {saved.kind === 'skydropx'
-            ? tSdx('label.saved', { ref: saved.ref, carrier: saved.carrier, number: saved.number })
-            : saved.kind === 'in_person'
-              ? t('statusActions.inPerson.done', { ref: saved.ref })
-              : ts('guide.saved', { ref: saved.ref })}
-        </Banner>
+        <div ref={savedRef} tabIndex={-1} data-testid="capture-saved" className="flex flex-col gap-6 outline-none focus-visible:shadow-focus">
+          <Banner variant="success" role="status">
+            {saved.kind === 'skydropx'
+              ? tSdx('label.saved', { ref: saved.ref, carrier: saved.carrier, number: saved.number })
+              : saved.kind === 'in_person'
+                ? t('statusActions.inPerson.done', { ref: saved.ref })
+                : ts('guide.saved', { ref: saved.ref })}
+          </Banner>
+          {saved.kind === 'manual' && saved.externalTracking && (
+            <ExternalTrackingNotice tracking={saved.externalTracking} carrier={saved.carrier ?? ''} />
+          )}
+        </div>
       )}
 
       <div role="tabpanel" id={`m4-panel-${tab}`} aria-labelledby={`m4-tab-${tab}`}>

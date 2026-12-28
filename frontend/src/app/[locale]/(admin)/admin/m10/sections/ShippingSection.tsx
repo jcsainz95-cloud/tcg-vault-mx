@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useId } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import {
@@ -244,6 +244,10 @@ function ShippingForm({
   const [format, setFormat] = useState(settings.shippingLabelFormat ?? 'standard');
   const [lowBalance, setLowBalance] = useState(settings.skydropxLowBalanceCents !== undefined ? centsToPesos(settings.skydropxLowBalanceCents) : '');
   const [poll, setPoll] = useState(String(settings.shippingTrackingPollMinutes ?? ''));
+  // §RASTREO-GUIAS-FUERA §6/§8: solo si el servidor trae la llave; nace apagado.
+  const hasExternalRegister = settings.shippingExternalTrackingRegister !== undefined;
+  const [externalRegister, setExternalRegister] = useState(settings.shippingExternalTrackingRegister === true);
+  const externalRegisterHelpId = useId();
   const [provider, setProvider] = useState(settings.shippingProvider ?? 'off');
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -285,6 +289,7 @@ function ShippingForm({
         ...(storeBlocked ? {} : { skydropxOriginSnapshot: storeAny ? (Object.fromEntries(STORE_FIELDS.map((f) => [f.key, store[f.key].trim() || null])) as StoreAddressSnapshot) : null }),
         shippingLabelFormat: format,
         shippingTrackingPollMinutes: Number(poll),
+        ...(hasExternalRegister && isSuperAdmin ? { shippingExternalTrackingRegister: externalRegister } : {}),
       };
       // 🔒 §19.30.2 (1): el saldo bajo es dial del dueño; un no dueño ⛔ no lo manda (el servidor lo quitaría igual).
       if (isOwner) patch.skydropxLowBalanceCents = pesosToCents(lowBalance) ?? 0;
@@ -521,6 +526,25 @@ function ShippingForm({
           <p className="font-mono text-xs text-muted">{t('providerNote')}</p>
         </div>
       </div>
+
+      {hasExternalRegister && (
+        <div className="flex flex-col gap-1" data-testid="shipping-external-register">
+          <label className="flex min-h-[44px] items-center gap-3 text-sm text-text">
+            <input
+              type="checkbox"
+              className="h-4 w-4 shrink-0 accent-accent"
+              checked={externalRegister}
+              disabled={!isSuperAdmin}
+              aria-describedby={externalRegisterHelpId}
+              onChange={(e) => setExternalRegister(e.target.checked)}
+            />
+            <span>{t('externalRegister.label')}</span>
+          </label>
+          <p id={externalRegisterHelpId} className="text-sm text-muted">
+            {t('externalRegister.help')}
+          </p>
+        </div>
+      )}
 
       <div className="flex flex-col gap-2">
         <Button

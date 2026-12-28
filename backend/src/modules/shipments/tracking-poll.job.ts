@@ -9,7 +9,7 @@
  * se consultan (criterio 241). No-op con `shipping_provider='off'` (SEC-SDX-12) y con el adaptador `noop`. Single-flight en
  * el proceso (la idempotencia la dan el `@@unique` del evento y los CAS; el candado evita trabajo doble).
  */
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ShipmentRequest } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
@@ -22,6 +22,8 @@ import { LabelClock, SHIPMENTS_LABEL_CLOCK } from './label-clock';
 import { ShipmentCarrierService } from './carrier-status.service';
 import { TRACKING_POLL_BATCH } from './label-verify.constants';
 import { INBOUND_ONLY, OUTBOUND_ONLY, isBuylistInbound } from './label-subject';
+import { ExternalGuideService } from './external-guide.service';
+import { isFollowableGuide } from './guide-follow';
 import { INBOUND_DELIVERED_STATUSES, INBOUND_MOVEMENT_LIST, SWEEP_PRE_POLL_LIMIT } from './inbound-carrier';
 import { REOPEN_WINDOW_MS } from '../buylist/inbound-carrier-move';
 
@@ -50,6 +52,8 @@ export class ShipmentTrackingPollJob {
     private readonly carrier: ShipmentCarrierService,
     @Inject(SHIPPING_PROVIDER_SELECTION) private readonly selection: ShippingProviderSelection,
     @Inject(SHIPMENTS_LABEL_CLOCK) private readonly clock: LabelClock,
+    // §RASTREO-GUIAS-FUERA. `@Optional()` por los unitarios legacy que construyen el job a mano.
+    @Optional() private readonly external?: ExternalGuideService,
   ) {}
 
   /** ¿Puede este proceso consultar al proveedor? (dial `shipping_provider` y adaptador configurado). */
@@ -129,7 +133,23 @@ export class ShipmentTrackingPollJob {
       const rows = [...outbound, ...inbound, ...reopenable]
         .sort((a, b) => (a.carrierPolledAt?.getTime() ?? -1) - (b.carrierPolledAt?.getTime() ?? -1) || (a.id < b.id ? -1 : 1))
         .slice(0, TRACKING_POLL_BATCH);
-      return await this.pollRows(rows);
+      // §RASTREO-GUIAS-FUERA §5: las hechas fuera van APARTE de los 50 (≤ 20 por ciclo, mismo cuerpo de efectos).
+      // RGF-S4: un fallo de ese lado ⛔ no deja sin sondeo a las compradas en el panel (ni es un `500` del job).
+      let failed = 0;
+      const guarded = async <T>(step: string, run: () => Promise<T>, fallback: T): Promise<T> => {
+        try {
+          return await run();
+        } catch (e) {
+          failed += 1;
+          this.logger.warn(`external_guides_${step}_failed: ${e instanceof Error ? e.message : String(e)}`);
+          return fallback;
+        }
+      };
+      await guarded('prepare', async () => this.external?.prepare(), undefined);
+      const outside = await guarded<ShipmentRequest[]>('due', async () => (this.external ? this.external.due(minutes) : []), []);
+      const out = await this.pollRows([...rows, ...outside]);
+      out.errors += failed;
+      return out;
     } finally {
       this.running = false;
     }
@@ -193,8 +213,8 @@ export class ShipmentTrackingPollJob {
       if (!this.pollable(row)) continue;
       out.polled += 1;
       try {
-        const mode = row.status === 'picking' ? 'processing' : 'track';
-        const r = await this.carrier.pollShipment(row, mode);
+        // §6: el alta solo la dispara el job (nunca «Actualizar rastreo»).
+        const r = await this.pollOne(row, true);
         out.events += r.events;
         out.applied += r.applied;
       } catch (e) {
@@ -210,11 +230,19 @@ export class ShipmentTrackingPollJob {
     return out;
   }
 
+  /** Guía hecha fuera ⇒ por paquetería y número; guía de Skydropx ⇒ por su id. */
+  private async pollOne(row: ShipmentRequest, register: boolean): Promise<{ events: number; applied: number }> {
+    if (this.external && isFollowableGuide(row)) return this.external.poll(row, { register });
+    return this.carrier.pollShipment(row, row.status === 'picking' ? 'processing' : 'track');
+  }
+
   /**
    * El dominio del sondeo (§19.10): guía de Skydropx viva en `guia`/`enviado`; y, para el disparo de UN envío
    * (`refresh-tracking`), también la «guía en proceso» (en `picking`, con id y sin número), que lee su número.
    */
   pollable(row: ShipmentRequest): boolean {
+    // §RASTREO-GUIAS-FUERA §4: «Skydropx o seguible».
+    if (isFollowableGuide(row)) return (row.status === 'guia' || row.status === 'enviado') && row.externalTrackingIssue !== 'stopped';
     if (row.labelSource !== 'skydropx' || !row.providerShipmentId || row.providerCanceledAt !== null) return false;
     if (row.status === 'guia' || row.status === 'enviado') return true;
     // §BUYLIST-RASTREO (reapertura): la guía de entrada de una solicitud cerrada por «no envió», aún viva ante el proveedor.
@@ -236,7 +264,7 @@ export class ShipmentTrackingPollJob {
     if (!row) throw BusinessException.notFound();
     if (!this.pollable(row)) return;
     try {
-      await this.carrier.pollShipment(row, row.status === 'picking' ? 'processing' : 'track');
+      await this.pollOne(row, false);
     } catch (e) {
       if (e instanceof ShippingProviderError) throw e.toBusinessException();
       throw e;

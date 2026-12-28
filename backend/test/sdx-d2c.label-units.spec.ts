@@ -256,6 +256,8 @@ describe('PS-132 (b) / C-11 (b) — censo de claves de los candados consultivos'
   it('la compra usa SKYDROPX_PURCHASE_LOCK_KEY con `try` (nunca espera); el fusible de huérfanas, ORPHAN_FUSE_LOCK_KEY', () => {
     const calls = advisoryLockCalls(files).filter((c) => c.path.includes('shipments/'));
     expect(calls).toEqual([
+      // §RASTREO-GUIAS-FUERA §6: el tope diario del alta externa (su tx no tiene red).
+      { path: 'src/modules/shipments/external-guide.service.ts', args: ['EXTERNAL_REGISTER_LOCK_KEY'] },
       { path: 'src/modules/shipments/label-purchase.service.ts', args: ['SKYDROPX_PURCHASE_LOCK_KEY'] },
       { path: 'src/modules/shipments/orphan-reconcile.service.ts', args: ['ORPHAN_FUSE_LOCK_KEY'] },
     ]);

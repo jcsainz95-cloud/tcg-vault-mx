@@ -84,6 +84,7 @@ import type {
   ShipmentQuoteResponse,
   ShipmentStatus,
   ShipmentTrackingRequest,
+  ShipmentTrackingResponse,
   DashboardDTO,
   InventoryItemDTO,
   AdminInventoryItemDetailDTO,
@@ -398,6 +399,7 @@ import type {
   ConsignmentNotesSearchDTO,
 } from '@/types/contract';
 import { mockGuestPickupQueue, mockGuestSessionReject, mockPickupGuiaRows, mockVoidPickupRowLabel } from './api/mock-contacto';
+import { mockExternalTrackingFor, mockExternalTrackingRows } from './mock/external-tracking';
 import * as m4ship from './mock/m4-ship';
 import * as sdx from './mock/skydropx';
 import * as spendMock from './mock/spend-alerts';
@@ -2196,6 +2198,7 @@ function mockLiveAdminShipments(): AdminShipmentDTO[] {
       return sdx.mockDecorateAdminShipment({ ...s, ...(m4ship.mockShipAdminAdditions(s.id) ?? {}), ...(live ? { status: live } : {}) });
     }),
     ...mockPickupGuiaRows(), // §CONTACTO §3.3 (opt-in)
+    ...mockExternalTrackingRows(), // §RASTREO-GUIAS-FUERA (opt-in)
   ];
 }
 
@@ -2925,9 +2928,9 @@ export async function getShippingBalance(): Promise<ShippingBalanceDTO> {
 export async function saveShipmentTracking(
   shipmentId: string,
   input: ShipmentTrackingRequest,
-): Promise<ShipmentDTO> {
+): Promise<ShipmentTrackingResponse> {
   if (!(MOCKS_BUILD && config.useMocks)) {
-    return apiRequest<ShipmentDTO>(`/admin/shipments/${shipmentId}/tracking`, {
+    return apiRequest<ShipmentTrackingResponse>(`/admin/shipments/${shipmentId}/tracking`, {
       method: 'POST',
       body: input,
     });
@@ -2941,6 +2944,7 @@ export async function saveShipmentTracking(
     throw translateFixtureError(e);
   }
   m4ship.mockSetShipStatus(shipmentId, 'guia');
+  const externalTracking = mockExternalTrackingFor(input.carrier, input.trackingNumber);
   const adminIdx = fx.mockAdminShipments.findIndex((s) => s.id === shipmentId);
   if (adminIdx >= 0) {
     fx.mockAdminShipments[adminIdx] = {
@@ -2948,6 +2952,7 @@ export async function saveShipmentTracking(
       carrier: input.carrier,
       trackingNumber: input.trackingNumber,
       status: 'guia',
+      externalTracking,
     };
   }
   const idx = fx.mockShipments.findIndex((s) => s.id === shipmentId);
@@ -2958,7 +2963,7 @@ export async function saveShipmentTracking(
       trackingNumber: input.trackingNumber,
       status: 'guia',
     };
-    return delay(fx.mockShipments[idx]);
+    return delay({ ...fx.mockShipments[idx], externalTracking });
   }
   if (adminIdx >= 0) {
     return delay({
@@ -2968,6 +2973,7 @@ export async function saveShipmentTracking(
       trackingNumber: input.trackingNumber,
       createdAt: fx.mockAdminShipments[adminIdx].requestedAt ?? new Date().toISOString(),
       items: [],
+      externalTracking,
     });
   }
   throw new ApiClientError(404, { code: 'NOT_FOUND', message: 'Shipment not found' });

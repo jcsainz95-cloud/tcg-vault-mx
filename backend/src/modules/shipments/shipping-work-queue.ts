@@ -52,7 +52,7 @@ export interface ShippingWorkQueueDeps {
 export async function carrierAlertShipmentIds(db: Db): Promise<string[]> {
   const rows = await db.shipmentRequest.findMany({
     where: { ...OUTBOUND_ONLY, carrierStatus: { in: [...CARRIER_ALERT_STATUSES, 'canceled'] } },
-    select: { id: true, status: true, labelSource: true, carrierStatus: true, providerCanceledAt: true },
+    select: { id: true, status: true, labelSource: true, carrierStatus: true, providerCanceledAt: true, trackingCarrierCode: true },
   });
   return rows.filter((r) => carrierAlertActive(r)).map((r) => r.id);
 }
