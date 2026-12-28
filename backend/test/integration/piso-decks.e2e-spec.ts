@@ -1,7 +1,7 @@
 /**
  * piso-decks.e2e-spec.ts — §PISO-DECKS (API_CONTRACT_PISO_DECKS §7, PD-1…PD-9) contra la app REAL y Postgres real.
  * Mundo propio (set, cartas, piezas y decks de la corrida). La curva se baja (piso general ≈ MX$6 visibles) para que el piso de decks
- * (MX$23) sea el que manda; se restaura al terminar junto con el dial, la pertenencia y los decks.
+ * (MX$20) sea el que manda; se restaura al terminar junto con el dial, la pertenencia y los decks.
  */
 import { Prisma } from '@prisma/client';
 import { createWshWorld, WshPerson, WshWorld } from './helpers/wishlist-db';
@@ -21,7 +21,8 @@ let floor: DecksFloorService;
 let sync: DecksFloorSyncService;
 let buyer: WshPerson;
 
-const F = 2300;
+/** El valor DE FÁBRICA (dueño 2026-12-28): `beforeAll` borra la clave, así que la suite arranca con él. */
+const F = 2000;
 const MARKET = 200;
 const DIALS = { iva_pct: 16, iva_transfer_pct: 100, stripe_fee_pct: 0.036, stripe_fee_fixed_cents: 300, cost_floor_mode: 'shadow' };
 const SHIPPING_ADDRESS = {
@@ -160,7 +161,7 @@ afterAll(async () => {
 });
 
 describe('§PISO-DECKS', () => {
-  it('control: sin pertenencia, las cartas baratas se venden al piso general (bajo MX$23)', async () => {
+  it('control: sin pertenencia, las cartas baratas se venden al piso general (bajo MX$20)', async () => {
     expect(lp).toBeDefined();
     await recompute();
     expect((await row(piece.poke))!.unitPriceCents).toBeLessThan(F);
@@ -190,7 +191,7 @@ describe('§PISO-DECKS', () => {
     await recompute();
   });
 
-  it('PD-1: ficha, búsqueda, carta, página y listado de decks dan 2300, con fila y sin fila', async () => {
+  it('PD-1: ficha, búsqueda, carta, página y listado de decks dan 2000, con fila y sin fila', async () => {
     for (const withRow of [true, false]) {
       if (withRow) await recompute();
       else await noRows();
@@ -221,7 +222,7 @@ describe('§PISO-DECKS', () => {
     }
   });
 
-  it('PD-1: cotización y sesión, con cuenta e invitado, cobran 2300 (con fila y sin fila)', async () => {
+  it('PD-1: cotización y sesión, con cuenta e invitado, cobran 2000 (con fila y sin fila)', async () => {
     for (const withRow of [true, false]) {
       if (withRow) await recompute();
       else await noRows();
@@ -253,7 +254,7 @@ describe('§PISO-DECKS', () => {
     ]);
   });
 
-  it('PD-1/§8: una fila VIEJA (calculada sin piso) se exhibe y se cobra a 2300 sin esperar la corrida', async () => {
+  it('PD-1/§8: una fila VIEJA (calculada sin piso) se exhibe y se cobra a 2000 sin esperar la corrida', async () => {
     await rawDial(0);
     await recompute();
     const stale = (await row(piece.special))!.unitPriceCents!;
@@ -277,7 +278,7 @@ describe('§PISO-DECKS', () => {
     await recompute();
   });
 
-  it('PD-2: con P ≥ 2300 no cambia monto, base ni mercado; fuera de decks, igual que antes', async () => {
+  it('PD-2: con P ≥ 2000 no cambia monto, base ni mercado; fuera de decks, igual que antes', async () => {
     const read = async () => {
       await recompute();
       return Promise.all(
@@ -300,7 +301,7 @@ describe('§PISO-DECKS', () => {
     ['iva_pct', 8],
     ['iva_transfer_pct', 50],
     ['stripe_fee_pct', 0.08],
-  ])('PD-3: al cambiar %s sigue 2300 y subtotal, IVA y total cuadran al centavo', async (dial, value) => {
+  ])('PD-3: al cambiar %s sigue 2000 y subtotal, IVA y total cuadran al centavo', async (dial, value) => {
     const original = DIALS[dial as keyof typeof DIALS];
     await w.setDial(dial as string, value);
     try {
@@ -328,7 +329,7 @@ describe('§PISO-DECKS', () => {
     }
   });
 
-  it('PD-7: precio a mano y override de variante bajo 2300 se respetan; gradeada y sellado igual; buylist idéntica', async () => {
+  it('PD-7: precio a mano y override de variante bajo 2000 se respetan; gradeada y sellado igual; buylist idéntica', async () => {
     const manual = await w.piece(card.poke.id, { listCents: 500 });
     const graded = await w.piece(card.poke.id, { listCents: null, productType: 'graded', rawCondition: null, gradingCompany: 'PSA', gradeValue: '9', certNumber: `PD-${w.run}` });
     const sealed = await w.piece(card.poke.id, { listCents: 900, productType: 'sealed', rawCondition: null, sealedCondition: 'mint' });
@@ -370,7 +371,7 @@ describe('§PISO-DECKS', () => {
     const stuck = await mk();
     await mkDeck(`pd-costo-${w.run}`, [hi.c.id, lo.c.id, stuck.c.id]);
     await sync.sync();
-    // El mínimo que se puede liberar es MX$25 (> MX$23): «mínimo menor que F» se mide con el dial en MX$50.
+    // El mínimo que se puede liberar es MX$25 (> MX$20): «mínimo menor que F» se mide con el dial en MX$50.
     const G = 5000;
     await rawDial(G);
     await w.setDial('cost_floor_mode', 'on');
@@ -596,6 +597,34 @@ describe('§PISO-DECKS', () => {
     }
   });
 
+  it('PD-9: nace en 2000 sin clave guardada y el dueño lo mueve: lo exhibido y lo cobrado siguen al dial (2500, luego 1800)', async () => {
+    await w.h.prisma.configSetting.deleteMany({ where: { key: 'decks_floor_cents' } });
+    floor.invalidate();
+    const seen = async (expected: number) => {
+      await settle();
+      expect((await api('GET', '/admin/pricing/decks-floor', w.adminToken)).body.floorCents).toBe(expected);
+      expect(await shownListing(piece.poke)).toBe(expected);
+      const client = await w.customer();
+      const free = await w.piece(card.poke.id, { listCents: null });
+      const q = await api('POST', '/checkout/quote', client.token, { inventoryItemIds: [free] });
+      expect([q.status, q.body.items[0].unitPriceCents]).toEqual([200, expected]);
+      const s = await api('POST', '/checkout/session', client.token, { inventoryItemIds: [free] });
+      expect([s.status, s.body.breakdown.subtotalCents]).toEqual([201, expected]);
+      expect((await w.h.prisma.orderItem.findFirstOrThrow({ where: { inventoryItemId: free } })).unitPriceCents).toBe(expected);
+    };
+    try {
+      await recompute();
+      await seen(2000);
+      for (const v of [2500, 1800]) {
+        expect((await putFloor(v)).status).toBe(200);
+        await seen(v);
+      }
+    } finally {
+      await putFloor(F);
+      await settle();
+    }
+  });
+
   it('PD-9: valores inválidos 422; solo super_admin; `PUT /admin/settings` no puede tocarlo', async () => {
     const stored = async () => [(await w.h.prisma.configSetting.findUnique({ where: { key: 'decks_floor_cents' } }))?.valueJson, await membership()];
     const was = await stored();
@@ -630,7 +659,7 @@ describe('§PISO-DECKS', () => {
     const mine = [...frozenPieces, control];
     const written = async (id: string) => {
       const r = (await row(id))!;
-      return [r.unitPriceCents, r.priceBasis, r.computedAt.getTime()] as const;
+      return [r.unitPriceCents, r.priceBasis, r.listPriceCents, r.fixedDisplayCents] as const;
     };
 
     // (a) fila del día escrita CON piso (la curva da menos de F).
@@ -651,13 +680,14 @@ describe('§PISO-DECKS', () => {
       evidence.resetCache();
       expect([...(await evidence.frozenOwnKeys([{ cardId: card.special.id, finish: 'normal' }]))]).toEqual([`${card.special.id}|normal`]);
 
-      // (c) dial a 0 por la ruta del panel + corrida: las congeladas no se reescriben; la de control sí baja.
+      // (c) dial a 0 por la ruta del panel + corrida: las congeladas CONSERVAN su precio base (§EVIDENCIA-L3 R2: se
+      // recalculan, no se saltan); la de control sí baja.
       expect((await putFloor(0)).status).toBe(200);
       await settle();
       const run = await lp.run('dial_change', mine);
-      // Mismo monto, base y `computedAt`: ni la corrida del panel ni ésta las reescribieron.
+      // Mismo monto, base y precio base: ni la corrida del panel ni ésta las bajaron.
       expect(await Promise.all(frozenPieces.map(written))).toEqual(before0);
-      expect([run.status, run.skippedCount]).toEqual(['ok', frozenPieces.length]);
+      expect([run.status, run.pricedCount, run.skippedCount]).toEqual(['ok', mine.length, 0]);
       const general = (await row(control))!.unitPriceCents!;
       expect(general).toBeLessThan(F);
       expect(await shownListing(control)).toBe(general);

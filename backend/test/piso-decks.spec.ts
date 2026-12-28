@@ -112,10 +112,10 @@ describe('§PISO-DECKS §4 — lectura del dial y la pertenencia (caché ≤ 60 
     expect((await s.context(61_001)).floorCents).toBe(4000);
   });
 
-  it('valor guardado inválido ⇒ 2300; sin fila ⇒ 2300 y sin cartas', async () => {
-    expect((await make(jest.fn().mockResolvedValue(rows(2350, ['c1']))).context()).floorCents).toBe(2300);
+  it('valor guardado inválido ⇒ 2000; sin fila ⇒ 2000 y sin cartas', async () => {
+    expect((await make(jest.fn().mockResolvedValue(rows(2350, ['c1']))).context()).floorCents).toBe(2000);
     const empty = await make(jest.fn().mockResolvedValue([])).context();
-    expect([empty.floorCents, empty.cardIds.size]).toEqual([2300, 0]);
+    expect([empty.floorCents, empty.cardIds.size]).toEqual([2000, 0]);
   });
 });
 

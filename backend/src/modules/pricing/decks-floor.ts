@@ -9,7 +9,7 @@ import { IvaDials, listEquivalentCentsOf } from '../../common/money';
 import { isOwnerPriceDecision } from './cost-floor';
 import type { SaleDecision } from './sale-decision.service';
 
-export const DECKS_FLOOR_DEFAULT_CENTS = 2300;
+export const DECKS_FLOOR_DEFAULT_CENTS = 2000;
 export const DECKS_FLOOR_MIN_CENTS = 100;
 export const DECKS_FLOOR_MAX_CENTS = 20_000;
 
