@@ -59,7 +59,7 @@ Manda sobre §CARDSHOW-EVENTOS (`…_EVENTOS.md` y `…_CRITERIOS.md`, «EV», r
 - POST `/card-show/tickets/resend` `{email, formToken}` → siempre `202` (salvo `formToken`: `400`, como en compras), **también pasadas las 3/h del buzón** (cuentan haya o no compra; el exceso se descarta en silencio, sin `429`; el de IP sigue). Responde **antes de buscar compras**. Luego encola (§6), si no lo está, cada compra `paid` del `mailboxHmac` con boleto `valid` de un evento sin terminar ni cancelar, o pase `valid` de este año o posterior; va a su correo guardado, con los QR vigentes.
 - POST `/card-show/mostrador/scan` `{code}` (`X-Mostrador-Token`) → `{result, kind?, attendee?, tier?, date?, arrivedAt?, opensFor?, used?, entries?}`.
 - GET|PUT `/admin/card-show/pass-seasons/:year` (`super_admin`) `{priceCents, capacity, salesOpenAt, salesLastDay|null, onlineSalesEnabled, onCancel}` + `{saved, entries, sold, reserved, lastSaleDay, shareCents, sale?, public, editions[] (con announced)}` (sin guardar: nulos; el evento del panel trae `sale`); `capacity` < vendidos ⇒ `409 CS_CAPACITY_BELOW_SOLD`. El `PATCH` de evento acepta `passEligible`. POST `/admin/card-show/preview-link` → `{url, expiresAt}` (§1).
-- **Límites:** compras 30/10 min por IP y 5 pendientes por buzón; `check` 60/min por IP; reenvío 3/h por buzón y 10/h por IP; escaneo 240/min por enlace; 5 pagos rechazados (contados en Stripe) vencen la compra. El `429` por IP trae `Retry-After`; sin él es el de buzón («Ya hay 5 compras sin pagar con ese correo; termina una o espera hasta 1 hora»).
+- **Límites:** compras 30/10 min por IP, lugares apartados sin pagar por red y 5 pendientes por buzón **y red** (§12.1); `check` 60/min por IP; reenvío 3/h por buzón y 10/h por IP; escaneo 240/min por enlace; 5 pagos rechazados (contados en Stripe) vencen la compra. El `429` por IP trae `Retry-After`; sin él es el de buzón («Ya hay 5 compras sin pagar con ese correo; termina una o espera hasta 1 hora»).
 
 ## 6. Cobro, correo, automático y finanzas
 - PaymentIntent **solo tarjeta** (`payment_method_types:['card']`), MXN, `metadata {kind:'card_show', orderId}`.
@@ -73,7 +73,7 @@ Manda sobre §CARDSHOW-EVENTOS (`…_EVENTOS.md` y `…_CRITERIOS.md`, «EV», r
 - Se calcula al leer. **Publicada antes del cierre del 31-ene.**
 - **AUTO:** reloj y Stripe; del dueño, solo eventos, precios y prender la venta.
 
-## 7. Migración (una sola, solo aditiva, en E1)
+## 7. Migración (solo aditiva, en E1; más la de §12.1)
 - Fuente ratificada: `20270118000000_card_show_boletos/migration.sql` (en disputa, `stripeRefundId` = id de la disputa). No reescribe filas; reversa: quitar lo añadido.
 - **Incluye** `auto` en `CardShowRefundSource`; `noticeSentAt?`, `noticeAttempts @default(0)` (`CHECK` ≥ 0) y `noticeNextAttemptAt?` en `CardShowRefund`.
 - Un boleto previo sin `dayId` ocupa cupo en todos los días y al escanear da `unknown` con alerta interna.
@@ -146,6 +146,7 @@ De EV siguen CSE-3.x (salvo torneos y boleto sin día), 4.x, 5.x y 6.x, por etap
 Contestadas 5 y 7 (HECHOS:692).
 6. ¿Menos de 3 ediciones en 2027 sin cancelación formal? Lo mismo, automático el 1-ene-2028: por pase, max(0, `entries` − realizadas − devueltas); se construye antes de dic-2027.
 8. Imagen al compartir: contestada por lo publicado (`DECISIONES.md` §CARDSHOW-FECHAS-2027): se queda, con las fechas 2027 vigentes; sin sede ni precio. No se vuelve a preguntar.
+9. ¿Cuántos lugares puede tener apartados sin pagar una misma red de internet (casa, local, celular)? Defecto: **20 a la vez y 40 por hora** (boletos y pases juntos; lo pagado no cuenta). Más alto ayuda a grupos grandes; más bajo estorba a quien quiera acaparar.
 
 ## 11. E3 (sobre EV §3.3). Solo `super_admin`; operador `403`
 - GET `…/events/:id/sales` → `{days:[{dayId, date, capacity|null, left|null, valid, reserved, early:Q, day:Q}], totals:{early:Q, day:Q, …M}, pass:{year, capacity, left, valid, reserved, qty, …M}|null}`; `Q={qty,cents}`, `M={grossCents, cardCents, cashCents, refundedCents, disputedCents, netCents, feeCents, feeMissing, pendingCents}`. Solo `kind=day`. Salvo `reserved|pending`, todo sale de compras con `paidAt`: la `auto` y sus filas no entran en nada (su comisión, en finanzas). `qty|cents|gross`: lo cobrado, aunque se devuelva. `card + cash = gross` (según `paymentMethod`, antes de devoluciones). `refunded` (`source≠dispute`) y `disputed`: filas sin `reversedAt`, topadas por compra (E4 §2); `net = gross − refunded − disputed`, sin restar comisión. `fee`: las recibidas; `feeMissing`: compras de tarjeta cobradas aún sin ella (el trabajo la reintenta 30 días); si >0, junto a la cifra «Comisión incompleta: falta la de 1 compra» / «faltan las de {n} compras». `capacity` nulo: «Sin límite». `valid`: hoy entran; `reserved|pending`: apartado vivo, fuera de `gross`. `pass`: la del año del evento; no suma en él.
@@ -165,3 +166,39 @@ Contestadas 5 y 7 (HECHOS:692).
 - CSB-52 (E2) [SEG] No honrado: dos a la vez ⇒ 1 reembolso; otro a las 25 h ⇒ 0 `refunds.create`. **Rojo:** crear sin listar.
 - CSB-53 (E2) Cobro sin compra: el correo falla 3 veces ⇒ sale 1 al 4.º; si falla la devolución, sale igual. **Rojo:** anotar tras devolver.
 - CSB-54 (E2) QR ilegible ⇒ sale igual, 1 error en log sin código; el correo dice cómo entrar sin QR. **Rojo:** retener o callar.
+
+## 12. Antes de publicar «Vender» (CSB-SA-1, CSB-QB-1, CSB-QA-1, CSB-SA-3; los cuatro entran). Manda sobre §§5 y 7
+Sin `@Query` nuevo: C-EQ-1 no aplica.
+
+### 12.1 Apartados sin pagar (`backend` + `frontend`)
+- **Red** = `ipThrottleKey(req.ip)` (`card-show-ip.util.ts:25`; IPv6 por /64). Se guarda solo `originHmac` (HMAC, clave HKDF `cs-origin` de `CARD_SHOW_LINK_SECRET`), nunca la IP. Migración nueva, solo aditiva, posterior a la última: `CardShowTicketOrder.originHmac String?` + índice `(originHmac, createdAt)`. El trabajo de cada minuto lo pone en nulo pasados 60 min de `createdAt`. `backend` comprueba que `req.ip` sea la del comprador y no la de un intermediario de la web; `seguridad-lead`, que el aviso de privacidad lo cubre.
+- **Lugares** = boletos + pases de compras sin `paidAt`, `pending|expired`, de esa red, con `reservedUntil` no nulo (sin cupo no se cuenta ni se topa). **A la vez** (`reservedUntil > ahora`) + los de esta compra ≤ **20**; **por hora** (`createdAt` de los últimos 60 min, vivos o vencidos) + los de esta ≤ **40**. Constantes junto a `THROTTLE`, no en el panel.
+- Se revisa **dentro del candado** de compras, solo en compra nueva (repetir `clientKey` nunca se topa), también con liga de prueba. `maxPerOrder` (≤ 10) y los 15 min no cambian.
+- Excedido ⇒ `429 CS_HOLD_LIMIT {retryAfterSeconds}` + `Retry-After` = primer instante en que esa compra cabría; sin compra ni cobro.
+- **Buzón:** los 5 pendientes se cuentan por `mailboxHmac` **y** `originHmac` (hoy solo buzón, `card-show-orders.service.ts:94-101`): otro, desde otra red, ya no bloquea al dueño del correo. Su respuesta y texto no cambian (`card-show-buy.ts:82`).
+- **Texto** (`BUY_COPY.server.holdLimit`; va en el `switch` de `BuyClient.tsx:160`, antes del `429` genérico de `:202`; lo escrito se conserva; minutos = techo de segundos / 60):
+  - es: «Desde tu red de internet ya hay muchos lugares apartados sin pagar. Termina ese pago o espera {n} minutos y vuelve a intentar; lo que escribiste sigue aquí.» (con 1: «espera 1 minuto»)
+  - en (referencia; la pantalla es solo es): “Too many places are already being held without payment from your internet network. Finish that payment or wait {n} minutes and try again; what you typed is still here.” (1: “wait 1 minute”)
+- **Residual aceptado:** quien use muchas redes (15 para 300) aún puede apartar todo; no se añade tope global (bloquearía a compradores reales).
+
+### 12.2 «Resumen» del evento = neto de «Ventas» (`backend`)
+- Manda el **neto** (§11). En `summary` (`card-show-events.service.ts:682,709-721`), boletos = compras `kind=day` **con `paidAt`, de cualquier `status`**; `ticketsCardCents|ticketsCashCents` = cobrado menos devuelto y disputado, por `paymentMethod`, con `cappedReturns` (`refund-cap.util.ts:23`; una fila revertida no resta). `cardFeeCents` = comisión de todas esas compras, aunque estén devueltas. `kpis.ordersPaid` sigue contando solo `status=paid`. Legado sigue en 0. Sin cambio de forma ni de textos.
+
+### 12.3 Apartado vencido en la ventana de pago (`frontend`; `holdSeconds`, `backend`)
+- `POST /card-show/orders` añade `holdSeconds|null` = segundos que le quedan al apartado según el reloj del servidor (≥ 0; `null` si `reservedUntil` es nulo). La pantalla cuenta desde que recibe la respuesta, no contra la hora del teléfono.
+- Al llegar a 0: la ventana de pago se cierra (o no se abre), desaparece «Pagar», y quedan a la vista `C.pay.holdExpired` (`card-show-buy.ts:94`, «Se acabó el tiempo del apartado. Toca «Empezar otra compra».»; en, referencia: “Your hold has expired. Tap ‘Start another purchase’.”) y «Empezar otra compra» (`:87`).
+- **Si ya se está confirmando el pago** (incluida la verificación del banco), no se cierra: si sale bien ⇒ «mis boletos» (el servidor decide pago tardío, §1); si falla ⇒ se cierra y aplica lo anterior. `StripePaymentModal` puede ganar un aviso opcional de «confirmando»; la tienda no cambia.
+
+### 12.4 La fila de compras no agota la base (CSB-SA-3; entra: misma ruta, sin migración y la venta abre con ella)
+- Antes de abrir la transacción de **crear** (`inCardShowOrdersTx`, `card-show-order-lock.util.ts:20`), turno en memoria por proceso: máx. **2** a la vez, hasta **100** en espera y ≤ **10 s**. Lleno o vencida la espera ⇒ `503 CS_BUSY` + `Retry-After: 5`, sin compra; la pantalla ya muestra «Reintentar» con el mismo `clientKey` (`card-show-buy.ts:83`). Cobros, avisos de Stripe y trabajos no pasan por el turno.
+
+### 12.5 Criterios
+- CSB-68 [SEG] e2e, cupo 300 y 200 pases: una red manda 30 compras de 10 en paralelo ⇒ 2 `201` y 28 `429 CS_HOLD_LIMIT`; quedan 280 (pases: 180); otra red compra. **Rojo:** 300/300, o contar fuera del candado.
+- CSB-69 [SEG] Vencidos 20, otros 20 pasan; el 41.º dentro de 60 min ⇒ `429` con `Retry-After`; al cumplirse, pasa. Con 50 lugares **pagados** por la red, pasa. **Rojo:** contar pagados o no contar vencidos.
+- CSB-70 [SEG] 5 pendientes de la red A con el correo X: desde B con X ⇒ `201`; la 6.ª desde A ⇒ `429`. La IP no está en base ni log; `originHmac` nulo tras 60 min. **Rojo:** buzón sin red o IP en claro.
+- CSB-71 [F] `CS_HOLD_LIMIT` muestra su texto con minutos y conserva lo escrito. **Rojo:** «Hiciste muchos intentos» o el texto del buzón.
+- CSB-72 [B] e2e: cobrado 102000 en boletos y 24000 devueltos en parte ⇒ `summary` tarjeta + efectivo = `sales.totals.netCents` = 78000 y misma comisión; igual con devolución total, disputa perdida y revertida. **Rojo:** sumar `totalCents` o filtrar `status=paid`.
+- CSB-73 [F] Ventana abierta y `holdSeconds` agotado ⇒ cerrada, sin «Pagar», se lee `holdExpired`; con el reloj del teléfono 20 min adelantado y `holdSeconds=900` se puede pagar. **Rojo:** ventana encima o usar `Date.parse(reservedUntil)` contra la hora local.
+- CSB-74 [F] Vence mientras confirma ⇒ sigue abierta; éxito ⇒ «mis boletos»; rechazo ⇒ cerrada con `holdExpired`. **Rojo:** desmontar a media confirmación.
+- CSB-75 [SEG] Pool de 5 y 200 compras a la vez: nunca más de 2 transacciones de creación, 0 `P2024`, una consulta de la tienda < 1 s; el exceso es `503 CS_BUSY` sin fila. **Rojo:** sin turno.
+- Pruebas previas que lanzan muchas compras (CSB-8, 9) usan redes distintas.
