@@ -1,0 +1,67 @@
+/**
+ * §RASTREO-GUIAS-FUERA §2 — `resolveCarrierCode` y las funciones puras de la guía seguible. Datos inventados.
+ */
+import { guideKeyOf, hasTrackedGuide, isFollowableGuide, queryTrackingNumber, resolveCarrierCode } from '../src/modules/shipments/guide-follow';
+
+describe('§2 resolveCarrierCode — exactamente una paquetería o nada', () => {
+  it.each([
+    ['FedEx', 'fedex'],
+    ['fed ex', 'fedex'],
+    ['Fed-Ex Express', 'fedex'],
+    ['DHL', 'dhl'],
+    ['dhl express', 'dhl'],
+    ['Estafeta', 'estafeta'],
+    ['  ESTAFETA terrestre ', 'estafeta'],
+    ['UPS', 'ups'],
+    ['Paquetexpress', 'paquetexpress'],
+    ['Paquete Express', 'paquetexpress'],
+    ['99minutos', 'ninetynineminutes'],
+    ['99 Minutos', 'ninetynineminutes'],
+    ['99 min', 'ninetynineminutes'],
+    ['AMPM', 'ampm'],
+    ['am pm', 'ampm'],
+    ['JT', 'jtexpress'],
+    ['J&T Express', 'jtexpress'],
+    ['J & T', 'jtexpress'],
+    ['Éstáfeta', 'estafeta'],
+  ])('«%s» ⇒ %s', (text, code) => {
+    expect(resolveCarrierCode(text)).toBe(code);
+  });
+
+  it.each(['', '   ', 'mensajería local', 'grupos', 'upsala', 'dhl / estafeta', 'FedEx o UPS', null, undefined])('«%s» ⇒ null', (text) => {
+    expect(resolveCarrierCode(text)).toBeNull();
+  });
+
+  it('los pares código/etiqueta de las tarifas compradas se aceptan sin mantener nada', () => {
+    const pairs = [{ carrierName: 'tresguerras', carrierLabel: 'Tres Guerras' }];
+    expect(resolveCarrierCode('Tres Guerras', pairs)).toBe('tresguerras');
+    expect(resolveCarrierCode('tresguerras', pairs)).toBe('tresguerras');
+    expect(resolveCarrierCode('Tres Guerras')).toBeNull();
+    expect(resolveCarrierCode('Tres Guerras y DHL', pairs)).toBeNull();
+    expect(resolveCarrierCode('x', [{ carrierName: '', carrierLabel: '' }, { carrierName: null, carrierLabel: null }])).toBeNull();
+  });
+
+  it('número para consultar: sin espacios ni guiones', () => {
+    expect(queryTrackingNumber(' 79-4874 381730 ')).toBe('794874381730');
+  });
+
+  it('guideKeyOf: el id de Skydropx, o `ext:{code}:{número}`; sin ninguno ⇒ null', () => {
+    expect(guideKeyOf({ providerShipmentId: 'abc', trackingCarrierCode: 'dhl', trackingNumber: 'N1' })).toBe('abc');
+    expect(guideKeyOf({ providerShipmentId: null, trackingCarrierCode: 'dhl', trackingNumber: 'N1' })).toBe('ext:dhl:N1');
+    expect(guideKeyOf({ providerShipmentId: null, trackingCarrierCode: null, trackingNumber: 'N1' })).toBeNull();
+  });
+
+  it('seguible = salida ∧ a mano ∧ número ∧ código ∧ no se recoge', () => {
+    const base = { kind: 'outbound', labelSource: 'manual', trackingNumber: 'N1', trackingCarrierCode: 'dhl', fulfillment: 'ship', providerShipmentId: null } as const;
+    expect(isFollowableGuide(base)).toBe(true);
+    expect(isFollowableGuide({ ...base, kind: 'buylist_inbound' })).toBe(false);
+    expect(isFollowableGuide({ ...base, labelSource: 'skydropx' })).toBe(false);
+    expect(isFollowableGuide({ ...base, labelSource: 'in_person' })).toBe(false);
+    expect(isFollowableGuide({ ...base, trackingNumber: null })).toBe(false);
+    expect(isFollowableGuide({ ...base, trackingCarrierCode: null })).toBe(false);
+    expect(isFollowableGuide({ ...base, fulfillment: 'pickup_lak' })).toBe(false);
+    expect(hasTrackedGuide({ labelSource: 'skydropx', trackingCarrierCode: null })).toBe(true);
+    expect(hasTrackedGuide({ labelSource: 'manual', trackingCarrierCode: 'dhl' })).toBe(true);
+    expect(hasTrackedGuide({ labelSource: 'manual', trackingCarrierCode: null })).toBe(false);
+  });
+});

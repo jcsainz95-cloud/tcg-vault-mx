@@ -2110,6 +2110,12 @@ model ShipmentRequest {
   carrierStatus             CarrierStatus? // último estado CRUDO (null ⇔ manual o sin sondeo)
   carrierStatusAt           DateTime? // instante del ÚLTIMO CAMBIO de carrierStatus
   carrierPolledAt           DateTime? // último sondeo
+  // §RASTREO-GUIAS-FUERA §3: seguimiento de una guía a mano. CHECKs ensanchados en la migración.
+  trackingCarrierCode       String? // código de paquetería reconocido (null ⇔ no se sigue)
+  trackingFollowSince       DateTime?
+  externalTrackingRef       String? // id en la cuenta de Skydropx; ⛔ NO es providerShipmentId (no activa cancelar ni costos)
+  externalTrackingIssue     String? // not_found | carrier_unavailable | old_events | stopped
+  externalRegisteredAt      DateTime? // sello del único alta en Skydropx (§6)
   labelProcessingSince      DateTime? // ≠ null ⇔ reclamo de compra vivo: «en vuelo» (sin providerShipmentId) o «en proceso» (con él, sin número)
   branchNoticeSentAt        DateTime? // sello AV-18
   deliveredNoticeSentAt     DateTime? // sello AV-17 (solo Skydropx, CHECK)
