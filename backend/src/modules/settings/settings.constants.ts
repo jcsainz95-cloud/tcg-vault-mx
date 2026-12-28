@@ -394,6 +394,8 @@ export const SettingKey = {
   SHIPPING_PACKAGE_RULE_BOX_MIN_CARDS: 'shipping_package_rule_box_min_cards',
   SKYDROPX_LOW_BALANCE_CENTS: 'skydropx_low_balance_cents',
   SHIPPING_TRACKING_POLL_MINUTES: 'shipping_tracking_poll_minutes',
+  // §RASTREO-GUIAS-FUERA §6: dar de alta en la cuenta de Skydropx las guías hechas fuera (puede costar, NO MEDIDO).
+  SHIPPING_EXTERNAL_TRACKING_REGISTER: 'shipping_external_tracking_register',
   // §BUYLIST-RASTREO — cada cuántos minutos se sondea la guía de ENTRADA de una solicitud aceptada.
   BUYLIST_INBOUND_TRACKING_POLL_MINUTES: 'buylist_inbound_tracking_poll_minutes',
   // §BUYLIST-RASTREO G3-3 — días sin escaneo nuevo de una `en_transito` antes de la alerta «Sin movimiento de la paquetería».
@@ -746,6 +748,7 @@ export const SETTING_DEFAULTS: Record<SettingKeyType, unknown> = {
   [SettingKey.SHIPPING_PACKAGE_RULE_BOX_MIN_CARDS]: 60,
   [SettingKey.SKYDROPX_LOW_BALANCE_CENTS]: 100000, // MX$1,000 — HECHOS.md:62 (v1.80.12.9, §19.29.2; antes 50000)
   [SettingKey.SHIPPING_TRACKING_POLL_MINUTES]: 60,
+  [SettingKey.SHIPPING_EXTERNAL_TRACKING_REGISTER]: false, // nace APAGADO (§0: sin medición)
   [SettingKey.BUYLIST_INBOUND_TRACKING_POLL_MINUTES]: 60,
   [SettingKey.BUYLIST_INBOUND_STALLED_DAYS]: 10,
   [SettingKey.SHIPPING_INSURANCE_TIERS]: DEFAULT_SHIPPING_INSURANCE_TIERS, // HECHOS.md:48 — $2,500 ⇒ $25; $10,000 ⇒ $170
@@ -1521,6 +1524,7 @@ export const SETTING_VALIDATORS: Record<SettingKeyType, (v: unknown) => string |
   [SettingKey.SHIPPING_PACKAGE_RULE_BOX_MIN_CARDS]: validateIntRange(1, 500),
   [SettingKey.SKYDROPX_LOW_BALANCE_CENTS]: (v) => (isInt(v) && v >= 0 ? null : 'must be an integer >= 0 (cents)'),
   [SettingKey.SHIPPING_TRACKING_POLL_MINUTES]: validateIntRange(5, 1440),
+  [SettingKey.SHIPPING_EXTERNAL_TRACKING_REGISTER]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
   [SettingKey.BUYLIST_INBOUND_TRACKING_POLL_MINUTES]: validateIntRange(15, 1440),
   [SettingKey.BUYLIST_INBOUND_STALLED_DAYS]: validateIntRange(2, 90),
   [SettingKey.SHIPPING_INSURANCE_TIERS]: validateInsuranceTiers,
@@ -1709,6 +1713,7 @@ export const SETTING_DTO_MAP: Record<string, SettingKeyType> = {
   shippingPackageRuleBoxMinCards: SettingKey.SHIPPING_PACKAGE_RULE_BOX_MIN_CARDS,
   skydropxLowBalanceCents: SettingKey.SKYDROPX_LOW_BALANCE_CENTS,
   shippingTrackingPollMinutes: SettingKey.SHIPPING_TRACKING_POLL_MINUTES,
+  shippingExternalTrackingRegister: SettingKey.SHIPPING_EXTERNAL_TRACKING_REGISTER,
   shippingInsuranceTiers: SettingKey.SHIPPING_INSURANCE_TIERS,
   shippingInsuranceMode: SettingKey.SHIPPING_INSURANCE_MODE,
   shippingInsuranceStepCents: SettingKey.SHIPPING_INSURANCE_STEP_CENTS,

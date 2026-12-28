@@ -200,7 +200,8 @@ export class ShipmentTrackingPollJob {
       if (!this.pollable(row)) continue;
       out.polled += 1;
       try {
-        const r = await this.pollOne(row);
+        // §6: el alta solo la dispara el job (nunca «Actualizar rastreo»).
+        const r = await this.pollOne(row, true);
         out.events += r.events;
         out.applied += r.applied;
       } catch (e) {
@@ -217,8 +218,8 @@ export class ShipmentTrackingPollJob {
   }
 
   /** Guía hecha fuera ⇒ por paquetería y número; guía de Skydropx ⇒ por su id. */
-  private async pollOne(row: ShipmentRequest): Promise<{ events: number; applied: number }> {
-    if (this.external && isFollowableGuide(row)) return this.external.poll(row);
+  private async pollOne(row: ShipmentRequest, register: boolean): Promise<{ events: number; applied: number }> {
+    if (this.external && isFollowableGuide(row)) return this.external.poll(row, { register });
     return this.carrier.pollShipment(row, row.status === 'picking' ? 'processing' : 'track');
   }
 
@@ -250,7 +251,7 @@ export class ShipmentTrackingPollJob {
     if (!row) throw BusinessException.notFound();
     if (!this.pollable(row)) return;
     try {
-      await this.pollOne(row);
+      await this.pollOne(row, false);
     } catch (e) {
       if (e instanceof ShippingProviderError) throw e.toBusinessException();
       throw e;

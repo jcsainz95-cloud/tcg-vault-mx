@@ -64,7 +64,10 @@ describe('D2a — los doce diales de Skydropx en las CUATRO tablas (§19.19.12)'
     const shippingish = Object.keys(SETTING_DTO_MAP).filter((k) => /^(shipping|skydropx)/.test(k) && k !== 'shippingFeeCents' && k !== 'shippingLabelReissueMaxPerShipment'); // el envío al comprador no es de Skydropx; el tope TG-2 es de §19.29.8 // el envío al comprador (M10 desde v1.0) no es de Skydropx
     // §SEGURO-DIN §3 (L1): cinco claves ADITIVAS (sin migración; defecto por código) además de las doce. La lista sigue CERRADA.
     const SEGURO_DIN = ['shippingInsuranceMode', 'shippingInsuranceStepCents', 'shippingInsuranceFloorCents', 'shippingInsuranceCapCents', 'shippingInsuranceCurveAuto'];
-    expect(shippingish.sort()).toEqual([...Object.keys(EXPECTED), ...SEGURO_DIN].sort());
+    // §RASTREO-GUIAS-FUERA §6: una más (bool, defecto `false` por código; sin migración).
+    const RASTREO_FUERA = ['shippingExternalTrackingRegister'];
+    expect(shippingish.sort()).toEqual([...Object.keys(EXPECTED), ...SEGURO_DIN, ...RASTREO_FUERA].sort());
+    expect(SETTING_DEFAULTS[SettingKey.SHIPPING_EXTERNAL_TRACKING_REGISTER]).toBe(false);
     expect(Object.values(SettingKey)).not.toContain('shipping_declared_value_cap_cents');
     expect(M66).not.toMatch(/declared_value_cap/);
   });

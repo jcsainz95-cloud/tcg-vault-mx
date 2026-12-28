@@ -7,7 +7,14 @@ import { E2EHarness } from './helpers/e2e-app';
 import { R, ShipPrepDb } from './helpers/ship-prep-db';
 import { NoticeRecorder, createLabelWorld, dial, errCode, providerOn, ready, restoreDials } from './helpers/label-db';
 import { FakeShippingProvider } from '../../src/modules/shipping-provider/fake-shipping-provider';
-import { ShippingProviderError } from '../../src/modules/shipping-provider/shipping-provider.errors';
+import {
+  ShippingProviderError,
+  ShippingProviderPurchaseInFlightError,
+  SkydropxMutationForbiddenError,
+} from '../../src/modules/shipping-provider/shipping-provider.errors';
+import { ExternalGuideService } from '../../src/modules/shipments/external-guide.service';
+import { ShipmentLabelRecoveryService, inFlightCandidates } from '../../src/modules/shipments/label-recovery.service';
+import { DEFAULT_LABEL_VERIFY_CONFIG } from '../../src/modules/shipments/label-verify.constants';
 import { ManualLabelClock } from '../../src/modules/shipments/label-clock';
 import { ShipmentsService } from '../../src/modules/shipments/shipments.service';
 import { toCustomerTimeline } from '../../src/modules/shipments/customer-timeline';
@@ -98,6 +105,8 @@ describe('§RASTREO-GUIAS-FUERA — las guías hechas fuera se siguen solas', ()
     fake.external.clear();
     fake.onTrack = null;
     fake.recentOverride = null;
+    // La lista de la cuenta se cachea una hora en el proceso y aquí el reloj vuelve atrás entre pruebas.
+    (h.app.get(ExternalGuideService) as unknown as { listing: unknown }).listing = null;
     // Cada prueba deja sus guías fuera del lote de la siguiente.
     await h.prisma.shipmentRequest.updateMany({
       where: { id: { in: db.shipments }, status: { in: ['guia', 'enviado'] } },
@@ -397,4 +406,154 @@ describe('§RASTREO-GUIAS-FUERA — las guías hechas fuera se siguen solas', ()
     expect(errCode(r)).toBe('200');
     expect(await row(pickupOrder.shipment.id)).toMatchObject({ status: 'entregado', labelSource: 'in_person', trackingNumber: null });
   });
+
+  // ================================================================ §6 / RGF-8 — el alta en Skydropx (nace APAGADA)
+
+  describe('RGF-8 — alta en la cuenta (§6)', () => {
+    const posts = (number: string) => fake.callsOf('registerExternal').filter((c) => (c.input as { trackingNumber: string }).trackingNumber === number);
+    const on = () => dial(h, 'shipping_external_tracking_register', true);
+    const aDayLater = () => cycle(25 * H);
+    const registerAudits = () => h.prisma.auditLog.deleteMany({ where: { entityId: { in: db.shipments }, action: { startsWith: 'shipment.external_register' } } });
+
+    beforeEach(async () => {
+      fake.registerOutcomes.length = 0;
+      fake.onRegister = null;
+      await registerAudits();
+    });
+
+    afterEach(async () => {
+      await dial(h, 'shipping_external_tracking_register', false);
+    });
+
+    it('apagado (como nace) ⇒ ningún POST aunque pasen días sin eventos', async () => {
+      await h.prisma.configSetting.deleteMany({ where: { key: 'shipping_external_tracking_register' } });
+      const s = await manual('DHL');
+      await aDayLater();
+      await aDayLater();
+      expect(tracked(s.number).length).toBeGreaterThanOrEqual(2);
+      expect(fake.callsOf('registerExternal')).toHaveLength(0);
+    });
+
+    it('encendido: nada antes de 24 h; después UN POST con su referencia, y se sigue por ella', async () => {
+      await on();
+      const s = await manual('DHL');
+      await cycle();
+      expect(posts(s.number)).toHaveLength(0);
+      fake.registerOutcomes.push({ shipmentId: `alta-${RUN}` });
+      await aDayLater();
+      await aDayLater();
+      await aDayLater();
+      expect(posts(s.number)).toHaveLength(1);
+      expect(posts(s.number)[0].input).toEqual({ carrierCode: 'dhl', trackingNumber: s.number });
+      const after = await row(s.id);
+      expect(after).toMatchObject({ externalTrackingRef: `alta-${RUN}`, providerShipmentId: null });
+      expect(after.externalRegisteredAt).not.toBeNull();
+      expect(fake.callsOf('getShipment').map((c) => c.input)).toContain(`alta-${RUN}`);
+    });
+
+    it('con la lista de la cuenta ilegible, o si el número responde sin eventos, o con eventos viejos ⇒ NO se da de alta', async () => {
+      await on();
+      const s = await manual('DHL');
+      fake.recentOverride = () => ({ readable: false, coversFrom: false, shipments: [] });
+      await aDayLater();
+      fake.recentOverride = null;
+      fake.setExternal('dhl', s.number, []);
+      await aDayLater();
+      fake.setExternal('dhl', s.number, [{ status: 'delivered', occurredAt: at(-30 * D) }]);
+      await aDayLater();
+      expect(posts(s.number)).toHaveLength(0);
+    });
+
+    it(`ciclos simultáneos: como mucho un POST por guía, ${N} rondas (proporción)`, async () => {
+      await on();
+      const external = h.app.get(ExternalGuideService);
+      let ok = 0;
+      for (let round = 0; round < N; round += 1) {
+        await registerAudits();
+        const s = await manual('DHL');
+        clock.advance(25 * H);
+        const before = await row(s.id);
+        // La lista ya leída (vacía): así las 5 lecturas llegan TODAS al alta y lo que las frena es el candado y el sello.
+        (external as unknown as { listing: unknown }).listing = { at: clock.now().getTime(), shipments: [] };
+        await Promise.all(Array.from({ length: 5 }, () => external.poll(before, { register: true })));
+        if (posts(s.number).length === 1) ok += 1;
+        await h.prisma.shipmentRequest.update({ where: { id: s.id }, data: { externalTrackingIssue: 'stopped' } });
+      }
+      expect(`${ok}/${N}`).toBe(`${N}/${N}`);
+    });
+
+    it.each([
+      ['timeout / 5xx (incierto)', () => new ShippingProviderPurchaseInFlightError(ShippingProviderError.busy('external_register')), 1],
+      ['403 (no dice que no se procesó)', () => ShippingProviderError.error('external_register', 403), 1],
+      ['429 (no procesado)', () => ShippingProviderError.busy('external_register'), 2],
+      ['401 (no procesado)', () => ShippingProviderError.error('external_register', 401), 2],
+      ['candado de gasto cerrado (no salió)', () => new SkydropxMutationForbiddenError('not_enabled', 'external_register'), 2],
+    ])('%s ⇒ POSTs en dos turnos: %s', async (_name, error, expected) => {
+      await on();
+      const s = await manual('DHL');
+      fake.registerOutcomes.push({ throws: error() });
+      await aDayLater();
+      await aDayLater();
+      await aDayLater();
+      expect(posts(s.number)).toHaveLength(expected);
+    });
+
+    it('422 ⇒ `carrier_unavailable` y no se repite', async () => {
+      await on();
+      const s = await manual('DHL');
+      const e = ShippingProviderError.rejected('external_register', null, 'no disponible');
+      e.providerStatus = 422;
+      fake.registerOutcomes.push({ throws: e });
+      await aDayLater();
+      await aDayLater();
+      expect(posts(s.number)).toHaveLength(1);
+      expect((await detail(s.id)).externalTracking.state).toBe('carrier_unavailable');
+    });
+
+    it('corregir el número permite UNA alta del nuevo; volver al anterior no lo da de alta otra vez', async () => {
+      await on();
+      const s = await manual('DHL');
+      await aDayLater();
+      const other = nextNumber();
+      await capture(s.id, 'DHL', other);
+      await aDayLater();
+      await capture(s.id, 'DHL', s.number);
+      await aDayLater();
+      await aDayLater();
+      expect(posts(s.number)).toHaveLength(1);
+      expect(posts(other)).toHaveLength(1);
+    });
+
+    it('a lo sumo 20 altas en 24 h', async () => {
+      await on();
+      for (let i = 0; i < 23; i += 1) await manual('DHL');
+      fake.calls.length = 0;
+      clock.advance(25 * H);
+      await job();
+      await job();
+      expect(fake.callsOf('registerExternal')).toHaveLength(20);
+    });
+
+    it('§19.28: un registro externo (con referencia o de resultado incierto) no es candidato de una compra en vuelo', async () => {
+      await on();
+      const known = await manual('DHL');
+      const unsure = await manual('DHL');
+      await h.prisma.shipmentRequest.update({ where: { id: unsure.id }, data: { externalTrackingIssue: 'stopped' } });
+      fake.registerOutcomes.push({ shipmentId: `alta-ref-${RUN}` });
+      await aDayLater();
+      await h.prisma.shipmentRequest.update({ where: { id: unsure.id }, data: { externalTrackingIssue: null, carrierPolledAt: null } });
+      fake.registerOutcomes.push({ throws: new ShippingProviderPurchaseInFlightError(ShippingProviderError.busy('external_register')) });
+      await job();
+      expect(posts(unsure.number)).toHaveLength(1);
+      const since = clock.now();
+      const entry = (providerShipmentId: string, trackingNumber: string) => ({
+        providerShipmentId, trackingNumber, createdAt: since.toISOString(), carrierName: 'dhl', totalCents: null, postalCodeTo: null, source: 'api', hasError: false, providerReference: null,
+      });
+      const listed = [entry(`alta-ref-${RUN}`, known.number), entry(`alta-sin-ref-${RUN}`, unsure.number), entry(`ajena-${RUN}`, 'OTRA-GUIA')];
+      const recovery = h.app.get(ShipmentLabelRecoveryService) as unknown as { knownIdsAmong(l: typeof listed, since: Date): Promise<Set<string>> };
+      const ids = await recovery.knownIdsAmong(listed, since);
+      expect(inFlightCandidates(listed, ids, since, DEFAULT_LABEL_VERIFY_CONFIG).map((c) => c.providerShipmentId)).toEqual([`ajena-${RUN}`]);
+    });
+  });
+
 });

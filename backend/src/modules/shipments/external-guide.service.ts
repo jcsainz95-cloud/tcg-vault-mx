@@ -3,15 +3,21 @@
  * salida hechas FUERA del panel. Este servicio solo LEE al proveedor y decide qué evento es creíble; los efectos los hace el
  * único cuerpo, `ShipmentCarrierService.applyCarrierStatus`. ⛔ Ante la duda, un evento NO se aplica.
  */
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Prisma, ShipmentRequest } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { SettingsService } from '../settings/settings.service';
+import { SettingKey } from '../settings/settings.constants';
 import { SHIPPING_PROVIDER_SELECTION } from '../shipping-provider/shipping-provider.module';
 import { ShippingProviderSelection } from '../shipping-provider/shipping-provider.factory';
-import { ShippingProviderError } from '../shipping-provider/shipping-provider.errors';
+import {
+  ShippingProviderError,
+  ShippingProviderPurchaseInFlightError,
+  SkydropxMutationForbiddenError,
+} from '../shipping-provider/shipping-provider.errors';
 import { ProviderEvent, RecentProviderShipment } from '../shipping-provider/shipping-provider.port';
 import { LabelClock, SHIPMENTS_LABEL_CLOCK } from './label-clock';
-import { ShipmentCarrierService, carrierEventsOf } from './carrier-status.service';
+import { CARRIER_ACTOR, ShipmentCarrierService, carrierEventsOf } from './carrier-status.service';
 import { CarrierPair, guideKeyOf, isFollowableGuide, loadCarrierPairs, queryTrackingNumber, resolveCarrierCode } from './guide-follow';
 import { OUTBOUND_ONLY } from './label-subject';
 import { NOT_PICKUP, isPickupShipment } from './pickup-shipment';
@@ -24,8 +30,22 @@ export const EXTERNAL_ASSIGN_BATCH = 500;
 export const EXTERNAL_NO_DATA_MS = 72 * HOUR;
 export const EXTERNAL_STOP_MS = 60 * DAY;
 export const ACCOUNT_LIST_TTL_MS = HOUR;
+/** §6: alta en la cuenta — a las 24 h sin eventos y a lo sumo 20 en 24 h. */
+export const EXTERNAL_REGISTER_AFTER_MS = DAY;
+export const EXTERNAL_REGISTER_DAILY_CAP = 20;
+/** Candado consultivo del tope diario del alta (propio; censo `lock-keys`). */
+export const EXTERNAL_REGISTER_LOCK_KEY = 65_310_730;
+const REGISTER_ACTION = 'shipment.external_register';
+const REGISTER_RELEASED_ACTION = 'shipment.external_register_released';
 /** §4 «dato dudoso»: antes de `requestedAt − 24 h` no es de este envío; más de 24 h en el futuro tampoco se cree. */
 const EVENT_SLACK_MS = DAY;
+
+/** §6: ¿el fallo demuestra que el alta NO se procesó? `401`, `429`, o ni siquiera salió (candado, token). */
+function notProcessed(e: unknown): boolean {
+  if (e instanceof SkydropxMutationForbiddenError) return true;
+  if (!(e instanceof ShippingProviderError) || e instanceof ShippingProviderPurchaseInFlightError) return false;
+  return e.code === 'SHIPPING_PROVIDER_BUSY' || e.details.status === 401 || e.details.op === 'token';
+}
 
 type Identity = Pick<ShipmentRequest, 'id' | 'trackingCarrierCode' | 'trackingNumber'>;
 
@@ -33,6 +53,8 @@ const sameNumber = (a: string, b: string) => queryTrackingNumber(a).toUpperCase(
 
 @Injectable()
 export class ExternalGuideService {
+  private readonly logger = new Logger(ExternalGuideService.name);
+
   /** §5: la lista de la cuenta, a lo sumo UNA lectura por hora, compartida. `shipments: null` ⇔ no se pudo leer. */
   private listing: { at: number; shipments: RecentProviderShipment[] | null } | null = null;
 
@@ -41,6 +63,7 @@ export class ExternalGuideService {
     private readonly carrier: ShipmentCarrierService,
     @Inject(SHIPPING_PROVIDER_SELECTION) private readonly selection: ShippingProviderSelection,
     @Inject(SHIPMENTS_LABEL_CLOCK) private readonly clock: LabelClock,
+    private readonly settings: SettingsService,
   ) {}
 
   /** Antes de elegir el lote: cierra las de más de 60 días y da código a las guías a mano que aún no lo tienen. */
@@ -132,7 +155,7 @@ export class ExternalGuideService {
    * UNA lectura de una guía seguible. Errores del proveedor: los propaga (el job los cuenta y sella `carrierPolledAt`).
    * Toda escritura propia va condicionada a la identidad LEÍDA: si la guía se corrigió entretanto, no toca nada.
    */
-  async poll(row: ShipmentRequest): Promise<{ events: number; applied: number }> {
+  async poll(row: ShipmentRequest, opts: { register: boolean } = { register: false }): Promise<{ events: number; applied: number }> {
     const none = { events: 0, applied: 0 };
     if (!isFollowableGuide(row) || (row.status !== 'guia' && row.status !== 'enviado')) return none;
     if (await isPickupShipment(this.prisma, row)) return none;
@@ -142,11 +165,15 @@ export class ExternalGuideService {
 
     const res = await this.selection.port.trackByNumber(code, number);
     let raw: ProviderEvent[] = res.events;
+    /** §6: el proveedor dijo «no la conozco» (404) y la lista de la cuenta, leída, tampoco la tiene. */
+    let unknownToProvider = false;
     if (!res.found) {
       // §1 (a): quizá se hizo en la página de Skydropx con la cuenta de la tienda ⇒ se lee por id. ⛔ Solo lecturas.
       let ref = row.externalTrackingRef;
       if (!ref) {
-        ref = (await this.findInAccount(code, number)).id;
+        const found = await this.findInAccount(code, number);
+        ref = found.id;
+        unknownToProvider = found.searched;
         if (ref) await this.prisma.shipmentRequest.updateMany({ where: { ...identity, id: row.id, externalTrackingRef: null }, data: { externalTrackingRef: ref } });
       }
       if (ref) raw = await this.readByRef(ref, number);
@@ -159,6 +186,7 @@ export class ExternalGuideService {
       if (r.applied) applied += 1;
     }
     await this.settle(row, identity, events.length, old);
+    if (opts.register && unknownToProvider) await this.maybeRegister(row, identity, code, number);
     return { events: events.length, applied };
   }
 
@@ -252,5 +280,78 @@ export class ExternalGuideService {
       this.prisma.shipmentPaidLabel.count({ where: { providerShipmentId: id } }),
     ]);
     return { id: ours + paid > 0 ? null : id, searched: false };
+  }
+
+  /**
+   * §6 — dar de alta en la cuenta. Apagado ⇒ nada. Una guía seguible, ≥ 24 h sin un solo evento, sin referencia y sin
+   * sello: el CAS sella `externalRegisteredAt` y DESPUÉS sale el único `POST`. Solo lo que demuestra que no se procesó
+   * (`401`, `429`, no llegó a salir) devuelve el sello; ante resultado incierto ⛔ no se repite (la lista lo encuentra).
+   */
+  private async maybeRegister(row: ShipmentRequest, identity: Identity, code: string, number: string): Promise<void> {
+    if ((await this.settings.get<boolean>(SettingKey.SHIPPING_EXTERNAL_TRACKING_REGISTER)) !== true) return;
+    const now = this.clock.now();
+    if (!row.trackingFollowSince || now.getTime() - row.trackingFollowSince.getTime() < EXTERNAL_REGISTER_AFTER_MS) return;
+    const guideKey = guideKeyOf(row) as string;
+    const numberKey = `${code}:${number.toUpperCase()}`;
+    const claimed = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${EXTERNAL_REGISTER_LOCK_KEY}::bigint)`;
+      const since = new Date(now.getTime() - DAY);
+      if ((await tx.auditLog.count({ where: { action: REGISTER_ACTION, createdAt: { gt: since } } })) >= EXTERNAL_REGISTER_DAILY_CAP) return false;
+      if ((await tx.shipmentCarrierEvent.count({ where: { shipmentRequestId: row.id, providerShipmentId: guideKey } })) > 0) return false;
+      // Una guía corregida y devuelta a un número ya dado de alta no se da de alta otra vez.
+      const same = { entityId: row.id, after: { path: ['numberKey'], equals: numberKey } };
+      const [sent, released] = [
+        await tx.auditLog.count({ where: { ...same, action: REGISTER_ACTION } }),
+        await tx.auditLog.count({ where: { ...same, action: REGISTER_RELEASED_ACTION } }),
+      ];
+      if (sent > released) return false;
+      const cas = await tx.shipmentRequest.updateMany({
+        where: {
+          ...OUTBOUND_ONLY,
+          ...identity,
+          id: row.id,
+          status: { in: ['guia', 'enviado'] },
+          externalRegisteredAt: null,
+          externalTrackingRef: null,
+          OR: [{ externalTrackingIssue: null }, { externalTrackingIssue: 'not_found' }],
+        },
+        data: { externalRegisteredAt: now },
+      });
+      if (cas.count !== 1) return false;
+      await this.registerAudit(tx, REGISTER_ACTION, row.id, numberKey, now);
+      return true;
+    });
+    if (!claimed) return;
+    try {
+      const { shipmentId } = await this.selection.port.registerExternal(code, number);
+      if (shipmentId) {
+        await this.prisma.shipmentRequest.updateMany({ where: { ...identity, id: row.id, externalTrackingRef: null }, data: { externalTrackingRef: shipmentId } });
+      }
+    } catch (e) {
+      const err = e instanceof ShippingProviderError ? e : null;
+      this.logger.warn(`external_register_failed shipmentId=${row.id}: ${err ? `${err.code} status=${String(err.details.status ?? err.providerStatus ?? '')}` : 'error'}`);
+      if (err?.providerStatus === 422) {
+        await this.prisma.shipmentRequest.updateMany({ where: { ...identity, id: row.id }, data: { externalTrackingIssue: 'carrier_unavailable' } });
+      } else if (notProcessed(e)) {
+        await this.prisma.$transaction(async (tx) => {
+          await tx.shipmentRequest.updateMany({ where: { ...identity, id: row.id, externalRegisteredAt: now }, data: { externalRegisteredAt: null } });
+          await this.registerAudit(tx, REGISTER_RELEASED_ACTION, row.id, numberKey, now);
+        });
+      }
+    }
+  }
+
+  private async registerAudit(tx: Prisma.TransactionClient, action: string, shipmentId: string, numberKey: string, now: Date): Promise<void> {
+    await tx.auditLog.create({
+      data: {
+        actorUserId: null,
+        actorRole: null,
+        action,
+        entityType: 'ShipmentRequest',
+        entityId: shipmentId,
+        after: { numberKey, actor: CARRIER_ACTOR },
+        createdAt: now,
+      },
+    });
   }
 }

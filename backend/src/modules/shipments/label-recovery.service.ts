@@ -14,6 +14,7 @@
  *    (`auto_not_sent` / `auto_verified`, CAS de `since` exacto + CAS inverso sobre el intento), `markUncertain` (una vez por
  *    `since`; AG-9 (a)) y `recordDuplicates` (dos filas `origin:'duplicate'` + `label_orphan`).
  */
+import { queryTrackingNumber } from './guide-follow';
 import { createHash } from 'crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Prisma, ShipmentRequest } from '@prisma/client';
@@ -103,6 +104,9 @@ interface Snapshot {
   conflict: { otherShipmentId: string | null } | null;
 }
 
+/** §RASTREO-GUIAS-FUERA §6: cuánto antes del reclamo se miran las altas externas que podrían caer en su ventana. */
+const EXTERNAL_REGISTRATION_LOOKBACK_MS = 24 * 3_600_000;
+
 @Injectable()
 export class ShipmentLabelRecoveryService {
   private readonly logger = new Logger(ShipmentLabelRecoveryService.name);
@@ -145,10 +149,14 @@ export class ShipmentLabelRecoveryService {
     return { row, since, attempt, balanceBeforeCents, conflict };
   }
 
-  /** `knownIds` (§19.27.4 + §19.28.4) acotado a los ids del listado: los de las filas, del libro y de la bitácora. */
-  private async knownIdsAmong(ids: readonly string[], since: Date): Promise<Set<string>> {
+  /**
+   * `knownIds` (§19.27.4 + §19.28.4) acotado a los ids del listado: los de las filas, del libro y de la bitácora.
+   * §RASTREO-GUIAS-FUERA §6: también las altas externas (por su referencia o, si el resultado fue incierto, por el número).
+   */
+  private async knownIdsAmong(listed: readonly RecentProviderShipment[], since: Date): Promise<Set<string>> {
+    const ids = listed.map((s) => s.providerShipmentId);
     if (ids.length === 0) return new Set();
-    const [rows, paid, logs] = await Promise.all([
+    const [rows, paid, logs, externalRefs, registrations] = await Promise.all([
       this.prisma.shipmentRequest.findMany({ where: { providerShipmentId: { in: [...ids] } }, select: { providerShipmentId: true } }),
       this.prisma.shipmentPaidLabel.findMany({ where: { providerShipmentId: { in: [...ids] } }, select: { providerShipmentId: true } }),
       this.prisma.auditLog.findMany({
@@ -158,8 +166,18 @@ export class ShipmentLabelRecoveryService {
         },
         select: { before: true, after: true },
       }),
+      this.prisma.shipmentRequest.findMany({ where: { externalTrackingRef: { in: [...ids] } }, select: { externalTrackingRef: true } }),
+      this.prisma.auditLog.findMany({
+        where: { action: 'shipment.external_register', createdAt: { gte: new Date(since.getTime() - EXTERNAL_REGISTRATION_LOOKBACK_MS) } },
+        select: { after: true },
+      }),
     ]);
     const known = new Set<string>();
+    for (const r of externalRefs) if (r.externalTrackingRef) known.add(r.externalTrackingRef);
+    const registered = new Set(registrations.map((l) => String((l.after as { numberKey?: unknown } | null)?.numberKey ?? '').split(':')[1]));
+    for (const s of listed) {
+      if (s.trackingNumber && registered.has(queryTrackingNumber(s.trackingNumber).toUpperCase())) known.add(s.providerShipmentId);
+    }
     for (const r of rows) if (r.providerShipmentId) known.add(r.providerShipmentId);
     for (const p of paid) known.add(p.providerShipmentId);
     for (const l of logs) {
@@ -213,7 +231,7 @@ export class ShipmentLabelRecoveryService {
       if (!list.readable) {
         unreadable = true;
       } else {
-        const known = await this.knownIdsAmong(list.shipments.map((s) => s.providerShipmentId), since);
+        const known = await this.knownIdsAmong(list.shipments, since);
         candidates = inFlightCandidates(list.shipments, known, since, this.cfg);
         // Folio de los candidatos sin folio en el listado: del detalle, si la paquetería coincide (≤ RECENT_DETAIL_MAX).
         let details = 0;
