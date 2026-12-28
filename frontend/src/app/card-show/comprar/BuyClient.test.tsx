@@ -357,6 +357,36 @@ describe('respuestas del servidor: cada una con su salida y sin perder lo escrit
     expect(orderPosts()[1].body?.clientKey).toBe(orderPosts()[0].body?.clientKey);
   });
 
+  const HOLD_LIMIT = (min: string) =>
+    `Desde tu red de internet ya hay muchos lugares apartados sin pagar. Termina ese pago o espera ${min} y vuelve a intentar; lo que escribiste sigue aquí.`;
+
+  it.each([
+    ['cabecera y detalle', { retryAfterSeconds: 540 }, { 'Retry-After': '540' }, '9 minutos'],
+    ['solo detalle (la cabecera no se deja leer): techo', { retryAfterSeconds: 61 }, {}, '2 minutos'],
+    ['un minuto', { retryAfterSeconds: 60 }, { 'Retry-After': '60' }, '1 minuto'],
+    ['menos de un minuto', { retryAfterSeconds: 5 }, {}, '1 minuto'],
+  ])('CSB-71 CS_HOLD_LIMIT, %s: su texto con minutos y lo escrito sigue', async (_n, details, headers, min) => {
+    posts = [fail(429, 'CS_HOLD_LIMIT', details, headers as Record<string, string>)];
+    await fill();
+    submit();
+    expect(await screen.findByText(HOLD_LIMIT(min))).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/Hiciste muchos intentos|compras sin pagar con ese correo/);
+    kept();
+    expect(screen.getByRole('checkbox', { name: /Acepto el/ })).toBeChecked();
+    expect(screen.queryByTestId('cs-pay-total')).toBeNull();
+  });
+
+  it('§12.4 CS_BUSY (503): «Reintentar» repite la MISMA compra (mismo clientKey) y no borra nada', async () => {
+    posts = [fail(503, 'CS_BUSY', {}, { 'Retry-After': '5' }), () => json(CREATED, 201)];
+    await fill();
+    submit();
+    const retry = await screen.findByRole('button', { name: 'Reintentar' });
+    kept();
+    fireEvent.click(retry);
+    expect(await screen.findByTestId('cs-pay-total')).toBeInTheDocument();
+    expect(orderPosts()[1].body?.clientKey).toBe(orderPosts()[0].body?.clientKey);
+  });
+
   it('`clientSecret: null`: esa compra cerró sin cobro; empezar otra usa un clientKey nuevo', async () => {
     posts = [() => json({ ...CREATED, clientSecret: null }, 200), () => json(CREATED, 201)];
     await fill();

@@ -78,6 +78,9 @@ export const BUY_COPY = {
     dayClosed: (day: string | null) => `La venta ${day ? `del ${day}` : 'de ese día'} ya cerró. Elige otro día.`,
     formExpired: 'El formulario caducó. Toca el botón otra vez; lo que escribiste sigue aquí.',
     tooMany: (minutes: number) => `Hiciste muchos intentos. Espera ${minutes === 1 ? '1 minuto' : `${minutes} minutos`} e inténtalo de nuevo.`,
+    /** Literal del anexo §12.1: `429 CS_HOLD_LIMIT` (lugares apartados sin pagar desde esa red). */
+    holdLimit: (minutes: number) =>
+      `Desde tu red de internet ya hay muchos lugares apartados sin pagar. Termina ese pago o espera ${minutes === 1 ? '1 minuto' : `${minutes} minutos`} y vuelve a intentar; lo que escribiste sigue aquí.`,
     /** Literal del anexo §5: `429` sin `Retry-After`. */
     mailbox: 'Ya hay 5 compras sin pagar con ese correo; termina una o espera hasta 1 hora',
     unavailable: 'No pudimos abrir el pago. Toca «Reintentar»; no se te cobra dos veces.',

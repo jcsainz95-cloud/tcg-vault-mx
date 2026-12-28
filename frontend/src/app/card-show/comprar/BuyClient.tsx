@@ -182,6 +182,10 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
         setNotice({ text: notOnSaleText(null) });
         await load();
         return;
+      case 'CS_HOLD_LIMIT':
+        // `retryAfter` sale de la cabecera o de `details.retryAfterSeconds`.
+        setNotice({ text: C.server.holdLimit(Math.max(1, Math.ceil((e.retryAfter ?? 0) / 60))) });
+        return;
       case 'CONFLICT':
         attempt.current = { clientKey: null, fingerprint: null };
         setNotice({ text: C.server.conflict });
