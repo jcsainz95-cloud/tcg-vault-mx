@@ -424,7 +424,7 @@ describe('§AN fase B — ganancia, envíos, buylist, mejores días, mezcla (Pos
       // …y el re-envío manual lo recoge con la línea ya sana.
       const r1b = await digest.run({ day: '2021-03-07' });
       expect(r1b).toEqual({ day: '2021-03-07', status: 'sent', alertCount: 0 });
-      expect(w.mail.sent.filter((m) => m.to === w.owner.email)[0].text).toContain('Ventas de ayer: 1 pedido');
+      expect(w.mail.sent.filter((m) => m.to === w.owner.email)[0].text).toContain('Ventas del 7 de marzo: 1 pedido');
 
       // (2) Viernes 2021-03-05 con UN aviso; la lectura de ventas lanza ⇒ el resumen de gasto sale igual, SIN la línea.
       await w.h.prisma.spendAlert.create({

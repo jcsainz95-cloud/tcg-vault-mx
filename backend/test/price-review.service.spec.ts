@@ -22,6 +22,8 @@ function makeService(prismaOverrides: any = {}, listingPrices?: any) {
     // v1.91 errata (A): resolve() corre en UNA transacción (guard-first). El mock ejecuta el callback
     // con el mismo cliente (tx = prisma), así los `tx.priceReviewCase.*` caen en los mismos jest.fn.
     $transaction: jest.fn(async (cb: any) => cb(prisma)),
+    // §FRENO-RETENCION R4: el candado por variante del alta (`pg_advisory_xact_lock`).
+    $executeRaw: jest.fn().mockResolvedValue(1),
   };
   const audit: any = { log: jest.fn().mockResolvedValue(undefined) };
   const pricing: any = {
@@ -302,5 +304,18 @@ describe('💰 v1.114 (§DYN.5.9) — el caso VIGENTE es `open` o `kept`', () =>
     });
     await expect(svc.resolve('id1', 'accept', undefined, 'u1')).rejects.toMatchObject({ code: 'CONFLICT' });
     expect(prisma.priceReviewCase.updateMany.mock.calls[0][0].where).toEqual({ id: 'id1', status: 'open' });
+  });
+});
+
+describe('§FRENO-RETENCION — `judgeVariants` nunca lanza', () => {
+  it('el juicio de una variante lanza ⇒ la tanda termina, se registra el error y las demás reciben su freno', async () => {
+    const { svc, prisma } = makeService();
+    const keys = ['c1', 'c2'].map((cardId) => ({ cardId, productType: 'raw' as const, gradeKey: 'raw:NM', finish: 'normal' as const }));
+    const load = async () => (key: { cardId: string }) => {
+      if (key.cardId === 'c1') throw new Error('juicio roto');
+      return { result: ROBUST_SINGLE, decision: DECISION_REVIEW };
+    };
+    await expect(svc.judgeVariants('price-ingest', keys, load)).resolves.toBeUndefined();
+    expect(prisma.priceReviewCase.create).toHaveBeenCalledTimes(1);
   });
 });

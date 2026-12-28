@@ -520,6 +520,10 @@ export function isProductAmbiguous(winner: RefRow, rows: readonly RefRow[], live
 }
 
 /** Reduce un conjunto de candidatas a la MEJOR según `isBetterRef` (desempate determinista). */
+/** §FRENO-RETENCION §2: tanda de `marketMovesSince` y cuántos días antes del fallo se busca el mercado anterior. */
+const MARKET_MOVES_BATCH = 500;
+const PREVIOUS_MARKET_DAYS = 14;
+
 /** §BUYLIST-ES §4.5: espacio de llaves del candado por variante lógica de la cola de precio pendiente (`pg_advisory_xact_lock(int, int)`). */
 export const PENDING_QUEUE_GATE_NAMESPACE = 118_125_030;
 function pendingQueueLockKey(k: { cardId: string; productType: string; gradeKey: string; finish: string; cardProductId: number | null; sealedProductId: string | null }): string {
@@ -1140,6 +1144,8 @@ export class PricingService {
   private async admittedQuoteRowsByKey(
     keys: readonly { cardId: string; productType: ProductType; gradeKey: string; finish: Finish }[],
     dials: ArbiterDials,
+    /** Solo filas capturadas o confirmadas (`evidenceDate`) desde ese día; sin él, todo el histórico. */
+    since?: Date,
   ): Promise<Map<string, RefRow[]>> {
     const byKey = new Map<string, RefRow[]>();
     if (keys.length === 0) return byKey;
@@ -1154,7 +1160,7 @@ export class PricingService {
         isManualOverride: false,
         source: { in: dials.admittedSources as PriceSource[] },
         // §REFERENCIA-HERMANA L1 (y con él L2/L3): solo la NORMAL vota su precio; ninguna versión hermana es evidencia de ella.
-        AND: [MONEY_REF_WHERE, NORMAL_CARD_REF_WHERE],
+        AND: [MONEY_REF_WHERE, NORMAL_CARD_REF_WHERE, ...(since ? [{ OR: [{ capturedDate: { gte: since } }, { evidenceDate: { gte: since } }] }] : [])],
       },
       orderBy: { capturedDate: 'desc' },
       select: PRICE_REF_SELECT,
@@ -1167,6 +1173,44 @@ export class PricingService {
       else byKey.set(k, [r]);
     }
     return byKey;
+  }
+
+  /**
+   * §FRENO-RETENCION §2, renglones `run` del resumen de las 08:00 — por variante, el mercado VIGENTE (la mejor fila admitida,
+   * `isBetterRef`) y el ANTERIOR de su MISMA serie (fuente y producto): la última capturada antes del día (UTC) del fallo. Solo
+   * informa; no decide dinero. ⛔ No recorre el histórico: solo filas capturadas o confirmadas desde `PREVIOUS_MARKET_DAYS` antes
+   * del fallo (un precio que no cambia sigue confirmándose en `evidenceDate`). Una lectura de `PriceReference` por cada 500 claves.
+   */
+  async marketMovesSince(
+    items: readonly { key: { cardId: string; productType: ProductType; gradeKey: string; finish: Finish }; failedAt: Date }[],
+  ): Promise<Map<string, { fromMxnCents: number | null; toMxnCents: number | null }>> {
+    const out = new Map<string, { fromMxnCents: number | null; toMxnCents: number | null }>();
+    if (items.length === 0) return out;
+    const dials = await this.loadArbiterDialsSafe();
+    const fx = await this.fxSnapshotSafe();
+    const day = (d: Date): string => d.toISOString().slice(0, 10);
+    for (let i = 0; i < items.length; i += MARKET_MOVES_BATCH) {
+      const batch = items.slice(i, i + MARKET_MOVES_BATCH);
+      const oldest = Math.min(...batch.map((x) => x.failedAt.getTime()));
+      const since = new Date(`${day(new Date(oldest - PREVIOUS_MARKET_DAYS * 86_400_000))}T00:00:00.000Z`);
+      const byKey = await this.admittedQuoteRowsByKey(batch.map((x) => x.key), dials, since);
+      for (const { key, failedAt } of batch) {
+        const vk = variantKey(key);
+        const rows = byKey.get(vk) ?? [];
+        const current = pickBestRef(rows);
+        const failedDay = day(failedAt);
+        let previous: RefRow | null = null;
+        for (const r of rows) {
+          if (!current || r.source !== current.source || r.cardProductId !== current.cardProductId || day(r.capturedDate) >= failedDay) continue;
+          if (!previous || r.capturedDate > previous.capturedDate) previous = r;
+        }
+        out.set(vk, {
+          fromMxnCents: previous ? this.liveMxnCents(previous, fx) : null,
+          toMxnCents: current ? this.liveMxnCents(current, fx) : null,
+        });
+      }
+    }
+    return out;
   }
 
   /**

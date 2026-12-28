@@ -6,13 +6,14 @@
 export const MAIL_PORT = 'MAIL_PORT';
 
 /**
- * ⭐ rev BSD-1 (API_CONTRACT §BSD.8.2): un adjunto. Hoy solo la etiqueta PDF de la guía de entrada en AV-7 (a lo sumo uno,
- * ≤ 5 MB por `downloadLabelPdf`). `ResendMailAdapter` lo pasa; `NoopMailAdapter` lo ignora (solo lo cuenta en el log).
+ * ⭐ rev BSD-1 (API_CONTRACT §BSD.8.2): un adjunto. La etiqueta PDF de la guía de entrada en AV-7 (a lo sumo uno, ≤ 5 MB por
+ * `downloadLabelPdf`) y, en el resumen de las 08:00, un CSV por cada bloque C recortado (§FRENO-RETENCION «Tope», ≤ 8).
+ * `ResendMailAdapter` lo pasa; `NoopMailAdapter` lo ignora (solo lo cuenta en el log).
  */
 export interface MailAttachment {
   filename: string;
   content: Buffer;
-  contentType: 'application/pdf';
+  contentType: 'application/pdf' | 'text/csv';
 }
 
 export interface MailMessage {

@@ -255,12 +255,14 @@ export class AutoLinkPriceGate {
     try {
       const jump = await this.jumpFactor();
       const ks = [...new Map(keys.map((k) => [variantKey(KEY(k)), KEY(k)])).values()];
-      const detail = await this.pricing.arbiterDetailForKeys(ks);
-      for (const key of ks) {
-        const d = detail.get(variantKey(key));
-        if (!d) continue;
-        await this.review.recordArbiterDecision({ ...key, cardProductId: null, sealedProductId: null }, PriceAxis.sell, d.result, decideLock(d.result, d.baselineMxnCents, jump));
-      }
+      // §FRENO-RETENCION R3: sin rondas en sus tres llamadores (hay quien espera la respuesta).
+      await this.review.judgeVariants('auto-link', ks, async () => {
+        const detail = await this.pricing.arbiterDetailForKeys(ks);
+        return (key) => {
+          const d = detail.get(variantKey(key));
+          return d ? { result: d.result, decision: decideLock(d.result, d.baselineMxnCents, jump) } : null;
+        };
+      });
     } catch (e) {
       this.logger.warn(`auto-link: el candado posterior a la escritura falló (${(e as Error).message}); los precios YA se escribieron.`);
     }
