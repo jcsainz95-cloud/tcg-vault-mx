@@ -112,7 +112,9 @@ export type MutationRequest =
    */
   | { op: 'purchase'; body: unknown; idempotencyKey: string; notAfter?: number }
   | { op: 'cancel'; providerShipmentId: string; body: unknown }
-  | { op: 'protect'; providerShipmentId: string; body: unknown };
+  | { op: 'protect'; providerShipmentId: string; body: unknown }
+  /** §RASTREO-GUIAS-FUERA §6: alta de un envío externo (NO MEDIDO si la cuenta lo cobra ⇒ se trata como gasto). */
+  | { op: 'external_register'; body: unknown };
 
 export interface ProviderResponse {
   status: number;
@@ -228,6 +230,11 @@ export class SkydropxClient {
         url = this.v1(`/shipments/${encodeURIComponent(request.providerShipmentId)}/protect`);
         retry = 'purchase';
         ids.providerShipmentId = request.providerShipmentId;
+        break;
+      case 'external_register':
+        url = this.v1('/external_shipments');
+        // La clase de la compra: ante resultado incierto (red, `5xx`, `2xx` ilegible) ⛔ no se repite.
+        retry = 'purchase';
         break;
       default: {
         const never: never = request;
@@ -397,6 +404,7 @@ export class SkydropxClient {
         const rejected = ShippingProviderError.rejected(spec.op, providerCode, providerMessage);
         // 💰 §19.26.1: el cuerpo viaja al adaptador (que saca el id con EL parser de sobre); ⛔ nunca a `details`.
         rejected.providerBody = body;
+        rejected.providerStatus = status;
         throw rejected;
       }
 

@@ -41,6 +41,7 @@ import {
   RecentProviderShipment,
   RecentShipmentsResult,
   ShippingProviderPort,
+  TrackByNumberResult,
 } from './shipping-provider.port';
 
 export type FakePurchaseOutcome =
@@ -388,6 +389,42 @@ export class FakeShippingProvider implements ShippingProviderPort {
     this.calls.push({ op: 'recentShipments', input: createdFrom });
     if (this.recentOverride) return this.recentOverride(createdFrom);
     return { readable: true, coversFrom: true, shipments: [...this.created, ...this.recentExtra] };
+  }
+
+  // ── §RASTREO-GUIAS-FUERA: guías hechas fuera (por paquetería y número) ─────────────────────────────────────────
+
+  /** `código|número` ⇒ eventos. Sin entrada ⇒ `404` (`found:false`). */
+  readonly external = new Map<string, ProviderEvent[]>();
+  /** Gancho ANTES de responder `trackByNumber` (corrección en vuelo, errores). */
+  onTrack: ((carrierCode: string, trackingNumber: string) => Promise<void>) | null = null;
+  /** Resultados del alta en cola: un id (o `null`) o un error. Vacía ⇒ id nuevo. */
+  readonly registerOutcomes: ({ shipmentId: string | null } | { throws: Error })[] = [];
+  onRegister: (() => Promise<void>) | null = null;
+
+  setExternal(carrierCode: string, trackingNumber: string, events: (Partial<ProviderEvent> & { occurredAt: string | null; status?: ProviderCarrierStatus | null })[]): void {
+    this.external.set(
+      `${carrierCode}|${trackingNumber}`,
+      events.map((e) => ({ status: e.status ?? null, rawStatus: e.rawStatus ?? e.status ?? '', ...e })),
+    );
+  }
+
+  async trackByNumber(carrierCode: string, trackingNumber: string): Promise<TrackByNumberResult> {
+    this.calls.push({ op: 'trackByNumber', input: { carrierCode, trackingNumber } });
+    // La respuesta es la de ANTES del gancho: lo que cambie mientras «viaja» no altera lo leído.
+    const events = this.external.get(`${carrierCode}|${trackingNumber}`);
+    const snapshot = events ? events.map((e) => ({ ...e })) : null;
+    if (this.onTrack) await this.onTrack(carrierCode, trackingNumber);
+    return snapshot ? { found: true, events: snapshot } : { found: false, events: [] };
+  }
+
+  async registerExternal(carrierCode: string, trackingNumber: string): Promise<{ shipmentId: string | null }> {
+    this.calls.push({ op: 'registerExternal', input: { carrierCode, trackingNumber } });
+    if (this.onRegister) await this.onRegister();
+    const outcome = this.registerOutcomes.shift();
+    if (outcome && 'throws' in outcome) throw outcome.throws;
+    if (outcome) return outcome;
+    this.seq += 1;
+    return { shipmentId: `fake-external-${this.tag}-${this.seq}` };
   }
 
   async getShipment(providerShipmentId: string): Promise<ProviderShipmentState> {

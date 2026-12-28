@@ -31,6 +31,7 @@ import {
   QuoteInput,
   QuoteResult,
   RecentProviderShipment,
+  TrackByNumberResult,
   RecentShipmentsResult,
   ShippingProviderPort,
 } from './shipping-provider.port';
@@ -412,6 +413,50 @@ export class SkydropxAdapter implements ShippingProviderPort {
     };
   }
 
+  /**
+   * §RASTREO-GUIAS-FUERA §4 — rastreo por paquetería y número. Parser TOLERANTE (forma de la especificación pública, NO
+   * MEDIDA): campo ausente ⇒ `null`, sobre irreconocible ⇒ sin eventos; ⛔ nunca un `500`. El `id` del evento NO se usa
+   * (la llave es `estado:fecha`) y `location` no es una sucursal. ⛔ El número de guía no va al log.
+   */
+  async trackByNumber(carrierCode: string, trackingNumber: string): Promise<TrackByNumberResult> {
+    const qs = new URLSearchParams({ tracking_number: trackingNumber, carrier_name: carrierCode }).toString();
+    let res;
+    try {
+      res = await this.client.get('tracking', `/shipments/tracking?${qs}`);
+    } catch (err) {
+      if (err instanceof ShippingProviderError && err.details.status === 404) return { found: false, events: [] };
+      throw err;
+    }
+    const data = asObj(res.json)?.data;
+    const events: ProviderEvent[] = [];
+    for (const item of Array.isArray(data) ? data : []) {
+      const obj = asObj(item);
+      if (!obj) continue;
+      const a = asObj(obj.attributes) ?? obj;
+      const rawStatus = firstStr(a.status);
+      if (!rawStatus) continue;
+      const detail = firstStr(a.event_description, a.description);
+      events.push({
+        status: asCarrierStatus(rawStatus),
+        rawStatus,
+        occurredAt: firstStr(a.date),
+        ...(detail ? { detail } : {}),
+      });
+    }
+    return { found: true, events };
+  }
+
+  /** §RASTREO-GUIAS-FUERA §6 — `202 {data:{shipment_id}}` (especificación pública, NO MEDIDA). Solo por `client.mutate()`. */
+  async registerExternal(carrierCode: string, trackingNumber: string): Promise<{ shipmentId: string | null }> {
+    const res = await this.client.mutate({
+      op: 'external_register',
+      body: { external_shipment: { tracking_number: trackingNumber, carrier_name: carrierCode } },
+    });
+    const root = asObj(res.json);
+    const data = asObj(root?.data) ?? root;
+    return { shipmentId: data ? idOf(data.shipment_id) : null };
+  }
+
   async cancel(providerShipmentId: string, reason: string): Promise<CancelResult> {
     try {
       const res = await this.client.mutate({ op: 'cancel', providerShipmentId, body: { reason } });
@@ -476,6 +521,7 @@ export class SkydropxAdapter implements ShippingProviderPort {
         const p = parseShipmentResource(obj, included);
         if (!p.id) continue;
         const ed = asObj(p.attrs.error_detail);
+        const trackingNumber = firstStr(p.attrs.master_tracking_number, p.pkg.tracking_number, p.attrs.tracking_number);
         shipments.push({
           providerShipmentId: p.id,
           createdAt: firstStr(p.attrs.created_at),
@@ -485,6 +531,7 @@ export class SkydropxAdapter implements ShippingProviderPort {
           source: firstStr(p.attrs.source),
           hasError: !!ed && ed.error_code !== null && ed.error_code !== undefined,
           providerReference: p.addressTo ? folioTokenOf(firstStr(p.addressTo.reference)) : null,
+          ...(trackingNumber ? { trackingNumber } : {}),
         });
       }
       read += root.data.length;
