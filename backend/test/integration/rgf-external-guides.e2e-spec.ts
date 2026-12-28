@@ -382,6 +382,36 @@ describe('§RASTREO-GUIAS-FUERA — las guías hechas fuera se siguen solas', ()
     expect(r.body.externalTracking).toMatchObject({ state: 'following', lastStatus: 'picked_up' });
   });
 
+  // ================================================================ RGF-12 (candado)
+
+  it('RGF-12: paquetería de 3000 palabras o número de 65 caracteres ⇒ `400 VALIDATION_ERROR` sin escribir; 60 y 64 sí entran', async () => {
+    const d = await db.mkDirect();
+    await ready(db, d.shipment.id);
+    const before = await row(d.shipment.id);
+    for (const [carrier, number] of [
+      ['DHL '.repeat(3000), nextNumber()],
+      ['x'.repeat(61), nextNumber()],
+      ['DHL', 'N'.repeat(65)],
+    ]) {
+      expect(errCode(await capture(d.shipment.id, carrier, number))).toBe('400:VALIDATION_ERROR');
+    }
+    expect(await row(d.shipment.id)).toEqual(before);
+    expect(errCode(await capture(d.shipment.id, 'x'.repeat(60), `${nextNumber()}${'N'.repeat(64)}`.slice(0, 64)))).toBe('201');
+  });
+
+  it('RGF-12: una fila ya guardada así no frena el sondeo ni el detalle', async () => {
+    const d = await db.mkDirect();
+    await h.prisma.shipmentRequest.update({
+      where: { id: d.shipment.id },
+      data: { status: 'guia', labelSource: 'manual', carrier: 'palabra '.repeat(1500), trackingNumber: nextNumber() },
+    });
+    const started = Date.now();
+    await cycle();
+    expect((await detail(d.shipment.id)).externalTracking.state).toBe('unsupported_carrier');
+    expect(Date.now() - started).toBeLessThan(3000);
+    await h.prisma.shipmentRequest.update({ where: { id: d.shipment.id }, data: { carrier: 'resto-de-otra-suite' } });
+  });
+
   // ================================================================ RGF-10
 
   it('RGF-10: lo que se recoge en Lak no se sigue (entrada y compradas en el panel: sus suites de siempre); «en persona» sigue funcionando', async () => {

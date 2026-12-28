@@ -12,11 +12,16 @@ const SEED_ALIASES: Readonly<Record<string, readonly string[]>> = {
   dhl: ['dhl'],
   estafeta: ['estafeta'],
   ups: ['ups'],
-  paquetexpress: ['paquetexpress', 'paquete express'],
+  paquetexpress: ['paquetexpress', 'paquete express', 'paquetexpres', 'paquete expres'],
   ninetynineminutes: ['ninetynineminutes', '99minutos', '99 minutos', '99 min'],
   ampm: ['ampm'],
   jtexpress: ['jtexpress', 'jt', 'j&t'],
+  sendex: ['sendex'],
 };
+
+/** §2 «Largos» (RGF-S1): topes de la captura; una paquetería más larga (filas ya guardadas) no se lee. */
+export const CARRIER_TEXT_MAX = 60;
+export const TRACKING_NUMBER_MAX = 64;
 
 export interface CarrierPair {
   carrierName: string | null;
@@ -33,23 +38,38 @@ function words(text: string): string[] {
     .filter(Boolean);
 }
 
-/** Cada palabra, cada tramo de palabras contiguas y el texto compactado, sin separadores. */
-function contiguous(list: readonly string[]): Set<string> {
-  const out = new Set<string>();
-  for (let i = 0; i < list.length; i += 1) {
-    for (let j = i + 1; j <= list.length; j += 1) out.add(list.slice(i, j).join(''));
+/**
+ * ¿Está `alias` como palabra o tramo de palabras contiguas? Se busca en el texto compactado y solo vale si empieza y
+ * termina en un borde de palabra. Lineal en el largo del texto (⛔ no se arman todos los tramos).
+ */
+function spanMatcher(list: readonly string[]): (alias: string) => boolean {
+  const compact = list.join('');
+  const starts = new Set<number>();
+  const ends = new Set<number>();
+  let at = 0;
+  for (const w of list) {
+    starts.add(at);
+    at += w.length;
+    ends.add(at);
   }
-  return out;
+  return (alias) => {
+    for (let i = compact.indexOf(alias); i >= 0; i = compact.indexOf(alias, i + 1)) {
+      if (starts.has(i) && ends.has(i + alias.length)) return true;
+    }
+    return false;
+  };
 }
 
 /** §2: EXACTAMENTE una paquetería ⇒ su código; cero o dos ⇒ `null` (no se adivina). `pairs` = tarifas ya compradas. */
 export function resolveCarrierCode(text: string | null | undefined, pairs: readonly CarrierPair[] = []): string | null {
-  const spans = contiguous(words(text ?? ''));
-  if (spans.size === 0) return null;
+  if (!text || text.length > CARRIER_TEXT_MAX) return null;
+  const list = words(text);
+  if (list.length === 0) return null;
+  const has = spanMatcher(list);
   const found = new Set<string>();
   const add = (code: string, alias: string) => {
     const a = words(alias).join('');
-    if (a.length >= 2 && spans.has(a)) found.add(code);
+    if (a.length >= 2 && has(a)) found.add(code);
   };
   for (const [code, aliases] of Object.entries(SEED_ALIASES)) for (const a of aliases) add(code, a);
   for (const p of pairs) {

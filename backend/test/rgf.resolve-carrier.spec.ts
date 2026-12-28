@@ -23,6 +23,11 @@ describe('§2 resolveCarrierCode — exactamente una paquetería o nada', () => 
     ['JT', 'jtexpress'],
     ['J&T Express', 'jtexpress'],
     ['J & T', 'jtexpress'],
+    ['Paquetexpres', 'paquetexpress'],
+    ['Paquete Exprés', 'paquetexpress'],
+    ['ninetynineminutes', 'ninetynineminutes'],
+    ['jtexpress', 'jtexpress'],
+    ['Sendex', 'sendex'],
     ['Éstáfeta', 'estafeta'],
   ])('«%s» ⇒ %s', (text, code) => {
     expect(resolveCarrierCode(text)).toBe(code);
@@ -30,6 +35,16 @@ describe('§2 resolveCarrierCode — exactamente una paquetería o nada', () => 
 
   it.each(['', '   ', 'mensajería local', 'grupos', 'upsala', 'dhl / estafeta', 'FedEx o UPS', null, undefined])('«%s» ⇒ null', (text) => {
     expect(resolveCarrierCode(text)).toBeNull();
+  });
+
+  it('RGF-12: más de 60 caracteres ⇒ null sin partir el texto (filas ya guardadas); 60 todavía se lee', () => {
+    expect(resolveCarrierCode(`DHL${' '.repeat(57)}`)).toBe('dhl');
+    expect(resolveCarrierCode(`DHL${' '.repeat(58)}`)).toBeNull();
+    const long = `DHL ${'x '.repeat(3000)}`;
+    const normalize = jest.spyOn(String.prototype, 'normalize');
+    expect(resolveCarrierCode(long)).toBeNull();
+    expect(normalize).not.toHaveBeenCalled();
+    normalize.mockRestore();
   });
 
   it('los pares código/etiqueta de las tarifas compradas se aceptan sin mantener nada', () => {

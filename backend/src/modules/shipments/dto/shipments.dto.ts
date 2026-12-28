@@ -5,6 +5,7 @@ import { BusinessException } from '../../../common/business.exception';
 import { ACCESSORY_LINES_MAX, AccessoryLineInput } from '../../orders/dto/accessory-cart.dto';
 import { DISCOUNT_CODE_MAX } from '../../orders/dto/orders.dto';
 import { ShipmentStatus } from '@prisma/client';
+import { CARRIER_TEXT_MAX, TRACKING_NUMBER_MAX } from '../guide-follow';
 
 // SEC-C2: cota superior de `shippingCostCents`. Un valor absurdo distorsiona el P&L (M7) en
 // silencio y, por encima de 2^31−1, desborda el `Int` de Postgres. Tope = MX$100,000 (en cents),
@@ -87,8 +88,9 @@ export class UpdateStatusDto {
 }
 
 export class TrackingDto {
-  @IsString() carrier!: string;
-  @IsString() trackingNumber!: string;
+  // §RASTREO-GUIAS-FUERA §2 «Largos» (RGF-S1).
+  @IsString() @MaxLength(CARRIER_TEXT_MAX) carrier!: string;
+  @IsString() @MaxLength(TRACKING_NUMBER_MAX) trackingNumber!: string;
   // v1.4-finance: costo real MXN (centavos) que la plataforma paga al carrier. Opcional,
   // editable, entero >= 0. Interno de costo; NO se expone al cliente (API_CONTRACT §M4).
   // SEC-C2: cota superior para evitar distorsión silenciosa del P&L y overflow Int32.
