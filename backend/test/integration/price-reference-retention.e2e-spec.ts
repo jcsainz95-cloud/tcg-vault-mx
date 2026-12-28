@@ -22,6 +22,10 @@ jest.setTimeout(120_000);
 const DIAL = 'price_arbiter_freshness_days';
 const day = (ago: number) => new Date(`${new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10)}T00:00:00.000Z`);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** RET-Q3: la base no promete orden de filas (y borrar lo cambia) ⇒ lo que se compara se ordena aquí, por datos. */
+const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+/** Entradas de un mapa por su clave de variante (única en el mapa; no se quita ni se junta ninguna). */
+const byKey = <V,>(m: Map<string, V>) => [...m].sort(([a], [b]) => byText(a, b));
 
 interface RowSpec {
   ago: number;
@@ -230,11 +234,14 @@ describe('E2E — §PRECIOS-RETENCION: job price-reference-retention', () => {
       return JSON.parse(
         JSON.stringify(
           {
-            refs: [...(await pricing.getReferencesBatch(keys))],
-            byProduct: [...(await pricing.getReferencesByCardProductBatch([{ cardProductId: ball.id, productType: 'raw', gradeKey: 'raw:NM', finish: 'holofoil' }]))],
-            quotes: [...(await pricing.admittedFreshQuotes(keys))],
-            finishes: [...(await pricing.getPricedRawFinishesBatch([c.cardId]))].map(([k, v]) => [k, [...v].sort()]),
-            stamps: [...(await pricing.findPatternStampRefs([c.cardId]))],
+            refs: byKey(await pricing.getReferencesBatch(keys)),
+            byProduct: byKey(await pricing.getReferencesByCardProductBatch([{ cardProductId: ball.id, productType: 'raw', gradeKey: 'raw:NM', finish: 'holofoil' }])),
+            quotes: byKey(await pricing.admittedFreshQuotes(keys)).map(([k, qs]) => [
+              k,
+              [...qs].sort((a, b) => byText(a.source, b.source) || byText(a.capturedDate, b.capturedDate) || a.priceMxnCents - b.priceMxnCents),
+            ]),
+            finishes: byKey(await pricing.getPricedRawFinishesBatch([c.cardId])).map(([k, v]) => [k, [...v].sort()]),
+            stamps: byKey(await pricing.findPatternStampRefs([c.cardId])),
             setValue: await h.app.get(SetValueService, { strict: false }).computeSetValue(c.setId),
             sale: items.map((id) => sale.get(id) ?? null),
           },
