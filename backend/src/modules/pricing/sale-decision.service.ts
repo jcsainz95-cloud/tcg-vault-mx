@@ -23,6 +23,7 @@ import { isDefaultVersion, PieceVersion, pieceVersionOf, refFinishOf, scaleByPct
 import { cardProductRefKey, PriceInfo, PricingService } from './pricing.service';
 import { PriceEvidenceService } from './price-evidence.service';
 import { applyCostFloor, COST_FLOOR_OFF, CostFloorContext, CostFloorSource, isMarketDecision, isOwnerPriceDecision, pieceMinOf, skuKeyOfItem } from './cost-floor';
+import { applyDecksFloor, DECKS_FLOOR_OFF, DecksFloorContext, DecksFloorSource } from './decks-floor';
 
 /**
  * 💰 v1.116⟨ids⟩ (§IDS.2/.4) — por qué una VERSIÓN no tiene precio publicable (`unavailableReason` de la captura). Viaja en
@@ -167,6 +168,8 @@ export interface SaleDecisionBatch {
   costFloor?: CostFloorContext;
   /** §EVIDENCIA-FALLA PE-17: la evidencia de precio no se pudo leer (las `refs` son las guardadas, sin ancla). Lo lee el reprecio (PE-19). */
   evidenceUnreadable?: boolean;
+  /** §PISO-DECKS: dial y cartas en decks, leídos una vez por lote. Ausente ⇒ se consulta la fuente registrada. */
+  decksFloor?: DecksFloorContext;
 }
 
 /**
@@ -214,6 +217,8 @@ export class SaleDecisionService {
    * `CostFloorService.onModuleInit`; sin ella (pruebas unitarias con dobles) no hay freno.
    */
   static costFloorSource: CostFloorSource | null = null;
+  /** §PISO-DECKS: estática por la misma razón; la registra `DecksFloorService.onModuleInit` (sin ella, sin piso de decks). */
+  static decksFloorSource: DecksFloorSource | null = null;
 
   // §PRECIO-EVIDENCIA PE-7: ancla de venta de piezas PROPIAS. @Optional: los unitarios que construyen a mano no la llevan (⇒ sin cambio).
   constructor(
@@ -274,6 +279,12 @@ export class SaleDecisionService {
     });
     const ids = items.flatMap((i) => (i.id != null && skuKeyOfItem(i) != null ? [i.id] : []));
     return src.contextFor(keys, ids);
+  }
+
+  /** §PISO-DECKS — el dial y la pertenencia vigentes (caché ≤ 60 s en la fuente). Sin fuente ⇒ apagado. */
+  async decksFloorContext(): Promise<DecksFloorContext> {
+    const src = SaleDecisionService.decksFloorSource;
+    return src ? src.context() : DECKS_FLOOR_OFF;
   }
 
   /**
@@ -380,7 +391,9 @@ export class SaleDecisionService {
     // v1.28 (P-18, §4.26b): overrides de variante EN LOTE — solo raw/graded que DERIVAN su precio (sin precio a mano).
     // v1.116⟨ids⟩ (§IDS.2, D-IDS-L): y solo (en, sin liga) — el override es de la inglesa.
     const variantOverrides = !derives ? new Map<string, VariantPriceOverride>() : await this.variantOverridesFor(items, stamps);
-    return { curve, premiumFloorPolicy, sealedSpreads, refs, variantOverrides, stamps, stampedRefs, spanishPct, separateProducts, ...mark, costFloor: hoisted?.costFloor ?? (await this.costFloorContextFor(items)) };
+    const costFloor = hoisted?.costFloor ?? (await this.costFloorContextFor(items));
+    const decksFloor = items.some((i) => i.productType === 'raw') ? await this.decksFloorContext() : DECKS_FLOOR_OFF;
+    return { curve, premiumFloorPolicy, sealedSpreads, refs, variantOverrides, stamps, stampedRefs, spanishPct, separateProducts, ...mark, costFloor, decksFloor };
   }
 
   /**
@@ -560,7 +573,13 @@ export class SaleDecisionService {
     if (skuKeyOfItem(item) == null) return d;
     const ctx = batch?.costFloor ?? (await this.costFloorContextFor([item]));
     const pm = await this.releasedOwnerPm(d, item, ctx, dials, batch);
-    return applyCostFloor(d, item, ctx, dials, pm);
+    return this.withDecksFloor(applyCostFloor(d, item, ctx, dials, pm), item, dials, batch);
+  }
+
+  /** §PISO-DECKS §1: el paso final sobre `P` (solo `raw`; el resto ni consulta la fuente). */
+  private async withDecksFloor(d: SaleDecision, item: SaleItem, dials: IvaDials, batch?: SaleDecisionBatch): Promise<SaleDecision> {
+    if (item.productType !== 'raw') return d;
+    return applyDecksFloor(d, item, batch?.decksFloor ?? (await this.decksFloorContext()), dials);
   }
 
   /**
@@ -591,7 +610,7 @@ export class SaleDecisionService {
 
   /** El cuerpo de §DYN.5.1 SIN el freno por costo (`P` derivado). */
   private async decideBody(item: SaleItem, dials: IvaDials, batch?: SaleDecisionBatch): Promise<SaleDecision> {
-    return this.derive(await this.resolve(item, dials, batch), dials);
+    return this.withDecksFloor(this.derive(await this.resolve(item, dials, batch), dials), item, dials, batch);
   }
 
   /**
