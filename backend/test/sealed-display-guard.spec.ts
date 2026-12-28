@@ -312,12 +312,6 @@ const ALLOWLIST: Allow[] = [
   },
   {
     file: 'src/modules/pricing/price-review.service.ts',
-    snippet: 'const name = card ? `${card.name} ${card.number} (${card.set.name})` : key.cardId;',
-    lines: [290],
-    reason: 'Correo al dueño del freno de precios (§FRENO-CADUCA): los casos son de variantes raw/graded (el sellado no tiene candado); identidad de la carta ancla.',
-  },
-  {
-    file: 'src/modules/pricing/price-review.service.ts',
     snippet: "number: card?.number ?? '',",
     lines: [539],
     reason: 'PriceReviewCaseDTO.card.number = número de la carta ANCLA (contrato §D).',

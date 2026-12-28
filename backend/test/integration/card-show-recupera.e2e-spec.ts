@@ -11,7 +11,7 @@ import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.po
 import { CardShowPageService } from '../../src/modules/card-show/eventos/card-show-page.service';
 import { CardShowNoticesService } from '../../src/modules/card-show/eventos/card-show-notices.service';
 import { CardShowSignupService, SIGNUP_BACKOFF_BASE_MS } from '../../src/modules/card-show/eventos/card-show-signup.service';
-import { ENV } from '../../src/modules/card-show/card-show.constants';
+import { ENV, INTERNAL_NOTICE_CC } from '../../src/modules/card-show/card-show.constants';
 import { CardShowTokensService } from '../../src/modules/card-show/card-show-tokens.service';
 import { noticePrivacyVersions } from '../../src/modules/card-show/eventos/notice-consent.util';
 import { DEFAULT_PRIVACY_VERSION } from '../../src/modules/card-show/privacy-version';
@@ -255,7 +255,16 @@ describe('§CS-RECUPERA — backend (CSR-x)', () => {
       const m = sent.find((x) => x.subject.includes('VENDEDOR'));
       expect(m).toBeDefined();
       expect(JSON.stringify([m?.to, m?.cc])).not.toMatch(/jakomi/i);
-      expect(String(m?.to)).toContain('dueno@tcghunt.mx');
+      // §CORREOS-RESUMEN §4: el de vendedor va solo a la otra dirección.
+      expect(String(m?.to)).toBe(INTERNAL_NOTICE_CC.join(', '));
+      // Patrocinador: la comprobación de siempre (la variable, sin `@jakomi.mx`).
+      await notify(em('jks'), VALID_SPONSOR);
+      sent = [];
+      await signup.processQueue();
+      const sp = sent.find((x) => x.subject.includes('PATROCINADOR'));
+      expect(sp).toBeDefined();
+      expect(JSON.stringify([sp?.to, sp?.cc])).not.toMatch(/jakomi/i);
+      expect(String(sp?.to)).toContain('dueno@tcghunt.mx');
     } finally {
       spy.mockRestore();
     }
