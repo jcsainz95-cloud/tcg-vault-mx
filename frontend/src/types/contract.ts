@@ -10319,3 +10319,34 @@ export interface VaultWithdrawalAccessoryInput {
   accessoryId: string;
   quantity: number;
 }
+
+// ============================================================================
+// §BOUNTY-SUGERENCIAS (`docs/API_CONTRACT_BOUNTY_SUGERENCIAS.md` §3) — `GET /admin/pricing/bounty-suggestions`.
+// ============================================================================
+export interface BountySuggestionRowDTO {
+  cardId: string;
+  finish: Finish;
+  name: string;
+  number: string;
+  setName: string;
+  imageSmallUrl?: string | null;
+  soldPieces: number;
+  onHandQty: number;
+  wishlistCustomers: number;
+  searchPeople: number;
+  marketCents: number;
+  marketCapturedDate: string | null;
+  curveQuoteCents: number;
+  suggestedPriceCents: number;
+  wantedQty: number;
+  priorAcquiredQty: number;
+}
+
+export interface BountySuggestionsResponse {
+  generatedAt: string;
+  salesWindowDays: number;
+  searchWindowDays: number | null;
+  sources: { sales: 'ok' | 'error'; wishlist: 'ok' | 'error'; search: 'ok' | 'off' | 'error' };
+  skipped: { noMarket: number; ruleAboveMarket: number; manualBuyPrice: number };
+  rows: BountySuggestionRowDTO[];
+}

@@ -6,10 +6,11 @@
  */
 import { apiRequest } from '../api-client';
 import { config } from '../config';
-import type { Paged, SupplyCard, SupplyRequestAdmin } from './suppliers';
+import type { Paged, PriceBasis, SupplyCard, SupplyRequestAdmin } from './suppliers';
+import { mockPublishSuggestion, mockSupplySuggestions } from './supply-mock';
 
 export type SuggestionStatus = 'draft' | 'published' | 'skipped';
-export type SuggestionSkipReason = 'no_market' | 'budget' | 'covered' | 'market_jump';
+export type SuggestionSkipReason = 'no_market' | 'budget' | 'covered' | 'market_jump' | 'unverified';
 /** Contrato §5: `kind` solo `metadeck` (la fuente «rotación» no existe). */
 export type SuggestionReasonKind = 'metadeck';
 
@@ -21,6 +22,8 @@ export interface SupplySuggestion {
   pctBps: number;
   unitCents: number | null;
   marketCents: number | null;
+  /** §PROVEEDORES-ANCLA: en `published` llega `null` (se enseña lo guardado, «referencia al publicar»). */
+  priceBasis: PriceBasis | null;
   /** Un elemento por deck que suma (§PROV-F4): `mult` = 2 si rank ≤ 5, si no 1. */
   reasons: { kind: SuggestionReasonKind; ref: string | null; rank: number | null; copies: number | null; mult: number | null }[];
   status: SuggestionStatus;
@@ -79,6 +82,7 @@ function mockSuggestions(page: number): Paged<SupplySuggestion> {
       pctBps: 7000,
       unitCents: 8000 + n * 150,
       marketCents: 11500 + n * 200,
+      priceBasis: 'market',
       reasons: [
         { kind: 'metadeck', ref: 'charizard-ex', rank: 2, copies: 4, mult: 2 },
         { kind: 'metadeck', ref: null, rank: 7, copies: 2, mult: 1 },
@@ -95,13 +99,16 @@ function mockSuggestions(page: number): Paged<SupplySuggestion> {
 }
 
 export function listSupplySuggestions(f: { status?: SuggestionStatus; page?: number } = {}): Promise<Paged<SupplySuggestion>> {
-  if (config.useMocks) return Promise.resolve(mockSuggestions(f.page ?? 1));
+  if (config.useMocks) {
+    const rows = mockSupplySuggestions(f.status);
+    return Promise.resolve(rows ? { data: rows, page: 1, pageSize: 25, total: rows.length } : mockSuggestions(f.page ?? 1));
+  }
   return apiRequest<Paged<SupplySuggestion>>('/admin/supply-suggestions', { query: f });
 }
 
 /** Publica una sugerida (admin). `idemKey` por intento: el reintento con la misma key devuelve el mismo 201. */
 export function publishSupplySuggestion(id: string, body: { qty?: number; pctBps?: number }, idemKey: string): Promise<SupplyRequestAdmin> {
-  if (config.useMocks) return Promise.reject(new Error('mocks: publish no disponible'));
+  if (config.useMocks) return mockPublishSuggestion(id) ?? Promise.reject(new Error('mocks: publish no disponible'));
   return apiRequest<SupplyRequestAdmin>(`/admin/supply-suggestions/${id}/publish`, {
     method: 'POST',
     body,

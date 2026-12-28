@@ -63,6 +63,8 @@ export class SupplierRespondDto {
 
 export class AdminRespondDto {
   @IsIn(['accept', 'reject', 'counter']) action!: 'accept' | 'reject' | 'counter';
+  /** §PROVEEDORES-ANCLA §8: el precio por pieza que el dueño vio (`payUnitCents`). Obligatorio al aceptar. */
+  @ValidateIf((o: AdminRespondDto) => o.action === 'accept') @IsInt() @Min(1) expectedUnitCents?: number;
   @IsOptional() @IsInt() @Min(1) unitCents?: number;
   @IsOptional() @IsInt() @Min(1) pctBps?: number;
 }

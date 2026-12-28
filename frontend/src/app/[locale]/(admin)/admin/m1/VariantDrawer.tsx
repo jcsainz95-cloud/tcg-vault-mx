@@ -1,7 +1,7 @@
 'use client';
 
 import { CostFloorChip } from '@/components/inventory-cost-floor-chip';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { X, Copy, Megaphone, EyeOff, TriangleAlert, FileText, Info, ChevronDown, ChevronUp } from 'lucide-react';
@@ -16,6 +16,7 @@ import type {
   FinishLabel,
   InventoryItemDTO,
   ProductType,
+  VariantControlsResponse,
   VariantPricingDTO,
   VaultLocationDTO,
   SealedCondition,
@@ -71,6 +72,12 @@ export interface VariantDrawerProps {
   pricing?: VariantPricingDTO;
   marketRefCents?: number | null;
   marketCapturedDate?: string | null;
+  /**
+   * Quien tiene que leer los precios aparte (camino del folio) dice en qué va: mientras no lleguen, el panel lo
+   * muestra en el lugar de «Precios». Ausente = no hay nada que esperar.
+   */
+  pricingStatus?: 'loading' | 'error';
+  onRetryPricing?: () => void;
   /** Solo sellado: identidad del grupo (§4.23) para el alta rápida. */
   sealedSubtype?: SealedSubtype | null;
   sealedCondition?: SealedCondition;
@@ -110,9 +117,10 @@ export function VariantDrawer(props: VariantDrawerProps) {
     finish,
     productType,
     cardFinishes,
-    pricing,
     marketRefCents,
     marketCapturedDate,
+    pricingStatus,
+    onRetryPricing,
     highlightFolio,
     locations = [],
     locationsReady = false,
@@ -126,6 +134,13 @@ export function VariantDrawer(props: VariantDrawerProps) {
   const tSub = useTranslations('status.sealedSubtype');
   const { isSuperAdmin } = useRole();
   const ref = useRef<HTMLDivElement>(null);
+
+  // BINDER-ALBUM-PRECIOS-VIEJOS: el álbum entrega la FOTO de la casilla al abrir y el panel no vuelve a leerla. Lo que
+  // responde el guardado se queda aquí (la consola se desmonta al plegar) hasta que llegue un precio nuevo por props.
+  const [live, setLive] = useState({ from: props.pricing, value: props.pricing });
+  if (live.from !== props.pricing) setLive({ from: props.pricing, value: props.pricing });
+  const pricing = live.from === props.pricing ? live.value : props.pricing;
+  const onPricingSaved = (res: VariantControlsResponse) => setLive((l) => ({ ...l, value: res.pricing }));
 
   useEffect(() => {
     ref.current?.focus();
@@ -230,6 +245,26 @@ export function VariantDrawer(props: VariantDrawerProps) {
   const [pricesChoice, setPricesChoice] = useState<boolean | null>(null);
   const pricesOpen = pricesChoice ?? isSuperAdmin;
   const [highlighted, setHighlighted] = useState<string[]>(highlightFolio ? [highlightFolio] : []);
+
+  // BF-Q3: «Reintentar» desaparece al pulsarlo. El foco pasa a la sección «Precios» mientras carga; después, al botón
+  // «Precios» si cargó o de vuelta a «Reintentar» si falló. Si la persona ya está en otro control, no se le mueve.
+  const retried = useRef(false);
+  const waitingRef = useRef<HTMLElement>(null);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const pricesReady = pricing != null;
+  const waitingTitleId = useId();
+  useEffect(() => {
+    if (!retried.current) return;
+    const active = document.activeElement;
+    const orphan = active === document.body || active === waitingRef.current;
+    if (pricingStatus === 'loading') {
+      if (orphan) waitingRef.current?.focus();
+      return;
+    }
+    retried.current = false;
+    if (orphan) (pricingStatus === 'error' ? retryRef : toggleRef).current?.focus();
+  }, [pricingStatus, pricesReady]);
 
   const specParts = [
     productType === 'raw'
@@ -374,12 +409,49 @@ export function VariantDrawer(props: VariantDrawerProps) {
               </section>
             )}
 
+            {!pricing && pricingStatus && productType === 'raw' && (
+              <section
+                ref={waitingRef}
+                tabIndex={-1}
+                role="group"
+                aria-labelledby={waitingTitleId}
+                className="flex flex-col gap-3 border-t border-border pt-4 focus-visible:shadow-focus focus-visible:outline-none"
+              >
+                <h3 id={waitingTitleId} className="text-h3">
+                  {t('prices')}
+                </h3>
+                {pricingStatus === 'loading' ? (
+                  <p role="status" className="text-sm text-muted">
+                    {t('pricesLoading')}
+                  </p>
+                ) : (
+                  <>
+                    <p role="alert" className="text-sm text-accent">
+                      {t('pricesError')}
+                    </p>
+                    <Button
+                      ref={retryRef}
+                      variant="secondary"
+                      className="self-start"
+                      onClick={() => {
+                        retried.current = true;
+                        onRetryPricing?.();
+                      }}
+                    >
+                      {t('pricesRetry')}
+                    </Button>
+                  </>
+                )}
+              </section>
+            )}
+
             {/* Sección «Precios» (P-18) — colapsable; NO existe para sellado (cadena H-1). */}
             {pricing && productType !== 'sealed' && (
               <section className="flex flex-col gap-3 border-t border-border pt-4">
                 {/* BINDER-MOVIL-PRECIOS: en el celular el rótulo gris de 10 px no se reconocía como algo que se abre.
                     Todo el renglón es el botón (≥ 44 px), con borde, texto en tinta y galón. */}
                 <button
+                  ref={toggleRef}
                   type="button"
                   className="flex min-h-11 w-full items-center justify-between gap-3 border border-border-strong px-3 py-2 text-left hover:bg-surface-2 focus-visible:shadow-focus focus-visible:outline-none"
                   aria-expanded={pricesOpen}
@@ -408,6 +480,7 @@ export function VariantDrawer(props: VariantDrawerProps) {
                       marketRefCents={marketRefCents}
                       marketCapturedDate={marketCapturedDate}
                       onToast={onToast}
+                      onSaved={onPricingSaved}
                       onChanged={onChanged}
                     />
                   ) : props.gradeInfo ? (
@@ -420,6 +493,7 @@ export function VariantDrawer(props: VariantDrawerProps) {
                       marketRefCents={marketRefCents}
                       marketCapturedDate={marketCapturedDate}
                       onToast={onToast}
+                      onSaved={onPricingSaved}
                       onChanged={onChanged}
                     />
                   ) : null)}

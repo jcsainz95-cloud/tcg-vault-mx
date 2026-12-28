@@ -16,6 +16,9 @@ import type { AdminBountyRowDTO, BountyState, VariantBountyDTO } from '@/types/c
  * y sirve para leer, no para clasificar: ⛔ está prohibido deducir el estado de su signo (§28.4).
  */
 
+/** `id` de los filtros de la lista: a ellos baja «Ir a tus bounties» (§BOUNTY-SUGERENCIAS §4). */
+export const BOUNTY_FILTERS_ID = 'bounty-list-filters';
+
 /** El enum del contrato, en el orden en que lo escribe `AdminBountyRowDTO` (§M2-B.1). */
 export const BOUNTY_STATES: readonly BountyState[] = [
   'activa',
@@ -379,4 +382,25 @@ export type BountyDeleteOutcome = 'deleted' | 'unpublished';
 export function bountyDeleteOutcome(bounty: VariantBountyDTO | null | undefined): BountyDeleteOutcome {
   if (bounty && (bounty.acquiredQty > 0 || bounty.completedAt != null)) return 'unpublished';
   return 'deleted';
+}
+
+// ---------------------------------------------------------------------------
+// Lectura de los campos del formulario: la MISMA regla en el editor de fila y en «Sugerencias».
+// ---------------------------------------------------------------------------
+
+/** `'' ⇒ null` (vacío), texto no numérico ⇒ `undefined` (inválido). */
+export function parsePesos(v: string): number | null | undefined {
+  const s = v.trim();
+  if (s === '') return null;
+  const n = Number(s);
+  if (!Number.isFinite(n)) return undefined;
+  return Math.round(n * 100);
+}
+
+export function parseQty(v: string): number | null | undefined {
+  const s = v.trim();
+  if (s === '') return null;
+  const n = Number(s);
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n < 1) return undefined;
+  return n;
 }

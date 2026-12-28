@@ -1,7 +1,7 @@
-import { offerSupplierView, purchaseView, requestSupplierView } from '../src/modules/supply/supply-views';
+import { offerAdminView, offerSupplierView, purchaseView, requestSupplierView } from '../src/modules/supply/supply-views';
 
 /** Prueba de FUGA: las vistas de proveedor jamás exponen mercado, %, tope, ajustes internos ni a otras tiendas. */
-const FORBIDDEN = ['pctBps', 'marketCents', 'capCents', 'aboveCap', 'fixedPrice', 'adjustBps', 'pctOfMarketBps', 'isBest', 'inventoryItemIds', 'supplier', 'createdById', 'idempotencyKey', 'receiveKey', 'verifyKey'];
+const FORBIDDEN = ['pctBps', 'marketCents', 'capCents', 'aboveCap', 'fixedPrice', 'adjustBps', 'pctOfMarketBps', 'isBest', 'inventoryItemIds', 'supplier', 'createdById', 'idempotencyKey', 'receiveKey', 'verifyKey', 'requestFixedPrice', 'payUnitCents', 'payTotalCents', 'acceptBlock'];
 const keysDeep = (v: unknown, out: string[] = []): string[] => {
   if (Array.isArray(v)) v.forEach((x) => keysDeep(x, out));
   else if (v && typeof v === 'object' && !(v instanceof Date)) for (const [k, x] of Object.entries(v)) { out.push(k); keysDeep(x, out); }
@@ -20,6 +20,12 @@ describe('§PROV — vistas de proveedor sin fuga', () => {
   it('oferta', () => {
     const v = offerSupplierView({ id: 'o1', requestId: 'r1', request: req, supplierId: 'sx', supplier: { id: 'sx', businessName: 'Otra' }, qty: 1, condition: 'NM', unitCents: 7000, status: 'open', lastActor: 'supplier', expiresAt: now, version: 1, idempotencyKey: 'k', createdAt: now, updatedAt: now, purchase: null } as any);
     expect(keysDeep(v).filter((k) => FORBIDDEN.includes(k))).toEqual([]);
+  });
+  it('oferta de admin: `requestFixedPrice` dice si la SOLICITUD tiene precio fijo', () => {
+    const base = { id: 'o1', requestId: 'r1', supplier: { id: 'sx', businessName: 'Otra' }, qty: 1, condition: 'NM', unitCents: 7000, status: 'open', expiresAt: now, createdAt: now };
+    const view = (fixedCents: number | null) => offerAdminView({ ...base, request: { ...req, fixedCents } } as any, { price: { ref: null, cap: 9000, basis: 'unchecked' }, isBest: false });
+    expect(view(5000).requestFixedPrice).toBe(true);
+    expect(view(null).requestFixedPrice).toBe(false);
   });
   it('acuerdo (versión proveedor): sin ajustes internos, sin tienda, sin inventario; la del dueño sí los lleva', () => {
     const p: any = {

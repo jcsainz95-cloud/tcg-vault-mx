@@ -15,6 +15,8 @@ import {
   bountyPremium,
   buildBountyControlsRequest,
   isBountyDraftDirty,
+  parsePesos,
+  parseQty,
   raisesSpend,
   type BountyDraft,
 } from './bounty-view-model';
@@ -27,23 +29,6 @@ import {
  * ⛔ **Nada de esto es masivo**: se abre por un acto explícito del humano **sobre UNA fila**, y el
  * `PUT` que emite muta **una** variante (§M2-B.2).
  */
-
-/** `'' ⇒ null` (vacío), texto no numérico ⇒ `undefined` (inválido). */
-function parsePesos(v: string): number | null | undefined {
-  const s = v.trim();
-  if (s === '') return null;
-  const n = Number(s);
-  if (!Number.isFinite(n)) return undefined;
-  return Math.round(n * 100);
-}
-
-function parseQty(v: string): number | null | undefined {
-  const s = v.trim();
-  if (s === '') return null;
-  const n = Number(s);
-  if (!Number.isFinite(n) || !Number.isInteger(n) || n < 1) return undefined;
-  return n;
-}
 
 export interface BountyRowEditorProps {
   row: AdminBountyRowDTO;

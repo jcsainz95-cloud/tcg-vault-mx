@@ -115,7 +115,8 @@ export class AdminSupplyController {
   @Roles(...STAFF) @Get('supply-requests/:id')
   async getRequest(@Param('id') id: string) {
     const r = await this.requests.getAdmin(id);
-    return { ...r, offers: await this.offers.offersOfRequest(id) };
+    // Las ofertas son de la misma carta/acabado: se reutiliza el precio ya leído (una lectura de evidencia por petición).
+    return { ...r, offers: await this.offers.offersOfRequest(id, { ref: r.marketCents, cap: r.capCents, basis: r.priceBasis }) };
   }
 
   // ---- ofertas ----
@@ -139,8 +140,8 @@ export class AdminSupplyController {
   async publishSuggestion(@CurrentUser('id') uid: string, @Param('id') id: string, @Body() dto: PublishSuggestionDto, @Headers('idempotency-key') key?: string) {
     const k = idemKey(key);
     if (!k) throw BusinessException.badRequest('VALIDATION_ERROR', 'Idempotency-Key header is required');
-    const requestId = await this.suggest.publish(id, dto, k, uid);
-    return this.requests.getAdmin(requestId);
+    const { requestId, price } = await this.suggest.publish(id, dto, k, uid);
+    return this.requests.getAdmin(requestId, price);
   }
   @Roles(Role.super_admin) @Post('supply-suggestions/:id/skip') @HttpCode(204)
   async skipSuggestion(@Param('id') id: string): Promise<void> { await this.suggest.skip(id); }

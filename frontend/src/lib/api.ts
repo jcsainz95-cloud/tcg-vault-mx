@@ -26,6 +26,8 @@ import { MOCK_LEAGUE, mockApplyLeague } from './mock/buylist-league';
 import { mockUnlinkedPrice, mockLinkRepair, mockLinkExceptions, mockLinkConfirm, mockSetAutoLink, mockFinishReview, mockFinishDecision, mockSetCards, mockCardConfirm, mockAutoLinkRuns } from './mock/link-repair';
 import { registerLinkRepairMock } from './api/catalog-link-repair';
 import { registerLinkExceptionsMock, registerAutoLinkDialMock } from './api/catalog-link-exceptions';
+import { registerBountySuggestionsMock } from './api/bounty-suggestions';
+import { mockBountySuggestions, mockBountyPutFault, mockBountyRejection } from './mock/bounty-suggestions';
 import { registerFinishReviewMock } from './api/catalog-finish-review';
 import { registerLinkReviewMock } from './api/catalog-link-review';
 import * as flujoMock from './mock/buylist-flujo';
@@ -437,7 +439,11 @@ import type {
  */
 const MOCKS_BUILD = process.env.NEXT_PUBLIC_USE_MOCKS === 'true';
 
-// §AUTO-ENLACE: `lib/api/catalog-link-repair.ts` no importa `lib/mock`; el mock se cablea aquí.
+// §BOUNTY-SUGERENCIAS y §AUTO-ENLACE: sus `lib/api/*` no importan `lib/mock`; el mock se cablea aquí.
+registerBountySuggestionsMock((one) =>
+  MOCKS_BUILD && config.useMocks
+    ? new Promise((res, rej) => setTimeout(() => { try { res(mockBountySuggestions(one)); } catch (e) { rej(e); } }, 120))
+    : null);
 registerLinkExceptionsMock({
   list: () => (MOCKS_BUILD && config.useMocks ? new Promise((res) => setTimeout(() => res(mockLinkExceptions()), 200)) : null),
   confirm: (setId, groupId) =>
@@ -5036,29 +5042,12 @@ export async function putVariantControls(
   if (!positiveOrNull(req.sellOverrideCents) || !positiveOrNull(req.buyOverrideCents)) {
     throw new ApiClientError(422, { code: 'VALIDATION_ERROR', message: 'cents must be > 0' });
   }
-  if (req.bounty && req.bounty.enabled) {
-    if (productType !== 'raw') {
-      throw new ApiClientError(422, { code: 'VALIDATION_ERROR', message: 'bounty is raw-only' });
-    }
-    if (req.bounty.priceCents == null || req.bounty.priceCents <= 0) {
-      throw new ApiClientError(422, {
-        code: 'BOUNTY_PRICE_REQUIRED',
-        message: 'bounty requires explicit price',
-      });
-    }
-    const suggested = fx.mockSuggestedBuyCents(cardId, finish);
-    if (suggested != null && req.bounty.priceCents < suggested) {
-      throw new ApiClientError(422, {
-        code: 'BOUNTY_BELOW_RULE',
-        message: 'bounty price below rule suggestion',
-        details: { suggestedCents: suggested },
-      });
-    }
-    if (req.bounty.targetQty != null && req.bounty.targetQty < 1) {
-      throw new ApiClientError(422, { code: 'VALIDATION_ERROR', message: 'targetQty must be >= 1' });
-    }
-  }
-  return delay(fx.mockUpsertVariantControls(cardId, finish, req));
+  const rejected = mockBountyRejection(cardId, finish, req);
+  if (rejected) throw rejected;
+  const saved = fx.mockUpsertVariantControls(cardId, finish, req);
+  const fault = mockBountyPutFault();
+  if (fault) return delay(null).then(() => Promise.reject(fault));
+  return delay(saved);
 }
 
 /**

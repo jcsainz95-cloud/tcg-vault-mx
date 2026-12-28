@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '@/test/render';
@@ -95,7 +96,7 @@ describe('VariantPricingCompact (§16.3a) · teja de solo-lectura', () => {
 });
 
 describe('VariantPriceConsole (§16.3b) · edición super_admin', () => {
-  it('«Guardar precios» hace UN PUT con ambas caras (override capturado + null la vacía)', async () => {
+  it('«Guardar precios» hace UN PUT con SOLO lo que se tocó (lo no tocado se omite)', async () => {
     const spy = vi.spyOn(api, 'putVariantControls').mockResolvedValue({
       cardId: 'c-charizard',
       productType: 'raw',
@@ -113,7 +114,7 @@ describe('VariantPriceConsole (§16.3b) · edición super_admin', () => {
       'es',
     );
 
-    // Captura override de COMPRA (input en pesos) y guarda; VENTA queda vacía → null explícito.
+    // Captura override de COMPRA (input en pesos) y guarda; VENTA y bounty no se tocaron → no viajan.
     const overrides = screen.getAllByLabelText('Override');
     fireEvent.change(overrides[0], { target: { value: '950' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar precios' }));
@@ -122,9 +123,55 @@ describe('VariantPriceConsole (§16.3b) · edición super_admin', () => {
     expect(spy).toHaveBeenCalledWith('c-charizard', 'normal', {
       productType: 'raw',
       buyOverrideCents: 95_000,
-      sellOverrideCents: null,
-      bounty: { enabled: false },
     });
+  });
+
+  it('llega un precio nuevo por props: los campos sin tocar lo siguen, lo tecleado se queda', async () => {
+    const spy = vi.spyOn(api, 'putVariantControls').mockResolvedValue({
+      cardId: 'c-charizard',
+      productType: 'raw',
+      gradeKey: 'raw:NM',
+      finish: 'normal',
+      pricing: overriddenPricing,
+    });
+    const reread = { ...overriddenPricing, sell: { ...overriddenPricing.sell, overrideCents: 210_000, effectiveCents: 210_000 } };
+    function Owner() {
+      const [pricing, setPricing] = useState(overriddenPricing);
+      return (
+        <>
+          <button type="button" onClick={() => setPricing(reread)}>relectura</button>
+          <VariantPriceConsole cardId="c-charizard" finish="normal" pricing={pricing} marketRefCents={125_000} />
+        </>
+      );
+    }
+    renderWithProviders(<Owner />, 'es');
+
+    fireEvent.change(screen.getAllByLabelText('Override')[0], { target: { value: '990' } });
+    fireEvent.click(screen.getByRole('button', { name: 'relectura' }));
+
+    await waitFor(() => expect(screen.getAllByLabelText('Override')[1]).toHaveValue('2100'));
+    expect(screen.getAllByLabelText('Override')[0]).toHaveValue('990');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar precios' }));
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    expect(spy.mock.calls[0][2]).toEqual({ productType: 'raw', buyOverrideCents: 99_000 });
+  });
+
+  it('escribir la misma cifra de otra forma no es cambiarla', async () => {
+    const spy = vi.spyOn(api, 'putVariantControls').mockResolvedValue({
+      cardId: 'c-charizard',
+      productType: 'raw',
+      gradeKey: 'raw:NM',
+      finish: 'normal',
+      pricing: overriddenPricing,
+    });
+    renderWithProviders(
+      <VariantPriceConsole cardId="c-charizard" finish="normal" pricing={overriddenPricing} marketRefCents={125_000} />,
+      'es',
+    );
+    fireEvent.change(screen.getAllByLabelText('Override')[0], { target: { value: '950.00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar precios' }));
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    expect(spy.mock.calls[0][2]).toEqual({ productType: 'raw' });
   });
 
   it('«Restablecer a la curva» manda null explícito SOLO de esa cara (visible solo con override)', async () => {

@@ -630,7 +630,7 @@ describe('E2E §PROV-F4 — sugeridas con auto-publicación', () => {
     const a = (await row(C.A))!;
     // solicitud abierta a % del mercado de otra carta: la precarga (simulada sin ella) nunca trae su mercado
     await h.prisma.supplyRequest.create({ data: { cardId: C.B, finish: 'normal', qtyWanted: 1, pctBps: 7000, source: 'manual', expiresAt: new Date(Date.now() + 86400_000), createdById: 'x' } });
-    const spy = jest.spyOn(svc as any, 'prefetchMarkets').mockResolvedValue(new Map([[`${C.A}|normal`, 10000]])); // solo la carta a publicar: falta la de la solicitud abierta
+    const spy = jest.spyOn(svc as any, 'prefetchMarkets').mockResolvedValue(new Map([[`${C.A}|normal`, { ref: 10000, cap: 10000, basis: 'market', raw: 10000 }]])); // solo la carta a publicar: falta la de la solicitud abierta
     try {
       const r = await P(a.id, {});
       expect(r.status).toBe(503);

@@ -2357,7 +2357,7 @@
       "open": "Abrir {folio} en Inventario"
     },
     "suppliers": {
-      "lead": "Compra a tiendas aliadas: solicitudes, ofertas, recogida, revisión y pago. Nunca se paga más del precio de mercado del día.",
+      "lead": "Compra a tiendas aliadas: solicitudes, ofertas, recogida, revisión y pago. Nunca se paga más del mercado del día; si «Precios con evidencia» está en «Activa» y el precio comprobado es menor, ese es el tope.",
       "tabsLabel": "Secciones de proveedores",
       "tabs": {
         "requests": "Solicitudes",
@@ -2381,7 +2381,7 @@
           "budgetHint": "Suma máxima de lo que piden las solicitudes abiertas (manuales y sugeridas) al mismo tiempo. Al llegar al tope, las sugeridas esperan. 0 = no publica nada.",
           "budgetBad": "Escribe un monto en pesos entre 0 y 10,000,000.",
           "save": "Guardar tope",
-          "defaultPct": "% por defecto del mercado",
+          "defaultPct": "% por defecto",
           "open": "Abierto ahora",
           "openNow": "{open} de {cap}",
           "lastRun": "Última corrida",
@@ -2405,7 +2405,9 @@
           "emptyBody": "El sistema las genera cada día a las 5:00 (hora CDMX).",
           "qty": "{qty, plural, one {# pieza} other {# piezas}}",
           "noPrice": "Sin precio",
-          "market": "mercado"
+          "market": "mercado",
+          "checked": "precio comprobado",
+          "atPublish": "referencia al publicar"
         },
         "status": {
           "draft": "Pendiente",
@@ -2423,7 +2425,8 @@
           "no_market": "Sin precio de mercado hoy; se reintenta mañana",
           "budget": "No cabe en tu tope; entra solo cuando se libere cupo",
           "covered": "Ya hay una solicitud abierta o stock suficiente",
-          "market_jump": "El precio de mercado cambió más de 30 % desde ayer; se revisa solo mañana"
+          "market_jump": "El precio de mercado cambió más de 30 % desde ayer; se revisa solo mañana",
+          "unverified": "Sin precio comprobado; se revisa solo mañana"
         },
         "errors": {
           "ALREADY_COVERED": "Ya está cubierta.",
@@ -2434,7 +2437,8 @@
           "BUDGET_EXCEEDED": "No cabe en el tope de lo abierto a la vez.",
           "IDEMPOTENCY_KEY_REUSED": "Esa operación cambió mientras se enviaba; vuelve a intentarlo.",
           "FORBIDDEN_ROLE": "Tu cuenta no puede hacer esto.",
-          "MARKET_UNAVAILABLE": "No hay precio de mercado disponible ahora; reintenta en unos minutos."
+          "MARKET_UNAVAILABLE": "No hay precio de mercado disponible ahora; reintenta en unos minutos.",
+          "ABOVE_CHECKED_CAP": "Ese precio rebasa el precio comprobado de la carta. No se permite pagar más."
         }
       },
       "requestStatus": {
@@ -2473,7 +2477,7 @@
         "qtys": "Buscas {wanted} · apartadas {reserved} · recibidas {received} · faltan {open}",
         "offersCount": "{count} oferta(s)",
         "best": "mejor {price}",
-        "aboveCapWarn": "El mercado bajó: este precio rebasa el mercado de hoy ({cap}). No se pueden aceptar ofertas hasta que lo bajes.",
+        "aboveCapWarn": "El mercado bajó: este precio rebasa el mercado de hoy ({cap}). Las tiendas ya no la ven ni se aceptan ofertas hasta que lo bajes. Las ofertas arriba del tope no reviven.",
         "edit": "Editar",
         "close": "Cerrar solicitud",
         "qtyWanted": "Cantidad buscada",
@@ -2483,7 +2487,15 @@
         "fixedInvalid": "Escribe un importe válido, por ejemplo 150 o 150.50.",
         "aboveCap": "No puede pasar del mercado de hoy ({cap}).",
         "save": "Guardar",
-        "cancel": "Cancelar"
+        "cancel": "Cancelar",
+        "pctCheckedLabel": "{pct} % del precio comprobado",
+        "checkedLabel": "precio comprobado {price}",
+        "uncheckedLabel": "sin precio comprobado",
+        "aboveCheckedWarn": "Este precio rebasa el precio comprobado ({cap}). Las tiendas ya no la ven ni se aceptan ofertas hasta que lo bajes. Las ofertas arriba del tope no reviven.",
+        "pctChecked": "Porcentaje del precio comprobado",
+        "backToPctChecked": "Si escribes un porcentaje, la solicitud vuelve a calcularse sobre el precio comprobado en vez del precio fijo.",
+        "aboveCheckedCap": "No puede pasar del precio comprobado ({cap}).",
+        "priceAbove": "Tu precio {price} c/u"
       },
       "create": {
         "title": "Nueva solicitud",
@@ -2506,7 +2518,12 @@
         "aboveCap": "No puede pasar del mercado de hoy ({cap}). Es un tope que nadie puede saltar.",
         "capNote": "La solicitud dura 14 días. Las tiendas solo ven el precio en pesos.",
         "publish": "Publicar solicitud",
-        "cancel": "Cancelar"
+        "cancel": "Cancelar",
+        "pctChecked": "Porcentaje del precio comprobado",
+        "checked": "Precio comprobado {price} · tope {cap}",
+        "unchecked": "Esta carta no tiene precio comprobado: solo se puede publicar con un precio fijo en pesos. Tope: mercado sin comprobar {cap}.",
+        "modePctChecked": "Porcentaje del precio comprobado (normal {pct} %)",
+        "aboveCheckedCap": "No puede pasar del precio comprobado ({cap}). Es un tope que nadie puede saltar."
       },
       "offers": {
         "status": "Estado",
@@ -2517,9 +2534,19 @@
         "line": "{qty} pieza(s) · {condition} · {unit} c/u",
         "total": "Total {total}",
         "pctOfMarket": "{pct} % del mercado",
-        "aboveCapWarn": "Rebasa el mercado de hoy: no se puede aceptar.",
+        "aboveCapWarn": "Rebasa el mercado de hoy ({cap}): no se puede aceptar.",
         "accept": "Aceptar",
-        "reject": "Rechazar"
+        "reject": "Rechazar",
+        "pctOfChecked": "{pct} % del precio comprobado",
+        "aboveCheckedWarn": "Rebasa el precio comprobado ({cap}): no se puede aceptar. La oferta vence sola y la tienda puede volver a ofertar.",
+        "pausedUnchecked": "En pausa: la solicitud va por porcentaje y la carta no tiene precio comprobado. Si no aparece, la oferta vence sola. Para comprar ya, pon un precio fijo en «Solicitudes»: al aceptar se paga ese, no el de la oferta.",
+        "pausedNoMarket": "En pausa: la solicitud va por porcentaje y la carta no tiene precio de mercado. Si no aparece, la oferta vence sola. Para comprar ya, pon un precio fijo en «Solicitudes»: al aceptar se paga ese, no el de la oferta.",
+        "uncheckedNote": "Carta sin precio comprobado: tu tope es el mercado sin comprobar ({cap}).",
+        "acceptFor": "Aceptar por {total}",
+        "payDiffers": "La tienda ofreció {offered}; pagarás {pay} c/u (tu precio de hoy).",
+        "requestAboveCap": "Tu solicitud está en {price}, arriba del tope ({cap}). Bájala en «Solicitudes» para aceptar.",
+        "coveredWarn": "La solicitud ya no tiene piezas suficientes para esta oferta. Puedes rechazarla; si no, vence sola.",
+        "goneWarn": "La solicitud o la oferta ya no está vigente. No tienes que hacer nada: se cierra sola."
       },
       "purchases": {
         "status": "Estado",
@@ -2556,7 +2583,8 @@
         },
         "reference": "Referencia (opcional)",
         "pay": "Registrar pago de {amount}",
-        "paid": "Pagado · {method}"
+        "paid": "Pagado · {method}",
+        "capNow": "Hoy el tope de esta carta sería {cap} por pieza. Se paga lo acordado."
       }
     },
     "shellTitle": "Back-office",
@@ -6315,6 +6343,7 @@
           "loadingAria": "Contando bounties"
         },
         "filters": {
+          "regionLabel": "Filtros de tus bounties",
           "searchLabel": "Buscar carta"
         },
         "sort": {
@@ -6442,9 +6471,40 @@
           "bannerTitle": "Este bounty no tiene precio",
           "bannerBody": "Está encendido, pero no tiene un precio con el que pagar: no paga nada y no se publica. Ponle un precio por encima de la tarifa vigente ({rate}) o apágalo."
         },
+        "suggestions": {
+          "title": "Sugerencias",
+          "goToList": "Ir a tus bounties",
+          "lead": "Cartas que se vendieron o te están pidiendo y de las que tienes menos de 2. Nada se activa hasta que confirmes.",
+          "sold": "{count, plural, =0 {Sin ventas} one {# vendida} other {# vendidas}} en {days} días",
+          "onHand": "{count, plural, =0 {No te queda ninguna} one {Te queda #} other {Te quedan #}}",
+          "wishlist": "{count, plural, one {# cliente la tiene en su lista de deseos} other {# clientes la tienen en su lista de deseos}}",
+          "searched": "{count, plural, one {# persona la buscó} other {# personas la buscaron}} en {days} días",
+          "prices": "Hoy pagas {rate} · Mercado {market} ({date}) · Sugerido {price}",
+          "showMore": "Ver más ({count})",
+          "create": "Crear bounty",
+          "qty": "Cuántas quieres conseguir",
+          "history": "Ya compraste {count} con un bounty anterior. Esta cantidad es adicional.",
+          "capHint": "Pagarás como máximo {market}, el precio de mercado.",
+          "confirm": "Confirmar bounty",
+          "changed": "Cambiaron las cifras de esta carta. El campo tiene el sugerido nuevo: revísalo y confirma otra vez.",
+          "changedSame": "Cambiaron las cifras de esta carta; el sugerido sigue igual. Revísalas y confirma otra vez.",
+          "changedKept": "Cambiaron las cifras de esta carta. Se conserva tu precio ({price}); el sugerido ahora es {suggested}. Confirma otra vez.",
+          "changedKeptLow": "Cambiaron las cifras de esta carta. Se conserva tu precio ({price}), pero no supera la tarifa ({rate}). Sugerido: {suggested}. Para confirmar, escribe uno mayor que la tarifa.",
+          "gone": "Esta carta ya no se sugiere. Revisa en la lista de bounties si ya tiene uno.",
+          "saveUnknown": "No llegó respuesta al guardar: no se sabe si el bounty se creó. Revisa la lista de bounties antes de intentarlo otra vez.",
+          "empty": "Por ahora no hay cartas que sugerir.",
+          "skipped": "No se sugieren: {reasons}.",
+          "skippedNoMarket": "{count} sin precio de mercado confiable",
+          "skippedRule": "{count} donde tu tarifa ya paga el mercado o más",
+          "skippedManual": "{count} con precio de compra puesto por ti",
+          "searchOff": "Las búsquedas están desactivadas: no se cuentan.",
+          "demandError": "No se pudo leer todo lo que piden los clientes. La lista puede estar incompleta.",
+          "salesError": "No se pudieron leer las ventas. Solo se muestra lo que piden los clientes.",
+          "loadError": "No se pudieron cargar las sugerencias.",
+          "emptyBody": "Un bounty es una oferta de compra premium: pagas por encima de tu tarifa hasta juntar las piezas que quieras. Créalo desde una sugerencia o desde la variante, en el binder."
+        },
         "empty": {
           "title": "Todavía no hay bounties",
-          "body": "Un bounty es una oferta de compra premium: pagas por encima de tu tarifa hasta juntar las piezas que quieras. Se dan de alta desde la variante, en el binder.",
           "cta": "Ir al binder",
           "filteredTitle": "Ningún bounty coincide"
         },
@@ -9764,6 +9824,9 @@
       "collapse": "Ocultar",
       "expand": "Mostrar",
       "pricesOwnerOnly": "Los precios de compra y de venta de la variante, y su bounty, solo se cambian con la cuenta del dueño.",
+      "pricesLoading": "Cargando los precios de esta variante…",
+      "pricesError": "No se pudieron cargar los precios de esta variante.",
+      "pricesRetry": "Reintentar",
       "pieceOverridesVariant": "El precio por pieza gana sobre el precio de la variante.",
       "noPieces": "Sin piezas de esta variante.",
       "truncated": "Mostrando {shown} de {total} piezas de esta carta (lista truncada).",
@@ -11723,7 +11786,10 @@
       "ADJUST_REQUIRED": "Indica el porcentaje de ajuste de cada pieza ajustada.",
       "OK_NOT_NM": "Una pieza que no llegó en NM no puede aceptarse sin devolver o ajustar.",
       "ALREADY_PAID_DIFFERENT": "Este acuerdo ya se pagó con otro método.",
-      "NOTHING_TO_PAY": "No hay nada que pagar en este acuerdo."
+      "NOTHING_TO_PAY": "No hay nada que pagar en este acuerdo.",
+      "ABOVE_CHECKED_CAP": "Ese precio rebasa el precio comprobado de la carta. No se permite pagar más.",
+      "NO_CHECKED_PRICE": "Esta carta no tiene precio comprobado: solo vale un precio fijo en pesos.",
+      "SUPPLY_PRICE_CHANGED": "El precio cambió. Revisa el nuevo y vuelve a aceptar."
     },
     "brand": "Portal de proveedores",
     "loading": "Verificando sesión…",
@@ -11913,7 +11979,7 @@
     "ORDER_ALREADY_CLAIMED": "No fue posible vincular este pedido.",
     "CLAIM_EMAIL_MISMATCH": "No fue posible vincular este pedido.",
     "BOUNTY_PRICE_REQUIRED": "El bounty necesita un precio explícito. No se guardó nada.",
-    "BOUNTY_BELOW_RULE": "Un bounty tiene que pagar más que la tarifa vigente ({suggested}). Con el mismo importe no sería una oferta.",
+    "BOUNTY_BELOW_RULE": "Un bounty tiene que pagar más que la tarifa vigente ({suggested}).",
     "SET_NOT_IMPORTED": "Ese set aún no está importado; impórtalo antes de refrescar sus variantes.",
     "TCGCSV_GROUP_UNKNOWN": "Ese grupo de TCGCSV no existe. Actualiza la lista.",
     "TCGCSV_GROUP_COVERED": "Ese grupo ya está cubierto por un set de pokemontcg.io: usa la importación normal.",

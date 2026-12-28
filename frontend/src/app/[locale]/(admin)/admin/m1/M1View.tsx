@@ -37,6 +37,8 @@ import { InventoryValueCards } from './InventoryValueCards';
 import { PendingPublishQueue } from './PendingPublishQueue';
 import { PublishAllDialog } from './PublishAllDialog';
 import { VariantDrawer } from './VariantDrawer';
+import { FolioVariantDrawer } from './FolioVariantDrawer';
+import { variantPriceProps } from './variant-price-props';
 import { SealedTab } from './SealedTab';
 import { GradedTab } from './GradedTab';
 import { MissingCostTab } from './MissingCostTab';
@@ -103,6 +105,8 @@ interface DrawerState {
   sealedCondition?: SealedCondition;
   gradeInfo?: { gradingCompany: string; gradeValue: string };
   highlightFolio?: string;
+  /** Pieza suelta abierta por folio: set del que se leen sus «Precios» (la teja del álbum ya los trae). */
+  priceSetId?: string;
 }
 
 export function M1View() {
@@ -249,7 +253,7 @@ export function M1View() {
       imageSmallUrl: item.card.imageSmallUrl,
       finish: (item.finish ?? 'normal') as Finish,
       productType: item.productType,
-      ...(item.productType === 'raw' ? { cardFinishes: item.card.availableFinishes } : {}),
+      ...(item.productType === 'raw' ? { cardFinishes: item.card.availableFinishes, priceSetId: item.card.setId } : {}),
       marketRefCents: item.referenceValue?.referenceMxnCents ?? null,
       ...(item.productType === 'sealed'
         ? { sealedSubtype: item.sealedSubtype ?? null, sealedCondition: item.sealedCondition ?? 'mint' }
@@ -271,12 +275,7 @@ export function M1View() {
       productType: 'raw',
       // A2 (I-6): la casilla sabe los acabados de su carta; el cajón suma las piezas de liga sin casilla.
       cardFinishes: cell.availableFinishes,
-      pricing: variant.pricing,
-      marketRefCents:
-        variant.marketReferenceMxnCents !== undefined
-          ? variant.marketReferenceMxnCents
-          : cell.marketReferenceMxnCents ?? null,
-      marketCapturedDate: variant.capturedDate ?? null,
+      ...variantPriceProps(cell, variant),
     });
   }
 
@@ -432,19 +431,24 @@ export function M1View() {
       )}
 
       {/* Drill-down por variante (P-17): folio, estado, precio por pieza, publicar, merma. */}
-      {drawer && (
-        <VariantDrawer
-          {...drawer}
-          locations={locations.data ?? []}
-          locationsReady={locations.isSuccess}
-          onClose={() => setDrawer(null)}
-          onChanged={invalidateAggregates}
-          onToast={(msg) => pushToast({ variant: 'success', title: t('title'), message: msg })}
-          onAddGraded={() =>
-            setAddGraded({ open: true, card: { id: drawer.cardId, name: drawer.cardName } })
-          }
-        />
-      )}
+      {drawer &&
+        (() => {
+          const { priceSetId, ...state } = drawer;
+          const panel = {
+            ...state,
+            locations: locations.data ?? [],
+            locationsReady: locations.isSuccess,
+            onClose: () => setDrawer(null),
+            onChanged: invalidateAggregates,
+            onToast: (msg: string) => pushToast({ variant: 'success', title: t('title'), message: msg }),
+            onAddGraded: () => setAddGraded({ open: true, card: { id: drawer.cardId, name: drawer.cardName } }),
+          };
+          return priceSetId ? (
+            <FolioVariantDrawer key={state.highlightFolio} setId={priceSetId} {...panel} />
+          ) : (
+            <VariantDrawer {...panel} />
+          );
+        })()}
 
       {/* «Publicar todo…» (P-19) con alcance y resultado honesto. */}
       <PublishAllDialog

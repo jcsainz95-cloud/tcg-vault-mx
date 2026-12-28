@@ -1,6 +1,6 @@
 import { notifyStockChange } from '../pricing/stock-change';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { MovementReason, Prisma, Role } from '@prisma/client';
+import { Finish, MovementReason, Prisma, Role } from '@prisma/client';
 import { parseEnumFilter } from '../../common/enum-filter';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
@@ -9,6 +9,7 @@ import { AuditService } from '../audit/audit.service';
 import { INVENTORY_PUBLISH_PORT, InventoryPublishPort } from '../inventory/inventory-publish.port';
 import { SupplierAccessService } from './supplier-access.service';
 import { adjustedUnitCents } from './supply.constants';
+import { SupplyPricingService } from './supply-pricing.service';
 import { PayDto, ReceiveDto, VerifyDto, pageOf } from './supply.dto';
 import { purchaseView } from './supply-views';
 
@@ -26,13 +27,40 @@ export class SupplyPurchaseService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly access: SupplierAccessService,
+    private readonly pricing: SupplyPricingService,
     @Optional() @Inject(INVENTORY_PUBLISH_PORT) private readonly publish?: InventoryPublishPort,
   ) {}
 
-  private async view(id: string, audience: 'admin' | 'supplier') {
+  private async load(id: string) {
     const p = await this.prisma.supplyPurchase.findUniqueOrThrow({ where: { id }, include: INCLUDE });
     const card = await this.prisma.card.findUniqueOrThrow({ where: { id: p.cardId }, include: { set: true } });
-    return purchaseView(p, card, audience);
+    return { p, card };
+  }
+
+  private async view(id: string, audience: 'admin' | 'supplier') {
+    const { p, card } = await this.load(id);
+    const capNow = audience === 'admin' ? await this.capNow([p]) : new Map<string, number>();
+    return purchaseView(p, card, audience, capNow.get(p.id) ?? null);
+  }
+
+  /**
+   * §PROVEEDORES-ANCLA §2 — `capNowCents` de los acuerdos sin pagar ni cancelar cuyo acordado rebasa un tope que ya no es el mercado. Informativo:
+   * se paga `agreedUnitCents`. Se llama después de escrituras ya confirmadas, así que un fallo aquí no rompe la respuesta.
+   */
+  private async capNow(rows: { id: string; cardId: string; finish: Finish; agreedUnitCents: number; status: string }[]): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    const unpaid = rows.filter((p) => p.status !== 'paid' && p.status !== 'cancelled');
+    if (!unpaid.length) return out;
+    try {
+      const priceOf = await this.pricing.quoteRows(unpaid);
+      for (const p of unpaid) {
+        const { cap, basis } = priceOf(p);
+        if (basis !== 'market' && cap != null && p.agreedUnitCents > cap) out.set(p.id, cap);
+      }
+    } catch (e) {
+      this.logger.warn(`supply: no se pudo calcular capNowCents: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    return out;
   }
 
   async getAdmin(id: string) {
@@ -51,7 +79,9 @@ export class SupplyPurchaseService {
       this.prisma.supplyPurchase.findMany({ where, orderBy: { createdAt: 'desc' }, skip, take: pageSize, select: { id: true } }),
       this.prisma.supplyPurchase.count({ where }),
     ]);
-    return { data: await Promise.all(rows.map((r) => this.view(r.id, 'admin'))), page, pageSize, total };
+    const loaded = await Promise.all(rows.map((r) => this.load(r.id)));
+    const capNow = await this.capNow(loaded.map((x) => x.p));
+    return { data: loaded.map(({ p, card }) => purchaseView(p, card, 'admin', capNow.get(p.id) ?? null)), page, pageSize, total };
   }
 
   private supplierIdOf(userId: string): Promise<string> {

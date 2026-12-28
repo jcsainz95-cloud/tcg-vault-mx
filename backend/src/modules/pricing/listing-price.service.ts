@@ -14,6 +14,7 @@
  *
  * ⛔ Las corridas AUTOMÁTICAS de `price-ingest` no disparan nada aquí (el dueño pidió «una vez al día», §X.1 / DYN-B18).
  */
+import { AsyncLocalStorage } from 'async_hooks';
 import { createHash } from 'crypto';
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, Optional } from '@nestjs/common';
 import { ListingPrice, ListingPriceRunTrigger, Prisma } from '@prisma/client';
@@ -55,6 +56,16 @@ export const FORMULA_RECALC_LOCK_KEY = 91_130_190;
 export const LISTING_PRICE_FORMULA_VERSION_KEY = 'listing_price_formula_version';
 /** §D9 8.2 (c): TTL de la bandera en memoria «la versión difiere». */
 export const FORMULA_STALE_TTL_MS = 60_000;
+
+/**
+ * §BOUNTY-SUGERENCIAS (criterio 8): dentro de `withoutListingPriceEnqueue`, `salesFor` calcula en vivo las piezas sin fila y
+ * ⛔ NO encola `missing_row` (una lectura que de paso mira qué cartas tienen pieza a la venta no escribe nada). Vale para esa cadena
+ * asíncrona y nada más; fuera de ella, todo sigue igual.
+ */
+const readOnlySales = new AsyncLocalStorage<true>();
+export function withoutListingPriceEnqueue<T>(fn: () => Promise<T>): Promise<T> {
+  return readOnlySales.run(true, fn);
+}
 
 /** §D9 8.2 (a) — `sha1("d9|"+stripe_fee_pct+"|"+iva_pct)`: cambia al desplegar D9 y con cualquier cambio futuro de los diales. */
 export function formulaVersionOf(d: { stripeFeePct: number; ivaRatePct: number }): string {
@@ -1117,7 +1128,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
       const b = await this.decider.loadBatch(missing);
       for (const [id, s] of await liveSalesFor(this.decider, missing, dials, b)) out.set(id, s);
       // `readOnly` (lecturas del panel de costos, MS-7): ni escribe ni encola.
-      if (opts.readOnly !== true && !(await this.isFormulaStale())) void this.enqueue('missing_row', missing.map((m) => m.id));
+      if (opts.readOnly !== true && !readOnlySales.getStore() && !(await this.isFormulaStale())) void this.enqueue('missing_row', missing.map((m) => m.id));
     }
     return out;
   }

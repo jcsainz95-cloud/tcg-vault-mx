@@ -9,6 +9,16 @@ import { apiRequest, setRefreshToken, setToken } from '../api-client';
 import { config } from '../config';
 import { setStoredUser } from '../session';
 import type { AuthResponse, Finish } from '@/types/contract';
+import {
+  mockCardSearch,
+  mockCreateRequest,
+  mockMarketCheck,
+  mockOffers,
+  mockPatchRequest,
+  mockPurchases,
+  mockRequests,
+  mockRespondOffer,
+} from './supply-mock';
 
 export type SupplyCondition = 'NM' | 'LP' | 'MP' | 'HP' | 'DMG';
 export const SUPPLY_CONDITIONS: readonly SupplyCondition[] = ['NM', 'LP', 'MP', 'HP', 'DMG'];
@@ -47,6 +57,13 @@ export interface SupplierRow {
   openOffers: number;
 }
 
+/**
+ * §PROVEEDORES-ANCLA (`docs/API_CONTRACT_PROVEEDORES_ANCLA.md` §2): contra qué se midió el precio. `checked` = el precio
+ * comprobado (menor que el mercado) es la base y el tope; `unchecked` = no hay base (tope: mercado sin comprobar).
+ * Solo llega a las vistas de ADMIN.
+ */
+export type PriceBasis = 'market' | 'checked' | 'unchecked';
+
 export type RequestStatus = 'open' | 'filled' | 'closed' | 'expired';
 export interface SupplyRequestAdmin {
   id: string;
@@ -57,10 +74,12 @@ export interface SupplyRequestAdmin {
   qtyReceived: number;
   qtyOpen: number;
   pctBps: number | null;
-  unitCents: number;
+  /** `null` en una solicitud por % sin base de cálculo (`unchecked` o sin mercado). */
+  unitCents: number | null;
   fixedPrice: boolean;
   marketCents: number | null;
   capCents: number | null;
+  priceBasis: PriceBasis;
   aboveCap: boolean;
   status: RequestStatus;
   source: 'manual' | 'suggested';
@@ -82,7 +101,18 @@ export interface SupplyOfferAdmin {
   totalCents: number;
   pctOfMarketBps: number | null;
   marketCents: number | null;
+  capCents: number | null;
+  priceBasis: PriceBasis;
   aboveCap: boolean;
+  /** La solicitud de la oferta tiene precio fijo. Opcional (el servidor puede llegar después): solo `false` pausa «Aceptar». */
+  requestFixedPrice?: boolean;
+  /**
+   * §PROVEEDORES-ANCLA §8 (solo oferta `open`): lo que «Aceptar» pagaría por pieza y en total, y el código con el que fallaría
+   * (`OFFER_EXPIRED`, `INVALID_STATE`, `COVERED`, `ABOVE_*`, `NO_*`). Un servidor anterior no los manda: se tratan como nulos y «Aceptar» queda apagado.
+   */
+  payUnitCents?: number | null;
+  payTotalCents?: number | null;
+  acceptBlock?: string | null;
   status: OfferStatus;
   expiresAt: string;
   createdAt: string;
@@ -107,6 +137,8 @@ export interface SupplyPurchase {
   card: SupplyCard;
   qty: number;
   agreedUnitCents: number;
+  /** Solo en la versión admin: tope de hoy por pieza cuando lo acordado lo rebasa (se paga lo acordado). */
+  capNowCents?: number | null;
   totalCents: number;
   status: PurchaseStatus;
   pickupDueAt: string;
@@ -127,6 +159,7 @@ export interface MarketCheck {
   marketCents: number | null;
   hasMarket: boolean;
   capCents: number | null;
+  priceBasis: PriceBasis;
   defaultPctBps: number;
   suggestedUnitCents: number | null;
 }
@@ -162,8 +195,11 @@ const mockOff = () => {
   throw new Error('SUPPLIER_API_REQUIRES_BACKEND');
 };
 
-function paged<T>(path: string, query: Record<string, string | number | undefined> = {}): Promise<Paged<T>> {
-  if (config.useMocks) return Promise.resolve(EMPTY<T>());
+function paged<T>(path: string, query: Record<string, string | number | undefined> = {}, mock?: () => T[] | null): Promise<Paged<T>> {
+  if (config.useMocks) {
+    const rows = mock?.();
+    return Promise.resolve(rows ? { data: rows, page: 1, pageSize: 20, total: rows.length } : EMPTY<T>());
+  }
   return apiRequest<Paged<T>>(path, { query });
 }
 
@@ -218,7 +254,7 @@ export function patchSupplier(id: string, body: { status?: 'active' | 'suspended
 }
 
 export const listSupplyRequests = (f: { status?: RequestStatus; q?: string; page?: number } = {}) =>
-  paged<SupplyRequestAdmin>('/admin/supply-requests', f);
+  paged<SupplyRequestAdmin>('/admin/supply-requests', f, () => mockRequests(f.status));
 
 export function getSupplyRequest(id: string): Promise<SupplyRequestAdmin & { offers: SupplyOfferAdmin[] }> {
   if (config.useMocks) return mockOff();
@@ -226,7 +262,7 @@ export function getSupplyRequest(id: string): Promise<SupplyRequestAdmin & { off
 }
 
 export function supplyMarketCheck(cardId: string, finish: Finish): Promise<MarketCheck> {
-  if (config.useMocks) return mockOff();
+  if (config.useMocks) return mockMarketCheck(cardId, finish) ?? mockOff();
   return apiRequest<MarketCheck>('/admin/supply-requests/market-check', { query: { cardId, finish } });
 }
 
@@ -240,7 +276,7 @@ export interface CreateSupplyRequestBody {
 }
 
 export function createSupplyRequest(body: CreateSupplyRequestBody) {
-  if (config.useMocks) return mockOff();
+  if (config.useMocks) return mockCreateRequest(body) ?? mockOff();
   return apiRequest<SupplyRequestAdmin>('/admin/supply-requests', { method: 'POST', body });
 }
 
@@ -248,23 +284,24 @@ export function patchSupplyRequest(
   id: string,
   body: { status?: 'closed'; qtyWanted?: number; pctBps?: number; fixedUnitCents?: number },
 ) {
-  if (config.useMocks) return mockOff();
+  if (config.useMocks) return mockPatchRequest(id, body) ?? mockOff();
   return apiRequest<SupplyRequestAdmin>(`/admin/supply-requests/${encodeURIComponent(id)}`, { method: 'PATCH', body });
 }
 
 export const listSupplyOffers = (f: { status?: OfferStatus; requestId?: string; page?: number } = {}) =>
-  paged<SupplyOfferAdmin>('/admin/supply-offers', f);
+  paged<SupplyOfferAdmin>('/admin/supply-offers', f, () => mockOffers(f.status));
 
-export function respondSupplyOffer(id: string, action: 'accept' | 'reject') {
-  if (config.useMocks) return mockOff();
+/** Aceptar exige `expectedUnitCents`: el precio por pieza que la fila enseñaba (409 `SUPPLY_PRICE_CHANGED` si ya es otro). */
+export function respondSupplyOffer(id: string, action: 'accept' | 'reject', expectedUnitCents?: number) {
+  if (config.useMocks) return mockRespondOffer(id, action, expectedUnitCents) ?? mockOff();
   return apiRequest<{ offer: SupplyOfferAdmin; purchase?: SupplyPurchase }>(
     `/admin/supply-offers/${encodeURIComponent(id)}/respond`,
-    { method: 'POST', body: { action } },
+    { method: 'POST', body: action === 'accept' ? { action, expectedUnitCents } : { action } },
   );
 }
 
 export const listSupplyPurchases = (f: { status?: PurchaseStatus; page?: number } = {}) =>
-  paged<SupplyPurchase>('/admin/supply-purchases', f);
+  paged<SupplyPurchase>('/admin/supply-purchases', f, () => mockPurchases(f.status));
 
 export function receiveSupplyPurchase(id: string, units: { n: number; condition: SupplyCondition; note?: string }[], idemKey?: string) {
   if (config.useMocks) return mockOff();
@@ -307,7 +344,8 @@ export interface SupplyCardHit {
   finishes: Finish[];
 }
 export async function searchSupplyCards(q: string, page = 1): Promise<SupplyCardHit[]> {
-  if (config.useMocks || q.trim().length < 2) return [];
+  if (q.trim().length < 2) return [];
+  if (config.useMocks) return mockCardSearch() ?? [];
   const res = await apiRequest<{
     data: { id: string; name: string; number: string; setName?: string; imageSmallUrl?: string | null; availableFinishes?: Finish[]; displayFinishes?: Finish[] }[];
   }>('/buylist/cards', { query: { q: q.trim(), page, pageSize: 12 } });

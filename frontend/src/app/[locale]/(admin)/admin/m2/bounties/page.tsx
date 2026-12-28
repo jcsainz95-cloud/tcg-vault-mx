@@ -1,5 +1,6 @@
 import { SuperAdminOnly } from '@/components/domain/SuperAdminOnly';
 import { BountiesView } from './BountiesView';
+import { BountySuggestions } from './BountySuggestions';
 
 /**
  * M2 › Bounties (§28.1). **`super_admin` únicamente**: para `vault_operator` **no se renderiza**
@@ -11,7 +12,7 @@ import { BountiesView } from './BountiesView';
 export default function M2BountiesPage() {
   return (
     <SuperAdminOnly>
-      <BountiesView />
+      <BountiesView suggestions={<BountySuggestions />} />
     </SuperAdminOnly>
   );
 }

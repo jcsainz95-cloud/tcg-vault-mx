@@ -38,6 +38,7 @@ import { WishlistModule } from './modules/wishlist/wishlist.module';
 import { MarketingModule } from './modules/marketing/marketing.module';
 import { LecturaModule } from './modules/lectura/lectura.module';
 import { DemandModule } from './modules/demand/demand.module';
+import { BountySuggestionsModule } from './modules/pricing/bounty-suggestions.module';
 // v1.93⟨cardshow⟩ (API_CONTRACT §CARDSHOW): landing del Card Show — captura pública, doble opt-in y anti-abuso.
 import { CardShowModule } from './modules/card-show/card-show.module';
 // v1.102⟨mkt-fase2⟩ (API_CONTRACT §MKT.H): medición con consentimiento (GA4 MP / Meta CAPI), construida APAGADA.
@@ -92,6 +93,7 @@ import { MoneyOutGuard } from './common/guards/money-out.guard';
     MarketingModule,
     LecturaModule,
     DemandModule,
+    BountySuggestionsModule,
     CardShowModule,
     MeasurementModule,
   ],

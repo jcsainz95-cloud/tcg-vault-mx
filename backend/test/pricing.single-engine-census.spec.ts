@@ -42,6 +42,7 @@ describe('MP-3 — un solo motor de precios de venta (censo cerrado)', () => {
       'modules/pricing/price-ingest.service.ts': 'publicable/pendiente, no fija precio de oferta',
       'modules/pricing/patrimony-valuation.service.ts': 'valor de patrimonio (valuación, no oferta)',
       'modules/pricing/admin-bounties.service.ts': 'bounties: precio de COMPRA',
+      'modules/pricing/bounty-suggestions.service.ts': 'sugerencias de bounty: precio de COMPRA',
       'modules/pricing/pattern-reclassify.service.ts': 'reclasificación de patrones (mercado, no oferta)',
       'modules/buylist/buylist.service.ts': 'cotizador de COMPRA del buylist',
       'modules/supply/supply-pricing.service.ts': 'reabasto / compra a proveedor',

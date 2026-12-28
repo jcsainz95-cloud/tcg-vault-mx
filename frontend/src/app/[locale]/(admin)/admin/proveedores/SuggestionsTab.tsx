@@ -229,6 +229,9 @@ function SuggestionRow({ r, canAct }: { r: SupplySuggestion; canAct: boolean }) 
   const err = pub.error ?? skip.error;
   const code = asApiError(err)?.code;
   const published = r.status === 'published';
+  // §PROVEEDORES-ANCLA §4: sin precio comprobado no se publica a mano (el servidor responde 409); `covered` conserva su motivo.
+  const noChecked = !published && r.priceBasis === 'unchecked' && r.skipReason !== 'covered';
+  const skipReason = noChecked ? 'unverified' : r.skipReason;
   const shown = r.reasons.slice(0, 3);
   const extra = r.reasons.length - shown.length;
   return (
@@ -255,19 +258,23 @@ function SuggestionRow({ r, canAct }: { r: SupplySuggestion; canAct: boolean }) 
           <Badge tone={TONE[r.status]}>{ts(r.status)}</Badge>
           <span className="text-text">{t('qty', { qty: r.suggestedQty })}</span>
           {published ? (
-            r.requestId && <span className="font-mono text-xs text-muted">{t('asRequest', { id: r.requestId.slice(0, 8) })}</span>
+            <>
+              {r.requestId && <span className="font-mono text-xs text-muted">{t('asRequest', { id: r.requestId.slice(0, 8) })}</span>}
+              {/* §PROVEEDORES-ANCLA: lo guardado al publicar; no se sabe si fue mercado o comprobado y no se nombra. */}
+              {r.marketCents != null && <span className="font-mono text-xs text-muted">{`${t('atPublish')} ${formatMoneyCents(r.marketCents, locale)}`}</span>}
+            </>
           ) : (
             <span className="text-muted">
               {r.unitCents != null ? formatMoneyCents(r.unitCents, locale) : t('noPrice')}
-              {r.marketCents != null && ` · ${t('market')} ${formatMoneyCents(r.marketCents, locale)}`}
+              {r.marketCents != null && ` · ${t(r.priceBasis === 'checked' ? 'checked' : 'market')} ${formatMoneyCents(r.marketCents, locale)}`}
             </span>
           )}
-          {r.skipReason && <span className="text-xs text-muted">{tk(r.skipReason)}</span>}
+          {skipReason && <span className="text-xs text-muted">{tk(skipReason)}</span>}
         </div>
       </div>
       {canAct && r.status !== 'published' && (
         <div className="flex flex-wrap justify-end gap-2">
-          {r.skipReason !== 'covered' && (
+          {r.skipReason !== 'covered' && !noChecked && (
             <Button type="button" disabled={pub.isPending || skip.isPending} onClick={() => pub.mutate()}>{t('publish')}</Button>
           )}
           {r.status === 'draft' && (

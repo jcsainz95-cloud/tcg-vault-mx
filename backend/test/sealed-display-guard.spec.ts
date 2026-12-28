@@ -285,6 +285,24 @@ const ALLOWLIST: Allow[] = [
     lines: [342],
     reason: 'AdminBountyRowDTO: bounty RAW; imagen de la carta suelta.',
   },
+  {
+    file: 'src/modules/pricing/bounty-suggestions.service.ts',
+    snippet: 'name: card.name,',
+    lines: [300],
+    reason: "§BOUNTY-SUGERENCIAS: solo variantes RAW (`productType:'raw'` fijo); carta suelta, nunca sellado.",
+  },
+  {
+    file: 'src/modules/pricing/bounty-suggestions.service.ts',
+    snippet: 'number: card.number,',
+    lines: [301],
+    reason: "§BOUNTY-SUGERENCIAS: solo variantes RAW (`productType:'raw'` fijo); carta suelta, nunca sellado.",
+  },
+  {
+    file: 'src/modules/pricing/bounty-suggestions.service.ts',
+    snippet: '...(card.imageSmallUrl ? { imageSmallUrl: card.imageSmallUrl } : {}),',
+    lines: [303],
+    reason: "§BOUNTY-SUGERENCIAS: solo variantes RAW (`productType:'raw'` fijo); carta suelta, nunca sellado.",
+  },
   // ───────────────────────── price-review / M2 queue: identidad del ANCLA (contrato manda) ─────────────────────────
   {
     file: 'src/modules/pricing/price-review.service.ts',
