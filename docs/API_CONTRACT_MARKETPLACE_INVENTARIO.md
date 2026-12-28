@@ -22,7 +22,7 @@ Solo documento; **no se construye** («Todavía no arranques»). Citas contrasta
 | disputes, vault, catalog | `MarketDispute` aparte; reposición excluye tercero (`replacement-case.service.ts:270,458`); `live` en catálogo (`catalog.service.ts:776`); **feed Merchant Center los excluye** (`merchant-feed.service.ts:24`) | L4-L5 | Tienda recompra pieza ajena; Google sin aval fiscal |
 | **HUECO** wishlist, cupones | Aviso al pasar a `live` sin proveedor (`wishlist-pieces.ts:6,34`) L8; cupones (`discount-lines.ts:51-59`): default no aplican (§7-5) L4 | L4, L8 | Cliente no se entera; descuento sin dueño |
 | auth, supply, uploads | `/supplier/market/*`, 404 entre proveedores (`roles.guard.ts:16-30`); no reusar `SupplyCondition`; **HUECO** subidas: `supplier` no puede llamar `/uploads` (`uploads.controller.ts:24`) ⇒ `/supplier/market/uploads` L2 | L1, L2 | Un proveedor ve a otro; no sube fotos |
-| **HUECO** KYC | `canSell`+`KycProfile` (DECISIONES:650) sin lote; KYC es manual. Default: sin KYC al alta (§7-7, §7-18) | L1 | Lista de pendientes |
+| **HUECO** KYC | `canSell`+`KycProfile` (DECISIONES:650) sin lote; KYC es manual. **(D, dueño 2026-12-28)** sin KYC ni INE al alta, solo CLABE y titular; INE al comprarle: §7-18, abierta | L1 | Lista de pendientes |
 | buylist | columna nueva `SellRequest.source='marketplace_offer'` (`schema.prisma:2646`); envío 0, topes e INE (contrato §2, §7-18/19); **HUECO** oferta automática (HECHOS:348, F1) | L7 ampliado | Proveedor recibe menos de lo ofrecido u oferta imposible sobre MX$3,000 |
 | publicado después del diseño | Binder con versiones, alta por lote, decks («Agregar de jalón» y piso), Destacadas, «Proveedores» de mayoreo, conector de lectura (`lectura-mcp.ts:49-95`), bounties: **todos siguen siendo solo inventario propio**; prueba con caso de tercero en L4 | L4 | Pieza ajena contada o mostrada como propia |
 | modelos, jobs | 13 modelos nuevos (`MarketListing`, `MarketSale`, libro, `SupplierPayout`, `MarketOffer`, etc.) + **L9 `SupplierBrand`**; 8 jobs `market-*` en el lote de su función. Deben ignorar tercero: `order-reservation-sweep`, `listing-price-formula`, `vault-orphan-repair`, `supply-suggest`, `spend-watch` | por lote | Falsos positivos, libro desfasado |
@@ -79,13 +79,12 @@ Modifica HECHOS:342 y DECISIONES:561 solo para proveedores con vitrina. **Opcion
 | Mínimo MX$1,500 (DECISIONES:547,607) vs sueltas NM baratas | **Al dueño** (§7-4) |
 | `PENDIENTES.md:272` SPEI-STRIPE sigue listado; ya existe (`stripe.service.ts:416,478`) | **Orquestador** (fila suya) |
 ## 7. Preguntas al dueño (lista única; si no contestas rige el default)
-Ya contestado, no se repregunta: ~~1. mini sitio~~ (A+B) · ~~2. comisión con página~~ (11.5 %) · ~~precio libre, incluso más barato que la tienda~~ · ~~textos sin «revisamos»~~ · ~~banner a juego con el estilo del vendedor~~ · ~~bandeja de avisos~~ (pedida) · tandas del 2026-11-22 (HECHOS:339-349: invitación, envío directo, guía que paga el cliente, quincena, seguro, faltas) · ~~10a bandeja~~ (solo avisos, sin chat; dueño 2026-12-28).
+Ya contestado, no se repregunta: ~~1. mini sitio~~ (A+B) · ~~2. comisión con página~~ (11.5 %) · ~~precio libre, incluso más barato que la tienda~~ · ~~textos sin «revisamos»~~ · ~~banner a juego con el estilo del vendedor~~ · ~~bandeja de avisos~~ (pedida) · tandas del 2026-11-22 (HECHOS:339-349: invitación, envío directo, guía que paga el cliente, quincena, seguro, faltas) · ~~10a bandeja~~ (solo avisos, sin chat; dueño 2026-12-28) · ~~7 INE al alta~~ (no: solo CLABE con titular; dueño 2026-12-28).
 **L1** = **Sí**: se necesita antes de construir la primera publicación. «no (Ln)»: espera a ese lote.
 
 | # | Pregunta | Default recomendado | L1 |
 |---|---|---|---|
 | 0 | ¿Arranco la primera publicación (alta e invitación) y después los pasos sin dinero? | Sí, con la venta apagada | **Sí** |
-| 7 | ¿Pedimos INE al vendedor al darse de alta? | No; basta CLABE con titular. Solo se pediría si le ofrecemos comprar por MX$3,000 o más (18) | **Sí** |
 | 10b | ¿El vendedor puede apagar correos? | Solo el resumen diario; no los de plazos, dinero o seguridad | no (L1, va con default) |
 | 10c | ¿A qué hora le llega su resumen diario? | 9:00 de México, solo si hay algo sin leer | no (L1, dial) |
 | 23 | ¿Quiénes son los 15 o más vendedores y con qué comisión cada uno? | 10 % sugerido (mínimo 7.4 %); tú la cambias al invitar | no (L1, se usa al invitar) |
@@ -105,6 +104,7 @@ Ya contestado, no se repregunta: ~~1. mini sitio~~ (A+B) · ~~2. comisión con p
 | 25 | ¿Qué teléfono va en la guía, el del cliente o el de la tienda? | El del cliente; lo confirmas al ver una guía real | no (L5) |
 | 20 | Si la paquetería nunca marca «entregado», ¿cuándo se le paga al vendedor? | A los 15 días de enviado, sin reclamo ni aviso de extravío o devolución | no (L5) |
 | 6 | Contracargo de una venta ya pagada al vendedor: ¿quién pierde? | El vendedor: se descuenta de su siguiente pago y se pausa hasta saldar | no (L5) |
+| 28 | Guía de regreso en un reclamo: ¿quién la paga? | El vendedor si el reclamo procede; la tienda si no | no (L5) |
 | 3 | Compra garantizada: ¿a los cuántos días sin vender le compramos? | 60 días, máximo 100 % del mercado | no (L7) |
 | 18 | ¿Las compras a vendedores respetan tus topes de «te compramos» (MX$3,000 por solicitud, MX$10,000 al mes)? | No cuentan para esos topes; INE obligatoria desde MX$3,000 | no (L7) |
 | 19 | Si le compras una pieza, ¿el envío a tu tienda lo pagas tú y él recibe limpio lo ofrecido? | Sí | no (L7) |
@@ -114,4 +114,5 @@ Ya contestado, no se repregunta: ~~1. mini sitio~~ (A+B) · ~~2. comisión con p
 | 2c | ¿Su página aparece en Google solo con 5 o más piezas y sin reportes? | Sí | no (L9) |
 | 11 | ¿Por dónde entra el cliente al marketplace desde tu portada: A, B, C o A + B? | A + B, más el enlace en el menú | no (L9) |
 | 14 | ¿Qué frase lleva el sello: «Vendedor seleccionado por TCG HUNT» o «compra garantizada»? | «Vendedor seleccionado por TCG HUNT» | no (L9) |
+| 27 | ¿Retenemos siempre la última quincena de cada vendedor como colchón para contracargos y reclamos tardíos? | Sí | no (L6) |
 | 8 | ¿Cuándo hablas con contador y abogado (facturas, retenciones, términos)? | Queda en Pendientes; la venta no se puede encender sin su visto bueno | no (frena L6) |
