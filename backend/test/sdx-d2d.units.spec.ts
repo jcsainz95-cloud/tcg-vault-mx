@@ -164,9 +164,9 @@ describe('`refresh-tracking` — el cubo de 6/min cuelga del ENVÍO (§19.10)', 
 // ================================================================ censos
 
 describe('C-SDX-5 (§19.16, §19.18.4) — los llamadores exactos', () => {
-  it('`applyCarrierStatus(` se llama SOLO desde `pollShipment` (carrier-status.service.ts); un webhook futuro se añade AQUÍ', () => {
+  it('`applyCarrierStatus(` se llama SOLO desde `pollShipment` y la lectura de guías hechas fuera (§RASTREO-GUIAS-FUERA §4); un webhook futuro se añade AQUÍ', () => {
     const callers = files().filter((f) => /\.applyCarrierStatus\(/.test(f.text)).map((f) => f.path);
-    expect(callers).toEqual(['src/modules/shipments/carrier-status.service.ts']);
+    expect(callers.sort()).toEqual(['src/modules/shipments/carrier-status.service.ts', 'src/modules/shipments/external-guide.service.ts']);
   });
   it('`pollShipment(` lo llaman los dos jobs (sondeo y guía en proceso) — `refresh-tracking` va por el job del sondeo', () => {
     const callers = files().filter((f) => /\.pollShipment\(/.test(f.text)).map((f) => f.path).sort();
@@ -186,6 +186,7 @@ describe('PS-99 / PS-117 (§19.27.5, §19.28.7) — los jobs de D2d no compran; 
     'src/modules/shipments/extra-charges.job.ts',
     'src/modules/shipments/orphan-reconcile.service.ts',
     'src/modules/shipments/departure.service.ts',
+    'src/modules/shipments/external-guide.service.ts',
     'src/jobs/scheduler.service.ts',
     'src/jobs/admin-jobs.controller.ts',
   ];

@@ -49,6 +49,11 @@ export interface LabelSubjectRow {
 }
 
 /** ¿Es la guía de ENTRADA de una solicitud de venta? (⛔ úsese esto, nunca `row.kind === …` fuera de aquí). */
+/** §RASTREO-GUIAS-FUERA: afirmativo (una fila sin `kind` leído no cuenta como salida). */
+export function isOutbound(row: Pick<LabelSubjectRow, 'kind'>): boolean {
+  return row.kind === ShipmentKind.outbound;
+}
+
 export function isBuylistInbound(row: Pick<LabelSubjectRow, 'kind'>): boolean {
   return row.kind === ShipmentKind.buylist_inbound;
 }

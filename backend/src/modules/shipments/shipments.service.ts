@@ -107,8 +107,18 @@ import {
   toShipmentLabelDTO,
 } from './label-view';
 import { labelSourceOf } from './label-source';
+import {
+  ExternalTrackingDTO,
+  externalTrackingOf,
+  guideKeyOf,
+  hasExternalTracking,
+  hasTrackedGuide,
+  loadCarrierPairs,
+  queryTrackingNumber,
+  resolveCarrierCode,
+} from './guide-follow';
 import { compareBySetThenNumber } from '../../common/set-order';
-import { LABEL_SUBJECT_SELECT, OUTBOUND_ONLY, OutboundAdminShipmentKind, adminKindOf, isBuylistInbound, labelSubjectOf } from './label-subject';
+import { LABEL_SUBJECT_SELECT, OUTBOUND_ONLY, OutboundAdminShipmentKind, adminKindOf, isBuylistInbound, isOutbound, labelSubjectOf } from './label-subject';
 import { OriginSnapshotDial, inboundChargedOf } from './label-inbound';
 import { PickupService } from '../payments/spei/pickup.service';
 import { vaultPickupDtoOf } from '../orders/lak-pickup';
@@ -972,6 +982,7 @@ export class ShipmentsService {
       items: EnrichedShipmentItem[];
       refunds?: PaymentRefund[];
       carrierEvents?: { status: CarrierStatus; occurredAt: Date; branchName: string | null; providerShipmentId: string }[];
+      // (la llave de guía de una hecha fuera usa `trackingCarrierCode`, que ya trae `ShipmentRequest`)
     },
   >(s: T, accLines: ClientAccessoryLineDTO[] = [], hideCancel = false) {
     const trackingUrl = providerTrackingUrlOf(s);
@@ -1262,6 +1273,7 @@ export class ShipmentsService {
     labelAlert: LabelAlertDTO | null;
     costAdjustments: ShipmentCostAdjustmentDTO[];
     carrierAlert: CarrierAlertDTO | null;
+    externalTracking: ExternalTrackingDTO | null;
   }> {
     const chosenByName = s.rateChosenByUserId
       ? nullIfBlank((await this.prisma.user.findUnique({ where: { id: s.rateChosenByUserId }, select: { name: true } }))?.name ?? null)
@@ -1320,6 +1332,7 @@ export class ShipmentsService {
       labelAlert: labelAlertOf(s, this.labelClock.now(), actorRole, { tUnknownMs: this.labelCfg.tUnknownMs, orphanSince: orphan?.createdAt ?? null, uncertainReason }),
       costAdjustments,
       carrierAlert: await this.carrierAlertOf(s),
+      externalTracking: await this.externalTrackingFor(s),
     };
   }
 
@@ -1330,9 +1343,10 @@ export class ShipmentsService {
    */
   private async carrierAlertOf(s: ShipmentRequest): Promise<CarrierAlertDTO | null> {
     if (!carrierAlertActive(s) || s.carrierStatus == null) return null;
-    const ev = s.providerShipmentId
+    const guideKey = guideKeyOf(s);
+    const ev = guideKey
       ? await this.prisma.shipmentCarrierEvent.findFirst({
-          where: { shipmentRequestId: s.id, providerShipmentId: s.providerShipmentId, status: s.carrierStatus },
+          where: { shipmentRequestId: s.id, providerShipmentId: guideKey, status: s.carrierStatus },
           orderBy: [{ occurredAt: 'desc' }, { observedAt: 'desc' }],
           select: { detail: true },
         })
@@ -1394,13 +1408,20 @@ export class ShipmentsService {
    */
   async notifyCarrierNotice(id: string, notice: CarrierNotice, event: CarrierNoticeEvent): Promise<void> {
     const row = await this.prisma.shipmentRequest.findUnique({ where: { id } });
-    if (!row || row.labelSource !== 'skydropx') return;
+    if (!row || !hasTrackedGuide(row)) return;
     const base = { carrier: row.carrier, trackingNumber: row.trackingNumber, trackingUrl: providerTrackingUrlOf(row) };
     if (notice === 'AV-17') {
       const carrierStatusAt = row.carrierStatus === 'delivered' && row.carrierStatusAt ? row.carrierStatusAt : event.occurredAt;
       await this.claimAndNotify(
         id,
-        { where: { deliveredNoticeSentAt: null, labelSource: 'skydropx' }, column: 'deliveredNoticeSentAt', value: new Date() },
+        {
+          where: {
+            deliveredNoticeSentAt: null,
+            ...(row.labelSource === 'skydropx' ? { labelSource: 'skydropx' as const } : { labelSource: 'manual' as const, trackingCarrierCode: { not: null } }),
+          },
+          column: 'deliveredNoticeSentAt',
+          value: new Date(),
+        },
         notice,
         row,
         (l, p) => shipmentDeliveredTemplate({ ...p, ...base, carrierStatusAt }, l),
@@ -2603,6 +2624,9 @@ export class ShipmentsService {
             }
           }
         }
+        // §RASTREO-GUIAS-FUERA §4 «corregir la guía»: lo que reinicia el seguimiento viaja en LA MISMA escritura que detecta
+        // que el par cambió (la condicional de abajo).
+        const follow = await this.followRestartOf(tx, id, carrier, trackingNumber);
         // ⭐⭐ §R.4.b + `D-AVISO-2` bajo concurrencia — la comparación la hace el MOTOR en el mismo `UPDATE`.
         const relabelled = await tx.shipmentRequest.updateMany({
           where: {
@@ -2616,7 +2640,7 @@ export class ShipmentsService {
             ],
           },
           // §RETIRO-SALIDA: la hora de captura a mano (el barrido AG-27 la lee); solo cuando la etiqueta cambia de verdad.
-          data: { ...data, trackingNoticeSentAt: null, labelCapturedAt: new Date() },
+          data: { ...data, trackingNoticeSentAt: null, labelCapturedAt: new Date(), ...follow },
         });
         if (relabelled.count !== 1) {
           await tx.shipmentRequest.updateMany({
@@ -2639,6 +2663,42 @@ export class ShipmentsService {
       );
     }
     return row;
+  }
+
+  /**
+   * §RASTREO-GUIAS-FUERA §4 — el código de paquetería de la guía nueva y lo leído de la anterior, anulado (los sellos de
+   * correo no se tocan). Un `entregado` no se reinicia: ya no se sigue. Si la guía anterior ya avisó «entregado» y el texto
+   * nuevo no se reconoce, se conserva el código (lo exige el CHECK del sello) y la guía queda detenida.
+   */
+  private async followRestartOf(
+    tx: Prisma.TransactionClient,
+    id: string,
+    carrier: string,
+    trackingNumber: string,
+  ): Promise<Prisma.ShipmentRequestUpdateManyMutationInput> {
+    const cur = await tx.shipmentRequest.findUniqueOrThrow({ where: { id } });
+    if (!isOutbound(cur) || cur.status === 'entregado' || cur.status === 'cancelado') return {};
+    const code = queryTrackingNumber(trackingNumber) ? resolveCarrierCode(carrier, await loadCarrierPairs(tx)) : null;
+    const keep = code === null && cur.deliveredNoticeSentAt != null;
+    return {
+      ...(keep ? {} : { trackingCarrierCode: code }),
+      trackingFollowSince: this.labelClock.now(),
+      externalTrackingIssue: keep ? 'stopped' : null,
+      externalTrackingRef: null,
+      externalRegisteredAt: null,
+      carrierStatus: null,
+      carrierStatusAt: null,
+      carrierPolledAt: null,
+    };
+  }
+
+  /** §RASTREO-GUIAS-FUERA §7 — `externalTracking` (solo back-office); `null` si no es una guía a mano de salida. */
+  async externalTrackingFor(idOrRow: string | ShipmentRequest): Promise<ExternalTrackingDTO | null> {
+    const row = typeof idOrRow === 'string' ? await this.prisma.shipmentRequest.findUnique({ where: { id: idOrRow } }) : idOrRow;
+    if (!row || !hasExternalTracking(row) || (await isPickupShipment(this.prisma, row))) return null;
+    const providerOn = (await this.settings.get<string>(SettingKey.SHIPPING_PROVIDER)) === 'skydropx';
+    const pairs = providerOn && !row.trackingCarrierCode ? await loadCarrierPairs(this.prisma) : [];
+    return externalTrackingOf(row, { providerOn, pairs });
   }
 
   // ===============================================================================================

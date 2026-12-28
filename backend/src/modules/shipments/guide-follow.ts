@@ -2,7 +2,9 @@
  * guide-follow.ts — §RASTREO-GUIAS-FUERA (API_CONTRACT_RASTREO_GUIAS_FUERA §1, §2 y §4): qué guía hecha FUERA del panel se
  * sigue sola y con qué llave. Funciones PURAS (sin BD ni proveedor).
  */
-import type { ShipmentRequest } from '@prisma/client';
+import type { CarrierStatus, Prisma, ShipmentRequest } from '@prisma/client';
+import { labelSourceOf } from './label-source';
+import { isBuylistInbound } from './label-subject';
 
 /** §2 alias semilla: código de Skydropx → formas de escribirlo. ⛔ NO MEDIDO que sean los códigos que la API acepta. */
 const SEED_ALIASES: Readonly<Record<string, readonly string[]>> = {
@@ -59,6 +61,14 @@ export function resolveCarrierCode(text: string | null | undefined, pairs: reado
   return found.size === 1 ? [...found][0] : null;
 }
 
+/** §2: los pares código/etiqueta de las tarifas ya compradas. Texto fijo, sin entradas. */
+export async function loadCarrierPairs(db: Pick<Prisma.TransactionClient, '$queryRaw'>): Promise<CarrierPair[]> {
+  const rows = await db.$queryRaw<CarrierPair[]>`
+    SELECT DISTINCT "chosenRateJson"->>'carrierName' AS "carrierName", "chosenRateJson"->>'carrierLabel' AS "carrierLabel"
+    FROM "ShipmentRequest" WHERE "chosenRateJson" IS NOT NULL`;
+  return Array.isArray(rows) ? rows : [];
+}
+
 /** §2: para consultar se quitan espacios y guiones (se guarda como se escribió). */
 export function queryTrackingNumber(n: string): string {
   return n.replace(/[\s-]+/g, '');
@@ -80,7 +90,7 @@ export function isFollowableGuide(
   row: Pick<ShipmentRequest, 'kind' | 'labelSource' | 'trackingNumber' | 'trackingCarrierCode' | 'fulfillment'>,
 ): boolean {
   return (
-    row.kind === 'outbound' &&
+    !isBuylistInbound(row) &&
     row.labelSource === 'manual' &&
     !!row.trackingNumber &&
     !!row.trackingCarrierCode &&
@@ -91,4 +101,41 @@ export function isFollowableGuide(
 /** §4: el predicado «Skydropx o seguible» de avisos, alerta, línea de tiempo y sondeo. */
 export function hasTrackedGuide(row: { labelSource?: string | null; trackingCarrierCode?: string | null }): boolean {
   return row.labelSource === 'skydropx' || (row.labelSource === 'manual' && !!row.trackingCarrierCode);
+}
+
+// ================================================================ §7 — `AdminShipmentDTO.externalTracking`
+
+export type ExternalTrackingIssue = 'not_found' | 'carrier_unavailable' | 'old_events' | 'stopped';
+export type ExternalTrackingState = 'off' | 'waiting' | 'following' | 'unsupported_carrier' | ExternalTrackingIssue;
+
+/** ⛔ Solo superficies de back-office: nunca viaja al cliente. */
+export interface ExternalTrackingDTO {
+  state: ExternalTrackingState;
+  lastStatus: CarrierStatus | null;
+  lastStatusAt: string | null;
+  checkedAt: string | null;
+}
+
+/**
+ * ¿Puede esta fila llevar `externalTracking`? Guía a mano de SALIDA y no cancelada; una ya `entregado` que nunca se siguió
+ * (entregada a mano) no promete nada ⇒ no. (Lo que se recoge lo corta el llamador con `isPickupShipment`.)
+ */
+export function hasExternalTracking(row: ShipmentRequest): boolean {
+  if (isBuylistInbound(row) || labelSourceOf(row) !== 'manual' || !row.trackingNumber) return false;
+  if (row.status === 'cancelado' || row.fulfillment === 'pickup_lak') return false;
+  return row.status !== 'entregado' || row.trackingCarrierCode !== null;
+}
+
+export function externalTrackingOf(row: ShipmentRequest, ctx: { providerOn: boolean; pairs: readonly CarrierPair[] }): ExternalTrackingDTO {
+  let state: ExternalTrackingState;
+  if (!ctx.providerOn) state = 'off';
+  else if (!row.trackingCarrierCode) state = resolveCarrierCode(row.carrier, ctx.pairs) ? 'waiting' : 'unsupported_carrier';
+  else if (row.externalTrackingIssue) state = row.externalTrackingIssue as ExternalTrackingIssue;
+  else state = row.carrierStatus ? 'following' : 'waiting';
+  return {
+    state,
+    lastStatus: row.carrierStatus,
+    lastStatusAt: row.carrierStatusAt?.toISOString() ?? null,
+    checkedAt: row.carrierPolledAt?.toISOString() ?? null,
+  };
 }
