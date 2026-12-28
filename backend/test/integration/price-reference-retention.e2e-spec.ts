@@ -108,6 +108,16 @@ describe('E2E — §PRECIOS-RETENCION: job price-reference-retention', () => {
   const setDial = (value: unknown) =>
     h.prisma.configSetting.create({ data: { key: DIAL, valueJson: value as Prisma.InputJsonValue } });
   const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  /**
+   * RET-Q5: el job recorre TODAS las cartas en bloques por id ⇒ en una base compartida, en qué lote o instante llega a la carta propia
+   * depende de cuántas haya. Quien necesita saberlo acota el recorrido a ella (espía de la prueba; `restoreAllMocks` lo quita).
+   */
+  function scanOnly(cardId: string) {
+    const original = h.prisma.card.findMany.bind(h.prisma.card) as (a: Prisma.CardFindManyArgs) => Promise<unknown>;
+    return jest
+      .spyOn(h.prisma.card, 'findMany')
+      .mockImplementation(((a: Prisma.CardFindManyArgs) => original({ ...a, where: { AND: [a.where ?? {}, { id: cardId }] } })) as never);
+  }
 
   it('RET-1: serie de 30 días ⇒ quedan las de fecha ≥ hoy−14 y ninguna anterior (cardmarket y tcgdex); bitácora', async () => {
     const c = await card();
@@ -387,6 +397,7 @@ describe('E2E — §PRECIOS-RETENCION: job price-reference-retention', () => {
     const c = await card();
     for (const ago of range(0, 29)) await row(c.cardId, { ago });
     const before = (await audits()).length;
+    const scan = scanOnly(c.cardId); // un solo bloque: lotes 1 y 2 borran 4 + 4 y el 3.º es el que falla
     const original = h.prisma.$transaction.bind(h.prisma) as (...a: unknown[]) => Promise<unknown>;
     let calls = 0;
     jest.spyOn(h.prisma, '$transaction').mockImplementation(((...a: unknown[]) => {
@@ -394,8 +405,9 @@ describe('E2E — §PRECIOS-RETENCION: job price-reference-retention', () => {
       return calls === 3 ? Promise.reject(new TypeError(`boom ${c.cardId}`)) : original(...a);
     }) as never);
     await expect(job.run({ batchRows: 4 })).rejects.toThrow('boom');
+    expect(scan).toHaveBeenCalled();
     expect(await ages(c.cardId)).toHaveLength(30 - 8);
-    jest.restoreAllMocks();
+    jest.restoreAllMocks(); // el reintento recorre la base entera
     expect(await job.run({ batchRows: 4 })).toMatchObject({ deleted: 7 });
     expect(await ages(c.cardId)).toEqual(range(0, 14));
     const log = (await audits()).slice(before);
@@ -444,6 +456,7 @@ describe('E2E — §PRECIOS-RETENCION: job price-reference-retention', () => {
   it('RET-8: con el candado COMPARTIDO tomado (ingesta en curso) el job no espera', async () => {
     const c = await card();
     for (const ago of [1, 30]) await row(c.cardId, { ago });
+    scanOnly(c.cardId); // el plazo de 8 s mide la espera del candado, no el tamaño de la base
     const lock = await holding(lockPriceWriteShared);
     let timer: NodeJS.Timeout | undefined;
     try {
@@ -459,9 +472,12 @@ describe('E2E — §PRECIOS-RETENCION: job price-reference-retention', () => {
     const c = await card();
     const victim = await row(c.cardId, { ago: 60 });
     await row(c.cardId, { ago: 1 });
+    scanOnly(c.cardId); // el lote que espera es el de esta carta, haya las que haya antes
     const lock = await holding((tx) => tx.priceReference.update({ where: { id: victim }, data: { isManualOverride: true } }));
-    const run = job.run();
+    let finished = false;
+    const run = job.run().then((r) => ((finished = true), r));
     await sleep(1_000);
+    expect(finished).toBe(false); // sin esto, un job que aún no llegó a la fila pasaría en vacío
     await lock.release();
     expect(await run).toMatchObject({ deleted: 0 });
     expect(await alive([victim])).toEqual([true]);
