@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Banner } from '@/components/ui/Banner';
 import { cn } from '@/lib/cn';
@@ -60,8 +61,13 @@ export function ExternalTrackingLines({ shipment }: { shipment: AdminShipmentDTO
 export function ExternalTrackingNotice({ tracking, carrier }: { tracking: ExternalTrackingDTO; carrier: string }) {
   const t = useTranslations('admin.m4.externalTracking');
   const attention = needsAttention(tracking.state);
+  // Se guarda desde una tarjeta que puede estar muy abajo: lo que pide revisión se trae a la vista (sin animar).
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (attention) ref.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [attention]);
   return (
-    <div data-testid="external-tracking-notice" role={attention ? 'alert' : 'status'}>
+    <div ref={ref} data-testid="external-tracking-notice" role={attention ? 'alert' : 'status'}>
       <Banner variant={attention ? 'warning' : 'info'} role="none">
         <p className="text-text">{t(tracking.state, { carrier })}</p>
       </Banner>

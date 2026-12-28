@@ -155,6 +155,15 @@ describe('Aviso al guardar una guía a mano (respuesta de POST …/tracking)', (
     expect(await screen.findByRole('alert')).toHaveTextContent(TEXT.unsupported_carrier[0]);
   });
 
+  it('si hay que revisar, el aviso se trae a la vista (se guarda desde una tarjeta de abajo)', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    await save('Mensajería Demo', tracking('unsupported_carrier'));
+    const notice = await screen.findByTestId('external-tracking-notice');
+    await waitFor(() => expect(scroll.mock.contexts).toContain(notice));
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+
   it('paquetería reconocida ⇒ aviso tranquilo (`role=status`), sin alerta', async () => {
     await save('DHL', tracking('waiting'));
     const notice = await screen.findByTestId('external-tracking-notice');
