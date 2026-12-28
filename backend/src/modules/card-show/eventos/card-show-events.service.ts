@@ -24,6 +24,7 @@ import {
   PutTablesDto,
 } from './card-show-events.dto';
 import { computeStage, eventWindow, EventStage } from './event-stage.util';
+import { moneyOf, paidSelect } from './card-show-sales.service';
 import { eventSaleState } from './event-sales.util';
 import { buildResult, CardShowResult, ResultInputs, ZERO_INPUTS } from './event-result.util';
 import { dayToIso, isRealIsoDay, isValidTimezone, todayInTz, zonedInstant } from './event-time.util';
@@ -679,7 +680,8 @@ export class CardShowEventsService {
       this.prisma.cardShowTable.findMany({ where: { eventId: id }, select: { contactId: true, paidAt: true } }),
       this.prisma.cardShowSponsorship.findMany({ where: { eventId: id }, select: { amountCents: true, paidAt: true, showOnPage: true, logoKey: true } }),
       this.prisma.cardShowExpense.findMany({ where: { eventId: id } }),
-      this.prisma.cardShowTicketOrder.findMany({ where: { eventId: id, status: 'paid', kind: 'day' }, select: { totalCents: true, paymentMethod: true, stripeFeeCents: true } }),
+      // §12.2: toda compra COBRADA, de cualquier estado; lo devuelto y disputado se resta como en «Ventas».
+      this.prisma.cardShowTicketOrder.findMany({ where: { eventId: id, kind: 'day', paidAt: { not: null } }, select: { ...paidSelect, status: true } }),
       this.prisma.cardShowCashCut.findMany({ where: { eventId: id }, select: { expectedCents: true, countedCents: true } }),
       this.prisma.cardShowTicket.count({ where: { eventId: id, status: 'valid' } }),
     ]);
@@ -697,7 +699,7 @@ export class CardShowEventsService {
       sponsorships: sponsorships.length,
       sponsorshipsPaid: sponsorships.filter((s) => s.paidAt).length,
       ticketsSold: tickets,
-      ordersPaid: orders.length,
+      ordersPaid: orders.filter((o) => o.status === 'paid').length,
       entriesSold: tickets, // nombres que lee el panel
       tournamentEntries: await this.prisma.cardShowTournamentEntry.count({ where: { status: 'valid', tournament: { eventId: id } } }),
     };
@@ -708,16 +710,18 @@ export class CardShowEventsService {
     } else {
       const card = orders.filter((o) => o.paymentMethod === 'card');
       const cash = orders.filter((o) => o.paymentMethod === 'cash');
+      // Una sola aritmética con «Ventas» (§11): el Resumen ES su neto y su comisión.
+      const money = moneyOf(orders, 0);
       const prizesPlanned = activeTournaments.reduce((a, t) => a + (t.prizePlannedCostCents ?? 0), 0);
       const prizeExpensesPlanned = expenses.filter((x) => x.category === 'prizes').reduce((a, x) => a + x.plannedCents, 0);
       const inputs: ResultInputs = {
-        ticketsCardCents: card.reduce((a, o) => a + o.totalCents, 0),
-        ticketsCashCents: cash.reduce((a, o) => a + o.totalCents, 0),
+        ticketsCardCents: moneyOf(card, 0).netCents,
+        ticketsCashCents: moneyOf(cash, 0).netCents,
         tablesCents: tablePrices.reduce((a, t) => a + t.priceCents, 0),
         sponsorshipsCents: sponsorships.filter((s) => s.paidAt).reduce((a, s) => a + s.amountCents, 0),
         shortfallCents: cuts.reduce((a, c) => a + Math.max(0, c.expectedCents - c.countedCents), 0),
         expensesCents: expenses.reduce((a, x) => a + (x.paidCents ?? 0), 0),
-        cardFeeCents: card.reduce((a, o) => a + (o.stripeFeeCents ?? 0), 0),
+        cardFeeCents: money.feeCents,
         cardFeeEstimated: card.some((o) => o.stripeFeeCents === null && o.totalCents > 0),
         // Informativo, NO resta: gastos planeados sin pagar + premios planeados sin gasto de premios que los cubra.
         plannedUnpaidCents:

@@ -5,7 +5,7 @@
 import { randomBytes, randomUUID } from 'crypto';
 import { E2EHarness } from './helpers/e2e-app';
 import { FakeStripe } from './helpers/card-show-fake-stripe';
-import { cardShowSeed } from './helpers/card-show-e3-seed';
+import { cardShowSeed, RefundSpec } from './helpers/card-show-e3-seed';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { CardShowOrdersService } from '../../src/modules/card-show/eventos/card-show-orders.service';
 import { CardShowOrderJobsService } from '../../src/modules/card-show/eventos/card-show-order-jobs.service';
@@ -114,6 +114,34 @@ describe('§CARDSHOW-BOLETOS E3 — «Ventas» del evento', () => {
       year: 2027, capacity: 200, left: 198, valid: 2, reserved: 0, qty: 2,
       ...zero, grossCents: 30000, cardCents: 30000, refundedCents: 5000, netCents: 25000, feeCents: 900,
     });
+  });
+
+  it('CSB-72: el «Resumen» del evento es el neto de «Ventas» — devolución parcial, total, disputa perdida y revertida', async () => {
+    type Summary = { kpis: { ordersPaid: number }; result: { ticketsCardCents: number; ticketsCashCents: number; cardFeeCents: number } };
+    const scenarios: { name: string; refunds: RefundSpec[]; status: string; net: number; paid: number }[] = [
+      { name: 'parcial', refunds: [{ cents: 24000, source: 'manual' }], status: 'paid', net: 78000, paid: 2 },
+      { name: 'total', refunds: [{ cents: 60000, source: 'cancel' }], status: 'refunded', net: 42000, paid: 1 },
+      { name: 'disputa perdida', refunds: [{ cents: 60000, source: 'dispute' }], status: 'disputed', net: 42000, paid: 1 },
+      { name: 'revertida', refunds: [{ cents: 60000, source: 'dispute', reversed: true }], status: 'paid', net: 102000, paid: 2 },
+      { name: 'devuelta y además disputada (topada)', refunds: [{ cents: 60000, source: 'manual' }, { cents: 60000, source: 'dispute' }], status: 'disputed', net: 42000, paid: 1 },
+    ];
+    for (const c of scenarios) {
+      const ev = await seed.event({ entryCapacity: 100 });
+      const day = ev.days[0].id;
+      const six = Array.from({ length: 6 }, () => ({ dayId: day }));
+      await seed.order(ev.id, { tickets: six, refunds: c.refunds, over: { status: c.status, stripeFeeCents: 2500 } });
+      await seed.order(ev.id, { tickets: [{ dayId: day, cents: 42000 }], over: { paymentMethod: 'cash', channel: 'door', stripeFeeCents: null } });
+      // Nunca honrada: fuera de los dos.
+      await seed.order(ev.id, { tickets: [{ dayId: day, cents: 18000, status: 'expired' }], refunds: [{ cents: 18000, source: 'auto' }], over: { status: 'refunded', paidAt: null, stripeFeeCents: 777 } });
+
+      const totals = (await sales(ev.id)).totals;
+      const res = await h.api('GET', `/admin/card-show/events/${ev.id}/summary`, { token: admin });
+      expect(res.status).toBe(200);
+      const s = res.body as Summary;
+      expect([c.name, totals.netCents, s.result.ticketsCardCents + s.result.ticketsCashCents, s.result.ticketsCardCents, s.result.cardFeeCents, totals.feeCents, s.kpis.ordersPaid]).toEqual(
+        [c.name, c.net, c.net, c.net - 42000, 2500, 2500, c.paid],
+      );
+    }
   });
 
   it('CSB-16: el evento de abril no suma pases, ni los de un evento entran en otro', async () => {

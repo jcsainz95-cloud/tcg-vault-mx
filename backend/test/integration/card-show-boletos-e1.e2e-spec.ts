@@ -589,8 +589,8 @@ describe('§CARDSHOW-BOLETOS E1 — precios, oferta, temporada del Pase anual y 
 
     it('el resultado del evento no suma la compra de pases colgada de él (kind)', async () => {
       const ev = await mkEvent();
-      await seedOrder(ev.id, [{ dayId: ev.days[0].id }], { stripeFeeCents: 500 });
-      await seedOrder(ev.id, [], { kind: 'pass', totalCents: 45000, stripeFeeCents: 2000 });
+      await seedOrder(ev.id, [{ dayId: ev.days[0].id }], { stripeFeeCents: 500, paidAt: new Date() });
+      await seedOrder(ev.id, [], { kind: 'pass', totalCents: 45000, stripeFeeCents: 2000, paidAt: new Date() });
       const s = await events.summary(ev.id);
       expect(s.kpis.ordersPaid).toBe(1);
       expect(s.result).toMatchObject({ ticketsCardCents: 10000, cardFeeCents: 500 });

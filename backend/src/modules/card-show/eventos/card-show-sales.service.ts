@@ -38,7 +38,7 @@ export interface Money {
   pendingCents: number;
 }
 
-const paidSelect = {
+export const paidSelect = {
   totalCents: true,
   paymentMethod: true,
   stripeFeeCents: true,
