@@ -3,7 +3,7 @@
  * API real del navegador (`fetch` de mentira) y el modal de pago de la tienda en su rama real, con Stripe doblado.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import es from '../../../../messages/es.json';
 import { config } from '@/lib/config';
 import { formTokenTiming } from '../_components/form-shared';
@@ -34,7 +34,7 @@ const OFFER = {
     { dayId: D2, date: '2027-04-18', unitCents: 6000, buyable: true, left: 3 },
   ],
 };
-const CREATED = { orderId: 'o-1', number: 'CS-000001', accessToken: 'TOK-SECRETO', totalCents: 24000, reservedUntil: null as string | null, clientSecret: 'pi_1_secret_x' };
+const CREATED = { orderId: 'o-1', number: 'CS-000001', accessToken: 'TOK-SECRETO', totalCents: 24000, reservedUntil: null as string | null, holdSeconds: null as number | null, clientSecret: 'pi_1_secret_x' };
 
 type Call = { path: string; body?: Record<string, unknown> };
 let calls: Call[];
@@ -73,6 +73,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   (config as { useMocks: boolean }).useMocks = useMocks;
 });
@@ -442,18 +443,91 @@ describe('pagar con tarjeta', () => {
     expect(window.sessionStorage.getItem('cs-buy-v1')).toBeNull();
   });
 
-  it('con lugar apartado se ve cuánto queda; vencido, se avisa', async () => {
-    posts = [() => json({ ...CREATED, reservedUntil: new Date(Date.now() + 15 * 60_000).toISOString() }, 201)];
+  const EXPIRED = 'Se acabó el tiempo del apartado. Toca «Empezar otra compra».';
+  /** Adelanta la hora del teléfono; la cuenta atrás de la pantalla la nota en su siguiente segundo. */
+  const realNow = Date.now.bind(Date);
+  const phoneAhead = (ms: number) => vi.spyOn(Date, 'now').mockImplementation(() => realNow() + ms);
+  const held = (holdSeconds: number | null) => () =>
+    json({ ...CREATED, reservedUntil: new Date(realNow() + (holdSeconds ?? 0) * 1000).toISOString(), holdSeconds }, 201);
+  const expiredText = () => screen.findByText(EXPIRED, {}, { timeout: 2500 });
+  const noPay = () => {
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Pagar/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Empezar otra compra' })).toBeInTheDocument();
+    expect(screen.queryByTestId('cs-hold')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/te devolvemos el dinero/);
+  };
+
+  it('con lugar apartado se ve cuánto queda (según `holdSeconds`)', async () => {
+    posts = [held(900)];
     await fill();
     submit();
     expect(await screen.findByTestId('cs-hold')).toHaveTextContent(/Tienes (15:00|14:5\d) para pagar/);
-    cleanup();
-    window.sessionStorage.clear();
-    posts = [() => json({ ...CREATED, reservedUntil: new Date(Date.now() - 1000).toISOString() }, 201)];
+  });
+
+  it('CSB-73: ventana abierta y el apartado se agota ⇒ se cierra, sin «Pagar», y se lee que se acabó', async () => {
+    posts = [held(900)];
+    await toPay();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    phoneAhead(901_000);
+    expect(await expiredText()).toBeInTheDocument();
+    noPay();
+    expect(stripe.confirm).not.toHaveBeenCalled();
+  });
+
+  it('CSB-73: ya llega sin tiempo (`holdSeconds` 0) ⇒ la ventana no se abre', async () => {
+    posts = [held(0)];
     await fill();
     submit();
-    expect(await screen.findByRole('alert')).toHaveTextContent(/^Se acabó el tiempo del apartado\. Toca «Empezar otra compra»\.$/);
-    expect(document.body.textContent).not.toMatch(/te devolvemos el dinero/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(EXPIRED);
+    noPay();
+    expect(stripe.secrets).toHaveLength(0);
+  });
+
+  it('CSB-73: con el reloj del teléfono 20 min adelantado y `holdSeconds` 900, se puede pagar', async () => {
+    const server = realNow();
+    phoneAhead(20 * 60_000);
+    posts = [() => json({ ...CREATED, reservedUntil: new Date(server + 900_000).toISOString(), holdSeconds: 900 }, 201)];
+    await toPay();
+    expect(screen.getByTestId('cs-hold')).toHaveTextContent(/Tienes (15:00|14:5\d) para pagar/);
+    expect(screen.queryByText(EXPIRED)).toBeNull();
+    pay();
+    await waitFor(() => expect(nav).toHaveBeenCalled());
+  });
+
+  type Confirmed = { paymentIntent?: { status: string }; error?: { message: string } };
+  /** Paga y deja la confirmación (o la verificación del banco) a medias hasta que la prueba la resuelva. */
+  async function confirming() {
+    let finish!: (r: Confirmed) => void;
+    stripe.confirm.mockReturnValueOnce(new Promise<Confirmed>((r) => (finish = r)));
+    posts = [held(900)];
+    await toPay();
+    pay();
+    await waitFor(() => expect(stripe.confirm).toHaveBeenCalled());
+    phoneAhead(901_000);
+    // Dos segundos de reloj real: la cuenta atrás ya vio el cero.
+    await act(() => new Promise((r) => setTimeout(r, 1200)));
+    // Ni el reloj ni la X ni Esc la cierran a media confirmación.
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.queryByText(EXPIRED)).toBeNull();
+    return finish;
+  }
+
+  it('CSB-74: vence mientras confirma ⇒ sigue abierta; si sale bien, «mis boletos»', async () => {
+    const finish = await confirming();
+    await act(async () => finish({ paymentIntent: { status: 'succeeded' } }));
+    expect(nav).toHaveBeenCalledWith('/card-show/boletos?o=o-1#t=TOK-SECRETO');
+    expect(screen.queryByText(EXPIRED)).toBeNull();
+  });
+
+  it('CSB-74: vence mientras confirma y la tarjeta se rechaza ⇒ se cierra y se lee que se acabó', async () => {
+    const finish = await confirming();
+    await act(async () => finish({ error: { message: 'Tu tarjeta fue rechazada.' } }));
+    expect(await expiredText()).toBeInTheDocument();
+    noPay();
+    expect(nav).not.toHaveBeenCalled();
   });
 
   it('recargar después de pagar: la compra ya no está pendiente ⇒ no se cobra otra vez, se enseña', async () => {

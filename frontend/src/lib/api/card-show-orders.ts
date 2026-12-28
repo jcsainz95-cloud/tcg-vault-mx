@@ -60,6 +60,8 @@ export interface CsCreatedOrder {
   accessToken: string;
   totalCents: number;
   reservedUntil: string | null;
+  /** Segundos de apartado que quedan según el reloj del SERVIDOR (§12.3); `null` = compra sin reloj. */
+  holdSeconds: number | null;
   clientSecret: string | null;
 }
 
@@ -172,7 +174,9 @@ export async function createCsOrder(body: CsOrderBody, preview?: string | null):
     body: JSON.stringify(body),
   });
   if (!res.ok) throw await failure(res);
-  return (await res.json()) as CsCreatedOrder;
+  const made = (await res.json()) as CsCreatedOrder;
+  const hold: unknown = made.holdSeconds;
+  return { ...made, holdSeconds: typeof hold === 'number' && Number.isFinite(hold) ? Math.max(0, hold) : null };
 }
 
 /** El token viaja SOLO en la cabecera, nunca en la dirección. */

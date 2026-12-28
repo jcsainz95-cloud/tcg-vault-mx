@@ -21,23 +21,22 @@ const mmss = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
-/** Cuánto queda del apartado. Solo informa: quien decide si el lugar sigue es el servidor. */
-function Hold({ until }: { until: string }) {
-  const [now, setNow] = useState(() => Date.now());
+/**
+ * Milisegundos que quedan del apartado, contados desde que llegó la respuesta con los segundos del servidor (§12.3):
+ * la hora del teléfono puede estar mal, así que solo se mide cuánto ha pasado. `performance.now()` no salta si cambian
+ * la hora; `Date.now()` sigue corriendo con la pantalla apagada. Vale el que más haya avanzado. `null` = sin reloj.
+ */
+function useHoldLeft(seconds: number | null): number | null {
+  const [since] = useState(() => ({ wall: Date.now(), mono: performance.now() }));
+  const [, tick] = useState(0);
   useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    if (seconds === null) return;
+    const id = window.setInterval(() => tick((n) => n + 1), 1000);
     return () => window.clearInterval(id);
-  }, []);
-  const rest = Date.parse(until) - now;
-  if (!Number.isFinite(rest)) return null;
-  if (rest <= 0) return <p role="alert" className="border border-accent p-4 text-sm">{C.pay.holdExpired}</p>;
-  return (
-    <div className="border border-border p-4 text-sm">
-      {/* El reloj no se anuncia cada segundo. */}
-      <p data-testid="cs-hold" className="tabular">{C.pay.hold(mmss(rest))}</p>
-      <p className="mt-1 text-muted">{C.pay.holdRule}</p>
-    </div>
-  );
+  }, [seconds]);
+  if (seconds === null) return null;
+  const elapsed = Math.max(Date.now() - since.wall, performance.now() - since.mono);
+  return Math.max(0, seconds * 1000 - elapsed);
 }
 
 export function PayStep({
@@ -53,6 +52,12 @@ export function PayStep({
 }) {
   const [open, setOpen] = useState(true);
   const total = formatMoneyCents(order.totalCents, 'es');
+  // El reloj solo cierra la pantalla: quien decide si el lugar sigue (y el pago tardío) es el servidor.
+  const [confirming, setConfirming] = useState(false);
+  const rest = useHoldLeft(order.holdSeconds);
+  const timeUp = rest === 0;
+  // A media confirmación (incluida la verificación del banco) no se cierra nada.
+  const expired = timeUp && !confirming;
 
   const done = () => {
     clearSaved();
@@ -82,17 +87,33 @@ export function PayStep({
         <span className="font-mono text-sm">{C.total}</span>
         <span data-testid="cs-pay-total" className="font-brand text-2xl font-bold text-accent tabular">{total}</span>
       </p>
-      {order.reservedUntil && <Hold until={order.reservedUntil} />}
-      <Button variant="accent" className="w-full" onClick={() => setOpen(true)}>
-        {C.pay.button(total)}
-      </Button>
+      {expired ? (
+        <p role="alert" className="border border-accent p-4 text-sm">{C.pay.holdExpired}</p>
+      ) : (
+        rest !== null && (
+          <div className="border border-border p-4 text-sm">
+            {/* El reloj no se anuncia cada segundo. */}
+            <p data-testid="cs-hold" className="tabular">{C.pay.hold(mmss(rest))}</p>
+            <p className="mt-1 text-muted">{C.pay.holdRule}</p>
+          </div>
+        )
+      )}
+      {!timeUp && (
+        <Button variant="accent" className="w-full" onClick={() => setOpen(true)}>
+          {C.pay.button(total)}
+        </Button>
+      )}
       <Button variant="ghost" className="w-full" onClick={onStartOver}>
         {C.server.startOver}
       </Button>
       <NextIntlClientProvider locale="es" messages={{ payment: { ...messages, settleNotice: C.pay.settleNotice } }}>
         <StripePaymentModal
-          open={open}
-          onClose={() => setOpen(false)}
+          open={open && !expired}
+          // Ni la X ni Esc la desmontan a media confirmación.
+          onClose={() => {
+            if (!confirming) setOpen(false);
+          }}
+          onConfirmingChange={setConfirming}
           clientSecret={order.clientSecret}
           // ⛔ Sin el token: esta dirección la ve el proveedor de pago. La tarjeta no redirige (3-D Secure es en la misma página).
           returnUrl={`${window.location.origin}${ticketsPath(order.orderId)}`}

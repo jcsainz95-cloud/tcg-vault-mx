@@ -63,7 +63,7 @@ beforeEach(() => {
     calls.push({ path: path + url.search, headers, body: String(init?.body ?? '') });
     if (path === '/offer') return json(offer(headers['x-cs-preview']));
     if (path === '/form-token') return json({ formToken: 'ft-1' });
-    if (path === '/orders') return json({ orderId: 'o-1', number: 'CS-000001', accessToken: 'AT', totalCents: 6000, reservedUntil: null, clientSecret: 'pi_1_secret_x' }, 201);
+    if (path === '/orders') return json({ orderId: 'o-1', number: 'CS-000001', accessToken: 'AT', totalCents: 6000, reservedUntil: null, holdSeconds: null, clientSecret: 'pi_1_secret_x' }, 201);
     return json({ number: 'CS-000001', status: 'pending', kind: 'day', tickets: [] });
   });
 });
