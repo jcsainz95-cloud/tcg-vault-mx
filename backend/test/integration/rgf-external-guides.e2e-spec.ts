@@ -372,6 +372,7 @@ describe('§RASTREO-GUIAS-FUERA — las guías hechas fuera se siguen solas', ()
       ['igual', (n: string) => n, 'DHL'],
       ['con espacios, guiones y minúsculas', (n: string) => ` ${n.slice(0, 4).toLowerCase()}-${n.slice(4)} `, 'DHL'],
       ['con otra paquetería', (n: string) => n, 'Estafeta'],
+      ['con guion largo y espacio duro', (n: string) => `${n.slice(0, 4)}\u2013\u00a0${n.slice(4)}`, 'DHL'],
     ])('clientes distintos, %s ⇒ ninguno avanza, cero correos, cero llamadas; al corregir uno, se siguen los dos', async (_n, spell, carrier) => {
       const a = await manual('DHL');
       const b = await manual('DHL');
