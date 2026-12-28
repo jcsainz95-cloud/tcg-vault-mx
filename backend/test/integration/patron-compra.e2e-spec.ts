@@ -85,8 +85,8 @@ describe('E2E — §PATRON-COMPRA la versión con patrón se nombra y se puede e
     return { srId, id };
   }
 
-  const approve = (id: string, receivedProductId: number | null) =>
-    h.api<any>('PATCH', `/admin/buylist/items/${id}/decision`, { token: operator, json: { decision: 'approve', receivedLanguage: 'en', receivedProductId } });
+  const approve = (id: string, receivedProductId: number | null, expectedApprovedCents?: number) =>
+    h.api<any>('PATCH', `/admin/buylist/items/${id}/decision`, { token: operator, json: { decision: 'approve', receivedLanguage: 'en', receivedProductId, expectedApprovedCents } });
   const mailsOf = (srId: string) => mails.filter((m) => `${m.text}`.includes(srId) || `${m.html}`.includes(srId)).map((m) => `${m.text}`);
 
   /** Recordatorio de la baja viva (C4): se barre una hora antes de que venza y se devuelve SU correo. */
@@ -98,12 +98,12 @@ describe('E2E — §PATRON-COMPRA la versión con patrón se nombra y se puede e
   }
 
   /** Llega `received` declarando `declared` (índices en `prods`; `null` = normal). Devuelve los correos que salieron, por tipo. */
-  async function arrive(base: number, prods: Prod[], declared: number | null, received: number | null) {
+  async function arrive(base: number, prods: Prod[], declared: number | null, received: number | null, expectedApprovedCents?: number) {
     const c = await newCard(base, prods);
     const at = (i: number | null) => (i == null ? null : c.ids[i]);
     const t = await toVerify(c.cardId, at(declared));
     mails.length = 0;
-    const r = await approve(t.id, at(received));
+    const r = await approve(t.id, at(received), expectedApprovedCents);
     expect([r.status, r.status === 200 ? '' : JSON.stringify(r.body)]).toEqual([200, '']);
     const sent = mailsOf(t.srId);
     const row = await h.prisma.sellRequestItem.findUniqueOrThrow({ where: { id: t.id } });
@@ -162,10 +162,10 @@ describe('E2E — §PATRON-COMPRA la versión con patrón se nombra y se puede e
   ];
 
   /** `d`/`r` = nombres esperados. Baja ⇒ correo de baja y recordatorio con LOS DOS nombres; alza ⇒ correo de alza con el recibido. */
-  async function expectNames(o: { base: number; prods: Prod[]; declared: number | null; received: number | null; lower: boolean; d: string | ((ids: number[]) => string); r: string | ((ids: number[]) => string); locale?: 'es' | 'en' }) {
+  async function expectNames(o: { base: number; prods: Prod[]; declared: number | null; received: number | null; lower: boolean; d: string | ((ids: number[]) => string); r: string | ((ids: number[]) => string); locale?: 'es' | 'en'; pay?: number }) {
     const locale = o.locale ?? 'es';
     await h.prisma.user.update({ where: { id: userId }, data: { locale } });
-    const got = await arrive(o.base, o.prods, o.declared, o.received);
+    const got = await arrive(o.base, o.prods, o.declared, o.received, o.pay);
     const d = typeof o.d === 'function' ? o.d(got.ids) : o.d;
     const r = typeof o.r === 'function' ? o.r(got.ids) : o.r;
     expect(got.lower).toBe(o.lower);
@@ -185,11 +185,11 @@ describe('E2E — §PATRON-COMPRA la versión con patrón se nombra y se puede e
     for (const lower of [true, false]) {
       const tag = lower ? 'baja + recordatorio' : 'alza';
       it(`Poké Ball → Master Ball (${tag})`, () =>
-        expectNames({ base: BASE, prods: lower ? balls(30_000, 6_000) : balls(6_000, 30_000), declared: 0, received: 1, lower, d: 'Inglés · Poké Ball', r: 'Inglés · Master Ball' }));
+        expectNames({ base: BASE, prods: lower ? balls(30_000, 6_000) : balls(6_000, 30_000), declared: 0, received: 1, lower, d: 'Inglés · Poké Ball', r: 'Inglés · Master Ball', pay: lower ? undefined : 13_500 }));
       it(`Master Ball → Poké Ball (${tag})`, () =>
-        expectNames({ base: BASE, prods: lower ? balls(6_000, 30_000) : balls(30_000, 6_000), declared: 1, received: 0, lower, d: 'Inglés · Master Ball', r: 'Inglés · Poké Ball' }));
+        expectNames({ base: BASE, prods: lower ? balls(6_000, 30_000) : balls(30_000, 6_000), declared: 1, received: 0, lower, d: 'Inglés · Master Ball', r: 'Inglés · Poké Ball', pay: lower ? undefined : 13_500 }));
       it(`patrón → normal (${tag})`, () =>
-        expectNames({ base: lower ? 500 : 60_000, prods: balls(6_000, 30_000), declared: 0, received: null, lower, d: 'Inglés · Poké Ball', r: 'Inglés' }));
+        expectNames({ base: lower ? 500 : 60_000, prods: balls(6_000, 30_000), declared: 0, received: null, lower, d: 'Inglés · Poké Ball', r: 'Inglés', pay: lower ? undefined : 30_000 }));
     }
 
     it('en inglés: Poké Ball → Master Ball', () =>
@@ -199,7 +199,7 @@ describe('E2E — §PATRON-COMPRA la versión con patrón se nombra y se puede e
       const tag = lower ? 'baja + recordatorio' : 'alza';
       const [a, b] = lower ? [30_000, 6_000] : [6_000, 30_000];
       it(`código sin fila ⇒ el \`label\` del catálogo (${tag})`, () =>
-        expectNames({ base: BASE, prods: [{ code: 'net_ball', label: 'Net Ball Pattern', market: a }, { code: 'constructor', label: 'Raro Pattern', market: b }], declared: 0, received: 1, lower, d: 'Inglés · Net Ball Pattern', r: 'Inglés · Raro Pattern' }));
+        expectNames({ base: BASE, prods: [{ code: 'net_ball', label: 'Net Ball Pattern', market: a }, { code: 'constructor', label: 'Raro Pattern', market: b }], declared: 0, received: 1, lower, d: 'Inglés · Net Ball Pattern', r: 'Inglés · Raro Pattern', pay: lower ? undefined : 13_500 }));
       it(`dos patrones de igual rótulo ⇒ cada lado con su referencia (${tag})`, () =>
         expectNames({
           base: BASE,
@@ -209,6 +209,7 @@ describe('E2E — §PATRON-COMPRA la versión con patrón se nombra y se puede e
           lower,
           d: (ids) => `Inglés · Net Ball Pattern (ref. ${ids[0]})`,
           r: (ids) => `Inglés · Net Ball Pattern (ref. ${ids[1]})`,
+          pay: lower ? undefined : 13_500,
         }));
       it(`dos ligas distintas ⇒ tipo y rótulo del catálogo (${tag})`, () =>
         expectNames({
@@ -219,6 +220,7 @@ describe('E2E — §PATRON-COMPRA la versión con patrón se nombra y se puede e
           lower,
           d: 'Inglés · De liga (Prize Pack) · Serie Uno',
           r: 'Inglés · De liga (Prize Pack) · Serie Dos',
+          pay: lower ? undefined : 13_500,
         }));
       it(`dos ligas de igual tipo y rótulo ⇒ además la referencia (${tag})`, () =>
         expectNames({
@@ -229,6 +231,7 @@ describe('E2E — §PATRON-COMPRA la versión con patrón se nombra y se puede e
           lower,
           d: (ids) => `Inglés · De liga (promo de la Liga) · Serie Uno (ref. ${ids[0]})`,
           r: (ids) => `Inglés · De liga (promo de la Liga) · Serie Uno (ref. ${ids[1]})`,
+          pay: lower ? undefined : 13_500,
         }));
     }
 
@@ -252,7 +255,7 @@ describe('E2E — §PATRON-COMPRA la versión con patrón se nombra y se puede e
       ids = c.ids;
       ({ srId, id: itemId } = await toVerify(c.cardId, ids[0]));
       before = { admin: await adminLine(), seller: await sellerLine() };
-      const r = await approve(itemId, ids[1]);
+      const r = await approve(itemId, ids[1], 13_500);
       expect(r.status).toBe(200);
       patched = r.body;
     });

@@ -239,6 +239,24 @@ function supersededCopyRows(): Map<string, { es: string; en: string }> {
   return map;
 }
 
+/**
+ * §MESA-ALZA-TOTAL cambia TRES FRASES de `error.INE_REQUIRED_OPERATOR` (tabla «Textos» de su contrato, fila «Oferta sin
+ * INE»). Se leen del documento, no se copian aquí: sobre la cadena de §26 se aplican esas sustituciones.
+ */
+const MESA_TOTAL_PATH = join(__dirname, '..', '..', '..', 'docs', 'API_CONTRACT_MESA_ALZA_TOTAL.md');
+
+function withMesaTotal(current: { es: string; en: string }): { es: string; en: string } {
+  const row = readFileSync(MESA_TOTAL_PATH, 'utf8').split('\n').find((l) => l.startsWith('| Oferta sin INE ('));
+  const [, , es, en] = (row ?? '').split('|');
+  const apply = (text: string, cell: string) =>
+    cell.split(';').reduce((acc, pair) => {
+      const [from, to] = pair.split('→').map((x) => x.trim().slice(1, -1));
+      expect(acc, `la frase sustituida «${from}» no está en la cadena de §26`).toContain(from);
+      return acc.replace(from!, to!);
+    }, text);
+  return { es: apply(current.es, es ?? ''), en: apply(current.en, en ?? '') };
+}
+
 describe('§26/§27 · LITERALIDAD: el copy del catálogo es el que dice DESIGN_SYSTEM, carácter por carácter', () => {
   // ⚠️ Se lee DENTRO de cada test (memoizado), no en el cuerpo del `describe`: si una sección se
   // renombra o se mueve, se quiere un test ROJO con su mensaje y no una suite que ni colecciona.
@@ -284,7 +302,8 @@ describe('§26/§27 · LITERALIDAD: el copy del catálogo es el que dice DESIGN_
     // Anti-vacuidad: si `isWired` dejara de reconocer las claves, esto no compararía nada.
     expect(required.length).toBeGreaterThanOrEqual(11);
     for (const row of required) {
-      const expected = superseded.get(row.key) ?? { es: row.es, en: row.en };
+      const base = superseded.get(row.key) ?? { es: row.es, en: row.en };
+      const expected = row.key === 'error.INE_REQUIRED_OPERATOR' ? withMesaTotal(base) : base;
       const source = superseded.has(row.key) ? '§34.12' : '§26';
       expect(value(es, row.key), `es: ${row.key} no coincide con DESIGN_SYSTEM ${source}`).toBe(expected.es);
       expect(value(en, row.key), `en: ${row.key} no coincide con DESIGN_SYSTEM ${source}`).toBe(expected.en);

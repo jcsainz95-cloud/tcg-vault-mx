@@ -185,3 +185,47 @@ describe('QuickAddSection (P-19, §16.5) · alta rápida simplificada', () => {
     );
   });
 });
+
+/** §CONSOLAS-ANCLA (criterio 6): sin precio comprobado el campo sale vacío o a mano, con su frase; nunca el bounty. */
+describe('QuickAddSection · §CONSOLAS-ANCLA', () => {
+  const PHRASE = 'Sin precio comprobado hoy: escribe lo que pagaste.';
+  const field = () => screen.getByLabelText('Lo que pagamos por pieza (MXN, con IVA)') as HTMLInputElement;
+  function show(effective: number | null, source: 'pending' | 'override', locale: 'es' | 'en' = 'es') {
+    renderWithProviders(
+      <QuickAddSection target={target} buyEffectiveCents={effective} buySource={source} buyNoVerifiedPrice marketRefCents={125_000} />,
+      locale,
+    );
+  }
+
+  it('sin monto: vacío, la frase sustituye a la ayuda y no guarda hasta teclear; 550 ⇒ 55000', async () => {
+    const post = vi.spyOn(api, 'batchCreateItems').mockResolvedValue(okBatch(['INV-1']));
+    show(null, 'pending');
+    expect(field().value).toBe('');
+    expect(screen.getByText(PHRASE)).toBeInTheDocument();
+    const cta = screen.getByRole('button', { name: 'Dar de alta al inventario' });
+    await screen.findByText(PHRASE);
+    expect(cta).toBeDisabled();
+    fireEvent.change(field(), { target: { value: '550' } });
+    await waitFor(() => expect(cta).toBeEnabled());
+    fireEvent.click(cta);
+    await waitFor(() => expect(post).toHaveBeenCalled());
+    expect(post.mock.calls[0][0].items[0]).toMatchObject({ acquisitionCostCents: 55_000 });
+  });
+
+  it('con precio a mano: lo prellena y la frase va ADEMÁS de su ayuda', () => {
+    show(55_000, 'override');
+    expect(field().value).toBe('550');
+    expect(screen.getByText(new RegExp(PHRASE)).textContent).not.toBe(PHRASE);
+  });
+
+  it('en inglés', () => {
+    show(null, 'pending', 'en');
+    expect(screen.getByText('No verified price today: enter what you paid.')).toBeInTheDocument();
+  });
+
+  it('el operador no ve la nota nueva', () => {
+    roleState.role = 'vault_operator';
+    show(null, 'pending');
+    expect(screen.queryByText(/Sin precio comprobado/)).toBeNull();
+  });
+});

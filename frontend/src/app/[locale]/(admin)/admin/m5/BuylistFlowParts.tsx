@@ -264,10 +264,15 @@ export function PayoutBar({
   req,
   pendingDecisions,
   action,
+  increase = null,
+  barRef,
 }: {
   req: AdminBuylistDTO;
   pendingDecisions: number;
   action: React.ReactNode;
+  /** §MESA-ALZA: línea aparte bajo las cifras («Si apruebas el alza…»); la barra conserva las suyas. */
+  increase?: React.ReactNode;
+  barRef?: React.Ref<HTMLDivElement>;
 }) {
   const t = useTranslations('admin.m5.flow.bar');
   const locale = useLocale() as AppLocale;
@@ -275,6 +280,7 @@ export function PayoutBar({
   if (!p) return null;
   return (
     <div
+      ref={barRef}
       data-testid={`payout-bar-${req.id}`}
       className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-4 border-t-2 border-accent bg-ink px-4 py-3 text-on-ink"
     >
@@ -308,6 +314,7 @@ export function PayoutBar({
         </div>
       </div>
       <div>{action}</div>
+      {increase && <div className="basis-full border-t border-on-ink-muted pt-2 text-right text-sm">{increase}</div>}
     </div>
   );
 }

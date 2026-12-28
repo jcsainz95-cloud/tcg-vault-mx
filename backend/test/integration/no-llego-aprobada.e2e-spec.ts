@@ -767,7 +767,7 @@ describe('E2E — §NO-LLEGO-APROBADA (dinero)', () => {
       expect((await approve(ids[1], RECEIVED)).status).toBe(200);
       expect((await rejectItems(srId, ids[0], 'not_received')).status).toBe(200);
       await freezeSpanishOffer(ids[0], 60000);
-      expect((await approve(ids[0], RECEIVED_ES)).status).toBe(200);
+      expect((await approve(ids[0], { ...RECEIVED_ES, expectedApprovedCents: 60000 })).status).toBe(200);
       expect(await row(ids[0])).toMatchObject({ itemStatus: 'aprobada', approvedPriceCents: 60000, receivedLanguage: 'es', receivedVersionSet: true });
       await expectThreeFigures(srId, 72000);
     });

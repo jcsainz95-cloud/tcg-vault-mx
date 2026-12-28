@@ -188,7 +188,8 @@ function SuggestionLine({ line }: { line: BuylistDecisionLineDTO }) {
 
   if (line.positionUnavailable || !s || s.verdict === 'none') {
     // El «sin conteo» ya lo dijo la tira; aquí se reserva el alto para que la fila no salte.
-    return <p className="min-h-[20px] text-xs leading-[1.6] text-muted" />;
+    // §CONSOLAS-ANCLA: la pausa se dice aunque no haya veredicto.
+    return <p className="min-h-[20px] text-xs leading-[1.6] text-muted">{s?.bountyPaused ? t('suggestion.bountyPausedNote') : null}</p>;
   }
 
   const isBounty = s.rule === 'bounty_target';
@@ -212,6 +213,7 @@ function SuggestionLine({ line }: { line: BuylistDecisionLineDTO }) {
       — {reason}
       {/* Caso legacy legible: bounty vivo SIN objetivo ⇒ se mide con el tope, y se dice. */}
       {s.bountyActive && s.rule === 'variant_cap' && ` ${t('suggestion.legacyBountyNote')}`}
+      {s.bountyPaused && ` ${t('suggestion.bountyPausedNote')}`}
     </p>
   );
 }

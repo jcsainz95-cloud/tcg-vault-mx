@@ -49,6 +49,7 @@ export async function mockPreview(cardIds: string[], detail: PreviewDetail): Pro
           unavailableReason: c.unavailableReason,
           recentPurchaseDaysAgo: null,
           ...(money ? { previewPriceCents: c.previewPriceCents ?? null, buySuggestedCents: c.buySuggestedCents ?? null } : {}),
+          ...(money && c.buyNoVerifiedPrice ? { buyNoVerifiedPrice: true as const } : {}),
         })),
       };
     }),
@@ -68,6 +69,7 @@ export function mockPostBatch(body: BatchCreateInventoryRequest): Promise<AltaBa
     }),
   };
   batches.set(body.batchKey, res);
+  (globalThis as { __thMockLastAltaBatch?: BatchCreateInventoryRequest }).__thMockLastAltaBatch = body;
   return Promise.resolve(res);
 }
 

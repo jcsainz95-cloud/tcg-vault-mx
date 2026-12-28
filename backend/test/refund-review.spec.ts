@@ -124,6 +124,8 @@ describe('SRF-13 — por ausencia (criterio 253)', () => {
       'sellPaidTemplate',
       'sellReceivedTemplate',
       'sellRequestExpiredTemplate',
+      // §MESA-ALZA-TOTAL: el correo que pide la INE (buylist; no es aviso de reembolso: AV-3 intacto).
+      'sellRequestIneRequestedTemplate',
       // 💰 rev BSD-1 (§BSD.8.1): BSD-M1 «no continuamos» al vendedor. No es aviso de reembolso (AV-3 intacto).
       'sellRequestNotContinuedTemplate',
       'sellRequestNotPursuedTemplate',

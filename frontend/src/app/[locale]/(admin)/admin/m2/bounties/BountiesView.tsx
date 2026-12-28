@@ -23,6 +23,7 @@ import { useErrorMessage } from '@/components/ui/QueryState';
 import { FinishMark } from '@/components/domain/FinishMark';
 import type {
   AdminBountyListResponse,
+  AdminBountyCountsDTO,
   AdminBountyRowDTO,
   AdminBountySort,
   BountyState,
@@ -91,6 +92,13 @@ interface EditingState {
   key: string;
   /** Se abrió con `Encender` (§28.6c: encender NO es un clic directo). */
   turnOnIntent: boolean;
+}
+
+/** §CONSOLAS-ANCLA: el chip «EN PAUSA» (tras «SIN PRECIO») solo existe si hay alguno (o si está puesto como filtro). */
+function chipsFor(counts: AdminBountyCountsDTO | null | undefined, selected: BountyState[]): BountyState[] {
+  const chips: BountyState[] = [...BOUNTY_CHIP_ORDER];
+  if ((counts?.en_pausa ?? 0) > 0 || selected.includes('en_pausa')) chips.splice(chips.indexOf('invalida') + 1, 0, 'en_pausa');
+  return chips;
 }
 
 export function BountiesView({
@@ -410,8 +418,8 @@ export function BountiesView({
           aria-label={query.isLoading ? t('counts.loadingAria') : t('col.state')}
           aria-busy={query.isLoading || undefined}
         >
-          {BOUNTY_CHIP_ORDER.map((s) => {
-            const n = counts?.[s] ?? null;
+          {chipsFor(counts, states).map((s) => {
+            const n = counts ? (counts[s] ?? 0) : null;
             const selected = states.includes(s);
             return (
               <button
@@ -752,7 +760,7 @@ function BlockHeader({
   countText,
 }: {
   block: BountyBlock;
-  counts: Record<BountyState, number> | null;
+  counts: AdminBountyCountsDTO | null;
   countText: (n: number) => string;
 }) {
   const t = useTranslations('admin.m2.bounties');
@@ -773,12 +781,12 @@ function BlockHeader({
             ? `${t('group.attention')} · ${t('group.attentionCounts', {
                 outbid: counts ? countText(counts.rebasada) : '—',
                 noPrice: counts ? countText(counts.invalida) : '—',
-              })}`
+              })}${counts?.en_pausa ? ` · ${t('group.en_pausa', { count: countText(counts.en_pausa) })}` : ''}`
             : t(`group.${block}`, { count: counts ? countText(counts[block]) : '—' })}
         </span>
         {attention && (
           <span className="ml-3 text-xs font-normal normal-case tracking-normal text-muted">
-            {t('group.attentionHint')}
+            {t(counts?.en_pausa ? 'group.attentionHintPaused' : 'group.attentionHint')}
           </span>
         )}
       </th>
@@ -848,7 +856,8 @@ function BountyTableRow({
   const priceCents = bounty?.priceCents ?? null;
   const curveQuoteCents = bounty?.curveQuoteCents ?? null;
   const known = isKnownBountyState(row.state);
-  const attention = row.state === 'rebasada' || row.state === 'invalida';
+  const paused = row.state === 'en_pausa';
+  const attention = row.state === 'rebasada' || row.state === 'invalida' || paused;
   const premium = bountyPremium(row.state, priceCents, curveQuoteCents);
   const payout = bountyPayout(row);
   const { targetQty, acquiredQty, remainingQty } = row.progress;
@@ -904,7 +913,8 @@ function BountyTableRow({
           decirlo con palabras: un guion no se lee (§28.10). ⚠️ §28.9: en móvil el hueco se pinta
           IGUAL, con su rótulo y su `—`; ⛔ jamás se omite la línea entera —esconderla convertiría
           «le falta el precio» en «no aplica». */}
-      <td role="cell" className={CELL_STACKED}>
+      {/* En pausa, bajo `md` la celda envuelve: la frase va en su propio renglón, debajo del precio. */}
+      <td role="cell" className={cn(CELL_STACKED, paused && 'max-md:flex-wrap max-md:gap-y-0')}>
         <CellLabel>{t('col.pay')}</CellLabel>
         {priceCents != null ? (
           <span>{money(priceCents)}</span>
@@ -918,12 +928,17 @@ function BountyTableRow({
             dice la cifra y la razón; retenido por el guardarraíl ⇒ «PENDIENTE», porque el `state`
             sigue `activa` y sin esta línea la fila prometería una vitrina en la que no está. Si paga
             lo configurado, no se repite la cifra. La pantalla obedece los dos campos; no recalcula. */}
+        {/* §CONSOLAS-ANCLA: si el tope lo puso el precio comprobado, «el mercado vale X» sería falso. */}
         {payout.kind === 'pays' && payout.capped && priceCents != null && (
           <span
             className="mt-0.5 block font-mono text-[11px] uppercase tracking-[0.06em] text-accent"
-            aria-label={t('row.payoutCappedAria', { price: money(priceCents), amount: money(payout.cents) })}
+            aria-label={
+              bounty?.cappedByAnchor
+                ? t('row.payoutCappedByAnchorAria', { amount: money(payout.cents) })
+                : t('row.payoutCappedAria', { price: money(priceCents), amount: money(payout.cents) })
+            }
           >
-            {t('row.payoutCapped', { amount: money(payout.cents) })}
+            {t(bounty?.cappedByAnchor ? 'row.payoutCappedByAnchor' : 'row.payoutCapped', { amount: money(payout.cents) })}
           </span>
         )}
         {payout.kind === 'retained' && (
@@ -932,6 +947,13 @@ function BountyTableRow({
             aria-label={t('row.payoutRetainedAria')}
           >
             {t('row.payoutRetained')}
+          </span>
+        )}
+        {/* §CONSOLAS-ANCLA «Tras construir»: en pausa la cifra configurada se queda y aquí se dice, a
+            la vista, que el bounty no paga. «El bounty», porque con precio a mano la carta sí se compra. */}
+        {paused && (
+          <span className="mt-0.5 block font-mono text-[11px] uppercase tracking-[0.06em] text-accent max-md:w-full">
+            {t('row.payoutPaused')}
           </span>
         )}
       </td>
@@ -943,7 +965,7 @@ function BountyTableRow({
         {curveQuoteCents != null ? (
           <span>{money(curveQuoteCents)}</span>
         ) : (
-          <span aria-label={t('premium.noRateAria')}>—</span>
+          <span {...(paused ? {} : { 'aria-label': t('premium.noRateAria') })}>—</span>
         )}
       </td>
 

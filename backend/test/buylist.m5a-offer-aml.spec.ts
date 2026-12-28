@@ -413,7 +413,7 @@ describe('§M5-A · A2 — umbral de INE sobre el bruto ofertado', () => {
   it('A2 · `ineRequired` es MONÓTONA: una oferta POR DEBAJO del umbral no la apaga', async () => {
     // ⭐ Apagarla revertiría en silencio una decisión de cumplimiento ya tomada (el intake la enciende
     // también cuando hay una línea en `precio_pendiente`, cuyo monto real aún no se conoce).
-    const { svc, request } = build({ ineRequired: true, kyc: null });
+    const { svc, request } = build({ ineRequired: true, kyc: { ineFrontKey: 'f', ineBackKey: 'b' } }); // §MESA-ALZA-TOTAL: con `ineRequired` la oferta exige INE
     const res = await svc.adminOffer('sr-1', SUPER, ofertaDe(INE_THRESHOLD - 1));
     expect(res.response.offerGrossCents).toBe(INE_THRESHOLD - 1);
     expect(request.ineRequired).toBe(true);

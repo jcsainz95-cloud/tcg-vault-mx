@@ -79,7 +79,11 @@ export function ReviewItemActions({
   onApprove,
   approving,
   approveDisabled = false,
+  approveDescribedBy,
   hideNet = false,
+  differs = false,
+  confirmCents = null,
+  confirmAsksIne = false,
 }: {
   item: AdminSellItemDTO;
   panel: ReviewPanelState | null;
@@ -88,14 +92,26 @@ export function ReviewItemActions({
   approving: boolean;
   /** BES-1: sin confirmar el idioma/versión recibidos no se aprueba. */
   approveDisabled?: boolean;
+  /** §MESA-ALZA criterio 20: lo que explica por qué está apagado (la frase de la casilla). */
+  approveDescribedBy?: string;
   /** §NO-LLEGO-APROBADA regla 8: solicitud con una carta ya devuelta ⇒ ninguna cifra de depósito. */
   hideNet?: boolean;
+  /** §MESA-ALZA: lo elegido no es lo declarado ⇒ el botón dice «lo que llegó», no «al pactado». */
+  differs?: boolean;
+  /** §MESA-ALZA: la cifra del `409`; con ella el botón dice «Aprobar y pagar …» y ese toque sí guarda. */
+  confirmCents?: number | null;
+  /** §MESA-ALZA-TOTAL: el `409` trae `ineMissing` ⇒ «Confirmar … y pedir su INE». */
+  confirmAsksIne?: boolean;
 }) {
   const t = useTranslations('admin.m5.flow.f2');
   const locale = useLocale() as AppLocale;
   const open = panel?.itemId === item.id ? panel.kind : null;
   const toggle = (kind: ReviewPanelKind) => onPanel(open === kind ? null : { itemId: item.id, kind });
   const rev = item.revision;
+  const confirmLabel =
+    confirmCents != null
+      ? t(confirmAsksIne ? 'increase.confirmIne' : 'increase.confirm', { amount: formatMoneyCents(confirmCents, locale) })
+      : null;
 
   if (rev?.state === 'pending') {
     const n = daysLeft(rev.expiresAt);
@@ -122,8 +138,8 @@ export function ReviewItemActions({
           {t('waiting.cancelsNote')}
         </span>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="primary" loading={approving} disabled={approveDisabled} onClick={onApprove} data-testid={`f2-approve-${item.id}`}>
-            {t('actions.approveCancels')}
+          <Button size="sm" variant="primary" loading={approving} disabled={approveDisabled} aria-describedby={approveDescribedBy} onClick={onApprove} data-testid={`f2-approve-${item.id}`}>
+            {confirmLabel ?? (differs ? t('actions.approveArrivedCancels') : t('actions.approveCancels'))}
           </Button>
           <Button
             size="sm"
@@ -139,23 +155,35 @@ export function ReviewItemActions({
     );
   }
 
-  // Diseño A: una línea ya aprobada no repite las acciones; dice cómo se aprobó (al pactado o con la baja aceptada).
+  // Diseño A: una línea ya aprobada no repite las acciones; dice cómo se aprobó (al pactado, con la baja aceptada o, §MESA-ALZA,
+  // por lo que llegó cuando vale más que lo ofrecido).
   if (item.itemStatus === 'aprobada') {
-    return (
+    const forArrived = item.approvedPriceCents != null && item.offeredPriceCents != null && item.approvedPriceCents > item.offeredPriceCents;
+    const badge = (
       <span
         className="inline-flex items-center gap-1 border border-success px-3 py-1 text-xs font-medium text-success"
         data-testid={`f2-approved-${item.id}`}
       >
-        <span aria-hidden>✓</span> {rev?.state === 'accepted' ? t('status.approvedRevised') : t('status.approvedAgreed')}
+        <span aria-hidden>✓</span> {forArrived ? t('status.approvedArrived') : rev?.state === 'accepted' ? t('status.approvedRevised') : t('status.approvedAgreed')}
       </span>
+    );
+    if (confirmLabel == null) return badge;
+    // §MESA-ALZA-TOTAL S6: «Ajustar» también está en una línea ya aprobada; si su alza pide confirmar, el botón va aquí.
+    return (
+      <>
+        {badge}
+        <Button size="sm" variant="primary" loading={approving} disabled={approveDisabled} aria-describedby={approveDescribedBy} onClick={onApprove} data-testid={`f2-approve-${item.id}`}>
+          {confirmLabel}
+        </Button>
+      </>
     );
   }
 
   const canRevise = item.offerDecision === 'buy';
   return (
     <>
-      <Button size="sm" variant="primary" loading={approving} disabled={approveDisabled} onClick={onApprove} data-testid={`f2-approve-${item.id}`}>
-        {t('actions.approve')}
+      <Button size="sm" variant="primary" loading={approving} disabled={approveDisabled} aria-describedby={approveDescribedBy} onClick={onApprove} data-testid={`f2-approve-${item.id}`}>
+        {confirmLabel ?? (differs ? t('actions.approveArrived') : t('actions.approve'))}
       </Button>
       {canRevise && (
         <Button
@@ -197,8 +225,12 @@ export function RevisePricePanel({
   item,
   getError,
   received = null,
+  receivedRequired,
+  ceilingNote = false,
+  reappeared = false,
   hideNet = false,
   onVersionNotConfirmed,
+  onManualNotApplicable,
   onClose,
   onDone,
 }: {
@@ -208,8 +240,19 @@ export function RevisePricePanel({
   getError: (e: unknown) => string;
   /** §4.7: versión que el staff eligió en el selector de la fila (sin default). `null` y sin `receivedVersionSet` ⇒ no se envía. */
   received?: ReceivedPick | null;
+  /** §MESA-VERSION: sin elección no se envía. Por defecto, mientras la versión no esté escrita. */
+  receivedRequired?: boolean;
+  /**
+   * §MESA-VERSION «Señales (a)» y «Aviso y textos»: la marca (monto tecleado para una versión sin precio) pone la frase del
+   * tope, cambia el desplegable por el motivo fijo, deja la nota siempre visible y opcional y envía `condition_mismatch`.
+   */
+  ceilingNote?: boolean;
+  /** §MESA-VERSION regla 8: línea «No llegó» que sí llegó. */
+  reappeared?: boolean;
   /** 409 `VERSION_NOT_CONFIRMED`: el padre vacía la elección para reabrir el selector. */
   onVersionNotConfirmed?: () => void;
+  /** §MESA-VERSION regla 9 · `409 MANUAL_PRICE_NOT_APPLICABLE`: el padre quita la marca y recarga; el panel sigue abierto. */
+  onManualNotApplicable?: () => void;
   onClose: () => void;
   onDone: (message: string) => void;
 }) {
@@ -219,8 +262,13 @@ export function RevisePricePanel({
   const tPickup = useTranslations('admin.m5.flow.f2.pickup');
   const [amount, setAmount] = useState('');
   const [reasonCode, setReasonCode] = useState<BuylistReviseReasonCode>('condition_mismatch');
-  const [note, setNote] = useState('');
+  // Dos borradores: la nota escrita con la marca no debe viajar oculta si la marca se borra (y viceversa).
+  const [otherNote, setOtherNote] = useState('');
+  const [markedNote, setMarkedNote] = useState('');
+  const [note, setNote] = ceilingNote ? [markedNote, setMarkedNote] : [otherNote, setOtherNote];
   const [error, setError] = useState<string | null>(null);
+  // §MESA-VERSION regla 11: tras el `409` de la regla 9 este panel ya no envía y su frase no se borra; solo se cierra.
+  const [manualGone, setManualGone] = useState(false);
   const cents = parsePesosToCents(amount);
   const debounced = useDebounced(cents, 300);
   const offered = item.offeredPriceCents ?? null;
@@ -241,28 +289,52 @@ export function RevisePricePanel({
     mutationFn: () =>
       reviseBuylistItemPrice(item.id, {
         revisedPriceCents: cents as number,
-        reasonCode,
+        // Con la marca el motivo es relleno del cuerpo (la regla 5 no lo guarda): nunca el elegido antes en este panel.
+        reasonCode: ceilingNote ? 'condition_mismatch' : reasonCode,
         ...(note.trim() ? { note: note.trim() } : {}),
         ...receivedPayload(received),
+        // Regla 9: solo con la marca se declara que el monto va a mano; sin ella el cuerpo no lleva el campo.
+        ...(ceilingNote ? { manualPrice: true } : {}),
       }),
     onSuccess: () => onDone(t('sent', { card: item.card.name })),
     onError: (e) => {
       if (versionErrorCode(e) === 'VERSION_NOT_CONFIRMED') onVersionNotConfirmed?.();
+      if (e instanceof ApiClientError && e.status === 409 && e.code === 'CONFLICT' && e.details?.reason === 'MANUAL_PRICE_NOT_APPLICABLE') {
+        onManualNotApplicable?.();
+        setManualGone(true);
+        return;
+      }
+      // §MESA-VERSION 8e: en la reaparecida, `REVISION_ALREADY_RESOLVED` con la línea aún rechazada = lo llegado no vale menos.
+      if (reappeared && e instanceof ApiClientError && e.code === 'REVISION_ALREADY_RESOLVED' && e.details?.itemStatus === 'rechazada') {
+        setError(t('errors.notCheaper'));
+        return;
+      }
       setError(versionErrorText(e, tVerr, locale) ?? mapReviseError(e, t, offered, locale) ?? getError(e));
     },
   });
 
   const noteTrim = note.trim();
-  const noteOk = reasonCode !== 'other' || (noteTrim.length >= NOTE_MIN && noteTrim.length <= NOTE_MAX);
+  const noteRequired = !ceilingNote && reasonCode === 'other';
+  const noteOk = (!noteRequired && (!ceilingNote || noteTrim === '')) || (noteTrim.length >= NOTE_MIN && noteTrim.length <= NOTE_MAX);
   const reasons: { value: BuylistReviseReasonCode; label: string }[] = [
     { value: 'condition_mismatch', label: t('reasons.condition_mismatch') },
     { value: 'wrong_card', label: t('reasons.wrong_card') },
     { value: 'other', label: t('reasons.other') },
   ];
 
+  const noteField = (ceilingNote || reasonCode === 'other') && (
+    <Textarea
+      label={ceilingNote ? t('noteOptional') : t('noteLabel')}
+      value={note}
+      maxLength={NOTE_MAX}
+      onChange={(e) => setNote(e.target.value)}
+      error={note !== '' && !noteOk ? t('noteInvalid') : undefined}
+    />
+  );
+
   return (
     <div className="flex flex-col gap-3 border-l-4 border-accent bg-accent/5 p-4" data-testid={`f2-panel-reduce-${item.id}`}>
-      <div className="grid gap-4 md:grid-cols-[200px_260px_1fr_auto] md:items-start">
+      <div className="grid gap-4 md:grid-cols-[200px_260px_minmax(0,1fr)] md:items-start">
         <Input
           label={t('newPrice')}
           inputMode="decimal"
@@ -275,13 +347,19 @@ export function RevisePricePanel({
           hint={offered != null ? t('agreedHint', { amount: formatMoneyCents(offered, locale) }) : undefined}
           data-testid={`f2-revise-amount-${item.id}`}
         />
-        <Select
-          label={t('why')}
-          value={reasonCode}
-          onChange={(e) => setReasonCode(e.target.value as BuylistReviseReasonCode)}
-          options={reasons}
-          data-testid={`f2-revise-reason-${item.id}`}
-        />
+        {ceilingNote ? (
+          <p className="text-sm text-text" data-testid={`f2-revise-fixed-reason-${item.id}`}>
+            {t('reasonFixed')}
+          </p>
+        ) : (
+          <Select
+            label={t('why')}
+            value={reasonCode}
+            onChange={(e) => setReasonCode(e.target.value as BuylistReviseReasonCode)}
+            options={reasons}
+            data-testid={`f2-revise-reason-${item.id}`}
+          />
+        )}
         <div aria-live="polite" data-testid={`f2-revise-net-${item.id}`}>
           {!hideNet && <p className="eyebrow">{shown?.isFinal === false ? t('netLabelEstimated') : t('netLabel')}</p>}
           {hideNet ? (
@@ -299,13 +377,15 @@ export function RevisePricePanel({
             <p className="text-sm text-muted">{previewErr ?? t('netNone')}</p>
           )}
         </div>
-        <div className="flex gap-2 md:justify-end md:pt-6">
+        {/* §MESA-VERSION (MV-Q8): con la marca la nota se escribe antes de enviar; sin ella, donde siempre (abajo). */}
+        {ceilingNote && <div className="md:col-span-3">{noteField}</div>}
+        <div className="flex flex-wrap gap-2 md:col-span-3 md:justify-end">
           <Button variant="ghost" onClick={onClose}>
             {t('cancel')}
           </Button>
           <Button
             variant="accent"
-            disabled={!lower || !noteOk || (item.receivedVersionSet !== true && received == null)}
+            disabled={manualGone || !lower || !noteOk || ((receivedRequired ?? item.receivedVersionSet !== true) && received == null)}
             loading={send.isPending}
             onClick={() => send.mutate()}
             data-testid={`f2-revise-send-${item.id}`}
@@ -314,19 +394,16 @@ export function RevisePricePanel({
           </Button>
         </div>
       </div>
-      {reasonCode === 'other' && (
-        <Textarea
-          label={t('noteLabel')}
-          value={note}
-          maxLength={NOTE_MAX}
-          onChange={(e) => setNote(e.target.value)}
-          error={note !== '' && !noteOk ? t('noteInvalid') : undefined}
-        />
+      {!ceilingNote && noteField}
+      {ceilingNote && (
+        <p className="text-sm font-medium text-text" data-testid={`f2-revise-ceiling-${item.id}`}>
+          {t('ceiling')}
+        </p>
       )}
       <p className="text-xs text-muted">{t('hint', { id: req.id })}</p>
-      {error && (
+      {(manualGone || error) && (
         <Banner variant="danger" role="alert">
-          {error}
+          {manualGone ? t('errors.manualNotApplicable') : error}
         </Banner>
       )}
     </div>
