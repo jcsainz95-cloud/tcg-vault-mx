@@ -18,7 +18,16 @@ import {
 import { ProviderEvent, RecentProviderShipment } from '../shipping-provider/shipping-provider.port';
 import { LabelClock, SHIPMENTS_LABEL_CLOCK } from './label-clock';
 import { CARRIER_ACTOR, ShipmentCarrierService, carrierEventsOf } from './carrier-status.service';
-import { CarrierPair, guideKeyOf, isFollowableGuide, loadCarrierPairs, queryTrackingNumber, resolveCarrierCode } from './guide-follow';
+import { duplicateGuide } from './guide-duplicate';
+import {
+  CarrierPair,
+  externalEventTime,
+  guideKeyOf,
+  isFollowableGuide,
+  loadCarrierPairs,
+  queryTrackingNumber,
+  resolveCarrierCode,
+} from './guide-follow';
 import { OUTBOUND_ONLY } from './label-subject';
 import { NOT_PICKUP, isPickupShipment } from './pickup-shipment';
 
@@ -37,8 +46,12 @@ export const EXTERNAL_REGISTER_DAILY_CAP = 20;
 export const EXTERNAL_REGISTER_LOCK_KEY = 65_310_730;
 const REGISTER_ACTION = 'shipment.external_register';
 const REGISTER_RELEASED_ACTION = 'shipment.external_register_released';
-/** §4 «dato dudoso»: antes de `requestedAt − 24 h` no es de este envío; más de 24 h en el futuro tampoco se cree. */
+/**
+ * §4 «dato dudoso»: antes de `max(requestedAt − 24 h, labelCapturedAt − 7 días)` no es de este envío; más de 24 h en el
+ * futuro tampoco se cree.
+ */
 const EVENT_SLACK_MS = DAY;
+const EVENT_BEFORE_CAPTURE_MS = 7 * DAY;
 
 /** §6: ¿el fallo demuestra que el alta NO se procesó? `401`, `429`, o ni siquiera salió (candado, token). */
 function notProcessed(e: unknown): boolean {
@@ -138,7 +151,8 @@ export class ExternalGuideService {
               { carrierPolledAt: null },
               {
                 carrierPolledAt: { lt: new Date(now - minutes * 60_000) },
-                OR: [{ externalTrackingIssue: null }, { externalTrackingIssue: 'old_events' }],
+                // El repetido se revisa cada turno: en cuanto deja de estarlo, sigue solo.
+                OR: [{ externalTrackingIssue: null }, { externalTrackingIssue: { in: ['old_events', 'duplicate_number'] } }],
               },
               { carrierPolledAt: { lt: new Date(now - DAY) }, externalTrackingIssue: { in: daily } },
             ],
@@ -162,6 +176,20 @@ export class ExternalGuideService {
     const code = row.trackingCarrierCode as string;
     const number = queryTrackingNumber(row.trackingNumber as string);
     const identity: Identity = { id: row.id, trackingCarrierCode: row.trackingCarrierCode, trackingNumber: row.trackingNumber };
+    // §4 «Número repetido»: antes de preguntar al proveedor. Al dejar de estarlo, la marca se quita ANTES de leer.
+    if (await duplicateGuide(this.prisma, row.id, row.trackingNumber)) {
+      await this.prisma.shipmentRequest.updateMany({
+        where: { ...identity, id: row.id, AND: [this.notStopped()] },
+        data: { externalTrackingIssue: 'duplicate_number', carrierPolledAt: this.clock.now() },
+      });
+      return none;
+    }
+    if (row.externalTrackingIssue === 'duplicate_number') {
+      await this.prisma.shipmentRequest.updateMany({
+        where: { ...identity, id: row.id, externalTrackingIssue: 'duplicate_number' },
+        data: { externalTrackingIssue: null },
+      });
+    }
 
     const res = await this.selection.port.trackByNumber(code, number);
     let raw: ProviderEvent[] = res.events;
@@ -183,6 +211,8 @@ export class ExternalGuideService {
     const guideKey = guideKeyOf(row) as string;
     for (const ev of events) {
       const r = await this.carrier.applyCarrierStatus(row.id, { ...ev, guideKey });
+      // Se capturó el mismo número mientras se leía: la marca y el sello ya quedaron bajo el candado.
+      if (r.reason === 'duplicate_number') return none;
       if (r.applied) applied += 1;
     }
     await this.settle(row, identity, events.length, old);
@@ -190,15 +220,16 @@ export class ExternalGuideService {
     return { events: events.length, applied };
   }
 
-  /** §4 «dato dudoso»: sin fecha, anterior al envío o del futuro ⇒ fuera. La llave es `estado:fecha` (⛔ no el id). */
+  /** §4 «dato dudoso»: sin fecha, anterior a la ventana o del futuro ⇒ fuera. La llave es `estado:fecha` (⛔ no el id). */
   private async credible(row: ShipmentRequest, raw: readonly ProviderEvent[]) {
     const now = this.clock.now();
-    const min = row.requestedAt.getTime() - EVENT_SLACK_MS;
+    const captured = row.labelCapturedAt ? row.labelCapturedAt.getTime() - EVENT_BEFORE_CAPTURE_MS : -Infinity;
+    const min = Math.max(row.requestedAt.getTime() - EVENT_SLACK_MS, captured);
     const max = now.getTime() + EVENT_SLACK_MS;
     const good: ProviderEvent[] = [];
     let old = 0;
     for (const e of raw) {
-      const t = e.occurredAt ? Date.parse(e.occurredAt) : NaN;
+      const t = externalEventTime(e.occurredAt);
       if (!Number.isFinite(t) || t > max) continue;
       if (t < min) {
         old += 1;

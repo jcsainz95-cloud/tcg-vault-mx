@@ -36,6 +36,7 @@ import { SettingsService } from '../settings/settings.service';
 import { SettingKey } from '../settings/settings.constants';
 import { InboundGuideNoticeService } from './inbound-guide-notice.service';
 import { INBOUND_MOVEMENT_STATUSES } from './inbound-carrier';
+import { duplicateGuide } from './guide-duplicate';
 import { guideKeyOf, isFollowableGuide } from './guide-follow';
 import { isPickupShipment } from './pickup-shipment';
 
@@ -67,7 +68,7 @@ export interface CarrierEventInput {
 
 export interface ApplyResult {
   applied: boolean;
-  reason?: 'not_found' | 'not_provider' | 'stale_guide' | 'unchanged' | 'duplicate';
+  reason?: 'not_found' | 'not_provider' | 'stale_guide' | 'unchanged' | 'duplicate' | 'duplicate_number';
   /** Qué ganó este evento (los correos post-commit salen SOLO de aquí: el ganador del CAS y nadie más). */
   labeled?: boolean;
   shipped?: boolean;
@@ -219,6 +220,18 @@ export class ShipmentCarrierService {
       if ((!skydropx && !external) || !guideKey) {
         this.logger.error(`applyCarrierStatus sobre una guía que no se sigue shipmentId=${shipmentId}`);
         return { applied: false, reason: 'not_provider', notices: [] } as ApplyResult;
+      }
+      // §RASTREO-GUIAS-FUERA §4 «Número repetido»: bajo el candado ⇒ ni estado, ni piezas, ni correos, ni avisos internos.
+      if (external && (await duplicateGuide(tx, shipmentId, row.trackingNumber))) {
+        await tx.shipmentRequest.updateMany({
+          where: {
+            id: shipmentId,
+            status: { in: ['guia', 'enviado'] },
+            OR: [{ externalTrackingIssue: null }, { externalTrackingIssue: { not: 'stopped' } }],
+          },
+          data: { externalTrackingIssue: 'duplicate_number', carrierPolledAt: now },
+        });
+        return { applied: false, reason: 'duplicate_number', notices: [] } as ApplyResult;
       }
       // «Guía en proceso» que recibe su número: el `created` lleva el número aunque el estado no cambie (no es «sin cambio»).
       const processingCreated =

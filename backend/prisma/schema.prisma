@@ -2114,7 +2114,7 @@ model ShipmentRequest {
   trackingCarrierCode       String? // código de paquetería reconocido (null ⇔ no se sigue)
   trackingFollowSince       DateTime?
   externalTrackingRef       String? // id en la cuenta de Skydropx; ⛔ NO es providerShipmentId (no activa cancelar ni costos)
-  externalTrackingIssue     String? // not_found | carrier_unavailable | old_events | stopped
+  externalTrackingIssue     String? // not_found | carrier_unavailable | old_events | stopped | duplicate_number
   externalRegisteredAt      DateTime? // sello del único alta en Skydropx (§6)
   labelProcessingSince      DateTime? // ≠ null ⇔ reclamo de compra vivo: «en vuelo» (sin providerShipmentId) o «en proceso» (con él, sin número)
   branchNoticeSentAt        DateTime? // sello AV-18

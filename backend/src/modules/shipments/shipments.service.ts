@@ -107,9 +107,11 @@ import {
   toShipmentLabelDTO,
 } from './label-view';
 import { labelSourceOf } from './label-source';
+import { duplicateGuide } from './guide-duplicate';
 import {
   ExternalTrackingDTO,
   externalTrackingOf,
+  isFollowableGuide,
   guideKeyOf,
   hasExternalTracking,
   hasTrackedGuide,
@@ -2648,6 +2650,7 @@ export class ShipmentsService {
             data,
           });
         }
+        await this.markDuplicateGuide(tx, id);
         return relabelled.count;
       },
       { maxWait: 10_000, timeout: 30_000 },
@@ -2692,13 +2695,23 @@ export class ShipmentsService {
     };
   }
 
+  /** §RASTREO-GUIAS-FUERA §4 «Número repetido»: al guardar la guía, la que se seguiría queda marcada si el número ya está. */
+  private async markDuplicateGuide(tx: Prisma.TransactionClient, id: string): Promise<void> {
+    const cur = await tx.shipmentRequest.findUniqueOrThrow({ where: { id } });
+    if (!isFollowableGuide(cur) || (cur.status !== 'guia' && cur.status !== 'enviado') || cur.externalTrackingIssue === 'stopped') return;
+    if (!(await duplicateGuide(tx, id, cur.trackingNumber))) return;
+    await tx.shipmentRequest.updateMany({ where: { id }, data: { externalTrackingIssue: 'duplicate_number' } });
+  }
+
   /** §RASTREO-GUIAS-FUERA §7 — `externalTracking` (solo back-office); `null` si no es una guía a mano de salida. */
   async externalTrackingFor(idOrRow: string | ShipmentRequest): Promise<ExternalTrackingDTO | null> {
     const row = typeof idOrRow === 'string' ? await this.prisma.shipmentRequest.findUnique({ where: { id: idOrRow } }) : idOrRow;
     if (!row || !hasExternalTracking(row) || (await isPickupShipment(this.prisma, row))) return null;
     const providerOn = (await this.settings.get<string>(SettingKey.SHIPPING_PROVIDER)) === 'skydropx';
     const pairs = providerOn && !row.trackingCarrierCode ? await loadCarrierPairs(this.prisma) : [];
-    return externalTrackingOf(row, { providerOn, pairs });
+    const open = isFollowableGuide(row) && (row.status === 'guia' || row.status === 'enviado') && row.externalTrackingIssue !== 'stopped';
+    const duplicate = providerOn && open ? await duplicateGuide(this.prisma, row.id, row.trackingNumber) : null;
+    return externalTrackingOf(row, { providerOn, pairs, duplicateFolio: duplicate?.folio ?? null });
   }
 
   // ===============================================================================================

@@ -1,7 +1,7 @@
 /**
  * §RASTREO-GUIAS-FUERA §2 — `resolveCarrierCode` y las funciones puras de la guía seguible. Datos inventados.
  */
-import { guideKeyOf, hasTrackedGuide, isFollowableGuide, queryTrackingNumber, resolveCarrierCode } from '../src/modules/shipments/guide-follow';
+import { externalEventTime, guideKeyOf, hasTrackedGuide, isFollowableGuide, queryTrackingNumber, resolveCarrierCode } from '../src/modules/shipments/guide-follow';
 
 describe('§2 resolveCarrierCode — exactamente una paquetería o nada', () => {
   it.each([
@@ -78,5 +78,22 @@ describe('§2 resolveCarrierCode — exactamente una paquetería o nada', () => 
     expect(hasTrackedGuide({ labelSource: 'skydropx', trackingCarrierCode: null })).toBe(true);
     expect(hasTrackedGuide({ labelSource: 'manual', trackingCarrierCode: 'dhl' })).toBe(true);
     expect(hasTrackedGuide({ labelSource: 'manual', trackingCarrierCode: null })).toBe(false);
+  });
+});
+
+describe('§4 externalEventTime — el instante de un evento de una guía de fuera', () => {
+  it.each([
+    ['2026-10-05T12:00:00Z', '2026-10-05T12:00:00.000Z'],
+    ['2026-10-05T12:00:00.500-05:00', '2026-10-05T17:00:00.500Z'],
+    ['2026-10-05 12:00:00 -0600', '2026-10-05T18:00:00.000Z'],
+    ['2026-10-05T12:00:00', '2026-10-05T18:00:00.000Z'],
+    ['2026-10-05 12:00', '2026-10-05T18:00:00.000Z'],
+    ['2026-10-05', '2026-10-05T06:00:00.000Z'],
+  ])('«%s» ⇒ %s', (value, iso) => {
+    expect(new Date(externalEventTime(value)).toISOString()).toBe(iso);
+  });
+
+  it.each(['', 'ayer', '10/05/2026 12:00', 'October 5, 2026', null, undefined])('«%s» ⇒ no se cree', (value) => {
+    expect(externalEventTime(value)).toBeNaN();
   });
 });

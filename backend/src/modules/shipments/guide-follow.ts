@@ -3,6 +3,7 @@
  * sigue sola y con qué llave. Funciones PURAS (sin BD ni proveedor).
  */
 import type { CarrierStatus, Prisma, ShipmentRequest } from '@prisma/client';
+import { MX_TIMEZONE } from '../../common/business-days';
 import { labelSourceOf } from './label-source';
 import { isBuylistInbound } from './label-subject';
 
@@ -94,6 +95,40 @@ export function queryTrackingNumber(n: string): string {
   return n.replace(/[\s-]+/g, '');
 }
 
+const HAS_ZONE = /\d:\d\d.*(?:z|[+-]\d{2}(?::?\d{2})?|gmt|utc)\s*$/i;
+const NO_ZONE = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?))?$/;
+const MX_WALL = new Intl.DateTimeFormat('en-US', {
+  timeZone: MX_TIMEZONE,
+  hourCycle: 'h23',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+});
+
+/** Cuánto adelanta a UTC el reloj de la Ciudad de México en ese instante (negativo). */
+function mxOffsetMs(instant: number): number {
+  const p = Object.fromEntries(MX_WALL.formatToParts(instant).map((x) => [x.type, Number(x.value)]));
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - (instant - (((instant % 1000) + 1000) % 1000));
+}
+
+/**
+ * §4 «dato dudoso» (solo guías de fuera): el instante de un evento. Con zona, el que dice; `AAAA-MM-DD[ hh:mm[:ss]]` sin
+ * zona, hora de `America/Mexico_City` (NO MEDIDO que el proveedor la mande así); cualquier otra cosa ⇒ `NaN` (no se cree).
+ */
+export function externalEventTime(value: string | null | undefined): number {
+  const text = value?.trim() ?? '';
+  const local = NO_ZONE.exec(text);
+  if (local) {
+    const wall = Date.parse(`${local[1]}T${local[2] ?? '00:00'}Z`);
+    if (!Number.isFinite(wall)) return NaN;
+    return wall - mxOffsetMs(wall - mxOffsetMs(wall));
+  }
+  return HAS_ZONE.test(text) ? Date.parse(text) : NaN;
+}
+
 type KeyRow = Pick<ShipmentRequest, 'providerShipmentId' | 'trackingCarrierCode' | 'trackingNumber'>;
 
 /** §4 «llave de guía»: la que se guarda en `ShipmentCarrierEvent.providerShipmentId` y usan la línea y la alerta. */
@@ -125,7 +160,7 @@ export function hasTrackedGuide(row: { labelSource?: string | null; trackingCarr
 
 // ================================================================ §7 — `AdminShipmentDTO.externalTracking`
 
-export type ExternalTrackingIssue = 'not_found' | 'carrier_unavailable' | 'old_events' | 'stopped';
+export type ExternalTrackingIssue = 'not_found' | 'carrier_unavailable' | 'old_events' | 'stopped' | 'duplicate_number';
 export type ExternalTrackingState = 'off' | 'waiting' | 'following' | 'unsupported_carrier' | ExternalTrackingIssue;
 
 /** ⛔ Solo superficies de back-office: nunca viaja al cliente. */
@@ -134,6 +169,8 @@ export interface ExternalTrackingDTO {
   lastStatus: CarrierStatus | null;
   lastStatusAt: string | null;
   checkedAt: string | null;
+  /** Solo con `duplicate_number`: folio de un envío con el mismo número. */
+  duplicateFolio: string | null;
 }
 
 /**
@@ -146,16 +183,24 @@ export function hasExternalTracking(row: ShipmentRequest): boolean {
   return row.status !== 'entregado' || row.trackingCarrierCode !== null;
 }
 
-export function externalTrackingOf(row: ShipmentRequest, ctx: { providerOn: boolean; pairs: readonly CarrierPair[] }): ExternalTrackingDTO {
+export function externalTrackingOf(
+  row: ShipmentRequest,
+  ctx: { providerOn: boolean; pairs: readonly CarrierPair[]; duplicateFolio?: string | null },
+): ExternalTrackingDTO {
+  /** El repetido es DERIVADO: manda lo que dice hoy la base (`duplicateFolio`), no la marca guardada. */
+  const folio = ctx.duplicateFolio ?? null;
+  const stored = row.externalTrackingIssue === 'duplicate_number' ? null : (row.externalTrackingIssue as ExternalTrackingIssue | null);
   let state: ExternalTrackingState;
   if (!ctx.providerOn) state = 'off';
   else if (!row.trackingCarrierCode) state = resolveCarrierCode(row.carrier, ctx.pairs) ? 'waiting' : 'unsupported_carrier';
-  else if (row.externalTrackingIssue) state = row.externalTrackingIssue as ExternalTrackingIssue;
+  else if (folio) state = 'duplicate_number';
+  else if (stored) state = stored;
   else state = row.carrierStatus ? 'following' : 'waiting';
   return {
     state,
     lastStatus: row.carrierStatus,
     lastStatusAt: row.carrierStatusAt?.toISOString() ?? null,
     checkedAt: row.carrierPolledAt?.toISOString() ?? null,
+    duplicateFolio: state === 'duplicate_number' ? folio : null,
   };
 }

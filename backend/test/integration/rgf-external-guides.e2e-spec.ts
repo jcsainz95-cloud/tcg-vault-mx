@@ -118,7 +118,7 @@ describe('§RASTREO-GUIAS-FUERA — las guías hechas fuera se siguen solas', ()
 
   it('RGF-1: `delivered` ⇒ sin clic queda `entregado`, piezas movidas, UN AV-5 y UN AV-17 aunque el job corra N veces', async () => {
     const s = await manual('DHL', ` ${RUN}-77 1 `.toUpperCase());
-    expect(s.res.externalTracking).toEqual({ state: 'waiting', lastStatus: null, lastStatusAt: null, checkedAt: null });
+    expect(s.res.externalTracking).toEqual({ state: 'waiting', lastStatus: null, lastStatusAt: null, checkedAt: null, duplicateFolio: null });
     expect((await row(s.id)).trackingCarrierCode).toBe('dhl');
     const query = s.number.replace(/[\s-]/g, '');
     bandeja = [];
@@ -229,7 +229,7 @@ describe('§RASTREO-GUIAS-FUERA — las guías hechas fuera se siguen solas', ()
     expect((await row(s.id)).carrierStatus).toBe('in_transit');
     const other = nextNumber();
     const r = await capture(s.id, 'DHL', other);
-    expect(r.body.externalTracking).toEqual({ state: 'waiting', lastStatus: null, lastStatusAt: null, checkedAt: null });
+    expect(r.body.externalTracking).toEqual({ state: 'waiting', lastStatus: null, lastStatusAt: null, checkedAt: null, duplicateFolio: null });
     const fixed = await row(s.id);
     expect(fixed).toMatchObject({ status: 'enviado', trackingCarrierCode: 'dhl', carrierStatus: null, carrierPolledAt: null, externalTrackingRef: null });
     await capture(s.id, 'Paquetería rara', other);
@@ -299,6 +299,191 @@ describe('§RASTREO-GUIAS-FUERA — las guías hechas fuera se siguen solas', ()
     expect((await row(s.id)).status).toBe('enviado');
     expect((await row(s.id)).externalTrackingIssue).toBeNull();
     expect(await events(s.id)).toHaveLength(1);
+  });
+
+  it('RGF-6: la ventana mira cuándo se capturó la guía (9 días antes no; 6 días antes sí, aunque el pedido sea anterior)', async () => {
+    const s = await manual('DHL');
+    await h.prisma.shipmentRequest.update({ where: { id: s.id }, data: { requestedAt: new Date(clock.now().getTime() - 30 * D) } });
+    bandeja = [];
+    fake.setExternal('dhl', s.number, [{ status: 'delivered', occurredAt: at(-9 * D) }]);
+    await cycle();
+    expect((await row(s.id)).status).toBe('guia');
+    expect((await detail(s.id)).externalTracking.state).toBe('old_events');
+    expect(bandeja.filter((m) => m.to === s.to)).toHaveLength(0);
+    fake.setExternal('dhl', s.number, [{ status: 'in_transit', occurredAt: at(-6 * D) }]);
+    await cycle();
+    expect((await row(s.id)).status).toBe('enviado');
+    expect((await row(s.id)).externalTrackingIssue).toBeNull();
+    // Sin hora de captura (fila previa) ⇒ solo cuenta el pedido.
+    const legacy = await manual('DHL');
+    await h.prisma.shipmentRequest.update({ where: { id: legacy.id }, data: { labelCapturedAt: null, requestedAt: new Date(clock.now().getTime() - 30 * D) } });
+    fake.setExternal('dhl', legacy.number, [{ status: 'in_transit', occurredAt: at(-9 * D) }]);
+    await cycle();
+    expect((await row(legacy.id)).status).toBe('enviado');
+  });
+
+  it('§4: fecha sin zona ⇒ hora de la Ciudad de México; una forma que no se entiende se ignora', async () => {
+    const s = await manual('DHL');
+    const instant = new Date(Math.floor((clock.now().getTime() - 60_000) / 1000) * 1000);
+    const wall = new Date(instant.getTime() - 6 * H).toISOString().slice(0, 19);
+    fake.setExternal('dhl', s.number, [
+      { status: 'delivered', occurredAt: '10/10/2026 10:00' },
+      { status: 'in_transit', occurredAt: wall.replace('T', ' ') },
+    ]);
+    await cycle();
+    const got = await events(s.id);
+    expect(got.map((e) => [e.status, e.occurredAt.toISOString()])).toEqual([['in_transit', instant.toISOString()]]);
+  });
+
+  // ================================================================ RGF-11 (candado) — número repetido
+
+  describe('RGF-11 — el mismo número en dos envíos', () => {
+    const issue = async (id: string) => (await row(id)).externalTrackingIssue;
+    const deliveredFor = (number: string) => {
+      for (const code of ['dhl', 'estafeta']) fake.setExternal(code, number.replace(/[\s-]/g, ''), [{ status: 'delivered', occurredAt: at(0) }]);
+    };
+    const mails = (to: string) => bandeja.filter((m) => m.to === to);
+    /** Dos envíos del MISMO dueño y dirección con el mismo número. */
+    const sameBox = async (opts: { userId?: string; guestEmail?: string }) => {
+      const number = nextNumber();
+      const out: string[] = [];
+      for (let i = 0; i < 2; i += 1) {
+        const d = await db.mkDirect({ ...opts });
+        await ready(db, d.shipment.id);
+        expect(errCode(await capture(d.shipment.id, 'DHL', number))).toBe('201');
+        out.push(d.shipment.id);
+      }
+      return { number, ids: out };
+    };
+    const statuses = async (ids: string[]) => Promise.all(ids.map(async (id) => (await row(id)).status));
+
+    it.each([
+      ['igual', (n: string) => n, 'DHL'],
+      ['con espacios, guiones y minúsculas', (n: string) => ` ${n.slice(0, 4).toLowerCase()}-${n.slice(4)} `, 'DHL'],
+      ['con otra paquetería', (n: string) => n, 'Estafeta'],
+    ])('clientes distintos, %s ⇒ ninguno avanza, cero correos, cero llamadas; al corregir uno, se siguen los dos', async (_n, spell, carrier) => {
+      const a = await manual('DHL');
+      const b = await manual('DHL');
+      const r = await capture(b.id, carrier, spell(a.number));
+      expect(errCode(r)).toBe('201');
+      const folio = async (id: string) => (await row(id)).folio;
+      expect(r.body.externalTracking).toMatchObject({ state: 'duplicate_number', duplicateFolio: await folio(a.id) });
+      expect((await detail(a.id)).externalTracking).toMatchObject({ state: 'duplicate_number', duplicateFolio: await folio(b.id) });
+      bandeja = [];
+      fake.calls.length = 0;
+      deliveredFor(a.number);
+      deliveredFor(spell(a.number).trim());
+      await cycle();
+      await cycle();
+      expect(await statuses([a.id, b.id])).toEqual(['guia', 'guia']);
+      expect([await issue(a.id), await issue(b.id)]).toEqual(['duplicate_number', 'duplicate_number']);
+      expect([...mails(a.to), ...mails(b.to)]).toHaveLength(0);
+      expect(calls()).toHaveLength(0);
+      expect((await row(a.id)).carrierPolledAt?.getTime()).toBe(clock.now().getTime());
+      expect(await events(a.id)).toHaveLength(0);
+      // «Actualizar rastreo» tampoco consulta.
+      expect(errCode(await h.api('POST', `/admin/shipments/${a.id}/refresh-tracking`, { token: db.opToken, json: {} }))).toBe('200');
+      expect(calls()).toHaveLength(0);
+      const other = nextNumber();
+      expect((await capture(b.id, 'DHL', other)).body.externalTracking).toMatchObject({ state: 'waiting', duplicateFolio: null });
+      deliveredFor(a.number);
+      deliveredFor(other);
+      await cycle();
+      expect(await statuses([a.id, b.id])).toEqual(['entregado', 'entregado']);
+      expect([await issue(a.id), await issue(b.id)]).toEqual([null, null]);
+    });
+
+    it('cuenta el envío de cualquier origen o estado, menos `cancelado`', async () => {
+      const s = await manual('DHL');
+      const other = await db.mkDirect();
+      const set = (data: object) => h.prisma.shipmentRequest.update({ where: { id: other.shipment.id }, data: { trackingNumber: s.number, carrier: 'x', ...data } });
+      await set({ status: 'entregado', labelSource: 'manual' });
+      deliveredFor(s.number);
+      await cycle();
+      expect((await row(s.id)).status).toBe('guia');
+      expect((await detail(s.id)).externalTracking.state).toBe('duplicate_number');
+      await set({ status: 'cancelado' });
+      await cycle();
+      expect((await row(s.id)).status).toBe('entregado');
+    });
+
+    it('misma caja (mismo cliente y dirección, capturadas con ≤ 24 h) ⇒ se siguen las dos; también invitado con el mismo correo', async () => {
+      const user = await db.mkUser('Cliente Caja');
+      for (const who of [{ userId: user.id }, { guestEmail: `caja.${RUN}@e2e.local` }]) {
+        const box = await sameBox(who);
+        deliveredFor(box.number);
+        await cycle();
+        expect(await statuses(box.ids)).toEqual(['entregado', 'entregado']);
+      }
+    });
+
+    it.each([
+      ['con más de 24 h entre capturas', { labelCapturedAt: new Date(Date.now() - 25 * H) }],
+      ['sin hora de captura en una', { labelCapturedAt: null }],
+      ['con otra calle', { addressSnapshot: { recipientName: 'Otro', line1: 'Calle 2', city: 'CDMX', state: 'CDMX', postalCode: '01000', country: 'MX', phone: '55' } }],
+      ['con otro código postal', { addressSnapshot: { recipientName: 'Otro', line1: 'Calle 1', city: 'CDMX', state: 'CDMX', postalCode: '02000', country: 'MX', phone: '55' } }],
+    ])('mismo cliente pero %s ⇒ ninguna de las dos', async (_n, data) => {
+      const user = await db.mkUser('Cliente Caja No');
+      const box = await sameBox({ userId: user.id });
+      await h.prisma.shipmentRequest.update({ where: { id: box.ids[1] }, data: data as never });
+      deliveredFor(box.number);
+      await cycle();
+      expect(await statuses(box.ids)).toEqual(['guia', 'guia']);
+      expect([await issue(box.ids[0]), await issue(box.ids[1])]).toEqual(['duplicate_number', 'duplicate_number']);
+    });
+
+    it(`el segundo número se captura mientras el primero se está leyendo ⇒ no se aplica, ${N} rondas (proporción)`, async () => {
+      let ok = 0;
+      for (let round = 0; round < N; round += 1) {
+        const a = await manual('DHL');
+        const b = await manual('DHL');
+        fake.setExternal('dhl', a.number, [{ status: 'delivered', occurredAt: at(0) }]);
+        let captured = 0;
+        fake.onTrack = async (_c, number) => {
+          if (number !== a.number) return;
+          captured += 1;
+          expect(errCode(await capture(b.id, 'DHL', a.number))).toBe('201');
+        };
+        bandeja = [];
+        await cycle();
+        fake.onTrack = null;
+        const after = await row(a.id);
+        if (
+          captured === 1 &&
+          after.status === 'guia' &&
+          after.externalTrackingIssue === 'duplicate_number' &&
+          (await events(a.id)).length === 0 &&
+          mails(a.to).filter((m) => AV5.test(m.subject) || AV17.test(m.subject)).length === 0
+        ) {
+          ok += 1;
+        }
+        await h.prisma.shipmentRequest.updateMany({ where: { id: { in: [a.id, b.id] } }, data: { externalTrackingIssue: 'stopped', trackingNumber: nextNumber() } });
+      }
+      expect(`${ok}/${N}`).toBe(`${N}/${N}`);
+    });
+
+    it(`captura simultánea con el sondeo: el segundo nunca avanza ni recibe aviso, ${N} rondas (proporción)`, async () => {
+      let ok = 0;
+      let firstApplied = 0;
+      for (let round = 0; round < N; round += 1) {
+        const a = await manual('DHL');
+        const d = await db.mkDirect();
+        await ready(db, d.shipment.id);
+        fake.setExternal('dhl', a.number, [{ status: 'delivered', occurredAt: at(0) }]);
+        clock.advance(61 * 60_000);
+        bandeja = [];
+        const [, r] = await Promise.all([job(), capture(d.shipment.id, 'DHL', a.number)]);
+        expect(errCode(r)).toBe('201');
+        await cycle();
+        const b = await row(d.shipment.id);
+        const to = d.order.guestEmail as string;
+        if (b.status === 'guia' && (await events(b.id)).length === 0 && mails(to).filter((m) => AV5.test(m.subject) || AV17.test(m.subject)).length === 0) ok += 1;
+        if ((await row(a.id)).status === 'entregado') firstApplied += 1;
+        await h.prisma.shipmentRequest.updateMany({ where: { id: { in: [a.id, b.id] } }, data: { externalTrackingIssue: 'stopped', trackingNumber: nextNumber() } });
+      }
+      process.stdout.write(`RGF-11 simultánea: segundo intacto ${ok}/${N}; el primero alcanzó a aplicarse antes ${firstApplied}/${N}\n`);
+      expect(`${ok}/${N}`).toBe(`${N}/${N}`);
+    });
   });
 
   // ================================================================ RGF-7
