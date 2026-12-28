@@ -175,6 +175,18 @@ describe('Aviso al guardar una guía a mano (respuesta de POST …/tracking)', (
     expect(await screen.findByRole('alert')).toHaveTextContent(TEXT[state][0]);
   });
 
+  it('tras guardar, el foco queda en el aviso y no cae a la página (RGF-Q6)', async () => {
+    await save('DHL', tracking('duplicate_number'));
+    const announce = await screen.findByTestId('capture-saved');
+    await waitFor(() => expect(announce).toHaveFocus());
+    expect(announce).toContainElement(screen.getByTestId('external-tracking-notice'));
+  });
+
+  it('sin seguimiento en la respuesta el foco también queda en «guía guardada»', async () => {
+    await save('DHL', undefined);
+    await waitFor(() => expect(screen.getByTestId('capture-saved')).toHaveFocus());
+  });
+
   it('paquetería reconocida ⇒ aviso tranquilo (`role=status`), sin alerta', async () => {
     await save('DHL', tracking('waiting'));
     const notice = await screen.findByTestId('external-tracking-notice');
