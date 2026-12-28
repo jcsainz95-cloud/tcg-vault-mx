@@ -149,32 +149,41 @@ export class DecksMetaService {
     for (const l of lines) {
       if (l.matchStatus === MetaMatchStatus.matched && l.matchedCard) exactCards.set(l.matchedCard.id, l.matchedCard);
     }
-    const equivByCard = new Map<string, EquivCard[]>();
-    const eligible = [...exactCards.values()].filter((c) => isNameEquivEligible(c));
-    if (eligible.length > 0 && (await this.nameEquivEnabled())) {
-      const candidates = await this.catalog.findCardsByNames(eligible.flatMap((c) => nameLookupVariants(c.name)));
-      const byName = new Map<string, EquivCard[]>();
-      for (const c of candidates) {
-        const k = normalizeCardName(c.name);
-        const arr = byName.get(k) ?? [];
-        arr.push(c);
-        byName.set(k, arr);
-      }
-      for (const ex of eligible) {
-        const eq = (byName.get(normalizeCardName(ex.name)) ?? []).filter((c) => isNameEquivalent(ex, c));
-        if (eq.length > 0) equivByCard.set(ex.id, eq);
-      }
-    }
+    const equivByCard = await this.equivalentsOf([...exactCards.values()]);
     const ids = new Set(exactCards.keys());
     for (const eq of equivByCard.values()) for (const c of eq) ids.add(c.id);
     const unitsByCard = await this.catalog.getSellableRawUnitsByCardIds([...ids]);
     return { unitsByCard, equivByCard };
   }
 
+  /**
+   * §DECKS-NOMBRE — los equivalentes por nombre de cada carta elegible (entrenador o energía especial), solo con el dial encendido.
+   * UNA sola definición: la usan la oferta de la página de deck y la pertenencia del piso de decks (§PISO-DECKS §2).
+   */
+  async equivalentsOf(cards: readonly EquivCard[], db?: Prisma.TransactionClient): Promise<Map<string, EquivCard[]>> {
+    const equivByCard = new Map<string, EquivCard[]>();
+    const eligible = cards.filter((c) => isNameEquivEligible(c));
+    if (eligible.length === 0 || !(await this.nameEquivEnabled(db))) return equivByCard;
+    const names = eligible.flatMap((c) => nameLookupVariants(c.name));
+    const candidates = db ? await this.catalog.findCardsByNames(names, db) : await this.catalog.findCardsByNames(names);
+    const byName = new Map<string, EquivCard[]>();
+    for (const c of candidates) {
+      const k = normalizeCardName(c.name);
+      const arr = byName.get(k) ?? [];
+      arr.push(c);
+      byName.set(k, arr);
+    }
+    for (const ex of eligible) {
+      const eq = (byName.get(normalizeCardName(ex.name)) ?? []).filter((c) => isNameEquivalent(ex, c));
+      if (eq.length > 0) equivByCard.set(ex.id, eq);
+    }
+    return equivByCard;
+  }
+
   /** Dial `decks_name_equiv_enabled`: fail-open a `true` (ausente, corrupto o error de lectura); solo `false` lo apaga. */
-  private async nameEquivEnabled(): Promise<boolean> {
+  private async nameEquivEnabled(db: Prisma.TransactionClient = this.prisma): Promise<boolean> {
     try {
-      const row = await this.prisma.configSetting.findUnique({ where: { key: DIAL_NAME_EQUIV } });
+      const row = await db.configSetting.findUnique({ where: { key: DIAL_NAME_EQUIV } });
       const v = row?.valueJson;
       return !(v === false || v === 'false');
     } catch {
