@@ -1096,6 +1096,8 @@ export const ErrorCode = {
   CS_SOLD_OUT: 'CS_SOLD_OUT',
   CS_TOTAL_CHANGED: 'CS_TOTAL_CHANGED',
   CS_TERMS_CHANGED: 'CS_TERMS_CHANGED',
+  // §12.4 (503 + `Retry-After: 5`, sin compra): demasiadas compras a la vez; el mismo `clientKey` reintenta.
+  CS_BUSY: 'CS_BUSY',
   // 409 (PATCH de evento y PUT de días): con ventas vivas no se retira el anuncio ni se cambia de año.
   CS_EVENT_HAS_SALES: 'CS_EVENT_HAS_SALES',
   CS_PAYER_MINOR: 'CS_PAYER_MINOR',

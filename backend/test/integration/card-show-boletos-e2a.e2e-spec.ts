@@ -10,6 +10,7 @@ import { CardShowOrdersService } from '../../src/modules/card-show/eventos/card-
 import { CardShowBoletosService } from '../../src/modules/card-show/eventos/card-show-boletos.service';
 import { CardShowTokensService } from '../../src/modules/card-show/card-show-tokens.service';
 import { CreateCardShowOrderDto } from '../../src/modules/card-show/eventos/card-show-orders.dto';
+import { PrismaService } from '../../src/prisma/prisma.service';
 
 const RUN = `csb2-${randomBytes(3).toString('hex')}`;
 /** Instante de una hora LOCAL del evento (UTC-6, sin horario de verano). */
@@ -540,6 +541,74 @@ describe('§CARDSHOW-BOLETOS E2a — crear la compra: precio congelado, cupos, i
         }
       }
     });
+  });
+
+  describe('§12.3 — `holdSeconds`: lo que le queda al apartado, por el reloj del servidor', () => {
+    it('compra nueva ⇒ 900; repetida 10 min después ⇒ 300; pasado el plazo ⇒ 0; sin cupo ⇒ null; también por HTTP', async () => {
+      const ev = await mkEvent({ entryCapacity: 5 }, [{ date: '2027-04-17' }]);
+      const t0 = mx('2027-02-01T12:00:00');
+      const json = dayBody(ev, [ev.days[0].id], 6000, {}, t0);
+      // El reloj inyectado manda; solo se le suma lo que tarda la propia petición (nunca da de más).
+      const left = async (now: number) => (await create(json, now)).order.holdSeconds;
+      const between = (v: number | null, max: number) => {
+        expect(v).not.toBeNull();
+        expect(v!).toBeLessThanOrEqual(max);
+        expect(v!).toBeGreaterThanOrEqual(max - 5);
+      };
+      between(await left(t0), 900);
+      between(await left(t0 + 10 * 60_000), 300);
+      expect(await left(t0 + 20 * 60_000)).toBe(0);
+
+      const free = await mkEvent({}, [{ date: '2027-04-17' }]);
+      expect((await create(dayBody(free, [free.days[0].id], 6000, {}, t0), t0)).order.holdSeconds).toBeNull();
+
+      const live = await mkEvent({ entryCapacity: 5 });
+      const r = await post(dayBody(live, [live.days[0].id], 6000));
+      expect(r.status).toBe(201);
+      between((r.body as unknown as { holdSeconds: number }).holdSeconds, 900);
+    });
+  });
+
+  describe('CSB-75 — la fila de compras no agota la base (pool de 5)', () => {
+    it('200 compras a la vez ⇒ nunca más de 2 transacciones de creación, sin 500, la tienda responde < 1 s y el exceso es 503 CS_BUSY sin fila', async () => {
+      expect(process.env.DATABASE_URL).toContain('connection_limit=5');
+      const ev = await mkEvent();
+      const sat = ev.days[0].id;
+      const prisma = h.app.get(PrismaService) as unknown as { $transaction: (...a: unknown[]) => Promise<unknown> };
+      const original = prisma.$transaction;
+      let current = 0;
+      let max = 0;
+      prisma.$transaction = async function (this: unknown, ...args: unknown[]) {
+        current += 1;
+        max = Math.max(max, current);
+        try {
+          return await original.apply(this, args);
+        } finally {
+          current -= 1;
+        }
+      };
+      try {
+        const burst = Promise.all(Array.from({ length: 200 }, () => post(dayBody(ev, [sat], 6000))));
+        await new Promise((r) => setTimeout(r, 200));
+        const t = Date.now();
+        const store = await h.api('GET', '/card-show/offer');
+        const storeMs = Date.now() - t;
+        const results = await burst;
+        const tally: Record<string, number> = {};
+        for (const r of results) {
+          const k = r.status === 201 ? '201' : `${r.status} ${codeOf(r)}`;
+          tally[k] = (tally[k] ?? 0) + 1;
+        }
+        expect(Object.keys(tally).sort()).toEqual(['201', '503 CS_BUSY']);
+        expect(max).toBeLessThanOrEqual(2);
+        expect([store.status, storeMs < 1000]).toEqual([200, true]);
+        const busy = results.find((r) => r.status === 503)!;
+        expect(busy.headers['retry-after']).toBe('5');
+        expect(await ofEvent()).toEqual([tally['201'], tally['201'], 0]);
+      } finally {
+        prisma.$transaction = original;
+      }
+    }, 90_000);
   });
 
   describe('§5 — límites y antibot', () => {

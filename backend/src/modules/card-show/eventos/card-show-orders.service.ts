@@ -25,6 +25,7 @@ import { normalizeEmail } from '../mailbox.util';
 import { normalizeMxPhone } from '../phone.util';
 import { currentPrivacyVersion } from '../privacy-version';
 import { liveAt, takenByDay } from './card-show-boletos.service';
+import { CardShowOrderGate } from './card-show-order-gate';
 import { CreateCardShowOrderDto } from './card-show-orders.dto';
 import { inCardShowOrdersTx, ORDER_HOLD_MS, ORDER_NO_CAPACITY_MS } from './card-show-order-lock.util';
 import { CardShowPaymentsService } from './card-show-payments.service';
@@ -43,6 +44,8 @@ export interface CreatedOrder {
   totalCents: number;
   reservedUntil: string | null;
   clientSecret: string | null;
+  /** §12.3: segundos que le quedan al apartado por el reloj del SERVIDOR (≥ 0); `null` sin `reservedUntil`. */
+  holdSeconds: number | null;
 }
 
 type Person = { firstName: string; lastName: string; isMinor: boolean; dayIds: string[] };
@@ -58,6 +61,9 @@ const conflict = (code: 'CS_NOT_ON_SALE' | 'CS_DAY_CLOSED' | 'CS_SOLD_OUT' | 'CS
 
 @Injectable()
 export class CardShowOrdersService {
+  /** §12.4: uno por proceso (el servicio es único). */
+  private readonly gate = new CardShowOrderGate();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
@@ -68,6 +74,7 @@ export class CardShowOrdersService {
 
   /** `created=false` ⇔ repetición idempotente (mismo `clientKey` y cuerpo): la misma compra, token y precio. */
   async create(dto: CreateCardShowOrderDto, now: number = Date.now(), previewToken?: string): Promise<{ created: boolean; order: CreatedOrder }> {
+    const startedAt = Date.now();
     // Honeypot: un campo oculto con valor no crea nada. Error genérico (no se nombra el campo).
     if (dto.website && dto.website.trim() !== '') throw bad('body');
     const form = this.tokens.verifyFormToken(dto.formToken, 'leads', now);
@@ -77,7 +84,8 @@ export class CardShowOrdersService {
     const preview = this.tokens.previewIsValid(previewToken, now);
     const mailboxHmac = this.cardShow.mailboxHmac(p.email);
 
-    const { row, created } = await inCardShowOrdersTx(
+    // §12.4: el turno se pide ANTES de abrir la transacción; Stripe queda fuera de él.
+    const { row, created } = await this.gate.run(() => inCardShowOrdersTx(
       this.prisma,
       'create',
       async (tx) => {
@@ -126,9 +134,11 @@ export class CardShowOrdersService {
         await made.insertRows(tx);
         return { row: inserted, created: true };
       },
-    );
+    ));
 
     const clientSecret = await this.clientSecretOf(row);
+    // El reloj de la petición más lo que ella misma tardó (Stripe incluido): nunca da de más.
+    const serverNow = now + (Date.now() - startedAt);
     return {
       created,
       order: {
@@ -138,6 +148,7 @@ export class CardShowOrdersService {
         totalCents: row.totalCents,
         reservedUntil: row.reservedUntil?.toISOString() ?? null,
         clientSecret,
+        holdSeconds: row.reservedUntil ? Math.max(0, Math.floor((row.reservedUntil.getTime() - serverNow) / 1000)) : null,
       },
     };
   }

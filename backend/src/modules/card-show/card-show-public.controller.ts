@@ -12,6 +12,7 @@ import { NotifyDto } from './dto/card-show.dto';
 import { CardShowPageService } from './eventos/card-show-page.service';
 import { CardShowBoletosService } from './eventos/card-show-boletos.service';
 import { CardShowNoticesService } from './eventos/card-show-notices.service';
+import { ORDER_GATE } from './eventos/card-show-order-gate';
 import { CardShowOrdersService } from './eventos/card-show-orders.service';
 import { CreateCardShowOrderDto } from './eventos/card-show-orders.dto';
 import { CardShowTicketsService } from './eventos/card-show-tickets.service';
@@ -65,7 +66,7 @@ export class CardShowPublicController {
     throw new BusinessException('RATE_LIMITED', HttpStatus.TOO_MANY_REQUESTS, 'rate limited', { retryAfterSeconds: d.retryAfterSeconds });
   }
 
-  /** §CARDSHOW-BOLETOS §5: `201` compra nueva; `200` la misma (mismo `clientKey` y cuerpo). 30/10 min por IP. */
+  /** §CARDSHOW-BOLETOS §5: `201` compra nueva; `200` la misma (mismo `clientKey` y cuerpo). 30/10 min por IP; `503 CS_BUSY` (§12.4). */
   @Post('orders')
   async createOrder(
     @Body(new StrictBodyPipe(CreateCardShowOrderDto)) dto: Record<string, unknown>,
@@ -79,7 +80,10 @@ export class CardShowPublicController {
       res.setHeader('Retry-After', String(Math.max(1, d.retryAfterSeconds)));
       throw new BusinessException('RATE_LIMITED', HttpStatus.TOO_MANY_REQUESTS, 'rate limited', { retryAfterSeconds: d.retryAfterSeconds });
     }
-    const { created, order } = await this.orders.create(dto as unknown as CreateCardShowOrderDto, Date.now(), previewToken);
+    const { created, order } = await this.orders.create(dto as unknown as CreateCardShowOrderDto, Date.now(), previewToken).catch((e: unknown) => {
+      if (e instanceof BusinessException && e.code === 'CS_BUSY') res.setHeader('Retry-After', String(ORDER_GATE.retryAfterSeconds));
+      throw e;
+    });
     res.status(created ? HttpStatus.CREATED : HttpStatus.OK);
     return order;
   }
