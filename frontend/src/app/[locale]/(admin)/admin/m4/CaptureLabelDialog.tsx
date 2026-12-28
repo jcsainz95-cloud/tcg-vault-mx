@@ -26,6 +26,7 @@ import { Link } from '@/i18n/navigation';
 import type { AppLocale } from '@/i18n/routing';
 import {
   type AdminShipmentDTO,
+  type ExternalTrackingDTO,
   type LabelAlertDTO,
   type LabelPendingDTO,
   type LabelReleaseVia,
@@ -78,7 +79,7 @@ export interface CaptureTarget {
 }
 
 /** Lo que la página anuncia al guardar (`M4View.tsx` Banner de éxito, FS-4). */
-export type CaptureSaved = { kind: 'manual'; ref: string } | { kind: 'in_person'; ref: string } | { kind: 'skydropx'; ref: string; carrier: string; number: string };
+export type CaptureSaved = { kind: 'manual'; ref: string; carrier?: string; externalTracking?: ExternalTrackingDTO | null } | { kind: 'in_person'; ref: string } | { kind: 'skydropx'; ref: string; carrier: string; number: string };
 
 type Step = 1 | 2 | 3 | 4;
 type Stage = 'labeled' | 'processing' | 'in_progress' | 'in_flight' | 'notCreated';
@@ -700,9 +701,11 @@ export function CaptureLabelDialog({
       if (shippingCostCents !== null) body.shippingCostCents = shippingCostCents;
       return saveShipmentTracking(id, body);
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       invalidate();
-      if (target) onSaved({ kind: 'manual', ref: target.ref });
+      // §RASTREO-GUIAS-FUERA §7: la respuesta ya dice si la guía se va a seguir sola; la página lo avisa.
+      const extra = res?.externalTracking ? { carrier: carrierValue.trim(), externalTracking: res.externalTracking } : {};
+      if (target) onSaved({ kind: 'manual', ref: target.ref, ...extra });
       onClose();
     },
     onError: (e) => {

@@ -4426,6 +4426,17 @@
           "body": "Desde {since}, Skydropx tiene una guía pagada de un intento anterior de este envío que no es la que usamos. Hay que cancelarla en el panel de Skydropx para recuperar el saldo: avisa a un súper-admin. No compres otra por esto."
         }
       },
+      "externalTracking": {
+        "waiting": "Seguimiento automático: esperando el primer movimiento de la paquetería.",
+        "following": "Seguimiento automático activo. Pasará solo a «enviado» y «entregado».",
+        "unsupported_carrier": "No podemos seguir esta guía: no reconocemos la paquetería «{carrier}». Revisa el nombre; si es correcto, márcala como entregada a mano cuando llegue.",
+        "not_found": "Skydropx no encuentra esta guía todavía. Revisa la paquetería y el número; seguimos intentando.",
+        "carrier_unavailable": "Skydropx no puede seguir guías de {carrier} en tu cuenta. Márcala como entregada a mano cuando llegue.",
+        "old_events": "Los movimientos de este número son anteriores a este envío y no se aplicaron. Revisa el número de guía.",
+        "stopped": "Dejamos de consultar esta guía tras 60 días sin entrega. Si ya llegó, márcala como entregada a mano.",
+        "off": "Seguimiento automático apagado: Skydropx está desconectado.",
+        "lastScan": "Último movimiento: {status} · {date}"
+      },
       "carrierStatus": {
         "created": "Guía creada",
         "picked_up": "Recolectado",
@@ -7950,6 +7961,10 @@
         "labelFormatStandard": "Hoja normal",
         "labelFormatThermal": "Térmica",
         "lowBalanceThreshold": "Avisar si el saldo baja de",
+        "externalRegister": {
+          "label": "Registrar en Skydropx las guías hechas fuera",
+          "help": "Solo para guías que no se pueden seguir sin darlas de alta. Se crea un envío externo en tu cuenta; no sabemos si Skydropx lo cobra."
+        },
         "pollMinutes": "Consultar el rastreo cada (minutos)",
         "provider": "Skydropx",
         "providerOff": "Apagado: solo guía a mano",

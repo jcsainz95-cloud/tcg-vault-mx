@@ -574,6 +574,7 @@ export let mockSettings: SettingsDTO = {
   spendAlertCancelRefundDays: 3,
   spendAlertLabelNotShippedDays: 3,
   shippingTrackingPollMinutes: 60,
+  shippingExternalTrackingRegister: false,
   shippingInsuranceTiers: [
     { coverageCents: 250000, costCents: 2500, measuredAt: '2026-10-04' },
     { coverageCents: 1000000, costCents: 17000, measuredAt: '2026-10-04' },

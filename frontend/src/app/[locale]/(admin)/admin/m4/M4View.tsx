@@ -12,6 +12,7 @@ import { ShipmentsQueue } from './ShipmentsQueue';
 import { ReplacementCasesPanel } from './ReplacementCasesPanel';
 import { M4_TABS, type M4Tab } from './tabs';
 import { DepartureBoard } from './DepartureBoard';
+import { ExternalTrackingNotice } from './ExternalTracking';
 
 
 /**
@@ -157,6 +158,10 @@ export function M4View({
               ? t('statusActions.inPerson.done', { ref: saved.ref })
               : ts('guide.saved', { ref: saved.ref })}
         </Banner>
+      )}
+
+      {saved?.kind === 'manual' && saved.externalTracking && (
+        <ExternalTrackingNotice tracking={saved.externalTracking} carrier={saved.carrier ?? ''} />
       )}
 
       <div role="tabpanel" id={`m4-panel-${tab}`} aria-labelledby={`m4-tab-${tab}`}>

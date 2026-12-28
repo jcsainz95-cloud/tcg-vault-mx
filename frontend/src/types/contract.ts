@@ -1875,6 +1875,11 @@ export interface AdminShipmentDTO {
   labelSource?: ShipmentLabelSource | null;
   label?: ShipmentLabelDTO | null;
   carrierAlert?: { status: CarrierStatus; detail: string | null; at: string } | null;
+  /**
+   * §RASTREO-GUIAS-FUERA §7 (`API_CONTRACT_RASTREO_GUIAS_FUERA.md`): seguimiento de una guía de salida hecha fuera
+   * del panel. `null` ⇔ no es guía a mano de salida. Opcional SOLO por un servidor anterior. ⛔ Nunca viaja al cliente.
+   */
+  externalTracking?: ExternalTrackingDTO | null;
   costAdjustments?: ShipmentCostAdjustmentDTO[];
   margin?: { chargedNetCents: number; costNetCents: number; marginCents: number } | null;
   /** §19.20.1: versión del snapshot (CAS de `PUT …/address`) y la ÚLTIMA corrección. */
@@ -1895,6 +1900,23 @@ export interface AdminShipmentDTO {
    * envío quedó sin guía y sin reclamo. **Solo en el detalle** y en la respuesta de `label/release`. ⛔ Sin importes.
    */
   lastLabelRelease?: LabelReleaseDTO | null;
+}
+
+/** §RASTREO-GUIAS-FUERA §7: estado DERIVADO por el servidor; la pantalla solo lo traduce (textos de §8). */
+export type ExternalTrackingState =
+  | 'off'
+  | 'waiting'
+  | 'following'
+  | 'unsupported_carrier'
+  | 'not_found'
+  | 'carrier_unavailable'
+  | 'old_events'
+  | 'stopped';
+export interface ExternalTrackingDTO {
+  state: ExternalTrackingState;
+  lastStatus: CarrierStatus | null;
+  lastStatusAt: string | null;
+  checkedAt: string | null;
 }
 
 /** §19.27.9 / §19.28.11 — cómo se soltó el último reclamo de compra. */
@@ -2866,6 +2888,9 @@ export interface ShipmentTrackingRequest {
   trackingNumber: string;
   shippingCostCents?: number;
 }
+
+/** §RASTREO-GUIAS-FUERA §7: la respuesta de `POST …/tracking` ya trae `externalTracking` (la usa el aviso al guardar). */
+export type ShipmentTrackingResponse = ShipmentDTO & Pick<AdminShipmentDTO, 'externalTracking'>;
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════
 // §M4-SHIP v1.80.5 — «Pedidos por preparar», cubeta ENVÍO interactiva, el libro de reembolsos,
@@ -7591,6 +7616,8 @@ export interface SettingsDTO {
   shippingPackageRuleBoxMinCards?: number;
   skydropxLowBalanceCents?: number;
   shippingTrackingPollMinutes?: number;
+  /** §RASTREO-GUIAS-FUERA §6: dar de alta en Skydropx las guías hechas fuera. Nace `false`; solo `super_admin`. */
+  shippingExternalTrackingRegister?: boolean;
   shippingInsuranceTiers?: ShippingInsuranceTier[];
   /** §SEGURO-DIN §3 (`API_CONTRACT_SEGURO_DINAMICO.md`): opcionales (servidor anterior). Solo `super_admin` los escribe. */
   shippingInsuranceMode?: ShippingInsuranceMode;

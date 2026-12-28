@@ -29,6 +29,7 @@ import type { AdminShipmentDTO, ShipmentStatus, WithdrawalLineOriginRefundedDeta
 import { LABEL, TAG } from './prep-shared';
 import { LabelAlertBlock } from './LabelActions';
 import { SkydropxLabelBlock } from './SkydropxLabelBlock';
+import { ExternalTrackingLines } from './ExternalTracking';
 import { PickupNoData } from './PickupNoData';
 
 /**
@@ -461,6 +462,7 @@ export function ShipmentsQueue({
                     <span className="font-medium text-text">{ts('tracking')}:</span> <span className="tabular">{s.trackingNumber ?? DASH}</span>
                   </p>
                 )}
+                {s.externalTracking && <ExternalTrackingLines shipment={s} />}
                 <PipelineStepper steps={steps} current={s.status} />
                 {rowError && (
                   <div role="alert" className="flex flex-col items-start gap-1 text-sm text-text">
