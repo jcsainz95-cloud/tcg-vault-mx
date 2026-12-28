@@ -62,6 +62,7 @@ import { FinishReconcilerModule } from '../catalog/finish-reconciler.module';
 // v1.113⟨portada⟩ (§DYN.4.5): el ingest graded abre/cierra AG-24. Sin ciclo: SpendAlertsModule no importa PricingModule.
 import { SpendAlertsModule } from '../spend-alerts/spend-alerts.module';
 
+import { PriceReferenceRetentionService } from './price-reference-retention.service';
 /**
  * PricingModule — M2. Providers intercambiables, FxService, PricingService y los
  * jobs price-sync/fx-refresh (que dependen de PricingService/FxService y por eso
@@ -128,6 +129,8 @@ import { SpendAlertsModule } from '../spend-alerts/spend-alerts.module';
     SealedPriceIngestService,
     SealedMappingService,
     SealedPriceIngestJobService,
+    // §PRECIOS-RETENCION: job `price-reference-retention`.
+    PriceReferenceRetentionService,
   ],
   controllers: [
     PricingController,
@@ -164,6 +167,7 @@ import { SpendAlertsModule } from '../spend-alerts/spend-alerts.module';
     PromoNameCorrectionService,
     SealedPriceIngestService,
     SealedPriceIngestJobService,
+    PriceReferenceRetentionService,
     // v1.36-sealed-alta (M-37, P-35): el proxy read-only de TCGCSV lo REUSA el alta dedicada de
     // sellado de M1 (`SealedCatalogAdminService`, stream «Inventario y vault») sin duplicar el
     // cliente anti-SSRF. Solo lectura de catálogo; la curación de mapeo sigue en M2.

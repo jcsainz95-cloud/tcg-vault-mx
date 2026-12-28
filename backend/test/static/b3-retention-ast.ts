@@ -24,6 +24,7 @@ export interface Violation { file: string; line: number; kind: string; text: str
 /** Escritores que PUEDEN llevar fuente TCGCSV sin `RetainedPriceRow`, con su motivo (lista CERRADA; añadir uno exige revisión de dinero). */
 export const EXEMPT: Record<string, string> = {
   'modules/pricing/pricing.service.ts#promoteRobustReference': 'acción humana del dueño (`accept` de un caso de revisión): promueve el número que él aceptó; no ingiere ningún feed',
+  'modules/pricing/price-reference-retention.service.ts#deleteDominated': '§PRECIOS-RETENCION: solo BORRA filas cardmarket/tcgdex (el `IN` es literal en el SQL); nunca inserta ni actualiza y no toca TCGCSV',
 };
 
 /**

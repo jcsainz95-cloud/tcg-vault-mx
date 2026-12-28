@@ -431,6 +431,25 @@ describe('SchedulerService — el shutdown nunca se cuelga', () => {
   });
 });
 
+describe('§PRECIOS-RETENCION — `price-reference-retention`', () => {
+  it('se programa 10:20 UTC con 3 intentos y espera exponencial desde 60 s, sin corrida de arranque; el worker la enruta a `run()` sin límites', async () => {
+    jest.clearAllMocks();
+    const retention = { run: jest.fn().mockResolvedValue({ deleted: 0 }) };
+    const svc = build(new ConfigService({ REDIS_URL: 'redis://localhost:6379' }));
+    (svc as unknown as { priceReferenceRetention: unknown }).priceReferenceRetention = retention;
+    await svc.onModuleInit();
+    await svc.setupDone;
+    const added = addMock.mock.calls.filter((c) => c[0] === 'price-reference-retention');
+    expect(added).toHaveLength(1);
+    expect(added[0][2]).toMatchObject({ repeat: { pattern: '20 10 * * *' }, jobId: 'price-reference-retention-daily', attempts: 3, backoff: { type: 'exponential', delay: 60_000 } });
+    expect(added[0][2].repeat.tz).toBeUndefined();
+    expect(retention.run).not.toHaveBeenCalled();
+    await workerProcessor!({ name: 'price-reference-retention' });
+    expect(retention.run).toHaveBeenCalledWith();
+    await svc.onModuleDestroy();
+  });
+});
+
 describe('CS-3 — el barrido de catálogo tiene su propia cola y su propio worker', () => {
   it('crea `tcg-catalog` + worker (concurrency 1), programa ahí catalog-metadata-sync y retira el repetible viejo de tcg-daily', async () => {
     const { Queue, Worker } = jest.requireMock('bullmq') as { Queue: jest.Mock; Worker: jest.Mock };
