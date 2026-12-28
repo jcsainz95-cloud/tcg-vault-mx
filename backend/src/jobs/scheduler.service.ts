@@ -398,6 +398,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     if (this.spendWatch && this.spendDigest) {
       await this.queue.add('spend-watch', {}, this.repeatEvery('spend-watch', spendWatchCron));
       await this.queue.add('spend-digest', {}, this.repeatTz('spend-digest', spendDigestCron, SPEND_DIGEST_TZ));
+      // §CORREOS-RESUMEN §3: el reintento solo (mismo `run({})`, cada hora de 09:00 a 23:00 de México; sin variable).
+      await this.queue.add('spend-digest-retry', {}, this.repeatTz('spend-digest-retry', '0 9-23 * * *', SPEND_DIGEST_TZ));
     } else {
       this.logger.error('Scheduler: los jobs de avisos al dueño NO están inyectados; spend-watch y spend-digest no quedan programados.');
     }
@@ -633,7 +635,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
         '+ sealed-price-ingest diario (21:30 UTC, dial sealed_price_source, seed off) ' +
         '+ catalog-metadata-sync diario (import de sets nuevos, force:false) ' +
         '+ shipment-tracking-poll / shipment-label-processing / shipment-extra-charges (Skydropx, dial shipping_provider) ' +
-        '+ spend-watch (cada 5 min) / spend-digest (08:00 America/Mexico_City) ' +
+        '+ spend-watch (cada 5 min) / spend-digest (08:00 America/Mexico_City; reintento cada hora 09:00-23:00) ' +
         '+ wishlist-notify / sealed-restock-notify (cada 5 min; dial sealed_restock_alerts) ' +
         '+ measurement-drain (cada minuto; MEASUREMENT_MODE, off por defecto) / marketing-access-log-retention (diario).',
     );
@@ -732,6 +734,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       case 'spend-watch':
         return this.spendWatch?.run() ?? null;
       case 'spend-digest':
+      case 'spend-digest-retry':
         return this.spendDigest?.run({}) ?? null;
       // rev v1.87⟨wishlist⟩ (§WSH.5, §WSH.7 (a)): los dos avisos al cliente.
       case 'wishlist-notify':

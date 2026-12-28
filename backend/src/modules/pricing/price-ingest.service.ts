@@ -26,7 +26,6 @@ import { StampedIngestService } from './stamped-ingest.service';
 // v1.91⟨precios⟩ (M-75, §PRE.A/6): TCGdex (tcgdex+cardmarket) + cola de revisión del candado.
 import { TcgdexBulkProvider } from './providers/tcgdex-bulk.provider';
 import { EvidenceBrakeOpts, PriceReviewService } from './price-review.service';
-import { PriceAxis } from '@prisma/client';
 import { decideLock, DEFAULT_PRICE_JUMP_FACTOR, jumpFactorMilli, validatePriceJumpFactor } from '../../common/robust-market';
 import { EVIDENCE_JUMP_FACTOR, brakeDecision } from './price-evidence';
 import { variantKey } from '../../common/variant-key';
@@ -799,7 +798,7 @@ export class PriceIngestService {
     // `cardProductId`, que NO comparte el colapso `(cardId, finish)` ni el bloque snapshot/reconcile
     // del flujo PPT/pokemontcg.io (ese bloque tocaría estructura; §4.35 lo prohíbe a diario).
     if (provider.source === 'tcgcsv_singles') {
-      return this.ingestSinglesForSet(set, provider, fx);
+      return this.ingestSinglesForSet(set, provider, fx, opts);
     }
     const input = await this.buildFetchInput(provider, set, opts.manual === true);
     if (input === 'skip') {
@@ -962,7 +961,7 @@ export class PriceIngestService {
     // EXITOSA con filas (mismo criterio conservador que el snapshot de acabados: ante fallo total o 0
     // filas no se concluye nada).
     if (result.requestOk && result.rows.length > 0) {
-      await this.reconcilePublishedPrices(set);
+      await this.reconcilePublishedPrices(set, { rounds: opts.manual !== true });
       // ⚠️ v1.51.19 (BL-25 · §4.39m.8) — **DISPARADOR (c): el OTRO sentido, y los alcances difieren.**
       //
       // `reconcilePublishedPrices` mira lo **`listed` que pudo DEGRADARSE**, y por eso barre **el SET
@@ -1095,6 +1094,7 @@ export class PriceIngestService {
     set: CardSet,
     provider: BulkPriceProvider,
     fx: FxSnapshot,
+    opts: { manual?: boolean } = {},
   ): Promise<IngestSetResult> {
     const result = await provider.fetchPricesForSet({ set });
     // §PRECIO-EVIDENCIA PE-2…9: clase local, consulta dirigida a PPT, veredicto y (en `on`) el mid donde el market no tiene respaldo.
@@ -1195,7 +1195,7 @@ export class PriceIngestService {
     // guardarraíl continuo, §4.36.5b-ter). Mismo criterio conservador que el flujo PPT/pokemontcg.io:
     // solo tras una corrida EXITOSA con filas. Falla-seguro (los precios YA se persistieron).
     if (result.requestOk && result.rows.length > 0) {
-      await this.reconcilePublishedPrices(set);
+      await this.reconcilePublishedPrices(set, { rounds: opts.manual !== true });
       // §PRECIO-EVIDENCIA PE-9: las piezas PROPIAS de lo que se cortó hoy se reprecian tras la corrida que corta (encolado de variantes; no esperan al `daily`).
       if (applied.repriceVariants.length > 0) await this.priceReview?.repriceVariants(applied.repriceVariants).catch(() => undefined);
       // ⚠️ v1.51.19 (BL-25 · §4.39m.8) — **DISPARADOR (c): el OTRO sentido, y los alcances difieren.**
@@ -1300,9 +1300,13 @@ export class PriceIngestService {
   /**
    * v1.91⟨precios⟩ (M-75, §PRE.C/6) — corre el CANDADO sobre un conjunto de variantes RAW publicadas:
    * árbitro + `decideLock` + abre/cierra `PriceReviewCase` (eje `sell`). Best-effort (no tumba el
-   * barrido). El `jumpFactor` es el dial `price_jump_factor` (seed ×5), con fallback seguro al seed.
+   * barrido). El aislamiento, los reintentos y el aviso de lo que no entra viven en `PriceReviewService.judgeVariants`. El `jumpFactor` es el dial `price_jump_factor` (seed ×5), con fallback seguro al seed.
    */
-  private async runPriceCandado(keys: { cardId: string; productType: ProductType; gradeKey: string; finish: Finish }[]): Promise<void> {
+  private async runPriceCandado(
+    keys: { cardId: string; productType: ProductType; gradeKey: string; finish: Finish }[],
+    /** §FRENO-RETENCION R3: solo las corridas sin nadie esperando piden rondas. */
+    opts: { rounds?: boolean } = {},
+  ): Promise<void> {
     if (!this.priceReview || keys.length === 0) return;
     try {
       let jump = DEFAULT_PRICE_JUMP_FACTOR;
@@ -1312,53 +1316,54 @@ export class PriceIngestService {
       } catch {
         /* seed */
       }
-      const detail = await this.pricing.arbiterDetailForKeys(keys);
-      // §PRECIO-EVIDENCIA PE-8: las filas que hoy llevan el mid (`sin_respaldo`/`sin_verificar`, solo en `on`) usan el freno de la evidencia.
-      // §EVIDENCIA-FALLA PE-20: con la evidencia ilegible el candado NO se salta: usa `price_jump_factor` y solo RETIENE.
-      let evInfo = new Map<string, EvidenceInfo>();
-      let unreadable = false;
-      if (this.evidence) {
-        try {
-          evInfo = await this.evidence.infoFor(keys.filter((k) => k.productType === 'raw').map((k) => ({ cardId: k.cardId, finish: k.finish })), { sale: true });
-        } catch (e) {
-          unreadable = true;
-          await this.evidence.signalUnreadable('candado', e);
-        }
-      }
-      const evFx = evInfo.size > 0 ? await this.pricing.fxSnapshotSafe() : null;
-      for (const key of keys) {
-        const d = detail.get(variantKey(key));
-        if (!d) continue; // sin fuente admitida ⇒ nada que arbitrar (lectura legada rige).
-        const info = evInfo.get(`${key.cardId}|${key.finish}`);
-        let decision = decideLock(d.result, d.baselineMxnCents, info ? EVIDENCE_JUMP_FACTOR : jump);
-        let brake: EvidenceBrakeOpts | undefined;
-        const cand = d.result.robustMarketMxnCents;
-        if (unreadable && key.productType === 'raw') {
-          if (!decision.openCase) continue; // ni cierra ni libera casos
-          brake = { noExpire: true };
-        } else if (info?.frozen) {
-          // C1 (PE-14): fila congelada (sospechosa sin veredicto vigente): hoy no se publicó nada suyo; el freno no libera ningún candidato retenido.
-          brake = { noExpire: true };
-        } else if (info && info.midUsdCents != null && evFx) {
-          // ¿el candidato de hoy ES la referencia que la regla emite (el mid, ±10 %)? Si no, es un número descartado: no se publica por bajada ni caduca.
-          const emit = usdToMxnCents(info.midUsdCents, evFx.rate, evFx.bufferPct);
-          const isToday = cand != null && Math.abs(cand - emit) * 100 <= 10 * emit;
-          const verdict = cand != null && isToday ? brakeDecision(cand, d.baselineMxnCents, d.result.consensus) : 'normal';
-          if (verdict === 'publish_cut' && cand != null) {
-            decision = { outcome: 'publish', publishMxnCents: cand, conservedMxnCents: null, jumpFactorMilli: jumpFactorMilli(cand, d.baselineMxnCents), openCase: false };
-            brake = { closeAction: 'evidence_cut', resolveStale: true };
-          } else {
-            brake = { resolveStale: true, noExpire: !isToday };
+      await this.priceReview.judgeVariants(
+        'price-ingest',
+        keys,
+        async () => {
+          const detail = await this.pricing.arbiterDetailForKeys(keys);
+          // §PRECIO-EVIDENCIA PE-8: las filas que hoy llevan el mid (`sin_respaldo`/`sin_verificar`, solo en `on`) usan el freno de la evidencia.
+          // §EVIDENCIA-FALLA PE-20: con la evidencia ilegible el candado NO se salta: usa `price_jump_factor` y solo RETIENE.
+          let evInfo = new Map<string, EvidenceInfo>();
+          let unreadable = false;
+          if (this.evidence) {
+            try {
+              evInfo = await this.evidence.infoFor(keys.filter((k) => k.productType === 'raw').map((k) => ({ cardId: k.cardId, finish: k.finish })), { sale: true });
+            } catch (e) {
+              unreadable = true;
+              await this.evidence.signalUnreadable('candado', e);
+            }
           }
-        }
-        await this.priceReview.recordArbiterDecision(
-          { cardId: key.cardId, productType: key.productType, gradeKey: key.gradeKey, finish: key.finish, cardProductId: null, sealedProductId: null },
-          PriceAxis.sell,
-          d.result,
-          decision,
-          brake,
-        );
-      }
+          const evFx = evInfo.size > 0 ? await this.pricing.fxSnapshotSafe() : null;
+          return (key) => {
+            const d = detail.get(variantKey(key));
+            if (!d) return null; // sin fuente admitida ⇒ nada que arbitrar (lectura legada rige).
+            const info = evInfo.get(`${key.cardId}|${key.finish}`);
+            let decision = decideLock(d.result, d.baselineMxnCents, info ? EVIDENCE_JUMP_FACTOR : jump);
+            let brake: EvidenceBrakeOpts | undefined;
+            const cand = d.result.robustMarketMxnCents;
+            if (unreadable && key.productType === 'raw') {
+              if (!decision.openCase) return null; // ni cierra ni libera casos
+              brake = { noExpire: true };
+            } else if (info?.frozen) {
+              // C1 (PE-14): fila congelada (sospechosa sin veredicto vigente): hoy no se publicó nada suyo; el freno no libera ningún candidato retenido.
+              brake = { noExpire: true };
+            } else if (info && info.midUsdCents != null && evFx) {
+              // ¿el candidato de hoy ES la referencia que la regla emite (el mid, ±10 %)? Si no, es un número descartado: no se publica por bajada ni caduca.
+              const emit = usdToMxnCents(info.midUsdCents, evFx.rate, evFx.bufferPct);
+              const isToday = cand != null && Math.abs(cand - emit) * 100 <= 10 * emit;
+              const verdict = cand != null && isToday ? brakeDecision(cand, d.baselineMxnCents, d.result.consensus) : 'normal';
+              if (verdict === 'publish_cut' && cand != null) {
+                decision = { outcome: 'publish', publishMxnCents: cand, conservedMxnCents: null, jumpFactorMilli: jumpFactorMilli(cand, d.baselineMxnCents), openCase: false };
+                brake = { closeAction: 'evidence_cut', resolveStale: true };
+              } else {
+                brake = { resolveStale: true, noExpire: !isToday };
+              }
+            }
+            return { result: d.result, decision, evidence: brake };
+          };
+        },
+        opts,
+      );
     } catch (e) {
       this.logger.warn(`price-ingest: el candado de precios falló (${(e as Error).message}); los precios YA se persistieron.`);
     }
@@ -1439,7 +1444,7 @@ export class PriceIngestService {
    *
    * Falla-seguro: un error aquí NO tumba la ingesta (los precios ya se persistieron); se loguea.
    */
-  private async reconcilePublishedPrices(set: CardSet): Promise<void> {
+  private async reconcilePublishedPrices(set: CardSet, opts: { rounds?: boolean } = {}): Promise<void> {
     try {
       const allItems = await this.prisma.inventoryItem.findMany({
         where: {
@@ -1524,7 +1529,7 @@ export class PriceIngestService {
       // y conserva el último sano (la mediana robusta ya dejó fuera el residuo aplanado). Best-effort:
       // un fallo del candado NO tumba el barrido (los precios YA se persistieron, la cola VQ ya se
       // reconcilió). Automático (HECHOS «regla general»): el mercado asentado cierra el caso `superseded`.
-      await this.runPriceCandado(keys);
+      await this.runPriceCandado(keys, opts);
 
       // §PPT-25(b/c.iii): piezas publicadas que quedaron SIN precio y cuya carta tiene filas de PPT (excluidas por PPT-22
       // sin enlace o vencidas) ⇒ cuenta para la alarma del día. La entrada de la cola ya la abrió `settlePendingForVariant`.

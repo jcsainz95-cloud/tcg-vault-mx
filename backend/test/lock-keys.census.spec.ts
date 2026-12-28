@@ -26,6 +26,7 @@ import { SEARCH_MISS_DAY_NAMESPACE } from '../src/modules/marketing/marketing-se
 import { SPEI_GLOBAL_GATE_NAMESPACE, SPEI_IP_GATE_NAMESPACE, SPEI_RETURN_NAMESPACE } from '../src/modules/payments/spei/spei.service';
 import { PENDING_QUEUE_GATE_NAMESPACE } from '../src/modules/pricing/pricing.service';
 import { SEARCH_DEMAND_DAY_NAMESPACE } from '../src/modules/demand/demand-search.service';
+import { PRICE_REVIEW_GATE_NAMESPACE } from '../src/modules/pricing/price-review.service';
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -131,6 +132,7 @@ describe('censo de namespaces de candado consultivo de dos claves', () => {
     SPEI_GLOBAL_GATE_NAMESPACE, // §SPEI I-2: serializa el conteo del tope global de pendientes
     PENDING_QUEUE_GATE_NAMESPACE, // §BUYLIST-ES §4.5: serializa escalar/cerrar la cola de precio pendiente por variante lógica
     SEARCH_DEMAND_DAY_NAMESPACE, // §DEMANDA F2: serializa por día los topes 200 hashes/carta, 10 cartas/persona y 1000 cartas
+    PRICE_REVIEW_GATE_NAMESPACE, // §FRENO-RETENCION R4: serializa el alta de un caso de revisión por variante y eje
   };
 
   it('el censo leído del código es exactamente el importado (un namespace nuevo se añade aquí a mano, y se mira)', () => {

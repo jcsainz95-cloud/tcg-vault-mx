@@ -99,6 +99,9 @@ describe('E2E — §FRENO-CADUCA: el freno retiene máximo 3 días (FRENO-1…9)
     h.prisma.priceReviewCase.findMany({ where: { cardId, finish }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
   const mailsOf = (cardId: string) => sent.filter((m) => m.subject && m.text.includes(`Carta Freno ${run} ${cardNumber.get(cardId)} `));
   const cardNumber = new Map<string, number>();
+  /** §CORREOS-RESUMEN: lo que antes era un correo suelto es ahora una fila de bitácora por carta. */
+  const rowsOf = (cardId: string) =>
+    h.prisma.auditLog.findMany({ where: { action: { in: ['pricing.hold_released', 'pricing.hold_stuck'] }, after: { path: ['cardId'], equals: cardId } }, orderBy: { createdAt: 'asc' } });
 
   /**
    * Un caso retenido de edad `ageDays` con un caso por día (`proposals[i]` = captura del día `ageDays - i`, la última del ayer),
@@ -215,10 +218,10 @@ describe('E2E — §FRENO-CADUCA: el freno retiene máximo 3 días (FRENO-1…9)
     expect(last(cs)).toMatchObject({ status: 'superseded', resolvedAction: 'auto_expire' });
     expect(cs.filter((c) => c.status === 'open' || c.status === 'kept')).toHaveLength(0);
     expect(await live(A)).toBe(P_CAND); // publica el mercado nuevo, no la base
-    const mails = mailsOf(k);
-    expect(mails).toHaveLength(1);
-    expect(mails[0].text).toContain('MX$1,685.04');
-    expect(mails[0].text).toContain('MX$140.50');
+    const rows = await rowsOf(k);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].action).toBe('pricing.hold_released');
+    expect(rows[0].after).toMatchObject({ fromCents: BASE, toCents: 14_050 });
   });
 
   it('FRENO-2: la cadena conserva la fecha del primero (N=10 variantes, 4 renovaciones) y el relleno da la racha correcta', async () => {
@@ -258,6 +261,7 @@ describe('E2E — §FRENO-CADUCA: el freno retiene máximo 3 días (FRENO-1…9)
     expect(last(await cases(k))?.status).toBe('open');
     expect(await live(A)).toBe(P_BASE);
     expect(mailsOf(k)).toHaveLength(0);
+    expect(await rowsOf(k)).toHaveLength(0);
   });
 
   it('FRENO-4: capturas fuera de ±10 % ⇒ no publica; 1 correo «sin asentarse» a los 3 días y 1 a los 7; sin repetir el mismo día', async () => {
@@ -266,21 +270,22 @@ describe('E2E — §FRENO-CADUCA: el freno retiene máximo 3 días (FRENO-1…9)
     await sweep(k3);
     expect((await cases(k3)).filter((c) => c.status === 'open' || c.status === 'kept')).toHaveLength(1);
     expect((await cases(k3)).some((c) => c.resolvedAction === 'auto_expire')).toBe(false);
-    expect(mailsOf(k3)).toHaveLength(1);
-    expect(mailsOf(k3)[0].subject).toContain('sin asentarse');
-    // FRENO-16: el correo apunta al caso VIGENTE (open/kept) de la cadena, nunca al superseded; montos con separador de miles.
+    expect(await rowsOf(k3)).toHaveLength(1);
+    expect((await rowsOf(k3))[0].action).toBe('pricing.hold_stuck');
+    // FRENO-16: la fila apunta al caso VIGENTE (open/kept) de la cadena, nunca al superseded; montos en centavos.
     const vigentes = (await cases(k3)).filter((c) => c.status === 'open' || c.status === 'kept');
-    expect(mailsOf(k3)[0].text).toContain(`Caso: ${vigentes[0].id}.`);
-    for (const c of (await cases(k3)).filter((x) => x.status === 'superseded')) expect(mailsOf(k3)[0].text).not.toContain(c.id);
-    expect(mailsOf(k3)[0].text).toContain('MX$1,685.04');
-    expect(mailsOf(k3)[0].text).toContain('MX$200.00');
-    expect(mailsOf(k3)[0].html).toContain('/es/admin/m10#precios-por-revisar');
+    const after = (await rowsOf(k3))[0].after as { caseId: string; fromCents: number; toCents: number };
+    expect(after.caseId).toBe(vigentes[0].id);
+    for (const c of (await cases(k3)).filter((x) => x.status === 'superseded')) expect(after.caseId).not.toBe(c.id);
+    expect(after.fromCents).toBe(BASE);
+    expect(after.toCents).toBe(20_000);
     const k7 = await held({ ageDays: 7, proposals: [14_000, 20_000, 14_000, 20_000, 14_000, 20_000, 14_000], todayCents: 20_000 });
     await sweep(k7);
-    expect(mailsOf(k7)).toHaveLength(1);
+    expect(await rowsOf(k7)).toHaveLength(1);
     const k5 = await held({ ageDays: 5, proposals: [14_000, 20_000, 14_000, 20_000, 14_000], todayCents: 20_000 });
     await sweep(k5);
     expect(mailsOf(k5)).toHaveLength(0); // ni día 3 ni día 7
+    expect(await rowsOf(k5)).toHaveLength(0);
     // Una sola captura (o ninguna variación medible) nunca es «estable».
     const { isStableCapture } = await import('../../src/common/robust-market');
     expect(isStableCapture([14_000])).toBe(false);
@@ -292,8 +297,8 @@ describe('E2E — §FRENO-CADUCA: el freno retiene máximo 3 días (FRENO-1…9)
     const k = await held({ ageDays: 4, proposals: [40_000, CAND, CAND, CAND] });
     await sweep(k);
     expect(last(await cases(k))).toMatchObject({ status: 'superseded', resolvedAction: 'auto_expire' });
-    expect(mailsOf(k)).toHaveLength(1);
-    expect(mailsOf(k)[0].subject).toContain('liberado');
+    expect(await rowsOf(k)).toHaveLength(1);
+    expect((await rowsOf(k))[0].action).toBe('pricing.hold_released');
     // Con atípica DENTRO de la ventana sigue sin publicar.
     const j = await held({ ageDays: 4, proposals: [CAND, CAND, 40_000, CAND], todayCents: CAND });
     await sweep(j);
@@ -305,11 +310,12 @@ describe('E2E — §FRENO-CADUCA: el freno retiene máximo 3 días (FRENO-1…9)
     await sweep(early);
     expect((await cases(early)).some((c) => c.resolvedAction === 'auto_expire')).toBe(false);
     expect(mailsOf(early).filter((m) => m.subject.includes('liberado'))).toHaveLength(0);
+    expect(await rowsOf(early)).toHaveLength(0);
     const k = await held({ ageDays: 3, proposals: [CAND] });
     await sweep(k);
     expect(last(await cases(k))).toMatchObject({ status: 'superseded', resolvedAction: 'auto_expire' });
-    expect(mailsOf(k)).toHaveLength(1);
-    expect(mailsOf(k)[0].subject).toContain('liberado');
+    expect(await rowsOf(k)).toHaveLength(1);
+    expect((await rowsOf(k))[0].action).toBe('pricing.hold_released');
     // Un pico de 1 día dentro de la ventana (caso nacido ayer con otro valor) sigue sin publicar.
     const j = await held({ ageDays: 3, proposals: [CAND, 40_000], todayCents: CAND });
     await sweep(j);
@@ -321,6 +327,7 @@ describe('E2E — §FRENO-CADUCA: el freno retiene máximo 3 días (FRENO-1…9)
     await h.prisma.variantPriceOverride.create({ data: { cardId: k, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', sellOverrideCents: 99_900 } });
     await sweep(k);
     expect(mailsOf(k)).toHaveLength(0);
+    expect(await rowsOf(k)).toHaveLength(0);
   });
 
   it('FRENO-7 (carrera determinista): el dueño acepta entre la lectura del barrido y su cierre ⇒ 0 reaperturas', async () => {
@@ -345,6 +352,7 @@ describe('E2E — §FRENO-CADUCA: el freno retiene máximo 3 días (FRENO-1…9)
       expect(cs).toHaveLength(3);
       expect(last(cs)).toMatchObject({ status: 'open', resolvedAction: null });
       expect(mailsOf(k)).toHaveLength(0);
+      expect(await rowsOf(k)).toHaveLength(0);
     };
     it('override tier 0 de la referencia', async () => {
       const k = await held({ ageDays: 3 });
@@ -370,7 +378,7 @@ describe('E2E — §FRENO-CADUCA: el freno retiene máximo 3 días (FRENO-1…9)
     const k = await held({ ageDays: 3, status: 'kept' });
     await sweep(k);
     expect(last(await cases(k))).toMatchObject({ status: 'superseded', resolvedAction: 'auto_expire' });
-    expect(mailsOf(k)).toHaveLength(1);
+    expect(await rowsOf(k)).toHaveLength(1);
     // Conservar un `open` joven no toca `chainStartedAt`; un candidato nuevo hereda la cadena.
     const j = await held({ ageDays: 1, proposals: [14_000] });
     const before = (await cases(j))[0];
@@ -391,7 +399,7 @@ describe('E2E — §FRENO-CADUCA: el freno retiene máximo 3 días (FRENO-1…9)
     for (let i = 0; i < 10; i += 1) await sweep(k);
     expect((await cases(k)).filter((c) => c.resolvedAction === 'auto_expire')).toHaveLength(1);
     expect((await cases(k)).filter((c) => c.status === 'open' || c.status === 'kept')).toHaveLength(0);
-    expect(mailsOf(k)).toHaveLength(1);
+    expect(await rowsOf(k)).toHaveLength(1);
 
     let sweepWins = 0;
     let humanWins = 0;
@@ -416,10 +424,11 @@ describe('E2E — §FRENO-CADUCA: el freno retiene máximo 3 días (FRENO-1…9)
       const closed = last(await cases(v))!;
       if (closed.status === 'accepted') {
         expect(mailsOf(v)).toHaveLength(0);
+        expect(await rowsOf(v)).toHaveLength(0);
       } else {
         sweepWins += 1;
         expect(closed).toMatchObject({ status: 'superseded', resolvedAction: 'auto_expire' });
-        expect(mailsOf(v)).toHaveLength(1);
+        expect(await rowsOf(v)).toHaveLength(1);
       }
       expect(tail).toHaveLength(1); // exactamente un cierre ganador
     }
@@ -442,5 +451,6 @@ describe('E2E — §FRENO-CADUCA: el freno retiene máximo 3 días (FRENO-1…9)
     const cs = await cases(k);
     expect(last(cs)).toMatchObject({ status: 'open', resolvedAction: null });
     expect(mailsOf(k)).toHaveLength(0);
+    expect(await rowsOf(k)).toHaveLength(0);
   });
 });

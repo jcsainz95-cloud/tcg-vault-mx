@@ -10,7 +10,7 @@ export type SignupKind = 'vendor' | 'sponsor';
 
 const KIND_UPPER: Record<SignupKind, string> = { vendor: 'VENDEDOR', sponsor: 'PATROCINADOR' };
 const KIND_LOWER: Record<SignupKind, string> = { vendor: 'vendedor', sponsor: 'patrocinador' };
-const GAME_LABEL: Record<string, string> = { pokemon: 'Pokémon', riftbound: 'Riftbound', lorcana: 'Lorcana', shardbugs: 'Shardbugs', magic: 'Magic', other: 'Otro' };
+export const GAME_LABEL: Record<string, string> = { pokemon: 'Pokémon', riftbound: 'Riftbound', lorcana: 'Lorcana', shardbugs: 'Shardbugs', magic: 'Magic', other: 'Otro' };
 
 export interface SignupInternalParams {
   kind: SignupKind;

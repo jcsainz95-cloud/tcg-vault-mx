@@ -13,6 +13,18 @@ export const SPEND_WATCH_LOCK_KEY = 65_310_710;
 /** D2g — un solo `spend-digest` a la vez (el `INSERT … ON CONFLICT` ya da «una vez por día»; esto evita dos envíos en carrera tras un `failed`). */
 export const SPEND_DIGEST_LOCK_KEY = 65_310_711;
 
+/**
+ * §CORREOS-RESUMEN §2 — `AuditLog.action` de lo que entra al resumen de las 08:00 en lugar de salir en correos sueltos (A liberados,
+ * C sin asentarse) y de la recuperación de un bloque ilegible (§3).
+ */
+export const AUDIT_HOLD_RELEASED = 'pricing.hold_released';
+export const AUDIT_HOLD_STUCK = 'pricing.hold_stuck';
+/** §FRENO-RETENCION §2: el freno no pudo escribir tras sus intentos (bloque C del resumen). */
+export const AUDIT_BRAKE_FAILED = 'pricing.brake_failed';
+export const AUDIT_DIGEST_BLOCK_MISSING = 'spend_digest.block_missing';
+export const AUDIT_DIGEST_BLOCK_RECOVERED = 'spend_digest.block_recovered';
+export const AUDIT_DIGEST_BLOCK_ABANDONED = 'spend_digest.block_abandoned';
+
 /** §19.29.5 — correos inmediatos por HORA DE RELOJ (el de lote no cuenta). */
 export const SPEND_MAIL_HOURLY_MAX = 5;
 /** §19.30.7 (C-24) — correos inmediatos por PERSONA (`subjectUserId`) y hora; lo demás de esa persona va al lote. */

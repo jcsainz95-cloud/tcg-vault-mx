@@ -11,6 +11,8 @@
  * 🔒 **Enlaces (SDX-I-8):** todo enlace sale de `appUrl` con una ruta `admin/…` hacia una PÁGINA del panel que exige sesión: el aviso, la lista y
  * la página de ajustes (`admin/m10`, donde está «¿Quién puede comprar guías?»). ⛔ Ningún `/api/`, ⛔ ninguna cadena de consulta,
  * ⛔ ningún token: los escáneres de correo siguen los enlaces y lo que sigan no debe hacer nada.
+ * §CORREOS-RESUMEN §5, solo en `AVG-3`: el bloque de vendedores trae negocio (o nombre e inicial), ⛔ sin teléfono, correo ni
+ * apellido completo, y ⛔ no se pinta a un buzón `@jakomi.mx`; su enlace lleva `?tab=contactos` (una pestaña, no ejecuta nada).
  */
 import { MailMessage } from '../mail/mail.port';
 import { greetingName, NameSourceLike } from '../mail/greeting-name';
@@ -23,9 +25,11 @@ import {
   proseRow,
   ruleRow,
   sectionLabelRow,
+  smallLinkRow,
   smallPrintRow,
   spacerRow,
 } from '../buylist/mail-shell';
+import { closingTitle, DigestSections, missingTitle } from './spend-digest-sections';
 import { SPEND_ALERT_CODE_OF, dayMx } from './spend-alerts.service';
 import {
   MailLocale,
@@ -245,12 +249,16 @@ export interface SpendDigestSalesLine {
   avgTicketCents: number | null;
 }
 
-/** `Ventas de ayer: {orders} pedidos · {cobrado} · ticket {ticket|—}` (API_CONTRACT §15.8). */
-export function salesDigestLine(s: SpendDigestSalesLine, l: MailLocale): string {
+/**
+ * `Ventas de ayer: {orders} pedidos · {cobrado} · ticket {ticket|—}` (API_CONTRACT §15.8). `lateDay` = el resumen es de un día
+ * distinto de ayer (§CORREOS-RESUMEN §3 «Atrasado») ⇒ `Ventas del {fecha}:`.
+ */
+export function salesDigestLine(s: SpendDigestSalesLine, l: MailLocale, lateDay?: string): string {
+  const label = l === 'en' ? (lateDay ? `Sales for ${mailDay(lateDay, l)}` : "Yesterday's sales") : lateDay ? `Ventas del ${mailDay(lateDay, l)}` : 'Ventas de ayer';
   const ticket = s.avgTicketCents === null ? '—' : mailMoney(s.avgTicketCents, l);
   return l === 'en'
-    ? `Yesterday's sales: ${s.orders} ${s.orders === 1 ? 'order' : 'orders'} · ${mailMoney(s.chargedCents, l)} · ticket ${ticket}`
-    : `Ventas de ayer: ${s.orders} ${s.orders === 1 ? 'pedido' : 'pedidos'} · ${mailMoney(s.chargedCents, l)} · ticket ${ticket}`;
+    ? `${label}: ${s.orders} ${s.orders === 1 ? 'order' : 'orders'} · ${mailMoney(s.chargedCents, l)} · ticket ${ticket}`
+    : `${label}: ${s.orders} ${s.orders === 1 ? 'pedido' : 'pedidos'} · ${mailMoney(s.chargedCents, l)} · ticket ${ticket}`;
 }
 
 /** §LAK A.4 / §SPEI regla 9 — las líneas operativas del informe diario: pedidos por recoger (y el más antiguo) y devoluciones en cuarentena. */
@@ -288,6 +296,10 @@ export function spendDigestMail(
   titleOfCode: (code: string, l: MailLocale) => string,
   sales?: SpendDigestSalesLine | null,
   ops?: SpendDigestOpsLine | null,
+  // §CORREOS-RESUMEN: los avisos internos, ya armados en los dos idiomas (`spend-digest-sections.ts`).
+  sections?: Record<MailLocale, DigestSections>,
+  // §CORREOS-RESUMEN §3 «Atrasado»: el día del resumen no es ayer.
+  late = false,
 ): Omit<MailMessage, 'to'> {
   const l = normalizeMailLocale(r.locale);
   const en = l === 'en';
@@ -296,10 +308,17 @@ export function spendDigestMail(
   const title = en ? `What cost us money on ${d}` : `Lo que nos costó dinero el ${d}`;
   const sec: string[] = [];
   const txt: string[] = [];
+  const extra = sections?.[l];
+  // §CORREOS-RESUMEN §5: «Falta una parte» va PRIMERO; después su cierre.
+  for (const [label, lines] of [[missingTitle(l), extra?.missing ?? []], [closingTitle(l), extra?.closing ?? []]] as const) {
+    if (lines.length === 0) continue;
+    sec.push(sectionLabelRow(label), ...lines.map((t) => proseRow(t)), spacerRow(16));
+    txt.push(label, ...lines, '');
+  }
   // 💰 §AN 624 (API_CONTRACT §15.8): la línea de ventas del día, de `SalesAnalyticsService.dayFigures` (la MISMA fila de la
   // tabla de «Ventas»). Ticket `null` (0 pedidos) ⇒ «—», ⛔ nunca MX$0.
   if (sales) {
-    const t = salesDigestLine(sales, l);
+    const t = salesDigestLine(sales, l, late ? day : undefined);
     sec.push(monoRow(t), spacerRow(16));
     txt.push(t, '');
   }
@@ -309,6 +328,24 @@ export function spendDigestMail(
       sec.push(...lines.map((t) => monoRow(t)), spacerRow(16));
       txt.push(...lines, '');
     }
+  }
+  // §CORREOS-RESUMEN §5: A, B y C, entre las operativas y lo de gasto. ⛔ B nunca a un buzón `@jakomi.mx` (tercero).
+  const jakomi = /@(?:[a-z0-9-]+\.)*jakomi\.mx\s*$/i.test((r as { email?: string | null }).email ?? '');
+  for (const block of extra?.blocks ?? []) {
+    if (block.id === 'B' && jakomi) continue;
+    sec.push(sectionLabelRow(block.title));
+    txt.push(block.title);
+    for (const row of block.rows) {
+      if (row.kind === 'link') {
+        sec.push(smallLinkRow(row.url, row.label));
+        txt.push(`${row.label}: ${row.url}`);
+      } else {
+        sec.push(row.kind === 'mono' ? monoRow(row.text) : proseRow(row.text));
+        txt.push(row.text);
+      }
+    }
+    sec.push(spacerRow(16));
+    txt.push('');
   }
   if (immediates.length > 0) {
     const label = en ? 'Immediate' : 'Lo inmediato';
@@ -350,8 +387,10 @@ export function spendDigestMail(
   const url = spendAlertsListUrl(l);
   const cta = en ? 'SEE THE DAY IN THE PANEL' : 'VER EL DÍA EN EL PANEL';
   const blocks = [headingRow(title, 22), spacerRow(24), proseRow(greeting(r, l)), spacerRow(16), ...sec, smallPrintRow(note), spacerRow(32), ...(url ? [ctaRows(url, cta, 'ink')] : [])];
+  const attachments = extra?.attachments ?? [];
   return {
     subject,
+    ...(attachments.length > 0 ? { attachments } : {}),
     html: mailShell({ locale: l, audience: 'staff', title, preheader: subject, blocks, footerWhy: footerWhy(l) }),
     text: [title, '', greeting(r, l), '', ...txt, note, ...(url ? ['', `${cta}: ${url}`] : []), '', footerWhy(l)].join('\n'),
   };
