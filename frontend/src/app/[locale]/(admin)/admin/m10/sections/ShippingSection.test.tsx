@@ -385,3 +385,59 @@ describe('Dirección de la tienda (destino de la guía de entrada)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent("unknown key 'zip'");
   });
 });
+
+describe('§RASTREO-GUIAS-FUERA · «Registrar en Skydropx las guías hechas fuera»', () => {
+  const LABEL = 'Registrar en Skydropx las guías hechas fuera';
+  const HELP = 'Solo para guías que no se pueden seguir sin darlas de alta. Se crea un envío externo en tu cuenta; no sabemos si Skydropx lo cobra.';
+  const withSetting = (on: boolean | undefined) =>
+    vi.spyOn(api, 'getSettings').mockResolvedValue({
+      ...mockSettings,
+      shippingProvider: 'skydropx',
+      shippingLabelPurchase: 'super_admin_only',
+      shippingExternalTrackingRegister: on,
+    });
+
+  it('nace apagado, con su ayuda literal, y «Guardar envíos» manda el cambio', async () => {
+    withSetting(false);
+    const put = vi.spyOn(api, 'updateSettings').mockResolvedValue(mockSettings);
+    renderWithProviders(<ShippingSection />, 'es');
+    const toggle = await screen.findByRole('checkbox', { name: LABEL });
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveAccessibleDescription(HELP);
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar envíos' }));
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect(put.mock.calls[0][0]).toMatchObject({ shippingExternalTrackingRegister: true });
+  });
+
+  it('textos en inglés', async () => {
+    withSetting(false);
+    renderWithProviders(<ShippingSection />, 'en');
+    const toggle = await screen.findByRole('checkbox', { name: 'Register labels made elsewhere in Skydropx' });
+    expect(toggle).toHaveAccessibleDescription(
+      "Only for labels that can't be tracked without adding them. It creates an external shipment on your account; we don't know whether Skydropx charges for it.",
+    );
+  });
+
+  it('quien no es súper-admin lo ve deshabilitado y ⛔ no lo manda', async () => {
+    role.isSuperAdmin = false;
+    withSetting(false);
+    const put = vi.spyOn(api, 'updateSettings').mockResolvedValue(mockSettings);
+    renderWithProviders(<ShippingSection />, 'es');
+    expect(await screen.findByRole('checkbox', { name: LABEL })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar envíos' }));
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect(put.mock.calls[0][0]).not.toHaveProperty('shippingExternalTrackingRegister');
+  });
+
+  it('servidor sin la llave ⇒ no hay interruptor ni se manda', async () => {
+    withSetting(undefined);
+    const put = vi.spyOn(api, 'updateSettings').mockResolvedValue(mockSettings);
+    renderWithProviders(<ShippingSection />, 'es');
+    await screen.findByTestId('tier-row-0');
+    expect(screen.queryByRole('checkbox', { name: LABEL })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar envíos' }));
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect(put.mock.calls[0][0]).not.toHaveProperty('shippingExternalTrackingRegister');
+  });
+});

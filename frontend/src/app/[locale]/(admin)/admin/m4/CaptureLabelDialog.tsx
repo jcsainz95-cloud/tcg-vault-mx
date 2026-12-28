@@ -26,6 +26,7 @@ import { Link } from '@/i18n/navigation';
 import type { AppLocale } from '@/i18n/routing';
 import {
   type AdminShipmentDTO,
+  type ExternalTrackingDTO,
   type LabelAlertDTO,
   type LabelPendingDTO,
   type LabelReleaseVia,
@@ -78,7 +79,7 @@ export interface CaptureTarget {
 }
 
 /** Lo que la página anuncia al guardar (`M4View.tsx` Banner de éxito, FS-4). */
-export type CaptureSaved = { kind: 'manual'; ref: string } | { kind: 'in_person'; ref: string } | { kind: 'skydropx'; ref: string; carrier: string; number: string };
+export type CaptureSaved = { kind: 'manual'; ref: string; carrier?: string; externalTracking?: ExternalTrackingDTO | null } | { kind: 'in_person'; ref: string } | { kind: 'skydropx'; ref: string; carrier: string; number: string };
 
 type Step = 1 | 2 | 3 | 4;
 type Stage = 'labeled' | 'processing' | 'in_progress' | 'in_flight' | 'notCreated';
@@ -94,6 +95,9 @@ export const POLL_SLOW_MS = 30_000;
 export const VERIFY_GRACE_MS = 60_000;
 /** §43.3a: a los 10 s sin respuesta cambia el TEXTO (no decide nada). */
 export const QUOTE_SLOW_MS = 10_000;
+/** §RASTREO-GUIAS-FUERA §2: mismos topes que `TrackingDto` (más largo ⇒ `400`). */
+const CARRIER_MAX = 60;
+const TRACKING_NUMBER_MAX = 64;
 
 interface ShownError extends SdxErrorView {
   /** Texto genérico cuando el código no tiene copy propio. */
@@ -700,9 +704,11 @@ export function CaptureLabelDialog({
       if (shippingCostCents !== null) body.shippingCostCents = shippingCostCents;
       return saveShipmentTracking(id, body);
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       invalidate();
-      if (target) onSaved({ kind: 'manual', ref: target.ref });
+      // §RASTREO-GUIAS-FUERA §7: la respuesta ya dice si la guía se va a seguir sola; la página lo avisa.
+      const extra = res?.externalTracking ? { carrier: carrierValue.trim(), externalTracking: res.externalTracking } : {};
+      if (target) onSaved({ kind: 'manual', ref: target.ref, ...extra });
       onClose();
     },
     onError: (e) => {
@@ -949,6 +955,7 @@ export function CaptureLabelDialog({
         <Input
           label={isInbound ? tm5('shipment.carrier') : tm4('tracking.carrierLabel')}
           type="text"
+          maxLength={CARRIER_MAX}
           value={carrierValue}
           onChange={(e) => setCarrierValue(e.target.value)}
         />
@@ -961,6 +968,7 @@ export function CaptureLabelDialog({
           autoCapitalize="characters"
           autoCorrect="off"
           spellCheck={false}
+          maxLength={TRACKING_NUMBER_MAX}
           value={trackingNumberValue}
           onChange={(e) => setTrackingNumberValue(e.target.value)}
           data-testid="m4-tracking-number"

@@ -400,10 +400,12 @@ describe('⭐💰 D2d — rastreo: applyCarrierStatus, sondeo y refresh-tracking
       expect(d.body.status).toBe('guia');
     });
 
-    it('guía MANUAL ⇒ applied:false, cero escrituras; el sondeo no la selecciona (0 llamadas al doble)', async () => {
+    it('guía MANUAL no seguible ⇒ applied:false, cero escrituras; el sondeo no la selecciona (0 llamadas al doble)', async () => {
       const m = await db.mkDirect();
       await ready(db, m.shipment.id);
-      expect((await db.tracking(m.shipment.id)).status).toBe(201);
+      // §RASTREO-GUIAS-FUERA §1: una guía a mano de paquetería reconocida SÍ se sigue (rgf-external-guides); la que no, nunca.
+      const captured = await h.api('POST', `/admin/shipments/${m.shipment.id}/tracking`, { token: db.opToken, json: { carrier: 'Mensajería propia', trackingNumber: `T-${RUN}-manual` } });
+      expect(captured.status).toBe(201);
       const before = await row(m.shipment.id);
       const now = clock.now();
       const res = await carrier.applyCarrierStatus(m.shipment.id, { status: 'delivered', occurredAt: now, observedAt: now, providerEventKey: 'delivered', synthetic: true });

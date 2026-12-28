@@ -4,6 +4,7 @@
  * `limit`). Funciones PURAS sobre la fila (⛔ ninguna tabla nueva: misma doctrina que `carrierAlert`, §19.3).
  * ⛔ `labelUrl`, `rawResponseJson`, `providerRateId` y los sellos NO entran (lista blanca).
  */
+import { hasTrackedGuide } from './guide-follow';
 import { CarrierStatus, Role, ShipmentRequest } from '@prisma/client';
 import { ShipmentRateDTO } from './label-dto';
 import { T_CANCEL_MS, T_STUCK_MS } from './label-verify.constants';
@@ -191,8 +192,10 @@ export const CARRIER_ALERT_STATUSES: readonly CarrierStatus[] = ['delivery_attem
  * `CARRIER_ALERT_STATUSES`, o `carrierStatus = 'canceled' ∧ providerCanceledAt IS NULL` (cancelada por la paquetería).
  * La usa `?alert=true`; el DTO `carrierAlert` (con `detail` del último evento) llega con `applyCarrierStatus` (D2d).
  */
-export function carrierAlertActive(row: Pick<ShipmentRequest, 'status' | 'labelSource' | 'carrierStatus' | 'providerCanceledAt'>): boolean {
-  if (row.labelSource !== 'skydropx' || row.status === 'entregado' || row.status === 'cancelado' || row.carrierStatus == null) return false;
+export function carrierAlertActive(
+  row: Pick<ShipmentRequest, 'status' | 'labelSource' | 'carrierStatus' | 'providerCanceledAt'> & { trackingCarrierCode?: string | null },
+): boolean {
+  if (!hasTrackedGuide(row) || row.status === 'entregado' || row.status === 'cancelado' || row.carrierStatus == null) return false;
   if (row.carrierStatus === 'canceled') return row.providerCanceledAt == null;
   return CARRIER_ALERT_STATUSES.includes(row.carrierStatus);
 }

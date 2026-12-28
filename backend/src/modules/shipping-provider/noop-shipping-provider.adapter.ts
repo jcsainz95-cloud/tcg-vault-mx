@@ -12,6 +12,7 @@ import {
   QuoteResult,
   RecentShipmentsResult,
   ShippingProviderPort,
+  TrackByNumberResult,
 } from './shipping-provider.port';
 
 export class NoopShippingProviderAdapter implements ShippingProviderPort {
@@ -37,6 +38,12 @@ export class NoopShippingProviderAdapter implements ShippingProviderPort {
     return this.fail();
   }
   async recentShipments(): Promise<RecentShipmentsResult> {
+    return this.fail();
+  }
+  async trackByNumber(): Promise<TrackByNumberResult> {
+    return this.fail();
+  }
+  async registerExternal(): Promise<{ shipmentId: string | null }> {
     return this.fail();
   }
   // eslint-disable-next-line require-yield

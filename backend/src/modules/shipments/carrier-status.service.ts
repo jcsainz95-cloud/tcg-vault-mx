@@ -36,6 +36,9 @@ import { SettingsService } from '../settings/settings.service';
 import { SettingKey } from '../settings/settings.constants';
 import { InboundGuideNoticeService } from './inbound-guide-notice.service';
 import { INBOUND_MOVEMENT_STATUSES } from './inbound-carrier';
+import { duplicateGuide } from './guide-duplicate';
+import { guideKeyOf, isFollowableGuide } from './guide-follow';
+import { isPickupShipment } from './pickup-shipment';
 
 type Tx = Prisma.TransactionClient;
 const TX = { maxWait: 10_000, timeout: 30_000 } as const;
@@ -56,11 +59,21 @@ export interface CarrierEventInput {
   providerEventKey: string;
   /** Construido a partir del estado actual porque la API no dio historial (§19.18.2). */
   synthetic: boolean;
+  /**
+   * §RASTREO-GUIAS-FUERA §4: la llave de guía con la que se LEYÓ. Si bajo el candado no es la de la fila (se corrigió el
+   * número mientras tanto) no se aplica nada. ⛔ Obligatoria para una guía hecha fuera.
+   */
+  guideKey?: string;
+  /**
+   * §RASTREO-GUIAS-FUERA §4 «Entrega vieja» (RGF-S5): la lectura trae un `delivered` de hace más de 7 días. El envío
+   * avanza y mueve piezas igual, pero ⛔ ningún correo al cliente (AV-5, 17, 18, 19), ni después: los sellos se ponen.
+   */
+  muteCustomer?: boolean;
 }
 
 export interface ApplyResult {
   applied: boolean;
-  reason?: 'not_found' | 'not_provider' | 'unchanged' | 'duplicate';
+  reason?: 'not_found' | 'not_provider' | 'stale_guide' | 'unchanged' | 'duplicate' | 'duplicate_number';
   /** Qué ganó este evento (los correos post-commit salen SOLO de aquí: el ganador del CAS y nadie más). */
   labeled?: boolean;
   shipped?: boolean;
@@ -197,10 +210,33 @@ export class ShipmentCarrierService {
       const shipDeadlineDays =
         subject.sellRequestId && this.settings ? await this.settings.getNumber(SettingKey.BUYLIST_SHIP_DEADLINE_BUSINESS_DAYS, tx) : null;
       const row = await tx.shipmentRequest.findUniqueOrThrow({ where: { id: shipmentId } });
-      // 2. Criterio 241: una guía manual NUNCA se sondea.
-      if (row.labelSource !== 'skydropx' || !row.providerShipmentId) {
-        this.logger.error(`applyCarrierStatus sobre una guía que no es de Skydropx shipmentId=${shipmentId}`);
+      // 2. Solo una guía de Skydropx o una hecha fuera SEGUIBLE (§RASTREO-GUIAS-FUERA §4), leída con SU llave.
+      const skydropx = row.labelSource === 'skydropx' && !!row.providerShipmentId;
+      const external =
+        !skydropx &&
+        !!event.guideKey &&
+        isFollowableGuide(row) &&
+        (row.status === 'guia' || row.status === 'enviado' || row.status === 'entregado') &&
+        !(await isPickupShipment(tx, row));
+      const guideKey = guideKeyOf(row);
+      if (event.guideKey && (skydropx || isFollowableGuide(row)) && event.guideKey !== guideKey) {
+        return { applied: false, reason: 'stale_guide', notices: [] } as ApplyResult;
+      }
+      if ((!skydropx && !external) || !guideKey) {
+        this.logger.error(`applyCarrierStatus sobre una guía que no se sigue shipmentId=${shipmentId}`);
         return { applied: false, reason: 'not_provider', notices: [] } as ApplyResult;
+      }
+      // §RASTREO-GUIAS-FUERA §4 «Número repetido»: bajo el candado ⇒ ni estado, ni piezas, ni correos, ni avisos internos.
+      if (external && (await duplicateGuide(tx, shipmentId, row.trackingNumber))) {
+        await tx.shipmentRequest.updateMany({
+          where: {
+            id: shipmentId,
+            status: { in: ['guia', 'enviado'] },
+            OR: [{ externalTrackingIssue: null }, { externalTrackingIssue: { not: 'stopped' } }],
+          },
+          data: { externalTrackingIssue: 'duplicate_number', carrierPolledAt: now },
+        });
+        return { applied: false, reason: 'duplicate_number', notices: [] } as ApplyResult;
       }
       // «Guía en proceso» que recibe su número: el `created` lleva el número aunque el estado no cambie (no es «sin cambio»).
       const processingCreated =
@@ -216,7 +252,7 @@ export class ShipmentCarrierService {
         data: [
           {
             shipmentRequestId: shipmentId,
-            providerShipmentId: row.providerShipmentId,
+            providerShipmentId: guideKey,
             status: event.status,
             occurredAt: event.occurredAt,
             detail: event.detail ?? null,
@@ -227,20 +263,23 @@ export class ShipmentCarrierService {
         ],
         skipDuplicates: true,
       });
-      if (ins.count !== 1) return { applied: false, reason: 'duplicate', notices: [] } as ApplyResult;
+      if (ins.count !== 1) {
+        // §RASTREO-GUIAS-FUERA §4: corregir la guía anula `carrierStatus`; si la llave vuelve a una ya vista, sus eventos
+        // están guardados y aquí se repone el último estado (mismo CAS monótono; ningún efecto ni correo).
+        if (external) await this.advanceCarrierStatus(tx, shipmentId, event);
+        return { applied: false, reason: 'duplicate', notices: [] } as ApplyResult;
+      }
+      const muted = external && event.muteCustomer === true;
+      if (muted) {
+        for (const column of ['deliveredNoticeSentAt', 'branchNoticeSentAt', 'lastDeliveryAttemptAt'] as const) {
+          await tx.shipmentRequest.updateMany({ where: { id: shipmentId, [column]: null }, data: { [column]: now } });
+        }
+      }
       // 4. 🔒 SEC-SDX-9: un evento más viejo que el último cambio NO retrocede `carrierStatus` (los efectos de 5 siguen).
       //    ⭐ D2e (§19.33.4): `created` es el MÍNIMO del orden — desde `created` (lo escribió la compra con NUESTRO reloj) avanza
       //    cualquier estado aunque venga fechado unos segundos antes (desfase de relojes). Para todo lo demás, SEC-SDX-9 intacta.
       //    (`next` con nombre propio: el censo de escritores de `status` lee `x.status` suelto como un `status` abreviado.)
-      const next: CarrierStatus = event.status;
-      await tx.shipmentRequest.updateMany({
-        where: {
-          id: shipmentId,
-          OR: [{ carrierStatus: null }, { carrierStatus: { not: next } }],
-          AND: [{ OR: [{ carrierStatusAt: null }, { carrierStatusAt: { lte: event.occurredAt } }, { carrierStatus: 'created' }] }],
-        },
-        data: { carrierStatus: next, carrierStatusAt: event.occurredAt },
-      });
+      await this.advanceCarrierStatus(tx, shipmentId, event);
       // 5. Efectos, TODOS con su precondición en el `WHERE`.
       const out: ApplyResult = { applied: true, notices: [], labelNotice: subject.labelNotice };
       const transition = async (to: 'enviado' | 'entregado', deliveredAt?: Date) => {
@@ -372,7 +411,7 @@ export class ShipmentCarrierService {
           after: {
             status: event.status,
             occurredAt: event.occurredAt.toISOString(),
-            providerShipmentId: row.providerShipmentId,
+            providerShipmentId: guideKey,
             synthetic: event.synthetic,
             ...(out.labeled || out.shipped || out.delivered
               ? { transition: out.delivered ? 'entregado' : out.shipped ? 'enviado' : 'guia' }
@@ -389,9 +428,11 @@ export class ShipmentCarrierService {
     // AV-4 (su sello); ⭐ rev BSD-1: la guía de entrada manda AV-7 con la etiqueta (⛔ nunca AV-4, §BSD.3).
     if (res.labeled && res.labelNotice === 'AV-7') await this.inboundNotice?.notifyLabeled(shipmentId);
     else if (res.labeled) await this.shipments.notifyLabelCaptured(shipmentId);
-    if (res.shipped) await this.shipments.notifyShipped(shipmentId); // AV-5 al ganador del CAS
+    // §RASTREO-GUIAS-FUERA «Entrega vieja»: de una lectura muda no sale ningún aviso al cliente.
+    const muted = event.muteCustomer === true;
+    if (res.shipped && !muted) await this.shipments.notifyShipped(shipmentId); // AV-5 al ganador del CAS
     if (res.reopenedSellRequestId) await this.sendReopenNotice(res.reopenedSellRequestId);
-    for (const notice of res.notices) {
+    for (const notice of muted ? [] : res.notices) {
       try {
         await this.notices.notify(shipmentId, notice, {
           status: event.status,
@@ -406,6 +447,19 @@ export class ShipmentCarrierService {
       }
     }
     return res;
+  }
+
+  /** El CAS de `carrierStatus` (SEC-SDX-9 + D2e §19.33.4): un evento más viejo no retrocede; `created` es el mínimo. */
+  private async advanceCarrierStatus(tx: Tx, shipmentId: string, event: CarrierEventInput): Promise<void> {
+    const next: CarrierStatus = event.status;
+    await tx.shipmentRequest.updateMany({
+      where: {
+        id: shipmentId,
+        OR: [{ carrierStatus: null }, { carrierStatus: { not: next } }],
+        AND: [{ OR: [{ carrierStatusAt: null }, { carrierStatusAt: { lte: event.occurredAt } }, { carrierStatus: 'created' }] }],
+      },
+      data: { carrierStatus: next, carrierStatusAt: event.occurredAt },
+    });
   }
 
   /**
@@ -558,7 +612,7 @@ export class ShipmentCarrierService {
     }
     let applied = 0;
     for (const ev of events) {
-      const r = await this.applyCarrierStatus(row.id, ev);
+      const r = await this.applyCarrierStatus(row.id, { ...ev, guideKey: providerShipmentId });
       if (r.applied) applied += 1;
     }
     await this.touchPolled(row.id, now);
@@ -606,7 +660,7 @@ export class ShipmentCarrierService {
    * §19.19.10 — un estado que no es uno de los 12: evento NO aplicado, log `warn unknown_carrier_status {value}` y la
    * bitácora `shipment.carrier_status_unknown {value}` (UNA vez por envío y valor). ⛔ Nunca un `500`.
    */
-  private async recordUnknownStatus(shipmentId: string, value: string, now: Date): Promise<void> {
+  async recordUnknownStatus(shipmentId: string, value: string, now: Date): Promise<void> {
     const v = unknownStatusValue(value);
     if (!v) return;
     this.logger.warn(`unknown_carrier_status shipmentId=${shipmentId} value=${v}`);

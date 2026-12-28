@@ -4428,6 +4428,18 @@
           "body": "Since {since}, Skydropx has a paid label from an earlier attempt on this shipment that isn't the one we use. It needs to be cancelled in the Skydropx panel to get the balance back: let a super admin know. Don't buy another one because of this."
         }
       },
+      "externalTracking": {
+        "waiting": "Automatic tracking: waiting for the carrier's first scan.",
+        "following": "Automatic tracking is on. This shipment updates on its own as the carrier reports.",
+        "unsupported_carrier": "We can't track this label: we don't recognize the carrier “{carrier}”. Check the name; if it's right, update the shipment by hand with its buttons.",
+        "not_found": "Skydropx can't find this label yet. Check the carrier and number; we keep trying.",
+        "carrier_unavailable": "Skydropx can't track {carrier} labels on your account. Update the shipment by hand with its buttons.",
+        "old_events": "This number has scans too old for this shipment, so they weren't applied. Check the number; if it's right, update the shipment by hand with its buttons.",
+        "stopped": "We stopped checking this label (60 days without delivery, or we no longer recognize the carrier). Check the name; if it's right, update the shipment by hand with its buttons.",
+        "duplicate_number": "This tracking number is also on shipment {folio}. We aren't applying its scans or emailing the customer. Fix the wrong one; if they share a box, update them by hand.",
+        "off": "Automatic tracking is off: Skydropx is disconnected.",
+        "lastScan": "Last scan: {status} · {date}"
+      },
       "carrierStatus": {
         "created": "Label created",
         "picked_up": "Picked up",
@@ -8004,6 +8016,10 @@
         "labelFormatStandard": "Regular sheet",
         "labelFormatThermal": "Thermal",
         "lowBalanceThreshold": "Warn if the balance drops below",
+        "externalRegister": {
+          "label": "Register labels made elsewhere in Skydropx",
+          "help": "Only for labels that can't be tracked without adding them. It creates an external shipment on your account; we don't know whether Skydropx charges for it."
+        },
         "pollMinutes": "Check tracking every (minutes)",
         "provider": "Skydropx",
         "providerOff": "Off: labels by hand only",

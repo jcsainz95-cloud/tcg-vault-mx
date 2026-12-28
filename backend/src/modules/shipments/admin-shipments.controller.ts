@@ -382,6 +382,7 @@ export class AdminShipmentsController {
         shippingCostIvaCents: res.shippingCostIvaCents,
       },
     });
-    return res;
+    // §RASTREO-GUIAS-FUERA §7: el aviso al guardar (p. ej. paquetería no reconocida) ya viaja en esta respuesta.
+    return { ...res, externalTracking: await this.shipments.externalTrackingFor(id) };
   }
 }

@@ -18,6 +18,7 @@
  *  - Solo los eventos de la guía VIGENTE (`providerShipmentId` del envío): una guía re-emitida no hereda la historia de la
  *    cancelada (decisión de D2e, BACKEND_NOTES §67).
  */
+import { guideKeyOf, hasTrackedGuide } from './guide-follow';
 import { CarrierStatus } from '@prisma/client';
 
 export type CustomerTimelineKind =
@@ -62,6 +63,9 @@ export interface TimelineEventRow {
 export interface TimelineShipmentRow {
   labelSource: string | null;
   providerShipmentId: string | null;
+  /** §RASTREO-GUIAS-FUERA §4: con el número forman la llave de una guía hecha fuera. */
+  trackingCarrierCode?: string | null;
+  trackingNumber?: string | null;
   shippedAt: Date | null;
   deliveredAt: Date | null;
 }
@@ -83,9 +87,15 @@ export const CUSTOMER_TIMELINE_EVENTS_SELECT = {
 export function toCustomerTimeline(events: readonly TimelineEventRow[], shipment: TimelineShipmentRow): CustomerTimelineEntry[] {
   const out: { e: CustomerTimelineEntry; t: number; i: number }[] = [];
   const push = (e: CustomerTimelineEntry, t: number) => out.push({ e, t, i: out.length });
-  const fromProvider = shipment.labelSource === 'skydropx' && !!shipment.providerShipmentId;
+  const guideKey = hasTrackedGuide(shipment)
+    ? guideKeyOf({
+        providerShipmentId: shipment.providerShipmentId,
+        trackingCarrierCode: shipment.trackingCarrierCode ?? null,
+        trackingNumber: shipment.trackingNumber ?? null,
+      })
+    : null;
   // Los eventos de la guía VIGENTE, filtrados UNA vez para los dos usos (techlead B6-1): la cota de «Salió» y la línea.
-  const current = fromProvider ? events.filter((ev) => ev.providerShipmentId === shipment.providerShipmentId) : [];
+  const current = guideKey ? events.filter((ev) => ev.providerShipmentId === guideKey) : [];
   if (shipment.shippedAt) {
     // ⭐ v1.80.12.17 (§19.36.2 (2), B-6): «Salió» se FECHA con la cota que da el propio dato — a más tardar el primer
     // movimiento del transportista en la guía vigente. ⛔ `shippedAt` en BD no cambia; sin movimientos (o guía manual) ⇒ igual.

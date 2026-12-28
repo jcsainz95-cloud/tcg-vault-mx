@@ -23,6 +23,7 @@ import { ShipmentCarrierService } from './carrier-status.service';
 import { CARRIER_NOTICES, mailCarrierNotices } from './carrier-notices';
 import { ShipmentOrphanService } from './orphan-reconcile.service';
 import { ShipmentTrackingPollJob } from './tracking-poll.job';
+import { ExternalGuideService } from './external-guide.service';
 import { ShipmentLabelProcessingJob } from './label-processing.job';
 import { ShipmentExtraChargesJob } from './extra-charges.job';
 import { ShipmentDepartureService } from './departure.service';
@@ -52,6 +53,8 @@ import { AdminInboundShipmentController, SellerInboundLabelController } from './
     ShipmentCarrierService,
     ShipmentOrphanService,
     ShipmentTrackingPollJob,
+    // §RASTREO-GUIAS-FUERA: las guías hechas fuera del panel (lecturas; los efectos son del rastreo).
+    ExternalGuideService,
     ShipmentLabelProcessingJob,
     ShipmentExtraChargesJob,
     ShipmentDepartureService,

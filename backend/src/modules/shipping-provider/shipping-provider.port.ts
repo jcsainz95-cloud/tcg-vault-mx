@@ -278,6 +278,14 @@ export interface RecentProviderShipment {
   hasError: boolean;
   /** `folioTokenOf(address_to.reference)` — el TOKEN (`ENV-000045-01`), nunca el texto crudo; `null` si no se lee. */
   providerReference: string | null;
+  /** §RASTREO-GUIAS-FUERA §4: el número de guía del listado (`master_tracking_number`), para hallar una guía hecha en la página. */
+  trackingNumber?: string | null;
+}
+
+/** §RASTREO-GUIAS-FUERA §4: `GET /api/v1/shipments/tracking`. `404` ⇒ `found:false`. ⛔ Forma NO MEDIDA contra la API real. */
+export interface TrackByNumberResult {
+  found: boolean;
+  events: ProviderEvent[];
 }
 
 export interface RecentShipmentsResult {
@@ -298,6 +306,10 @@ export interface ShippingProviderPort {
   balance(): Promise<{ balanceCents: number; currency: 'MXN' }>;
   /** 💰 §19.27.4: `GET /api/v1/shipments` (⛔ siempre v1), ≤ `RECENT_SHIPMENTS_MAX_PAGES` páginas, sin `raw`. */
   recentShipments(createdFrom: Date): Promise<RecentShipmentsResult>;
+  /** §RASTREO-GUIAS-FUERA §4: rastreo por paquetería y número (solo lectura). */
+  trackByNumber(carrierCode: string, trackingNumber: string): Promise<TrackByNumberResult>;
+  /** §RASTREO-GUIAS-FUERA §6: da de alta en la cuenta una guía hecha fuera (`client.mutate`, op `external_register`). */
+  registerExternal(carrierCode: string, trackingNumber: string): Promise<{ shipmentId: string | null }>;
   extraCharges(from: Date, to: Date): AsyncIterable<ProviderExtraCharge>;
   packagings?(): Promise<CatalogRow[]>;
   consignmentNote?(code: string): Promise<{ code: string; description: string } | null>;
