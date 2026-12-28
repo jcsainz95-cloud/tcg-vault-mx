@@ -39,7 +39,7 @@ export function isValidDecksFloorCents(cents: number): boolean {
 
 /** Mock sin backend: cifras fijas (⛔ no se derivan de nada; el monto mostrado solo lo sabe el servidor). */
 const mockState: DecksFloorDTO = {
-  floorCents: 2300,
+  floorCents: 2000,
   generalFloorShownCents: 700,
   cardCount: 240,
   deckCount: 12,

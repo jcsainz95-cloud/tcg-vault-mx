@@ -8,7 +8,7 @@ import { apiAs, apiAsOk } from './utils/env';
  * de la curva. Corre en mock y contra el backend real: en real las cifras esperadas se leen del servidor
  * (`GET /admin/pricing/decks-floor`); en mock solo se mira la estructura. A 390 y 1366 px, es y en.
  *
- * El dial es global: los casos van en serie y al terminar queda en 23 (el valor de fábrica) también en real.
+ * El dial es global: los casos van en serie y al terminar queda en 20 (el valor de fábrica) también en real.
  */
 const PATH = '/admin/pricing/decks-floor';
 interface Dto {
@@ -62,15 +62,15 @@ test.describe('@real piso para cartas de decks', () => {
   test.describe.configure({ mode: 'serial' });
 
   test.beforeAll(async () => {
-    if (IS_REAL) await apiAsOk('admin', 'PUT', PATH, { floorCents: 2300 });
+    if (IS_REAL) await apiAsOk('admin', 'PUT', PATH, { floorCents: 2000 });
   });
   test.afterAll(async () => {
-    if (IS_REAL) await apiAsOk('admin', 'PUT', PATH, { floorCents: 2300 });
+    if (IS_REAL) await apiAsOk('admin', 'PUT', PATH, { floorCents: 2000 });
   });
 
   for (const loc of ['es', 'en'] as const) {
     for (const width of [390, 1366]) {
-      test(`${loc} ${width}px: cifras, apagar con 0, guardar 23 y valor inválido`, async ({ page }) => {
+      test(`${loc} ${width}px: cifras, apagar con 0, guardar 20 y valor inválido`, async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         await loginAs(page, 'admin');
         const block = await open(page, loc);
@@ -78,7 +78,7 @@ test.describe('@real piso para cartas de decks', () => {
         const floorHint = page.locator('#curve-floor-hint');
 
         await expect(block.getByRole('heading', { name: L(loc, 'decksFloor.title') })).toBeVisible();
-        await expect(block.getByRole('textbox')).toHaveValue('23.00');
+        await expect(block.getByRole('textbox')).toHaveValue('20.00');
         await expect(applies).toBeVisible();
         if (IS_REAL) {
           const dto = await apiAsOk<Dto>('admin', 'GET', PATH);
@@ -107,13 +107,13 @@ test.describe('@real piso para cartas de decks', () => {
           await expect(applies).toHaveCount(0);
         }
 
-        const amountText = L(loc, 'decksFloor.confirm', { amount: 'MX$23.00' });
-        await save(page, '23', amountText);
-        await expect(block.getByRole('textbox')).toHaveValue('23.00');
+        const amountText = L(loc, 'decksFloor.confirm', { amount: 'MX$20.00' });
+        await save(page, '20', amountText);
+        await expect(block.getByRole('textbox')).toHaveValue('20.00');
         await expect(applies).toBeVisible();
-        if (IS_REAL) expect((await apiAsOk<Dto>('admin', 'GET', PATH)).floorCents).toBe(2300);
+        if (IS_REAL) expect((await apiAsOk<Dto>('admin', 'GET', PATH)).floorCents).toBe(2000);
 
-        await block.getByRole('textbox').fill('23.50');
+        await block.getByRole('textbox').fill('20.50');
         await expect(block.getByRole('alert')).toHaveText(L(loc, 'decksFloor.invalid'));
         await expect(page.getByTestId('decks-floor-save')).toBeDisabled();
         await blockAddsNoOverflow(page);
