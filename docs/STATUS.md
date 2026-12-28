@@ -138,10 +138,10 @@
 - ABIERTO «No llegó» (2027-01-31): `POST /admin/inventory/items` crea pieza de una línea devuelta (NL-S3, arquitecto); NL-S2 (devuelta y convertida: ni se paga ni se quita); NL-S4, NL-S6; rechazar `other` y aprobar no sirve si es la única carta; ORDEN-CARTAS-SOLICITUD.
 - Previos abiertos (backend): L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
 
-## Frontend (frontend) — 2026-12-28 · §RASTREO-GUIAS-FUERA (contrato `2c85a8c6` §7-§8; `5b503e57` + aviso a la vista) · en `claude/project-thread-9p7u8i`, sin push · pendiente qa + seguridad-lead
-- Tarjeta del envío: texto de los 8 estados y «Último movimiento»; aviso al guardar (`role=alert` si hay que revisar, y se trae a la vista); interruptor `shippingExternalTrackingRegister` en M10 envíos (solo súper-admin; apagado). «Marcar entregado» sin cambios. Mock opt-in `tcg.mock.externalTracking`.
-- POR RATIFICAR (`arquitecto`): en `entregado`/`cancelado` se oculta la línea de estado (queda el último movimiento); la tarjeta de una guía a mano muestra también `carrierAlert` (textos de `admin.m4.label.alert`).
-- Medido: vitest entero 8441 (13 saltadas), tsc 0, lint 0, Playwright simulado `m4- shipping-alerts contacto admin-ficha-cliente` 70 (4 saltadas) y `admin.spec i18n` 20. NO MEDIDO: servidor real, lector de pantalla, Safari, CI.
+## Frontend (frontend) — 2026-12-28 · §RASTREO-GUIAS-FUERA ronda 2 (contrato `7b93087c` §2, §7-§8; `fd37ed4a` + foco al guardar) · en `claude/project-thread-9p7u8i`, sin push · pendiente qa + seguridad-lead
+- Tarjeta del envío: textos de §8 (9 estados, con `duplicate_number` y su folio) y «Último movimiento»; aviso al guardar (`role=alert` si hay que revisar); topes 60/64 en «Capturar guía»; tras guardar el foco va al aviso (RGF-Q6); interruptor en M10 envíos (solo súper-admin; apagado). Mock opt-in `tcg.mock.externalTracking`.
+- POR RATIFICAR (`arquitecto`): la tarjeta de guía a mano muestra `carrierAlert` (ya en §8, ronda 2); con foco al aviso, guardar desde una tarjeta de abajo sube la vista también cuando no hay nada que revisar.
+- Medido: vitest entero 8465 (13 saltadas), tsc 0, lint 0, Playwright simulado `m4- shipping-alerts contacto admin-ficha-cliente admin.spec i18n` 90 (4 saltadas), foco en navegador 6/6. NO MEDIDO: servidor real, lector de pantalla, Safari, teléfono real, CI.
 - Vienen abiertos (ya publicados «Precios» y proveedores, PR 233/234): resto de BF-S1 (pide servidor, `arquitecto`: el PUT exige `bounty.enabled`), BF-Q2, BF-T1, BM-Q2 a BM-Q4; §PATRON-COMPRA sin insignia de patrón en el portal; avisos de «Entregada» en «Piezas rechazadas» y panel «No aceptar» (por lectura); SPEI-PANTALLA, BD-Q2; §BURBUJAS pasada 2 sin gate.
 
 ## Cierre de stream / release (devops)
