@@ -120,6 +120,66 @@
 | 2026-11-12 | §PROV · Portal de proveedores de dos sentidos: compra a tiendas aliadas y venta de mayoreo a ellas | Diseño en la sección «§PROV» al final de este archivo; decisiones literales en HECHOS 2026-11-12 | PROJECT §PROV |
 | 2026-09-01 | D30, D34–D40 · rondas 4ª, 6ª y 7ª del ciclo de buylist (oferta condicional NM, piso de neto MX$200 inclusivo, meta de bounty 2, el reloj reinicia al cancelar, «Declinar ahora», dirección al crear la solicitud) | Literal no conservado en `PROJECT.md`; resúmenes de ronda retirados el 2026-10-25, texto en git `ee8d5c73` | §P, criterios 16–172 |
 
+## §PRECIOS-RETENCION · cardmarket y tcgdex guardan 14 días de historia (dueño 2026-12-28, tarjeta: «conservar 14 días de historia de precios de cardmarket y tcgdex»; módulo `pricing` = dinero ⇒ gates qa + seguridad-lead; sin endpoint ni migración)
+
+**Por qué.** Medido por el dueño en producción (2026-12-28): base 3017 MB, `PriceReference` 2834 MB (datos 1203, índices 1631), 6,386,145 filas; cardmarket 2,701,849 y tcgdex 1,818,176. `persistArbiterReferenceIn` (`pricing.service.ts:3347-3395`) crea una fila por día por serie aunque el valor no cambie.
+
+**1. Qué se borra** (todas las condiciones a la vez). Serie = `(cardId, productType, gradeKey, finish, cardProductId, source, refKind)`; fecha efectiva = `COALESCE(evidenceDate, capturedDate)`.
+- `source IN ('cardmarket','tcgdex')`, `isManualOverride=false`, `refKind='market'`.
+- `cardProductId IS NULL` (es como escribe el proveedor, `tcgdex-bulk.provider.ts:103,120`; una fila con producto se conserva: ver el lector L5).
+- `capturedDate < corte` Y fecha efectiva `< corte`.
+- Existe OTRA fila de la misma serie, no manual, con `priceMxnCents > 0`, con `capturedDate` estrictamente mayor Y fecha efectiva estrictamente mayor. Así la última de cada serie se conserva siempre, tenga la edad que tenga.
+
+**2. Plazo.** `diasRetencion = max(14, price_arbiter_freshness_days + 7)`; `corte = hoy(UTC) − diasRetencion`. 14 es constante de código (no dial nuevo); el dial de frescura (hoy default 7, `robust-market.ts:27`; sin máximo, `:55-56`) solo puede ALARGAR el plazo. Sin fila del dial ⇒ 7. Error al leerlo o valor inválido ⇒ la corrida falla sin borrar (⛔ no usar la lectura «segura» que cae al default).
+
+**3. Lectores verificados** (Grep de `priceReference.` y `"PriceReference"` en `backend/src`, 2026-12-28). Regla: un lector que filtra solo columnas de la serie y toma la más reciente no cambia, porque la fila que domina a la borrada sobrevive. Solo había que revisar los que filtran por fecha o agregan historia.
+
+| # | Lector (`backend/src/modules/…`) | Qué pide | Veredicto |
+|---|---|---|---|
+| L1 | `pricing/pricing.service.ts:1148` árbitro (`admittedQuoteRowsByKey`) | todas las fechas, una por fuente, la más reciente | igual |
+| L2 | `pricing.service.ts:1586-1654` `getReferencesBatch` | solo el día efectivo máximo | igual |
+| L3 | `:1740`, `:1865` por producto | una por fuente, la más reciente | igual |
+| L4 | `:545`, `:1818` | existencia | igual |
+| L5 | `:1464` `findPatternStampRefs` | **mínimo sobre TODA la historia**, sin filtro de fuente | igual SOLO por `cardProductId IS NULL` (L5 lee filas con producto) |
+| L6 | `:2465`, `:2791`, `:3227-3852` (escritores) | graded, fila de hoy, manual o la última de la serie | igual |
+| L7 | `:3965` `priceHistory` (auditoría admin) | toda la historia | **cambia a propósito**: cardmarket/tcgdex muestran ≥ `diasRetencion` días y nada más antiguo salvo la última |
+| L8 | `catalog/set-value.service.ts:190` | `capturedDate <= asOf` opcional | igual: el único llamador no pasa `asOf` (`:362`). Límite nuevo: un `asOf` anterior al corte ya no es reconstruible con estas dos fuentes; la gráfica lee `SetValueSnapshot`, no se afecta. Los comentarios de `set-value.service.ts:239-241` y `pricing.service.ts:3263-3264` que dicen que el snapshot usa `asOf` están desfasados |
+| L9 | `catalog/auto-confirm-shadow.service.ts:227` | ventana 7 días | igual |
+| L10 | `supply/supply-suggest.service.ts:112` | ventana 14 días, dos últimos días | igual (el corte es estricto: el día hoy−14 se conserva) |
+| L11 | `pricing/price-ingest.service.ts:2657` | existencia en ventana `freshnessDays` de graded (30) | igual: si había fila en la ventana, la última de la serie está en ella |
+| L12 | `price-ingest.service.ts:624`, `:1535`, `:2006`; `admin/admin.service.ts:2318` | ingesta reciente, PPT, graded, último `createdAt` | igual |
+| L13 | `pricing/effective-variant.ts:29,66,90`; `pattern-reclassify.service.ts:388,481,529`; `auto-link-price-gate.service.ts:175`; `manual-version-merge.service.ts:115` | última, día máximo o existencia | igual |
+| L14 | `price-evidence.service.ts:667`, `price-evidence-promotion.ts:27`, `providers/tcgcsv-prior-refs.ts:16`, `catalog/link-exceptions.service.ts:185`, `sealed-catalog.service.ts:645` | solo tcgcsv o sellado | no toca |
+| L15 | `catalog/catalog.service.ts:2017`, `graded-estimates.controller.ts:518`, `card-product-resolver.service.ts:329,660`, `auto-link-admin.service.ts:147` | graded, manual, tcgcsv o existencia por producto | igual |
+
+Fuera de la app: `scripts/db-disk-watch.sh:89-90,231` cuenta filas por día; los días viejos saldrán más bajos (informativo). Sin llaves foráneas hacia la tabla.
+
+**4. Job `price-reference-retention`** (`scheduler.service.ts`, cron `'20 10 * * *'` UTC, `attempts: 3`, espera exponencial desde 60 s; sin botón, sin env, sin corrida de arranque).
+- Recorre `Card.id` en orden, por tandas de 100 cartas (usa el índice por `cardId`; no hay índice por fuente ni fecha, ⛔ no barrer la tabla entera por lote). Cada lote borra ≤ **5,000** filas; si borró 5,000 repite la tanda, si no avanza. Sin cursor persistido.
+- Tope por corrida: **500,000** filas o 10 minutos, lo primero; pausa de 250 ms entre lotes. Primera limpieza ≈ 3.7 M filas ⇒ ≈ 8 corridas (8 días). Las tres cifras son constantes.
+- Cada lote es su propia transacción y su primera sentencia es `lockPriceWriteShared` (`price-write-lock.ts:22`; `timeout` `PRICE_WRITE_INGEST_TX_TIMEOUT_MS`): convive con la ingesta y espera al lote exclusivo de `pattern-reclassify`. Selección y borrado en una sola sentencia SQL.
+- Idempotente. Si falla a medias, los lotes confirmados se quedan (ningún precio cambia en ningún punto intermedio) y el reintento o el día siguiente continúan.
+- Bitácora: una fila `AuditLog` por corrida, `action='pricing.reference_retention'`, `actorUserId=null`, con `retentionDays`, `cutoff`, `deleted`, `deletedBySource`, `batches`, `capReached`, `durationMs` (y `error` si falló). Sin datos personales ni ids de cartas.
+- Los candados que censan lecturas de `PriceReference` (`MONEY-REF-EXEMPT`, `PPT-22-EXEMPT`) reciben su comentario: el job no devuelve precios.
+
+**AUTO.** (a) cron diario; (b) reintento de BullMQ y la corrida siguiente; (c) ante duda se conserva la fila (dial ilegible ⇒ no borra); (d) las series salen de los datos, crece solo con más sets; si entran más de 500,000 filas vencidas al día, `capReached=true` queda en la bitácora.
+
+**5. Criterios de aceptación (qa, con Postgres real).**
+- RET-1 Serie con 30 días de filas ⇒ quedan las de fecha ≥ hoy−14 y ninguna anterior (cardmarket y tcgdex).
+- RET-2 Serie cuya última fila tiene 60 días ⇒ esa fila sigue; las anteriores salen. Serie de una sola fila ⇒ intacta.
+- RET-3 Intactas: manuales, `tcgcsv_singles`, `tcgcsv`, PPT, `pokemontcg_io`, `graded_estimate`, filas con `cardProductId`.
+- RET-4 Antes y después, idénticos: `getReferencesBatch`, `getReferencesByCardProductBatch`, `admittedFreshQuotes`, `getPricedRawFinishesBatch`, `findPatternStampRefs`, `computeSetValue(setId)` y el precio de venta recalculado. Fixture con dos acabados, dos fuentes, series viejas, override manual y una fila con `evidenceDate` adelantada a su `capturedDate`.
+- RET-5 Frescura en 7 ⇒ plazo 14; en 30 ⇒ 37; dial ilegible ⇒ 0 borrados y job fallido.
+- RET-6 Con lote y tope reducidos en prueba: respeta ambos, `capReached=true`, la segunda corrida termina y una tercera borra 0.
+- RET-7 Fallo inyectado entre lotes ⇒ reintento completa; una fila de bitácora por intento.
+- RET-8 Con el candado exclusivo tomado, el lote espera y no borra mientras tanto; una escritura de ingesta concurrente no falla.
+
+**Para seguridad-lead.** Mutar cada condición del punto 1 y ver una prueba en rojo (en especial `cardProductId IS NULL`, la dominancia estricta y la igualdad por `source`); `NULL` en `cardProductId`/`evidenceDate`; corte en el borde y zona horaria; carrera con `persistArbiterReference` y `promoteRobustReference` sobre la misma serie; SQL parametrizado; que ningún HTTP ni dial permita bajar de 14.
+
+**Lo que no hace.** El borrado es irreversible (solo respaldo o PITR de toda la base). **No achica la base:** Postgres reutiliza el hueco para filas nuevas, así que frena el crecimiento sin bajar los 3 GB. El WAL sube mientras dura la primera limpieza. Tamaño del WAL, tiempo por lote, duración del respiro y costo: **NO MEDIDO**.
+
+**Fuera de alcance:** dejar de escribir la fila diaria sin cambio (segundo paso), compactar la tabla (`VACUUM FULL`/repack), tocar `tcgcsv_singles` u otras fuentes, quitar o añadir índices.
+
 ## §SEGURO-DIN · Seguro de envío por valor real
 2026-12-20 §SEGURO-DIN: seguro por valor real (D redondeado a pasos de MX$500, mínimo MX$500, tope MX$10,000); el costo lo da la paquetería; la tabla queda de respaldo; la curva se mide sola a diario; reversión con `shipping_insurance_mode=tiers`. Entrega en L1 (regla y ajustes) y L2 (job diario). Contrato: `API_CONTRACT_SEGURO_DINAMICO.md`.
 
@@ -389,12 +449,8 @@ Sustituye las tarifas fijas MX$100/MX$175 (HECHOS 178-179, 200) en compra a domi
 10. **Reparto:** backend = modelo, job, endpoints, evento del refresco, pruebas (tope 100 %, dedupe, presupuesto, concurrencia de dos corridas con `SELECT … FOR UPDATE`/único parcial, sin mercado). Frontend = pantalla. devops = ninguno (BullMQ ya). Orden: contrato (hecho) ⇒ backend ∥ frontend ⇒ qa + seguridad-lead ⇒ activación en prod (única PR; el interruptor nace apagado; lo enciende el super_admin desde la pantalla tras los gates). **Riesgo:** solicitudes de cartas de metadeck pueden ser decenas; proveedor ve más cartas (bueno) y el dueño más ofertas por aceptar (digest 09:00 las resume).
 
 ## §DECKS-TOP · Meta decks de 10 a 15 o 20 (2026-11-20; HECHOS 2026-11-20 «los primeros 15 decks si se puede o 20»; módulo `decks-meta` no financiero ⇒ qa)
-**Medido:** `topN:10`, `maxRequests:12`, delay 1500 ms (`limitless.config.ts:56-63`); recorte `decks-meta-refresh.service.ts:120`; `MetaDeck.rank` comentado «1..10» (schema.prisma:2935); despublicación a 3 corridas fuera del top (`DECKS_META_V1.md:151`).
-- **Cambios:** `topN` 10→N; `maxRequests` = N+2 (home + N listas + margen; 15⇒17, 20⇒22; sigue siendo cota dura); comentario `rank` y texto «top 10» en spec/UI (`DecksMetaListView.tsx`, `DeckDetailView.tsx`); el reporte «pide marcar core» hay que dejarlo como estaba; tiers: 1–5 tier 1, resto tier 2 (sin cambio). Umbral de despublicación sin cambio (3 corridas fuera del top N): con N mayor el margen de salida es más ancho.
-- **Tiempo:** secuencial 1.5 s ⇒ ≈ (N+1)×1.5 s = 24 s (15) o 32 s (20) + latencia; muy por debajo del timeout del job (NO MEDIDO el timeout del job; backend lo confirma). Carga sobre Limitless +60 % (15) / +100 % (20) por corrida semanal: sigue siendo ~16-21 GET/semana. Términos/cortesía de Limitless: no consta autorización escrita en el repo (**NO MEDIDO**); recomendado conservar User-Agent identificable y el mismo delay; no bajar el delay.
-- **Calidad:** el puesto 15-20 tiene poco % del meta (listas más raras, más cartas sin casar ⇒ más `unmatched` que ya van a cuarentena) y más cartas pedidas a proveedores (§PROV-F4: pasan de ~10 a 15-20 decks; la cantidad SUMA copias × multiplicador por puesto (§PROV-F4.2): el costo crece con cada deck añadido).
-- **Portada y home:** la portada sale de la misma foto de la home de Limitless (más tejas = más portadas; casado ya existe). La home de tcghunt solo debe seguir mostrando un subconjunto fijo (los 6-8 primeros por `rank`), la página `/decks-meta` pagina o scrollea 15-20: frontend confirma que no haya tope de 10 en la rejilla (NO MEDIDO).
-- **Recomendación: 15.** Cabe de sobra en una corrida, riesgo bajo, y el puesto 16-20 aporta poco. Subir a 20 después es cambiar un número (+ `maxRequests`) si la medición de portada/casado del run lo justifica. Reparto: backend (config, spec, pruebas), frontend (textos y rejilla), qa; sin migración; reversa: volver `topN` a 10 (los decks 11-15 se despublican solos a las 3 corridas, o inmediato con `pausedByOperator`).
+**Decidido y publicado:** `topN` = 20 (HECHOS 2026-11-20); tiers 1-5 = 1, resto 2; despublicación a 3 corridas fuera del top; la página `/decks-meta` no topa en 10. Reversa: bajar `topN` (los sobrantes se despublican solos, o ya con `pausedByOperator`).
+Limitless: no consta autorización escrita (**NO MEDIDO**); User-Agent identificable y no bajar el delay de 1.5 s. Más decks = más cartas pedidas a proveedores (§PROV-F4.2). Fuente y presupuesto vigentes: abajo.
 
 ### §DECKS-TOP-FUENTE · Candidatos desde `/decks`, no desde la portada (2026-11-21; pendiente DECKS-TOP-FUENTE)
 **Medido:** la portada trae 6 tejas (`limitless-html.parser.ts:75-113`; `buildHomeUrl` = `/`, `limitless.config.ts:163`) y por eso hay 7 decks con topN=20 (el 20 vigente es `limitless.config.ts:57`, maxRequests 22 en `:62`, clamp duro `:78`). La tabla `/decks` trae 25 arquetipos con rank, nombre, share y `/decks/<id>`, sin id de lista (lo reporta el orquestador; NO re-medido aquí).
@@ -693,20 +749,10 @@ Ratificadas sin cambio de cifras: 403 `FORBIDDEN`; memo (compras de inventario, 
 `card-link-repair` pasa a correr diario tras el barrido de precios (y encadenado al `catalog-price-sync`), con tope de 20 sets y 500 cartas enlazadas por corrida, single-flight por `pg_advisory_lock`, mismas reglas 1-4 de fase 1 (cambia §4.35b «estructura ≠ precio» solo en esto: el resolver puede correr fuera del 1.er import, SIEMPRE con las reglas de enlace de fase 1 y solo sobre cartas con 0 `CardProduct`; precios siguen entrando solo por el barrido). **Condición para activarla:** qa mide en producción, tras fase 1, 0 colisiones de enlace (0/N pares con precio distinto > 25 % entre carta y producto enlazado, N = cartas enlazadas por la tarea) y la corrida única de fase 1 es idempotente (2.ª corrida = 0 cambios). Si se cumple a los 3 días, backend la enciende (flag `card_link_repair_enabled`, default apagado hasta ese veredicto); si no, vuelve al rol dueño. Reintento ante fallo de proveedor: la corrida diaria siguiente (idempotente); un set cuyo resolver falla 3 días seguidos queda en el contador de M2 con motivo, sin cola humana.
 
 ### Criterios de aceptación (medibles)
-- CA-1 Fixture del grupo 24837 (30 productos): 30/30 con carta y 30/30 con precio de mercado; 0 `unknown_stamp`; 0 colisiones (Metagross 11 y Genesect 11 enlazan cada uno a su producto; los tres del #106 por nombre o quedan reportados, nunca cruzados).
-- CA-2 Metagross 11 ⇒ acabado Holofoil, precio ≈ 3.97 USD convertido; el alta rápida ya no dice «Sin mercado».
-- CA-3 Idempotencia: 2.ª corrida de la tarea sobre el mismo estado = 0 filas escritas.
-- CA-4 No regresión: sobre ≥ 100 cartas ya enlazadas (fixtures de ≥ 3 sets), diff antes/después = 0 en `CardProduct`, `PriceReference`, `availableFinishes`, `ListingPrice` (`k/N`).
-- CA-5 Número repetido: fixture con 2 cartas y 2 productos mismo número y nombres distintos ⇒ enlaza por (número, nombre); mismo número y mismo nombre en ambos lados ⇒ 0 enlaces y reporte. Producto con dueño ≠ ⇒ no se pisa.
-- CA-6 Paréntesis: «Metagross (Delta Species)», «Prime», «Top», «Bottom», «Supporter» ⇒ nombre; «(Pitch Black Stamped)» y «(Pokemon Center Exclusive)» ⇒ siguen versión aparte (HECHOS 257); paréntesis desconocido ⇒ omitido y reportado.
-- CA-7 `sync-status.unlinkedPrice` existe, es solo lectura local, baja a 0 para 24837 tras la corrida; sin secretos en la respuesta.
-- CA-8 Rojo→verde: quitar la exigencia de unicidad en ambos lados ⇒ CA-1/CA-5 fallan.
+- CA-1/2: grupo 24837, 30/30 con carta y precio, 0 `unknown_stamp`, 0 cruces (Metagross/Genesect 11, #106); Metagross 11 Holofoil ≈ 3.97 USD, sin «Sin mercado». CA-3/4: 2.ª corrida 0 escrituras; cartas ya enlazadas (≥ 100) diff 0 en `CardProduct`, `PriceReference`, `availableFinishes`, `ListingPrice`.
+- CA-5/6: número repetido enlaza por (número, nombre); empate total o dueño distinto ⇒ no se enlaza y se reporta; `NAME_PARENS` = nombre, sellos = versión aparte (HECHOS 257), paréntesis desconocido omitido. CA-7/8: `unlinkedPrice` solo lectura local, sin secretos; quitar la unicidad en ambos lados pone CA-1/CA-5 en rojo.
 
-### Reparto
-- **Backend:** `backend/src/modules/catalog/tcgcsv-card-name.ts` (NAME_PARENS), `card-product-resolver.service.ts` (regla de enlace), `catalog-sync.service.ts` (tarea `card-link-repair`, disparo al desplegar), `finish-reconciler.service.ts` (acabado por subtipo único), `admin-catalog.controller.ts` (`sync-status.unlinkedPrice`), `backend/test/` (fixture 24837 y CA-1…8). Sin migración ni cambio de `schema.prisma`.
-- **Frontend:** M2 Catálogo/Sets (`frontend/src/app/…/admin/catalog` o la ruta M2 vigente; frontend la ubica): contador global, columna por set y atajo «Reintentar enlace»; textos en `messages/es.json` y `en.json`; tipo en `lib/api.ts` (aditivo).
-- **Contrato:** cambio solo aditivo en la respuesta de `GET /admin/catalog/sync-status` (campo `unlinkedPrice`, forma arriba); `API_CONTRACT.md` está sobre su tope, no se edita: este bloque es el anexo vigente hasta consolidar.
-- **Gates:** `qa` y `seguridad-lead` antes de publicar (pricing/inventory).
+**Contrato:** solo aditivo, `unlinkedPrice` en `GET /admin/catalog/sync-status` (forma arriba); este bloque es su anexo vigente. Sin migración.
 
 ### Pregunta del dueño: RESPONDIDA «A» (HECHOS 2026-12-01)
 Piezas ya dadas de alta con acabado «Normal» sobre cartas que resultan de acabado único (Holofoil u otro) se corrigen solas, con su precio real; si la pieza tiene ventas/reservas no se toca y se reporta. Reglas y disparo general en `§ACABADO-CORRIGE` (final de este archivo).
@@ -747,20 +793,11 @@ Piezas ya dadas de alta con acabado «Normal» sobre cartas que resultan de acab
 - DTO aditivo en `AdminBuylistDTO` y en el DTO del vendedor: `inboundCarrier{status,statusAt,estimatedDeliveryAt|null,polledAt|null,deliveredAt|null,pollError:boolean}`; `API_CONTRACT.md` sobre su tope ⇒ este bloque es el anexo vigente.
 
 ### Criterios de aceptación
-1. Con guía de entrada en `picked_up|in_transit|last_mile` y solicitud `aceptada`, tras un ciclo: `status='en_transito'`, `shipmentConfirmedAt` no nulo, `shipmentConfirmedBy='system:carrier'`, 1 fila de auditoría; segunda corrida: 0 cambios (test de unidad + integración, N≥5 eventos).
-2. Con el mismo caso y `shipDeadlineAt` vencido, la regla 2 deja la solicitud en `en_transito` (no `expirada`), 0 correos 3b, 0 tareas de guía muerta.
-3. `delivered` ⇒ `en_transito` + `deliveredAt`; `status` NUNCA `recibida`; `payoutNetCents`, `approvedTotalCents` y filas de pago sin cambio (test de invariantes de dinero).
-4. «En camino» (criterio 116) suma la línea solo tras `en_transito`; con sondeo `created` no suma.
-5. Proveedor caído 25 h con plazo vencido: regla 2 pospone, no cierra; a las 48 h sí (test con reloj inyectado).
-6. `exception`/`in_return`: estado igual, alerta visible, ningún correo al vendedor.
-7. Una guía de salida sigue idéntica (sin regresión: suite de `shipments` en verde; ningún aviso AV-17/18/19 para entradas).
-8. Reparación: fixture de 3 solicitudes `aceptada` con guía en movimiento ⇒ 3 `en_transito` tras el primer ciclo; las `expirada` recientes siguen los criterios R1-R8.
-9. Front: la ficha muestra estado, fecha y «falta recibirlo»; sin «Vencido» cuando hay confirmación; cero copy nuevo hardcodeado (es/en); vista del vendedor con la misma línea.
+1-3. Guía de entrada en movimiento + `aceptada` ⇒ tras un ciclo `en_transito`, sello `system:carrier`, 1 auditoría (2.ª corrida 0; N≥5); con plazo vencido no expira (0 correos 3b, 0 tareas); `delivered` ⇒ `deliveredAt`, NUNCA `recibida`, dinero sin cambio.
+4-6. «En camino» (criterio 116) suma solo tras `en_transito`; proveedor caído 25 h ⇒ la regla 2 pospone, a las 48 h cierra; `exception`/`in_return` ⇒ mismo estado, alerta, sin correo.
+7-9. Guías de salida sin cambio (sin AV-17/18/19 para entradas); primer ciclo repara las `aceptada` en movimiento (`expirada`: R1-R8); la ficha y el vendedor ven estado, fecha y «falta recibirlo», sin «Vencido», es/en.
 
-### Reparto
-- **backend:** `backend/src/modules/shipments/{tracking-poll.job.ts,label-subject.ts,carrier-status.service.ts}` (rama inbound en `applyCarrierStatus`, llamando a un método nuevo de `buylist.service.ts` junto a `adminConfirmShipment`, mismo CAS y auditoría con actor sistema), `backend/src/jobs/buylist-sweep.service.ts` (regla 2), DTOs, dial en `settings`, tests. Gates qa + seguridad-lead.
-- **frontend:** `frontend/src/app/[locale]/(admin)/admin/m5/{AcceptedRequestPanel.tsx,BuylistShipmentActions.tsx}`, vista del vendedor del portal buylist, `messages/{es,en}.json`, `types/contract.ts`, fixtures. **devops:** nada (misma cola; confirmar que el cron del sondeo corre en producción).
-- **AUTO:** (a) dispara: sondeo cada 60 min (dial) + antes del barrido de las 08:00; (b) reintenta solo el siguiente ciclo, pospone el cierre si el proveedor falla; (c) dudoso (incidencia, devuelto) = alerta en el tablero, nunca acción de dinero; (d) crece derivado de la guía de entrada; sin tablas a mano. Botón «Confirmar envío» queda como atajo.
+**AUTO:** (a) dispara: sondeo cada 60 min (dial) + antes del barrido de las 08:00; (b) reintenta solo el siguiente ciclo, pospone el cierre si el proveedor falla; (c) dudoso (incidencia, devuelto) = alerta en el tablero, nunca acción de dinero; (d) crece derivado de la guía de entrada; sin tablas a mano. Botón «Confirmar envío» queda como atajo.
 
 ### Reapertura automática (DECIDIDO: B, dueño, HECHOS 2026-11-25; sustituye el punto 7 «solo se listan»)
 Hecho medido: al cerrar por regla 2, `closeWithGuideTask` (`buylist-sweep.service.ts:718-757`) pasa la fila de entrada a `cancelado` y, post-commit, cancela la guía en Skydropx solo si NO se había movido (`closeInboundShipment`/`afterAutoCloseVia`); si ya se movió (`live`) abre la tarea manual «cancelar guía no usada» (`needsGuideCancelTask`) y NO la cancela. Por eso «guía no cancelada ante el proveedor» (`providerCanceledAt IS NULL`) es el discriminante natural.
@@ -796,46 +833,16 @@ Hecho medido: al cerrar por regla 2, `closeWithGuideTask` (`buylist-sweep.servic
 **5. Textos (es/en, sin copy hardcodeado; frontend).** Ayuda bajo/placeholder de cada buscador de cartas: «Busca por nombre, número o código impreso: PRE 078» / «Search by name, number or printed code: PRE 078». Sin resultados: «No encontramos «{q}». Prueba solo el nombre, o el código impreso abajo a la izquierda de la carta (ej. PRE 078).» / «No cards found for “{q}”. Try just the name, or the printed code at the bottom left of the card (e.g. PRE 078).»
 
 **6. Criterios de aceptación (spec en `catalog.service.spec` / `card-search.spec.ts`; BD de prueba con sets PRE, BS, SVI, PAL, promos SWSH/GG/TG, set sin clave, dos sets con clave repetida).**
-| # | Consulta | Esperado |
-|---|---|---|
-| 1 | `PRE 078` | carta 78 de Prismatic Evolutions, primera |
-| 2 | `PRE078` / `pre 78` / `PRE-078` / `pre078` | igual que 1 |
-| 3 | `078` | cartas con número 78 primero, luego 178/278… (una palabra = hoy) |
-| 4 | `078/131` | carta 78 primero; las de set con total 131 antes |
-| 5 | `78/131` | igual que 4 |
-| 6 | `SWSH132` / `swsh 132` | carta SWSH132 (promo SWSH) |
-| 7 | `TG12` | TG12 de los sets con galería TG |
-| 8 | `GG05` / `gg5` | GG05 (Crown Zenith GG) |
-| 9 | `BW100` | BW100 |
-| 10 | `charizard 4` | Charizard número 4 (Base Set) antes que otros Charizard |
-| 11 | `pikachu 078` | solo Pikachu con número 78, primero |
-| 12 | `umbreon pre` | Umbreon de Prismatic Evolutions primero/únicas |
-| 13 | `pre umbreon` | igual que 12 (orden libre) |
-| 14 | `Charizard` / `charizard` / `CHARIZARD` | idéntico al resultado actual (mismos ids y orden) |
-| 15 | `char` | idéntico al actual |
-| 16 | `78` | idéntico al actual |
-| 17 | `pokemon catcher` | trae «Pokémon Catcher» |
-| 18 | `flabebe` | trae «Flabébé» |
-| 19 | `farfetchd` y `farfetch'd` | «Farfetch'd» (el segundo; el primero solo si hay coincidencia de sub-cadena, no se promete) |
-| 20 | `mr mime` / `mr. mime` | «Mr. Mime» |
-| 21 | `charizard ex` / `charizard EX` | iguales entre sí |
-| 22 | `charizard δ` / `charizard delta` | Charizard δ |
-| 23 | `nidoran` | ambas «Nidoran♀» y «Nidoran♂» |
-| 24 | `30C 12` (set TCGCSV con abreviatura) | carta 12 de ese set (tras el job de relleno) |
-| 25 | `zzzz 999` | 0 resultados, `total` 0, sin error |
-| 26 | `PRE 078` con `setId` de otro set | 0 resultados |
-| 27 | `PRE 078` con `setId` de PRE | solo esa carta |
-| 28 | `q` de 500 caracteres / `%%%` / `_` / `.*` | 200, recortada a 60; los comodines no coinciden con todo |
-| 29 | clave repetida entre dos sets + número | trae de ambos, sin error |
-| 30 | páginas 1 y 2 de `charizard` (pageSize 20) | sin ids repetidos ni saltados; orden idéntico entre dos corridas |
-| 31 | `q=a`, `page=60 pageSize=20` con q | página vacía (tope 1000), `total` real |
-| 32 | sin `q` con `setId` | orden y paginación idénticos a hoy |
+Filas (consulta ⇒ esperado; la tabla ejecutable está en `card-search.e2e-spec.ts`):
+1 `PRE 078` ⇒ 78 de Prismatic Evolutions primera; 2 `PRE078`/`pre 78`/`PRE-078`/`pre078` ⇒ igual; 3 `078` ⇒ las 78 primero, luego 178/278; 4-5 `078/131` y `78/131` ⇒ 78 primero, sets de total 131 antes; 6 `SWSH132`/`swsh 132`; 7 `TG12` (galerías TG); 8 `GG05`/`gg5`; 9 `BW100`.
+10 `charizard 4` ⇒ el 4 (Base Set) antes; 11 `pikachu 078` ⇒ solo Pikachu 78; 12-13 `umbreon pre` = `pre umbreon` ⇒ Umbreon de PRE; 14-16 `Charizard` (cualquier caja), `char`, `78` ⇒ idéntico al anterior (ids y orden); 17 `pokemon catcher` ⇒ «Pokémon Catcher»; 18 `flabebe` ⇒ «Flabébé»; 19 `farfetch'd` ⇒ «Farfetch'd» (`farfetchd` solo por sub-cadena, no se promete).
+20 `mr mime`/`mr. mime`; 21 `charizard ex` = `EX`; 22 `charizard δ`/`delta`; 23 `nidoran` ⇒ ♀ y ♂; 24 `30C 12` (abreviatura TCGCSV, tras el relleno); 25 `zzzz 999` ⇒ 0, `total` 0, sin error; 26-27 `PRE 078` con `setId` ajeno ⇒ 0, con el de PRE ⇒ solo esa.
+28 `q` de 500, `%%%`, `_`, `.*` ⇒ 200, recorte a 60, comodines no traen todo; 29 clave repetida + número ⇒ ambos sets; 30 páginas 1 y 2 de `charizard` (20) ⇒ sin repetidos ni saltos, orden estable; 31 `q=a` `page=60` ⇒ vacía (tope 1000), `total` real; 32 sin `q` con `setId` ⇒ sin cambio.
 Tiempo: p95 ≤ 300 ms en servidor sobre el catálogo de producción (30 corridas de las filas 1, 10, 14; medir antes/después, hoy **NO MEDIDO**); no peor que +20 % frente a hoy en la fila 14. Cobertura de claves: se reporta k/N sets (§3).
 **Resolución de la tabla (2026-11-26, construido):** «78» (una palabra) = igual que hoy (78/178/278); «078» y «078/131» suben el número exacto (y el total) sin filtrar; «charizard 4» = Y estricto (nombre Y número 4).
 **Folio:** `q` con forma `INV-\d+` resuelve la carta de esa pieza de inventario (y `GET /admin/inventory/by-folio/:folio`, ver `API_CONTRACT_PANEL_NOV26.md`).
 **Gradeadas:** la búsqueda de cartas graduadas ahora casa también por número y clave impresa (misma función `card-search.ts`).
-
-**Reparto.** `backend`: `backend/src/common/card-search.ts` (+spec), cambios en `catalog.service.ts` (`searchAllCards`, `listCards`), `admin-bounties.service.ts`, `master-set.service.ts`, `sealed-graded.service.ts`, `tcgcsv-set-import.service.ts` y `tcgcsv-group-discovery.service.ts` (clave) + job de relleno/medición en el sync existente; tope de `q` en `buylist-catalog.controller.ts`. `frontend`: textos es/en en `messages/*` y placeholders/ayuda/sin-resultados en `AddItemModal.tsx`, `AddGradedModal.tsx`, `HomeQuoter.tsx`, `WishlistSearch.tsx`, `GradedEstimateCaptureSection.tsx`, `BountiesView.tsx` (y buscador de Compra si lo hay); sin cambio de `api.ts`. **Gates:** `qa` (tabla de 32 filas, regresión del deck-matcher, tiempos) y `seguridad-lead` (límites de `q`, tope de volcado, sin comodines) antes de publicar; `/buylist/cards` es del cotizador de buylist. Sin migración ⇒ revertir = revert del commit; las claves rellenadas se quedan (inocuas).
+**Reversa:** sin migración ⇒ revert del commit; las claves rellenadas se quedan (inocuas).
 
 ## §BOVEDA-COBRADA-SIN-PIEZAS · Pedido de bóveda cobrado cuyas piezas no son del comprador (incidente 2026-11-25; módulos `orders`/`payments`/`inventory`/`vault` = dinero ⇒ gates qa + seguridad-lead; regla AUTO HECHOS 2026-11-09; SIN cambio de `API_CONTRACT.md` salvo lo marcado en «Contrato»)
 **Medido (backend, local; producción NO MEDIDA):** `payments.service.ts:380-391` (liquidar bóveda: pieza no `reserved` por el pedido ⇒ solo `logger.error` + `AuditLog order.settle_item_not_reserved`, pedido queda `settled` y nace `VaultPlacement`); `settleable-order-statuses.ts:20` (`pending`,`failed`); `direct_ship` ya recupera en `payments.service.ts:658-660` (sin validar dueño). `orders.service.ts:1264-1274` + `closePaymentIntent` (`:1001`) YA cancelan el PI antes de liberar y NO liberan si el PI no queda `canceled` (Stripe no cancela un `processing`/`succeeded`) ⇒ en código real el hueco exige un pedido SIN `stripePaymentIntentId` al barrer, un PI sustituido, o el cancel que dio `canceled` y aun así un `succeeded` posterior (imposible en Stripe). **Causa raíz: REPRODUCIDA en local (backend), coincide con producción** (pieza sin movimiento `settle`, pedido creado 23:53 y cobrado 23:54, piezas `listed`); ver «Mecanismo». Producción en sí sigue NO MEDIDA salvo lo que mida la reparación.
@@ -887,14 +894,13 @@ Petición 1 de `checkout/session` crea y commitea O1 con su reserva y DESPUÉS l
 6. Panel: contador = N de la consulta de invariante (igual al de la reparación); filtro `fulfillmentMode` devuelve solo ese modo; ficha y «Bóvedas de clientes» muestran el desajuste (prueba E2E con el caso reproducido: cuenta sin nombre, barrido vencido, `succeeded` tardío).
 8. **Regresión de la carrera real (R1-R3), Postgres real, Stripe simulado con PI1 retrasado:** petición 1 se detiene tras crear O1 y antes de adjuntar el PI ⇒ petición 2 sustituye ⇒ se libera la petición 1 ⇒ pago de PI1. Esperado en N≥20/20 corridas: 409 `ORDER_SUPERSEDED` y PI1 cancelado (R1a) **o**, forzando el atajo sin R1a, liquidación por R2: piezas = del comprador, O1 `settled`, O2 `failed`, PI2 cancelado, **exactamente 1 movimiento `settle` por pieza**, 0 piezas `listed` de un pedido cobrado. Variantes: doble envío del formulario (2 y 5 envíos simultáneos ⇒ 1 orden vigente, 1 PI vigente); sustitución con pieza ya tomada por otro usuario (⇒ reposición/«requiere atención», 0 dos dueños); O1 y O2 ambos pagados (⇒ doble cobro «requiere atención», 0 automatismos de dinero, aviso al dueño). Reportar `k/N`.
 7. Regresión del caso reproducido: antes de arreglar, el test falla; después, pieza reasignada (si libre) o repuesta («se repuso X por Y») y bóveda del cliente la muestra.
-
-**Reparto.** `backend` (`payments.service.ts` + función compartida `settleLineOrRefund` en `backend/src/modules/payments/`, `orders.service.ts` barrido, `jobs/vault-orphan-repair.service.ts`, `admin-orders` filtro, `admin-dashboard` contador, `admin-vaults.service.ts` renglón de pedido pagado sin piezas; migración mínima: `OrderItem.fulfillmentFailedAt DateTime?` + `fulfillmentFailedReason String?`, aditiva y revertible ⇒ pasa por `arquitecto` antes). `frontend` (filtro y columna en Pedidos, insignias en ficha, contador en panel, renglón en «Bóvedas de clientes», es/en en `messages/*`). `devops`: medir métodos de pago habilitados en Stripe y ejecutar la reparación en el despliegue (automática, sin que el dueño haga nada). **Gates:** `qa` (criterios 1-7, N≥20) y `seguridad-lead` (CAS, idempotencia del reembolso, que la reparación no mueva dinero, sin PII en la lista) antes de publicar. Reversión: la migración es aditiva; revertir el commit devuelve el comportamiento anterior; lo reasignado/reembolsado queda y es correcto.
+**Reversión:** migración aditiva (`OrderItem.fulfillmentFailedAt/Reason`, `replacedInventoryItemId`); revertir el commit devuelve el comportamiento anterior; lo reasignado/reembolsado queda y es correcto.
 
 **Contrato.** Vive en el anexo `docs/API_CONTRACT_BOVEDA.md` (formas reales, 409 `ORDER_SUPERSEDED`, clases §0-Q: `fulfillmentMode` = E, `mismatch` = L); `API_CONTRACT.md` está sobre su tope y no se engorda.
 **Aclaraciones (qa B-1/B-2, I-3).** La invariante se define por DUEÑO de la pieza (`in_custody`, `ownerType='customer'`, `ownerUserId` = comprador), no por una lista de estados; y toda línea «requiere atención» cuenta igual en contador, filtro `mismatch` y lista. El aviso al dueño = contador del tablero + la notificación interna existente (AG-25), sin cambio de schema en esta entrega.
 
 **Preguntas abiertas para el DUEÑO:** ninguna. P1/P2 RESUELTAS (HECHOS 2026-11-25: «Solo asígnalo a bóveda, deberíamos de tener las cartas suficientes, creo es el único pedido con este caso»): libre ⇒ asignar; no disponible ⇒ reponer con copia equivalente; sin copia ⇒ «requiere atención» y decide el dueño (sin reembolso automático).
-**Reparto (ajuste):** donde dice `ManualRefund`/reembolso de línea automático, ya no aplica; la migración aditiva suma `OrderItem.replacedInventoryItemId String?` a `fulfillmentFailedAt/Reason`. Frontend: texto es/en «Se repuso la pieza X por Y» y botón «Reembolsar esta línea» solo en las líneas «requiere atención».
+**Ajuste:** donde dice `ManualRefund`/reembolso de línea automático, ya no aplica. Pantalla: texto es/en «Se repuso la pieza X por Y» y botón «Reembolsar esta línea» solo en las líneas «requiere atención».
 
 ## §AUTO-ENLACE · El sistema liga y precia solo, cada día, una tanda de lo roto (2026-11-27; HECHOS 2026-11-27 filas «Precios y enlaces…»; diagnóstico `scratchpad/DIAG_ENLACES_2026-11-27.md`; módulos `pricing`/`inventory`/`catalog` = dinero ⇒ gates qa + seguridad-lead; contrato `docs/API_CONTRACT_AUTOENLACE.md`)
 
@@ -1104,17 +1110,9 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 12. **AUTO:** (a) sin job nuevo: se calcula en cada lectura pública; el job de refresh (cron existente) no cambia. (b) sin proveedor externo: solo BD. (c) dato dudoso (nombre que no iguala por guardas, supertype nulo, subtipos vacíos) ⇒ NO se ofrece equivalente (cae a «no la tenemos» como hoy); sin lista humana. (d) crece solo: sets y cartas nuevas entran por catálogo; ninguna tabla de equivalencias a mano.
 
 **Criterios de aceptación (medibles).**
-- CA-1 Fixture: línea `Ultra Ball MEG 131` (sin stock) + 16 piezas de `Ultra Ball` 30C 128 ⇒ `availableQty = q`, `alternates[0].setCode='30C'`, `number='128'`, `unitPriceMxnCents = 1100`; `card`/`matchStatus` = los de MEG 131.
-- CA-2 Mixto: 1 pieza exacta (MX$20) + 5 alternas (MX$11) con q=4 ⇒ 1 exacta primero, 3 alternas; `unitInventoryItemIds.length = 4`, `Σ qty = availableQty`.
-- CA-3 Prioridad: exacta con stock suficiente más cara que una alterna ⇒ solo exactas; `alternates` ausente.
-- CA-4 Pokémon con homónimo en otro set ⇒ NO se ofrece (0/N); energía básica ⇒ sin cambio (fixture AC.8 pasa igual).
-- CA-5 Normalización: `Boss’s Orders` ≡ `Boss's Orders`, `Professor’s  Research` ≡ `Professor's Research`, `Pokémon Catcher` ≡ `Pokemon Catcher`; `Boss's Orders (Ghetsis)` ≠ `Boss's Orders`; Item homónimo de un Supporter ⇒ no equivale.
-- CA-6 Sello: alterna solo con versión de liga/Prerelease ⇒ no se ofrece (0 piezas); misma edición exacta con liga sigue como hoy.
-- CA-7 Listado = detalle: para 100 % de los decks del fixture, `availableCount` y `fromPriceMxnCents` de `GET /decks-meta` coinciden con la suma del detalle `/:slug` (N = decks del fixture); sin regresión: ninguno baja respecto a la versión sin equivalencia.
-- CA-8 Línea `unmatched`/`not_found` ⇒ sin alternates; `matchedCardId` en BD idéntico antes/después del refresh (diff = 0).
-- CA-9 Dial `decks_name_equiv_enabled=false` ⇒ respuesta idéntica a la versión anterior (diff = 0); `NAME_EQUIV_EXCLUDED` con «ultra ball» ⇒ esa línea vuelve a «no la tenemos».
-- CA-10 Sin N+1: nº de queries de `GET /decks-meta` constante respecto al nº de decks (≤ +1 vs hoy).
-- CA-11 Rojo→verde: quitar la guarda de supertype/subtipos ⇒ CA-5 falla; quitar la exclusión de sello ⇒ CA-6 falla.
+- CA-1/2/3: sin stock exacto ⇒ se ofrece la alterna con su edición y precio (`card`/`matchStatus` = los de la exacta); mixto ⇒ exactas primero y `Σ qty = availableQty`; exacta suficiente aunque más cara ⇒ solo exactas, sin `alternates`. CA-4: Pokémon homónimo nunca; energía básica sin cambio.
+- CA-5/6: apóstrofos, acentos y espacios normalizan; paréntesis e Item vs Supporter no equivalen; sello de liga/Prerelease nunca como alterna. CA-7/8: listado = detalle y nada baja; `unmatched` sin alternates; `matchedCardId` intacto.
+- CA-9/10/11: dial `false` = comportamiento anterior y `NAME_EQUIV_EXCLUDED` respeta; sin N+1 (≤ +1 query); quitar las guardas de CA-5/6 pone la prueba en rojo.
 **Reparto:** backend (`decks-meta.service.ts`, función pura `normalizeCardName` + `buildEquivalentOffer`, lectura nueva en `catalog.service.ts` por nombres, `decks-meta.dto.ts`, pruebas); frontend (texto de edición en la línea y tarjeta; tipo en `lib/api.ts`, aditivo, `es/en.json`); qa. **Contrato:** el cambio aditivo vive aquí (punto 7); `API_CONTRACT.md` solo lista rutas y está cerca de su tope, no se toca. **Reversa:** dial en `false`.
 
 ## §DECKS-POKEMON · Meta Battle Decks: el Pokémon también cuenta otra edición si es la MISMA carta (2026-12-14; HECHOS última fila, amplía §DECKS-NOMBRE; contrato `docs/API_CONTRACT_DECKS_POKEMON.md`; 1 migración aditiva)

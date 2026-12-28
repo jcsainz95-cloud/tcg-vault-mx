@@ -76,7 +76,6 @@ Envío internacional · japonés (después) · fotos propias de cartas · pentes
 ## 5. Restricciones técnicas
 Repo **público**: ningún secreto en el árbol. Solo producción (no hay staging); blanco de seguridad = local.
 Publica **solo la rama `production`** (Vercel + Railway despliegan al recibir push). ES por defecto, EN a un clic.
-Stack y estructura en `docs/ARCHITECTURE.md`; endpoints en `docs/API_CONTRACT.md`.
 
 ## 6. Criterios de aceptación vigentes (resumen por área)
 1-3. **Tienda** (filtros, ficha con IVA incluido, sellado, accesorios) · **Checkout** (invitado o cuenta, bóveda/domicilio, Stripe real, correo) · **Bóveda/portafolio** (custodia, Sellado, valuación, gráfica).
@@ -99,6 +98,7 @@ Stack y estructura en `docs/ARCHITECTURE.md`; endpoints en `docs/API_CONTRACT.md
 21. **§LECTURA** (HECHOS 2026-12-12; `API_CONTRACT_LECTURA*.md`, LEC-1..18, LMCP-1..16; qa + seg.): API y MCP solo lectura, token `finance-reader`; agregados, 0 PII.
 22. **§PPT-MEMORIA-TECHO** (HECHOS 2026-12-16; `…_PPT_MEMORIA_TECHO.md`): PPT no cuenta como mercado aparte. **§PRECIO-EVIDENCIA** (HECHOS 2026-12-19; `API_CONTRACT_PRECIO_EVIDENCIA.md`; qa + seg.; L1 autorizado): el precio automático solo existe con evidencia; sin ella, referencia = lo listado y nada se libera solo por tiempo.
 23. **§BUSCAR-CARTA** (HECHOS 2026-12-18; `…_BUYLIST_BUSCAR_CARTA.md`, BC-1..13, BCA-1..7; qa + seg.): el buscador de Compra busca sets y cartas, con su precio.
+24. **§PRECIOS-RETENCION** (`DECISIONES.md`): 14 días; ningún precio se mueve.
 ## 7. Métrica de «lanzado»
 Tienda en vivo cobrando en real, con compra, bóveda, retiro, buylist y reembolso recorridos de punta a punta en producción.
 
