@@ -137,7 +137,7 @@
 
 ## Frontend (frontend) — 2026-12-29 · §CARDSHOW-BOLETOS §12 (CSB-71, 73, 74, 76) sobre E2–E4 · rama `claude/project-thread-bgww94`, sin push · pendiente qa + seguridad-lead
 - Hecho §12.1 (reescrito): `409 CS_ACCOUNT_LIMIT` con su texto (boletos o pases); `placeOnPayment` sin reloj y con `onPayment`; `autoRefund` en «mis boletos»; fuera `holdLimit` y `mailbox` (`429` sin `Retry-After` dice 10 minutos); panel: máximo por compra 1–5. §12.3/12.4 sin cambio. Cambia por contrato: casos `CS_HOLD_LIMIT` y el `429` «compras sin pagar» de `BuyClient.test.tsx`.
-- POR RATIFICAR: texto del panel `admin.csx.ed.maxPerOrderHint` (es/en, sin literal en el anexo) y los «10 minutos» del `429` sin cabecera. Un evento guardado con más de 5 se sigue viendo así en el panel hasta que se cambie (la tienda la topa el servidor).
+- Ratificado (`75bcc292`) y aplicado: `autoRefund` con texto neutro único; `maxPerOrderHint` «Máximo 5.» / “5 at most.”; 10 minutos del `429` sin cabecera, sin cambio. Rojo 5/5; verde vitest `card-show`+mensajes+i18n 1184 (1 saltado), tsc 0, lint rc 0, claves es/en 0 de diferencia (`next build` y Playwright no repetidos).
 - Medido: rojo 8/8 (CSB-71/76 pantalla) y 2/2 (panel); selector con 5 ya pasaba (mutación del tope: 1/1 roja). Verde: vitest `card-show`+modal+i18n+mensajes+checkout 1484 (1 saltado), tsc 0, lint rc 0, `next build` (mocks) y Playwright card-show 11/11 + 3 recorridos temporales de captura (390×844, `gates/capturas-arreglos/`); claves es/en 0 de diferencia; `mockOnly` nuevas versionadas: 0.
 - NO MEDIDO: contra el servidor real (`CS_ACCOUNT_LIMIT`, `placeOnPayment`, `autoRefund`, `holdSeconds` los construye backend a la vez), Stripe real y 3-D Secure, iPhone, lector de pantalla, CI.
 
