@@ -341,4 +341,56 @@ describe('§CARDSHOW-PUERTA §11 — arreglos tras compuertas', () => {
       expect((await post({ ...json, seenExpectedCents: 0 })).status).toBe(201);
     });
   });
+
+  describe('§11.4 CSP-S1: límites del enlace del personal (CSB-97)', () => {
+    it('búsqueda: sin día hoy ⇒ vacía; con día, 2 letras ⇒ vacía y 3 buscan; el número de compra desde 1 dígito', async () => {
+      await mkEvent();
+      const o = await cashSale(1);
+      const n = async (q: string, now = NOON) => (await gate.search(q, now)).items.length;
+      expect([await n('an'), await n(' an '), await n('ana')]).toEqual([0, 0, 1]);
+      expect(await n(o.number)).toBe(1);
+      const digits = String(Number(o.number.slice(3)));
+      expect(await n(digits)).toBe(1);
+      expect(await n('9')).toBe(0);
+      const monday = mx('2033-04-18', '12:00');
+      expect([await n('ana', monday), await n(o.number, monday)]).toEqual([0, 0]);
+    });
+
+    it('a lo más 60 personas apartadas sin pagar: la 61 ⇒ `429`; las pagadas y las vencidas no cuentan', async () => {
+      await mkEvent();
+      for (let i = 0; i < 5; i++) await sold(10);
+      await cashSale(10);
+      const nine = await sold(9);
+      expect(await code(sold(2))).toContain('429 RATE_LIMITED');
+      await sold(1); // la 60
+      expect(await code(sold(1))).toContain('429 RATE_LIMITED'); // la 61
+      await door.cancel(nine.orderId, NOON);
+      expect(await code(sold(9))).toBe('ok');
+      expect(await code(sold(10, NOON + 16 * MIN))).toBe('ok');
+    });
+
+    it('20 altas de 10 a la vez ⇒ 6 entran: el tope no se pasa en carrera', async () => {
+      await mkEvent();
+      const all = await Promise.allSettled(Array.from({ length: 20 }, () => sold(10)));
+      expect(all.filter((r) => r.status === 'fulfilled')).toHaveLength(6);
+    });
+
+    it('dos aparatos ⇒ el correo del corte desglosa su efectivo por etiqueta; sin etiqueta, aparte', async () => {
+      const ev = await mkEvent();
+      for (const [label, n] of [['AP-7K2Q', 1], ['AP-M4XD', 2], ['AP-7K2Q', 3], [undefined, 1], ['<b>x</b>', 1]] as const) {
+        const o = await sold(n);
+        await door.cash(o.orderId, label, NOON);
+      }
+      const port = (mail as unknown as { mail: { send: (m: unknown) => Promise<void> } }).mail;
+      const sent = jest.spyOn(port, 'send').mockResolvedValue(undefined);
+      await door.closeCut({ dayId: ev.days[0].id, seenExpectedCents: 80000, countedCents: 80000, closedByName: 'Cajera Inventada', clientKey: randomUUID() } as never, NOON);
+      await jobs.sendMail(NOON + MIN);
+      const cuts = sent.mock.calls.map((c) => c[0] as { subject: string; text: string; html: string }).filter((m) => m.subject.includes('Corte de caja'));
+      expect(cuts).toHaveLength(1);
+      expect(cuts[0].text).toContain('AP-7K2Q: $400.00 en 2 cobros.');
+      expect(cuts[0].text).toContain('AP-M4XD: $200.00 en 1 cobro.');
+      expect(cuts[0].text).toContain('Sin etiqueta: $100.00 en 1 cobro.');
+      expect(cuts[0].html).not.toContain('<b>x</b>');
+    });
+  });
 });

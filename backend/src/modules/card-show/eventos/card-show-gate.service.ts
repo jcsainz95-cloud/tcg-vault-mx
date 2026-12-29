@@ -13,7 +13,6 @@ import { CardShowTokensService } from '../card-show-tokens.service';
 import { CardShowMailService } from '../card-show-mail.service';
 import { normText } from './contact.util';
 import { isDoorOpen } from './card-show-door.util';
-import { isCurrentEvent, eventWindow } from './event-stage.util';
 import { dayToIso, todayInTz, zonedInstant } from './event-time.util';
 
 export type GateResult =
@@ -70,7 +69,7 @@ export interface GateSummary {
 }
 
 export const GATE_SEARCH_MAX = 20;
-export const GATE_SEARCH_MIN_Q = 2;
+export const GATE_SEARCH_MIN_Q = 3;
 export const GATE_SEARCH_MAX_Q = 100;
 
 /** §11.2: hasta cuándo «Reintentar» recibe el mismo `ok` que se perdió. */
@@ -151,19 +150,6 @@ export class CardShowGateService {
     return rows
       .filter((d) => dayToIso(d.date) === todayInTz(nowMs, d.event.timezone))
       .sort((a, b) => rank(a) - rank(b) || opens(a) - opens(b) || a.id.localeCompare(b.id));
-  }
-
-  /** El evento vigente (§CARDSHOW-EVENTOS §2.1); si hay varios, el que empieza antes. */
-  async currentEvent(nowMs: number) {
-    const events = await this.prisma.cardShowEvent.findMany({
-      where: { isLegacy: false, cancelledAt: null, announceAt: { not: null, lte: new Date(nowMs) } },
-      include: { days: true },
-    });
-    return (
-      events
-        .filter((e) => isCurrentEvent(e, e.days, nowMs))
-        .sort((a, b) => (eventWindow(a, a.days).start ?? Infinity) - (eventWindow(b, b.days).start ?? Infinity))[0] ?? null
-    );
   }
 
   // ───────────────────────────── escanear y marcar llegada (§2.1, §2.2) ─────────────────────────────
@@ -289,20 +275,23 @@ export class CardShowGateService {
 
   // ───────────────────────────── búsqueda (§2.1) ─────────────────────────────
 
-  /** Solo `valid` de compra `paid`: boletos del evento del mostrador (todos sus días) y pases de su año si cuenta para el pase. */
+  /**
+   * Solo `valid` de compra `paid`: boletos del evento del mostrador (todos sus días) y pases de su año si cuenta para el pase.
+   * §11.4: fuera de un día de evento no busca; por nombre, desde 3 letras; por número de compra, desde 1 dígito.
+   */
   async search(qRaw: unknown, nowMs: number = Date.now()): Promise<{ items: GateItem[] }> {
     if (qRaw !== undefined && typeof qRaw !== 'string') throw this.badQ();
     const q = (qRaw ?? '').trim();
     if (q.length > GATE_SEARCH_MAX_Q || q.includes('\u0000')) throw this.badQ();
-    if (q.length < GATE_SEARCH_MIN_Q) return { items: [] };
+    const num = NUMBER_RE.exec(q);
+    if (!num && q.length < GATE_SEARCH_MIN_Q) return { items: [] };
 
     const [today] = await this.todayDays(nowMs);
-    const event = today?.event ?? (await this.currentEvent(nowMs));
-    if (!event) return { items: [] };
+    if (!today) return { items: [] };
+    const event = today.event;
 
     // Un número de compra se busca exacto; lo demás, por nombre; un código pegado, por su huella.
     const or: Array<{ nameNorm?: { contains: string }; order?: { number: string }; codeHash?: string }> = [];
-    const num = NUMBER_RE.exec(q);
     if (num) or.push({ order: { number: `CS-${num[1].padStart(6, '0')}` } });
     else {
       const name = normText(q);

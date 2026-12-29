@@ -231,26 +231,9 @@ describe('§CARDSHOW-PUERTA E7 — vender en la puerta y cobrar con tarjeta', ()
       expect(await code(sell(body(1, { attendees: [person(0, { isMinor: true, guardianConsent: true })] })))).toContain('400 CS_PAYER_MINOR');
     });
 
-    it('100 compras pendientes ⇒ `429`; las vencidas no cuentan', async () => {
-      const ev = await mkEvent();
-      await h.prisma.cardShowTicketOrder.createMany({
-        data: Array.from({ length: 100 }, (_, i) => ({
-          number: `CS-${RUN}-p${i}`,
-          eventId: ev.id,
-          buyerFirstName: 'Paga',
-          buyerLastName: 'Inventada',
-          buyerPhone: '+525500000000',
-          buyerEmail: `${RUN}-p${i}@e7.invalid`,
-          mailboxHmac: `hmac-${RUN}-p${i}`,
-          totalCents: 10000,
-          channel: 'door' as const,
-          reservedUntil: new Date(NOON + 15 * MIN),
-          consentAt: new Date(NOON),
-          privacyVersion: 'provisional',
-          clientKey: randomUUID(),
-          accessTokenHash: 'x',
-        })),
-      });
+    it('60 personas apartadas sin pagar ⇒ `429`; las vencidas no cuentan (§11.4)', async () => {
+      await mkEvent();
+      for (let i = 0; i < 6; i++) await sell(body(10));
       expect(await code(sell(body()))).toContain('429 RATE_LIMITED');
       expect(await code(sell(body(), NOON + 16 * MIN))).toBe('ok');
     });

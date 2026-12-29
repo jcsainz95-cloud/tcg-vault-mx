@@ -389,7 +389,7 @@ describe('§CARDSHOW-PUERTA E7 — efectivo y corte de caja', () => {
     it('los dos van solo al buzón interno (nunca `@jakomi.mx`) y sin datos del cliente', async () => {
       const port = (mail as unknown as { mail: { send: (m: unknown) => Promise<void> } }).mail;
       const sent = jest.spyOn(port, 'send').mockResolvedValue(undefined);
-      await mail.sendCashCut({ cutId: 'c1', date: SAT, eventName: 'Evento <x>', seq: 1, expectedCents: 10000, countedCents: 9000, diffCents: -1000, closedByName: '<b>Caja</b>', note: null });
+      await mail.sendCashCut({ cutId: 'c1', date: SAT, eventName: 'Evento <x>', seq: 1, expectedCents: 10000, countedCents: 9000, diffCents: -1000, closedByName: '<b>Caja</b>', note: null, byDevice: [] });
       await mail.sendCashCutOpen({ dayId: 'd1', date: SAT, eventName: 'Evento', expectedCents: 10000, cashOrders: 1 });
       const messages = sent.mock.calls.map((c) => c[0] as { to: string; cc?: unknown; html: string; idempotencyKey: string });
       expect(messages.map((m) => m.idempotencyKey)).toEqual(['cs-cut-c1', 'cs-cut-open-d1']);

@@ -368,24 +368,25 @@ describe('§CARDSHOW-PUERTA E6 — escanear, marcar llegada, buscar, resumen y e
   it('CSB-80 búsqueda: nombre sin acentos, número, código; comodines literales; 1 letra vacía; solo pagados; sin correo ni montos', async () => {
     const ev = await mkEvent([SAT, SUN]);
     const other = await mkEvent([OTHER]);
-    const noor = await mkTicket(ev, ev.days[0].id, { firstName: 'Ñoña', lastName: 'Ábrego', nameNorm: 'nona abrego' }, { channel: 'door' });
-    const sunday = await mkTicket(ev, ev.days[1].id, { firstName: 'Nora', lastName: 'Zeta', nameNorm: 'nora zeta' });
+    const noor = await mkTicket(ev, ev.days[0].id, { firstName: 'Ñoña', lastName: 'Ábrego', nameNorm: 'nona abrego lote' }, { channel: 'door' });
+    const sunday = await mkTicket(ev, ev.days[1].id, { firstName: 'Nora', lastName: 'Zeta', nameNorm: 'nora zeta lote' });
     const pct = await mkTicket(ev, ev.days[0].id, { firstName: 'Cien%', lastName: 'Bajo_', nameNorm: 'cien% bajo_' });
     await mkTicket(ev, ev.days[0].id, { firstName: 'Nora', lastName: 'Devuelta', nameNorm: 'nora devuelta', status: 'refunded' }, { status: 'refunded' });
     await mkTicket(ev, ev.days[0].id, { firstName: 'Nora', lastName: 'Sinpagar', nameNorm: 'nora sinpagar', status: 'reserved' }, { status: 'pending' });
     await mkTicket(ev, ev.days[0].id, { firstName: 'Nora', lastName: 'Disputa', nameNorm: 'nora disputa' }, { status: 'disputed' });
     await mkTicket(other, other.days[0].id, { firstName: 'Nora', lastName: 'Ajena', nameNorm: 'nora ajena' });
-    const pass = await mkPass(ev, { firstName: 'Norberto', lastName: 'Pase', nameNorm: 'norberto pase' });
+    const pass = await mkPass(ev, { firstName: 'Norberto', lastName: 'Pase', nameNorm: 'norberto pase lote' });
     const nextPass = await mkPass(ev, { firstName: 'Nora', lastName: 'Futura', nameNorm: 'nora futura' }, {}, 2032);
     const at = mx(SAT, '12:00');
     const ids = async (q: unknown, now = at) => (await gate.search(q, now)).items.map((i) => i.id);
 
     expect(await ids('  ÑOÑA ábr ')).toEqual([noor.id]);
-    expect(await ids('no')).toEqual([noor.id, sunday.id, pass.id]); // por nombre normalizado, boletos y pases juntos
-    for (const q of ['n', ' a ', '', '%', '_', undefined]) expect(await ids(q)).toEqual([]);
-    expect(await ids('%%')).toEqual([]);
-    expect(await ids('n%')).toEqual([pct.id]); // «cien%»: el % es texto
-    expect(await ids('o_')).toEqual([pct.id]);
+    expect(await ids('nor')).toEqual([sunday.id, pass.id]); // por nombre normalizado, boletos y pases juntos
+    expect(await ids('no ')).toEqual([]); // §11.4: menos de 3 letras ya no busca
+    for (const q of ['n', ' a ', '', '%', '_', 'no', undefined]) expect(await ids(q)).toEqual([]);
+    expect(await ids('%%%')).toEqual([]);
+    expect(await ids('en%')).toEqual([pct.id]); // «cien%»: el % es texto
+    expect(await ids('jo_')).toEqual([pct.id]);
     expect(await ids(sunday.number)).toEqual([sunday.id]);
     expect(await ids(sunday.number.toLowerCase())).toEqual([sunday.id]);
     expect(await ids(sunday.number.slice(3))).toEqual([sunday.id]);
@@ -396,15 +397,15 @@ describe('§CARDSHOW-PUERTA E6 — escanear, marcar llegada, buscar, resumen y e
 
     // Quien ya llegó va al final, con su hora; el origen es el canal de la compra.
     expect((await gate.admit('day', noor.id, at)).result).toBe('ok');
-    const { items } = await gate.search('no', at);
+    const { items } = await gate.search('lot', at);
     expect(items.map((i) => i.id)).toEqual([sunday.id, pass.id, noor.id]);
     for (const item of items) expect(Object.keys(item).sort()).toEqual(ITEM_KEYS);
     expect(items[2]).toEqual({ kind: 'day', id: noor.id, attendee: 'Ñoña Ábrego', isMinor: false, number: noor.number, origin: 'door', date: SAT, arrivedAt: new Date(at).toISOString(), used: null, entries: null });
     expect(items[1]).toMatchObject({ kind: 'pass', date: null, arrivedAt: null, used: 0, entries: 3, origin: 'online' });
 
-    // Sin día hoy se busca en el evento vigente (el que empieza antes: abril) y nada registra.
+    // §11.4: sin día hoy no se busca (y nada registra).
     const before = mx('2031-04-01', '12:00');
-    expect(await ids('nora zeta', before)).toEqual([sunday.id]);
+    expect(await ids('nora zeta', before)).toEqual([]);
     expect((await gate.admit('day', sunday.id, before)).result).toBe('other_event');
   });
 

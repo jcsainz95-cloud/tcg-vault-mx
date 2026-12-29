@@ -49,6 +49,7 @@ export class CardShowCashMailService {
       const mine = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "CardShowCashCut" WHERE "id" = ${id} AND "emailSentAt" IS NULL FOR NO KEY UPDATE SKIP LOCKED`;
       if (mine.length === 0) return null;
       const c = await tx.cardShowCashCut.findUniqueOrThrow({ where: { id }, include: { day: true, event: true } });
+      const byDevice = await tx.cardShowTicketOrder.groupBy({ by: ['deviceLabel'], where: { cashCutId: id }, _sum: { totalCents: true }, _count: { _all: true }, orderBy: { deviceLabel: 'asc' } });
       const accepted = await this.mail.sendCashCut({
         cutId: c.id,
         date: dayToIso(c.day.date),
@@ -59,6 +60,7 @@ export class CardShowCashMailService {
         diffCents: c.countedCents - c.expectedCents,
         closedByName: c.closedByName,
         note: c.note,
+        byDevice: byDevice.map((g) => ({ label: g.deviceLabel, cents: g._sum.totalCents ?? 0, orders: g._count._all })),
       });
       if (!accepted) return false;
       await tx.cardShowCashCut.update({ where: { id }, data: { emailSentAt: new Date(nowMs) } });

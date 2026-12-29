@@ -253,6 +253,8 @@ export interface CashCutParams {
   diffCents: number;
   closedByName: string;
   note: string | null;
+  /** §11.4: el efectivo de ese corte por etiqueta de aparato (`null` = sin etiqueta). Ayuda a cuadrar; no autentica. */
+  byDevice: { label: string | null; cents: number; orders: number }[];
 }
 
 export interface CashCutOpenParams {
@@ -277,6 +279,7 @@ export function renderCashCut(p: CashCutParams): { subject: string; html: string
     `${p.eventName}, ${p.date}. Corte ${p.seq}, cerrado por ${p.closedByName}.`,
     `Debía haber ${pesos(p.expectedCents)}. Contado ${pesos(p.countedCents)}. ${balance}.`,
     ...(p.note ? [`Nota: ${p.note}`] : []),
+    ...p.byDevice.map((d) => `${d.label ?? 'Sin etiqueta'}: ${pesos(d.cents)} en ${d.orders} ${d.orders === 1 ? 'cobro' : 'cobros'}.`),
   ]);
 }
 

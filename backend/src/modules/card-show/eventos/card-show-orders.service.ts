@@ -213,7 +213,7 @@ export class CardShowOrdersService {
         const today = await this.doorDays.todayDays(now, tx);
         const day = today.find((d) => isDoorOpen(d, d.event.timezone, now) && (d.event.doorCardEnabled || d.event.cashEnabled));
         if (!day) throw doorClosed(null);
-        await assertPendingRoom(tx, now);
+        await assertPendingRoom(tx, people.length, now);
 
         const ev = await tx.cardShowEvent.findUniqueOrThrow({ where: { id: day.eventId }, include: { days: true } });
         const { tier, unitCents } = dayPrice(ev, ev.days, day, now);
