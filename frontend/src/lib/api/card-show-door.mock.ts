@@ -27,7 +27,21 @@ export function mockDoor(path: string, body: unknown): unknown {
       arrived: 12,
       toArrive: 28,
       passArrived: 3,
+      door: { card: 2, cash: 3 },
+      cashCents: 30000,
+      pendingCount: 1,
+      sells: { card: true, cash: true },
     };
+  }
+  if (path === '/orders/pending') return { items: [{ orderId: 'demo-order', number: 'CS-000124', label: 'Ana L. + 1 más', totalCents: 20000, reservedUntil: null }] };
+  if (path === '/orders') return { orderId: 'demo-order', number: 'CS-000124', accessToken: 'demo-acceso', totalCents: (body as { expectedTotalCents: number }).expectedTotalCents, reservedUntil: null };
+  if (path.endsWith('/cash')) return { number: 'CS-000124', status: 'paid', totalCents: 20000 };
+  if (path.endsWith('/cancel')) return { status: 'cancelled' };
+  if (path.startsWith('/orders/')) return { number: 'CS-000124', status: 'pending', paymentMethod: null, totalCents: 20000 };
+  if (path === '/cut') {
+    if (body === undefined) return { days: [{ dayId: 'demo-day', date: '2027-04-17', expectedCents: 30000, cashOrders: 3, lastCut: null }] };
+    const counted = (body as { countedCents: number }).countedCents;
+    return { seq: 1, expectedCents: 30000, countedCents: counted, diffCents: counted - 30000 };
   }
   if (path.startsWith('/tickets')) {
     return { items: [{ kind: 'day', id: 'demo-ticket', attendee: base.attendee, isMinor: false, number: base.number, origin: 'online', date: base.date, arrivedAt: null, used: null, entries: null }] };
