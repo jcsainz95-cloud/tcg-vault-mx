@@ -202,3 +202,18 @@ export function renderLeadsSummary(p: LeadsSummaryParams): { subject: string; ht
   const text = `${lineas.join('\n')}\n`;
   return { subject, html, text };
 }
+
+/** §CARDSHOW-BOLETOS §7 — alerta interna: en la puerta se leyó un boleto sin día (una fila que no debería existir). Sin PII. */
+export function renderTicketWithoutDayAlert(ticketId: string, orderNumber: string): { subject: string; html: string; text: string } {
+  const subject = `[Card Show] Boleto sin día en la puerta (${orderNumber})`;
+  const prose = 'Se leyó en la puerta un boleto sin día asignado. La pantalla dijo «No reconocido» y no registró nada. Revísalo en la compra.';
+  const lineas = [`Compra: ${orderNumber}`, `Boleto: ${ticketId}`];
+  const html = mailShell({
+    locale: 'es',
+    title: subject,
+    preheader: prose,
+    blocks: [proseRow(prose), ...lineas.map(monoRow)],
+    footerWhy: 'Alerta interna del equipo TCG HUNT (puerta del Card Show).',
+  });
+  return { subject, html, text: `${prose}\n${lineas.join('\n')}\n` };
+}

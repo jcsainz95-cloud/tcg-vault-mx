@@ -551,12 +551,6 @@ const OBS_PAGE_STAGE: Obs = {
   huella: (res) => JSON.stringify((res.body as unknown as { stage?: unknown })?.stage ?? null),
   hayDatos: (res) => typeof (res.body as unknown as { stage?: unknown })?.stage === 'string',
 };
-/** §CARDSHOW-MOSTRADOR — `{ items }` de la búsqueda del mostrador (q fijo `CEQ1` = los tres jugadores del fixture (q)). */
-const OBS_MOSTRADOR: Obs = {
-  huella: (res) => JSON.stringify((res.body as unknown as { items?: unknown[] })?.items ?? null),
-  hayDatos: (res) => ((res.body as unknown as { items?: unknown[] })?.items?.length ?? 0) > 0,
-};
-
 /** §BOVEDA-WA-ACC 2.6f — el panel de faltantes: la huella son los `lineId` (orden estable: más antiguos primero). */
 const OBS_VAM: Obs = {
   huella: (res) => JSON.stringify(((res.body as unknown as { data?: { lineId: string }[] })?.data ?? []).filter((r) => r.lineId).map((r) => r.lineId)),
@@ -1127,8 +1121,6 @@ const REGISTRO: readonly AxisRow[] = [
   { route: CS_ATT_CSV_ROUTE, path: CS_ATT_CSV_PATH, param: 'purpose', clazz: 'SELECTOR', allowed: EXPORT_PURPOSES, valid: 'notices', alterno: 'event_logistics', obs: OBS_CARDSHOW_CSV, prepare: csAttSinTope, observa: csAttFinalidad, auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
   // §CARDSHOW-EVENTOS E2 (FORMAS §6-bis): `as` de la vista previa de la página pública = SELECTOR cerrado `before|on_sale|live|after`; ausente/vacío/fuera ⇒ 400 {field, allowed}.
   { route: 'GET /admin/card-show/events/:id/page/preview', path: () => '/admin/card-show/events/cs-event-2026-12/page/preview', param: 'as', clazz: 'SELECTOR', allowed: ['before', 'on_sale', 'live', 'after'], valid: 'before', alterno: 'after', obs: OBS_PAGE_STAGE, auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
-  // §CARDSHOW-MOSTRADOR, clase E por precedente de admin/card-show/players::day (se mide como SELECTOR: `day` es obligatorio, vacío ⇒ 400 sin «todos»). Auth = cabecera `X-Mostrador-Token` (enlace del mostrador).
-  { route: 'GET /card-show/mostrador/search', param: 'day', clazz: 'SELECTOR', allowed: ['sat', 'sun'], valid: 'sat', alterno: 'sun', obs: OBS_MOSTRADOR, extra: () => 'q=CEQ1', auth: 'mostrador', echoValue: false },
   { route: 'GET /card-show/form-token', param: 'purpose', clazz: 'L', allowed: FORM_PURPOSES, valid: 'players', alterno: 'leads', obs: OBS_FORM_TOKEN, auth: 'public', echoValue: false },
 
   // ==========================================================================================
@@ -2220,7 +2212,7 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
       'GET /admin/marketing/export?format=',
       'GET /admin/marketing/export?pantalla=',
       'GET /admin/marketing/panel?pantalla=',
-    ].concat(['DELETE /admin/pricing/graded-estimates/:cardId/:gradeValue?finish=', 'GET /card-show/mostrador/search?day=']).sort());
+    ].concat(['DELETE /admin/pricing/graded-estimates/:cardId/:gradeValue?finish=']).sort());
   });
   it.each(selectores.map((r) => [idOf(r), r] as const))('%s AUSENTE ⇒ 400 {field, allowed} (SELECTOR sin default)', async (_id, row) => {
     const extra = row.extra ? row.extra(ctx) : '';
@@ -2471,7 +2463,9 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // §BOUNTY-SUGERENCIAS enmienda 1 — 139 → **140** y 26 fijo: `GET /admin/pricing/bounty-suggestions::finish` (clase E, `transcrita`: API_CONTRACT_BOUNTY_SUGERENCIAS §3).
     // ⭐ §LECTURA-2 — 139 → **142** y 26 fijo: `tipo`, `sinCosto` (clase L) y `orden` (clase ORDEN) de `GET /lectura/inventario`, `transcrita` (API_CONTRACT_LECTURA_2 §4).
     // Unión de boletos (E3, +9) con lo publicado (§LECTURA-2 +3, ya contado por los dos lados; bounty-suggestions +1): 142 + 1 + 9 = **152**.
-    expect(REGISTRO.length).toBe(152);
+    // §CARDSHOW-PUERTA E6 (§8) — 152 → **151**: se retiró `GET /card-show/mostrador/search?day=` con la ruta; el `q` de
+    // `GET /card-show/mostrador/tickets` es transversal (sin fila).
+    expect(REGISTRO.length).toBe(151);
     expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(26);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
     // Medido el 2026-09-13 (`D-EQ-2`): 22 ejes de dominio cerrado sin clase en §0-Q, y 2 rutas con

@@ -144,6 +144,8 @@ describe('⭐⭐ Candado — ninguna transacción `SERIALIZABLE` fuera del helpe
     // + `audit(…, tx)`; sin efecto externo, así que un reintento no duplica nada.
     // §CARDSHOW-BOLETOS E2a · UNO más — `CardShowOrdersService.create` (`card-show.order.create`). Cuerpo solo `tx.*`/`$executeRaw`
     // (`LOCK TABLE`, `nextval`; un reintento solo deja un hueco en el folio) y funciones puras; Stripe se llama DESPUÉS del commit.
-    expect(sitios).toHaveLength(39);
+    // §CARDSHOW-PUERTA E6 · DOS menos (39 → 37) — `card-show.mostrador-arrive` y `card-show.mostrador-signup` se fueron con sus
+    // rutas de dic-2026 (§2). La llegada en la puerta bloquea la fila (`FOR UPDATE`) en READ COMMITTED, sin dinero.
+    expect(sitios).toHaveLength(37);
   });
 });

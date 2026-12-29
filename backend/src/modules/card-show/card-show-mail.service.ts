@@ -23,6 +23,7 @@ import {
   renderInternalNotice,
   renderLeadsSummary,
   renderVisitorDailySummary,
+  renderTicketWithoutDayAlert,
 } from './card-show-internal.templates';
 import { BuyerRefundParams, MoneyAlert, renderBuyerRefund, renderMoneyAlert, renderTicketMail, TicketMailParams } from './eventos/card-show-ticket.templates';
 
@@ -383,6 +384,14 @@ export class CardShowMailService {
     const own = this.internalTo().split(',').map((a) => a.trim()).filter((a) => a !== '' && !/@(?:[a-z0-9-]+\.)*jakomi\.mx\s*>?\s*$/i.test(a));
     const to = own.length ? own.join(', ') : DEFAULT_INTERNAL_TO;
     return this.deliver('alerta de dinero', { to, ...r, from: this.from(), idempotencyKey });
+  }
+
+  /** §CARDSHOW-BOLETOS §7: boleto sin día leído en la puerta. Mismos destinatarios que la alerta de dinero. */
+  async sendTicketWithoutDayAlert(ticketId: string, orderNumber: string): Promise<boolean> {
+    const r = renderTicketWithoutDayAlert(ticketId, orderNumber);
+    const own = this.internalTo().split(',').map((a) => a.trim()).filter((a) => a !== '' && !/@(?:[a-z0-9-]+\.)*jakomi\.mx\s*>?\s*$/i.test(a));
+    const to = own.length ? own.join(', ') : DEFAULT_INTERNAL_TO;
+    return this.deliver('alerta de boleto sin día', { to, ...r, from: this.from(), idempotencyKey: `cs-noday-${ticketId}` });
   }
 
   /** `true` si el transporte lo aceptó. El fallo se anota solo con el tipo de error (el mensaje puede traer la dirección). */
