@@ -135,11 +135,11 @@
 - P2a espera E7 (tarjeta y efectivo): `sells` en `false` y puerta en 0 hasta entonces.
 - Vigente de §CARDSHOW-BOLETOS §12 (hecho). ABIERTO previos: `ivaReport` de la tienda, pedido devuelto entero ⇒ neto −1600 (esperado 0); NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` liga/patrón sin ancla.
 
-## Frontend (frontend) — 2026-12-29 · §CARDSHOW-PUERTA **E6 lector (§2.4) HECHO** · rama `claude/project-thread-bgww94`, sin push · pendiente qa + seguridad-lead
-- Hecho: `/card-show/mostrador/[token]` nuevo (portada, lector con cámara y «Usar foto», resultado a pantalla completa, búsqueda y «Marcar llegada», es/en), «Registrar entrada» en `/card-show/boleto`; retirado el mostrador de torneos (9 pruebas viejas sustituidas; las del formulario pasan a `registro/`). El enlace que da el panel usa `tcghunt.mx` (mismo origen que el QR).
-- POR RATIFICAR: textos propios (conteos, «Volver», «Usar foto» sin QR, «Revisando…», «Reintentar»); el mismo QR no se relee tras «Siguiente» hasta salir 2 s de la vista; «Siguiente» desde la búsqueda vuelve a la búsqueda; si la respuesta se pierde, «Reintentar» dirá «Ya entró a las {hora}» (la de hace un momento) y el anexo no lo distingue.
-- Medido: vitest completo 8955 (13 skip), tsc 0, lint 0, `next build` rc 0; rojo sobre la pantalla anterior 29/30; Chromium con cámara simulada 390×844 contra API falsa: 12/12 resultados, 1 llamada por QR; capturas `gates/capturas-puerta/`.
-- NO MEDIDO: backend real, teléfono real (iPhone, sol, permiso de cámara), lector de pantalla, Playwright del repo, CI, origen en producción. Sin red no se puede RECARGAR la página (no hay modo sin conexión): dejar la pestaña abierta.
+## Frontend (frontend) — 2026-12-29 · §CARDSHOW-PUERTA **E6 (§2.4) y E7 (§3, §3.1, §3.2) HECHOS** · rama `claude/project-thread-bgww94`, sin push · pendiente qa + seguridad-lead
+- Hecho: en el mostrador, «Registrar en la puerta», QR de pago, efectivo en dos toques, pendientes y corte de caja (es/en), con «Pagado» / «Por pagar» / «No pagado»; `/card-show/pagar` (solo es). El total enseñado es el del servidor. E6 (lector, búsqueda, «Registrar entrada») sin cambios.
+- POR RATIFICAR: (1) el precio por persona sale de `GET /card-show/offer` (el anexo no dice de dónde sale para `expectedTotalCents`); (2) el QR solo se re-enseña en el teléfono que capturó (`GET …/orders/:id` no trae la llave): en otro, cancelar y capturar de nuevo; (3) segundo toque para cancelar cobro y cerrar corte; (4) textos propios (estados, alta, pago, corte); (5) corte solo en mostrador (panel: E8).
+- Medido: rojo 2/2 archivos (sin componentes) y 1/1 (avisos pegados) → verde; vitest card-show+admin+lib+content+components 3967 (13 skip), tsc 0, lint 0, `next build` rc 0, candado de secretos rc 0; Chromium 390×844 contra API y Stripe.js falsos, 30 estados, desborde 0: `gates/capturas-puerta/e7-*.png`.
+- NO MEDIDO: backend real de extremo a extremo, Stripe real y 3-D Secure, lectura del QR de pago con la cámara de un teléfono, iPhone, sol y mala señal reales, lector de pantalla, Playwright del repo (sin specs nuevas), CI.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
