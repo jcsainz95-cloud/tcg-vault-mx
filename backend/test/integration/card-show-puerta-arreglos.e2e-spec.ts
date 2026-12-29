@@ -300,4 +300,45 @@ describe('§CARDSHOW-PUERTA §11 — arreglos tras compuertas', () => {
       }
     });
   });
+
+  describe('§11.3 CSP-Q2: el corte se cierra sobre la cifra que se vio (CSB-96)', () => {
+    const close = (dayId: string, seenExpectedCents: number, countedCents: number, over: Record<string, unknown> = {}) =>
+      door.closeCut({ dayId, seenExpectedCents, countedCents, closedByName: 'Cajera Inventada', clientKey: randomUUID(), ...over } as never, NOON);
+    const cutsOf = (eventId: string) => h.prisma.cardShowCashCut.count({ where: { eventId } });
+
+    it('cobro desde otro teléfono entre abrir y cerrar ⇒ `409 CS_CUT_EXPECTED_CHANGED` con la cifra nueva, también con nota; no nace corte', async () => {
+      const ev = await mkEvent();
+      const sat = ev.days[0].id;
+      await cashSale(1);
+      const seen = (await door.cut(NOON)).days[0].expectedCents;
+      await cashSale(2);
+      for (const [counted, over] of [[seen, {}], [seen - 100, { note: 'faltante de prueba' }]] as const) {
+        expect(await code(close(sat, seen, counted, over))).toBe('409 CS_CUT_EXPECTED_CHANGED {"expectedCents":30000}');
+      }
+      expect(await cutsOf(ev.id)).toBe(0);
+      expect((await door.cut(NOON)).days[0].expectedCents).toBe(30000);
+      const key = randomUUID();
+      const done = await close(sat, 30000, 30000, { clientKey: key });
+      expect(done.cut).toEqual({ seq: 1, expectedCents: 30000, countedCents: 30000, diffCents: 0 });
+      // El mismo `clientKey` devuelve el mismo corte aunque lo visto ya no coincida.
+      await cashSale(1);
+      expect(await close(sat, 30000, 30000, { clientKey: key })).toEqual({ created: false, cut: done.cut });
+    });
+
+    it('por HTTP: `seenExpectedCents` es obligatorio, entero ≥ 0; el `409` trae `expectedCents`', async () => {
+      const today = todayInTz(Date.now(), 'America/Mexico_City');
+      const ev = await mkEvent({}, [today], ['00:00', '23:59']);
+      const secret = (await link.createLink(adminId, {})).token;
+      const post = (json: unknown) => h.api<{ error: { code: string; details?: unknown } }>('POST', '/card-show/mostrador/cut', { headers: { [H]: secret }, json });
+      const json = { dayId: ev.days[0].id, countedCents: 0, closedByName: 'Cajera', clientKey: randomUUID() };
+      for (const extra of [{}, { seenExpectedCents: -1 }, { seenExpectedCents: 1.5 }, { seenExpectedCents: '0' }]) {
+        expect([extra, (await post({ ...json, ...extra })).status]).toEqual([extra, 400]);
+      }
+      const stale = await post({ ...json, seenExpectedCents: 500 });
+      expect([stale.status, stale.body.error.code]).toEqual([409, 'CS_CUT_EXPECTED_CHANGED']);
+      expect(JSON.stringify(stale.body.error)).toContain('"expectedCents":0');
+      expect(await cutsOf(ev.id)).toBe(0);
+      expect((await post({ ...json, seenExpectedCents: 0 })).status).toBe(201);
+    });
+  });
 });

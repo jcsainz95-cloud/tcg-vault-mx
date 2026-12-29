@@ -33,6 +33,8 @@ export class DoorCashDto {
 /** §3.1: el corte de caja de un día. */
 export class DoorCutDto {
   @IsUUID() dayId!: string;
+  /** §11.3: el «Debía haber» que estaba en la pantalla al cerrar. */
+  @IsInt() @Min(0) @Max(MAX_COUNTED_CENTS) seenExpectedCents!: number;
   @IsInt() @Min(0) @Max(MAX_COUNTED_CENTS) countedCents!: number;
   @Transform(trimmed) @IsString() @MinLength(1) @MaxLength(80) closedByName!: string;
   @IsOptional() @Transform(trimmed) @IsString() @MaxLength(500) note?: string;

@@ -290,7 +290,8 @@ export class CardShowDoorService {
 
   /**
    * Cierra el corte del día con el MISMO candado que cobra: lo esperado se calcula dentro y cada compra queda en un solo
-   * corte. Mismo `clientKey` ⇒ el mismo corte. Distinto de lo esperado sin nota ⇒ `400 CS_CUT_NOTE_REQUIRED`.
+   * corte. Mismo `clientKey` ⇒ el mismo corte. Si lo esperado ya no es el que se vio ⇒ `409 CS_CUT_EXPECTED_CHANGED`
+   * (§11.3). Distinto de lo esperado sin nota ⇒ `400 CS_CUT_NOTE_REQUIRED`.
    */
   async closeCut(dto: DoorCutDto, nowMs: number = Date.now()): Promise<{ created: boolean; cut: DoorCutResult }> {
     return inCardShowOrdersTx(this.prisma, 'door-cut', async (tx) => {
@@ -300,6 +301,9 @@ export class CardShowDoorService {
       if (!day || day.event.isLegacy || dayToIso(day.date) > todayInTz(nowMs, day.event.timezone)) throw BusinessException.notFound();
       const orders = await tx.cardShowTicketOrder.findMany({ where: uncutCashOfDay(day.id), select: { id: true, totalCents: true } });
       const expectedCents = orders.reduce((sum, o) => sum + o.totalCents, 0);
+      if (expectedCents !== dto.seenExpectedCents) {
+        throw BusinessException.conflict('CS_CUT_EXPECTED_CHANGED', 'CS_CUT_EXPECTED_CHANGED', { expectedCents });
+      }
       const note = dto.note?.trim() || null;
       if (dto.countedCents !== expectedCents && !note) {
         throw BusinessException.badRequest('CS_CUT_NOTE_REQUIRED', 'note required when the count does not balance', { field: 'note' });

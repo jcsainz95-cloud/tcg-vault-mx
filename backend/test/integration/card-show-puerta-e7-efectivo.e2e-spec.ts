@@ -88,8 +88,17 @@ describe('§CARDSHOW-PUERTA E7 — efectivo y corte de caja', () => {
     );
   const intents = () => [...stripe.intents.values()].map((i) => i.status);
   const audits = (orderId: string) => h.prisma.auditLog.findMany({ where: { action: 'card_show.cash_sale', entityId: orderId } });
-  const cut = (dayId: string, countedCents: number, over: Record<string, unknown> = {}, now = NOON) =>
-    door.closeCut({ dayId, countedCents, closedByName: 'Cajera Inventada', clientKey: randomUUID(), ...over } as never, now);
+  /** §11.3: cierra sobre la cifra que ve la pantalla; si cambió entre verla y cerrar, se relee y se vuelve a tocar. */
+  const cut = async (dayId: string, countedCents: number, over: Record<string, unknown> = {}, now = NOON) => {
+    for (;;) {
+      const seenExpectedCents = (await door.cut(now)).days.find((d) => d.dayId === dayId)?.expectedCents ?? 0;
+      try {
+        return await door.closeCut({ dayId, seenExpectedCents, countedCents, closedByName: 'Cajera Inventada', clientKey: randomUUID(), ...over } as never, now);
+      } catch (e) {
+        if ((e as { code?: string }).code !== 'CS_CUT_EXPECTED_CHANGED') throw e;
+      }
+    }
+  };
 
   const wipe = async () => {
     const p = h.prisma;
@@ -406,7 +415,7 @@ describe('§CARDSHOW-PUERTA E7 — efectivo y corte de caja', () => {
       expect([paid.status, paid.body]).toEqual([200, { number: made.body.number, status: 'paid', totalCents: 10000 }]);
       const get = await h.api('GET', '/card-show/mostrador/cut', { headers: { [H]: secret } });
       expect(get.body.days[0]).toMatchObject({ dayId: ev.days[0].id, expectedCents: 10000, cashOrders: 1 });
-      const json = { dayId: ev.days[0].id, countedCents: 10000, closedByName: 'Cajera', clientKey: randomUUID() };
+      const json = { dayId: ev.days[0].id, seenExpectedCents: 10000, countedCents: 10000, closedByName: 'Cajera', clientKey: randomUUID() };
       const first = await post('/cut', json);
       expect([first.status, first.body]).toEqual([201, { seq: 1, expectedCents: 10000, countedCents: 10000, diffCents: 0 }]);
       expect((await post('/cut', json)).status).toBe(200);
