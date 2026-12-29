@@ -371,6 +371,8 @@ export class BulkRemoveRequestDto {
   // v1.35 — idempotency key generado por el cliente (anti doble-submit / anti reintento-fantasma tras
   // timeout ambiguo). Persistido en InventoryBatch (kind='bulk_remove'); replay → respuesta original.
   @IsOptional() @IsString() batchKey?: string;
+  // §BALL-ASC C: la versión a dar de baja = `InventoryItemDTO.version.key` (`en`, `es`, `en.<productId>`, `en.<code>`).
+  @IsOptional() @IsString() @MaxLength(60) versionKey?: string;
   // Filtros OPCIONALES para desambiguar la casilla (cardId, finish, condición) del drawer M1.
   @IsOptional() @IsIn(PRODUCT_TYPE_VALUES) productType?: ProductType;
   @IsOptional() @IsIn(ACCEPTED_RAW_CONDITIONS) rawCondition?: RawCondition;

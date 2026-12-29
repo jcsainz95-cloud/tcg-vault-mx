@@ -5,7 +5,7 @@ import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
 import { hypotheticalRawSaleItem, isPricePending, SaleDecisionService, SaleItem } from '../pricing/sale-decision.service';
 import { PatrimonyValuationService } from '../pricing/patrimony-valuation.service';
 import { PATTERN_FINISH } from '../../common/variant-product';
-import { isDefaultVersion, PieceVersion, pieceVersionOf, refFinishOf, scaleByPct, StampRef, versionDtoOf } from '../../common/card-version';
+import { isDefaultVersion, LANGUAGE_ORDER, PieceVersion, pieceVersionOf, refFinishOf, scaleByPct, StampRef, VersionDTO, versionDtoOf } from '../../common/card-version';
 import { CostFloorPrepared, ListingPriceService } from '../pricing/listing-price.service';
 import { COST_FLOOR_OFF, isCostFloorHeld, skuKeyOfItem } from '../pricing/cost-floor';
 import {
@@ -701,6 +701,20 @@ export interface BulkRemoveResponse {
   inventoryItemIds: string[];
   folios: string[];
   adjustmentIds: string[];
+}
+
+/** §BALL-ASC C — condición del CAS de la baja rápida: cada id con el `language`/`cardProductId` que se LEYÓ. */
+function groupByStoredVersion(
+  pieces: readonly { id: string; language: CardLanguage; cardProductId: number | null }[],
+): Prisma.InventoryItemWhereInput[] {
+  const groups = new Map<string, { ids: string[]; language: CardLanguage; cardProductId: number | null }>();
+  for (const p of pieces) {
+    const key = `${p.language}|${p.cardProductId}`;
+    const g = groups.get(key) ?? { ids: [], language: p.language, cardProductId: p.cardProductId };
+    g.ids.push(p.id);
+    groups.set(key, g);
+  }
+  return [...groups.values()].map((g) => ({ id: { in: g.ids }, language: g.language, cardProductId: g.cardProductId }));
 }
 
 /**
@@ -4780,6 +4794,10 @@ export class InventoryService {
    * count, patrón BE-45) cierra la ventana TOCTOU: una carrera que saque una pieza del allowlist entre
    * la lectura y la escritura da 422 y rollback (no se pisa una reserva de checkout con lost/damaged).
    *
+   * §BALL-ASC C — la casilla puede tener VARIAS versiones (idioma, liga, patrón): se clasifican todas las ajustables con
+   * `pieceVersionOf`+`versionDtoOf` (la misma clave que `InventoryItemDTO.version.key`). Con `versionKey` se toman solo de esa
+   * versión; sin él y con ≥ 2 versiones en existencia → 422 VERSION_CHOICE_REQUIRED (nunca adivina).
+   *
    * v1.35 — idempotencia opcional por `batchKey` (H1), MISMO mecanismo `InventoryBatch` (M-21) que
    * `adjustFound`/`publish-all`, con `kind='bulk_remove'`:
    *  - fast-path: `batchKey` ya persistido → respuesta ORIGINAL guardada + `idempotentReplay: true`
@@ -4798,6 +4816,11 @@ export class InventoryService {
   async bulkRemove(dto: BulkRemoveRequestDto, actorUserId: string): Promise<BulkRemoveResponse> {
     if (!dto.note || dto.note.trim() === '') {
       throw BusinessException.badRequest('VALIDATION_ERROR', 'bulk-remove requires a note');
+    }
+    // §BALL-ASC C: el sellado no tiene versiones.
+    const versionKey = dto.versionKey ?? null;
+    if (versionKey != null && dto.productType === 'sealed') {
+      throw BusinessException.badRequest('VALIDATION_ERROR', 'versionKey does not apply to sealed products', { field: 'versionKey' });
     }
     const quantity = dto.quantity;
     const reason = dto.reason as AdjustmentReason;
@@ -4841,30 +4864,31 @@ export class InventoryService {
             },
           });
         }
-        // `take: quantity` con orden in_stock→listed / FIFO: si devuelve < quantity, es que NO hay más
-        // ajustables (el take es un tope superior) → available === candidates.length. No hace falta un
-        // count aparte.
-        const candidates = await tx.inventoryItem.findMany({
+        // Se leen TODAS las ajustables de la casilla (orden in_stock→listed / FIFO): la versión se decide en memoria y
+        // recién después se toman `quantity`.
+        const adjustable = await tx.inventoryItem.findMany({
           where,
           orderBy: [{ status: 'asc' }, { createdAt: 'asc' }],
-          take: quantity,
-          select: { id: true, folio: true, status: true },
+          select: { id: true, folio: true, status: true, language: true, cardProductId: true },
         });
-        if (candidates.length < quantity) {
+        const pool = await this.pickRemovalVersion(tx, adjustable, versionKey);
+        if (pool.length < quantity) {
           throw BusinessException.validation(
             'INSUFFICIENT_STOCK',
-            `only ${candidates.length} adjustable piece(s) available for (card ${dto.cardId}, finish ${dto.finish}); requested ${quantity}`,
-            { available: candidates.length, requested: quantity },
+            `only ${pool.length} adjustable piece(s) available for (card ${dto.cardId}, finish ${dto.finish}); requested ${quantity}`,
+            { available: pool.length, requested: quantity },
           );
         }
+        const candidates = pool.slice(0, quantity);
         const ids = candidates.map((c) => c.id);
-        // Guardia ATÓMICA (BE-45): transiciona SOLO las piezas que siguen siendo ajustables. Un count
-        // menor = alguna salió del allowlist en la carrera → 422 + rollback (no baja parcial silenciosa).
+        // Guardia ATÓMICA (BE-45): transiciona SOLO las piezas que siguen siendo ajustables Y conservan la versión leída
+        // (§BALL-ASC: una reclasificación concurrente de idioma/producto no se baja). Un count menor → 422 + rollback.
         const claimed = await tx.inventoryItem.updateMany({
           where: {
             id: { in: ids },
             ownerType: 'platform',
             status: { in: [...ADJUSTABLE_ORIGIN_STATUSES] },
+            OR: groupByStoredVersion(candidates),
           },
           data: { status: toStatus },
         });
@@ -4938,6 +4962,33 @@ export class InventoryService {
       }
       throw e;
     }
+  }
+
+  /**
+   * §BALL-ASC C — de las piezas ajustables de la casilla, las de LA versión pedida. Sin `versionKey`: todas si hay una sola
+   * clave; con varias → 422 VERSION_CHOICE_REQUIRED (se lanza dentro de la transacción: nada se escribe).
+   */
+  private async pickRemovalVersion<T extends { language: CardLanguage; cardProductId: number | null }>(
+    tx: Prisma.TransactionClient,
+    pieces: readonly T[],
+    versionKey: string | null,
+  ): Promise<T[]> {
+    const stamps = await this.pricing.findStampedProducts(pieces.map((p) => p.cardProductId), tx);
+    const byKey = new Map<string, { version: VersionDTO; pieces: T[] }>();
+    for (const piece of pieces) {
+      const version = versionDtoOf(pieceVersionOf(piece, stamps));
+      const group = byKey.get(version.key) ?? { version, pieces: [] };
+      group.pieces.push(piece);
+      byKey.set(version.key, group);
+    }
+    if (versionKey != null) return byKey.get(versionKey)?.pieces ?? [];
+    if (byKey.size > 1) {
+      const versions = [...byKey.values()]
+        .sort((a, b) => LANGUAGE_ORDER[a.version.language] - LANGUAGE_ORDER[b.version.language] || a.version.key.localeCompare(b.version.key))
+        .map((g) => ({ version: g.version, available: g.pieces.length }));
+      throw BusinessException.validation('VERSION_CHOICE_REQUIRED', 'Several versions in stock: choose one (versionKey)', { versions });
+    }
+    return [...pieces];
   }
 
   /** Reconstruye la respuesta idempotente de la baja rápida desde el InventoryBatch persistido. */
