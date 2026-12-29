@@ -1438,3 +1438,4 @@ Literales bajo `admin.m7.cardShow.` en `frontend/messages/{es,en}.json` (es | en
 
 **Antes de publicar «Vender» (2026-12-28; CSB-SA-1, QB-1, QA-1, SA-3):** reglas, textos y CSB-68 a 77 en el anexo `API_CONTRACT_CARDSHOW_BOLETOS.md` §12; pregunta 9 en su §10.
 **Enmienda §12.1 (2026-12-29):** 5 por correo (dueño); lo no pagado retiene máx. la mitad (o 20) y después se compra sin apartado; nada depende de la IP (sin `originHmac`). **Descartado:** tope por red (un intermediario frenaría a todos), tope que rechace, captcha o verificar correo.
+**Ratificación §12.1 construido (2026-12-29):** pago no honrado, un texto neutro para todas las causas (descartado: motivo por causa, pide guardarlo); el panel rechaza `maxPerOrder` > 5 y muestra min(guardado, 5); 10 min sin `Retry-After`, ratificado.
