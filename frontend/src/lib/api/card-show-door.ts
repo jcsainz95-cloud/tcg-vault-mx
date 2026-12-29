@@ -54,12 +54,22 @@ export interface DoorSummary {
   arrived: number;
   toArrive: number;
   passArrived: number;
+  /** E7: boletos vendidos en la puerta y lo que se puede cobrar ahora (antes de E7: ceros y `false`). */
+  door: { card: number; cash: number };
+  cashCents: number;
+  pendingCount: number;
+  sells: { card: boolean; cash: boolean };
 }
 
 /** `offline`: no llegó respuesta (sin red o se agotó la espera); `link`: 401, el enlace ya no sirve. */
 export type DoorErrorKind = 'offline' | 'link' | 'rate' | 'error';
 export class DoorError extends Error {
-  constructor(public kind: DoorErrorKind) {
+  constructor(
+    public kind: DoorErrorKind,
+    /** `error.code` del servidor, si respondió con uno (`CS_SOLD_OUT`, `CS_ORDER_CLOSED`…). */
+    public code: string | null = null,
+    public details: Record<string, unknown> = {},
+  ) {
     super(kind);
     this.name = 'DoorError';
   }
@@ -133,10 +143,14 @@ export function parseDoorSummary(raw: unknown): DoorSummary {
     arrived: int(r.arrived) ?? 0,
     toArrive: int(r.toArrive) ?? 0,
     passArrived: int(r.passArrived) ?? 0,
+    door: { card: int(rec(r.door).card) ?? 0, cash: int(rec(r.door).cash) ?? 0 },
+    cashCents: int(r.cashCents) ?? 0,
+    pendingCount: int(r.pendingCount) ?? 0,
+    sells: { card: rec(r.sells).card === true, cash: rec(r.sells).cash === true },
   };
 }
 
-async function call(token: string, path: string, body?: unknown, signal?: AbortSignal): Promise<unknown> {
+export async function doorCall(token: string, path: string, body?: unknown, signal?: AbortSignal): Promise<unknown> {
   if (config.useMocks) {
     const { mockDoor } = await import('./card-show-door.mock');
     return mockDoor(path, body);
@@ -157,8 +171,10 @@ async function call(token: string, path: string, body?: unknown, signal?: AbortS
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (res.status === 401) throw new DoorError('link');
-    if (res.status === 429) throw new DoorError('rate');
-    if (!res.ok) throw new DoorError('error');
+    if (!res.ok) {
+      const error = rec(rec(await res.json().catch(() => null)).error);
+      throw new DoorError(res.status === 429 ? 'rate' : 'error', str(error.code), rec(error.details));
+    }
     // El cuerpo cortado a media descarga también es «sin conexión».
     return await res.json();
   } catch (e) {
@@ -170,12 +186,12 @@ async function call(token: string, path: string, body?: unknown, signal?: AbortS
   }
 }
 
-export const getDoorSummary = async (token: string): Promise<DoorSummary> => parseDoorSummary(await call(token, '/summary'));
-export const scanDoor = async (token: string, code: string): Promise<DoorCheck> => parseDoorCheck(await call(token, '/scan', { code }));
+export const getDoorSummary = async (token: string): Promise<DoorSummary> => parseDoorSummary(await doorCall(token, '/summary'));
+export const scanDoor = async (token: string, code: string): Promise<DoorCheck> => parseDoorCheck(await doorCall(token, '/scan', { code }));
 export const checkinDoor = async (token: string, kind: DoorKind, id: string): Promise<DoorCheck> =>
-  parseDoorCheck(await call(token, '/checkin', { kind, id }));
+  parseDoorCheck(await doorCall(token, '/checkin', { kind, id }));
 export const searchDoorTickets = async (token: string, q: string, signal?: AbortSignal): Promise<DoorTicket[]> =>
-  parseDoorTickets(await call(token, `/tickets?q=${encodeURIComponent(q)}`, undefined, signal));
+  parseDoorTickets(await doorCall(token, `/tickets?q=${encodeURIComponent(q)}`, undefined, signal));
 
 /* ── El enlace guardado en este teléfono (§2.4) ───────────────────────────────────────────────────────────────────── */
 
