@@ -13,12 +13,10 @@ import { CardShowSettlementService } from '../../src/modules/card-show/eventos/c
 import { CardShowOrderJobsService } from '../../src/modules/card-show/eventos/card-show-order-jobs.service';
 import { CardShowMostradorService } from '../../src/modules/card-show/card-show-mostrador.service';
 import { CardShowMailService } from '../../src/modules/card-show/card-show-mail.service';
-import { SettingsService } from '../../src/modules/settings/settings.service';
 import { CreateCardShowDoorOrderDto } from '../../src/modules/card-show/eventos/card-show-door.dto';
 import { CardShowTokensService } from '../../src/modules/card-show/card-show-tokens.service';
 import { todayInTz } from '../../src/modules/card-show/eventos/event-time.util';
 import { MOSTRADOR_CONFIG_KEY } from '../../src/modules/card-show/card-show.constants';
-import { taxBaseCentsOf } from '../../src/common/money';
 
 jest.setTimeout(180_000);
 
@@ -40,7 +38,6 @@ describe('§CARDSHOW-PUERTA §11 — arreglos tras compuertas', () => {
   let link: CardShowMostradorService;
   let mail: CardShowMailService;
   let adminId: string;
-  let ivaRatePct: number;
   let stripe = new FakeStripe();
   const eventIds: string[] = [];
   let seq = 0;
@@ -87,9 +84,6 @@ describe('§CARDSHOW-PUERTA §11 — arreglos tras compuertas', () => {
         `${e.getStatus?.()} ${e.code} ${JSON.stringify(e.details && Object.keys(e.details).length ? e.details : null)}`,
     );
   const intents = () => [...stripe.intents.values()].map((i) => i.status);
-  const audits = (orderId: string) => h.prisma.auditLog.findMany({ where: { action: 'card_show.cash_sale', entityId: orderId } });
-  const cut = (dayId: string, countedCents: number, over: Record<string, unknown> = {}, now = NOON) =>
-    door.closeCut({ dayId, countedCents, closedByName: 'Cajera Inventada', clientKey: randomUUID(), ...over } as never, now);
 
   const wipe = async () => {
     const p = h.prisma;
@@ -114,7 +108,6 @@ describe('§CARDSHOW-PUERTA §11 — arreglos tras compuertas', () => {
     jobs = h.app.get(CardShowOrderJobsService);
     link = h.app.get(CardShowMostradorService);
     mail = h.app.get(CardShowMailService);
-    ivaRatePct = (await h.app.get(SettingsService).getIvaDials()).ivaRatePct;
     adminId = (await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.admin.email } })).id;
   });
   afterEach(async () => {
