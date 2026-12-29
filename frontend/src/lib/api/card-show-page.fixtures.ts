@@ -11,7 +11,7 @@ export const RAW_EVENT = {
     { date: '2027-02-13', opensAt: '10:00', closesAt: '19:00' },
     { date: '2027-02-14', opensAt: '10:00', closesAt: '19:00' },
   ],
-  entry: { name: 'Entrada general', note: 'Vale sábado y domingo · menores entran con su tutor', priceCents: 15000, left: null },
+  entry: { name: 'Entrada general', note: 'Vale sábado y domingo · menores entran con su tutor', priceCents: 15000, left: null, reason: 'notOpenYet' },
   tournaments: [
     { id: 't1', name: 'Pokémon TCG', game: 'Pokémon TCG', format: 'Estándar', date: '2027-02-13', startsAt: '11:00', priceCents: 30000, left: 6, minorsPolicy: 'with_guardian', requiresPlayerId: false, prizesText: '1.º caja de sobres' },
     { id: 't2', name: 'Lorcana', game: 'Lorcana', format: 'Core', date: '2027-02-14', startsAt: '11:00', priceCents: 20000, left: 0, minorsPolicy: 'with_guardian', requiresPlayerId: false, prizesText: null },
@@ -55,4 +55,32 @@ export const RAW_AFTER = {
   sections: [],
   notifyOpen: true,
   recap: { name: 'Card Show Vol. 2', dates: ['2027-02-13', '2027-02-14'], attendees: 470, tournaments: 4, tables: 18, winners: [{ tournamentName: 'Pokémon TCG', place: 1, name: 'Ana <b>López</b>' }] },
+};
+/** `pass` de `/card-show/page` y `/card-show/offer` (API_CONTRACT_CARDSHOW_BOLETOS §5). */
+export const RAW_PASS = {
+  year: 2027,
+  selling: false,
+  reason: 'notOpenYet',
+  unitCents: 15000,
+  left: 200,
+  entries: 3,
+  earlyMinutes: 30,
+  lastSaleDay: '2027-04-18',
+  onCancel: 'share',
+  moreEditions: 2,
+  editions: [{ dates: ['2027-04-17', '2027-04-18'], venueName: 'Sede de prueba', cancelled: false }],
+};
+
+/** Modo MOCKS (Playwright): en venta pronto, con Early Bird y Pase anual con una sola edición anunciada. */
+export const RAW_BOLETOS = {
+  ...RAW_ON_SALE_SOON,
+  event: {
+    ...RAW_EVENT,
+    days: [{ date: '2027-04-17', opensAt: '10:00', closesAt: '19:00' }, { date: '2027-04-18', opensAt: '10:00', closesAt: '18:00' }],
+    entry: { name: 'Entrada general', note: null, priceCents: 6000, left: null, tier: 'early', dayPriceCents: 10000, earlyLastDay: null, reason: 'notOpenYet' },
+    heroImageUrl: null,
+    partners: [],
+    tournaments: [],
+  },
+  pass: RAW_PASS,
 };

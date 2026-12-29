@@ -21,6 +21,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { MAX_AMOUNT_CENTS, MAX_DAYS, MAX_RULES, MAX_TABLES, MIN_PRICE_CENTS } from './card-show-events.constants';
+import { ACCOUNT_LIMIT } from './card-show-order-lock.util';
 
 const NO_ANGLE = /^[^<>\u0000]*$/; // texto plano: sin `<`/`>` (nada se pinta como HTML)
 const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -48,7 +49,10 @@ abstract class EventFieldsDto {
   @IsOptional() @IsString() @MaxLength(300) @Matches(NO_ANGLE) entryNote?: string | null;
   @IsOptional() @IsInt() @Min(MIN_PRICE_CENTS) @Max(MAX_AMOUNT_CENTS) entryPriceCents?: number | null;
   @IsOptional() @IsInt() @Min(1) @Max(1_000_000) entryCapacity?: number | null;
-  @IsOptional() @IsInt() @Min(1) @Max(10) maxPerOrder?: number;
+  // §CARDSHOW-BOLETOS §1: Early Bird (vacío = no hay). `onlineSalesEnabled` solo en el `PATCH` (el evento nace apagado).
+  @IsOptional() @IsInt() @Min(MIN_PRICE_CENTS) @Max(MAX_AMOUNT_CENTS) earlyPriceCents?: number | null;
+  @IsOptional() @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) earlyLastDay?: string | null;
+  @IsOptional() @IsInt() @Min(1) @Max(ACCOUNT_LIMIT) maxPerOrder?: number;
   @IsOptional() @IsBoolean() doorCardEnabled?: boolean;
   @IsOptional() @IsBoolean() cashEnabled?: boolean;
   @IsOptional() @IsInt() @Min(0) @Max(MAX_AMOUNT_CENTS) tablePriceCents?: number | null;
@@ -64,6 +68,8 @@ export class CreateEventDto extends EventFieldsDto {
 export class PatchEventDto extends EventFieldsDto {
   @IsInt() @Min(1) version!: number;
   @IsOptional() @IsDateString() announceAt?: string | null;
+  @IsOptional() @IsBoolean() passEligible?: boolean; // §CARDSHOW-BOLETOS §3: «Cuenta para el Pase anual»
+  @IsOptional() @IsBoolean() onlineSalesEnabled?: boolean; // §CARDSHOW-BOLETOS §11: «Venta en línea»
 }
 
 export class DuplicateEventDto {

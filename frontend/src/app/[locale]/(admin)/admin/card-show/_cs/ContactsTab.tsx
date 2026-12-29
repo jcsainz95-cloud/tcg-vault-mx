@@ -17,7 +17,7 @@ import {
   addCsNote, createCsContact, exportCsContactsCsv, getCsContact, listCsContacts, listCsEvents, unsubscribeCsContact,
   type CsContactDetail, type CsContactEventHistory, type CsContactFilters, type CsContactSort, type CsContactListItem, type CsContactType, type CsNotifyKindFilter, type CsCsvPurpose, type CsFollowUp,
 } from '@/lib/api/card-show-events';
-import type { CsLegacyEntry } from '@/lib/api/card-show-events';
+import type { CsContactPass, CsLegacyEntry } from '@/lib/api/card-show-events';
 import { formatMoneyCents } from '@/lib/format';
 import { mailtoHref } from '@/lib/safe-href';
 import type { AppLocale } from '@/i18n/routing';
@@ -224,8 +224,11 @@ function FichaBody({ d, onClose, closeLabel, t }: { d: CsContactDetail; onClose:
       </div>
 
       <Eyebrow>{t('history')}</Eyebrow>
-      {d.events.length === 0 ? <p className="text-sm text-muted">{t('noEvents')}</p> : d.events.map((e) => <EventHistory key={e.event.id} e={e} contact={d} />)}
+      {/* §11: la compra de pases no liga evento; con pases, «Sin eventos todavía.» mentiría. */}
+      {d.events.length === 0 && !d.passes?.length && <p className="text-sm text-muted">{t('noEvents')}</p>}
+      {d.events.map((e) => <EventHistory key={e.event.id} e={e} contact={d} />)}
       <InterestedNext entries={d.interestedInNext ?? []} />
+      <Passes passes={d.passes ?? []} />
 
       <section className="flex flex-col gap-2 border-t border-border pt-4">
         <Eyebrow>{t('unsubTitle')}</Eyebrow>
@@ -270,12 +273,19 @@ function useLegacyText() {
   return legacyText;
 }
 
+/** « · Devuelta» | « · En disputa» | « · Cancelada» al final de la línea; `paid`, sin estado o desconocido: nada. */
+function useStatusSuffix() {
+  const t = useTranslations('admin.csx.ct.purchaseState');
+  return (status?: string) => (status === 'refunded' || status === 'disputed' || status === 'cancelled' ? ` · ${t(status)}` : '');
+}
+
 function EventHistory({ e, contact }: { e: CsContactEventHistory; contact: CsContactDetail }) {
   const t = useTranslations('admin.csx.ct');
   const locale = useLocale() as AppLocale;
   const fuText = useFollowUpText();
   const money = (c: number) => formatMoneyCents(c, locale);
   const legacyText = useLegacyText();
+  const statusSuffix = useStatusSuffix();
   const biz = isBiz(contact.types);
   return (
     <div className="flex flex-col gap-2 border-t border-border pt-3" data-testid={`cs-hist-${e.event.id}`}>
@@ -283,7 +293,10 @@ function EventHistory({ e, contact }: { e: CsContactEventHistory; contact: CsCon
       {biz && <p className="text-sm"><b className="font-medium">{t('followUp')}: </b>{fuText(e.followUp)}</p>}
       {e.purchases.map((p) => (
         <div key={p.number} className="text-sm">
-          {t('purchase', { number: p.number, date: shortDate(p.date, locale), channel: t(p.channel), method: p.paymentMethod ? t(p.paymentMethod) : '—', total: money(p.totalCents) })}
+          <span data-testid={`cs-purchase-${p.number}`}>
+            {t('purchase', { number: p.number, date: shortDate(p.date, locale), channel: t(p.channel), method: p.paymentMethod ? t(p.paymentMethod) : '—', total: money(p.totalCents) })}
+            {statusSuffix(p.status)}
+          </span>
           <ul className="mt-1 flex flex-col gap-0.5 text-muted">
             {p.attendees.map((a, i) => (
               <li key={i}>
@@ -309,6 +322,36 @@ function InterestedNext({ entries }: { entries: CsLegacyEntry[] }) {
     <div className="flex flex-col gap-2 border-t border-border pt-3" data-testid="cs-interested-next">
       <b className="font-medium">{t('interestedNext')}</b>
       {entries.map((l, i) => <p key={i} className="text-sm">{legacyText(l)}</p>)}
+    </div>
+  );
+}
+
+/** Pases anuales del contacto: no cuelgan de un evento. Sin pases no se pinta nada. */
+function Passes({ passes }: { passes: CsContactPass[] }) {
+  const t = useTranslations('admin.csx.ct');
+  const ta = useTranslations('admin.csx.att');
+  const locale = useLocale() as AppLocale;
+  const statusSuffix = useStatusSuffix();
+  if (passes.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-2 border-t border-border pt-3" data-testid="cs-passes">
+      <b className="font-medium">{t('passes')}</b>
+      {passes.map((p) => {
+        const pay = `payment.${p.paymentMethod}`;
+        return (
+          <div key={p.number} className="text-sm">
+            <span data-testid={`cs-pass-${p.number}`}>
+              {t('passPurchase', { number: p.number, date: shortDate(p.date, locale), method: p.paymentMethod && ta.has(pay) ? ta(pay) : '—', total: formatMoneyCents(p.totalCents, locale) })}
+              {statusSuffix(p.status)}
+            </span>
+            <ul className="mt-1 flex flex-col gap-0.5 text-muted">
+              {p.holders.map((h, i) => (
+                <li key={i} className="[overflow-wrap:anywhere]">{h.name} · {ta('used', { used: String(h.used), entries: String(h.entries) })}</li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
     </div>
   );
 }

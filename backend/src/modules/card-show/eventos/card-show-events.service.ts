@@ -1,13 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { BusinessException } from '../../../common/business.exception';
 import { runSerializable } from '../../../common/serializable-retry';
+import { liveAt, occupyingCapacity } from './card-show-boletos.service';
+import { CardShowPageCache } from './card-show-page.cache';
 import { AuditService } from '../../audit/audit.service';
 import { CardShowMostradorService } from '../card-show-mostrador.service';
 import { CONTACT_SETTINGS_KEY, LEGACY_EVENT_SLUG, WHATSAPP_RE } from './card-show-events.constants';
+import { ACCOUNT_LIMIT } from './card-show-order-lock.util';
 import {
   CreateEventDto,
   CreateExpenseDto,
@@ -23,6 +25,8 @@ import {
   PutTablesDto,
 } from './card-show-events.dto';
 import { computeStage, eventWindow, EventStage } from './event-stage.util';
+import { moneyOf, paidSelect } from './card-show-sales.service';
+import { eventSaleState } from './event-sales.util';
 import { buildResult, CardShowResult, ResultInputs, ZERO_INPUTS } from './event-result.util';
 import { dayToIso, isRealIsoDay, isValidTimezone, todayInTz, zonedInstant } from './event-time.util';
 import { computeFollowUp, contactLabel } from './contact.util';
@@ -51,13 +55,9 @@ export class CardShowEventsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
-    private readonly config: ConfigService,
     private readonly mostrador: CardShowMostradorService,
+    private readonly pageCache: CardShowPageCache,
   ) {}
-
-  private salesEnabled(): boolean {
-    return (this.config.get<string>('CS_SALES_ENABLED') ?? '').trim().toLowerCase() === 'true';
-  }
 
   // ───────────────────────────── lectura ─────────────────────────────
 
@@ -78,7 +78,7 @@ export class CardShowEventsService {
         name: e.name,
         shortName: e.shortName,
         isLegacy: e.isLegacy,
-        stage: computeStage(e, e.days, now, this.salesEnabled()),
+        stage: computeStage(e, e.days, now, e.onlineSalesEnabled),
         announceAt: iso(e.announceAt),
         firstDate: e.days.length ? dayToIso(e.days[0].date) : null,
         lastDate: e.days.length ? dayToIso(e.days[e.days.length - 1].date) : null,
@@ -117,6 +117,8 @@ export class CardShowEventsService {
     const salesOpenAt = this.parseDate('salesOpenAt', dto.salesOpenAt);
     const salesCloseAt = this.parseDate('salesCloseAt', dto.salesCloseAt);
     this.assertSalesPair(salesOpenAt ?? null, salesCloseAt ?? null);
+    const earlyLastDay = this.parseDay('earlyLastDay', dto.earlyLastDay);
+    this.assertEarlyBelowDay(dto.earlyPriceCents ?? null, dto.entryPriceCents ?? null);
     const base = dto.slug ?? this.slugify(dto.shortName as string);
     for (let attempt = 0; attempt < 6; attempt++) {
       const slug = attempt === 0 ? base : `${base}-${randomBytes(2).toString('hex')}`;
@@ -136,8 +138,11 @@ export class CardShowEventsService {
             ...(dto.entryName ? { entryName: dto.entryName } : {}),
             entryNote: dto.entryNote ?? null,
             entryPriceCents: dto.entryPriceCents ?? null,
+            earlyPriceCents: dto.earlyPriceCents ?? null,
+            earlyLastDay: earlyLastDay ?? null,
             entryCapacity: dto.entryCapacity ?? null,
-            ...(dto.maxPerOrder !== undefined ? { maxPerOrder: dto.maxPerOrder } : {}),
+            // §CARDSHOW-BOLETOS §12.1 a): sin mandarlo nace en 5 (el defecto de la base, 10, no se migra).
+            maxPerOrder: dto.maxPerOrder ?? ACCOUNT_LIMIT,
             ...(dto.doorCardEnabled !== undefined ? { doorCardEnabled: dto.doorCardEnabled } : {}),
             ...(dto.cashEnabled !== undefined ? { cashEnabled: dto.cashEnabled } : {}),
             tablePriceCents: dto.tablePriceCents ?? null,
@@ -146,6 +151,7 @@ export class CardShowEventsService {
           include: eventInclude,
         });
         await this.audit.log({ actorUserId, action: 'card_show.event_created', entityType: 'CardShowEvent', entityId: ev.id });
+        this.pageCache.clear();
         return this.eventView(ev, now);
       } catch (e) {
         if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') continue;
@@ -156,11 +162,12 @@ export class CardShowEventsService {
   }
 
   async patch(id: string, dto: PatchEventDto, actorUserId: string, now: number = Date.now()) {
-    this.rejectNulls(dto as unknown as Record<string, unknown>, ['name', 'shortName', 'venueName', 'timezone', 'entryName', 'maxPerOrder', 'doorCardEnabled', 'cashEnabled', 'rules']);
+    this.rejectNulls(dto as unknown as Record<string, unknown>, ['name', 'shortName', 'venueName', 'timezone', 'entryName', 'maxPerOrder', 'doorCardEnabled', 'cashEnabled', 'rules', 'onlineSalesEnabled']);
     const announceAt = this.parseDate('announceAt', dto.announceAt);
     const salesOpenAt = this.parseDate('salesOpenAt', dto.salesOpenAt);
     const salesCloseAt = this.parseDate('salesCloseAt', dto.salesCloseAt);
     if (dto.timezone !== undefined && !isValidTimezone(dto.timezone)) throw bad('timezone');
+    const earlyLastDay = this.parseDay('earlyLastDay', dto.earlyLastDay);
     const out = await runSerializable(
       this.prisma,
       async (tx) => {
@@ -176,19 +183,40 @@ export class CardShowEventsService {
           entryPriceCents: dto.entryPriceCents === undefined ? ev.entryPriceCents : dto.entryPriceCents,
         };
         this.assertSalesPair(post.salesOpenAt, post.salesCloseAt);
+        this.assertEarlyBelowDay(dto.earlyPriceCents === undefined ? ev.earlyPriceCents : dto.earlyPriceCents, post.entryPriceCents);
+        // §CARDSHOW-BOLETOS §3: la casilla del Pase anual solo cambia antes de anunciar.
+        if (dto.passEligible !== undefined && dto.passEligible !== ev.passEligible && ev.announceAt && ev.announceAt.getTime() <= now) throw conflict('CS_EVENT_HAS_PASSES');
+        // §7: con boletos vivos la zona no cambia (movería la hora de cada día vendido).
+        if (dto.timezone !== undefined && dto.timezone !== ev.timezone) {
+          const inUse = await this.daysWithLiveTickets(tx, id, ev.days);
+          if (inUse.length) throw conflict('CS_DAY_IN_USE', { dates: inUse });
+        }
         const ann = post.announceAt;
+        // §CARDSHOW-BOLETOS §3: con ventas vivas no se retira el anuncio.
+        if (!ann || ann.getTime() > now) await this.assertNoLiveSales(tx, ev, now);
         if (ann) {
           await this.assertAnnounceable(tx, ev, { ...post, announceAt: ann, days: ev.days }, now);
         }
+        // §CARDSHOW-BOLETOS §11: PRENDER (apagado ⇒ prendido) exige el evento completo como para anunciarlo; apagar, nada.
+        const flipped = dto.onlineSalesEnabled !== undefined && dto.onlineSalesEnabled !== ev.onlineSalesEnabled;
+        if (flipped && dto.onlineSalesEnabled) {
+          const tournaments = await tx.cardShowTournament.findMany({ where: { eventId: id }, select: { active: true, dayId: true } });
+          const missing = this.missingForAnnounce(post, ev.days, tournaments);
+          if (missing.length) throw conflict('CS_EVENT_INCOMPLETE', { missing });
+        }
         const data: Prisma.CardShowEventUpdateManyMutationInput = { version: { increment: 1 } };
-        const copy = ['name', 'shortName', 'venueName', 'venueArea', 'venueAddress', 'timezone', 'entryName', 'entryNote', 'entryPriceCents', 'entryCapacity', 'maxPerOrder', 'doorCardEnabled', 'cashEnabled', 'tablePriceCents'] as const;
+        const copy = ['name', 'shortName', 'venueName', 'venueArea', 'venueAddress', 'timezone', 'entryName', 'entryNote', 'entryPriceCents', 'earlyPriceCents', 'passEligible', 'onlineSalesEnabled', 'entryCapacity', 'maxPerOrder', 'doorCardEnabled', 'cashEnabled', 'tablePriceCents'] as const;
         for (const k of copy) if ((dto as unknown as Record<string, unknown>)[k] !== undefined) (data as Record<string, unknown>)[k] = (dto as unknown as Record<string, unknown>)[k];
         if (announceAt !== undefined) data.announceAt = announceAt;
         if (salesOpenAt !== undefined) data.salesOpenAt = salesOpenAt;
         if (salesCloseAt !== undefined) data.salesCloseAt = salesCloseAt;
+        if (earlyLastDay !== undefined) data.earlyLastDay = earlyLastDay;
         if (dto.rules !== undefined) data.rulesJson = dto.rules as unknown as Prisma.InputJsonValue;
         if (dto.entryCapacity !== undefined && dto.entryCapacity !== null) {
-          const sold = await tx.cardShowTicket.count({ where: { eventId: id, status: { in: ['reserved', 'valid'] } } });
+          // §CARDSHOW-BOLETOS §2: el cupo es POR DÍA; un boleto sin día ocupa lugar en todos.
+          const rows = await tx.cardShowTicket.groupBy({ by: ['dayId'], where: { eventId: id, ...occupyingCapacity(tx) }, _count: { _all: true } });
+          const noDay = rows.find((r) => r.dayId === null)?._count._all ?? 0;
+          const sold = noDay + Math.max(0, ...rows.filter((r) => r.dayId !== null).map((r) => r._count._all));
           if (dto.entryCapacity < sold) throw conflict('CS_CAPACITY_BELOW_SOLD', { sold });
         }
         const r = await tx.cardShowEvent.updateMany({ where: { id, version: dto.version }, data });
@@ -200,7 +228,9 @@ export class CardShowEventsService {
             entityType: 'CardShowEvent',
             entityId: id,
             // Solo claves tocadas y montos de la entrada; ⛔ sin textos libres ni datos personales.
-            after: { keys: Object.keys(dto).filter((k) => k !== 'version'), entryPriceCents: post.entryPriceCents, announceAt: iso(post.announceAt) },
+            // Prender o apagar la venta es decisión de dinero: además, antes y después.
+            ...(flipped ? { before: { onlineSalesEnabled: ev.onlineSalesEnabled } } : {}),
+            after: { keys: Object.keys(dto).filter((k) => k !== 'version'), entryPriceCents: post.entryPriceCents, announceAt: iso(post.announceAt), ...(flipped ? { onlineSalesEnabled: dto.onlineSalesEnabled } : {}) },
           },
           tx,
         );
@@ -208,6 +238,7 @@ export class CardShowEventsService {
       },
       { label: 'card-show.event.patch' },
     );
+    this.pageCache.clear();
     return this.eventView(out, now);
   }
 
@@ -235,6 +266,7 @@ export class CardShowEventsService {
             entryName: src.entryName,
             entryNote: src.entryNote,
             entryPriceCents: src.entryPriceCents,
+            earlyPriceCents: src.earlyPriceCents,
             entryCapacity: src.entryCapacity,
             maxPerOrder: src.maxPerOrder,
             doorCardEnabled: src.doorCardEnabled,
@@ -275,6 +307,7 @@ export class CardShowEventsService {
       },
       { label: 'card-show.event.duplicate' },
     );
+    this.pageCache.clear();
     return this.get(copyId, now);
   }
 
@@ -296,10 +329,18 @@ export class CardShowEventsService {
         const incoming = new Map(dto.days.map((d) => [d.date, d]));
         const existing = new Map(ev.days.map((d) => [dayToIso(d.date), d]));
         const removed = [...existing.entries()].filter(([date]) => !incoming.has(date));
+        // §CARDSHOW-BOLETOS §3: con ventas vivas la edición anunciada no cambia de año.
+        const yearOf = (dates: Iterable<string>) => [...dates].sort()[0]?.slice(0, 4);
+        if (yearOf(existing.keys()) !== yearOf(incoming.keys())) await this.assertNoLiveSales(tx, ev, now);
         const inUse: string[] = [];
         for (const [date, day] of removed) {
-          const [tn, arr] = await Promise.all([tx.cardShowTournament.count({ where: { dayId: day.id } }), tx.cardShowArrival.count({ where: { dayId: day.id } })]);
-          if (tn + arr > 0) inUse.push(date);
+          const [tn, arr, tk, pe] = await Promise.all([
+            tx.cardShowTournament.count({ where: { dayId: day.id } }),
+            tx.cardShowArrival.count({ where: { dayId: day.id } }),
+            tx.cardShowTicket.count({ where: { dayId: day.id, status: { in: ['reserved', 'valid'] } } }),
+            tx.cardShowPassEntry.count({ where: { dayId: day.id } }),
+          ]);
+          if (tn + arr + tk + pe > 0) inUse.push(date);
         }
         if (inUse.length) throw conflict('CS_DAY_IN_USE', { dates: inUse });
         if (ev.announceAt) {
@@ -321,6 +362,7 @@ export class CardShowEventsService {
       },
       { label: 'card-show.event.days' },
     );
+    this.pageCache.clear();
     return { days: out.map((d) => this.dayView(d)) };
   }
 
@@ -634,13 +676,14 @@ export class CardShowEventsService {
 
   async summary(id: string, now: number = Date.now()) {
     const ev = await this.loadEvent(this.prisma, id);
-    const stage = computeStage(ev, ev.days, now, this.salesEnabled());
+    const stage = computeStage(ev, ev.days, now, ev.onlineSalesEnabled);
     const [tournaments, tables, sponsorships, expenses, orders, cuts, tickets] = await Promise.all([
       this.prisma.cardShowTournament.findMany({ where: { eventId: id } }),
       this.prisma.cardShowTable.findMany({ where: { eventId: id }, select: { contactId: true, paidAt: true } }),
       this.prisma.cardShowSponsorship.findMany({ where: { eventId: id }, select: { amountCents: true, paidAt: true, showOnPage: true, logoKey: true } }),
       this.prisma.cardShowExpense.findMany({ where: { eventId: id } }),
-      this.prisma.cardShowTicketOrder.findMany({ where: { eventId: id, status: 'paid' }, select: { totalCents: true, paymentMethod: true, stripeFeeCents: true } }),
+      // §12.2: toda compra COBRADA, de cualquier estado; lo devuelto y disputado se resta como en «Ventas».
+      this.prisma.cardShowTicketOrder.findMany({ where: { eventId: id, kind: 'day', paidAt: { not: null } }, select: { ...paidSelect, status: true } }),
       this.prisma.cardShowCashCut.findMany({ where: { eventId: id }, select: { expectedCents: true, countedCents: true } }),
       this.prisma.cardShowTicket.count({ where: { eventId: id, status: 'valid' } }),
     ]);
@@ -658,7 +701,7 @@ export class CardShowEventsService {
       sponsorships: sponsorships.length,
       sponsorshipsPaid: sponsorships.filter((s) => s.paidAt).length,
       ticketsSold: tickets,
-      ordersPaid: orders.length,
+      ordersPaid: orders.filter((o) => o.status === 'paid').length,
       entriesSold: tickets, // nombres que lee el panel
       tournamentEntries: await this.prisma.cardShowTournamentEntry.count({ where: { status: 'valid', tournament: { eventId: id } } }),
     };
@@ -669,16 +712,18 @@ export class CardShowEventsService {
     } else {
       const card = orders.filter((o) => o.paymentMethod === 'card');
       const cash = orders.filter((o) => o.paymentMethod === 'cash');
+      // Una sola aritmética con «Ventas» (§11): el Resumen ES su neto y su comisión.
+      const money = moneyOf(orders, 0);
       const prizesPlanned = activeTournaments.reduce((a, t) => a + (t.prizePlannedCostCents ?? 0), 0);
       const prizeExpensesPlanned = expenses.filter((x) => x.category === 'prizes').reduce((a, x) => a + x.plannedCents, 0);
       const inputs: ResultInputs = {
-        ticketsCardCents: card.reduce((a, o) => a + o.totalCents, 0),
-        ticketsCashCents: cash.reduce((a, o) => a + o.totalCents, 0),
+        ticketsCardCents: moneyOf(card, 0).netCents,
+        ticketsCashCents: moneyOf(cash, 0).netCents,
         tablesCents: tablePrices.reduce((a, t) => a + t.priceCents, 0),
         sponsorshipsCents: sponsorships.filter((s) => s.paidAt).reduce((a, s) => a + s.amountCents, 0),
         shortfallCents: cuts.reduce((a, c) => a + Math.max(0, c.expectedCents - c.countedCents), 0),
         expensesCents: expenses.reduce((a, x) => a + (x.paidCents ?? 0), 0),
-        cardFeeCents: card.reduce((a, o) => a + (o.stripeFeeCents ?? 0), 0),
+        cardFeeCents: money.feeCents,
         cardFeeEstimated: card.some((o) => o.stripeFeeCents === null && o.totalCents > 0),
         // Informativo, NO resta: gastos planeados sin pagar + premios planeados sin gasto de premios que los cubra.
         plannedUnpaidCents:
@@ -768,6 +813,40 @@ export class CardShowEventsService {
     return d;
   }
 
+  /** `YYYY-MM-DD` real → `Date` de columna `@db.Date`; `null` borra; `undefined` no toca. */
+  private parseDay(field: string, v: string | null | undefined): Date | null | undefined {
+    if (v === undefined) return undefined;
+    if (v === null) return null;
+    if (!isRealIsoDay(v)) throw bad(field);
+    return new Date(`${v}T00:00:00Z`);
+  }
+
+  private assertEarlyBelowDay(early: number | null, day: number | null): void {
+    if (early !== null && day !== null && early > day) throw BusinessException.badRequest('CS_EARLY_ABOVE_DAY', 'CS_EARLY_ABOVE_DAY', { field: 'earlyPriceCents' });
+  }
+
+  /**
+   * §CARDSHOW-BOLETOS §3 (CSB-27): un evento ANUNCIADO con boletos vivos, o edición de un año con pases vivos (`valid`, o
+   * `reserved` vigente), no puede retirar su anuncio ni cambiar de año. Solo dentro de `runSerializable`: la compra también
+   * es serializable y relee el anuncio, así que una compra y un retiro a la vez no pasan los dos.
+   */
+  private async assertNoLiveSales(tx: Tx, ev: EventWithDays, now: number): Promise<void> {
+    if (!ev.announceAt || ev.announceAt.getTime() > now) return;
+    const first = ev.days.map((d) => dayToIso(d.date)).sort()[0];
+    const [tickets, passes] = await Promise.all([
+      tx.cardShowTicket.count({ where: { eventId: ev.id, ...liveAt(now, tx) } }),
+      first && ev.passEligible && !ev.isLegacy ? tx.cardShowPass.count({ where: { season: { year: Number(first.slice(0, 4)) }, ...liveAt(now, tx) } }) : Promise.resolve(0),
+    ]);
+    if (tickets + passes > 0) throw conflict('CS_EVENT_HAS_SALES');
+  }
+
+  /** Fechas (ISO) con boletos `reserved|valid`; un boleto sin día cuenta para todos los días del evento. */
+  private async daysWithLiveTickets(tx: Tx, eventId: string, days: EventWithDays['days']): Promise<string[]> {
+    const rows = await tx.cardShowTicket.groupBy({ by: ['dayId'], where: { eventId, status: { in: ['reserved', 'valid'] } }, _count: { _all: true } });
+    const all = rows.some((r) => r.dayId === null);
+    return days.filter((d) => all || rows.some((r) => r.dayId === d.id)).map((d) => dayToIso(d.date));
+  }
+
   private assertSalesPair(open: Date | null, close: Date | null): void {
     if (open && close && open.getTime() >= close.getTime()) throw bad('salesCloseAt', 'salesCloseAt must be after salesOpenAt');
   }
@@ -851,8 +930,8 @@ export class CardShowEventsService {
     if (days.length < 1) missing.push('days');
     if (!ev.venueName || !ev.venueName.trim()) missing.push('venue');
     if (ev.entryPriceCents === null || ev.entryPriceCents < 1000) missing.push('entryPrice');
-    const { start } = eventWindow(ev, days);
-    const coherent = !!ev.salesOpenAt && !!ev.salesCloseAt && ev.salesOpenAt.getTime() < ev.salesCloseAt.getTime() && (start === null || ev.salesCloseAt.getTime() <= start);
+    const { end } = eventWindow(ev, days);
+    const coherent = !!ev.salesOpenAt && !!ev.salesCloseAt && ev.salesOpenAt.getTime() < ev.salesCloseAt.getTime() && (end === null || ev.salesCloseAt.getTime() <= end); // §CARDSHOW-BOLETOS §1: la venta sigue durante el evento
     if (!coherent) missing.push('salesWindow');
     if (tournaments.some((t) => t.active && t.dayId === null)) missing.push('tournamentDay');
     return missing;
@@ -884,7 +963,7 @@ export class CardShowEventsService {
   }
 
   private eventView(ev: EventWithDays, now: number) {
-    const stage: EventStage = computeStage(ev, ev.days, now, this.salesEnabled());
+    const stage: EventStage = computeStage(ev, ev.days, now, ev.onlineSalesEnabled);
     return {
       id: ev.id,
       slug: ev.slug,
@@ -901,8 +980,13 @@ export class CardShowEventsService {
       entryName: ev.entryName,
       entryNote: ev.entryNote,
       entryPriceCents: ev.entryPriceCents,
+      earlyPriceCents: ev.earlyPriceCents,
+      earlyLastDay: ev.earlyLastDay ? dayToIso(ev.earlyLastDay) : null,
+      passEligible: ev.passEligible,
+      onlineSalesEnabled: ev.onlineSalesEnabled,
+      sale: eventSaleState(ev, ev.days, now),
       entryCapacity: ev.entryCapacity,
-      maxPerOrder: ev.maxPerOrder,
+      maxPerOrder: Math.min(ev.maxPerOrder, ACCOUNT_LIMIT), // §12.1 a): un evento guardado con 10 se ve como 5
       doorCardEnabled: ev.doorCardEnabled,
       cashEnabled: ev.cashEnabled,
       tablePriceCents: ev.tablePriceCents,

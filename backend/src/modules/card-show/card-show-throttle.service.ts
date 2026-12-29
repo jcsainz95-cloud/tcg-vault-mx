@@ -81,15 +81,23 @@ export class CardShowThrottleService {
   }
 
   async hitContactsExport(userId: string): Promise<ThrottleDecision> {
-    const key = `t:contacts-export:h:${userId}`;
+    return this.hitExport('hitContactsExport', `t:contacts-export:h:${userId}`, CardShowThrottleService.contactsExportLimit());
+  }
+
+  /** §CARDSHOW-BOLETOS §11: la descarga de asistentes (PII), 10/h por usuario del panel, en su propio cubo. Falla cerrado. */
+  async hitAttendeesExport(userId: string): Promise<ThrottleDecision> {
+    return this.hitExport('hitAttendeesExport', `t:attendees-export:h:${userId}`, THROTTLE.ATTENDEES_EXPORT_PER_HOUR);
+  }
+
+  private async hitExport(who: string, key: string, limit: number): Promise<ThrottleDecision> {
     let n: number;
     try {
       n = await this.store.hit(key, HOUR_MS);
     } catch (e) {
-      this.logger.warn(`Redis no respondió en hitContactsExport (${e instanceof Error ? e.message : String(e)}): exportación denegada (falla cerrado).`);
+      this.logger.warn(`Redis no respondió en ${who} (${e instanceof Error ? e.message : String(e)}): exportación denegada (falla cerrado).`);
       throw BusinessException.retriable('BUSY_TRY_AGAIN', 'try again');
     }
-    if (n > CardShowThrottleService.contactsExportLimit()) return this.deny(key);
+    if (n > limit) return this.deny(key);
     return ALLOW;
   }
 
@@ -121,6 +129,21 @@ export class CardShowThrottleService {
       this.failOpen('hitRegistro', e);
       return ALLOW;
     }
+  }
+
+  /** §CARDSHOW-BOLETOS §5 `POST /card-show/orders`: 30/10 min por IP. */
+  async hitOrder(ipKey: string): Promise<ThrottleDecision> {
+    return this.single(`t:cs-order:10m:${ipKey}`, 10 * MIN_MS, THROTTLE.ORDERS_PER_10MIN);
+  }
+
+  /** §CARDSHOW-BOLETOS §5 `POST /card-show/tickets/check`: 60/min por IP. */
+  async hitTicketCheck(ipKey: string): Promise<ThrottleDecision> {
+    return this.single(`t:cs-check:m:${ipKey}`, MIN_MS, THROTTLE.TICKET_CHECK_PER_MIN);
+  }
+
+  /** §CARDSHOW-BOLETOS §5 `POST /card-show/tickets/resend`: 10/h por IP. El de buzón (3/h) no responde `429`. */
+  async hitTicketResend(ipKey: string): Promise<ThrottleDecision> {
+    return this.single(`t:cs-resend:h:${ipKey}`, HOUR_MS, THROTTLE.TICKET_RESEND_PER_HOUR);
   }
 
   private async single(key: string, ttlMs: number, limit: number): Promise<ThrottleDecision> {

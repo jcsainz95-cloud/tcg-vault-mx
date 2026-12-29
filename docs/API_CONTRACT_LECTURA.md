@@ -20,6 +20,7 @@ Todos: `@Public()` + `FinanceReaderTokenGuard`, `GET`, `Cache-Control: no-store`
 - `pnl` = la respuesta de `pnlReport` tal cual: planos de `PnlComponents` (`incomeCents`, `shippingRevenueCents`, `cogsCents`, `stripeFeesCents`, `shippingCostCents`, `refundsCents`, `profitCents`, …) + `statement` (`salesCents`, `returnsAndRefunds`, `netRevenueCents`, `costOfSales`, `grossMarginCents`, `ebitdaCents`, `iva` MEMO, `netResultCents`) + `stripeFeeEstimatedOrders/Cents`, `feeIncludedSince` y la comparación contra el periodo anterior. Con ellos el asistente ve: ventas, venta neta, costo de producto (`cogsCents`), envíos, comisiones de Stripe, reembolsos, margen y utilidad.
 - `fixedCosts` = `breakdown(from,to)`: por concepto (nombre del concepto + centavos prorrateados) y total. Proyección: solo `concept`/`label`, `cents`, `totalCents`; ⛔ sin notas libres ni ids de usuario.
 - El `profitCents` del panel NO resta gastos fijos (`pnl-core.ts:130`); el asistente los recibe por separado y NO inventa «utilidad después de gastos fijos»: si la calcula, lo dice como suya.
+- Card Show: `pnl` trae además `cardShow` y `withCardShow`; qué viajan y la descripción de `finanzas` en MCP, en `API_CONTRACT_CARDSHOW_E4_FINANZAS.md` §4 («Entrada del conector»).
 
 **`/lectura/mas-vendido`** → `{ period, sort, cards[{cardId,name,number,setName,finish,productType,pieces,netCents}], sets[], sealed[] }` (las tres listas de `top`, recortadas a `limit`). Límite honesto: accesorios NO salen en `top`; solo agregados en `mix.byProductType.accessory` de `/lectura/ventas`.
 

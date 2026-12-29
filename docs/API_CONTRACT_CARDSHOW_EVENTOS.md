@@ -8,7 +8,7 @@ Regla de conflicto: PROJECT.md > este contrato > código.
 ## 0. Decisiones cerradas del dueño (literales en `HECHOS.md`, líneas 448-460)
 - Todo se paga; sin registro gratis ni doble opt-in; precios desde el panel.
 - **Una sola «Entrada general»** (vale todos los días); los torneos son agregados opcionales y exigen la entrada
-  de quien juega. Sin «entrada niño».
+  de quien juega. Sin «entrada niño». **SUSTITUIDO (por día, dos precios, <12 no paga): `API_CONTRACT_CARDSHOW_BOLETOS.md`.**
 - Quien paga da celular y correo; cada asistente solo nombre, apellido y «Es menor de edad» (autoriza quien paga).
   **Todos los QR van al correo de quien paga**; solo él entra a la base de avisos.
 - Avisos del próximo evento a todos, sin casilla: finalidad en el aviso de privacidad y baja en cada correo.
@@ -154,8 +154,8 @@ Un correo por contacto y evento al cruzar `announceAt`, con baja de un clic; bas
   preinscripciones, compras cuando existan) y, si no hay otro, el `createdAt` de su alta manual; `null` solo si
   nada la tiene (si la alta manual es anterior a su primer registro, gana el registro: «si no hay otro»). La lista muestra la columna «Registro» (fecha CDMX). `q` busca en `nameNorm`, marca y correo, sin acentos ni
   mayúsculas. Contacto con baja ⇒ correo enmascarado en la lista.
-- GET `…/contacts/:id` → ficha: datos, `notAsked[]`, y por evento: compras (número, fecha, canal, forma de pago,
-  total, asistentes con entrada, torneos y llegada), registros viejos (tipo, interés, rifa, preinscripción;
+- GET `…/contacts/:id` → ficha: datos, `notAsked[]`, y por evento: compras (solo con `paidAt`: número, fecha, canal, forma de pago,
+  total, `status` —si no es `paid`, sufijo: DECISIONES §CARDSHOW-E4—, asistentes con entrada, torneos y llegada), registros viejos (tipo, interés, rifa, preinscripción;
   llegada «sin dato»; cada uno con su fecha `createdAt`, visible en la ficha), mesas, patrocinios, `followUp`, notas `[{text, followUpOn, author, createdAt}]`, e `interestedInNext: LegacyEntry[]` (mismas formas
   `{kind, type, createdAt, …}` que los registros viejos por evento; los de §2.3 fuera de toda ventana; `[]` si no hay,
   nunca boolean). La ficha los pinta en un bloque «Interesado en el próximo Card Show» con la fecha de cada registro.

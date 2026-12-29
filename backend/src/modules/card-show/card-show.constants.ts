@@ -61,10 +61,14 @@ export const LINK_TTL_SIGNUP_MS = 72 * 60 * 60 * 1000; // 72 h (torneo)
 
 // ── Throttle por IP en Redis (C7, §CARDSHOW.4) ──
 export const THROTTLE = {
+  // §CARDSHOW-BOLETOS §12.1 c): holgados, para que un intermediario no frene a todos (ninguna capa de dinero depende de la IP).
+  TICKET_RESEND_PER_HOUR: 100, // `tickets/resend`, 100/h por IP (y 3/h por buzón)
+  TICKET_CHECK_PER_MIN: 60, // §CARDSHOW-BOLETOS §5: `tickets/check`, 60/min por IP
+  ORDERS_PER_10MIN: 300, // §12.1 c): compras, 300/10 min por IP (⇒ 429 en la 301.ª)
   POST_PER_MIN: 5, // 5/min por IP en cada endpoint de POST
   POST_PER_HOUR: 20, // 20/h por IP en cada endpoint de POST
   GLOBAL_PER_MIN: 60, // 60/min global (todas las IP)
-  FORM_TOKEN_PER_HOUR: 120, // ⭐v1.98 M-87 (IMP-6): 120/h por IP en GET /form-token (⇒ 429 en la 121.ª; antes 30/h). Holgura para IP compartida por NAT en Wi-Fi de evento; riesgo bajo (no crea filas ni correo). §CARDSHOW.5.
+  FORM_TOKEN_PER_HOUR: 1200, // §CARDSHOW-BOLETOS §12.1 c): 1200/h por IP en GET /form-token (⇒ 429 en la 1201.ª; antes 120/h, §CARDSHOW.5).
   CONFIRM_PER_MIN: 30, // 30/min por IP en /confirm,/unsubscribe,/cancel (⇒ 429 en la 31.ª)
   TOURNAMENT_COUNT_PER_MIN: 60, // ⭐M-90 60/min por IP en GET /tournament/count (⇒ 429 en la 61.ª). §CARDSHOW.12-bis
   MOSTRADOR_PER_MIN: 240, // §CARDSHOW-MOSTRADOR: 240/min por sha256(token) (⇒ 429 en la 241.ª; varios dispositivos comparten el enlace); ⛔ NO por IP (Wi-Fi compartido del evento)
@@ -74,6 +78,7 @@ export const THROTTLE = {
   NOTIFY_PER_HOUR: 5, // §CARDSHOW-EVENTOS E2: «Avísame del próximo» 5/h por IP (⇒ 429 en la 6.ª)
   NOTIFY_GLOBAL_PER_HOUR: 600, // y tope global por hora (todas las IP)
   CONTACTS_EXPORT_PER_HOUR: 10, // §CARDSHOW-EVENTOS: 10 descargas de contactos/h por usuario del panel (⇒ 429 en la 11.ª)
+  ATTENDEES_EXPORT_PER_HOUR: 10, // §CARDSHOW-BOLETOS §11: 10 descargas de asistentes/h por usuario del panel
 } as const;
 export const MIN_MS = 60_000;
 export const HOUR_MS = 60 * 60 * 1000;
@@ -81,6 +86,7 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 
 // ── Tope por buzón (C2, §CARDSHOW.8) ──
 export const MAILBOX = {
+  TICKET_RESEND_PER_HOUR: 3, // §CARDSHOW-BOLETOS §5: «Reenviar mis boletos», 3/h por buzón (haya o no compra)
   UNCONFIRMED_MAX: 2, // buzón NO confirmado: máx 2 confirmaciones en toda la campaña
   UNCONFIRMED_GAP_MS: 24 * 60 * 60 * 1000, // separadas ≥ 24 h
   CONFIRMED_MAX_PER_DAY: 4, // buzón confirmado: máx 4 correos / 24 h (el 5.º no sale)

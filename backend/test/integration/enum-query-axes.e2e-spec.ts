@@ -161,6 +161,8 @@ import { DEMAND_DIRS, DEMAND_LIMIT_VALUES, DEMAND_SORTS } from '../../src/module
 import { WISHLIST_DEMAND_DIRS, WISHLIST_DEMAND_SORTS } from '../../src/modules/wishlist/wishlist-demand.service';
 // ⭐ C-EQ-1 v1.93⟨cardshow⟩ (§CARDSHOW.15) — dominios R de los estados del panel (enum MENOS `pending`).
 import { CONTACT_SORT_VALUES } from '../../src/modules/card-show/eventos/card-show-contacts.dto';
+import { ATTENDEE_ARRIVED, ATTENDEE_KINDS, ATTENDEE_ORIGINS, ATTENDEE_TIERS } from '../../src/modules/card-show/eventos/card-show-sales.service';
+import Redis from 'ioredis';
 import { CONTACT_TYPES, EXPORT_PURPOSES, FOLLOW_UP_FILTER_VALUES, KIND_FILTER_VALUES, NOTICES_FILTER_VALUES } from '../../src/modules/card-show/eventos/card-show-events.constants';
 import { FORM_PURPOSES, MOSTRADOR_CONFIG_KEY } from '../../src/modules/card-show/card-show.constants';
 // ⭐ C-EQ-1 v1.104⟨ceq1-mkt⟩ (§0-Q punto 6-bis, nota `CEQ-MKT-1`) — los dos SELECTOR del Panel de Marketing.
@@ -184,6 +186,8 @@ interface AxisRow {
   readonly method?: 'GET' | 'DELETE';
   /** Re-siembra el estado ANTES de cada petición (una fila destructiva tiene que ser estable entre llamadas idénticas). */
   readonly prepare?: (h: E2EHarness, ctx: Ctx) => Promise<void>;
+  /** Lo que un eje hace fuera del cuerpo (p. ej. la bitácora), sumado a la respuesta para poder medirlo. */
+  readonly observa?: (h: E2EHarness, res: ApiRes) => Promise<ApiRes>;
   /** `details.field` esperado. Por defecto `param` (⚠️ `zone`, no `location.zone` — §0-Q punto 2). */
   readonly field?: string;
   /**
@@ -351,6 +355,29 @@ const OBS_CONTACTS: Obs = {
 const OBS_BOUNTY_SUGGESTIONS: Obs = {
   huella: (res) => JSON.stringify((res.body as unknown as { rows?: unknown[] })?.rows ?? null),
   hayDatos: (res) => ((res.body as unknown as { rows?: unknown[] })?.rows?.length ?? 0) > 0,
+};
+/** §CARDSHOW-BOLETOS §11 — `…/events/:id/attendees`: `{ total, items }` del evento del fixture (orden por nombre ⇒ huella estable). */
+const OBS_ATTENDEES: Obs = {
+  huella: (res) => JSON.stringify(((res.body as unknown as { items?: { id: string }[] })?.items ?? []).map((i) => i.id)),
+  hayDatos: (res) => ((res.body as unknown as { items?: unknown[] })?.items?.length ?? 0) > 0,
+};
+const CS_ATT_ROUTE = 'GET /admin/card-show/events/:id/attendees';
+const CS_ATT_PATH = () => '/admin/card-show/events/ceq1-cs-att/attendees';
+const CS_ATT_CSV_ROUTE = 'GET /admin/card-show/events/:id/attendees/export.csv';
+const CS_ATT_CSV_PATH = () => '/admin/card-show/events/ceq1-cs-att/attendees/export.csv';
+/** La descarga admite 10 por hora y esta tabla la pide decenas de veces: antes de cada petición se vacía SU cubo (el tope se mide en su propia suite). */
+const csAttSinTope = async (h: E2EHarness): Promise<void> => {
+  await h.prisma.auditLog.deleteMany({ where: { action: 'card_show.attendees_export', entityId: 'ceq1-cs-att' } });
+  const redis = new Redis(process.env.REDIS_URL as string);
+  const keys = await redis.keys('*attendees-export*');
+  if (keys.length) await redis.del(...keys);
+  redis.disconnect();
+};
+/** Añade a la respuesta la finalidad que quedó en la bitácora de ESA descarga (`csAttSinTope` la vacía antes de cada petición). */
+const csAttFinalidad = async (h: E2EHarness, res: ApiRes): Promise<ApiRes> => {
+  if (res.status !== 200) return res;
+  const log = await h.prisma.auditLog.findFirst({ where: { action: 'card_show.attendees_export', entityId: 'ceq1-cs-att' }, orderBy: { createdAt: 'desc' } });
+  return { ...res, text: `${res.text}\nfinalidad:${(log?.after as { purpose?: string } | null)?.purpose ?? 'sin bitácora'}` };
 };
 /**
  * `GET /admin/inventory/export.xlsx` — el cuerpo es un XLSX binario: se observa su TAMAÑO, **con
@@ -1087,6 +1114,17 @@ const REGISTRO: readonly AxisRow[] = [
   { route: 'GET /admin/vault-accessory-missing', param: 'state', clazz: 'L', allowed: ['offered', 'refunded', 'closed'], valid: 'refunded', alterno: 'closed', obs: OBS_VAM, auth: 'admin', echoValue: false },
   // `purpose` es SELECTOR (§0-Q punto 6-bis): obligatorio, sin «todos». Dos finalidades dan CSV con columnas distintas.
   { route: 'GET /admin/card-show/contacts/export.csv', param: 'purpose', clazz: 'SELECTOR', allowed: EXPORT_PURPOSES, valid: 'notices', alterno: 'event_logistics', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
+  // §CARDSHOW-BOLETOS §11 (E3) — «Asistentes» y su CSV. Clases del arquitecto (`transcrita`: API_CONTRACT_CARDSHOW_EVENTOS_CRITERIOS, «Asistentes»). Fixture (q3).
+  { route: CS_ATT_ROUTE, path: CS_ATT_PATH, param: 'kind', clazz: 'E', allowed: ATTENDEE_KINDS, valid: 'pass', alterno: 'day', obs: OBS_ATTENDEES, auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
+  { route: CS_ATT_ROUTE, path: CS_ATT_PATH, param: 'tier', clazz: 'E', allowed: ATTENDEE_TIERS, valid: 'early', alterno: 'day', obs: OBS_ATTENDEES, auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
+  { route: CS_ATT_ROUTE, path: CS_ATT_PATH, param: 'origin', clazz: 'E', allowed: ATTENDEE_ORIGINS, valid: 'door', alterno: 'online', obs: OBS_ATTENDEES, auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
+  { route: CS_ATT_ROUTE, path: CS_ATT_PATH, param: 'arrived', clazz: 'L', allowed: ATTENDEE_ARRIVED, valid: 'yes', alterno: 'no', obs: OBS_ATTENDEES, auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
+  { route: CS_ATT_CSV_ROUTE, path: CS_ATT_CSV_PATH, param: 'kind', clazz: 'E', allowed: ATTENDEE_KINDS, valid: 'pass', alterno: 'day', obs: OBS_CARDSHOW_CSV, extra: () => 'purpose=event_logistics', prepare: csAttSinTope, auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
+  { route: CS_ATT_CSV_ROUTE, path: CS_ATT_CSV_PATH, param: 'tier', clazz: 'E', allowed: ATTENDEE_TIERS, valid: 'early', alterno: 'day', obs: OBS_CARDSHOW_CSV, extra: () => 'purpose=event_logistics', prepare: csAttSinTope, auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
+  { route: CS_ATT_CSV_ROUTE, path: CS_ATT_CSV_PATH, param: 'origin', clazz: 'E', allowed: ATTENDEE_ORIGINS, valid: 'door', alterno: 'online', obs: OBS_CARDSHOW_CSV, extra: () => 'purpose=event_logistics', prepare: csAttSinTope, auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
+  { route: CS_ATT_CSV_ROUTE, path: CS_ATT_CSV_PATH, param: 'arrived', clazz: 'L', allowed: ATTENDEE_ARRIVED, valid: 'yes', alterno: 'no', obs: OBS_CARDSHOW_CSV, extra: () => 'purpose=event_logistics', prepare: csAttSinTope, auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
+  // `purpose` SELECTOR: en esta descarga las dos finalidades dan el MISMO archivo; su único efecto es la bitácora, y es lo que se observa.
+  { route: CS_ATT_CSV_ROUTE, path: CS_ATT_CSV_PATH, param: 'purpose', clazz: 'SELECTOR', allowed: EXPORT_PURPOSES, valid: 'notices', alterno: 'event_logistics', obs: OBS_CARDSHOW_CSV, prepare: csAttSinTope, observa: csAttFinalidad, auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
   // §CARDSHOW-EVENTOS E2 (FORMAS §6-bis): `as` de la vista previa de la página pública = SELECTOR cerrado `before|on_sale|live|after`; ausente/vacío/fuera ⇒ 400 {field, allowed}.
   { route: 'GET /admin/card-show/events/:id/page/preview', path: () => '/admin/card-show/events/cs-event-2026-12/page/preview', param: 'as', clazz: 'SELECTOR', allowed: ['before', 'on_sale', 'live', 'after'], valid: 'before', alterno: 'after', obs: OBS_PAGE_STAGE, auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
   // §CARDSHOW-MOSTRADOR, clase E por precedente de admin/card-show/players::day (se mide como SELECTOR: `day` es obligatorio, vacío ⇒ 400 sin «todos»). Auth = cabecera `X-Mostrador-Token` (enlace del mostrador).
@@ -1261,6 +1299,12 @@ async function limpiarFixture(h: E2EHarness): Promise<void> {
   await h.prisma.cardShowSponsorship.deleteMany({ where: { contact: { email: { startsWith: 'ceq1-cc-' } } } });
   await h.prisma.cardShowTable.deleteMany({ where: { number: 9001 } });
   await h.prisma.cardShowContact.deleteMany({ where: { email: { startsWith: 'ceq1-cc-' } } });
+  // (q3) asistentes del fixture (hijos primero; llegadas y entradas caen en cascada).
+  await h.prisma.cardShowPass.deleteMany({ where: { id: { startsWith: 'ceq1-cs-att-' } } });
+  await h.prisma.cardShowTicket.deleteMany({ where: { id: { startsWith: 'ceq1-cs-att-' } } });
+  await h.prisma.cardShowTicketOrder.deleteMany({ where: { id: { startsWith: 'ceq1-cs-att-' } } });
+  await h.prisma.cardShowPassSeason.deleteMany({ where: { id: 'ceq1-cs-att-season' } });
+  await h.prisma.cardShowEvent.deleteMany({ where: { id: 'ceq1-cs-att' } });
   // (r) 💰 v1.110⟨descuentos⟩ — los códigos del fixture (sin usos: nada los referencia).
   await h.prisma.discountCode.deleteMany({ where: { code: { startsWith: 'CEQ1-' } } });
 }
@@ -1765,6 +1809,26 @@ async function sembrarFixture(h: E2EHarness): Promise<Ctx> {
   await h.prisma.cardShowSponsorship.create({ data: { eventId: 'cs-event-2026-12', contactId: ceqB.id, amountCents: 100000, paidAt: new Date('2026-11-02T00:00:00Z') } });
   await h.prisma.cardShowTable.create({ data: { eventId: 'cs-event-2026-12', number: 9001, priceCents: 0, contactId: ceqC.id } });
 
+  // (q3) §CARDSHOW-BOLETOS §11 — evento propio con tres boletos (en línea: Uno anticipado y llegado, Dos del día; puerta: Tres
+  //      anticipado) y un pase: `kind`, `tier`, `origin` y `arrived` dejan cada uno un conjunto distinto.
+  await h.prisma.cardShowEvent.create({
+    data: { id: 'ceq1-cs-att', slug: 'ceq1-cs-att', name: 'CEQ1 asistentes', shortName: 'CEQ1', venueName: 'CEQ1', days: { create: [{ id: 'ceq1-cs-att-day', date: new Date('2031-04-19T00:00:00Z'), opensAt: '10:00', closesAt: '20:00' }] } },
+  });
+  await h.prisma.cardShowPassSeason.create({ data: { id: 'ceq1-cs-att-season', year: 2031, priceCents: 15000, capacity: 10 } });
+  const csOrder = (n: number, extra: Record<string, unknown>) => ({
+    id: `ceq1-cs-att-o${n}`, number: `CEQ1-ATT-${n}`, eventId: 'ceq1-cs-att', buyerFirstName: 'CEQ1', buyerLastName: 'Compra', buyerPhone: '5500000000', buyerEmail: `ceq1-cs-att-${n}@ceq1.local`,
+    mailboxHmac: `ceq1-cs-att-hmac-${n}`, totalCents: 10000, status: 'paid' as const, paymentMethod: 'card' as const, paidAt: csConsent, consentAt: csConsent, privacyVersion: 'ceq1', clientKey: `ceq1-cs-att-k${n}`, accessTokenHash: 'ceq1', ...extra,
+  });
+  await h.prisma.cardShowTicketOrder.createMany({ data: [csOrder(1, {}), csOrder(2, { channel: 'door', paymentMethod: 'cash' }), csOrder(3, { kind: 'pass' })] });
+  const csTicket = (n: number, orderId: string, name: string, priceTier: 'early' | 'day') => ({
+    id: `ceq1-cs-att-t${n}`, orderId, eventId: 'ceq1-cs-att', dayId: 'ceq1-cs-att-day', priceTier, entryPriceCents: 10000, status: 'valid' as const, firstName: 'CEQ1', lastName: name, nameNorm: `ceq1 ${name.toLowerCase()}`, codeHash: `ceq1-cs-att-c${n}`,
+  });
+  await h.prisma.cardShowTicket.createMany({ data: [csTicket(1, 'ceq1-cs-att-o1', 'Uno', 'early'), csTicket(2, 'ceq1-cs-att-o1', 'Dos', 'day'), csTicket(3, 'ceq1-cs-att-o2', 'Tres', 'early')] });
+  await h.prisma.cardShowArrival.create({ data: { ticketId: 'ceq1-cs-att-t1', dayId: 'ceq1-cs-att-day', arrivedAt: new Date('2031-04-19T17:00:00Z') } });
+  await h.prisma.cardShowPass.create({
+    data: { id: 'ceq1-cs-att-p1', orderId: 'ceq1-cs-att-o3', seasonId: 'ceq1-cs-att-season', priceCents: 15000, onCancel: 'share', status: 'valid', firstName: 'CEQ1', lastName: 'Pase', nameNorm: 'ceq1 pase', codeHash: 'ceq1-cs-att-pc1' },
+  });
+
   // (r) 💰 v1.110⟨descuentos⟩ (§DSC.7) · `GET /admin/discount-codes?status=|state=` — cuatro códigos sueltos (⛔ sin lote: la
   //     lista sin `?batchId=` los excluye) con fechas fijas lejos de hoy (el `state` se deriva del reloj; así es estable):
   //     A vivo·active · B vencido·active · C programado·active · D vivo·PAUSADO. `?status=paused` = {D} ≠ base ≠ `active`
@@ -1865,7 +1929,8 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
 
   const get = async (row: AxisRow, value: string): Promise<ApiRes> => {
     if (row.prepare) await row.prepare(h, ctx);
-    return h.api<ErrorBody>(row.method ?? 'GET', url(row, ctx, value), tokenDe(row)) as Promise<ApiRes>;
+    const res = (await h.api<ErrorBody>(row.method ?? 'GET', url(row, ctx, value), tokenDe(row))) as ApiRes;
+    return row.observa ? row.observa(h, res) : res;
   };
 
   /**
@@ -2149,6 +2214,7 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
   it('⭐ hay filas SELECTOR (si no, el bloque de abajo no mide nada)', () => {
     expect(selectores.map(idOf).sort()).toEqual([
       'GET /admin/card-show/contacts/export.csv?purpose=',
+      'GET /admin/card-show/events/:id/attendees/export.csv?purpose=',
       'GET /admin/card-show/events/:id/page/preview?as=',
       'GET /admin/marketing/aggregates?pantalla=',
       'GET /admin/marketing/export?format=',
@@ -2404,8 +2470,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // ⭐ C-EQ-1 §SPEI-NADA-SALE-SOLO — 137 → **139** y 26 fijo: `status` y `reason` de `GET /admin/spei-excesses` (clase E, `transcrita`: API_CONTRACT_SPEI_EXCEDENTE §3, 9a7a249e).
     // §BOUNTY-SUGERENCIAS enmienda 1 — 139 → **140** y 26 fijo: `GET /admin/pricing/bounty-suggestions::finish` (clase E, `transcrita`: API_CONTRACT_BOUNTY_SUGERENCIAS §3).
     // ⭐ §LECTURA-2 — 139 → **142** y 26 fijo: `tipo`, `sinCosto` (clase L) y `orden` (clase ORDEN) de `GET /lectura/inventario`, `transcrita` (API_CONTRACT_LECTURA_2 §4).
-    // Unión de las dos ramas — 139 + 1 (bounty-suggestions) + 3 (lectura/inventario) = **143** y 26 fijo.
-    expect(REGISTRO.length).toBe(143);
+    // Unión de boletos (E3, +9) con lo publicado (§LECTURA-2 +3, ya contado por los dos lados; bounty-suggestions +1): 142 + 1 + 9 = **152**.
+    expect(REGISTRO.length).toBe(152);
     expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(26);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
     // Medido el 2026-09-13 (`D-EQ-2`): 22 ejes de dominio cerrado sin clase en §0-Q, y 2 rutas con
@@ -2506,9 +2572,12 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // cerrado de tokens ⇒ `NO_ENUM_POR_RUTA`, sin fila en `REGISTRO` (se queda en 127) y los pendientes en 19.
     // ⭐ §LECTURA — 164 → **172** (⚠️ PENDIENTE de ratificar por el arquitecto): `from`/`to` de `GET /lectura/{ventas,finanzas,mas-vendido}` (6), `limit` de `mas-vendido` (1-50) y `limit` de
     // `GET /admin/lectura/accesos` (1-200): días MX y enteros acotados, no conjuntos de tokens. Los SIETE ejes de dominio cerrado (`preset`/`groupBy`/`topSort`/`kind`) van al `REGISTRO`.
+    // ⭐ §CARDSHOW-BOLETOS §11 (E3; clases en API_CONTRACT_CARDSHOW_EVENTOS_CRITERIOS, «Asistentes») — 172 → **175**: `dayId` de `…/events/:id/attendees` y de su
+    // `export.csv` (id de un día del evento; otro ⇒ 400 {field}) y `purposeNote` (texto libre ≤ 300). `QUERY_SIN_NOMBRE` y `SIN_CLASE_DECLARADA` NO suben. REGISTRO 139 → 148.
     // ⭐ §LECTURA-2 — 172 → **177** (ratificado, API_CONTRACT_LECTURA_2 §4): `texto`, `diasMin`, `disponiblesMax`, `limit` y `cursor` de
     // `GET /lectura/inventario`: texto libre, enteros acotados y cursor opaco; ninguno es un conjunto de tokens.
-    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(177);
+    // Unión de boletos (E3, +3) y §LECTURA-2 (+5): 172 → **180**.
+    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(180);
     // ⭐⭐ `R2a` — LA QUINTA PUERTA, que era la única sin techo Y la única que cruza por NOMBRE.
     //
     // `QA-M5` lo demostró con mutación (no leyendo): endpoint nuevo con `@Query('q')` + `@Query('date')`

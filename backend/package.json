@@ -39,6 +39,7 @@
     "@nestjs/platform-express": "^10.4.4",
     "@nestjs/throttler": "^6.5.0",
     "@prisma/client": "^5.20.0",
+    "@zxing/library": "0.21.3",
     "argon2": "^0.41.1",
     "bullmq": "^5.81.3",
     "class-transformer": "^0.5.1",

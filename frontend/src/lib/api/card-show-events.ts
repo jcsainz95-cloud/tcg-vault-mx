@@ -89,6 +89,9 @@ export interface CsExpense {
 
 export interface CsRule { q: string; a: string; visible: boolean }
 
+/** Estado de venta que manda el servidor. Si no viene, la pantalla lo explica con los datos del evento (`_cs/sale-status.ts`). */
+export interface CsSaleState { selling: boolean; reason?: string }
+
 export interface CsEvent {
   id: string;
   slug: string;
@@ -104,7 +107,18 @@ export interface CsEvent {
   salesCloseAt: string | null;
   entryName: string;
   entryNote: string | null;
+  /** «Precio del día» (§CARDSHOW-BOLETOS §1). */
   entryPriceCents: number | null;
+  /** `null` = sin Early Bird. */
+  earlyPriceCents?: number | null;
+  /** `YYYY-MM-DD`; `null` = hasta un día antes del primer día. */
+  earlyLastDay?: string | null;
+  /** «Cuenta para el Pase anual» (nace encendido). */
+  passEligible?: boolean;
+  /** Interruptor «Venta en línea» (§11): se cambia con `PATCH` + `version`. */
+  onlineSalesEnabled?: boolean;
+  sale?: CsSaleState;
+  /** Cupo POR DÍA (vacío = sin cupo). */
   entryCapacity: number | null;
   maxPerOrder: number;
   doorCardEnabled: boolean;
@@ -120,7 +134,7 @@ export interface CsEvent {
 }
 
 export type CsEventPatch = Partial<
-  Pick<CsEvent, 'name' | 'shortName' | 'venueName' | 'venueArea' | 'venueAddress' | 'announceAt' | 'salesOpenAt' | 'salesCloseAt' | 'entryName' | 'entryNote' | 'entryPriceCents' | 'entryCapacity' | 'maxPerOrder' | 'doorCardEnabled' | 'cashEnabled' | 'rulesJson'>
+  Pick<CsEvent, 'name' | 'shortName' | 'venueName' | 'venueArea' | 'venueAddress' | 'announceAt' | 'salesOpenAt' | 'salesCloseAt' | 'entryName' | 'entryNote' | 'entryPriceCents' | 'earlyPriceCents' | 'earlyLastDay' | 'passEligible' | 'onlineSalesEnabled' | 'entryCapacity' | 'maxPerOrder' | 'doorCardEnabled' | 'cashEnabled' | 'rulesJson'>
 >;
 
 export interface CsResult {
@@ -203,6 +217,9 @@ export interface CsLegacyEntry {
   arrival?: string;
 }
 
+/** Estado de una compra en la ficha. Opcional y abierto: sin él, o con uno desconocido, no se pinta sufijo. */
+export type CsPurchaseStatus = 'paid' | 'refunded' | 'disputed' | 'cancelled' | (string & {});
+
 export interface CsContactEventHistory {
   event: { id: string; shortName: string };
   purchases: {
@@ -211,6 +228,7 @@ export interface CsContactEventHistory {
     channel: 'online' | 'door';
     paymentMethod: 'card' | 'cash' | null;
     totalCents: number;
+    status?: CsPurchaseStatus;
     attendees: { name: string; isMinor: boolean; entry: boolean; tournaments: string[]; arrived: boolean | null }[];
   }[];
   legacy: CsLegacyEntry[];
@@ -222,6 +240,15 @@ export interface CsContactEventHistory {
 
 export interface CsNote { text: string; followUpOn: string | null; author: string; createdAt: string }
 
+/** Un Pase anual comprado por el contacto (§CARDSHOW-BOLETOS §11): no es de ningún evento. */
+export interface CsContactPass {
+  number: string;
+  date: string;
+  totalCents: number;
+  paymentMethod: string | null;
+  status?: CsPurchaseStatus;
+  holders: { name: string; used: number; entries: number }[];
+}
 export interface CsContactDetail {
   id: string;
   firstName: string;
@@ -236,6 +263,7 @@ export interface CsContactDetail {
   events: CsContactEventHistory[];
   /** Registros fuera de toda ventana de evento (interesado en el próximo); vacío si no hay. */
   interestedInNext: CsLegacyEntry[];
+  passes?: CsContactPass[];
 }
 
 export interface CsNewContact { firstName: string; lastName?: string; brand?: string; email?: string; phone?: string; isMerchant?: boolean; isSponsor?: boolean }
@@ -256,17 +284,46 @@ export function centsToPesos(c: number | null | undefined): string {
   return r === 0 ? String(w) : `${w}.${String(r).padStart(2, '0')}`;
 }
 
+/** Modo MOCKS: un evento de prueba para recorrer el panel en un navegador (Playwright). Datos inventados. */
+const MOCK_CS_EVENT: CsEvent = {
+  id: 'cs-mock-event', slug: '2027-04', name: 'Card Show de prueba', shortName: 'Prueba', venueName: 'Sede de prueba', venueArea: null, venueAddress: null,
+  stage: 'announced', isLegacy: false, announceAt: '2027-01-09T18:00:00Z', salesOpenAt: null, salesCloseAt: null, entryName: 'Entrada general', entryNote: null,
+  entryPriceCents: null, earlyPriceCents: null, earlyLastDay: null, passEligible: true, onlineSalesEnabled: false, entryCapacity: null, maxPerOrder: 5,
+  doorCardEnabled: true, cashEnabled: true, tablePriceCents: null, rulesJson: [], version: 1,
+  days: [{ id: 'cs-mock-d1', date: '2027-04-17', opensAt: '10:00', closesAt: '19:00' }, { id: 'cs-mock-d2', date: '2027-04-18', opensAt: '10:00', closesAt: '18:00' }],
+  tournaments: [], tables: [], sponsorships: [], expenses: [],
+};
+let mockEvent: CsEvent = MOCK_CS_EVENT;
+
 export async function listCsEvents(): Promise<CsEventListItem[]> {
-  if (config.useMocks) return [];
+  if (config.useMocks) {
+    const { id, slug, name, shortName, venueName, stage, isLegacy, days } = mockEvent;
+    return [{ id, slug, name, shortName, venueName, stage, isLegacy, firstDate: days[0]?.date ?? null, lastDate: days[days.length - 1]?.date ?? null }];
+  }
   const raw = await apiRequest<CsEventListItem[] | { items?: CsEventListItem[]; data?: CsEventListItem[] }>(`${BASE}/events`);
   return Array.isArray(raw) ? raw : (raw.items ?? raw.data ?? []);
 }
-export const getCsEvent = (id: string) => apiRequest<CsEvent>(`${BASE}/events/${id}`);
+export const getCsEvent = (id: string): Promise<CsEvent> =>
+  config.useMocks && id === MOCK_CS_EVENT.id ? Promise.resolve(mockEvent) : apiRequest<CsEvent>(`${BASE}/events/${id}`);
 export const createCsEvent = (body: { name: string; shortName: string }) => apiRequest<CsEvent>(`${BASE}/events`, { method: 'POST', body });
-export const patchCsEvent = (id: string, body: CsEventPatch & { version: number }) => apiRequest<CsEvent>(`${BASE}/events/${id}`, { method: 'PATCH', body });
+export const patchCsEvent = (id: string, body: CsEventPatch & { version: number }): Promise<CsEvent> => {
+  if (config.useMocks && id === MOCK_CS_EVENT.id) {
+    mockEvent = { ...mockEvent, ...body, version: body.version + 1 };
+    return Promise.resolve(mockEvent);
+  }
+  return apiRequest<CsEvent>(`${BASE}/events/${id}`, { method: 'PATCH', body });
+};
 export const duplicateCsEvent = (id: string) => apiRequest<CsEvent>(`${BASE}/events/${id}/duplicate`, { method: 'POST', body: {} });
 export const putCsDays = (id: string, days: CsDay[]) => apiRequest<CsDay[]>(`${BASE}/events/${id}/days`, { method: 'PUT', body: { days } });
-export const getCsSummary = (id: string) => apiRequest<CsSummary>(`${BASE}/events/${id}/summary`);
+export const getCsSummary = (id: string): Promise<CsSummary> => {
+  if (config.useMocks && id === MOCK_CS_EVENT.id) {
+    return Promise.resolve({
+      stage: mockEvent.stage, kpis: {}, checklist: [], followUpsDue: 0,
+      result: { ticketsCardCents: 0, ticketsCashCents: 0, tablesCents: 0, sponsorshipsCents: 0, shortfallCents: 0, incomeCents: 0, expensesCents: 0, cardFeeCents: 0, cardFeeEstimated: false, resultCents: 0, keepPer100: null, plannedUnpaidCents: 0 },
+    });
+  }
+  return apiRequest<CsSummary>(`${BASE}/events/${id}/summary`);
+};
 
 export type CsTournamentInput = Partial<Omit<CsTournament, 'id' | 'sortOrder'>>;
 export const createCsTournament = (id: string, body: CsTournamentInput) => apiRequest<CsTournament>(`${BASE}/events/${id}/tournaments`, { method: 'POST', body });

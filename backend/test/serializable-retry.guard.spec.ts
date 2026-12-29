@@ -140,6 +140,10 @@ describe('⭐⭐ Candado — ninguna transacción `SERIALIZABLE` fuera del helpe
     // POST-commit y es idempotente por retiro, así que un reintento del 40001 no duplica ningún efecto.
     // §PROMO-NOMBRE · UNO más — `PromoNameCorrectionService.correct` (kind `promo → set_base` + acabados de la carta). Cuerpo solo `tx.*`, reconciliador y
     // auditoría con `tx`; el precio publicado se reencola POST-commit, así que un reintento no duplica nada.
-    expect(sitios).toHaveLength(37);
+    // §CARDSHOW-BOLETOS E1 · UNO más — `CardShowBoletosService.putSeason` (capacidad vs. vendidos + upsert de la temporada). Cuerpo solo `tx.*`
+    // + `audit(…, tx)`; sin efecto externo, así que un reintento no duplica nada.
+    // §CARDSHOW-BOLETOS E2a · UNO más — `CardShowOrdersService.create` (`card-show.order.create`). Cuerpo solo `tx.*`/`$executeRaw`
+    // (`LOCK TABLE`, `nextval`; un reintento solo deja un hueco en el folio) y funciones puras; Stripe se llama DESPUÉS del commit.
+    expect(sitios).toHaveLength(39);
   });
 });

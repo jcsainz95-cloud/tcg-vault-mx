@@ -52,6 +52,13 @@ export interface StripePaymentModalProps {
    * montos ni el PaymentIntent. Vacíos o en blanco no viajan.
    */
   billingDetails?: { email?: string | null; name?: string | null };
+  /**
+   * Opcional (§CARDSHOW-BOLETOS §12.3): `true` al empezar a confirmar (incluida la verificación del banco) y `false` si
+   * no salió. Si salió bien no vuelve a `false`: sigue `onConfirmed`. La tienda no lo usa.
+   */
+  onConfirmingChange?: (confirming: boolean) => void;
+  /** Opcional (§CARDSHOW-BOLETOS, CSB-QA-6): qué se está pagando, sobre el formulario. La tienda no lo usa. */
+  summary?: React.ReactNode;
 }
 
 /** Lo que llega al `PaymentElement`: solo valores con texto; `undefined` si no queda nada (se monta como antes). */
@@ -73,6 +80,7 @@ export function StripePaymentModal(props: StripePaymentModalProps) {
 
   return (
     <Modal open={open} onClose={onClose} title={title ?? t('title')}>
+      {props.summary && <div className="mb-4">{props.summary}</div>}
       {config.useMocks ? (
         <MockPaymentBody {...props} />
       ) : clientSecret ? (
@@ -90,7 +98,7 @@ export function StripePaymentModal(props: StripePaymentModalProps) {
  * Rama REAL: monta el PaymentElement y confirma con `redirect:'if_required'`. Maneja loading/error.
  * Éxito sin redirección → `onConfirmed()`; el asentamiento definitivo llega por webhook.
  */
-function RealPaymentForm({ returnUrl, amountLabel, onConfirmed, billingDetails }: StripePaymentModalProps) {
+function RealPaymentForm({ returnUrl, amountLabel, onConfirmed, billingDetails, onConfirmingChange }: StripePaymentModalProps) {
   const t = useTranslations('payment');
   const stripe = useStripe();
   const elements = useElements();
@@ -102,15 +110,22 @@ function RealPaymentForm({ returnUrl, amountLabel, onConfirmed, billingDetails }
     if (!stripe || !elements) return;
     setSubmitting(true);
     setError(null);
-    const { error: err, paymentIntent } = await stripe.confirmPayment({
-      elements,
-      confirmParams: { return_url: returnUrl },
-      redirect: 'if_required',
-    });
+    onConfirmingChange?.(true);
+    const { error: err, paymentIntent } = await stripe
+      .confirmPayment({
+        elements,
+        confirmParams: { return_url: returnUrl },
+        redirect: 'if_required',
+      })
+      .catch((e: unknown) => {
+        onConfirmingChange?.(false);
+        throw e;
+      });
     if (err) {
       // card_error / validation_error traen mensaje legible; el resto cae al genérico.
       setError(err.message ?? t('genericError'));
       setSubmitting(false);
+      onConfirmingChange?.(false);
       return;
     }
     // Sin redirección: succeeded o processing. En ambos casos el pago quedó autorizado; el
@@ -123,6 +138,7 @@ function RealPaymentForm({ returnUrl, amountLabel, onConfirmed, billingDetails }
     // Estados que requieren más acción (requires_action que no redirigió, etc.).
     setError(t('genericError'));
     setSubmitting(false);
+    onConfirmingChange?.(false);
   }
 
   return (
@@ -151,12 +167,13 @@ function RealPaymentForm({ returnUrl, amountLabel, onConfirmed, billingDetails }
  * Rama MOCK: sin Stripe real. Un botón simula el éxito del PaymentIntent para que la demo
  * complete el flujo (crear orden/envío → "pagar" → rutear). Marcado claramente como simulado.
  */
-function MockPaymentBody({ amountLabel, onConfirmed }: StripePaymentModalProps) {
+function MockPaymentBody({ amountLabel, onConfirmed, onConfirmingChange }: StripePaymentModalProps) {
   const t = useTranslations('payment');
   const [submitting, setSubmitting] = useState(false);
 
   async function handleMockPay() {
     setSubmitting(true);
+    onConfirmingChange?.(true);
     await new Promise((r) => setTimeout(r, 700));
     onConfirmed('succeeded');
   }

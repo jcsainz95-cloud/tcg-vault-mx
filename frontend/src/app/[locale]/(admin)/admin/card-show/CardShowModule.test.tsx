@@ -161,15 +161,14 @@ describe('evento: Resumen · Editar', () => {
     for (const label of ['Sede y días', 'Fecha de anuncio y ventana de venta', 'Entrada a la venta', 'Torneos con precio y premios', 'Portada de la página con imagen', 'Logos de patrocinadores', 'Enlace del mostrador', 'Cortes de caja sin cerrar']) expect(screen.getByText(label)).toBeInTheDocument();
     expect(screen.queryByText(/venue_days|announce_sales|sponsor_logos|cuts_unclosed|mostrador_link|tournaments_prizes/)).toBeNull(); // CSE-1.21: ninguna clave cruda
     expect(screen.getAllByText('Falta · no bloquea')).toHaveLength(4);
-    expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Eventos', 'Contactos', 'Finanzas', 'Resumen', 'Editar', 'Página pública']); // E2: «Página pública»; sin «Ventas y asistentes» (E3)
-    expect(screen.queryByRole('tab', { name: /Ventas y asistentes/ })).toBeNull();
+    expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Eventos', 'Contactos', 'Finanzas', 'Resumen', 'Editar', 'Página pública', 'Ventas', 'Asistentes']); // E3: «Ventas» y «Asistentes» (§CARDSHOW-BOLETOS §11)
   });
 
   it('el editor tiene sus cinco pestañas', async () => {
     const u = userEvent.setup();
     await openEvent(u);
     await u.click(await screen.findByRole('tab', { name: 'Editar' }));
-    const names = screen.getAllByRole('tab').slice(6).map((x) => x.textContent);
+    const names = screen.getAllByRole('tab').slice(8).map((x) => x.textContent);
     expect(names).toEqual(['Datos y fechas', 'Entradas y torneos', 'Mesas y patrocinios', 'Gastos', 'Reglas y pendientes']);
   });
 
@@ -230,8 +229,7 @@ describe('evento: Resumen · Editar', () => {
   it('Entradas: el precio se teclea en pesos y viaja en centavos; menos de MX$10 se rechaza', async () => {
     const u = userEvent.setup();
     await openEditor(u, 'Entradas y torneos');
-    const price = await screen.findByLabelText('Precio MX$', { selector: 'input' }).catch(() => null);
-    const entry = price ?? screen.getAllByLabelText('Precio MX$')[0];
+    const entry = await screen.findByLabelText('Precio del día');
     await u.clear(entry);
     await u.type(entry, '300.50');
     await u.tab();
@@ -452,6 +450,38 @@ describe('contactos (CSE-1.19)', () => {
     expect(screen.getByTestId('cs-hist-e1')).not.toHaveTextContent(/undefined|lead|signup/);
   });
 
+  it('CSB-47: la ficha enseña los Pases anuales comprados (compra, total, pago y entradas usadas)', async () => {
+    const u = userEvent.setup();
+    m.getCsContact.mockResolvedValue({ ...ANA_DETAIL, events: [], passes: [{ number: 'CS-000200', date: '2027-01-20', totalCents: 30000, paymentMethod: 'card', holders: [{ name: 'Ana López Ruiz', used: 1, entries: 3 }, { name: 'Diego López Ruiz', used: 0, entries: 3 }] }] });
+    await openContacts(u);
+    await u.click(await screen.findByRole('button', { name: 'Ana López Ruiz' }));
+    const blk = await screen.findByTestId('cs-passes');
+    expect(blk).toHaveTextContent('Pases anuales');
+    expect(blk).toHaveTextContent('Compra CS-000200 · 20 ene 2027 · Tarjeta · MX$300.00');
+    expect(blk).toHaveTextContent('Ana López Ruiz · 1 de 3 entradas usadas');
+    expect(blk).toHaveTextContent('Diego López Ruiz · 0 de 3 entradas usadas');
+    // Enmienda E3: con pases, «Sin eventos todavía.» contradiría lo que se ve abajo.
+    expect(screen.queryByText('Sin eventos todavía.')).toBeNull();
+  });
+
+  it.each([[undefined], [[]]])('ficha sin eventos y sin pases (%j): sí dice «Sin eventos todavía.»', async (passes) => {
+    const u = userEvent.setup();
+    m.getCsContact.mockResolvedValue({ ...ANA_DETAIL, events: [], passes });
+    await openContacts(u);
+    await u.click(await screen.findByRole('button', { name: 'Ana López Ruiz' }));
+    expect(await screen.findByText('Sin eventos todavía.')).toBeInTheDocument();
+  });
+
+  it.each([[undefined], [[]]])('ficha sin pases (%j): no se pinta el bloque vacío', async (passes) => {
+    const u = userEvent.setup();
+    m.getCsContact.mockResolvedValue({ ...ANA_DETAIL, passes });
+    await openContacts(u);
+    await u.click(await screen.findByRole('button', { name: 'Ana López Ruiz' }));
+    await screen.findByTestId('cs-hist-e2');
+    expect(screen.queryByTestId('cs-passes')).toBeNull();
+    expect(screen.queryByText('Pases anuales')).toBeNull();
+  });
+
   it('ficha: registro fuera de ventana se muestra en «Interesado en el próximo Card Show»', async () => {
     const u = userEvent.setup();
     await openContacts(u);
@@ -533,5 +563,59 @@ describe('inglés', () => {
     renderWithProviders(<CardShowModule />, 'en');
     expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Events', 'Contacts', 'Finance']);
     expect(document.body.textContent).not.toMatch(/admin\.csx/);
+  });
+});
+
+describe('ficha: estado de la compra que no está pagada (DECISIONES §CARDSHOW-E4, «Ratificación de E3»)', () => {
+  const ficha = (status: string | undefined): CsContactDetail => {
+    const extra = status === undefined ? {} : { status };
+    return {
+      ...ANA_DETAIL,
+      events: [{ ...ANA_DETAIL.events[0], purchases: [{ ...ANA_DETAIL.events[0].purchases[0], ...extra }] }],
+      passes: [{ number: 'CS-000200', date: '2027-01-20', totalCents: 30000, paymentMethod: 'card', holders: [{ name: 'Ana López Ruiz', used: 1, entries: 3 }], ...extra }],
+    };
+  };
+  const LINES = {
+    es: ['Compra CS-000118 · 11 ene 2027 · en línea · tarjeta · MX$750.00', 'Compra CS-000200 · 20 ene 2027 · Tarjeta · MX$300.00', 'Contactos'],
+    en: ['Purchase CS-000118 · Jan 11, 2027 · online · card · MX$750.00', 'Order CS-000200 · Jan 20, 2027 · Card · MX$300.00', 'Contacts'],
+  } as const;
+
+  async function lines(locale: 'es' | 'en', status: string | undefined) {
+    const u = userEvent.setup();
+    m.getCsContact.mockResolvedValue(ficha(status));
+    renderWithProviders(<CardShowModule />, locale);
+    await u.click(screen.getByRole('tab', { name: LINES[locale][2] }));
+    await u.click(await screen.findByRole('button', { name: 'Ana López Ruiz' }));
+    const hist = await screen.findByTestId('cs-hist-e2');
+    const passes = screen.getByTestId('cs-passes');
+    expect(document.body.textContent).not.toMatch(/admin\.csx|purchaseState/);
+    return [screen.getByTestId('cs-purchase-CS-000118').textContent, screen.getByTestId('cs-pass-CS-000200').textContent, hist.textContent + (passes.textContent ?? '')];
+  }
+
+  it.each([
+    ['es', 'refunded', ' · Devuelta'],
+    ['es', 'disputed', ' · En disputa'],
+    ['es', 'cancelled', ' · Cancelada'],
+    ['en', 'refunded', ' · Refunded'],
+    ['en', 'disputed', ' · Disputed'],
+    ['en', 'cancelled', ' · Cancelled'],
+  ] as const)('%s · %s: las dos líneas de compra terminan en el sufijo', async (locale, status, suffix) => {
+    const [purchase, pass] = await lines(locale, status);
+    expect(purchase).toBe(`${LINES[locale][0]}${suffix}`);
+    expect(pass).toBe(`${LINES[locale][1]}${suffix}`);
+  });
+
+  it.each([
+    ['es', 'paid'],
+    ['es', undefined],
+    ['es', 'otro_estado'],
+    ['en', 'paid'],
+    ['en', undefined],
+    ['en', 'otro_estado'],
+  ] as const)('%s · %s: sin sufijo ni clave cruda', async (locale, status) => {
+    const [purchase, pass, all] = await lines(locale, status);
+    expect(purchase).toBe(LINES[locale][0]);
+    expect(pass).toBe(LINES[locale][1]);
+    expect(all).not.toContain('otro_estado');
   });
 });

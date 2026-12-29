@@ -46,7 +46,8 @@ export function cardShowEventJsonLd(page: CsPublicPage): Record<string, unknown>
             price: (price / 100).toFixed(2),
             priceCurrency: 'MXN',
             url: `${SITE}/card-show`,
-            availability: e.entry.left === 0 ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
+            availability:
+              e.entry.left !== 0 ? 'https://schema.org/InStock' : e.entry.pending ? 'https://schema.org/LimitedAvailability' : 'https://schema.org/SoldOut',
           },
         }
       : {}),

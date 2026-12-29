@@ -223,7 +223,8 @@ describe('§CARDSHOW-EVENTOS entrega 1 — backend (CSE-1.x [B])', () => {
       const announce = Date.parse(`${day(250)}T00:00:00Z`);
       await api('PATCH', `/events/${id}`, { version: 1, announceAt: new Date(announce).toISOString() });
       const stage = async (now: number, sales = true) => {
-        process.env.CS_SALES_ENABLED = sales ? 'true' : 'false';
+        // §CARDSHOW-BOLETOS §1: manda el interruptor guardado en el evento (`CS_SALES_ENABLED` dejó de leerse).
+        await h.prisma.cardShowEvent.update({ where: { id }, data: { onlineSalesEnabled: sales } });
         return (await svc.get(id, now)).stage;
       };
       const open = Date.parse(`${day(300 - 30)}T12:00:00Z`);
@@ -236,7 +237,7 @@ describe('§CARDSHOW-EVENTOS entrega 1 — backend (CSE-1.x [B])', () => {
         expect(await stage(announce)).toBe('announced');
         expect(await stage(open - 1)).toBe('announced');
         expect(await stage(open)).toBe('on_sale');
-        expect(await stage(open, false)).toBe('announced'); // CS_SALES_ENABLED=false ⇒ nunca on_sale
+        expect(await stage(open, false)).toBe('announced'); // interruptor apagado ⇒ nunca on_sale
         expect(await stage(close - 1)).toBe('on_sale');
         expect(await stage(close)).toBe('announced');
         expect(await stage(start - 1)).toBe('announced');
@@ -247,7 +248,7 @@ describe('§CARDSHOW-EVENTOS entrega 1 — backend (CSE-1.x [B])', () => {
         await h.prisma.cardShowEvent.update({ where: { id }, data: { cancelledAt: new Date() } });
         expect(await stage(start)).toBe('cancelled');
       } finally {
-        delete process.env.CS_SALES_ENABLED;
+        await h.prisma.cardShowEvent.update({ where: { id }, data: { onlineSalesEnabled: false } });
       }
     });
   });

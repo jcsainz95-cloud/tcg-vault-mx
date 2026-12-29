@@ -10,6 +10,9 @@ import { CardShowEventsService } from './card-show-events.service';
 import { CardShowContactsService } from './card-show-contacts.service';
 import { CardShowPageService } from './card-show-page.service';
 import { CS_IMAGE_MAX_BYTES } from './card-show-image.util';
+import { CardShowBoletosService } from './card-show-boletos.service';
+import { CardShowSalesService } from './card-show-sales.service';
+import { PutPassSeasonDto } from './card-show-boletos.dto';
 import {
   CreateEventDto,
   CreateExpenseDto,
@@ -74,6 +77,8 @@ export class CardShowEventosController {
     private readonly events: CardShowEventsService,
     private readonly contacts: CardShowContactsService,
     private readonly page: CardShowPageService,
+    private readonly boletos: CardShowBoletosService,
+    private readonly salesService: CardShowSalesService,
   ) {}
 
   // ── ajuste de WhatsApp ──
@@ -85,6 +90,24 @@ export class CardShowEventosController {
   @Put('settings')
   putSettings(@Body(new StrictBodyPipe(SettingsDto)) raw: Record<string, unknown>, @CurrentUser('id') userId: string) {
     return this.events.putSettings((raw as unknown as SettingsDto).whatsapp, userId);
+  }
+
+  // ── temporada del Pase anual (§CARDSHOW-BOLETOS §5) ──
+  @Get('pass-seasons/:year')
+  getPassSeason(@Param('year') year: string) {
+    return this.boletos.getSeason(year);
+  }
+
+  @Put('pass-seasons/:year')
+  putPassSeason(@Param('year') year: string, @Body(new StrictBodyPipe(PutPassSeasonDto)) raw: Record<string, unknown>, @CurrentUser('id') userId: string) {
+    return this.boletos.putSeason(year, raw as unknown as PutPassSeasonDto, userId);
+  }
+
+  // ── «Comprar antes de abrir» (§CARDSHOW-BOLETOS §11) ──
+  @Post('preview-link')
+  previewLink(@Res({ passthrough: true }) res: Response, @CurrentUser('id') userId: string) {
+    res.setHeader('Cache-Control', 'no-store');
+    return this.boletos.previewLink(userId);
   }
 
   // ── eventos ──
@@ -111,6 +134,52 @@ export class CardShowEventosController {
   @Post('events/:id/duplicate')
   duplicateEvent(@Param('id') id: string, @Body(new OptionalStrictBodyPipe(DuplicateEventDto)) raw: Record<string, unknown>, @CurrentUser('id') userId: string) {
     return this.events.duplicate(id, raw as unknown as DuplicateEventDto, userId);
+  }
+
+  // ── «Ventas» del evento (§CARDSHOW-BOLETOS §11) ──
+  @Get('events/:id/sales')
+  sales(@Param('id') id: string, @Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'no-store');
+    return this.salesService.sales(id);
+  }
+
+  // ── «Asistentes» y su descarga (§CARDSHOW-BOLETOS §11) ──
+  @Get('events/:id/attendees/export.csv')
+  async exportAttendees(
+    @Param('id') id: string,
+    @CurrentUser('id') userId: string,
+    @Res() res: Response,
+    // `unknown`, no `string`: así un parámetro repetido llega como lista y es `400`, no `a,b`.
+    @Query('kind') kind?: unknown,
+    @Query('dayId') dayId?: unknown,
+    @Query('tier') tier?: unknown,
+    @Query('origin') origin?: unknown,
+    @Query('arrived') arrived?: unknown,
+    @Query('q') q?: unknown,
+    @Query('purpose') purpose?: unknown,
+    @Query('purposeNote') purposeNote?: unknown,
+  ): Promise<void> {
+    const csv = await this.salesService.exportAttendees(id, { kind, dayId, tier, origin, arrived, q, purpose, purposeNote }, userId);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="card-show-asistentes.csv"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).send(withBom(csv));
+  }
+
+  @Get('events/:id/attendees')
+  attendees(
+    @Param('id') id: string,
+    @Res({ passthrough: true }) res: Response,
+    @Query('kind') kind?: unknown,
+    @Query('dayId') dayId?: unknown,
+    @Query('tier') tier?: unknown,
+    @Query('origin') origin?: unknown,
+    @Query('arrived') arrived?: unknown,
+    @Query('q') q?: unknown,
+    @Query('page') page?: unknown,
+  ) {
+    res.setHeader('Cache-Control', 'no-store');
+    return this.salesService.attendees(id, { kind, dayId, tier, origin, arrived, q, page });
   }
 
   @Get('events/:id/summary')
