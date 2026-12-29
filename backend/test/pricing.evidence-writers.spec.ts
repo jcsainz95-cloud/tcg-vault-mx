@@ -30,6 +30,7 @@ const CLASSIFIED: Record<string, Class> = {
   'prisma/prune-p53-price-reference.ts#main': { exento: 'script de poda del histórico: avanza `evidenceDate` y borra duplicados; no escribe precios nuevos' },
   'prisma/seed-e2e.ts#seedE2E': { exento: 'siembra de datos de prueba E2E (no corre contra producción)' },
   'src/modules/catalog/promo-set-products.service.ts#run': { exento: 'solo re-cuelga cardId de filas existentes; no escribe ningún precio' },
+  'src/modules/pricing/price-reference-retention.service.ts#deleteDominated': { exento: '§PRECIOS-RETENCION: solo BORRA historia cardmarket/tcgdex sin producto, ya superada por una fila más nueva; no escribe precios' },
 };
 
 const WRITE_METHODS = new Set(['create', 'createMany', 'createManyAndReturn', 'update', 'updateMany', 'upsert', 'delete', 'deleteMany']);
@@ -148,6 +149,11 @@ describe('§PRECIO-EVIDENCIA PE-8: escritores de PriceReference clasificados (AS
       const [file, name] = k.split('#');
       expect(callsEvidencePoint(fs.readFileSync(path.join(BACKEND, file), 'utf8'), file, name)).toBe(true);
     }
+  });
+  it('§PRECIOS-RETENCION (PR-S1): la exención de `deleteDominated` vale SOLO para su único SQL de borrado', () => {
+    const file = 'src/modules/pricing/price-reference-retention.service.ts';
+    const reasons = scanSource(fs.readFileSync(path.join(BACKEND, file), 'utf8'), file).get('deleteDominated');
+    expect(reasons).toEqual(['SQL crudo de escritura sobre PriceReference']);
   });
   it('los exentos llevan motivo', () => {
     for (const c of Object.values(CLASSIFIED)) if ('exento' in c) expect(c.exento.length).toBeGreaterThan(15);

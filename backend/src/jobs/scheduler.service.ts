@@ -58,6 +58,7 @@ import { PaymentsService } from '../modules/payments/payments.service';
 import { ListingPriceService } from '../modules/pricing/listing-price.service';
 import { InventoryService } from '../modules/inventory/inventory.service';
 import { DecksFloorSyncService } from '../modules/decks-meta/decks-floor-sync.service';
+import { PriceReferenceRetentionService } from '../modules/pricing/price-reference-retention.service';
 
 const QUEUE_NAME = 'tcg-daily';
 /**
@@ -223,6 +224,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     @Optional() private readonly promoNameCorrection?: PromoNameCorrectionService,
     // §PISO-DECKS §4: `decks-floor-sync` cada hora. Al final (listas posicionales de los specs).
     @Optional() private readonly decksFloorSync?: DecksFloorSyncService,
+    // §PRECIOS-RETENCION. `@Optional()` y ANTES de `inventory`, que sigue siendo el último (listas posicionales de los specs).
+    @Optional() private readonly priceReferenceRetention?: PriceReferenceRetentionService,
     // §ALTA-LOTE AL-23: reintento de publicación de los lotes que no terminaron. Al final y `@Optional()`.
     @Optional() private readonly inventory?: InventoryService,
   ) {}
@@ -574,6 +577,13 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       this.logger.error('Scheduler: SupplySuggestService NO está inyectado; supply-suggest no queda programado.');
     }
 
+    // §PRECIOS-RETENCION: `price-reference-retention` diario 10:20 UTC (idempotente; tope por corrida, continúa al día siguiente). 3 intentos.
+    if (this.priceReferenceRetention) {
+      await this.queue.add('price-reference-retention', {}, { ...this.repeat('price-reference-retention', '20 10 * * *'), attempts: 3, backoff: { type: 'exponential', delay: 60_000 } });
+    } else {
+      this.logger.error('Scheduler: PriceReferenceRetentionService NO está inyectado; price-reference-retention no queda programado.');
+    }
+
     // §PRICE-PATTERN: `pattern-reclassify` diario 02:10 UTC (tras el barrido de catálogo) y UNA vez al desplegar (jobId fijo + removeOnComplete ⇒
     // cada arranque encola una corrida; es idempotente: sin candidatos no cambia nada).
     if (this.patternReclassify) {
@@ -784,6 +794,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
         return this.decksFloorSync?.sync() ?? null;
       case 'listing-price-formula':
         return this.listingPrices?.formulaTick() ?? null;
+      case 'price-reference-retention':
+        return this.priceReferenceRetention?.run() ?? null;
       default:
         this.logger.warn(`Job desconocido en la cola: ${job.name}`);
         return null;

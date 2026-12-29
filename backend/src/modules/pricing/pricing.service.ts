@@ -443,6 +443,16 @@ function sourceRank(source: string, isManualOverride: boolean): number {
 }
 
 /**
+ * §PRECIOS-RETENCION (RET-Q1) — desempate final entre filas que la precedencia de arriba deja iguales (menor índice gana; fuentes
+ * fuera de la lista, después y por nombre). Constante de código a propósito: ⛔ no lee `price_arbiter_sources`, `isBetterRef` es pura.
+ */
+export const SOURCE_TIE_ORDER: readonly string[] = ['manual', 'tcgcsv_singles', 'tcgcsv', 'tcgdex', 'cardmarket', 'pokemonpricetracker', 'poketrace'];
+function sourceTieRank(source: string): number {
+  const i = SOURCE_TIE_ORDER.indexOf(source);
+  return i < 0 ? SOURCE_TIE_ORDER.length : i;
+}
+
+/**
  * ¿`a` es MEJOR referencia que `b`? Precedencia TOTALMENTE DETERMINISTA (money-safe, M-31 MAYOR-3):
  *   1. §4.27f-2 (P47-2): el override MANUAL es TIER SUPERIOR ABSOLUTO y DURABLE cross-day. Una fila
  *      manual gana SIEMPRE sobre una automática, sin mirar `capturedDate` — no solo el mismo día. Es
@@ -459,6 +469,8 @@ function sourceRank(source: string, isManualOverride: boolean): number {
  *      por el resolver de singles) gana sobre la genérica `cardProductId=null` del ingest (NULLS LAST).
  *   5. Último criterio: `tcgplayerProductId` ascendente (id EXTERNO estable; §PRICE-PATTERN), con el `cardProductId` (cuid) solo de respaldo
  *      si la fila no lo trae, para que la elección sea ESTABLE y REPRODUCIBLE ante un import forzado (`sync {force:true}`).
+ *   6. §PRECIOS-RETENCION (RET-Q1): si aún empatan, orden fijo de fuente (`SOURCE_TIE_ORDER`, resto por nombre) y, en la misma fuente,
+ *      el `capturedDate` más nuevo. Nunca decide el orden físico de la base ni el importe.
  *   0 (§PRICE-PATTERN). Entre productos distintos manda la PREFERENCIA de producto (ancla ⇒ nombre exacto ⇒ resto) justo después del tier manual.
  */
 export function isBetterRef(a: RefRow, b: RefRow): boolean {
@@ -494,7 +506,13 @@ export function isBetterRef(a: RefRow, b: RefRow): boolean {
     if (a.productExtId != null && b.productExtId != null && a.productExtId !== b.productExtId) return a.productExtId < b.productExtId;
     return acp < bcp;
   }
-  return false;
+  // RET-Q1: empate total hasta aquí. Sin esto ganaba la primera fila que devolviera la base.
+  if (a.source !== b.source) {
+    const ao = sourceTieRank(a.source);
+    const bo = sourceTieRank(b.source);
+    return ao !== bo ? ao < bo : a.source < b.source;
+  }
+  return a.capturedDate.getTime() > b.capturedDate.getTime();
 }
 
 /**
