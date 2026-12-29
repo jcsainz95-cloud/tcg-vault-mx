@@ -17,7 +17,7 @@ export const ORDER_KINDS = ['day', 'pass'] as const;
 /** Letras (unicode), espacio, apóstrofo, guion y punto; al menos una letra. Sin dígitos, `<`, `@` ni enlaces (van a correos). */
 const PERSON_NAME = /^(?=.*\p{L})[\p{L}\p{M} .'-]+$/u;
 const squash = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.normalize('NFC').trim().replace(/\s+/g, ' ') : value);
-/** Tope de filas por cuerpo (`maxPerOrder` es 1..10; el del evento lo aplica el servicio). */
+/** Tope de filas por cuerpo (el `maxPerOrder` efectivo, ≤ 5, lo aplica el servicio). */
 const MAX_ROWS = 10;
 
 export class OrderAttendeeDto {

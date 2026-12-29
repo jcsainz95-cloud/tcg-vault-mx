@@ -347,14 +347,17 @@ describe('§CARDSHOW-BOLETOS §12.1 — 5 por correo, apartado acotado y compra 
       expect([(await row(a.orderId)).status, await h.prisma.cardShowTicket.count({ where: { eventId: ev.id, status: 'valid' } })]).toEqual(['refunded', 0]);
     });
 
-    it('el correo de la devolución automática dice que no alcanzó lugar y que se devolvió todo', () => {
+    it('el correo de la devolución automática es neutro (sin motivo) y dice que se devolvió todo', () => {
+      const first = 'Tu pago llegó, pero no pudimos completar tu compra: no se emitieron boletos ni pases.';
       const m = renderBuyerRefund({ number: 'CS-000001', amountCents: 6000, neverHonored: true, full: true });
       for (const text of [m.text, m.html]) {
-        expect(text).toContain('ya no alcanzaste lugar');
-        expect(text).toContain('Te devolvemos todo');
+        expect(text).toContain(first);
+        expect(text).not.toContain('alcanz');
+        expect(text).toContain('Te devolvemos todo: ordenamos la devolución de');
         expect(text).toContain('MX$60.00');
       }
-      expect(renderBuyerRefund({ number: 'CS-000001', amountCents: 6000, neverHonored: false, full: true }).text).not.toContain('alcanzaste');
+      expect(m.text.split('\n\n')[0]).toBe(first);
+      expect(renderBuyerRefund({ number: 'CS-000001', amountCents: 6000, neverHonored: false, full: true }).text).not.toContain('no pudimos completar');
     });
   });
 
@@ -435,6 +438,38 @@ describe('§CARDSHOW-BOLETOS §12.1 — 5 por correo, apartado acotado y compra 
       expect((await post(dayBody(ev, 5))).status).toBe(201);
       const small = await mkEvent({ maxPerOrder: 2 });
       expect((await post(dayBody(small, 3))).status).toBe(400);
+    });
+  });
+
+  describe('§12.1 a) — `maxPerOrder` ≤ 5 en el panel', () => {
+    type EventView = { id: string; maxPerOrder: number; version: number; entryNote: string | null };
+    const createViaPanel = async (over: Record<string, unknown> = {}) => {
+      const r = await h.api<EventView & ApiError>('POST', '/admin/card-show/events', { token: admin, json: { name: `Panel ${RUN}`, shortName: `${RUN}-p${++seq}`, ...over } });
+      if (r.status === 201) eventIds.push(r.body.id);
+      return r;
+    };
+    const patch = (id: string, json: Record<string, unknown>) => h.api<EventView & ApiError>('PATCH', `/admin/card-show/events/${id}`, { token: admin, json });
+    const stored = async (id: string) => (await h.prisma.cardShowEvent.findUniqueOrThrow({ where: { id } })).maxPerOrder;
+
+    it('crear sin mandarlo ⇒ 5 guardado; mandar 6 o 10 ⇒ 400 en `POST` y `PATCH`', async () => {
+      const made = await createViaPanel();
+      expect([made.status, made.body.maxPerOrder, await stored(made.body.id)]).toEqual([201, 5, 5]);
+      for (const maxPerOrder of [6, 10]) {
+        const post = await createViaPanel({ maxPerOrder });
+        expect([post.status, post.body.error?.code]).toEqual([400, 'VALIDATION_ERROR']);
+        const r = await patch(made.body.id, { maxPerOrder, version: made.body.version });
+        expect([r.status, r.body.error?.code]).toEqual([400, 'VALIDATION_ERROR']);
+      }
+      const ok = await patch(made.body.id, { maxPerOrder: 2, version: made.body.version });
+      expect([ok.status, ok.body.maxPerOrder, await stored(made.body.id)]).toEqual([200, 2, 2]);
+    });
+
+    it('un evento ya guardado con 10: la vista dice 5 y los demás campos se editan sin mandar `maxPerOrder`', async () => {
+      const ev = await mkEvent({ maxPerOrder: 10 });
+      const seen = await h.api<EventView>('GET', `/admin/card-show/events/${ev.id}`, { token: admin });
+      expect([seen.status, seen.body.maxPerOrder]).toEqual([200, 5]);
+      const r = await patch(ev.id, { entryNote: 'Nota nueva', version: ev.version });
+      expect([r.status, r.body.entryNote, r.body.maxPerOrder, await stored(ev.id)]).toEqual([200, 'Nota nueva', 5, 10]);
     });
   });
 

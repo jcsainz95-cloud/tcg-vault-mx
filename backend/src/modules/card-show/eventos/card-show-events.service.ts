@@ -9,6 +9,7 @@ import { CardShowPageCache } from './card-show-page.cache';
 import { AuditService } from '../../audit/audit.service';
 import { CardShowMostradorService } from '../card-show-mostrador.service';
 import { CONTACT_SETTINGS_KEY, LEGACY_EVENT_SLUG, WHATSAPP_RE } from './card-show-events.constants';
+import { ACCOUNT_LIMIT } from './card-show-order-lock.util';
 import {
   CreateEventDto,
   CreateExpenseDto,
@@ -140,7 +141,8 @@ export class CardShowEventsService {
             earlyPriceCents: dto.earlyPriceCents ?? null,
             earlyLastDay: earlyLastDay ?? null,
             entryCapacity: dto.entryCapacity ?? null,
-            ...(dto.maxPerOrder !== undefined ? { maxPerOrder: dto.maxPerOrder } : {}),
+            // §CARDSHOW-BOLETOS §12.1 a): sin mandarlo nace en 5 (el defecto de la base, 10, no se migra).
+            maxPerOrder: dto.maxPerOrder ?? ACCOUNT_LIMIT,
             ...(dto.doorCardEnabled !== undefined ? { doorCardEnabled: dto.doorCardEnabled } : {}),
             ...(dto.cashEnabled !== undefined ? { cashEnabled: dto.cashEnabled } : {}),
             tablePriceCents: dto.tablePriceCents ?? null,
@@ -984,7 +986,7 @@ export class CardShowEventsService {
       onlineSalesEnabled: ev.onlineSalesEnabled,
       sale: eventSaleState(ev, ev.days, now),
       entryCapacity: ev.entryCapacity,
-      maxPerOrder: ev.maxPerOrder,
+      maxPerOrder: Math.min(ev.maxPerOrder, ACCOUNT_LIMIT), // §12.1 a): un evento guardado con 10 se ve como 5
       doorCardEnabled: ev.doorCardEnabled,
       cashEnabled: ev.cashEnabled,
       tablePriceCents: ev.tablePriceCents,

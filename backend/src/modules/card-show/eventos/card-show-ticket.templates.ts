@@ -101,7 +101,7 @@ export function renderTicketMail(p: TicketMailParams): RenderedMail {
 export interface BuyerRefundParams {
   number: string;
   amountCents: number;
-  /** El pago no se honró (sin lugar o sin condiciones): no hubo boletos. */
+  /** El pago no se honró, por cualquier causa (texto único, sin motivo: §12.1): no hubo boletos. */
   neverHonored: boolean;
   /** La compra quedó devuelta entera. */
   full: boolean;
@@ -110,7 +110,7 @@ export interface BuyerRefundParams {
 export function renderBuyerRefund(p: BuyerRefundParams): RenderedMail {
   const subject = `Card Show: devolución de tu compra ${p.number}`;
   const lines = [
-    ...(p.neverHonored ? ['Tu pago llegó, pero ya no alcanzaste lugar: no se emitieron boletos ni pases.'] : []),
+    ...(p.neverHonored ? ['Tu pago llegó, pero no pudimos completar tu compra: no se emitieron boletos ni pases.'] : []),
     `${p.neverHonored ? 'Te devolvemos todo: o' : 'O'}rdenamos la devolución de ${formatMxn(p.amountCents)} de tu compra ${p.number} a la tarjeta con la que pagaste.`,
     'Tu banco puede tardar unos días en mostrarla.',
     ...(p.full && !p.neverHonored ? ['La compra quedó devuelta por completo: sus boletos ya no valen.'] : []),
