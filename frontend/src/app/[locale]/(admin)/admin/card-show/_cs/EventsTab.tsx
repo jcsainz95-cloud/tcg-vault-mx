@@ -13,6 +13,7 @@ import { asApiError } from '@/lib/api-client';
 import { formatMoneyCents } from '@/lib/format';
 import type { AppLocale } from '@/i18n/routing';
 import { MostradorModeCard } from '../MostradorModeCard';
+import { PassSeasonPanel } from './PassSeasonPanel';
 import { Eyebrow, H3, StageTag, Td, Th, shortDate } from './shared';
 
 export function EventsTab({ onOpen }: { onOpen: (id: string) => void }) {
@@ -89,6 +90,7 @@ export function EventsTab({ onOpen }: { onOpen: (id: string) => void }) {
         )}
       </QueryState>
       <p className="text-sm text-muted">{t('note')}</p>
+      <PassSeasonPanel />
       <WhatsAppSetting />
       <JakomiSetting />
     </div>

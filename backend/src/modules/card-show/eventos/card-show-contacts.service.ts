@@ -258,7 +258,7 @@ export class CardShowContactsService {
       this.prisma.cardShowContact.findMany(),
       this.prisma.cardShowLead.findMany({ where: { confirmedAt: { not: null } }, select: { mailboxHmac: true, type: true, createdAt: true, utmContent: true } }),
       this.prisma.cardShowPlayerSignup.findMany({ where: { confirmedAt: { not: null } }, select: { mailboxHmac: true, createdAt: true, isMinor: true } }),
-      this.prisma.cardShowTicketOrder.findMany({ where: { status: 'paid', contactId: { not: null } }, select: { contactId: true, eventId: true, createdAt: true } }),
+      this.prisma.cardShowTicketOrder.findMany({ where: { status: 'paid', contactId: { not: null } }, select: { contactId: true, eventId: true, createdAt: true, kind: true } }),
       this.prisma.cardShowTable.findMany({ where: { contactId: { not: null } }, select: { contactId: true, eventId: true, paidAt: true } }),
       this.prisma.cardShowSponsorship.findMany({ select: { contactId: true, eventId: true, paidAt: true } }),
       this.prisma.cardShowContactNote.findMany({ orderBy: { createdAt: 'asc' }, select: { contactId: true, eventId: true, followUpOn: true, createdAt: true } }),
@@ -296,7 +296,8 @@ export class CardShowContactsService {
       idx.sources.add('order');
       CardShowContactsService.earliest(idx, o.createdAt);
       idx.attendee = true;
-      idx.eventIds.add(o.eventId);
+      // §CARDSHOW-BOLETOS §11: la compra de pases cuelga de una edición solo por técnica; por evento cuentan solo los boletos.
+      if (o.kind === 'day') idx.eventIds.add(o.eventId);
     }
     for (const t of tables) {
       const idx = byId.get(t.contactId as string);
@@ -332,7 +333,10 @@ export class CardShowContactsService {
       this.prisma.cardShowTicketOrder.findMany({
         where: { contactId: id },
         orderBy: { createdAt: 'asc' },
-        include: { tickets: { include: { entries: { include: { tournament: true } }, arrivals: { include: { day: true } } } } },
+        include: {
+          tickets: { include: { entries: { include: { tournament: true } }, arrivals: { include: { day: true } } } },
+          passes: { include: { season: true, entries: true }, orderBy: [{ nameNorm: 'asc' }, { id: 'asc' }] },
+        },
       }),
       this.prisma.cardShowTable.findMany({ where: { contactId: id }, orderBy: { number: 'asc' } }),
       this.prisma.cardShowSponsorship.findMany({ where: { contactId: id } }),
@@ -380,7 +384,9 @@ export class CardShowContactsService {
       const ev = CardShowContactsService.eventFor(s.createdAt, events);
       (ev ? block(ev).legacy : interestedInNext).push(rec);
     }
-    for (const o of orders) {
+    // Sin `paidAt` nunca fue una compra (apartado, vencido o pago no honrado): no se lista en ninguna de las dos listas.
+    const bought = orders.filter((o) => o.paidAt !== null);
+    for (const o of bought.filter((x) => x.kind === 'day')) {
       idx.eventIds.add(o.eventId);
       block(o.eventId).purchases.push({
         number: o.number,
@@ -435,6 +441,16 @@ export class CardShowContactsService {
       notAsked: this.notAskedOf(idx),
       createdAt: c.createdAt.toISOString(),
       events: ordered,
+      passes: bought
+        .filter((o) => o.kind === 'pass')
+        .map((o) => ({
+          number: o.number,
+          status: o.status,
+          date: (o.paidAt ?? o.createdAt).toISOString(),
+          totalCents: o.totalCents,
+          paymentMethod: o.paymentMethod,
+          holders: o.passes.map((x) => ({ name: x.isMinor ? '(menor)' : `${x.firstName} ${x.lastName}`, used: x.entries.length, entries: x.season.entries })),
+        })),
       interestedInNext,
     };
   }

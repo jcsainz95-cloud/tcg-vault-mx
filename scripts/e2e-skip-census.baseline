@@ -52,7 +52,10 @@
 # 2026-12-27 · unión del paquete «Pantallas de precios»: lado folio + bounties (mockOnly 222/54) con lado §PROVEEDORES-ANCLA (206/51), base común 204/50; cifras recontadas por este script sobre el árbol fusionado. Corrige el motivo de la unión anterior: su «(con proveedores)» era un error, proveedores entra en esta fusión
 # 2026-12-27 · unión de lo publicado (704fc4ef: PR 230 y 231) en el paquete «Mesa de compras» (441de78f); cifras recontadas por este script sobre el árbol fusionado, sin elegir a mano
 # 2026-12-28 · unión del paquete «Mesa de compras» (1a3978d4, mockOnly 229/56) con lo publicado (PR 235 y 236, mockOnly 224/55), base común 704fc4ef 210/52; cifras recontadas por este script sobre el árbol fusionado, sin elegir a mano
-mockOnly 243 59
+# 2026-12-27 · §CARDSHOW-BOLETOS E1: frontend/e2e/card-show-boletos.spec.ts añade 6 casos de navegador solo de simulación (mockOnly; 3 pruebas x 390/1280: página pública por cookie del modo mocks y panel es/en con evento y temporada de prueba)
+# 2026-12-27 · §CARDSHOW-BOLETOS E2: frontend/e2e/card-show-comprar.spec.ts (0866831f) añade 5 casos de navegador solo de simulación (mockOnly; CSB-13/14, errores de precio/agotado y ancho 1280): la API del Card Show la sirve el propio recorrido con datos inventados y el pago es el simulado de la tienda (no hay doble de Stripe para un servidor corriendo)
+# 2026-12-28 · unión de lo publicado (f206d0ab, PR 233 a 239: mockOnly 243/59) con «Boletos del Card Show, parte Vender» (02c7d011: mockOnly 219/54), base común f1c0d23c (210/52); las otras cuatro claves no cambian en ningún lado; cifras recontadas por este script sobre el árbol fusionado (252/61), sin elegir a mano
+mockOnly 252 61
 needsSeed 33 9
 harnessLimit 5 3
 skipIfSeedMissing 15 7

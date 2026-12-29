@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { NONCE_HEADER } from '@/security/csp';
 import { JsonLd } from '@/components/seo/JsonLd';
 import { CARD_SHOW } from '@/content/card-show';
 import { cardShowShare } from '@/content/card-show-page';
-import { CS_EMPTY_PAGE, fetchCardShowPage, type CsPublicPage } from '@/lib/api/card-show-page';
+import { CS_EMPTY_PAGE, fetchCardShowPage, parseCardShowPage, type CsPublicPage } from '@/lib/api/card-show-page';
+import { config } from '@/lib/config';
 import { PublicPage } from './_page/PublicPage';
 import { cardShowEventJsonLd } from './_page/event-jsonld';
 import { rangeLabel } from './_page/format';
@@ -15,7 +16,8 @@ import { rangeLabel } from './_page/format';
  * Sin evento vigente la página sigue indexable y SIN JSON-LD de evento. Un evento sin anunciar nunca llega aquí: el servidor no
  * lo manda (CSE-2.14).
  *
- * `fetch` con `revalidate: 30` + caché de 60 s del servidor ⇒ un precio cambiado en el panel se ve en ≤ 2 min sin desplegar.
+ * `fetch` con `no-store`: la ruta ya se pinta por petición (nonce de la CSP) y cada visita pide `/card-show/page`; la única caché
+ * es la de 60 s del servidor, que se limpia al guardar en el panel (CSB-30).
  */
 export async function generateMetadata(): Promise<Metadata> {
   const page: CsPublicPage = (await fetchCardShowPage()) ?? CS_EMPTY_PAGE;
@@ -38,10 +40,20 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
+/**
+ * SOLO en modo MOCKS (`NEXT_PUBLIC_USE_MOCKS`, que se hornea en el build y nunca está en producción): la cookie
+ * `cs-mock-page=boletos` pinta un escenario de prueba. Sin cookie, la página de mocks sigue neutra.
+ */
+async function mockScenario(): Promise<CsPublicPage | null> {
+  if (!config.useMocks || (await cookies()).get('cs-mock-page')?.value !== 'boletos') return null;
+  const { RAW_BOLETOS } = await import('@/lib/api/card-show-page.fixtures');
+  return parseCardShowPage(RAW_BOLETOS);
+}
+
 export default async function CardShowPage() {
   // Leer la petición fuerza render por petición con el nonce de la CSP (igual que el layout).
   const nonce = (await headers()).get(NONCE_HEADER) ?? undefined;
-  const page = (await fetchCardShowPage()) ?? CS_EMPTY_PAGE;
+  const page = (await mockScenario()) ?? (await fetchCardShowPage()) ?? CS_EMPTY_PAGE;
   const ld = cardShowEventJsonLd(page);
   return (
     <>

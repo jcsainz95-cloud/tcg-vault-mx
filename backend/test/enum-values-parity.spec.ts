@@ -360,6 +360,10 @@ describe('BANDA 3 UNIVERSAL — todo enum de `schema.prisma` ⇄ su línea canó
     'CardShowContactKind', // §CS-RECUPERA CSR-5: vive en `API_CONTRACT_CARDSHOW_RECUPERA.md` (anexo); §0 no lo conoce
     'CardShowNoticeKind', // §CARDSHOW-EVENTOS: vive en `API_CONTRACT_CARDSHOW_EVENTOS.md` §1 (anexo); §0 no lo conoce
     'CardShowNoticeStatus', // §CARDSHOW-EVENTOS: vive en `API_CONTRACT_CARDSHOW_EVENTOS.md` §1 (anexo); §0 no lo conoce
+    'CardShowPriceTier', // §CARDSHOW-BOLETOS: vive en `API_CONTRACT_CARDSHOW_BOLETOS.md` §7 (anexo); §0 no lo conoce
+    'CardShowOrderKind', // §CARDSHOW-BOLETOS: vive en `API_CONTRACT_CARDSHOW_BOLETOS.md` §7 (anexo); §0 no lo conoce
+    'CardShowPassCancelRule', // §CARDSHOW-BOLETOS: vive en `API_CONTRACT_CARDSHOW_BOLETOS.md` §7 (anexo); §0 no lo conoce
+    'CardShowRefundSource', // §CARDSHOW-BOLETOS: vive en `API_CONTRACT_CARDSHOW_BOLETOS.md` §7 (anexo); §0 no lo conoce
     'NameSource',
     'SellDeliveryMode', // §BUYLIST-PERSONA: vive en el ANEXO `API_CONTRACT_BUYLIST_PERSONA.md` §2 (ship|in_person); §0 no lo conoce
     'CostFloorStatus', // §PISO-COSTO F1: vive en el ANEXO `API_CONTRACT_PISO_COSTO.md` §2 (blocked|released); §0 no lo conoce

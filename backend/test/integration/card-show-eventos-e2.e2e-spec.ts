@@ -214,11 +214,12 @@ describe('§CARDSHOW-EVENTOS entrega 2 — backend (CSE-2.x [B])', () => {
       expect(JSON.stringify(await at(START))).not.toContain(ev.slug);
     });
 
-    it('CS_SALES_ENABLED=false ⇒ onSale=false SIEMPRE; encendido: solo dentro de la ventana de venta y antes del inicio', async () => {
-      await mkEvent();
+    it('«Venta en línea» apagada ⇒ onSale=false SIEMPRE; encendida: solo dentro de la ventana de venta', async () => {
+      const ev = await mkEvent();
       const onSale = async (ms: number) => ((await page.publicPage(ms)).event as { onSale: boolean }).onSale;
       for (const ms of [ANNOUNCE, SALES_OPEN, SALES_CLOSE - 1, START]) expect(await onSale(ms)).toBe(false); // apagado (default)
-      process.env.CS_SALES_ENABLED = 'true';
+      const sales = (on: boolean) => h.prisma.cardShowEvent.update({ where: { id: ev.id }, data: { onlineSalesEnabled: on } });
+      await sales(true);
       try {
         expect(await onSale(SALES_OPEN - 1)).toBe(false);
         expect(await onSale(SALES_OPEN)).toBe(true);
@@ -226,7 +227,7 @@ describe('§CARDSHOW-EVENTOS entrega 2 — backend (CSE-2.x [B])', () => {
         expect(await onSale(SALES_CLOSE)).toBe(false);
         expect(await onSale(START)).toBe(false);
       } finally {
-        delete process.env.CS_SALES_ENABLED;
+        await sales(false);
       }
       expect(await onSale(SALES_OPEN)).toBe(false);
     });

@@ -74,7 +74,10 @@ describe('AN-B-13 💰 — M7 da lo mismo antes y después de pnl-core (Postgres
   async function measure() {
     const out: Record<string, unknown> = {};
     for (const [from, to] of RANGES) {
-      const iva = await admin.ivaReport(from, to);
+      // §CARDSHOW-BOLETOS E4 §3: `ivaReport` gana `cardShow`. En estos rangos no hay Card Show: va en ceros y el resto es la
+      // instantánea de siempre, sin regenerarla.
+      const { cardShow, ...iva } = await admin.ivaReport(from, to);
+      expect(cardShow).toEqual({ ivaCollectedCents: 0, ivaRefundedCents: 0, ivaNetCents: 0 });
       out[`${from}..${to}`] = {
         pnl: await admin.pnl(from, to),
         iva: { ...iva, byOrder: [...iva.byOrder].sort((a, b) => a.orderId.localeCompare(b.orderId)) },

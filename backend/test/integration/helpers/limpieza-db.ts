@@ -406,11 +406,13 @@ export function revertCardShowEventos(schema: string): void {
   psqlOk(
     schema,
     `BEGIN;
-DROP TABLE IF EXISTS "CardShowSignupMail", "CardShowImage", "CardShowArrival", "CardShowTournamentEntry", "CardShowTicket", "CardShowTicketOrder", "CardShowCashCut", "CardShowNoticeSend",
+DROP TABLE IF EXISTS "CardShowPassEntry", "CardShowRefund", "CardShowPass", "CardShowPassSeason", "CardShowSignupMail", "CardShowImage", "CardShowArrival", "CardShowTournamentEntry", "CardShowTicket", "CardShowTicketOrder", "CardShowCashCut", "CardShowNoticeSend",
   "CardShowContactNote", "CardShowTable", "CardShowSponsorship", "CardShowExpense", "CardShowTournament", "CardShowContact", "CardShowEventDay", "CardShowEvent";
 DROP TYPE IF EXISTS "CardShowContactKind", "CardShowMinorsPolicy", "CardShowPaymentMethod", "CardShowExpenseCategory", "CardShowUnsubBy", "CardShowOrderStatus",
-  "CardShowOrderChannel", "CardShowOrderPayMethod", "CardShowTicketStatus", "CardShowNoticeKind", "CardShowNoticeStatus";
-DELETE FROM "_prisma_migrations" WHERE migration_name IN ('20261223100000_card_show_eventos', '20261224100000_card_show_contact_identity', '20261225100000_card_show_lead_source_notify_next', '20261225100100_card_show_page_notices', '20261227100000_card_show_recupera');
+  "CardShowOrderChannel", "CardShowOrderPayMethod", "CardShowTicketStatus", "CardShowNoticeKind", "CardShowNoticeStatus",
+  "CardShowPriceTier", "CardShowOrderKind", "CardShowPassCancelRule", "CardShowRefundSource";
+DROP SEQUENCE IF EXISTS "card_show_order_number_seq";
+DELETE FROM "_prisma_migrations" WHERE migration_name IN ('20261223100000_card_show_eventos', '20261224100000_card_show_contact_identity', '20261225100000_card_show_lead_source_notify_next', '20261225100100_card_show_page_notices', '20261227100000_card_show_recupera', '20270118000000_card_show_boletos');
 COMMIT;
 `,
     'revertCardShowEventos',

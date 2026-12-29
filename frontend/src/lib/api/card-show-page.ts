@@ -31,7 +31,38 @@ export type CsLeft = null | number | 'available';
 
 export interface CsPubDay { date: string; opensAt: string; closesAt: string }
 export interface CsPubVenue { name: string; area: string | null; address: string | null }
-export interface CsPubEntry { name: string; note: string | null; priceCents: number | null; left: CsLeft }
+export interface CsPubEntry {
+  name: string;
+  note: string | null;
+  /** Precio VIGENTE (el servidor decide cuál es). */
+  priceCents: number | null;
+  left: CsLeft;
+  /** §12.1 b): `left` 0 por compras sin pagar, con lugares aún sin vender. */
+  pending: boolean;
+  /** §CARDSHOW-BOLETOS §5: cuál es el vigente, el precio del día y hasta cuándo dura el Early Bird. */
+  tier: 'early' | 'day' | null;
+  dayPriceCents: number | null;
+  earlyLastDay: string | null;
+  /** Por qué no se vende (solo con `onSale=false`, §5). Ausente ⇒ `null`. */
+  reason: string | null;
+}
+export interface CsPubPassEdition { dates: string[]; venueName: string | null; cancelled: boolean }
+/** Pase anual tal cual lo manda el servidor; solo trae ediciones anunciadas. */
+export interface CsPubPass {
+  year: number;
+  selling: boolean;
+  /** Motivo del servidor cuando no se vende (`soldOut`, `closed`, `switchOff`…). */
+  reason: string | null;
+  unitCents: number | null;
+  left: number | null;
+  pending: boolean;
+  entries: number;
+  earlyMinutes: number | null;
+  lastSaleDay: string | null;
+  /** «N ediciones más»: lo calcula el servidor (§3); la pantalla no resta. */
+  moreEditions: number | null;
+  editions: CsPubPassEdition[];
+}
 export interface CsPubTournament {
   id: string;
   name: string;
@@ -82,6 +113,7 @@ export interface CsPublicPage {
   sections: CsPubSection[];
   notifyOpen: boolean;
   recap: CsPubRecap | null;
+  pass: CsPubPass | null;
   /** CSR-15: `jakomi=false` ⇒ el lockup se reduce a «TCG HUNT» y no hay mención ni logo de Jakomi. Ausente ⇒ `true` (default del contrato). */
   brand: { jakomi: boolean };
 }
@@ -97,6 +129,7 @@ export const CS_EMPTY_PAGE: CsPublicPage = {
   sections: [],
   notifyOpen: false,
   recap: null,
+  pass: null,
   brand: { jakomi: true },
 };
 
@@ -158,7 +191,17 @@ function parseEvent(raw: unknown): CsPubEvent | null {
       .filter(isRec)
       .map((d) => ({ date: (str(d.date) ?? '').slice(0, 10), opensAt: hhmm(d.opensAt), closesAt: hhmm(d.closesAt) }))
       .filter((d) => d.date !== ''),
-    entry: { name: str(entry.name) ?? 'Entrada general', note: str(entry.note), priceCents: int(entry.priceCents), left: parseLeft(entry.left) },
+    entry: {
+      name: str(entry.name) ?? 'Entrada general',
+      note: str(entry.note),
+      priceCents: int(entry.priceCents),
+      left: parseLeft(entry.left),
+      pending: entry.pending === true,
+      tier: entry.tier === 'early' || entry.tier === 'day' ? entry.tier : null,
+      dayPriceCents: int(entry.dayPriceCents),
+      earlyLastDay: str(entry.earlyLastDay)?.slice(0, 10) ?? null,
+      reason: str(entry.reason),
+    },
     tournaments: list(raw.tournaments)
       .filter(isRec)
       .map((t, i) => ({
@@ -210,6 +253,34 @@ function parseRecap(raw: unknown): CsPubRecap | null {
   };
 }
 
+/** `pass` de `/card-show/page` (§5). Sin año o sin entradas no hay sección: nada se inventa. */
+function parsePass(raw: unknown): CsPubPass | null {
+  if (!isRec(raw)) return null;
+  const year = int(raw.year);
+  const entries = int(raw.entries);
+  if (year === null || entries === null) return null;
+  return {
+    year,
+    entries,
+    selling: raw.selling === true,
+    reason: str(raw.reason),
+    unitCents: int(raw.unitCents),
+    left: int(raw.left),
+    pending: raw.pending === true,
+    earlyMinutes: int(raw.earlyMinutes),
+    lastSaleDay: str(raw.lastSaleDay)?.slice(0, 10) ?? null,
+    moreEditions: int(raw.moreEditions),
+    editions: list(raw.editions)
+      .filter(isRec)
+      .map((e) => ({
+        dates: list(e.dates).map(str).filter((d): d is string => d !== null).map((d) => d.slice(0, 10)),
+        venueName: str(e.venueName),
+        cancelled: e.cancelled === true,
+      }))
+      .filter((e) => e.dates.length > 0),
+  };
+}
+
 /** Convierte la respuesta cruda en el modelo de pantalla; con basura devuelve la página neutra. */
 export function parseCardShowPage(raw: unknown): CsPublicPage {
   if (!isRec(raw)) return CS_EMPTY_PAGE;
@@ -225,6 +296,7 @@ export function parseCardShowPage(raw: unknown): CsPublicPage {
     sections: parseSections(raw.sections),
     notifyOpen: raw.notifyOpen === true,
     recap: parseRecap(raw.recap),
+    pass: parsePass(raw.pass ?? (isRec(raw.event) ? raw.event.pass : null)),
     brand: { jakomi: !(isRec(raw.brand) && raw.brand.jakomi === false) },
   };
 }
@@ -242,15 +314,12 @@ export function whatsappLabel(whatsapp: string): string {
 const url = (path: string) => `${config.apiBaseUrl}/card-show${path}`;
 
 /**
- * `GET /card-show/page` (caché de 60 s en el servidor). Desde el servidor de Next se cachea 30 s más: un precio
- * cambiado en el panel se ve en ≤ 2 min sin desplegar (CSE-2.8). Un fallo de red devuelve `null` (no tira la página).
+ * `GET /card-show/page`. La web la pide sin caché (§CARDSHOW-BOLETOS §5, CSB-30): la única caché es la de 60 s del
+ * servidor, que se limpia al guardar evento, días o temporada. Un fallo de red devuelve `null` (no tira la página).
  */
-export async function fetchCardShowPage(init?: { revalidate?: number }): Promise<CsPublicPage | null> {
+export async function fetchCardShowPage(): Promise<CsPublicPage | null> {
   try {
-    const res = await fetch(url('/page'), {
-      headers: { Accept: 'application/json' },
-      ...(typeof window === 'undefined' ? { next: { revalidate: init?.revalidate ?? 30 } } : {}),
-    } as RequestInit);
+    const res = await fetch(url('/page'), { headers: { Accept: 'application/json' }, cache: 'no-store' });
     if (!res.ok) return null;
     return parseCardShowPage(await res.json());
   } catch {

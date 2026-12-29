@@ -68,7 +68,7 @@ const brand = localFont({
   adjustFontFallback: false,
 });
 
-/** CSR-15: con `brand.jakomi=false` no queda mención de Jakomi ni en las etiquetas de compartir (caché de 30 s de la página). */
+/** CSR-15: con `brand.jakomi=false` no queda mención de Jakomi ni en las etiquetas de compartir (la página se pide sin caché). */
 export async function generateMetadata(): Promise<Metadata> {
   const jakomi = (await fetchCardShowPage())?.brand.jakomi !== false;
   const who = jakomi ? 'TCG HUNT × Jakomi' : 'TCG HUNT';

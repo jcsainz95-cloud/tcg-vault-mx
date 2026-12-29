@@ -12,6 +12,8 @@ const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 /** «Sábado 13 de febrero». */
 export const dayLong = (date: string) => cap(fmt({ weekday: 'long', day: 'numeric', month: 'long' }).format(utc(date)));
+/** «5 de febrero». */
+export const dayMonth = (date: string) => fmt({ day: 'numeric', month: 'long' }).format(utc(date));
 /** «Sáb 13». */
 export const dayShort = (date: string) => cap(fmt({ weekday: 'short', day: 'numeric' }).format(utc(date)).replace('.', ''));
 

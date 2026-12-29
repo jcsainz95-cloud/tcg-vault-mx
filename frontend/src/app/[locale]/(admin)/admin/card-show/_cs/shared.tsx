@@ -49,9 +49,11 @@ export function TextField({
 
 /** Campo de pesos: se escribe en pesos, se manda en centavos enteros. Vacío ⇒ `null` si `nullable`. */
 export function MoneyField({
-  label, cents, onCommit, nullable = false, min = 0, hint, errorText,
+  label, cents, onCommit, nullable = false, min = 0, max, hint, errorText, error,
 }: {
-  label: string; cents: number | null; onCommit: (c: number | null) => void; nullable?: boolean; min?: number; hint?: string; errorText?: string;
+  label: string; cents: number | null; onCommit: (c: number | null) => void; nullable?: boolean; min?: number; max?: number; hint?: string; errorText?: string;
+  /** Error de una regla entre campos (p. ej. Early Bird > precio del día), pintado junto a este campo. */
+  error?: string;
 }) {
   const [v, setV] = useState(centsToPesos(cents));
   const [err, setErr] = useState<string | undefined>();
@@ -62,12 +64,12 @@ export function MoneyField({
       inputMode="decimal"
       value={v}
       hint={hint}
-      error={err}
+      error={err ?? error}
       onChange={(e) => setV(e.target.value)}
       onBlur={() => {
         if (v.trim() === '' && nullable) { setErr(undefined); if (cents !== null) onCommit(null); return; }
         const c = pesosToCents(v);
-        if (c === null || c < min) { setErr(errorText ?? '—'); return; }
+        if (c === null || c < min || (max != null && c > max)) { setErr(errorText ?? '—'); return; }
         setErr(undefined);
         if (c !== cents) onCommit(c);
       }}
@@ -145,8 +147,10 @@ export type SaveState = 'idle' | 'saving' | 'saved' | 'error' | 'conflict';
 interface SaveCtx {
   state: SaveState;
   message: string | null;
+  /** Código del último rechazo, para pintar el aviso junto a lo que se intentó. */
+  errorCode: string | null;
   /** Ejecuta una escritura en serie (una a la vez: la versión del evento va de la mano) y refleja «Guardado». */
-  track: <T>(fn: () => Promise<T>) => Promise<T | undefined>;
+  track: <T>(fn: () => Promise<T>, explain?: (e: unknown) => string | null) => Promise<T | undefined>;
   resetKey: number;
 }
 const Ctx = createContext<SaveCtx | null>(null);
@@ -161,6 +165,7 @@ export function SaveProvider({ children, onFail }: { children: React.ReactNode; 
   const [state, setState] = useState<SaveState>('idle');
   const [message, setMessage] = useState<string | null>(null);
   const [resetKey, setResetKey] = useState(0);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   const pending = useRef(0);
 
@@ -179,22 +184,28 @@ export function SaveProvider({ children, onFail }: { children: React.ReactNode; 
       }
       case 'CS_TABLE_IN_USE': return { text: t('tableInUse', { numbers: Array.isArray(d.numbers) ? (d.numbers as number[]).join(', ') : '' }), conflict: false };
       case 'CS_CAPACITY_BELOW_SOLD': return { text: t('capBelow', { sold: Number(d.sold ?? 0) }), conflict: false };
+      case 'CS_EARLY_ABOVE_DAY': return { text: t('earlyAboveDay'), conflict: false };
+      case 'CS_EVENT_HAS_PASSES': return { text: t('hasPasses'), conflict: false };
+      case 'CS_EVENT_HAS_SALES': return { text: t('hasSales'), conflict: false };
       case 'CS_ITEM_HAS_TICKETS': return { text: t('tDeactivated'), conflict: false };
       default: return { text: t('saveError'), conflict: false };
     }
   }, [t]);
 
-  const track = useCallback(<T,>(fn: () => Promise<T>): Promise<T | undefined> => {
+  /** `explain` = texto propio de quien escribe para un rechazo concreto; `null` ⇒ el de siempre. */
+  const track = useCallback(<T,>(fn: () => Promise<T>, explain?: (e: unknown) => string | null): Promise<T | undefined> => {
     pending.current += 1;
     setState('saving');
     setMessage(null);
+    setErrorCode(null);
     const run = chain.current.then(fn).then(
       (r) => { pending.current -= 1; if (pending.current === 0) setState('saved'); return r as T; },
       (e) => {
         pending.current -= 1;
         const d = describe(e);
         setState(d.conflict ? 'conflict' : 'error');
-        setMessage(d.text);
+        setMessage(explain?.(e) ?? d.text);
+        setErrorCode(asApiError(e)?.code ?? null);
         setResetKey((k) => k + 1);
         onFail?.();
         return undefined;
@@ -204,7 +215,7 @@ export function SaveProvider({ children, onFail }: { children: React.ReactNode; 
     return run;
   }, [describe, onFail]);
 
-  return <Ctx.Provider value={{ state, message, track, resetKey }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ state, message, errorCode, track, resetKey }}>{children}</Ctx.Provider>;
 }
 
 export function SavedIndicator() {
@@ -219,8 +230,9 @@ export function SavedIndicator() {
 }
 
 export function SaveError() {
-  const { state, message } = useSaver();
-  if (!message || (state !== 'error' && state !== 'conflict')) return null;
+  const { state, message, errorCode } = useSaver();
+  // «Con ventas vivas» se pinta junto a la fecha de anuncio o a los días (no dos veces).
+  if (!message || errorCode === 'CS_EVENT_HAS_SALES' || (state !== 'error' && state !== 'conflict')) return null;
   return (
     <p role="alert" className="border-l-2 border-accent pl-3 text-sm text-text">
       {message}

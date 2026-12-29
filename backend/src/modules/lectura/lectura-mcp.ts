@@ -63,7 +63,7 @@ export const TOOLS: readonly ToolSpec[] = [
   {
     name: 'finanzas',
     description:
-      'Estado de resultados del periodo: ventas, venta neta, costo del producto, envíos, comisiones de Stripe, reembolsos, margen y utilidad, más gastos fijos prorrateados por concepto. Montos en centavos MXN. La utilidad NO resta gastos fijos; si los restas, dilo como cálculo tuyo. Máx. 400 días.',
+      'Estado de resultados del periodo: ventas, venta neta, costo del producto, envíos, comisiones de Stripe, reembolsos, margen y utilidad, más gastos fijos prorrateados por concepto. Montos en centavos MXN. La utilidad NO resta gastos fijos; si los restas, dilo como cálculo tuyo. Máx. 400 días. El Card Show va aparte en `cardShow` (sin IVA) y no está dentro de ventas ni de utilidad; `withCardShow` es tienda más Card Show. El IVA informativo sí lo incluye.',
     params: { from: FROM, to: TO, kind: KIND },
     required: ['from', 'to'],
   },

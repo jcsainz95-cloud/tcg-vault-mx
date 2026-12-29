@@ -284,3 +284,20 @@ Entrega 2: `t` (unsubscribe, token opaco, no-enum) y `as` (preview, selector `be
 
 Sin eco del valor. `eventId`, `inAll`, `q`, `page`, `purposeNote` ⇒ no-enum. `inAll` = contacto en todos los eventos
 anunciados y no cancelados. Con estas 7 filas backend pasa sus 7 ejes de `PENDIENTE-ARQUITECTO` a `transcrita` (26 ⇒ 19).
+
+## Clasificación §0-Q punto 4 (C-EQ-1) — «Asistentes» (§CARDSHOW-BOLETOS §11)
+Rutas: `GET /admin/card-show/events/:id/attendees` y `…/attendees/export.csv` (mismos ejes; `purpose` y `purposeNote` solo en la descarga). Todo `400` es `VALIDATION_ERROR {field}` (con `allowed` en las clases E, L y SELECTOR), sin `details.value`. Todas las filas nacen `transcrita`.
+
+| Param | Clase | Dominio | Vacío o ausente | Fuera de dominio |
+|---|---|---|---|---|
+| `kind` | **E** | `Object.values(CardShowOrderKind)` = `day\|pass` | `day` (defecto de §11; nunca mezcla) | `400` |
+| `tier` | **E** | `Object.values(CardShowPriceTier)` = `early\|day` | sin filtro | `400` |
+| `origin` | **E** | `Object.values(CardShowOrderChannel)` = `online\|door` | sin filtro | `400` |
+| `arrived` | **L** | `yes\|no` (calculado: hay llegada en esta edición) | sin filtro | `400` |
+| `purpose` | **SELECTOR** | `EXPORT_PURPOSES` = `notices\|vendor_followup\|event_logistics\|other` | `400` | `400` |
+| `dayId` | no-enum (`NO_ENUM_POR_RUTA`) | id de un día de ESE evento | sin filtro | `400` (ajeno o inexistente) |
+| `q` | no-enum (transversal) | nombre o número; se recorta a 120 | sin filtro | con `NUL` ⇒ `400` |
+| `page` | no-enum (transversal) | entero `^\d{1,6}$`, mínimo 1 | `1` | `400` |
+| `purposeNote` | no-enum (`NO_ENUM_POR_RUTA`) | texto de hasta 300, sin `NUL`; obligatorio si `purpose=other` | sin nota; con `other` ⇒ `400` | `400` |
+
+Con `kind=pass`, `dayId` y `tier` se validan igual y no filtran (el pase no tiene día ni tarifa). `backend`: parámetros con nombre (`QUERY_SIN_NOMBRE` no sube); las clases E se derivan del enum de Prisma, sin transcribirlo.

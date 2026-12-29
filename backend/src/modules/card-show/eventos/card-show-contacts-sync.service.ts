@@ -79,11 +79,12 @@ export class CardShowContactsSyncService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async run(): Promise<ContactsSyncStats> {
+  /** `only`: el buzón de UNA compra recién pagada (§EV 5); sin él, todos (trabajo de cada hora). */
+  async run(only?: string): Promise<ContactsSyncStats> {
     const stats = await this.prisma.$transaction(
       async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SYNC_LOCK_KEY})`;
-        return this.syncInTx(tx);
+        return this.syncInTx(tx, only);
       },
       { timeout: 120_000, maxWait: 10_000 },
     );
@@ -91,20 +92,21 @@ export class CardShowContactsSyncService {
     return stats;
   }
 
-  private async syncInTx(tx: Prisma.TransactionClient): Promise<ContactsSyncStats> {
+  private async syncInTx(tx: Prisma.TransactionClient, only?: string): Promise<ContactsSyncStats> {
+    const one = only ? { mailboxHmac: only } : {};
     const [orders, leads, signups] = await Promise.all([
       tx.cardShowTicketOrder.findMany({
-        where: { status: 'paid', contactId: null },
+        where: { status: 'paid', contactId: null, ...one },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         select: { mailboxHmac: true, buyerEmail: true, buyerFirstName: true, buyerLastName: true, buyerPhone: true, consentAt: true, privacyVersion: true },
       }),
       tx.cardShowLead.findMany({
-        where: { confirmedAt: { not: null } },
+        where: { confirmedAt: { not: null }, ...one },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         select: { mailboxHmac: true, email: true, type: true, name: true, phone: true, unsubscribedAt: true, suppressedUntil: true, updatedAt: true, utmContent: true, utmSource: true, source: true, consentAt: true, privacyVersion: true },
       }),
       tx.cardShowPlayerSignup.findMany({
-        where: { confirmedAt: { not: null }, isMinor: false },
+        where: { confirmedAt: { not: null }, isMinor: false, ...one },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         select: { mailboxHmac: true, email: true, playerName: true, utmSource: true, consentAt: true, privacyVersion: true },
       }),

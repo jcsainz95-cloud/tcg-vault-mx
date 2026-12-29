@@ -33,6 +33,7 @@ import { toAddressDTO } from '../users/address-dto';
 import { UsersService } from '../users/users.service';
 import { netRevenueCents, netShippingRevenueCents } from '../../common/money';
 import { buildStatement, deltaOf, pnlBuckets, refundsInPeriod, zeroPnl, type PnlStatement } from './pnl-core';
+import { cardShowFinance } from './card-show-finance';
 // v1.74 (§R.3) — `AV-1`: el correo del rechazo de identidad, con su motivo. Puerto global
 // `@Optional()`, plantilla local al módulo, envío best-effort POST-COMMIT.
 import { MAIL_PORT, MailPort } from '../mail/mail.port';
@@ -1843,7 +1844,7 @@ export class AdminService {
   async pnlReport(from?: string, to?: string, kind?: PeriodKind) {
     // §D9 8.1 (I2): cuánto del gasto de Stripe es ESTIMADO (0 ⇒ sin marca). Aditivo, junto a los componentes.
     const est = { orders: 0, cents: 0 };
-    const [p, iva] = await Promise.all([this.pnl(from, to, est), this.ivaReport(from, to)]);
+    const [p, iva, cardShow] = await Promise.all([this.pnl(from, to, est), this.ivaReport(from, to), cardShowFinance(this.prisma, range(from, to))]);
     // §D9 spec §5: desde cuándo la comisión va DENTRO del precio = el primer pedido `FEE_INCLUDED` (toda la historia, no el periodo); null si aún no hay.
     const first = await this.prisma.order.aggregate({ where: { feeConvention: 'FEE_INCLUDED' }, _min: { createdAt: true } });
     const statement = buildStatement(p, iva);
@@ -1854,6 +1855,9 @@ export class AdminService {
       feeIncludedSince: first._min.createdAt ? first._min.createdAt.toISOString() : null,
       statement,
       ...(await this.pnlComparison(from, to, kind, statement)),
+      // §CARDSHOW-BOLETOS E4 §1: aparte y siempre presentes. `profitCents` y `statement` siguen siendo solo tienda.
+      cardShow: cardShow.line,
+      withCardShow: { contributionCents: p.profitCents + cardShow.line.resultCents },
     };
   }
 
@@ -2044,13 +2048,19 @@ export class AdminService {
     return { totalCustodyValueCents };
   }
 
+  /** `GET /admin/finance/iva`: los totales son del NEGOCIO entero (tienda + Card Show, §CARDSHOW-BOLETOS E4 §3); `byOrder`, solo tienda. */
   async ivaReport(from?: string, to?: string) {
+    return (await this.ivaData(from, to)).report;
+  }
+
+  /** El informe y, para la descarga, los renglones del Card Show (misma lectura: la suma cuadra con `cardShow`). */
+  private async ivaData(from?: string, to?: string) {
     const settledAt = range(from, to);
     const orders = await this.prisma.order.findMany({
       where: { status: { in: ['settled', 'refunded', 'chargeback'] }, ...(settledAt ? { settledAt } : {}) },
       select: { id: true, ivaCents: true, settledAt: true, status: true },
     });
-    const ivaCollectedCents = orders
+    const storeCollectedCents = orders
       .filter((o) => o.status === 'settled')
       .reduce((s, o) => s + o.ivaCents, 0);
     // ⭐ `R-1` — enumerado, no por resto. Aquí el spread era inofensivo (el `select` de arriba ya
@@ -2064,8 +2074,11 @@ export class AdminService {
       status: o.status,
     }));
     // ⭐ v1.80 (§M4-SHIP): el IVA que iba DENTRO de lo devuelto (libro por `submittedAt`, SPEI `paid` por `paidAt`).
-    const { ivaRefundedCents } = await refundsInPeriod(this.prisma, settledAt);
-    return { ivaCollectedCents, ivaRefundedCents, ivaNetCents: ivaCollectedCents - ivaRefundedCents, byOrder };
+    const [store, cardShow] = await Promise.all([refundsInPeriod(this.prisma, settledAt), cardShowFinance(this.prisma, settledAt)]);
+    const ivaCollectedCents = storeCollectedCents + cardShow.iva.ivaCollectedCents;
+    const ivaRefundedCents = store.ivaRefundedCents + cardShow.iva.ivaRefundedCents;
+    const report = { ivaCollectedCents, ivaRefundedCents, ivaNetCents: ivaCollectedCents - ivaRefundedCents, cardShow: cardShow.iva, byOrder };
+    return { report, cardShowRows: cardShow.ivaRows };
   }
 
   async exportCsv(report: string, from?: string, to?: string): Promise<string> {
@@ -2086,8 +2099,12 @@ export class AdminService {
       );
     }
     if (report === 'iva') {
-      const iva = await this.ivaReport(from, to);
-      const rows = iva.byOrder.map((o) => `${o.orderId},${o.ivaCents},${o.status}`).join('\n');
+      const { report: iva, cardShowRows } = await this.ivaData(from, to);
+      // §CARDSHOW-BOLETOS E4 §3: los renglones del Card Show van al final, mismas 3 columnas. Sin ellos, el archivo de siempre.
+      const rows = [
+        ...iva.byOrder.map((o) => `${o.orderId},${o.ivaCents},${o.status}`),
+        ...cardShowRows.map((r) => `${r.ref},${r.ivaCents},${r.status}`),
+      ].join('\n');
       return `orderId,ivaCents,status\n${rows}\n`;
     }
     // inventory — v1.28 (P-24): columnas espejo del breakdown, ADITIVAS AL FINAL de la cabecera

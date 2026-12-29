@@ -125,6 +125,23 @@ secretGroup = 1
 entropy = 3.5
 keywords = ["api_secret"]
 
+# Boletos del Card Show (devops, 2026-12-28): falso positivo HISTORICO. El commit
+# 0c42aa8b trae un token INVENTADO de prueba en BuyClient.preview.test.tsx:30; en
+# una PR gitleaks lee todos los commits de la rama, asi que cambiar el valor en el
+# arbol no basta. `generic-api-key` es una regla POR DEFECTO: se redefine SOLO con
+# `id` + allowlist. Con `useDefault`, gitleaks 8.30.1 FUSIONA (config.go `extend`):
+# conserva regex, entropia y allowlists base y AÑADE esta. No pongas aqui `regex`
+# ni `entropy`: eso si la sustituiria. Exencion AND (ruta exacta Y valor exacto).
+# Canario: security/scripts/sast-gitleaks-boletos-canary.sh.
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
+description = "Token ficticio de la prueba de la liga de prueba de boletos"
+condition = "AND"
+paths = ['''^frontend/src/app/card-show/comprar/BuyClient\.preview\.test\.tsx$''']
+regexTarget = "secret"
+regexes = ['''^tok\.prueba-SECRETO_1$''']
+
 # --- Allowlist: placeholders y valores de prueba NO son hallazgos ------------
 [allowlist]
 description = "Placeholders de .env.example, dummies de CI y claves de TEST"

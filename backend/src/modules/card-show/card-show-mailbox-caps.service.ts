@@ -49,6 +49,12 @@ export class CardShowMailboxCapsService {
     return r.allowed;
   }
 
+  /** §CARDSHOW-BOLETOS §5: reenvíos de boletos por buzón, 3 / hora. El exceso no consume y se descarta en silencio. */
+  async reserveTicketResend(mailboxHmac: string): Promise<boolean> {
+    const r = await this.store.reserve(`cs-resend:${mailboxHmac}`, MAILBOX.TICKET_RESEND_PER_HOUR, 60 * 60 * 1000);
+    return r.allowed;
+  }
+
   /** Avisos internos (vendedor/patrocinador/jsainz@): ≤ 10/h. */
   async reserveInternalNotice(): Promise<boolean> {
     const r = await this.store.reserve('internal:notice', MAILBOX.INTERNAL_MAX_PER_HOUR, 60 * 60 * 1000);

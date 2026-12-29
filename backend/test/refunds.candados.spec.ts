@@ -7,7 +7,10 @@
  *    el preparado (`ShipmentPrepService.prepare`), M3 (`OrderRefundService.requestFullRefund`), el reembolso de un
  *    caso (`ReplacementCaseService.refund`) y `closeWithdrawalIfEmpty` — y este último SOLO lo llaman `refund` y
  *    `void`, los dos `@MoneyOut()`. El reintento (`retry`) NO crea filas: re-ejecuta la misma. Stripe recibe
- *    `refunds.create` desde UN sitio (`StripeService.createRefund`) y ese sitio tiene UN llamador (`executeRefund`).
+ *    `refunds.create` en la tienda desde UN sitio (`StripeService.createRefund`) y ese sitio tiene UN llamador (`executeRefund`).
+ *    §CARDSHOW-BOLETOS §6 «Salida a Stripe» (enmienda 6-ter, CSB-51): el Card Show tiene SU única puerta,
+ *    `CardShowPaymentsService.refundRemaining` (con llave de idempotencia), con DOS llamadores: la liquidación
+ *    (`card-show-settlement`) y el cobro sin compra (`card-show-stripe-events`). Cancelación y fin de año se sumarán ahí.
  *    v1.95⟨pnl-finanzas⟩ (§M4-SHIP.20 B1): un SEGUNDO creador, `reconcileStripeDashboardRefund`, en el MISMO servicio
  *    del libro, para el reembolso hecho directo en el panel de Stripe (nace conciliado, idempotente). El censo sigue
  *    fijando que ningún OTRO módulo crea filas.
@@ -119,9 +122,20 @@ describe('C-REF-1 — quién crea filas del libro y quién habla con Stripe', ()
   it('Stripe `refunds.create` vive SOLO en `StripeService.createRefund`, y `createRefund` tiene UN llamador: `executeRefund`', () => {
     // §SPEI regla 9 (v2.x): la ÚNICA otra salida es `createBalanceReturn` (`origin=customer_balance`, devolución del SALDO del cliente SIN cargo ni
     // fila del libro de pedidos: es dinero que nunca fue ingreso), con UN llamador (`SpeiService.processReturn`, idempotente por `spei-return-<txn>`).
-    expect(census(/\.refunds\.create\(/g)).toEqual({ 'modules/payments/stripe.service.ts': 2 });
+    // §CARDSHOW-BOLETOS §6 (enmienda 6-ter): la puerta del Card Show, UNA llamada en su módulo y con llave de idempotencia.
+    const cardShow = 'modules/card-show/eventos/card-show-payments.service.ts';
+    expect(census(/\.refunds\.create\(/g)).toEqual({ 'modules/payments/stripe.service.ts': 2, [cardShow]: 1 });
+    expect(callSpans(text(cardShow), /\.refunds\.create\(/g)[0]).toContain('{ idempotencyKey }');
     expect(census(/stripe\.createRefund\(/g)).toEqual({ 'modules/payments/refunds/refund-ledger.service.ts': 1 });
     expect(census(/stripe\.createBalanceReturn\(/g)).toEqual({ 'modules/payments/spei/spei.service.ts': 1 });
+  });
+
+  it('§CARDSHOW-BOLETOS CSB-51: a la puerta del Card Show (`refundRemaining`) la llaman SOLO la liquidación y el cobro sin compra', () => {
+    expect(census(/refundRemaining\(/g)).toEqual({
+      'modules/card-show/eventos/card-show-payments.service.ts': 1, // la definición
+      'modules/card-show/eventos/card-show-settlement.service.ts': 1,
+      'modules/card-show/eventos/card-show-stripe-events.service.ts': 1,
+    });
   });
 });
 

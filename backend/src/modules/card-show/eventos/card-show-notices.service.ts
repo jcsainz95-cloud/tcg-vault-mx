@@ -9,6 +9,7 @@ import { CardShowMailService } from '../card-show-mail.service';
 import { ENV, MOSTRADOR_VISITOR_UTM } from '../card-show.constants';
 import { currentPrivacyVersion } from '../privacy-version';
 import { canonicalizeMailbox, normalizeEmail } from '../mailbox.util';
+import { eventSaleState } from './event-sales.util';
 import { isCurrentEvent } from './event-stage.util';
 import { dayToIso } from './event-time.util';
 import { CardShowNoticeTokenService } from './card-show-notice-token.service';
@@ -233,8 +234,7 @@ export class CardShowNoticesService {
         stats.dropped++;
         continue;
       }
-      const salesOpen =
-        (this.config.get<string>('CS_SALES_ENABLED') ?? '').trim().toLowerCase() === 'true' && !!ev.salesOpenAt && !!ev.salesCloseAt && ev.salesOpenAt.getTime() <= now && now < ev.salesCloseAt.getTime();
+      const salesOpen = eventSaleState(ev, ev.days, now).selling;
       const fmt = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
       const ok = await this.mail.sendAnnounceNotice({
         to: c.email,

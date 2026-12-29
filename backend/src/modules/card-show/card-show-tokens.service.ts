@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
+import { createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'crypto';
 import {
   ENV,
   FORM_TOKEN_MAX_AGE_MS,
@@ -30,6 +30,9 @@ import {
  */
 
 const HARNESS_ENVS = new Set(['development', 'test', 'local']);
+
+/** §CARDSHOW-BOLETOS §11: vida de la liga de «Comprar antes de abrir». */
+export const PREVIEW_TTL_MS = 24 * 60 * 60 * 1000;
 
 export type FormTokenResult =
   | { status: 'ok'; iat: number }
@@ -135,6 +138,59 @@ export class CardShowTokensService {
     if (age < 0) return { status: 'invalid' };
     if (age > ttlMs) return { status: 'expired' };
     return { status: 'ok', kind: kind as LinkKind, id, purpose: purpose as LinkPurpose, iat };
+  }
+
+  // ── Códigos derivados (§CARDSHOW-BOLETOS §4): no se guardan; en BD solo `hash()` ──────────────
+
+  /** El código del QR de un boleto del día. */
+  ticketCode(id: string): string {
+    return this.derive('cs-ticket', id);
+  }
+
+  /** El código del QR de un Pase anual. */
+  passCode(id: string): string {
+    return this.derive('cs-pass', id);
+  }
+
+  /** El token con que quien compró consulta su compra. */
+  orderToken(orderId: string): string {
+    return this.derive('cs-order', orderId);
+  }
+
+  static hash(code: string): string {
+    return createHash('sha256').update(code).digest('hex');
+  }
+
+  /** ¿`code` corresponde al hash guardado? En tiempo constante. */
+  static matches(code: string, storedHash: string): boolean {
+    const a = Buffer.from(CardShowTokensService.hash(code));
+    const b = Buffer.from(storedHash);
+    return a.length === b.length && timingSafeEqual(a, b);
+  }
+
+  /** HMAC-SHA256(K, id) recortado a 128 bits, base64url; K = HKDF del secreto de enlace con la etiqueta del uso. */
+  private derive(label: 'cs-ticket' | 'cs-pass' | 'cs-order', id: string): string {
+    return createHmac('sha256', this.key(label)).update(id).digest().subarray(0, 16).toString('base64url');
+  }
+
+  /** K = HKDF del secreto de enlace con la etiqueta del uso: cada uso, su llave. */
+  private key(label: 'cs-ticket' | 'cs-pass' | 'cs-order' | 'cs-preview'): Buffer {
+    return Buffer.from(hkdfSync('sha256', this.linkSecret, Buffer.alloc(0), label, 32));
+  }
+
+  // ── Liga de «Comprar antes de abrir» (§CARDSHOW-BOLETOS §11): `cs-preview`, 24 h, sin guardarla ─────
+
+  previewToken(now: number = Date.now()): string {
+    const payload = b64urlEncode(JSON.stringify({ t: now }));
+    return `${payload}.${this.sign(this.key('cs-preview'), payload)}`;
+  }
+
+  /** Firma propia (no sirve ningún otro token) y edad [0, 24 h). */
+  previewIsValid(token: string | undefined | null, now: number = Date.now()): boolean {
+    const parsed = this.verifySignature(this.key('cs-preview'), token);
+    if (!parsed || typeof parsed.t !== 'number') return false;
+    const age = now - parsed.t;
+    return age >= 0 && age < PREVIEW_TTL_MS;
   }
 
   // ── primitivas ───────────────────────────────────────────────────────────────────────────────

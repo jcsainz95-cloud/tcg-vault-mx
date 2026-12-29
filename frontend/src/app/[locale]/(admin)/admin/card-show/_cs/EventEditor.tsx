@@ -2,17 +2,23 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { QueryState } from '@/components/ui/QueryState';
+import { asApiError } from '@/lib/api-client';
+import type { AppLocale } from '@/i18n/routing';
 import { getCsEvent, patchCsEvent, putCsDays, type CsDay, type CsEvent, type CsEventPatch } from '@/lib/api/card-show-events';
-import { CheckField, FormGrid, H3, IntField, SaveError, SaveProvider, SavedIndicator, TabBar, TextField, useSaver, isoToLocalInput, localInputToIso } from './shared';
+import { CheckField, FormGrid, H3, IntField, SaveError, SaveProvider, SavedIndicator, TabBar, TextField, useSaver, isoToLocalInput, localInputToIso, shortDate } from './shared';
 import { Input } from '@/components/ui/Input';
 import { TournamentsTab } from './TournamentsTab';
 import { TablesTab } from './TablesTab';
 import { ExpensesTab } from './ExpensesTab';
 import { RulesTab } from './RulesTab';
+import { SaleStatusLine } from './SaleStatusLine';
+import { SaleSwitch } from './SaleSwitch';
+import { PreviewLink } from './PreviewLink';
+import { eventSaleStatus, proposedSalesWindow } from './sale-status';
 
 export interface EditorApi {
   event: CsEvent;
@@ -64,6 +70,30 @@ function EditorBody({ event, initialTab }: { event: CsEvent; initialTab: EdTab }
     [track, qc, event.id],
   );
 
+  const locale = useLocale() as AppLocale;
+  const tSale = useTranslations('admin.csx.sale.switch');
+  const [switching, setSwitching] = useState(false);
+  const setSales = async (onlineSalesEnabled: boolean) => {
+    setSwitching(true);
+    await track(
+      async () => {
+        const res = await patchCsEvent(event.id, { onlineSalesEnabled, version: ver.current });
+        ver.current = res.version;
+        qc.setQueryData<CsEvent>(['cs-event', event.id], (old) => (old ? { ...old, ...res } : res));
+      },
+      (e) => {
+        const err = asApiError(e);
+        if (err?.code !== 'CS_EVENT_INCOMPLETE') return null;
+        const missing = (err.details as { missing?: unknown } | undefined)?.missing;
+        const keys = Array.isArray(missing) ? (missing as string[]) : [];
+        return tSale('missing', { missing: keys.map((k) => (t.has(`missingKey.${k}`) ? t(`missingKey.${k}`) : k)).join(', ') });
+      },
+    );
+    // Se vuelve a leer: el interruptor y «Vendiendo ahora» salen del servidor.
+    refresh();
+    setSwitching(false);
+  };
+
   const api: EditorApi = { event, patch, refresh, readOnly: event.isLegacy };
   const items = [
     ['data', t('tab.data')], ['tournaments', t('tab.tournaments')], ['tables', t('tab.tables')], ['expenses', t('tab.expenses')], ['rules', t('tab.rules')],
@@ -77,6 +107,19 @@ function EditorBody({ event, initialTab }: { event: CsEvent; initialTab: EdTab }
       </div>
       {event.isLegacy && <Banner variant="info">{t('legacy')}</Banner>}
       <SaveError />
+      {!event.isLegacy && (
+        <div className="flex flex-col gap-2">
+          <SaleSwitch
+            label={tSale('event')}
+            on={event.onlineSalesEnabled === true}
+            openDate={event.salesOpenAt ? shortDate(event.salesOpenAt, locale) : null}
+            busy={switching}
+            onChange={(v) => void setSales(v)}
+          />
+          <SaleStatusLine testId="cs-sale-status" status={eventSaleStatus(event, new Date())} />
+          <PreviewLink kind="day" />
+        </div>
+      )}
       {state === 'conflict' && (
         <div><Button variant="secondary" size="sm" onClick={() => { void qc.invalidateQueries({ queryKey: ['cs-event', event.id] }); }}>{t('reload')}</Button></div>
       )}
@@ -92,16 +135,19 @@ function EditorBody({ event, initialTab }: { event: CsEvent; initialTab: EdTab }
   );
 }
 
-function DateTimeField({ label, iso, onCommit }: { label: string; iso: string | null; onCommit: (iso: string | null) => void }) {
-  const [v, setV] = useState(isoToLocalInput(iso));
-  useEffect(() => setV(isoToLocalInput(iso)), [iso]);
+function DateTimeField({ label, iso, onCommit, proposal, revertKey = 0 }: { label: string; iso: string | null; onCommit: (iso: string | null) => void; proposal?: string; revertKey?: number }) {
+  const shown = iso ? isoToLocalInput(iso) : (proposal ?? '');
+  const [v, setV] = useState(shown);
+  const [touched, setTouched] = useState(false);
+  useEffect(() => { setV(shown); setTouched(false); }, [iso, shown, revertKey]);
   return (
     <Input
       label={label}
       type="datetime-local"
       value={v}
-      onChange={(e) => setV(e.target.value)}
+      onChange={(e) => { setTouched(true); setV(e.target.value); }}
       onBlur={() => {
+        if (proposal && !iso && !touched) return;
         const next = v === '' ? null : localInputToIso(v);
         if (v !== '' && next === null) return;
         if (v !== isoToLocalInput(iso)) onCommit(next);
@@ -113,6 +159,14 @@ function DateTimeField({ label, iso, onCommit }: { label: string; iso: string | 
 function DataTab({ api }: { api: EditorApi }) {
   const t = useTranslations('admin.csx.ed');
   const { event: e, patch } = api;
+  const proposed = proposedSalesWindow(e);
+  // §3 `CS_EVENT_HAS_SALES`: solo lo provocan el anuncio y los días; se recuerda cuál se intentó.
+  const { errorCode, message, resetKey } = useSaver();
+  const [attempt, setAttempt] = useState<'announce' | 'days'>('announce');
+  const salesBlock = (where: 'announce' | 'days') =>
+    errorCode === 'CS_EVENT_HAS_SALES' && attempt === where ? (
+      <p role="alert" className="border-l-2 border-accent pl-3 text-sm text-text">{message}</p>
+    ) : null;
   return (
     <div className="flex flex-col gap-6">
       <FormGrid>
@@ -122,14 +176,40 @@ function DataTab({ api }: { api: EditorApi }) {
         <TextField label={t('venueArea')} value={e.venueArea ?? ''} onCommit={(v) => patch({ venueArea: v })} />
         <TextField label={t('venueAddress')} value={e.venueAddress ?? ''} onCommit={(v) => patch({ venueAddress: v })} />
       </FormGrid>
-      <DaysEditor api={api} />
+      <div data-testid="cs-sales-block-days" className="flex flex-col gap-3">
+        <DaysEditor api={api} onAttempt={() => setAttempt('days')} />
+        {salesBlock('days')}
+      </div>
       <FormGrid>
-        <DateTimeField label={t('announceAt')} iso={e.announceAt} onCommit={(v) => patch({ announceAt: v })} />
+        <div data-testid="cs-sales-block-announce" className="flex min-w-0 flex-col gap-2">
+          <DateTimeField
+            label={t('announceAt')}
+            iso={e.announceAt}
+            revertKey={errorCode === 'CS_EVENT_HAS_SALES' ? resetKey : 0}
+            onCommit={(v) => { setAttempt('announce'); void patch({ announceAt: v }); }}
+          />
+          {salesBlock('announce')}
+        </div>
         <span />
-        <DateTimeField label={t('salesOpenAt')} iso={e.salesOpenAt} onCommit={(v) => patch({ salesOpenAt: v })} />
-        <DateTimeField label={t('salesCloseAt')} iso={e.salesCloseAt} onCommit={(v) => patch({ salesCloseAt: v })} />
-        <IntField label={t('maxPerOrder')} value={e.maxPerOrder} min={1} max={10} onCommit={(n) => n != null && patch({ maxPerOrder: n })} />
+        <DateTimeField label={t('salesOpenAt')} iso={e.salesOpenAt} proposal={proposed.open} onCommit={(v) => patch({ salesOpenAt: v })} />
+        <DateTimeField label={t('salesCloseAt')} iso={e.salesCloseAt} proposal={proposed.close} onCommit={(v) => patch({ salesCloseAt: v })} />
+        <IntField label={t('maxPerOrder')} value={e.maxPerOrder} min={1} max={5} hint={t('maxPerOrderHint')} onCommit={(n) => n != null && patch({ maxPerOrder: n })} />
       </FormGrid>
+      {(proposed.open || proposed.close) && (
+        <div className="flex flex-col items-start gap-2 border-l-2 border-border-strong pl-3">
+          <p className="text-sm text-muted">{t('datesProposal')}</p>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => patch({
+              ...(proposed.open ? { salesOpenAt: localInputToIso(proposed.open) } : {}),
+              ...(proposed.close ? { salesCloseAt: localInputToIso(proposed.close) } : {}),
+            })}
+          >
+            {t('saveDates')}
+          </Button>
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row sm:gap-8">
         <CheckField label={t('doorCard')} checked={e.doorCardEnabled} onChange={(v) => patch({ doorCardEnabled: v })} />
         <CheckField label={t('cash')} checked={e.cashEnabled} onChange={(v) => patch({ cashEnabled: v })} />
@@ -142,7 +222,7 @@ function DataTab({ api }: { api: EditorApi }) {
 const EMPTY_DAY: CsDay = { date: '', opensAt: '10:00', closesAt: '19:00' };
 const dayKey = (d: CsDay) => `${d.date}|${d.opensAt}|${d.closesAt}`;
 
-function DaysEditor({ api }: { api: EditorApi }) {
+function DaysEditor({ api, onAttempt }: { api: EditorApi; onAttempt: () => void }) {
   const t = useTranslations('admin.csx.ed');
   const { event: e, refresh } = api;
   const { track, resetKey } = useSaver();
@@ -155,6 +235,7 @@ function DaysEditor({ api }: { api: EditorApi }) {
     const full = next.filter((d) => d.date && d.opensAt && d.closesAt);
     if (full.length !== next.length) return; // falta completar un día: no se manda a medias
     if (full.map(dayKey).join(';') === sig) return;
+    onAttempt();
     void track(() => putCsDays(e.id, full)).then((r) => { if (r !== undefined) refresh(); });
   };
   const set = (i: number, k: keyof CsDay, v: string) => setRows((rs) => rs.map((d, j) => (j === i ? { ...d, [k]: v } : d)));

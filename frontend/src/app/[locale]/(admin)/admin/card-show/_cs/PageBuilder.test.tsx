@@ -77,11 +77,10 @@ describe('Pestaña «Página pública»', () => {
     expect(revoke).toHaveBeenCalledWith('blob:cover');
   });
 
-  it('muestra Resumen · Editar · Página pública y NO pinta «Ventas y asistentes» (entrega 3)', async () => {
+  it('E3: muestra Resumen · Editar · Página pública · Ventas · Asistentes', async () => {
     renderWithProviders(<EventDetail eventId="e2" onBack={() => undefined} onSeeContacts={() => undefined} />);
     const tabs = await screen.findAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Resumen', 'Editar', 'Página pública']);
-    expect(screen.queryByText(/Ventas y asistentes/)).toBeNull();
+    expect(tabs.map((t) => t.textContent)).toEqual(['Resumen', 'Editar', 'Página pública', 'Ventas', 'Asistentes']);
   });
 
   it('ocultar una sección guarda el borrador completo (7 secciones, `texts` solo donde toca) y avisa «Guardado»', async () => {

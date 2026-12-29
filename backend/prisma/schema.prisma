@@ -4150,6 +4150,32 @@ enum CardShowNoticeStatus {
   skipped
 }
 
+// §CARDSHOW-BOLETOS (docs/API_CONTRACT_CARDSHOW_BOLETOS.md §7) — boleto del día y Pase anual. Migración SOLO aditiva
+// (20270118000000_card_show_boletos). Los CHECK y la secuencia `card_show_order_number_seq` viven en el SQL.
+enum CardShowPriceTier {
+  early
+  day
+}
+
+enum CardShowOrderKind {
+  day
+  pass
+}
+
+enum CardShowPassCancelRule {
+  share
+  all
+  none
+}
+
+enum CardShowRefundSource {
+  cancel
+  yearend
+  manual
+  dispute
+  auto
+}
+
 model CardShowEvent {
   id              String    @id @default(uuid())
   slug            String    @unique
@@ -4180,6 +4206,11 @@ model CardShowEvent {
   isLegacy        Boolean   @default(false)
   privacyVersion  String    @default("provisional")
   version         Int       @default(1)
+  // §CARDSHOW-BOLETOS §1/§3: Early Bird, interruptor de venta en línea (nace apagado) y si cuenta para el Pase anual.
+  earlyPriceCents    Int?
+  earlyLastDay       DateTime? @db.Date
+  onlineSalesEnabled Boolean   @default(false)
+  passEligible       Boolean   @default(true)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -4193,6 +4224,8 @@ model CardShowEvent {
   tickets      CardShowTicket[]
   cashCuts     CardShowCashCut[]
   noticeSends  CardShowNoticeSend[]
+  passEntries  CardShowPassEntry[]
+  refunds      CardShowRefund[]
 
   @@index([announceAt])
 }
@@ -4203,11 +4236,17 @@ model CardShowEventDay {
   date     DateTime @db.Date
   opensAt  String // HH:mm locales
   closesAt String // HH:mm locales
+  // §CARDSHOW-BOLETOS §1: precio propio del día (nacen vacíos, sin control en el panel) y aviso de la lista de respaldo (§4).
+  earlyPriceCents  Int?
+  entryPriceCents  Int?
+  backupListSentAt DateTime?
 
   event       CardShowEvent        @relation(fields: [eventId], references: [id], onDelete: Cascade)
   tournaments CardShowTournament[]
   arrivals    CardShowArrival[]
   cashCuts    CardShowCashCut[]
+  tickets     CardShowTicket[]
+  passEntries CardShowPassEntry[]
 
   @@unique([eventId, date])
 }
@@ -4374,12 +4413,19 @@ model CardShowTicketOrder {
   accessTokenHash       String
   createdAt             DateTime                @default(now())
   updatedAt             DateTime                @updatedAt
+  // §CARDSHOW-BOLETOS §3/§5/§6: compra de boletos o de pases; idempotencia del cuerpo y cola de correo.
+  kind              CardShowOrderKind @default(day)
+  requestHash       String?
+  mailAttempts      Int               @default(0)
+  mailNextAttemptAt DateTime?
 
   event   CardShowEvent             @relation(fields: [eventId], references: [id])
   contact CardShowContact?          @relation(fields: [contactId], references: [id])
   cashCut CardShowCashCut?          @relation(fields: [cashCutId], references: [id])
   tickets CardShowTicket[]
   entries CardShowTournamentEntry[]
+  passes  CardShowPass[]
+  refunds CardShowRefund[]
 
   @@index([eventId, status])
   @@index([contactId])
@@ -4399,14 +4445,19 @@ model CardShowTicket {
   status            CardShowTicketStatus @default(reserved)
   codeHash          String               @unique
   emailSentAt       DateTime?
+  // §CARDSHOW-BOLETOS §2: un boleto = una persona, un día. Nulos solo en filas anteriores (el servicio los exige).
+  dayId             String?
+  priceTier         CardShowPriceTier?
 
   order    CardShowTicketOrder       @relation(fields: [orderId], references: [id], onDelete: Cascade)
   event    CardShowEvent             @relation(fields: [eventId], references: [id])
   entries  CardShowTournamentEntry[]
   arrivals CardShowArrival[]
+  day      CardShowEventDay?         @relation(fields: [dayId], references: [id])
 
   @@index([orderId])
   @@index([eventId, status])
+  @@index([dayId, status])
 }
 
 model CardShowTournamentEntry {
@@ -4491,6 +4542,87 @@ model CardShowNoticeSend {
   contact CardShowContact @relation(fields: [contactId], references: [id])
 
   @@unique([eventId, contactId, kind])
+}
+
+// §CARDSHOW-BOLETOS §3: temporada del Pase anual, una por año, con interruptor propio (nace apagado).
+model CardShowPassSeason {
+  id                 String                 @id @default(uuid())
+  year               Int                    @unique
+  priceCents         Int
+  capacity           Int
+  entries            Int                    @default(3)
+  earlyMinutes       Int                    @default(30)
+  salesOpenAt        DateTime?
+  salesLastDay       DateTime?              @db.Date
+  timezone           String                 @default("America/Mexico_City")
+  onlineSalesEnabled Boolean                @default(false)
+  onCancel           CardShowPassCancelRule @default(share)
+
+  passes CardShowPass[]
+}
+
+// §CARDSHOW-BOLETOS §3/§4: un pase = una persona, un QR. Precio y regla de cancelación CONGELADOS al comprar.
+model CardShowPass {
+  id                String                 @id @default(uuid())
+  orderId           String
+  seasonId          String
+  firstName         String
+  lastName          String
+  nameNorm          String
+  isMinor           Boolean                @default(false)
+  guardianConsentAt DateTime?
+  priceCents        Int
+  onCancel          CardShowPassCancelRule
+  status            CardShowTicketStatus   @default(reserved)
+  codeHash          String                 @unique
+
+  order   CardShowTicketOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  season  CardShowPassSeason  @relation(fields: [seasonId], references: [id])
+  entries CardShowPassEntry[]
+  refunds CardShowRefund[]
+
+  @@index([orderId])
+  @@index([seasonId, status])
+}
+
+// §CARDSHOW-BOLETOS §4: una entrada del pase por edición (sábado gasta la edición).
+model CardShowPassEntry {
+  id        String   @id @default(uuid())
+  passId    String
+  eventId   String
+  dayId     String
+  arrivedAt DateTime @default(now())
+
+  pass  CardShowPass     @relation(fields: [passId], references: [id], onDelete: Cascade)
+  event CardShowEvent    @relation(fields: [eventId], references: [id])
+  day   CardShowEventDay @relation(fields: [dayId], references: [id])
+
+  @@unique([passId, eventId])
+  @@index([eventId])
+}
+
+// §CARDSHOW-BOLETOS §6: todo dinero devuelto es una fila. Única por id de Stripe; una por pase y edición (nulos no chocan).
+model CardShowRefund {
+  id             String               @id @default(uuid())
+  orderId        String
+  passId         String?
+  eventId        String?
+  amountCents    Int
+  source         CardShowRefundSource
+  stripeRefundId String               @unique
+  refundedAt     DateTime
+  reversedAt     DateTime?
+  // §7 (enmienda 3): marca del aviso (cliente o alerta) de esta fila; la cola de cada minuto lo reintenta.
+  noticeSentAt        DateTime?
+  noticeAttempts      Int       @default(0)
+  noticeNextAttemptAt DateTime?
+
+  order CardShowTicketOrder @relation(fields: [orderId], references: [id])
+  pass  CardShowPass?       @relation(fields: [passId], references: [id], onDelete: Restrict)
+  event CardShowEvent?      @relation(fields: [eventId], references: [id], onDelete: Restrict)
+
+  @@unique([passId, eventId])
+  @@index([orderId])
 }
 
 // §CARDSHOW-EVENTOS E2 (§3.3): portada y logos de patrocinador. Imagen YA recodificada (WebP, sin metadatos) con nombre generado
