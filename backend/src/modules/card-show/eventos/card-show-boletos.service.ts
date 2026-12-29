@@ -9,7 +9,7 @@ import { runSerializable } from '../../../common/serializable-retry';
 import { AuditService } from '../../audit/audit.service';
 import { PutPassSeasonDto } from './card-show-boletos.dto';
 import { CardShowPageCache } from './card-show-page.cache';
-import { ACCOUNT_LIMIT, HOLD_FLOOR, ORDER_NO_CAPACITY_MS } from './card-show-order-lock.util';
+import { ACCOUNT_LIMIT, ORDER_NO_CAPACITY_MS } from './card-show-order-lock.util';
 import { dayIsOpen, dayPrice, Edition, editionsOfYear, eventSaleState, ignoringSwitchAndOpening, lastSaleDay, passSaleState, PriceTier, SaleReason } from './event-sales.util';
 import { computePageStage, formatLeft, PageEventLite } from './event-page.util';
 import { dayToIso, isRealIsoDay, todayInTz } from './event-time.util';
@@ -25,6 +25,7 @@ export type PublicPass = {
   /** ⌊precio / entradas⌋: lo que se devuelve por entrada (§3). La pantalla no lo calcula. */
   shareCents: number;
   left: number | 'available' | null;
+  pending: boolean;
   entries: number;
   earlyMinutes: number;
   lastSaleDay: string | null;
@@ -44,7 +45,7 @@ export type PublicOffer = {
   tier: PriceTier | null;
   earlyLastDay: string | null;
   maxPerOrder: number;
-  days: { dayId: string; date: string; unitCents: number | null; buyable: boolean; left: number | 'available' | null }[];
+  days: { dayId: string; date: string; unitCents: number | null; buyable: boolean; left: number | 'available' | null; pending: boolean }[];
   pass: PublicPass | null;
   /** Solo si llegó `X-CS-Preview` (§11). */
   preview?: boolean;
@@ -114,17 +115,11 @@ export async function passOccupancy(prisma: Prisma.TransactionClient | PrismaSer
   return { sold, held };
 }
 
-/**
- * Lo que la tienda cuenta como ocupado para «¿está agotado?» (§12.1: con `R` > 20 no dice «Agotado» por apartados, porque aún
- * se puede comprar sin apartado).
- */
-export const takenForSale = (capacity: number, o: Occupancy): number => (capacity - o.sold > HOLD_FLOOR ? o.sold : o.sold + o.held);
+/** §12.1 b): `left` público = cupo − vendidos − apartados (número exacto solo si ≤ 10; `formatLeft`). */
+export const publicLeft = (capacity: number | null, o: Occupancy): number | 'available' | null => formatLeft(capacity, o.sold + o.held);
 
-/** `left` público: cupo menos vendidos y apartados; si eso es 0 pero aún se vende sin apartado, `'available'`. */
-export function publicLeft(capacity: number | null, o: Occupancy): number | 'available' | null {
-  const left = formatLeft(capacity, o.sold + o.held);
-  return left === 0 && capacity !== null && takenForSale(capacity, o) < capacity ? 'available' : left;
-}
+/** §12.1 b): sin lugar libre pero sin venderse todo: lo que falta está apartado sin pagar. Sin cupo, nunca. */
+export const isPending = (capacity: number | null, o: Occupancy): boolean => capacity !== null && o.sold + o.held >= capacity && o.sold < capacity;
 
 /**
  * card-show-boletos.service.ts — §CARDSHOW-BOLETOS etapa E1: oferta pública y temporada del Pase anual. ⛔ NO compra,
@@ -177,8 +172,9 @@ export class CardShowBoletosService {
     const taken = ev.entryCapacity === null ? new Map<string, Occupancy>() : await occupancyByDay(this.prisma, ev.id, ev.days.map((d) => d.id), now);
     const days = ev.days.map((d) => {
       const { unitCents } = dayPrice(ev, ev.days, d, now);
-      const left = publicLeft(ev.entryCapacity, taken.get(d.id) ?? { sold: 0, held: 0 });
-      return { dayId: d.id, date: dayToIso(d.date), unitCents, left, buyable: state.selling && dayIsOpen(ev, d, now) && unitCents !== null && left !== 0 };
+      const o = taken.get(d.id) ?? { sold: 0, held: 0 };
+      const left = publicLeft(ev.entryCapacity, o);
+      return { dayId: d.id, date: dayToIso(d.date), unitCents, left, pending: isPending(ev.entryCapacity, o), buyable: state.selling && dayIsOpen(ev, d, now) && unitCents !== null && left !== 0 };
     });
     const ref = ev.days.find((d) => dayIsOpen(ev, d, now)) ?? ev.days[0];
     return {
@@ -212,7 +208,7 @@ export class CardShowBoletosService {
     }) ?? views[0];
     const { s, editions } = chosen;
     const taken = await passOccupancy(this.prisma, s.id, now);
-    const state = passSaleState(preview ? ignoringSwitchAndOpening(s) : s, editions, takenForSale(s.capacity, taken), now);
+    const state = passSaleState(preview ? ignoringSwitchAndOpening(s) : s, editions, taken.sold + taken.held, now);
     return {
       year: s.year,
       selling: state.selling,
@@ -220,6 +216,7 @@ export class CardShowBoletosService {
       unitCents: s.priceCents,
       shareCents: passShareCents(s.priceCents, s.entries),
       left: publicLeft(s.capacity, taken),
+      pending: isPending(s.capacity, taken),
       entries: s.entries,
       earlyMinutes: s.earlyMinutes,
       // Derivado de la primera edición: solo si está anunciada (§3: «fecha y sede, solo de ediciones anunciadas»). La fecha fija es dato de la temporada.
@@ -321,7 +318,7 @@ export class CardShowBoletosService {
       lastSaleDay: lastSaleDay({ salesLastDay: season?.salesLastDay ?? null }, editions),
       editions: editions.map((e) => ({ dates: e.dates, venueName: e.venueName, cancelled: e.cancelled, announced: e.announced })),
       shareCents: season ? passShareCents(season.priceCents, entries) : null,
-      ...(season ? { sale: passSaleState(season, editions, takenForSale(season.capacity, { sold, held: reserved }), now) } : {}),
+      ...(season ? { sale: passSaleState(season, editions, sold + reserved, now) } : {}),
     };
   }
 }

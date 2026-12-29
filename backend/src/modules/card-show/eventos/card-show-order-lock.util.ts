@@ -34,13 +34,14 @@ export const ACCOUNT_LIMIT = 5;
 export const HOLD_FLOOR = 20;
 
 /**
- * §12.1 b): lo que cabe sin pagar. `R` = cupo − vendidos; `H` = max(⌊R/2⌋, 20). `hold` ⇒ aparta; `onPayment` ⇒ se vende sin
- * apartado (el lugar se asigna al pagar); `soldOut`.
+ * §12.1 b): `R` = cupo − vendidos; `H` = max(⌊R/2⌋, 20). Si lo apartado más esta compra pasa de `R` ⇒ `soldOut` (pagada ya, se
+ * devolvería: no se cobra, CSB-SA-5); si cabe bajo `H` ⇒ `hold`; si no ⇒ `onPayment` (se vende sin apartado; el lugar se asigna
+ * al pagar).
  */
 export function placeFor(capacity: number, sold: number, held: number, mine: number): 'hold' | 'onPayment' | 'soldOut' {
   const r = capacity - sold;
-  if (held + mine <= Math.min(Math.max(Math.floor(r / 2), HOLD_FLOOR), r)) return 'hold';
-  return r > HOLD_FLOOR && mine <= r ? 'onPayment' : 'soldOut';
+  if (held + mine > r) return 'soldOut';
+  return held + mine <= Math.max(Math.floor(r / 2), HOLD_FLOOR) ? 'hold' : 'onPayment';
 }
 
 /** «Compra sin apartado» (§12.1 b): marca sin columna, `reservedUntil = createdAt`. */

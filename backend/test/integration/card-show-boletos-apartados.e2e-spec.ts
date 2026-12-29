@@ -1,5 +1,5 @@
 /**
- * card-show-boletos-apartados.e2e-spec.ts — §CARDSHOW-BOLETOS §12.1 (docs/API_CONTRACT_CARDSHOW_BOLETOS.md; CSB-68, 69, 70, 77):
+ * card-show-boletos-apartados.e2e-spec.ts — §CARDSHOW-BOLETOS §12.1 (docs/API_CONTRACT_CARDSHOW_BOLETOS.md; CSB-68, 69, 70, 77, 78):
  * 5 por correo, apartado acotado y «compra sin apartado», y topes por IP holgados. Contra Postgres real y la aplicación armada;
  * los cobros entran firmados por `POST /webhooks/stripe`. Stripe: el doble en memoria (⛔ sin red). Datos inventados.
  */
@@ -115,14 +115,14 @@ describe('§CARDSHOW-BOLETOS §12.1 — 5 por correo, apartado acotado y compra 
   };
 
   /** Vendidos (`valid`) sembrados directo, sin pasar por la compra. */
-  const sellSeed = async (ev: Ev, n: number) => {
+  const sellSeed = async (ev: Ev, n: number, day = 0) => {
     const id = randomUUID();
     await h.prisma.cardShowTicketOrder.create({
       data: {
         id, number: `${RUN}-s${++seq}`, eventId: ev.id, kind: 'day', buyerFirstName: 'Sem', buyerLastName: 'Prueba', buyerPhone: '5500000000',
         buyerEmail: mail(), mailboxHmac: `${RUN}-mb-${seq}`, totalCents: 6000 * n, status: 'paid', paidAt: new Date(), paymentMethod: 'card',
         reservedUntil: null, consentAt: new Date(), privacyVersion: 'x', clientKey: `${RUN}-s-${seq}`, accessTokenHash: 'x',
-        tickets: { create: Array.from({ length: n }, (_, i) => ({ eventId: ev.id, dayId: ev.days[0].id, firstName: 'Sem', lastName: 'Prueba', nameNorm: 'sem prueba', entryPriceCents: 6000, priceTier: 'early' as const, status: 'valid' as const, codeHash: `${id}-${i}` })) },
+        tickets: { create: Array.from({ length: n }, (_, i) => ({ eventId: ev.id, dayId: ev.days[day].id, firstName: 'Sem', lastName: 'Prueba', nameNorm: 'sem prueba', entryPriceCents: 6000, priceTier: 'early' as const, status: 'valid' as const, codeHash: `${id}-${i}` })) },
       },
     });
   };
@@ -193,7 +193,7 @@ describe('§CARDSHOW-BOLETOS §12.1 — 5 por correo, apartado acotado y compra 
       expect([offer.status, offer.body.pass.left]).toEqual([200, 'available']);
     }, 60_000);
 
-    it('con R > 20 la tienda no dice «Agotado» por apartados (boletos y pases, `offer` y `page`)', async () => {
+    it('con apartado más vendido = cupo la tienda dice `pending`, no «Agotado», y no vende (boletos y pases, `offer` y `page`)', async () => {
       // Cupo 45: 22 apartados (H = 22) y luego 23 vendidos ⇒ R = 22, sin nada libre fuera de lo apartado.
       const ev = await mkEvent({ entryCapacity: 45 });
       await mkSeason({ capacity: 45 });
@@ -208,14 +208,134 @@ describe('§CARDSHOW-BOLETOS §12.1 — 5 por correo, apartado acotado y compra 
       await h.prisma.cardShowPass.createMany({
         data: Array.from({ length: 23 }, (_, i) => ({ orderId: sold.id, seasonId: season.id, firstName: 'Sem', lastName: 'Prueba', nameNorm: 'sem prueba', priceCents: 15000, onCancel: 'share' as const, status: 'valid' as const, codeHash: `${RUN}-p${i}-${randomUUID()}` })),
       });
-      const offer = await h.api<{ days: { left: unknown; buyable: boolean }[]; pass: { selling: boolean; reason?: string; left: unknown } }>('GET', '/card-show/offer');
-      expect([offer.body.days[0].left, offer.body.days[0].buyable]).toEqual(['available', true]);
-      expect([offer.body.pass.left, offer.body.pass.selling]).toEqual(['available', true]);
+      const offer = await h.api<{ days: { left: unknown; pending: boolean; buyable: boolean }[]; pass: { selling: boolean; reason?: string; left: unknown; pending: boolean } }>('GET', '/card-show/offer');
+      expect([offer.body.days[0].left, offer.body.days[0].pending, offer.body.days[0].buyable]).toEqual([0, true, false]);
+      expect([offer.body.pass.left, offer.body.pass.pending, offer.body.pass.selling]).toEqual([0, true, false]);
       pages.clear();
-      const page = await h.api<{ event: { entry: { left: unknown } } }>('GET', '/card-show/page');
-      expect(page.body.event.entry.left).toBe('available');
-      const next = await create(dayBody(ev, 5));
-      expect(next.placeOnPayment).toBe(true);
+      const page = await h.api<{ event: { entry: { left: unknown; pending: boolean } } }>('GET', '/card-show/page');
+      expect([page.body.event.entry.left, page.body.event.entry.pending]).toEqual([0, true]);
+      await expect(create(dayBody(ev, 5))).rejects.toMatchObject({ code: 'CS_SOLD_OUT', details: { left: 0, pending: true } });
+    });
+  });
+
+  /** Pases vendidos (`valid`) sembrados directo, colgados de una compra pagada. */
+  const sellPassSeed = async (ev: Ev, n: number) => {
+    const season = await h.prisma.cardShowPassSeason.findUniqueOrThrow({ where: { year: YEAR } });
+    const id = randomUUID();
+    await h.prisma.cardShowTicketOrder.create({
+      data: {
+        id, number: `${RUN}-sp${++seq}`, eventId: ev.id, kind: 'pass', buyerFirstName: 'Sem', buyerLastName: 'Prueba', buyerPhone: '5500000000',
+        buyerEmail: mail(), mailboxHmac: `${RUN}-mb-${seq}`, totalCents: 15000 * n, status: 'paid', paidAt: new Date(), paymentMethod: 'card',
+        reservedUntil: null, consentAt: new Date(), privacyVersion: 'x', clientKey: `${RUN}-sp-${seq}`, accessTokenHash: 'x',
+        passes: { create: Array.from({ length: n }, (_, i) => ({ seasonId: season.id, firstName: 'Sem', lastName: 'Prueba', nameNorm: 'sem prueba', priceCents: 15000, onCancel: 'share' as const, status: 'valid' as const, codeHash: `${id}-${i}` })) },
+      },
+    });
+  };
+
+  describe('CSB-78 — apartado más vendido llena el cupo ⇒ no se cobra (CSB-SA-5)', () => {
+    type Avail = { left: unknown; pending: unknown };
+    const offer = async () =>
+      (await h.api<{ days: (Avail & { buyable: boolean })[]; pass: (Avail & { selling: boolean; reason?: string }) | null }>('GET', '/card-show/offer')).body;
+    const page = async () => {
+      pages.clear();
+      return (await h.api<{ event: { entry: Avail }; pass: Avail | null }>('GET', '/card-show/page')).body;
+    };
+    const avail = (x: Avail) => ({ left: x.left, pending: x.pending });
+    const written = async (ev: Ev) => [await h.prisma.cardShowTicketOrder.count({ where: { eventId: ev.id } }), stripe.intents.size];
+    const rejected = async (make: () => Record<string, unknown>) => {
+      const seen: unknown[] = [];
+      for (let i = 0; i < 10; i++) {
+        const r = await post(make());
+        seen.push([r.status, r.body.error?.code, r.body.error?.details]);
+      }
+      return seen;
+    };
+    /** Compra creada en `at`, cobrada y liquidada un segundo después (sin correr ningún trabajo). */
+    const buyAndPay = async (json: Record<string, unknown>, at: number) => {
+      const o = await create(json, at);
+      const pi = await intentOf(o.orderId);
+      pi.status = 'succeeded';
+      await settlement.settlePaid(o.orderId, pi, at + 1000);
+      return [o.placeOnPayment, (await row(o.orderId)).status];
+    };
+
+    it('boletos: 50 apartados sin pagar y 50 vendidos ⇒ `left` 0 y `pending`, 10/10 sin fila ni cobro; al minuto 16 se vende y queda `paid`', async () => {
+      const ev = await mkEvent({ entryCapacity: 100 });
+      const first = dayBody(ev, 5);
+      const held = await create(first);
+      for (let i = 0; i < 9; i++) expect((await create(dayBody(ev, 5))).placeOnPayment).toBe(false);
+      await sellSeed(ev, 50);
+
+      const o = await offer();
+      expect([avail(o.days[0]), o.days[0].buyable]).toEqual([{ left: 0, pending: true }, false]);
+      expect(avail((await page()).event.entry)).toEqual({ left: 0, pending: true });
+      const before = await written(ev);
+      expect(await rejected(() => dayBody(ev, 1))).toEqual(Array(10).fill([409, 'CS_SOLD_OUT', { dayId: ev.days[0].id, left: 0, pending: true }]));
+      expect(await written(ev)).toEqual(before);
+      // Se decide al crear: repetir el `clientKey` devuelve la misma compra.
+      expect((await create(first)).orderId).toBe(held.orderId);
+
+      const later = Date.now() + 16 * MIN;
+      expect(await buyAndPay(dayBody(ev, 1, {}, later), later)).toEqual([false, 'paid']);
+    }, 60_000);
+
+    it('boletos: lo que cabe en lo libre se sigue vendiendo (10 libres ⇒ 5 sin apartado y `paid`); si no cabe entero, `pending:false`', async () => {
+      const ev = await mkEvent({ entryCapacity: 100 });
+      for (let i = 0; i < 10; i++) await create(dayBody(ev, 5));
+      await sellSeed(ev, 40);
+      expect(avail((await offer()).days[0])).toEqual({ left: 10, pending: false });
+      expect(await buyAndPay(dayBody(ev, 5), Date.now())).toEqual([true, 'paid']);
+      await sellSeed(ev, 2);
+      await expect(create(dayBody(ev, 5))).rejects.toMatchObject({ code: 'CS_SOLD_OUT', details: { left: 3, pending: false } });
+    });
+
+    it('boletos: todo vendido ⇒ `pending:false` («Agotado»); con dos días, `entry.pending` basta con uno; sin cupo, `false`', async () => {
+      const full = await mkEvent({ entryCapacity: 3 });
+      await sellSeed(full, 3);
+      expect(avail((await offer()).days[0])).toEqual({ left: 0, pending: false });
+      expect(avail((await page()).event.entry)).toEqual({ left: 0, pending: false });
+      await expect(create(dayBody(full, 1))).rejects.toMatchObject({ code: 'CS_SOLD_OUT', details: { left: 0, pending: false } });
+      await wipe();
+
+      const two = await mkEvent({ entryCapacity: 3 }, [FIRST, isoDay(base + DAY_MS)]);
+      await sellSeed(two, 3, 0);
+      await sellSeed(two, 1, 1);
+      expect(avail((await page()).event.entry)).toEqual({ left: 2, pending: false });
+      await create(dayBody(two, 2, { attendees: people(2, { dayIds: [two.days[1].id] }) }));
+      expect((await offer()).days.map(avail)).toEqual([{ left: 0, pending: false }, { left: 0, pending: true }]);
+      expect(avail((await page()).event.entry)).toEqual({ left: 0, pending: true });
+      await wipe();
+
+      await mkEvent();
+      expect(avail((await offer()).days[0])).toEqual({ left: null, pending: false });
+      expect(avail((await page()).event.entry)).toEqual({ left: null, pending: false });
+    });
+
+    it('pases: igual (50 apartados y 50 vendidos ⇒ 10/10 sin cobro; minuto 16 `paid`)', async () => {
+      const ev = await mkEvent();
+      await mkSeason({ capacity: 100 });
+      for (let i = 0; i < 10; i++) expect((await create(passBody(ev, 5))).placeOnPayment).toBe(false);
+      await sellPassSeed(ev, 50);
+      const o = (await offer()).pass!;
+      expect([avail(o), o.selling, o.reason]).toEqual([{ left: 0, pending: true }, false, 'soldOut']);
+      expect(avail((await page()).pass!)).toEqual({ left: 0, pending: true });
+      const before = await written(ev);
+      expect(await rejected(() => passBody(ev, 1))).toEqual(Array(10).fill([409, 'CS_SOLD_OUT', { left: 0, pending: true }]));
+      expect(await written(ev)).toEqual(before);
+      const later = Date.now() + 16 * MIN;
+      expect(await buyAndPay(passBody(ev, 1, {}, later), later)).toEqual([false, 'paid']);
+    }, 60_000);
+
+    it('pases: con 10 libres se venden 5 sin apartado; con los 100 vendidos, `pending:false`', async () => {
+      const ev = await mkEvent();
+      await mkSeason({ capacity: 100 });
+      for (let i = 0; i < 10; i++) await create(passBody(ev, 5));
+      await sellPassSeed(ev, 40);
+      expect(avail((await offer()).pass!)).toEqual({ left: 10, pending: false });
+      expect(await buyAndPay(passBody(ev, 5), Date.now())).toEqual([true, 'paid']);
+      await sellPassSeed(ev, 55);
+      expect(avail((await offer()).pass!)).toEqual({ left: 0, pending: false });
+      await expect(create(passBody(ev, 1))).rejects.toMatchObject({ code: 'CS_SOLD_OUT', details: { left: 0, pending: false } });
     });
   });
 
@@ -312,7 +432,7 @@ describe('§CARDSHOW-BOLETOS §12.1 — 5 por correo, apartado acotado y compra 
     it('las compras sin apartado no estorban bajar el cupo al total apartado y vendido (boletos y pases)', async () => {
       const { ev } = await nearlyFull();
       await mkSeason({ capacity: 25 });
-      for (let i = 0; i < 2; i++) await create(dayBody(ev, 5));
+      for (let i = 0; i < 2; i++) await create(dayBody(ev, 1));
       for (let i = 0; i < 4; i++) await create(passBody(ev, 5));
       const patch = await h.api('PATCH', `/admin/card-show/events/${ev.id}`, { token: admin, json: { entryCapacity: 21, version: ev.version } });
       expect([patch.status, (patch.body as ApiError).error?.code]).toEqual([200, undefined]);

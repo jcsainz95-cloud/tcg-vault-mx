@@ -21,7 +21,7 @@ import {
 } from './event-page.util';
 import { processCardShowImage } from './card-show-image.util';
 import { CardShowPageCache } from './card-show-page.cache';
-import { CardShowBoletosService, PublicPass, Occupancy, occupancyByDay, publicLeft, takenForSale } from './card-show-boletos.service';
+import { CardShowBoletosService, PublicPass, Occupancy, isPending, occupancyByDay, publicLeft } from './card-show-boletos.service';
 import { dayIsOpen, dayPrice, eventSaleState } from './event-sales.util';
 
 const IMAGE_PATH = '/api/v1/card-show/images';
@@ -266,9 +266,10 @@ export class CardShowPageService {
     const salesOn = sale.selling;
     // Precio vigente del primer día que aún se puede comprar; el cupo (por día) enseña el día con más lugares.
     const price = refDays.length ? dayPrice(ev, ev.days, refDays[0], now) : null;
-    // A igualdad de ocupados, gana el que aún se puede vender sin apartado (§12.1).
-    const cap = ev.entryCapacity ?? 0;
-    const entryTaken = [...takenDays.values()].sort((a, b) => a.sold + a.held - (b.sold + b.held) || takenForSale(cap, a) - takenForSale(cap, b))[0] ?? { sold: 0, held: 0 };
+    const entryTaken = [...takenDays.values()].sort((a, b) => a.sold + a.held - (b.sold + b.held))[0] ?? { sold: 0, held: 0 };
+    const entryLeft = publicLeft(ev.entryCapacity, entryTaken);
+    // §12.1 b): con `entry.left` 0, basta que un día abierto tenga lugares apartados sin pagar.
+    const entryPending = entryLeft === 0 && openDays.some((d) => isPending(ev.entryCapacity, takenDays.get(d.id) ?? { sold: 0, held: 0 }));
     const vendors = [
       ...new Set(
         tables
@@ -296,7 +297,8 @@ export class CardShowPageService {
         tier: price?.tier ?? 'day',
         dayPriceCents: refDays[0]?.entryPriceCents ?? ev.entryPriceCents,
         earlyLastDay: ev.earlyLastDay ? dayToIso(ev.earlyLastDay) : null,
-        left: publicLeft(ev.entryCapacity, entryTaken),
+        left: entryLeft,
+        pending: entryPending,
         ...(sale.selling ? {} : { reason: sale.reason }),
       },
       tournaments: tournaments.map((t) => ({

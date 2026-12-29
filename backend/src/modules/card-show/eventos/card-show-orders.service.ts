@@ -24,7 +24,7 @@ import { CardShowTokensService } from '../card-show-tokens.service';
 import { normalizeEmail } from '../mailbox.util';
 import { normalizeMxPhone } from '../phone.util';
 import { currentPrivacyVersion } from '../privacy-version';
-import { occupancyByDay, passOccupancy } from './card-show-boletos.service';
+import { isPending, Occupancy, occupancyByDay, passOccupancy } from './card-show-boletos.service';
 import { CardShowOrderGate } from './card-show-order-gate';
 import { CreateCardShowOrderDto } from './card-show-orders.dto';
 import { ACCOUNT_LIMIT, inCardShowOrdersTx, isOnPayment, ORDER_HOLD_MS, placeFor } from './card-show-order-lock.util';
@@ -71,6 +71,9 @@ const closedWithoutCharge = (o: CardShowTicketOrder): boolean =>
 const bad = (field: string, message = 'invalid value'): BusinessException => BusinessException.badRequest('VALIDATION_ERROR', message, { field });
 const conflict = (code: 'CS_NOT_ON_SALE' | 'CS_DAY_CLOSED' | 'CS_SOLD_OUT' | 'CS_TOTAL_CHANGED' | 'CS_TERMS_CHANGED' | 'CONFLICT', details?: Record<string, unknown>) =>
   BusinessException.conflict(code, code, details);
+/** §12.1 b): `409 CS_SOLD_OUT {dayId?, left, pending}`. */
+const soldOut = (capacity: number, o: Occupancy, dayId?: string) =>
+  conflict('CS_SOLD_OUT', { ...(dayId ? { dayId } : {}), left: Math.max(0, capacity - o.sold - o.held), pending: isPending(capacity, o) });
 
 @Injectable()
 export class CardShowOrdersService {
@@ -317,7 +320,8 @@ export class CardShowOrdersService {
       const tiers = new Set(rows.map((r) => r.priceTier));
       throw conflict('CS_TOTAL_CHANGED', { totalCents, ...(tiers.size === 1 ? { tier: rows[0].priceTier } : {}) });
     }
-    // §12.1 b): aparta solo si TODOS sus días caben bajo `H`; si alguno no, pero aún cabe en `R`, toda la compra va sin apartado.
+    // §12.1 b): si en algún día lo apartado más esta compra no cabe en lo no vendido, no hay compra. Aparta solo si TODOS sus
+    // días caben bajo `H`; si alguno no, toda la compra va sin apartado.
     let place: Made['place'] = 'none';
     if (ev.entryCapacity !== null) {
       place = 'hold';
@@ -326,7 +330,7 @@ export class CardShowOrdersService {
       for (const dayId of dayIds) {
         const { sold, held } = taken.get(dayId)!;
         const fit = placeFor(ev.entryCapacity, sold, held, rows.filter((r) => r.dayId === dayId).length);
-        if (fit === 'soldOut') throw conflict('CS_SOLD_OUT', { dayId, left: Math.max(0, ev.entryCapacity - sold - held) });
+        if (fit === 'soldOut') throw soldOut(ev.entryCapacity, { sold, held }, dayId);
         if (fit === 'onPayment') place = 'onPayment';
       }
     }
@@ -364,7 +368,7 @@ export class CardShowOrdersService {
     if (dto.expectedTotalCents !== totalCents) throw conflict('CS_TOTAL_CHANGED', { totalCents });
     const { sold, held } = await passOccupancy(tx, season.id, now);
     const fit = placeFor(season.capacity, sold, held, p.people.length);
-    if (fit === 'soldOut') throw conflict('CS_SOLD_OUT', { left: Math.max(0, season.capacity - sold - held) });
+    if (fit === 'soldOut') throw soldOut(season.capacity, { sold, held });
 
     const orderId = randomUUID();
     const rows: Prisma.CardShowPassCreateManyInput[] = p.people.map((person) => {

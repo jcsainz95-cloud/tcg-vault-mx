@@ -1089,7 +1089,7 @@ export const ErrorCode = {
   // para el Pase anual» solo cambia antes de anunciar.
   CS_EARLY_ABOVE_DAY: 'CS_EARLY_ABOVE_DAY',
   CS_EVENT_HAS_PASSES: 'CS_EVENT_HAS_PASSES',
-  // §CARDSHOW-BOLETOS E2 `POST /card-show/orders`. 409: CS_NOT_ON_SALE · CS_DAY_CLOSED {dayId} · CS_SOLD_OUT {dayId?, left} ·
+  // §CARDSHOW-BOLETOS E2 `POST /card-show/orders`. 409: CS_NOT_ON_SALE · CS_DAY_CLOSED {dayId} · CS_SOLD_OUT {dayId?, left, pending} ·
   // CS_TOTAL_CHANGED {totalCents, tier?} · CS_TERMS_CHANGED {onCancel}. 400: CS_PAYER_MINOR · GUARDIAN_CONSENT_REQUIRED.
   CS_NOT_ON_SALE: 'CS_NOT_ON_SALE',
   CS_DAY_CLOSED: 'CS_DAY_CLOSED',

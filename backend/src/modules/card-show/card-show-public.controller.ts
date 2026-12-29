@@ -46,7 +46,7 @@ export class CardShowPublicController {
 
   /**
    * §CARDSHOW-BOLETOS §5: SIEMPRE `202`, exista o no el correo y también pasado el tope del buzón. Responde antes de buscar
-   * compras. El único `429` es el de IP (10/h).
+   * compras. El único `429` es el de IP (100/h).
    */
   @UseGuards(CardShowBodySizeGuard)
   @HttpCode(NEUTRAL_STATUS)
@@ -66,7 +66,7 @@ export class CardShowPublicController {
     throw new BusinessException('RATE_LIMITED', HttpStatus.TOO_MANY_REQUESTS, 'rate limited', { retryAfterSeconds: d.retryAfterSeconds });
   }
 
-  /** §CARDSHOW-BOLETOS §5: `201` compra nueva; `200` la misma (mismo `clientKey` y cuerpo). 30/10 min por IP; `503 CS_BUSY` (§12.4). */
+  /** §CARDSHOW-BOLETOS §5: `201` compra nueva; `200` la misma (mismo `clientKey` y cuerpo). 300/10 min por IP; `503 CS_BUSY` (§12.4). */
   @Post('orders')
   async createOrder(
     @Body(new StrictBodyPipe(CreateCardShowOrderDto)) dto: Record<string, unknown>,

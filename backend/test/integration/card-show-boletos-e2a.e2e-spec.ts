@@ -312,7 +312,7 @@ describe('§CARDSHOW-BOLETOS E2a — crear la compra: precio congelado, cupos, i
       const results = await Promise.all(Array.from({ length: 20 }, () => post(dayBody(ev, [sat], 6000))));
       const tally = results.map((r) => (r.status === 201 ? '201' : `${r.status} ${codeOf(r)}`)).sort();
       expect(tally).toEqual(['201', ...Array(19).fill('409 CS_SOLD_OUT')]);
-      expect(detailsOf(results.find((r) => r.status === 409)!)).toEqual({ dayId: sat, left: 0 });
+      expect(detailsOf(results.find((r) => r.status === 409)!)).toEqual({ dayId: sat, left: 0, pending: true });
       expect(await h.prisma.cardShowTicket.count({ where: { dayId: sat } })).toBe(1);
       const sunday = await post(dayBody(ev, [sun], 6000));
       expect(sunday.status).toBe(201);
@@ -365,7 +365,7 @@ describe('§CARDSHOW-BOLETOS E2a — crear la compra: precio congelado, cupos, i
       const season = await mkSeason();
       await fill(ev, season.id);
       const two = await post(passBody(ev, { attendees: [person(), person({ firstName: 'Beto' })], expectedTotalCents: 30000 }));
-      expect([two.status, codeOf(two), detailsOf(two)]).toEqual([409, 'CS_SOLD_OUT', { left: 1 }]);
+      expect([two.status, codeOf(two), detailsOf(two)]).toEqual([409, 'CS_SOLD_OUT', { left: 1, pending: false }]);
       const results = await Promise.all(Array.from({ length: 20 }, () => post(passBody(ev))));
       const tally = results.map((r) => (r.status === 201 ? '201' : `${r.status} ${codeOf(r)}`)).sort();
       expect(tally).toEqual(['201', ...Array(19).fill('409 CS_SOLD_OUT')]);
