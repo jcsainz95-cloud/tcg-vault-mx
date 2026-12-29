@@ -12,6 +12,7 @@ import { BusinessException } from '../../../common/business.exception';
 import { CardShowTokensService } from '../card-show-tokens.service';
 import { CardShowMailService } from '../card-show-mail.service';
 import { normText } from './contact.util';
+import { isDoorOpen } from './card-show-door.util';
 import { isCurrentEvent, eventWindow } from './event-stage.util';
 import { dayToIso, todayInTz, zonedInstant } from './event-time.util';
 
@@ -374,20 +375,32 @@ export class CardShowGateService {
 
   // ───────────────────────────── resumen del día (§2.1) ─────────────────────────────
 
-  /** Los campos de puerta los llena E7: hasta entonces, 0 y `false`. */
+  /** §2.1 + E7: `door` = boletos `valid` de hoy vendidos en la puerta; `sells` = qué se puede cobrar AHORA. */
   async summary(nowMs: number = Date.now()): Promise<GateSummary> {
     const [day] = await this.todayDays(nowMs);
     let sold = 0;
     let arrived = 0;
     let passArrived = 0;
+    const atDoor = { card: 0, cash: 0 };
+    let cashCents = 0;
+    let pendingCount = 0;
     if (day) {
+      const sameDay: Prisma.CardShowTicketOrderWhereInput = { channel: 'door', tickets: { some: { dayId: day.id } } };
       const where: Prisma.CardShowTicketWhereInput = { dayId: day.id, status: 'valid', order: { status: 'paid' } };
-      [sold, arrived, passArrived] = await Promise.all([
+      const byMethod = (paymentMethod: 'card' | 'cash') =>
+        this.prisma.cardShowTicket.count({ where: { ...where, order: { status: 'paid', channel: 'door', paymentMethod } } });
+      const cash = await this.prisma.cardShowTicketOrder.aggregate({ where: { ...sameDay, paymentMethod: 'cash', paidAt: { not: null } }, _sum: { totalCents: true } });
+      cashCents = cash._sum.totalCents ?? 0;
+      pendingCount = await this.prisma.cardShowTicketOrder.count({ where: { ...sameDay, status: 'pending', reservedUntil: { gt: new Date(nowMs) } } });
+      [sold, arrived, passArrived, atDoor.card, atDoor.cash] = await Promise.all([
         this.prisma.cardShowTicket.count({ where }),
         this.prisma.cardShowTicket.count({ where: { ...where, arrivals: { some: { dayId: day.id } } } }),
         this.prisma.cardShowPassEntry.count({ where: { dayId: day.id } }),
+        byMethod('card'),
+        byMethod('cash'),
       ]);
     }
+    const open = day ? isDoorOpen(day, day.event.timezone, nowMs) : false;
     return {
       event: day ? { name: day.event.name } : null,
       day: day ? { date: dayToIso(day.date), opensAt: day.opensAt, closesAt: day.closesAt } : null,
@@ -395,10 +408,10 @@ export class CardShowGateService {
       arrived,
       toArrive: sold - arrived,
       passArrived,
-      door: { card: 0, cash: 0 },
-      cashCents: 0,
-      pendingCount: 0,
-      sells: { card: false, cash: false },
+      door: atDoor,
+      cashCents,
+      pendingCount,
+      sells: { card: open && day!.event.doorCardEnabled, cash: open && day!.event.cashEnabled },
     };
   }
 }

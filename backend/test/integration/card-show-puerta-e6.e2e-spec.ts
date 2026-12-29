@@ -418,7 +418,7 @@ describe('§CARDSHOW-PUERTA E6 — escanear, marcar llegada, buscar, resumen y e
     expect(items.map((i) => i.id)).toEqual([...made.slice(5), ...made.slice(0, 2)].map((t) => t.id));
   });
 
-  it('§2.1 resumen: boletos `valid` de hoy, llegados y pases; los campos de puerta en 0 y `false`; sin día ⇒ nulos', async () => {
+  it('§2.1 resumen: boletos `valid` de hoy, llegados y pases; sin ventas en puerta, campos en 0 y `sells` según horario y casillas (E7); sin día ⇒ nulos', async () => {
     const ev = await mkEvent([SAT, SUN]);
     const a = await mkTicket(ev, ev.days[0].id);
     await mkTicket(ev, ev.days[0].id);
@@ -438,7 +438,7 @@ describe('§CARDSHOW-PUERTA E6 — escanear, marcar llegada, buscar, resumen y e
       door: { card: 0, cash: 0 },
       cashCents: 0,
       pendingCount: 0,
-      sells: { card: false, cash: false },
+      sells: { card: true, cash: true },
     });
     expect(await gate.summary(mx(EMPTY_DAY, '12:00'))).toMatchObject({ event: null, day: null, sold: 0, arrived: 0, toArrive: 0, passArrived: 0 });
   });

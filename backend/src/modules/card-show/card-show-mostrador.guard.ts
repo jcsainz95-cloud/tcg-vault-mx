@@ -10,6 +10,8 @@ import { MOSTRADOR_HEADER } from './card-show.constants';
  * Ausente / incorrecto / vencido / revocado ⇒ `401 MOSTRADOR_LINK_INVALID` (mismo cuerpo). Con token válido gasta el cubo
  * `600/min por sha256(token)` (el 601.º ⇒ 429 + Retry-After). ⛔ Sin límite por IP del Card Show: el Wi-Fi del evento es compartido.
  */
+export type MostradorRequest = Request & { mostradorHash?: string };
+
 @Injectable()
 export class CardShowMostradorGuard implements CanActivate {
   constructor(
@@ -29,6 +31,7 @@ export class CardShowMostradorGuard implements CanActivate {
       res.setHeader('Retry-After', String(retryAfterSeconds));
       throw new BusinessException('RATE_LIMITED', HttpStatus.TOO_MANY_REQUESTS, 'rate limited', { retryAfterSeconds });
     }
+    (req as MostradorRequest).mostradorHash = hash; // los límites propios de una ruta van por enlace
     return true;
   }
 }

@@ -4194,7 +4194,7 @@ model CardShowEvent {
   entryPriceCents Int?
   entryCapacity   Int?
   maxPerOrder     Int       @default(10)
-  doorCardEnabled Boolean   @default(false)
+  doorCardEnabled Boolean   @default(true)
   cashEnabled     Boolean   @default(true)
   tablePriceCents Int?
   rulesJson       Json      @default("[]")
@@ -4240,6 +4240,8 @@ model CardShowEventDay {
   earlyPriceCents  Int?
   entryPriceCents  Int?
   backupListSentAt DateTime?
+  // §CARDSHOW-PUERTA §3.1 (E7): aviso «corte sin cerrar», una vez.
+  cutReminderSentAt DateTime?
 
   event       CardShowEvent        @relation(fields: [eventId], references: [id], onDelete: Cascade)
   tournaments CardShowTournament[]
@@ -4500,6 +4502,8 @@ model CardShowCashCut {
   closedByName  String
   closedAt      DateTime  @default(now())
   emailSentAt   DateTime?
+  // §CARDSHOW-PUERTA §3.1 (E7): el mismo `clientKey` devuelve el mismo corte.
+  clientKey     String?   @unique
 
   event  CardShowEvent         @relation(fields: [eventId], references: [id])
   day    CardShowEventDay      @relation(fields: [dayId], references: [id])

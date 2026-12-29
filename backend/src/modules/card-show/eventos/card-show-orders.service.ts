@@ -25,8 +25,11 @@ import { normalizeEmail } from '../mailbox.util';
 import { normalizeMxPhone } from '../phone.util';
 import { currentPrivacyVersion } from '../privacy-version';
 import { isPending, Occupancy, occupancyByDay, passOccupancy } from './card-show-boletos.service';
+import { CreateCardShowDoorOrderDto } from './card-show-door.dto';
+import { assertPendingRoom, doorClosed, isDoorOpen } from './card-show-door.util';
+import { CardShowGateService } from './card-show-gate.service';
 import { CardShowOrderGate } from './card-show-order-gate';
-import { CreateCardShowOrderDto } from './card-show-orders.dto';
+import { CreateCardShowOrderDto, OrderAttendeeBaseDto, OrderPayerDto } from './card-show-orders.dto';
 import { ACCOUNT_LIMIT, inCardShowOrdersTx, isOnPayment, ORDER_HOLD_MS, placeFor } from './card-show-order-lock.util';
 import { CardShowPaymentsService } from './card-show-payments.service';
 import { isAutoRefundMarker } from './card-show-settlement.service';
@@ -50,6 +53,31 @@ export interface CreatedOrder {
 }
 
 type Person = { firstName: string; lastName: string; isMinor: boolean; dayIds: string[] };
+type Buyer = { people: Omit<Person, 'dayIds'>[]; payer: { firstName: string; lastName: string }; phone: string; email: string };
+
+export interface DoorCreatedOrder {
+  orderId: string;
+  number: string;
+  accessToken: string;
+  totalCents: number;
+  reservedUntil: string | null;
+}
+
+interface NewOrder {
+  id: string;
+  eventId: string;
+  kind: 'day' | 'pass';
+  channel: 'online' | 'door';
+  payer: { firstName: string; lastName: string };
+  phone: string;
+  email: string;
+  mailboxHmac: string;
+  totalCents: number;
+  reservedUntil: Date | null;
+  clientKey: string;
+  requestHash: string;
+  now: number;
+}
 type Purchase = { people: Person[]; payer: { firstName: string; lastName: string }; phone: string; email: string; requestHash: string };
 
 /** Lo que arman `dayOrder`/`passOrder`: la compra ya validada y cotizada, sin escribirla. */
@@ -86,6 +114,7 @@ export class CardShowOrdersService {
     private readonly tokens: CardShowTokensService,
     private readonly cardShow: CardShowService,
     private readonly payments: CardShowPaymentsService,
+    private readonly doorDays: CardShowGateService,
   ) {}
 
   /** `created=false` ⇔ repetición idempotente (mismo `clientKey` y cuerpo): la misma compra, token y precio. */
@@ -116,28 +145,20 @@ export class CardShowOrdersService {
         const made = dto.kind === 'day' ? await this.dayOrder(tx, dto, p, now, preview) : await this.passOrder(tx, dto, p, now, preview);
         await this.assertAccountLimit(tx, mailboxHmac, made);
 
-        const [{ n }] = await tx.$queryRaw<{ n: bigint }[]>`SELECT nextval('card_show_order_number_seq') AS n`;
-        const id = made.id;
-        const inserted = await tx.cardShowTicketOrder.create({
-          data: {
-            id,
-            number: `CS-${String(n).padStart(6, '0')}`,
-            eventId: dto.eventId,
-            kind: dto.kind,
-            buyerFirstName: p.payer.firstName,
-            buyerLastName: p.payer.lastName,
-            buyerPhone: p.phone,
-            buyerEmail: p.email,
-            mailboxHmac,
-            totalCents: made.totalCents,
-            reservedUntil: made.place === 'none' ? null : new Date(made.place === 'hold' ? now + ORDER_HOLD_MS : now),
-            consentAt: new Date(now),
-            privacyVersion: currentPrivacyVersion(this.config as { get(key: string): string | undefined }),
-            clientKey: dto.clientKey,
-            requestHash: p.requestHash,
-            accessTokenHash: CardShowTokensService.hash(this.tokens.orderToken(id)),
-            createdAt: new Date(now),
-          },
+        const inserted = await this.insertOrder(tx, {
+          id: made.id,
+          eventId: dto.eventId,
+          kind: dto.kind,
+          channel: 'online',
+          payer: p.payer,
+          phone: p.phone,
+          email: p.email,
+          mailboxHmac,
+          totalCents: made.totalCents,
+          reservedUntil: made.place === 'none' ? null : new Date(made.place === 'hold' ? now + ORDER_HOLD_MS : now),
+          clientKey: dto.clientKey,
+          requestHash: p.requestHash,
+          now,
         });
         await made.insertRows(tx);
         return { row: inserted, created: true };
@@ -162,6 +183,124 @@ export class CardShowOrdersService {
         placeOnPayment,
       },
     };
+  }
+
+  /**
+   * §CARDSHOW-PUERTA §3: la venta en la puerta. Las mismas validaciones, idempotencia, candado y turno que en línea; el
+   * servidor pone evento, día de hoy, canal y precio, aparta 15 min y NO crea PaymentIntent. Sin tope por correo.
+   * `maxPending`: compras de puerta vivas sin pagar que admite (`429`).
+   */
+  async createDoor(dto: CreateCardShowDoorOrderDto, now: number = Date.now()): Promise<{ created: boolean; order: DoorCreatedOrder }> {
+    const { people, payer, phone, email } = this.buyerOf(dto.attendees, dto.payer, dto.phone, dto.email);
+    const canonical = JSON.stringify([
+      'door',
+      people.map((a) => [a.firstName, a.lastName, a.isMinor]),
+      dto.payer.attendeeIndex != null ? dto.payer.attendeeIndex : [payer.firstName, payer.lastName],
+      phone,
+      email,
+      dto.expectedTotalCents,
+    ]);
+    const requestHash = createHash('sha256').update(canonical).digest('hex');
+    const mailboxHmac = this.cardShow.mailboxHmac(email);
+
+    const { row, created } = await this.gate.run(() =>
+      inCardShowOrdersTx(this.prisma, 'door-create', async (tx) => {
+        const prior = await tx.cardShowTicketOrder.findUnique({ where: { clientKey: dto.clientKey } });
+        if (prior) {
+          if (prior.requestHash !== requestHash) throw conflict('CONFLICT');
+          return { row: prior, created: false };
+        }
+        const today = await this.doorDays.todayDays(now, tx);
+        const day = today.find((d) => isDoorOpen(d, d.event.timezone, now) && (d.event.doorCardEnabled || d.event.cashEnabled));
+        if (!day) throw doorClosed(null);
+        await assertPendingRoom(tx, now);
+
+        const ev = await tx.cardShowEvent.findUniqueOrThrow({ where: { id: day.eventId }, include: { days: true } });
+        const { tier, unitCents } = dayPrice(ev, ev.days, day, now);
+        if (unitCents === null) throw conflict('CS_NOT_ON_SALE');
+        const totalCents = unitCents * people.length;
+        if (dto.expectedTotalCents !== totalCents) throw conflict('CS_TOTAL_CHANGED', { totalCents, tier });
+        if (ev.entryCapacity !== null) {
+          const { sold, held } = (await occupancyByDay(tx, ev.id, [day.id], now)).get(day.id)!;
+          if (sold + held + people.length > ev.entryCapacity) throw soldOut(ev.entryCapacity, { sold, held }, day.id);
+        }
+
+        const id = randomUUID();
+        const inserted = await this.insertOrder(tx, {
+          id,
+          eventId: ev.id,
+          kind: 'day',
+          channel: 'door',
+          payer,
+          phone,
+          email,
+          mailboxHmac,
+          totalCents,
+          reservedUntil: new Date(now + ORDER_HOLD_MS),
+          clientKey: dto.clientKey,
+          requestHash,
+          now,
+        });
+        await tx.cardShowTicket.createMany({
+          data: people.map((person) => {
+            const ticketId = randomUUID();
+            return {
+              id: ticketId,
+              orderId: id,
+              eventId: ev.id,
+              dayId: day.id,
+              priceTier: tier,
+              entryPriceCents: unitCents,
+              firstName: person.firstName,
+              lastName: person.lastName,
+              nameNorm: nameNormOf(person.firstName, person.lastName),
+              isMinor: person.isMinor,
+              guardianConsentAt: person.isMinor ? new Date(now) : null,
+              codeHash: CardShowTokensService.hash(this.tokens.ticketCode(ticketId)),
+            };
+          }),
+        });
+        return { row: inserted, created: true };
+      }),
+    );
+    return {
+      created,
+      order: {
+        orderId: row.id,
+        number: row.number,
+        accessToken: this.tokens.orderToken(row.id),
+        totalCents: row.totalCents,
+        reservedUntil: row.reservedUntil?.toISOString() ?? null,
+      },
+    };
+  }
+
+  /** La fila de la compra, igual en línea que en la puerta (número de la secuencia, aviso aceptado y huella del token). */
+  private async insertOrder(tx: Prisma.TransactionClient, o: NewOrder): Promise<CardShowTicketOrder> {
+    const [{ n }] = await tx.$queryRaw<{ n: bigint }[]>`SELECT nextval('card_show_order_number_seq') AS n`;
+    const inserted = await tx.cardShowTicketOrder.create({
+      data: {
+        id: o.id,
+        number: `CS-${String(n).padStart(6, '0')}`,
+        eventId: o.eventId,
+        kind: o.kind,
+        channel: o.channel,
+        buyerFirstName: o.payer.firstName,
+        buyerLastName: o.payer.lastName,
+        buyerPhone: o.phone,
+        buyerEmail: o.email,
+        mailboxHmac: o.mailboxHmac,
+        totalCents: o.totalCents,
+        reservedUntil: o.reservedUntil,
+        consentAt: new Date(o.now),
+        privacyVersion: currentPrivacyVersion(this.config as { get(key: string): string | undefined }),
+        clientKey: o.clientKey,
+        requestHash: o.requestHash,
+        accessTokenHash: CardShowTokensService.hash(this.tokens.orderToken(o.id)),
+        createdAt: new Date(o.now),
+      },
+    });
+    return inserted;
   }
 
   /**
@@ -231,7 +370,7 @@ export class CardShowOrdersService {
    * (venzan o no por reloj, hasta que el trabajo las cierre), `paid` y `disputed`, más las de esta. Dentro del candado.
    */
   private async assertAccountLimit(tx: Prisma.TransactionClient, mailboxHmac: string, made: Made): Promise<void> {
-    const order: Prisma.CardShowTicketOrderWhereInput = { mailboxHmac, status: { in: ['pending', 'paid', 'disputed'] } };
+    const order: Prisma.CardShowTicketOrderWhereInput = { mailboxHmac, channel: 'online', status: { in: ['pending', 'paid', 'disputed'] } };
     const prior =
       made.scope.kind === 'day'
         ? await tx.cardShowTicket.count({ where: { eventId: made.scope.eventId, order: { ...order, kind: 'day' } } })
@@ -241,32 +380,41 @@ export class CardShowOrdersService {
 
   // ───────────────────────────── forma de la compra (sin base) ─────────────────────────────
 
-  private purchaseOf(dto: CreateCardShowOrderDto): Purchase {
-    const people = dto.attendees.map((a) => {
-      if (dto.kind === 'day' && !a.dayIds?.length) throw bad('dayIds');
-      if (dto.kind === 'pass' && a.dayIds !== undefined) throw bad('dayIds');
+  /** Lo común a en línea y puerta: menores con consentimiento, quien paga adulto, celular y correo normalizados. */
+  private buyerOf(attendees: OrderAttendeeBaseDto[], who: OrderPayerDto, rawPhone: string, rawEmail: string): Buyer {
+    const people = attendees.map((a) => {
       if (a.isMinor && a.guardianConsent !== true) {
         throw BusinessException.badRequest('GUARDIAN_CONSENT_REQUIRED', 'guardian consent required', { field: 'guardianConsent' });
       }
-      return { firstName: a.firstName, lastName: a.lastName, isMinor: a.isMinor, dayIds: [...(a.dayIds ?? [])].sort() };
+      return { firstName: a.firstName, lastName: a.lastName, isMinor: a.isMinor };
     });
-    if (dto.kind === 'pass' && dto.expectedOnCancel == null) throw bad('expectedOnCancel');
-
-    const { attendeeIndex, firstName, lastName } = dto.payer;
+    const { attendeeIndex, firstName, lastName } = who;
     let payer: { firstName: string; lastName: string };
     if (attendeeIndex != null) {
       if (firstName != null || lastName != null) throw bad('payer');
-      const who = people[attendeeIndex];
-      if (!who) throw bad('payer');
-      if (who.isMinor) throw BusinessException.badRequest('CS_PAYER_MINOR', 'the payer must be an adult');
-      payer = { firstName: who.firstName, lastName: who.lastName };
+      const chosen = people[attendeeIndex];
+      if (!chosen) throw bad('payer');
+      if (chosen.isMinor) throw BusinessException.badRequest('CS_PAYER_MINOR', 'the payer must be an adult');
+      payer = { firstName: chosen.firstName, lastName: chosen.lastName };
     } else {
       if (!firstName || !lastName) throw bad('payer');
       payer = { firstName, lastName };
     }
-    const phone = normalizeMxPhone(dto.phone);
+    const phone = normalizeMxPhone(rawPhone);
     if (!phone) throw BusinessException.badRequest('PHONE_INVALID', 'invalid phone', { field: 'phone' });
-    const email = normalizeEmail(dto.email);
+    return { people, payer, phone, email: normalizeEmail(rawEmail) };
+  }
+
+  private purchaseOf(dto: CreateCardShowOrderDto): Purchase {
+    for (const a of dto.attendees) {
+      if (dto.kind === 'day' && !a.dayIds?.length) throw bad('dayIds');
+      if (dto.kind === 'pass' && a.dayIds !== undefined) throw bad('dayIds');
+    }
+    const buyer = this.buyerOf(dto.attendees, dto.payer, dto.phone, dto.email);
+    const people: Person[] = buyer.people.map((a, i) => ({ ...a, dayIds: [...(dto.attendees[i].dayIds ?? [])].sort() }));
+    if (dto.kind === 'pass' && dto.expectedOnCancel == null) throw bad('expectedOnCancel');
+    const { payer, phone, email } = buyer;
+    const { attendeeIndex } = dto.payer;
 
     // `requestHash`: TODO el cuerpo ya normalizado, menos `clientKey` (es la llave) y lo antibot (`formToken`, `website`).
     const canonical = JSON.stringify([

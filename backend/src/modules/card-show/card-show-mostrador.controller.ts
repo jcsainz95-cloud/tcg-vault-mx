@@ -1,9 +1,16 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
+import type { Response } from 'express';
+import { BusinessException } from '../../common/business.exception';
 import { Public } from '../../common/decorators/public.decorator';
 import { StrictBodyPipe } from '../wishlist/dto/wishlist.dto';
 import { CardShowBodySizeGuard } from './body-size.guard';
-import { CardShowMostradorGuard } from './card-show-mostrador.guard';
+import { CardShowMostradorGuard, MostradorRequest } from './card-show-mostrador.guard';
+import { CardShowThrottleService } from './card-show-throttle.service';
+import { CreateCardShowDoorOrderDto } from './eventos/card-show-door.dto';
+import { CardShowDoorService } from './eventos/card-show-door.service';
+import { ORDER_GATE } from './eventos/card-show-order-gate';
+import { CardShowOrdersService } from './eventos/card-show-orders.service';
 import { CheckinDto, ScanDto } from './eventos/card-show-gate.dto';
 import { CardShowGateService } from './eventos/card-show-gate.service';
 
@@ -19,7 +26,12 @@ import { CardShowGateService } from './eventos/card-show-gate.service';
 @UseGuards(CardShowBodySizeGuard, CardShowMostradorGuard)
 @Controller('card-show/mostrador')
 export class CardShowMostradorController {
-  constructor(private readonly gate: CardShowGateService) {}
+  constructor(
+    private readonly gate: CardShowGateService,
+    private readonly orders: CardShowOrdersService,
+    private readonly door: CardShowDoorService,
+    private readonly throttle: CardShowThrottleService,
+  ) {}
 
   @HttpCode(HttpStatus.OK)
   @Post('scan')
@@ -42,5 +54,47 @@ export class CardShowMostradorController {
   @Get('summary')
   summary() {
     return this.gate.summary();
+  }
+
+  // ───────────────────────────── E7: vender en la puerta (§3) ─────────────────────────────
+
+  /** `201` compra nueva; `200` la misma (mismo `clientKey` y cuerpo). */
+  @Post('orders')
+  async createOrder(
+    @Body(new StrictBodyPipe(CreateCardShowDoorOrderDto)) dto: Record<string, unknown>,
+    @Req() req: MostradorRequest,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const d = await this.throttle.hitDoorOrder(req.mostradorHash as string);
+    if (!d.allowed) {
+      res.setHeader('Retry-After', String(Math.max(1, d.retryAfterSeconds)));
+      throw new BusinessException('RATE_LIMITED', HttpStatus.TOO_MANY_REQUESTS, 'rate limited', { retryAfterSeconds: d.retryAfterSeconds });
+    }
+    const { created, order } = await this.orders.createDoor(dto as unknown as CreateCardShowDoorOrderDto).catch((e: unknown) => {
+      if (e instanceof BusinessException) {
+        const retry = e.details.retryAfterSeconds as number | undefined;
+        if (e.code === 'CS_BUSY') res.setHeader('Retry-After', String(ORDER_GATE.retryAfterSeconds));
+        else if (retry) res.setHeader('Retry-After', String(retry));
+      }
+      throw e;
+    });
+    res.status(created ? HttpStatus.CREATED : HttpStatus.OK);
+    return order;
+  }
+
+  @Get('orders/pending')
+  pending() {
+    return this.door.pending();
+  }
+
+  @Get('orders/:id')
+  order(@Param('id') id: string) {
+    return this.door.get(id);
+  }
+
+  @HttpCode(HttpStatus.OK)
+  @Post('orders/:id/cancel')
+  cancel(@Param('id') id: string) {
+    return this.door.cancel(id);
   }
 }

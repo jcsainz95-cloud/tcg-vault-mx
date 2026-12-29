@@ -87,7 +87,7 @@ export class CardShowOrderJobsService {
     const failed = await this.each(pending, 'conciliación', async (o) => {
       const pi = await this.payments.retrieveIntent(o.id, o.stripePaymentIntentId as string);
       if (pi.status === 'succeeded') return this.settlement.settlePaid(o.id, pi, nowMs);
-      if (pi.status === 'canceled') return this.settlement.expireUnpaid(o.id);
+      if (pi.status === 'canceled') return this.settlement.intentCanceled(o.id, nowMs);
       const error = pi.last_payment_error;
       if (error) return this.settlement.paymentDeclined(o.id, pi.id, error.decline_code ?? error.code ?? null);
     });

@@ -71,6 +71,8 @@ export const THROTTLE = {
   FORM_TOKEN_PER_HOUR: 1200, // §CARDSHOW-BOLETOS §12.1 c): 1200/h por IP en GET /form-token (⇒ 429 en la 1201.ª; antes 120/h, §CARDSHOW.5).
   CONFIRM_PER_MIN: 30, // 30/min por IP en /confirm,/unsubscribe,/cancel (⇒ 429 en la 31.ª)
   TOURNAMENT_COUNT_PER_MIN: 60, // ⭐M-90 60/min por IP en GET /tournament/count (⇒ 429 en la 61.ª). §CARDSHOW.12-bis
+  DOOR_ORDERS_PER_MIN: 60, // §CARDSHOW-PUERTA §3: altas en la puerta por enlace (⇒ 429 en la 61.ª)
+  DOOR_PAY_PER_10MIN: 600, // §CARDSHOW-PUERTA §3: `orders/:id/pay` por IP (⇒ 429 en la 601.ª)
   MOSTRADOR_PER_MIN: 600, // §CARDSHOW-PUERTA §1: 600/min por sha256(token) (⇒ 429 en la 601.ª; lo comparten todos los teléfonos); ⛔ NO por IP (Wi-Fi compartido del evento)
   REGISTRO_PER_MIN: 30, // autorregistro por QR: 30/min por IP (Wi-Fi compartido del evento)
   REGISTRO_PER_HOUR: 300, // 300/h por IP
