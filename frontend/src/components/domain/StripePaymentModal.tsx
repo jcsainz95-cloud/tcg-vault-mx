@@ -57,6 +57,8 @@ export interface StripePaymentModalProps {
    * no salió. Si salió bien no vuelve a `false`: sigue `onConfirmed`. La tienda no lo usa.
    */
   onConfirmingChange?: (confirming: boolean) => void;
+  /** Opcional (§CARDSHOW-BOLETOS, CSB-QA-6): qué se está pagando, sobre el formulario. La tienda no lo usa. */
+  summary?: React.ReactNode;
 }
 
 /** Lo que llega al `PaymentElement`: solo valores con texto; `undefined` si no queda nada (se monta como antes). */
@@ -78,6 +80,7 @@ export function StripePaymentModal(props: StripePaymentModalProps) {
 
   return (
     <Modal open={open} onClose={onClose} title={title ?? t('title')}>
+      {props.summary && <div className="mb-4">{props.summary}</div>}
       {config.useMocks ? (
         <MockPaymentBody {...props} />
       ) : clientSecret ? (

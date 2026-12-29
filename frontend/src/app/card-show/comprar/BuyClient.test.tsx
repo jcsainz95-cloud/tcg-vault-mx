@@ -654,3 +654,78 @@ describe('CSB-78 lo apartado llena el cupo (`pending`): nunca «Agotado» (§12.
     expect(document.body.textContent).not.toContain('Sin lugares por ahora');
   });
 });
+
+describe('CSB-QA-6: nadie paga un día que no eligió', () => {
+  const soldOut = (d: typeof OFFER.days[number], pending = false) => ({ ...d, left: 0, pending });
+  const D1_FULL = { ...OFFER, days: [soldOut(OFFER.days[0]), OFFER.days[1]] };
+  const box = (i: number, re: RegExp) => within(people()[i]).getByRole('checkbox', { name: re });
+  /** Una persona que elige solo el sábado, con los dos días abiertos. */
+  async function onlySaturday() {
+    show();
+    await screen.findByText('A los niños menores de 12 años no se les cobra');
+    name(0, 'Ana', 'Prueba');
+    day(0, /17 de abril/);
+    contact();
+  }
+
+  it.each([
+    ['agotado', false, 'Se agotaron los lugares para el sábado, 17 de abril.'],
+    ['con `pending`', true, 'Por ahora no quedan lugares para el sábado, 17 de abril: hay compras sin terminar de pagar. Inténtalo en unos minutos. No se te cobró y lo que escribiste sigue aquí.'],
+  ])('409 %s: el otro día NO se marca solo y sin elegirlo no nace otra compra', async (_n, pending, text) => {
+    offers = [OFFER, { ...OFFER, days: [soldOut(OFFER.days[0], pending), OFFER.days[1]] }];
+    posts = [fail(409, 'CS_SOLD_OUT', { dayId: D1, left: 0, ...(pending ? { pending } : {}) }), () => json(CREATED, 201)];
+    await onlySaturday();
+    submit();
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    await waitFor(() => expect(box(0, /17 de abril/)).toBeDisabled());
+    expect(box(0, /18 de abril/)).not.toBeChecked();
+    expect(screen.queryByTestId('cs-total')).toBeNull();
+    expect(screen.getAllByText(text)).toHaveLength(1);
+    submit();
+    expect(await screen.findByText('Elige al menos un día para esta persona.')).toBeInTheDocument();
+    expect(orderPosts()).toHaveLength(1);
+    expect(within(people()[0]).getByLabelText('Nombre')).toHaveValue('Ana');
+    expect(screen.getByLabelText('Correo')).toHaveValue('ana@ejemplo.test');
+    day(0, /18 de abril/);
+    submit();
+    await waitFor(() => expect(orderPosts()).toHaveLength(2));
+    expect(orderPosts()[1].body?.attendees).toEqual([{ firstName: 'Ana', lastName: 'Prueba', isMinor: false, dayIds: [D2] }]);
+  });
+
+  it.each([
+    ['se agotó', D1_FULL, 'Se agotaron los lugares para el sábado, 17 de abril.'],
+    ['cerró', { ...OFFER, days: [{ ...OFFER.days[0], buyable: false }, OFFER.days[1]] }, 'La venta del sábado, 17 de abril ya cerró. Elige otro día.'],
+  ])('al recargar, si el día elegido %s: se dice y no se marca el otro', async (_n, next, text) => {
+    await onlySaturday();
+    cleanup();
+    offers = [next];
+    show();
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(box(0, /18 de abril/)).not.toBeChecked();
+    day(0, /18 de abril/);
+    expect(screen.queryByText(text)).toBeNull();
+  });
+
+  it('con UN solo día abierto desde el principio sí llega marcado, y día y total se leen antes de pagar', async () => {
+    offers = [D1_FULL];
+    show();
+    await screen.findByText('A los niños menores de 12 años no se les cobra');
+    expect(box(0, /18 de abril/)).toBeChecked();
+    expect(screen.getByRole('region', { name: 'Tu compra' })).toHaveTextContent('Domingo, 18 de abril');
+    expect(screen.getByTestId('cs-total')).toHaveTextContent('MX$60.00');
+  });
+
+  it('el paso de pago dice qué día paga cada persona, también dentro de la ventana de la tarjeta', async () => {
+    await fill();
+    fireEvent.click(box(1, /17 de abril/));
+    submit();
+    await screen.findByTestId('cs-pay-total');
+    const expected = [
+      'Ana PruebaSábado, 17 de abril',
+      'Ana PruebaDomingo, 18 de abril',
+      'Beto PruebaDomingo, 18 de abril',
+    ];
+    const lists = [screen.getByTestId('cs-pay-days'), within(screen.getByRole('dialog')).getByRole('list', { name: 'Tu compra' })];
+    for (const list of lists) expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(expected);
+  });
+});
