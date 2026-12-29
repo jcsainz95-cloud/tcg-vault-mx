@@ -127,16 +127,18 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-27 · §FRENO-RETENCION, FR-1..19 + COR-Q14 (texto) y COR-Q16 (frontera del tope) · rama `claude/freno-retencion`, sin push · pendiente qa + seguridad-lead
-- Hecho (`23c772cf`, `6876803b`, `21ad6fc4`): adjunto `text/csv`; tope por CORREO con aviso y CSV; inicio de ventana según D−1. Sin migración. COR-Q14 (`3b6fa845`): el aviso de IVA, comisión y precio fijo sale de una sola constante para `unheld` y `run`. COR-Q16: prueba de 2 bloques con 100 cartas justas (roja con `<=`→`<`).
-- Medido (2026-12-27): integración de freno, resumen, ventas y jobs 233/233 (16 suites); unit completa 696/697 suites, y `pii-crypto` 25/25 aparte (falló solo por exportar yo llaves PII); `tsc` y lint 0. Integración completa NO MEDIDA.
+## Backend (backend) — 2026-12-29 · §FRESCURA-ARBITRO (pricing = dinero) · `c7bc47d`, rama `claude/project-thread-u9edz5`, sin push · pendiente qa + seguridad-lead
+- Hecho: el árbitro mide la frescura con la más reciente entre `capturedDate` y `evidenceDate`; la base «antes de hoy» sigue por `capturedDate`. Sin migración ni cambio de dato guardado.
+- Medido: rojo 7/9 puras y 2/3 Postgres antes; verde 9/9 y 3/3; unit 12279 (1 roja por exportar yo llaves de Stripe; sola sin ellas, verde), integración de precios 582/582 (43 suites), `tsc` y lint 0. Completa de integración, CI y tienda NO MEDIDAS.
+- ABIERTO FRESC-1 (arquitecto/dueño): casos `open`/`kept` SIN base ya abiertos siguen congelados sin base: solo salen con 2 familias que concuerden o a mano; no caducan. Cantidad en tienda NO MEDIDA.
+- ABIERTO FRESC-2: aún miden por `capturedDate` crudo `price-ingest.service.ts:2667` (gate de estimados PSA) y `supply-suggest.service.ts:114`.
+- §FRENO-RETENCION (2026-12-27, sigue):
 - POR RATIFICAR (arquitecto): con 8 bloques y el resto del correo cargado, HTML = 100 314 bytes con rótulos de 86 bytes y 107 369 con rótulos de 161 (tope 102 000); 1 bloque 79 728 / 88 443. Muestra armada a mano con la plantilla real.
 - LÍMITE (contrato «Inicio»): dos días seguidos sin corrida pierden el más viejo; una fila escrita entre el arranque del resumen y su lectura puede salir dos veces. Bloque C sin leer: vuelve «(del día …)» hasta 7 días. FRENO-D3 sigue.
 - ABIERTO (previo): `ids-stamped-ingest.e2e-spec.ts:89` roja local (causa NO MEDIDA). §CORREOS por ratificar: renglón de ventas tras los de bloques en «Falta una parte»; `sending` sin `sentAt` no se toca.
 - ABIERTO §NETO-VENDEDOR (2027-01-31): NV-S1 (candado de vencida); NV-Q1 (+arquitecto: la mesa cuenta la baja vencida sin barrer, `pay-spei` 409); fila viva con `closedAt`/`paidAt` debe dar `deposit:null`; la lista aún dice «propuesta esperando» en la vencida. Por ratificar: versión menor con baja retirada `422 OVER_VERSION_CAP`; NL-6 rechazada con baja aceptada `200` con 40000.
 - ABIERTO «No llegó» (2027-01-31): `POST /admin/inventory/items` crea pieza de una línea devuelta (NL-S3, arquitecto); NL-S2 (devuelta y convertida: ni se paga ni se quita); NL-S4, NL-S6; rechazar `other` y aprobar no sirve si es la única carta; ORDEN-CARTAS-SOLICITUD.
 - Previos abiertos: L3-S-2, L3-S-5, QA-L3-2; `versions[]` de liga/patrón y `/buylist/bounties` sin ancla.
-- NO MEDIDO: CI, tienda, correo real (Gmail recortando y Resend aceptando el CSV), BullMQ con Redis real para `spend-digest-retry`, S3, Node 24, varias instancias de la API, pantalla.
 
 ## Frontend (frontend) — 2026-12-24 · §NO-LLEGO-APROBADA reglas 5, 7 y 8 (NL-7, NL-8, NL-9) · rama `claude/no-llego-aprobada`, sin push · pendiente qa + seguridad-lead
 - Reglas 5 y 7: fila entregada sin selector ni decisión; `409 PICKUP_ALREADY_DONE` y `409/422` de «Entregada» con aviso y recarga. Regla 8 (fila vieja): sin barra `PayoutBar`, botón de pagar, `netIf` ni vista previa de bajar precio; aviso «No transfieras…»; el diálogo SPEI se bloquea (también tras `409` de `pay-spei`); «Entregada el …» y «Quitar de la cuenta» (`decision` `reject`, `reasonCode:other`) en `recibida`/`verificacion`/`aprobada`.
