@@ -94,7 +94,8 @@ export class CardShowSettlementService {
 
   /**
    * Registra el cobro (una sola vez). `refund` ⇒ no se honra y falta devolver. Monto o moneda distintos, o pago tardío sin
-   * lugar / sin condiciones (§1), nunca quedan `paid`.
+   * lugar / sin condiciones (§1), nunca quedan `paid`. En la PUERTA todo pago tardío se devuelve, aunque quepa: la compra
+   * vencida por reloj está muerta y puede haberse vuelto a cobrar en efectivo (§CARDSHOW-PUERTA §11.1).
    */
   private async registerPayment(orderId: string, pi: ChargedIntent, nowMs: number): Promise<'paid' | 'refund' | 'noop'> {
     const { ivaRatePct } = await this.settings.getIvaDials();
@@ -112,7 +113,7 @@ export class CardShowSettlementService {
       // apartado y tomar el lugar. La compra sin apartado (§12.1) es SIEMPRE pago tardío.
       const lockedNow = nowMs + (Date.now() - startedAt);
       const late = o.status !== 'pending' || isOnPayment(o) || expiredByClock(o, lockedNow);
-      if (mismatch || (late && !(await this.stillFits(tx, o, lockedNow)))) {
+      if (mismatch || (late && (o.channel === 'door' || !(await this.stillFits(tx, o, lockedNow))))) {
         if (mismatch) this.logger.error(`Compra ${o.id}: monto o moneda del cobro no coinciden (esperado ${o.totalCents} mxn, recibido ${received} ${pi.currency}); se devuelve.`);
         await tx.cardShowTicketOrder.update({ where: { id: o.id }, data: { status: 'expired', failureReason: AUTO_REFUND_PENDING, paymentMethod: 'card' } });
         await this.closeRows(tx, o.id, ['reserved'], 'expired');
@@ -142,11 +143,11 @@ export class CardShowSettlementService {
     return result.kind;
   }
 
-  /** §1 «pago tardío»: cabe, sigue anunciado (en la puerta no se exige) y sin cancelar, y su día (boleto) o la venta (pase) no ha cerrado. */
+  /** §1 «pago tardío» de una compra en línea: cabe, sigue anunciado y sin cancelar, y su día (boleto) o la venta (pase) no ha cerrado. */
   private async stillFits(tx: Tx, o: CardShowTicketOrder, nowMs: number): Promise<boolean> {
     const ev = await tx.cardShowEvent.findUnique({ where: { id: o.eventId }, include: { days: true } });
     if (!ev || ev.cancelledAt) return false;
-    if (o.channel !== 'door' && (!ev.announceAt || ev.announceAt.getTime() > nowMs)) return false;
+    if (!ev.announceAt || ev.announceAt.getTime() > nowMs) return false;
     if (o.kind === 'day') {
       const mine = await tx.cardShowTicket.findMany({ where: { orderId: o.id }, select: { dayId: true } });
       const perDay = new Map<string, number>();

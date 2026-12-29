@@ -1,0 +1,226 @@
+/**
+ * card-show-puerta-arreglos.e2e-spec.ts — §CARDSHOW-PUERTA §11 (arreglos tras compuertas, CSB-92 a 99) contra Postgres real.
+ * Reloj inyectado (fechas de 2033). Stripe: el doble local. Datos inventados.
+ */
+import { randomBytes, randomUUID } from 'crypto';
+import { FakeStripe } from './helpers/card-show-fake-stripe';
+import { E2EHarness } from './helpers/e2e-app';
+import { E2E_USERS } from '../../prisma/e2e-fixtures';
+import { CardShowOrdersService } from '../../src/modules/card-show/eventos/card-show-orders.service';
+import { CardShowDoorService } from '../../src/modules/card-show/eventos/card-show-door.service';
+import { CardShowGateService } from '../../src/modules/card-show/eventos/card-show-gate.service';
+import { CardShowSettlementService } from '../../src/modules/card-show/eventos/card-show-settlement.service';
+import { CardShowOrderJobsService } from '../../src/modules/card-show/eventos/card-show-order-jobs.service';
+import { CardShowMostradorService } from '../../src/modules/card-show/card-show-mostrador.service';
+import { CardShowMailService } from '../../src/modules/card-show/card-show-mail.service';
+import { SettingsService } from '../../src/modules/settings/settings.service';
+import { CreateCardShowDoorOrderDto } from '../../src/modules/card-show/eventos/card-show-door.dto';
+import { todayInTz } from '../../src/modules/card-show/eventos/event-time.util';
+import { MOSTRADOR_CONFIG_KEY } from '../../src/modules/card-show/card-show.constants';
+import { taxBaseCentsOf } from '../../src/common/money';
+
+jest.setTimeout(180_000);
+
+const RUN = `fix${randomBytes(3).toString('hex')}`;
+const mx = (day: string, hhmm: string): number => Date.parse(`${day}T${hhmm}:00-06:00`);
+const MIN = 60_000;
+const SAT = '2033-04-16';
+const SUN = '2033-04-17';
+const NOON = mx(SAT, '12:00');
+const H = 'x-mostrador-token';
+
+describe('§CARDSHOW-PUERTA §11 — arreglos tras compuertas', () => {
+  let h: E2EHarness;
+  let orders: CardShowOrdersService;
+  let door: CardShowDoorService;
+  let gate: CardShowGateService;
+  let settlement: CardShowSettlementService;
+  let jobs: CardShowOrderJobsService;
+  let link: CardShowMostradorService;
+  let mail: CardShowMailService;
+  let adminId: string;
+  let ivaRatePct: number;
+  let stripe = new FakeStripe();
+  const eventIds: string[] = [];
+  let seq = 0;
+
+  const mkEvent = async (over: Record<string, unknown> = {}, dates: string[] = [SAT, SUN], hours: [string, string] = ['10:00', '18:00']) => {
+    const ev = await h.prisma.cardShowEvent.create({
+      data: {
+        slug: `${RUN}-${++seq}`,
+        name: `Evento ${RUN}-${seq}`,
+        shortName: 'E7C',
+        venueName: 'Sede de prueba',
+        entryPriceCents: 10000,
+        announceAt: new Date('2026-01-01T00:00:00Z'),
+        ...over,
+        days: { create: dates.map((d) => ({ date: new Date(`${d}T00:00:00Z`), opensAt: hours[0], closesAt: hours[1] })) },
+      },
+      include: { days: { orderBy: { date: 'asc' } } },
+    });
+    eventIds.push(ev.id);
+    return ev;
+  };
+
+  const body = (n = 1) => ({
+    clientKey: randomUUID(),
+    attendees: Array.from({ length: n }, (_, i) => ({ firstName: `Ana${'abcdefghij'[i]}`, lastName: 'Lopez Prueba', isMinor: false })),
+    payer: { attendeeIndex: 0 },
+    phone: '55 0000 0000',
+    email: `${RUN}-${++seq}@e7.invalid`,
+    expectedTotalCents: 10000 * n,
+    consent: true,
+  });
+  const sold = async (n = 1, now = NOON) => (await orders.createDoor(body(n) as unknown as CreateCardShowDoorOrderDto, now)).order;
+  const cashSale = async (n = 1, now = NOON) => {
+    const o = await sold(n, now);
+    await door.cash(o.orderId, undefined, now);
+    return o;
+  };
+  const row = (id: string) =>
+    h.prisma.cardShowTicketOrder.findUniqueOrThrow({ where: { id }, include: { tickets: { include: { arrivals: true } }, refunds: true } });
+  const code = (p: Promise<unknown>) =>
+    p.then(
+      () => 'ok',
+      (e: { code?: string; getStatus?: () => number; details?: Record<string, unknown> }) =>
+        `${e.getStatus?.()} ${e.code} ${JSON.stringify(e.details && Object.keys(e.details).length ? e.details : null)}`,
+    );
+  const intents = () => [...stripe.intents.values()].map((i) => i.status);
+  const audits = (orderId: string) => h.prisma.auditLog.findMany({ where: { action: 'card_show.cash_sale', entityId: orderId } });
+  const cut = (dayId: string, countedCents: number, over: Record<string, unknown> = {}, now = NOON) =>
+    door.closeCut({ dayId, countedCents, closedByName: 'Cajera Inventada', clientKey: randomUUID(), ...over } as never, now);
+
+  const wipe = async () => {
+    const p = h.prisma;
+    const where = { order: { eventId: { in: eventIds } } };
+    await p.cardShowRefund.deleteMany({ where });
+    await p.cardShowTicket.deleteMany({ where });
+    await p.cardShowTicketOrder.deleteMany({ where: { eventId: { in: eventIds } } });
+    await p.cardShowCashCut.deleteMany({ where: { eventId: { in: eventIds } } });
+    await p.cardShowEvent.deleteMany({ where: { id: { in: eventIds } } });
+    await p.cardShowContact.deleteMany({ where: { email: { startsWith: RUN } } });
+    eventIds.length = 0;
+    stripe = new FakeStripe();
+  };
+
+  beforeAll(async () => {
+    h = await E2EHarness.create();
+    Object.defineProperty(h.stripe, 'stripe', { configurable: true, get: () => stripe });
+    orders = h.app.get(CardShowOrdersService);
+    door = h.app.get(CardShowDoorService);
+    gate = h.app.get(CardShowGateService);
+    settlement = h.app.get(CardShowSettlementService);
+    jobs = h.app.get(CardShowOrderJobsService);
+    link = h.app.get(CardShowMostradorService);
+    mail = h.app.get(CardShowMailService);
+    ivaRatePct = (await h.app.get(SettingsService).getIvaDials()).ivaRatePct;
+    adminId = (await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.admin.email } })).id;
+  });
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    await wipe();
+  });
+  afterAll(async () => {
+    await h.prisma.configSetting.deleteMany({ where: { key: MOSTRADOR_CONFIG_KEY } });
+    await h.close();
+  });
+
+  /** El cliente confirma en su celular el cobro que ya tenía en pantalla. Stripe no deja confirmar uno cancelado. */
+  const confirm = async (orderId: string, piId: string, now: number): Promise<boolean> => {
+    const pi = stripe.get(piId);
+    if (pi.status === 'canceled') return false;
+    pi.status = 'succeeded';
+    await settlement.settlePaid(orderId, { id: pi.id, amount: pi.amount, amount_received: pi.amount, currency: pi.currency }, now);
+    return true;
+  };
+  const withIntent = async (now = NOON) => {
+    const o = await sold(1, now);
+    await door.pay(o.orderId, o.accessToken, now);
+    return { ...o, pi: (await row(o.orderId)).stripePaymentIntentId as string };
+  };
+  /** Lo que la tienda se queda por tarjeta: cobrado menos devuelto. */
+  const cardKept = (): number =>
+    [...stripe.intents.values()].filter((i) => i.status === 'succeeded').reduce((a, i) => a + i.amount, 0) -
+    stripe.refundRows.reduce((a, r) => a + r.amount, 0);
+  const EXPIRY = NOON + 15 * MIN;
+
+  describe('§11.1 CSP-S2: la compra de puerta vencida por reloj está muerta (CSB-92, CSB-93)', () => {
+    it('vencida con cobro pendiente, SIN el trabajo: `cash` cancela el cobro; recaptura en efectivo y confirmar el viejo ⇒ un solo cobro (N=30)', async () => {
+      await mkEvent();
+      const tally = { doubles: 0, live: 0, arrived: 0 };
+      const N = 30;
+      for (let i = 0; i < N; i++) {
+        const old = await withIntent();
+        expect(await code(door.cash(old.orderId, undefined, EXPIRY + i))).toBe('409 CS_ORDER_CLOSED null');
+        const again = await cashSale(1, EXPIRY + i);
+        await confirm(old.orderId, old.pi, EXPIRY + i);
+        const [a, b] = [await row(old.orderId), await row(again.orderId)];
+        if (a.status === 'paid') tally.doubles++;
+        if (stripe.get(old.pi).status !== 'canceled') tally.live++;
+        expect(b.paymentMethod).toBe('cash');
+        if (a.tickets.some((t) => t.arrivals.length > 0)) tally.arrived++;
+      }
+      expect(tally).toEqual({ doubles: 0, live: 0, arrived: 0 });
+      expect(cardKept()).toBe(0);
+    });
+
+    it('Stripe ya había cobrado (sin aviso todavía) ⇒ `cash` `409`; al asentarse: 1 reembolso, la vieja no queda `paid` ni con llegada', async () => {
+      await mkEvent();
+      const old = await withIntent();
+      stripe.get(old.pi).status = 'succeeded';
+      expect(await code(door.cash(old.orderId, undefined, EXPIRY))).toBe('409 CS_ORDER_CLOSED null');
+      await cashSale(1, EXPIRY);
+      await confirm(old.orderId, old.pi, EXPIRY);
+      const a = await row(old.orderId);
+      expect(a.status).toBe('refunded');
+      expect(a.paidAt).toBeNull();
+      expect(a.tickets.map((t) => [t.status, t.arrivals.length])).toEqual([['refunded', 0]]);
+      expect(a.refunds.map((r) => [r.source, r.amountCents])).toEqual([['auto', 10000]]);
+      expect(stripe.refundCreates).toHaveLength(1);
+      expect(cardKept()).toBe(0);
+    });
+
+    it('con Stripe sin responder `cash` contesta `409` igual, sin cobrar; el cobro que entre después se devuelve', async () => {
+      await mkEvent();
+      const old = await withIntent();
+      stripe.cancelDown = true;
+      expect(await code(door.cash(old.orderId, undefined, EXPIRY))).toBe('409 CS_ORDER_CLOSED null');
+      expect((await row(old.orderId)).paymentMethod).toBeNull();
+      stripe.cancelDown = false;
+      await confirm(old.orderId, old.pi, EXPIRY + MIN);
+      expect((await row(old.orderId)).status).toBe('refunded');
+      expect(cardKept()).toBe(0);
+    });
+
+    it.each(['conciliación', 'trabajo de vencimiento'])('pago tardío con lugar y día abierto, visto por %s ⇒ reembolso `auto`', async (via) => {
+      await mkEvent();
+      const old = await withIntent();
+      stripe.get(old.pi).status = 'succeeded';
+      if (via === 'conciliación') await jobs.reconcile(EXPIRY);
+      else await jobs.expireOrders(EXPIRY);
+      const a = await row(old.orderId);
+      expect(a.status).toBe('refunded');
+      expect(a.tickets.flatMap((t) => t.arrivals)).toHaveLength(0);
+      expect(cardKept()).toBe(0);
+    });
+
+    it('un cobro que se asienta un milisegundo ANTES de vencer queda `paid` con su llegada', async () => {
+      await mkEvent();
+      const o = await withIntent();
+      await confirm(o.orderId, o.pi, EXPIRY - 1000);
+      const a = await row(o.orderId);
+      expect(a.status).toBe('paid');
+      expect(a.tickets.flatMap((t) => t.arrivals)).toHaveLength(1);
+    });
+
+    it('`pay` cierra 60 s antes: a 59 s ⇒ `409`; a 61 s ⇒ `200` con `holdSeconds` 1; `reservedUntil` ya trae el minuto descontado', async () => {
+      await mkEvent();
+      const o = await sold(1);
+      expect(await code(door.pay(o.orderId, o.accessToken, EXPIRY - 59_000))).toBe('409 CS_ORDER_CLOSED null');
+      expect(await code(door.pay(o.orderId, o.accessToken, EXPIRY - 60_000))).toBe('409 CS_ORDER_CLOSED null');
+      expect(intents()).toEqual([]);
+      const late = await door.pay(o.orderId, o.accessToken, EXPIRY - 61_000);
+      expect(late).toMatchObject({ holdSeconds: 1, reservedUntil: new Date(EXPIRY - 60_000).toISOString() });
+    });
+  });
+});

@@ -24,6 +24,8 @@ import { CardShowPaymentsService } from './card-show-payments.service';
 import { CardShowSettlementService } from './card-show-settlement.service';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** El cobro con tarjeta se cierra este rato antes de que venza el apartado (§11.1): quien paga al filo no queda fuera. */
+export const DOOR_PAY_MARGIN_MS = 60_000;
 /** Veces que se vuelve a cancelar si mientras tanto apareció otro PaymentIntent (hay a lo más uno por compra). */
 const INTENT_ROUNDS = 3;
 
@@ -154,7 +156,9 @@ export class CardShowDoorService {
   async pay(id: string, token: string | undefined, nowMs: number = Date.now()): Promise<DoorPayment> {
     const o = UUID.test(id) && token ? await this.prisma.cardShowTicketOrder.findUnique({ where: { id } }) : null;
     if (!o || o.channel !== 'door' || !CardShowTokensService.matches(token as string, o.accessTokenHash)) throw BusinessException.notFound();
-    if (o.status !== 'pending' || expiredByClock(o, nowMs)) throw orderClosed();
+    // Toda compra de puerta nace con reloj (15 min); sin él no se cobra con tarjeta.
+    const until = o.reservedUntil ? new Date(o.reservedUntil.getTime() - DOOR_PAY_MARGIN_MS) : null;
+    if (o.status !== 'pending' || !until || until.getTime() <= nowMs) throw orderClosed();
     await this.assertOpen(o, 'card', nowMs);
 
     let clientSecret: string;
@@ -177,12 +181,11 @@ export class CardShowDoorService {
       }
       clientSecret = pi.clientSecret;
     }
-    const until = o.reservedUntil;
     return {
       number: o.number,
       totalCents: o.totalCents,
-      reservedUntil: until?.toISOString() ?? null,
-      holdSeconds: until ? Math.max(0, Math.floor((until.getTime() - nowMs) / 1000)) : null,
+      reservedUntil: until.toISOString(),
+      holdSeconds: Math.max(0, Math.floor((until.getTime() - nowMs) / 1000)),
       clientSecret,
     };
   }
@@ -190,13 +193,18 @@ export class CardShowDoorService {
   /**
    * §3: efectivo. PRIMERO se cancela el PaymentIntent si existe (si Stripe no deja ⇒ `409`, no se cobra); DESPUÉS, bajo el
    * candado, `pending` ⇒ `paid` con ese mismo PaymentIntent (si apareció otro, se repite). Sin cobro con tarjeta no se toca
-   * Stripe. Repetido ⇒ la misma respuesta.
+   * Stripe. Repetido ⇒ la misma respuesta. Vencida por reloj (aunque el trabajo no haya corrido) ⇒ se cancela su cobro, se
+   * vence y `409 CS_ORDER_CLOSED` (§11.1).
    */
   async cash(id: string, deviceLabel?: string, nowMs: number = Date.now()): Promise<DoorCashResult> {
     const { ivaRatePct } = await this.settings.getIvaDials();
     let o = await this.doorOrder(id);
     for (let round = 0; round < INTENT_ROUNDS; round++) {
       if (paidInCash(o)) return cashResult(o);
+      if (o.status === 'pending' && !o.paidAt && expiredByClock(o, nowMs)) {
+        await this.closeExpired(o);
+        throw orderClosed();
+      }
       assertCashable(o, nowMs);
       await this.assertOpen(o, 'cash', nowMs);
       const seen = o.stripePaymentIntentId;
@@ -237,6 +245,15 @@ export class CardShowDoorService {
       o = step.cur;
     }
     throw paymentInProgress();
+  }
+
+  /**
+   * §11.1: cancela el cobro y vence la compra. Si Stripe no confirma la cancelación, se queda `pending` para que el trabajo de
+   * cada minuto lo reintente; ya está muerta por reloj, y un cobro que entre se devuelve.
+   */
+  private async closeExpired(o: CardShowTicketOrder): Promise<void> {
+    if (o.stripePaymentIntentId && !(await this.payments.cancelIntent(o.id, o.stripePaymentIntentId))) return;
+    await this.settlement.expireUnpaid(o.id, o.stripePaymentIntentId ? {} : { noIntent: true });
   }
 
   // ───────────────────────────── corte de caja (§3.1) ─────────────────────────────

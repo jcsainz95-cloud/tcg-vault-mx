@@ -280,7 +280,8 @@ describe('§CARDSHOW-PUERTA E7 — vender en la puerta y cobrar con tarjeta', ()
       const first = await pay(o.orderId, o.accessToken, NOON + MIN);
       const second = await pay(o.orderId, o.accessToken, NOON + 2 * MIN);
       expect(Object.keys(first).sort()).toEqual(['clientSecret', 'holdSeconds', 'number', 'reservedUntil', 'totalCents']);
-      expect(first).toMatchObject({ number: o.number, totalCents: 20000, reservedUntil: o.reservedUntil, holdSeconds: 14 * 60 });
+      // §11.1: `pay` ya trae descontado el minuto en que se cierra.
+      expect(first).toMatchObject({ number: o.number, totalCents: 20000, reservedUntil: new Date(Date.parse(o.reservedUntil as string) - MIN).toISOString(), holdSeconds: 13 * 60 });
       expect(second.clientSecret).toBe(first.clientSecret);
       expect(stripe.intents.size).toBe(1);
       const stored = await row(o.orderId);
@@ -349,12 +350,12 @@ describe('§CARDSHOW-PUERTA E7 — vender en la puerta y cobrar con tarjeta', ()
       expect(done.tickets.map((t) => [t.status === 'valid', t.arrivals.length])).toEqual([[false, 0]]);
     });
 
-    it('pago tardío el mismo día, ya sin apartado pero con lugar ⇒ entra, sin exigir anuncio', async () => {
+    it('pago tardío el mismo día, aunque quede lugar ⇒ se devuelve: la compra vencida en la puerta está muerta (§11.1)', async () => {
       await mkEvent({ entryCapacity: 5, announceAt: null });
       const o = await sold(1);
       await pay(o.orderId, o.accessToken);
       await charge(o.orderId, NOON + 20 * MIN);
-      expect((await row(o.orderId)).status).toBe('paid');
+      expect((await row(o.orderId)).status).toBe('refunded');
     });
 
     it('sin pagar a los 15 min ⇒ `expired` (y su cobro cancelado)', async () => {
