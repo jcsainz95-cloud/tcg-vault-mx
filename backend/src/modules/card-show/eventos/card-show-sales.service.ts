@@ -6,7 +6,7 @@ import { assertEnumFilter, parseEnumFilter } from '../../../common/enum-filter';
 import { AuditService } from '../../audit/audit.service';
 import { CardShowThrottleService } from '../card-show-throttle.service';
 import { csvDocument } from '../csv.util';
-import { liveAt, takenByDay } from './card-show-boletos.service';
+import { holdingNow, liveAt, takenByDay } from './card-show-boletos.service';
 import { EXPORT_PURPOSES, ExportPurpose } from './card-show-events.constants';
 import { ORDER_NO_CAPACITY_MS } from './card-show-order-lock.util';
 import { normText } from './contact.util';
@@ -79,9 +79,9 @@ export function moneyOf(orders: readonly PaidOrder[], pendingCents: number): Mon
 const qtyOf = (cents: readonly number[]): Qty => ({ qty: cents.length, cents: sum(cents, (c) => c) });
 
 /** Compra sin cobrar cuyo apartado sigue vivo (misma regla que `liveAt`). */
-const livePending = (now: number): Prisma.CardShowTicketOrderWhereInput => ({
+const livePending = (now: number, db: Prisma.TransactionClient): Prisma.CardShowTicketOrderWhereInput => ({
   status: 'pending',
-  OR: [{ reservedUntil: { gt: new Date(now) } }, { reservedUntil: null, createdAt: { gt: new Date(now - ORDER_NO_CAPACITY_MS) } }],
+  OR: [holdingNow(now, db), { reservedUntil: null, createdAt: { gt: new Date(now - ORDER_NO_CAPACITY_MS) } }],
 });
 
 // ───────────────────────────── asistentes ─────────────────────────────
@@ -317,7 +317,7 @@ export class CardShowSalesService {
           where: { eventId, kind: 'day', paidAt: { not: null } },
           select: { ...paidSelect, tickets: { select: { dayId: true, priceTier: true, entryPriceCents: true } } },
         });
-        const pending = await tx.cardShowTicketOrder.aggregate({ where: { eventId, kind: 'day', ...livePending(now) }, _sum: { totalCents: true } });
+        const pending = await tx.cardShowTicketOrder.aggregate({ where: { eventId, kind: 'day', ...livePending(now, tx) }, _sum: { totalCents: true } });
         const tickets = paid.flatMap((o) => o.tickets);
         // Sin escalón guardado (filas anteriores al Early Bird) = precio del día.
         const tiers = (rows: typeof tickets) => ({
@@ -327,7 +327,7 @@ export class CardShowSalesService {
 
         const dayIds = ev.days.map((d) => d.id);
         const taken = await takenByDay(tx, eventId, dayIds, now);
-        const live = await tx.cardShowTicket.groupBy({ by: ['dayId', 'status'], where: { eventId, order: { kind: 'day' }, ...liveAt(now) }, _count: { _all: true } });
+        const live = await tx.cardShowTicket.groupBy({ by: ['dayId', 'status'], where: { eventId, order: { kind: 'day' }, ...liveAt(now, tx) }, _count: { _all: true } });
         const count = (dayId: string, status: 'valid' | 'reserved') => live.find((r) => r.dayId === dayId && r.status === status)?._count._all ?? 0;
 
         return {
@@ -357,8 +357,8 @@ export class CardShowSalesService {
       where: { ...ofSeason, paidAt: { not: null } },
       select: { ...paidSelect, _count: { select: { passes: true } } },
     });
-    const pending = await tx.cardShowTicketOrder.aggregate({ where: { ...ofSeason, ...livePending(now) }, _sum: { totalCents: true } });
-    const live = await tx.cardShowPass.groupBy({ by: ['status'], where: { seasonId: season.id, ...liveAt(now) }, _count: { _all: true } });
+    const pending = await tx.cardShowTicketOrder.aggregate({ where: { ...ofSeason, ...livePending(now, tx) }, _sum: { totalCents: true } });
+    const live = await tx.cardShowPass.groupBy({ by: ['status'], where: { seasonId: season.id, ...liveAt(now, tx) }, _count: { _all: true } });
     const count = (status: 'valid' | 'reserved') => live.find((r) => r.status === status)?._count._all ?? 0;
     return {
       year,

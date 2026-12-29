@@ -1096,6 +1096,8 @@ export const ErrorCode = {
   CS_SOLD_OUT: 'CS_SOLD_OUT',
   CS_TOTAL_CHANGED: 'CS_TOTAL_CHANGED',
   CS_TERMS_CHANGED: 'CS_TERMS_CHANGED',
+  // §12.1 a) (409 {max:5}, sin compra ni cobro): ese correo pasaría de 5 boletos (o 5 pases) con esta compra.
+  CS_ACCOUNT_LIMIT: 'CS_ACCOUNT_LIMIT',
   // §12.4 (503 + `Retry-After: 5`, sin compra): demasiadas compras a la vez; el mismo `clientKey` reintenta.
   CS_BUSY: 'CS_BUSY',
   // 409 (PATCH de evento y PUT de días): con ventas vivas no se retira el anuncio ni se cambia de año.

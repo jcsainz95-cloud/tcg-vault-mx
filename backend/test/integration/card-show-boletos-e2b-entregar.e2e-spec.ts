@@ -677,10 +677,10 @@ describe('§CARDSHOW-BOLETOS E2b — entregar: correo con QR, avisos, consulta d
       expect((await h.api('POST', '/card-show/tickets/resend', { json: { email: o.buyerEmail, formToken: 'x', orderId: o.id } })).status).toBe(400);
     });
 
-    it('10 por hora por IP: la 11.ª ⇒ 429 con Retry-After', async () => {
+    it('100 por hora por IP (§12.1 c): la 101.ª ⇒ 429 con Retry-After', async () => {
       ip.mockRestore();
       let last = await resend(`${RUN}-ip@csb.local`);
-      for (let i = 0; i < 12 && last.status !== 429; i++) last = await resend(`${RUN}-ip${i}@csb.local`);
+      for (let i = 0; i < 102 && last.status !== 429; i++) last = await resend(`${RUN}-ip${i}@csb.local`);
       expect([last.status, Number(last.headers['retry-after']) >= 1]).toEqual([429, true]);
     });
   });

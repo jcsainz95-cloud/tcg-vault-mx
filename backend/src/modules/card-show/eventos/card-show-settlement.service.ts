@@ -19,7 +19,7 @@ import { taxBaseCentsOf } from '../../../common/money';
 import { SettingsService } from '../../settings/settings.service';
 import { liveAt, takenByDay } from './card-show-boletos.service';
 import { CardShowContactsSyncService } from './card-show-contacts-sync.service';
-import { expiredByClock, inCardShowOrdersTx } from './card-show-order-lock.util';
+import { expiredByClock, inCardShowOrdersTx, isOnPayment } from './card-show-order-lock.util';
 import { CardShowPaymentsService, StripeRefundLite } from './card-show-payments.service';
 import { dayIsOpen, editionsOfYear, passSaleState } from './event-sales.util';
 
@@ -98,6 +98,7 @@ export class CardShowSettlementService {
   private async registerPayment(orderId: string, pi: ChargedIntent, nowMs: number): Promise<'paid' | 'refund' | 'noop'> {
     const { ivaRatePct } = await this.settings.getIvaDials();
     const received = pi.amount_received ?? pi.amount;
+    const startedAt = Date.now();
     const result = await this.tx('paid', async (tx) => {
       const o = await tx.cardShowTicketOrder.findUnique({ where: { id: orderId } });
       if (!o) return { kind: 'noop' as const };
@@ -106,8 +107,11 @@ export class CardShowSettlementService {
       if (o.paidAt || !open || o.failureReason === AUTO_REFUNDED) return { kind: 'noop' as const };
 
       const mismatch = received !== o.totalCents || pi.currency !== 'mxn';
-      const late = o.status !== 'pending' || expiredByClock(o, nowMs);
-      if (mismatch || (late && !(await this.stillFits(tx, o, nowMs)))) {
+      // El reloj del aviso MÁS lo que esperó aquí (ya con el candado): quien compró mientras tanto pudo ver vencido este
+      // apartado y tomar el lugar. La compra sin apartado (§12.1) es SIEMPRE pago tardío.
+      const lockedNow = nowMs + (Date.now() - startedAt);
+      const late = o.status !== 'pending' || isOnPayment(o) || expiredByClock(o, lockedNow);
+      if (mismatch || (late && !(await this.stillFits(tx, o, lockedNow)))) {
         if (mismatch) this.logger.error(`Compra ${o.id}: monto o moneda del cobro no coinciden (esperado ${o.totalCents} mxn, recibido ${received} ${pi.currency}); se devuelve.`);
         await tx.cardShowTicketOrder.update({ where: { id: o.id }, data: { status: 'expired', failureReason: AUTO_REFUND_PENDING, paymentMethod: 'card' } });
         await this.closeRows(tx, o.id, ['reserved'], 'expired');
@@ -160,7 +164,7 @@ export class CardShowSettlementService {
     // Solo el cierre de la venta: apagar el interruptor detiene compras NUEVAS; el cupo se mira abajo.
     const state = passSaleState({ ...season, onlineSalesEnabled: true, salesOpenAt: new Date(0), capacity: Number.MAX_SAFE_INTEGER }, editionsOfYear(events, season.year, nowMs), 0, nowMs);
     if (!state.selling) return false;
-    const taken = await tx.cardShowPass.count({ where: { seasonId: season.id, ...liveAt(nowMs) } });
+    const taken = await tx.cardShowPass.count({ where: { seasonId: season.id, ...liveAt(nowMs, tx) } });
     return taken + passes.length <= season.capacity;
   }
 

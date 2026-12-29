@@ -8,7 +8,7 @@
  * Candado: `inCardShowOrdersTx` (`card-show-order-lock.util.ts`), transacción SERIALIZABLE cuya PRIMERA sentencia es
  * `LOCK TABLE "CardShowTicketOrder" IN SHARE ROW EXCLUSIVE MODE`. Ese modo choca consigo mismo ⇒ las compras van de una en
  * una; `LOCK TABLE` no toma la foto de la transacción, así que quien esperó lee YA lo que confirmó el anterior (cupo por día,
- * los 200 pases, `clientKey`, pendientes por buzón): no puede haber dos ganadores del último lugar. Las lecturas del cupo no
+ * los 200 pases, `clientKey`, los 5 por buzón y lo apartado, §12.1): no puede haber dos ganadores del último lugar. Las lecturas del cupo no
  * se bloquean. Serializable se conserva para cruzarse con los cambios del panel (p. ej. el anuncio del evento).
  *
  * Fuera de la transacción: Stripe. ⛔ Ni el código del boleto o pase ni el token de la compra se guardan en claro.
@@ -24,17 +24,16 @@ import { CardShowTokensService } from '../card-show-tokens.service';
 import { normalizeEmail } from '../mailbox.util';
 import { normalizeMxPhone } from '../phone.util';
 import { currentPrivacyVersion } from '../privacy-version';
-import { liveAt, takenByDay } from './card-show-boletos.service';
+import { occupancyByDay, passOccupancy } from './card-show-boletos.service';
 import { CardShowOrderGate } from './card-show-order-gate';
 import { CreateCardShowOrderDto } from './card-show-orders.dto';
-import { inCardShowOrdersTx, ORDER_HOLD_MS, ORDER_NO_CAPACITY_MS } from './card-show-order-lock.util';
+import { ACCOUNT_LIMIT, inCardShowOrdersTx, isOnPayment, ORDER_HOLD_MS, placeFor } from './card-show-order-lock.util';
 import { CardShowPaymentsService } from './card-show-payments.service';
 import { isAutoRefundMarker } from './card-show-settlement.service';
 import { maskEmail, nameNormOf } from './contact.util';
 import { dayIsOpen, dayPrice, editionsOfYear, eventSaleState, ignoringSwitchAndOpening, passSaleState } from './event-sales.util';
 import { dayToIso } from './event-time.util';
 
-export const MAX_PENDING_PER_MAILBOX = 5;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface CreatedOrder {
@@ -46,10 +45,24 @@ export interface CreatedOrder {
   clientSecret: string | null;
   /** §12.3: segundos que le quedan al apartado por el reloj del SERVIDOR (≥ 0); `null` sin `reservedUntil`. */
   holdSeconds: number | null;
+  /** §12.1 b): compra sin apartado; el lugar se asigna al confirmarse el pago (`reservedUntil` y `holdSeconds` nulos). */
+  placeOnPayment: boolean;
 }
 
 type Person = { firstName: string; lastName: string; isMinor: boolean; dayIds: string[] };
 type Purchase = { people: Person[]; payer: { firstName: string; lastName: string }; phone: string; email: string; requestHash: string };
+
+/** Lo que arman `dayOrder`/`passOrder`: la compra ya validada y cotizada, sin escribirla. */
+interface Made {
+  id: string;
+  totalCents: number;
+  /** `none`: evento sin cupo (`reservedUntil` nulo). */
+  place: 'hold' | 'onPayment' | 'none';
+  /** Personas de esta compra, para los 5 por correo. */
+  units: number;
+  scope: { kind: 'day'; eventId: string } | { kind: 'pass'; seasonId: string };
+  insertRows(t: Prisma.TransactionClient): Promise<void>;
+}
 
 /** La compra se cerró sin que entrara dinero (ni hay devolución en curso). */
 const closedWithoutCharge = (o: CardShowTicketOrder): boolean =>
@@ -98,15 +111,7 @@ export class CardShowOrdersService {
         if (form.status === 'expired') throw BusinessException.badRequest('FORM_EXPIRED', 'form expired');
         if (form.status === 'too_fast') throw bad('formToken', 'form submitted too fast');
         const made = dto.kind === 'day' ? await this.dayOrder(tx, dto, p, now, preview) : await this.passOrder(tx, dto, p, now, preview);
-
-        const pending = await tx.cardShowTicketOrder.count({
-          where: {
-            mailboxHmac,
-            status: 'pending',
-            OR: [{ reservedUntil: { gt: new Date(now) } }, { reservedUntil: null, createdAt: { gt: new Date(now - ORDER_NO_CAPACITY_MS) } }],
-          },
-        });
-        if (pending >= MAX_PENDING_PER_MAILBOX) throw new BusinessException('RATE_LIMITED', 429, 'too many pending purchases');
+        await this.assertAccountLimit(tx, mailboxHmac, made);
 
         const [{ n }] = await tx.$queryRaw<{ n: bigint }[]>`SELECT nextval('card_show_order_number_seq') AS n`;
         const id = made.id;
@@ -122,7 +127,7 @@ export class CardShowOrdersService {
             buyerEmail: p.email,
             mailboxHmac,
             totalCents: made.totalCents,
-            reservedUntil: made.holdsPlace ? new Date(now + ORDER_HOLD_MS) : null,
+            reservedUntil: made.place === 'none' ? null : new Date(made.place === 'hold' ? now + ORDER_HOLD_MS : now),
             consentAt: new Date(now),
             privacyVersion: currentPrivacyVersion(this.config as { get(key: string): string | undefined }),
             clientKey: dto.clientKey,
@@ -139,6 +144,8 @@ export class CardShowOrdersService {
     const clientSecret = await this.clientSecretOf(row);
     // El reloj de la petición más lo que ella misma tardó (Stripe incluido): nunca da de más.
     const serverNow = now + (Date.now() - startedAt);
+    const placeOnPayment = isOnPayment(row);
+    const heldUntil = placeOnPayment ? null : row.reservedUntil;
     return {
       created,
       order: {
@@ -146,9 +153,10 @@ export class CardShowOrdersService {
         number: row.number,
         accessToken: this.tokens.orderToken(row.id),
         totalCents: row.totalCents,
-        reservedUntil: row.reservedUntil?.toISOString() ?? null,
+        reservedUntil: heldUntil?.toISOString() ?? null,
         clientSecret,
-        holdSeconds: row.reservedUntil ? Math.max(0, Math.floor((row.reservedUntil.getTime() - serverNow) / 1000)) : null,
+        holdSeconds: heldUntil ? Math.max(0, Math.floor((heldUntil.getTime() - serverNow) / 1000)) : null,
+        placeOnPayment,
       },
     };
   }
@@ -193,6 +201,8 @@ export class CardShowOrdersService {
       status: o.status,
       kind: o.kind,
       totalCents: o.totalCents,
+      // §12.1: el pago no se honró y se devuelve todo.
+      autoRefund: isAutoRefundMarker(o.failureReason),
       buyerEmailMasked: maskEmail(o.buyerEmail),
       tickets:
         o.kind === 'day'
@@ -211,6 +221,19 @@ export class CardShowOrdersService {
               entries: x.season.entries,
             })),
     };
+  }
+
+  /**
+   * §12.1 a): a lo más 5 boletos por buzón y evento, y 5 pases por buzón y temporada. Cuentan las personas de compras `pending`
+   * (venzan o no por reloj, hasta que el trabajo las cierre), `paid` y `disputed`, más las de esta. Dentro del candado.
+   */
+  private async assertAccountLimit(tx: Prisma.TransactionClient, mailboxHmac: string, made: Made): Promise<void> {
+    const order: Prisma.CardShowTicketOrderWhereInput = { mailboxHmac, status: { in: ['pending', 'paid', 'disputed'] } };
+    const prior =
+      made.scope.kind === 'day'
+        ? await tx.cardShowTicket.count({ where: { eventId: made.scope.eventId, order: { ...order, kind: 'day' } } })
+        : await tx.cardShowPass.count({ where: { seasonId: made.scope.seasonId, order } });
+    if (prior + made.units > ACCOUNT_LIMIT) throw BusinessException.conflict('CS_ACCOUNT_LIMIT', 'CS_ACCOUNT_LIMIT', { max: ACCOUNT_LIMIT });
   }
 
   // ───────────────────────────── forma de la compra (sin base) ─────────────────────────────
@@ -258,7 +281,7 @@ export class CardShowOrdersService {
 
   // ───────────────────────────── boleto del día ─────────────────────────────
 
-  private async dayOrder(tx: Prisma.TransactionClient, dto: CreateCardShowOrderDto, p: Purchase, now: number, preview: boolean) {
+  private async dayOrder(tx: Prisma.TransactionClient, dto: CreateCardShowOrderDto, p: Purchase, now: number, preview: boolean): Promise<Made> {
     const ev = await tx.cardShowEvent.findUnique({ where: { id: dto.eventId }, include: { days: { orderBy: { date: 'asc' } } } });
     if (!ev || !eventSaleState(preview ? ignoringSwitchAndOpening(ev) : ev, ev.days, now).selling) throw conflict('CS_NOT_ON_SALE');
     const orderId = randomUUID();
@@ -288,24 +311,31 @@ export class CardShowOrdersService {
       }
     }
     // `maxPerOrder` cuenta boletos (persona × día).
-    if (rows.length > ev.maxPerOrder) throw bad('attendees', 'too many tickets');
+    if (rows.length > Math.min(ev.maxPerOrder, ACCOUNT_LIMIT)) throw bad('attendees', 'too many tickets');
     const totalCents = rows.reduce((sum, r) => sum + r.entryPriceCents, 0);
     if (dto.expectedTotalCents !== totalCents) {
       const tiers = new Set(rows.map((r) => r.priceTier));
       throw conflict('CS_TOTAL_CHANGED', { totalCents, ...(tiers.size === 1 ? { tier: rows[0].priceTier } : {}) });
     }
+    // §12.1 b): aparta solo si TODOS sus días caben bajo `H`; si alguno no, pero aún cabe en `R`, toda la compra va sin apartado.
+    let place: Made['place'] = 'none';
     if (ev.entryCapacity !== null) {
+      place = 'hold';
       const dayIds = [...new Set(rows.map((r) => r.dayId))].sort();
-      const taken = await takenByDay(tx, ev.id, dayIds, now);
+      const taken = await occupancyByDay(tx, ev.id, dayIds, now);
       for (const dayId of dayIds) {
-        const left = Math.max(0, ev.entryCapacity - (taken.get(dayId) ?? 0));
-        if (rows.filter((r) => r.dayId === dayId).length > left) throw conflict('CS_SOLD_OUT', { dayId, left });
+        const { sold, held } = taken.get(dayId)!;
+        const fit = placeFor(ev.entryCapacity, sold, held, rows.filter((r) => r.dayId === dayId).length);
+        if (fit === 'soldOut') throw conflict('CS_SOLD_OUT', { dayId, left: Math.max(0, ev.entryCapacity - sold - held) });
+        if (fit === 'onPayment') place = 'onPayment';
       }
     }
     return {
       id: orderId,
       totalCents,
-      holdsPlace: ev.entryCapacity !== null,
+      place,
+      units: rows.length,
+      scope: { kind: 'day', eventId: ev.id },
       insertRows: async (t: Prisma.TransactionClient) => {
         await t.cardShowTicket.createMany({ data: rows });
       },
@@ -314,7 +344,7 @@ export class CardShowOrdersService {
 
   // ───────────────────────────── Pase anual ─────────────────────────────
 
-  private async passOrder(tx: Prisma.TransactionClient, dto: CreateCardShowOrderDto, p: Purchase, now: number, preview: boolean) {
+  private async passOrder(tx: Prisma.TransactionClient, dto: CreateCardShowOrderDto, p: Purchase, now: number, preview: boolean): Promise<Made> {
     const ev = await tx.cardShowEvent.findUnique({ where: { id: dto.eventId }, include: { days: { orderBy: { date: 'asc' } } } });
     const year = ev?.days.length ? Number(dayToIso(ev.days[0].date).slice(0, 4)) : null;
     const season = year === null ? null : await tx.cardShowPassSeason.findUnique({ where: { year } });
@@ -328,13 +358,13 @@ export class CardShowOrdersService {
     if (!passSaleState(preview ? ignoringSwitchAndOpening(season) : season, editions, 0, now).selling) throw conflict('CS_NOT_ON_SALE');
     // La compra de pases cuelga de la PRIMERA edición del año (§3).
     if (editions[0].id !== ev.id) throw bad('eventId');
-    if (p.people.length > ev.maxPerOrder) throw bad('attendees', 'too many passes');
+    if (p.people.length > Math.min(ev.maxPerOrder, ACCOUNT_LIMIT)) throw bad('attendees', 'too many passes');
     if (dto.expectedOnCancel !== season.onCancel) throw conflict('CS_TERMS_CHANGED', { onCancel: season.onCancel });
     const totalCents = season.priceCents * p.people.length;
     if (dto.expectedTotalCents !== totalCents) throw conflict('CS_TOTAL_CHANGED', { totalCents });
-    const taken = await tx.cardShowPass.count({ where: { seasonId: season.id, ...liveAt(now) } });
-    const left = Math.max(0, season.capacity - taken);
-    if (p.people.length > left) throw conflict('CS_SOLD_OUT', { left });
+    const { sold, held } = await passOccupancy(tx, season.id, now);
+    const fit = placeFor(season.capacity, sold, held, p.people.length);
+    if (fit === 'soldOut') throw conflict('CS_SOLD_OUT', { left: Math.max(0, season.capacity - sold - held) });
 
     const orderId = randomUUID();
     const rows: Prisma.CardShowPassCreateManyInput[] = p.people.map((person) => {
@@ -356,7 +386,9 @@ export class CardShowOrdersService {
     return {
       id: orderId,
       totalCents,
-      holdsPlace: true,
+      place: fit,
+      units: p.people.length,
+      scope: { kind: 'pass', seasonId: season.id },
       insertRows: async (t: Prisma.TransactionClient) => {
         await t.cardShowPass.createMany({ data: rows });
       },

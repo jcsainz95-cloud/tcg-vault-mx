@@ -8,7 +8,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CardShowMailQueueService } from './card-show-mail-queue.service';
-import { ORDER_NO_CAPACITY_MS } from './card-show-order-lock.util';
+import { ORDER_HOLD_MS, ORDER_NO_CAPACITY_MS } from './card-show-order-lock.util';
 import { CardShowPaymentsService } from './card-show-payments.service';
 import { AUTO_REFUND_PENDING, CardShowSettlementService } from './card-show-settlement.service';
 
@@ -40,7 +40,12 @@ export class CardShowOrderJobsService {
     const due = await this.prisma.cardShowTicketOrder.findMany({
       where: {
         status: 'pending',
-        OR: [{ reservedUntil: { lte: new Date(nowMs) } }, { reservedUntil: null, createdAt: { lte: new Date(nowMs - ORDER_NO_CAPACITY_MS) } }],
+        OR: [
+          { reservedUntil: { lte: new Date(nowMs) }, NOT: { reservedUntil: { equals: this.prisma.cardShowTicketOrder.fields.createdAt } } },
+          // §12.1 b): la compra sin apartado (`reservedUntil = createdAt`) vive 15 min desde que se creó, no antes.
+          { reservedUntil: { equals: this.prisma.cardShowTicketOrder.fields.createdAt }, createdAt: { lte: new Date(nowMs - ORDER_HOLD_MS) } },
+          { reservedUntil: null, createdAt: { lte: new Date(nowMs - ORDER_NO_CAPACITY_MS) } },
+        ],
       },
       orderBy: { updatedAt: 'asc' },
       take: BATCH,

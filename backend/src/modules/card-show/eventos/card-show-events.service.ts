@@ -4,7 +4,7 @@ import { randomBytes } from 'crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { BusinessException } from '../../../common/business.exception';
 import { runSerializable } from '../../../common/serializable-retry';
-import { liveAt } from './card-show-boletos.service';
+import { liveAt, occupyingCapacity } from './card-show-boletos.service';
 import { CardShowPageCache } from './card-show-page.cache';
 import { AuditService } from '../../audit/audit.service';
 import { CardShowMostradorService } from '../card-show-mostrador.service';
@@ -212,7 +212,7 @@ export class CardShowEventsService {
         if (dto.rules !== undefined) data.rulesJson = dto.rules as unknown as Prisma.InputJsonValue;
         if (dto.entryCapacity !== undefined && dto.entryCapacity !== null) {
           // §CARDSHOW-BOLETOS §2: el cupo es POR DÍA; un boleto sin día ocupa lugar en todos.
-          const rows = await tx.cardShowTicket.groupBy({ by: ['dayId'], where: { eventId: id, status: { in: ['reserved', 'valid'] } }, _count: { _all: true } });
+          const rows = await tx.cardShowTicket.groupBy({ by: ['dayId'], where: { eventId: id, ...occupyingCapacity(tx) }, _count: { _all: true } });
           const noDay = rows.find((r) => r.dayId === null)?._count._all ?? 0;
           const sold = noDay + Math.max(0, ...rows.filter((r) => r.dayId !== null).map((r) => r._count._all));
           if (dto.entryCapacity < sold) throw conflict('CS_CAPACITY_BELOW_SOLD', { sold });
@@ -832,8 +832,8 @@ export class CardShowEventsService {
     if (!ev.announceAt || ev.announceAt.getTime() > now) return;
     const first = ev.days.map((d) => dayToIso(d.date)).sort()[0];
     const [tickets, passes] = await Promise.all([
-      tx.cardShowTicket.count({ where: { eventId: ev.id, ...liveAt(now) } }),
-      first && ev.passEligible && !ev.isLegacy ? tx.cardShowPass.count({ where: { season: { year: Number(first.slice(0, 4)) }, ...liveAt(now) } }) : Promise.resolve(0),
+      tx.cardShowTicket.count({ where: { eventId: ev.id, ...liveAt(now, tx) } }),
+      first && ev.passEligible && !ev.isLegacy ? tx.cardShowPass.count({ where: { season: { year: Number(first.slice(0, 4)) }, ...liveAt(now, tx) } }) : Promise.resolve(0),
     ]);
     if (tickets + passes > 0) throw conflict('CS_EVENT_HAS_SALES');
   }

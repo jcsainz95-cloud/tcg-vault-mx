@@ -341,7 +341,7 @@ describe('§CARDSHOW-BOLETOS E2a — crear la compra: precio congelado, cupos, i
   });
 
   describe('CSB-9 — los 200 pases, con candado', () => {
-    /** 199 ocupados: la mitad `valid`, la mitad apartados vigentes; además 5 apartados VENCIDOS, que no cuentan. */
+    /** 199 ocupados: 180 `valid` y 19 apartados vigentes; además 5 apartados VENCIDOS, que no cuentan. */
     const fill = async (ev: Ev, seasonId: string) => {
       const seed = async (n: number, status: 'valid' | 'reserved', reservedUntil: Date) => {
         const id = randomUUID();
@@ -354,8 +354,9 @@ describe('§CARDSHOW-BOLETOS E2a — crear la compra: precio congelado, cupos, i
           },
         });
       };
-      await seed(100, 'valid', new Date(Date.now() - DAY_MS));
-      await seed(99, 'reserved', new Date(Date.now() + 10 * 60_000));
+      // §12.1: con R ≤ 20 lo apartado sigue topando (con R > 20 habría compra sin apartado, CSB-69).
+      await seed(180, 'valid', new Date(Date.now() - DAY_MS));
+      await seed(19, 'reserved', new Date(Date.now() + 10 * 60_000));
       await seed(5, 'reserved', new Date(Date.now() - 1000));
     };
 
@@ -458,6 +459,7 @@ describe('§CARDSHOW-BOLETOS E2a — crear la compra: precio congelado, cupos, i
         number: day.number,
         status: 'pending',
         kind: 'day',
+        autoRefund: false,
         totalCents: 6000,
         buyerEmailMasked: expect.stringContaining('***'),
         tickets: [{ label: 'Ana Prueba', date: FIRST, tier: 'early', code: null, status: 'reserved' }],
@@ -629,21 +631,22 @@ describe('§CARDSHOW-BOLETOS E2a — crear la compra: precio congelado, cupos, i
       expect([await ofEvent(), stripe.calls.length]).toEqual([[0, 0, 0], 0]);
     });
 
-    it('la 6.ª compra pendiente del mismo buzón ⇒ 429, también si llegan a la vez', async () => {
+    it('el 6.º boleto del mismo buzón ⇒ 409 CS_ACCOUNT_LIMIT (§12.1), también si llegan a la vez', async () => {
       const ev = await mkEvent();
       const sat = ev.days[0].id;
       const email = `${RUN}-buzon@csb.local`;
       const results = await Promise.all(Array.from({ length: 8 }, (_, i) => post(dayBody(ev, [sat], 6000, { email: i % 2 ? email : `${RUN}-buzon+${i}@csb.local` }))));
-      expect(results.map((r) => r.status).sort()).toEqual([201, 201, 201, 201, 201, 429, 429, 429]);
+      expect(results.map((r) => r.status).sort()).toEqual([201, 201, 201, 201, 201, 409, 409, 409]);
+      expect(results.filter((r) => r.status === 409).map(codeOf)).toEqual(Array(3).fill('CS_ACCOUNT_LIMIT'));
       expect(await ofEvent()).toEqual([5, 5, 0]);
     });
 
-    it('la 31.ª compra en 10 min desde la misma IP ⇒ 429', async () => {
+    it('la 301.ª compra en 10 min desde la misma IP ⇒ 429 (§12.1 c)', async () => {
       const from = ip();
       const statuses: number[] = [];
-      for (let i = 0; i < 31; i++) statuses.push((await post(body({ kind: 'day', eventId: randomUUID(), attendees: [person({ dayIds: [randomUUID()] })], expectedTotalCents: 6000 }), from)).status);
-      expect(statuses.slice(0, 30)).toEqual(Array(30).fill(409));
-      expect(statuses[30]).toBe(429);
+      for (let i = 0; i < 301; i++) statuses.push((await post(body({ kind: 'day', eventId: randomUUID(), attendees: [person({ dayIds: [randomUUID()] })], expectedTotalCents: 6000 }), from)).status);
+      expect(statuses.slice(0, 300)).toEqual(Array(300).fill(409));
+      expect(statuses[300]).toBe(429);
     });
   });
 });
