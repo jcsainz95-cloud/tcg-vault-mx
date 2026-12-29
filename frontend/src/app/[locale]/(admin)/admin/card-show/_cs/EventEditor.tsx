@@ -193,7 +193,7 @@ function DataTab({ api }: { api: EditorApi }) {
         <span />
         <DateTimeField label={t('salesOpenAt')} iso={e.salesOpenAt} proposal={proposed.open} onCommit={(v) => patch({ salesOpenAt: v })} />
         <DateTimeField label={t('salesCloseAt')} iso={e.salesCloseAt} proposal={proposed.close} onCommit={(v) => patch({ salesCloseAt: v })} />
-        <IntField label={t('maxPerOrder')} value={e.maxPerOrder} min={1} max={10} onCommit={(n) => n != null && patch({ maxPerOrder: n })} />
+        <IntField label={t('maxPerOrder')} value={e.maxPerOrder} min={1} max={5} hint={t('maxPerOrderHint')} onCommit={(n) => n != null && patch({ maxPerOrder: n })} />
       </FormGrid>
       {(proposed.open || proposed.close) && (
         <div className="flex flex-col items-start gap-2 border-l-2 border-border-strong pl-3">

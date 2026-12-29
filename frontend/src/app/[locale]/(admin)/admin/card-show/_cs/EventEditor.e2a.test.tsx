@@ -65,3 +65,30 @@ describe('con ventas vivas', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Tickets or passes are sold or on hold');
   });
 });
+
+describe('§12.1: el máximo por compra no pasa de 5', () => {
+  const field = async (re: RegExp) => (await screen.findByLabelText(re)) as HTMLInputElement;
+  const write = (f: HTMLInputElement, v: string) => {
+    fireEvent.change(f, { target: { value: v } });
+    fireEvent.blur(f);
+  };
+
+  it('6 no se guarda; 5 sí; y dice que la tienda vende máximo 5', async () => {
+    m.patchCsEvent.mockResolvedValue({ ...EVENT, maxPerOrder: 5 });
+    open();
+    const f = await field(/Máx\. entradas por compra/);
+    expect(screen.getByText('Máximo 5. Si aquí ves un número mayor, la tienda vende máximo 5.')).toBeInTheDocument();
+    write(f, '6');
+    expect(m.patchCsEvent).not.toHaveBeenCalled();
+    expect(f).toHaveAttribute('aria-invalid', 'true');
+    write(f, '5');
+    await waitFor(() => expect(m.patchCsEvent).toHaveBeenCalledTimes(1));
+    expect(m.patchCsEvent.mock.calls[0]).toEqual(expect.arrayContaining([expect.objectContaining({ maxPerOrder: 5 })]));
+  });
+
+  it('en inglés', async () => {
+    open('en');
+    await field(/Max entries per purchase/);
+    expect(screen.getByText('5 at most. If you see a higher number here, the store sells at most 5.')).toBeInTheDocument();
+  });
+});

@@ -288,7 +288,7 @@ export function centsToPesos(c: number | null | undefined): string {
 const MOCK_CS_EVENT: CsEvent = {
   id: 'cs-mock-event', slug: '2027-04', name: 'Card Show de prueba', shortName: 'Prueba', venueName: 'Sede de prueba', venueArea: null, venueAddress: null,
   stage: 'announced', isLegacy: false, announceAt: '2027-01-09T18:00:00Z', salesOpenAt: null, salesCloseAt: null, entryName: 'Entrada general', entryNote: null,
-  entryPriceCents: null, earlyPriceCents: null, earlyLastDay: null, passEligible: true, onlineSalesEnabled: false, entryCapacity: null, maxPerOrder: 10,
+  entryPriceCents: null, earlyPriceCents: null, earlyLastDay: null, passEligible: true, onlineSalesEnabled: false, entryCapacity: null, maxPerOrder: 5,
   doorCardEnabled: true, cashEnabled: true, tablePriceCents: null, rulesJson: [], version: 1,
   days: [{ id: 'cs-mock-d1', date: '2027-04-17', opensAt: '10:00', closesAt: '19:00' }, { id: 'cs-mock-d2', date: '2027-04-18', opensAt: '10:00', closesAt: '18:00' }],
   tournaments: [], tables: [], sponsorships: [], expenses: [],
