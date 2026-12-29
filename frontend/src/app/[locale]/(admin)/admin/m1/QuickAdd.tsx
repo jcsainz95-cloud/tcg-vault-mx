@@ -361,6 +361,7 @@ export function QuickAddSection({
         <IdsCaptureFields
           card={idsCard}
           model={ids.model}
+          patternPrice={chosenPattern ? { name: patternName(chosenPattern), combo: ids.patternCombo } : undefined}
           data={ids.data}
           isLoading={ids.isLoading}
           isError={ids.isError}

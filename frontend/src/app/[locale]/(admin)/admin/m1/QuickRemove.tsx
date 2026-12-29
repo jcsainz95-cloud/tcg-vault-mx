@@ -37,6 +37,8 @@ import { Select } from '@/components/ui/Select';
  * §BALL-ASC: en raw la baja es POR VERSIÓN (`version.key`: idioma, liga o patrón). Una sola en existencia ⇒ sin selector;
  * varias ⇒ «¿Cuál das de baja?» sin preselección, botón apagado hasta elegir y cantidad topada a esa versión. Siempre viaja
  * `versionKey`; cambiar de versión o de cantidad genera otra `batchKey`.
+ * BASC-Q1: si el cajón no tiene todas las piezas (`incompleteTotal`) NO se agrupa lo cargado ni se manda `versionKey`:
+ * decide el servidor (422 con la lista completa de versiones) y de ahí sale el selector.
  */
 
 const REMOVE_REASONS: RemoveReason[] = ['perdida', 'danada', 'error_captura'];
@@ -54,6 +56,8 @@ export interface QuickRemoveProps {
   removableCount: number;
   /** §BALL-ASC (solo raw): las piezas ajustables del cajón, para agruparlas por versión. */
   pieces?: readonly Pick<InventoryItemDTO, 'version' | 'pattern'>[];
+  /** BASC-Q1 (solo raw): total de la casilla cuando hay más piezas que las cargadas; `removableCount`/`pieces` no sirven. */
+  incompleteTotal?: number;
   /** Refresca lista de piezas/agregados tras la baja. */
   onRemoved?: (res: BulkRemoveInventoryResponse) => void;
   onToast?: (msg: string) => void;
@@ -76,7 +80,7 @@ function groupByVersion(pieces: NonNullable<QuickRemoveProps['pieces']>): Versio
   return [...groups.values()].sort((a, b) => a.version.key.localeCompare(b.version.key));
 }
 
-export function QuickRemoveSection({ target, removableCount, pieces, onRemoved, onToast }: QuickRemoveProps) {
+export function QuickRemoveSection({ target, removableCount, pieces, incompleteTotal, onRemoved, onToast }: QuickRemoveProps) {
   const t = useTranslations('admin.quickRemove');
   const tReason = useTranslations('masterSet.adjust.reason');
   const tRoot = useTranslations();
@@ -93,11 +97,14 @@ export function QuickRemoveSection({ target, removableCount, pieces, onRemoved, 
   const tv = useTranslations('version');
   const patternName = usePatternLabel();
 
-  const groups = target.productType === 'raw' ? serverGroups ?? groupByVersion(pieces ?? []) : [];
+  const partial = incompleteTotal != null;
+  const groups = target.productType === 'raw' ? serverGroups ?? (partial ? [] : groupByVersion(pieces ?? [])) : [];
   const mustChoose = groups.length > 1;
   const selected = mustChoose ? groups.find((g) => g.version.key === choice) ?? null : groups[0] ?? null;
   const versionPending = mustChoose && !selected;
-  const available = selected ? selected.available : removableCount;
+  // Lista incompleta y sin respuesta del servidor: el tope es el total; si no alcanza, responde INSUFFICIENT_STOCK.
+  const unknownVersions = partial && !serverGroups;
+  const available = selected ? selected.available : incompleteTotal ?? removableCount;
   const anyPattern = groups.some((g) => g.version.pattern);
   const confirmKey = selected?.version.key ?? '';
   const confirming = !versionPending && confirmingFor === confirmKey;
@@ -113,7 +120,7 @@ export function QuickRemoveSection({ target, removableCount, pieces, onRemoved, 
       .join(' · ');
   }
 
-  const noneRemovable = removableCount < 1;
+  const noneRemovable = !partial && removableCount < 1;
   // qty válido: entero ≥1 y ≤ conteo visible (money-safe: nunca ofrecer bajar de más).
   const qtyNum = Math.min(
     Math.max(1, Math.floor(Number(qty) || 1)),
@@ -240,7 +247,9 @@ export function QuickRemoveSection({ target, removableCount, pieces, onRemoved, 
             />
           )}
 
-          <p className="text-xs text-muted">{t('available', { count: available })}</p>
+          <p className="text-xs text-muted">
+            {unknownVersions ? t('incomplete') : t('available', { count: available })}
+          </p>
           {versionPending && <p className="text-xs text-accent">{t('versionPick')}</p>}
 
           {/* 1. Cantidad — stepper capado al conteo visible. */}

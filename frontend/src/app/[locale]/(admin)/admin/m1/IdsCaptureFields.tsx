@@ -69,6 +69,7 @@ export function IdsCaptureFields({
   onManualCreated,
   slot,
   showCandidates = true,
+  patternPrice,
 }: {
   card: Pick<CardDTO, 'id' | 'availableFinishes'>;
   model: CaptureModel;
@@ -90,6 +91,8 @@ export function IdsCaptureFields({
   slot?: { onChosenFinish: (f: Finish) => void; finishHintId: string };
   /** Caja de candidatas («Hay versiones de liga que no supimos ligar solas…»): solo en Alta por lote. */
   showCandidates?: boolean;
+  /** BASC-Q3: con dibujo del reverso elegido, el precio y su base son los de ESE combo (`null` = sin combo: sin bloque). */
+  patternPrice?: { name: string; combo: VersionComboDTO | null };
 }) {
   const t = useTranslations('admin.m1.ids');
   const tm1 = useTranslations('admin.m1');
@@ -133,10 +136,10 @@ export function IdsCaptureFields({
     return stampWithFinishLabel(t, tv, o.stamp, differs ? finishLabelOf(o.altaFinish!, o.stamp?.productId ?? null) : null);
   };
 
-  const combo = model.combo;
+  const combo = patternPrice ? patternPrice.combo : model.combo;
   const breakdown = (c: VersionComboDTO): string => {
     // A2: el desglose nombra el acabado cuando el alta va en uno distinto al de la casilla (implícito o elegido).
-    const version = stampWithFinishLabel(t, tv, c.stamp, slot && c.stamp && model.altaFinish && model.altaFinish !== finish ? c.finishLabel : null);
+    const version = patternPrice?.name ?? stampWithFinishLabel(t, tv, c.stamp, slot && c.stamp && model.altaFinish && model.altaFinish !== finish ? c.finishLabel : null);
     const base = c.baseReferenceMxnCents != null ? formatMoneyCents(c.baseReferenceMxnCents, locale) : null;
     if (c.language === 'es' && c.appliedMarketPct != null) {
       return base

@@ -102,6 +102,8 @@ interface DrawerState {
   productType: ProductType;
   /** A2 (I-6): acabados de la carta en el binder; el cajón suma las piezas de liga cuyo acabado no tiene casilla. */
   cardFinishes?: Finish[];
+  /** BASC-Q2: casilla «Reverse · patrón». */
+  patternSlot?: boolean;
   pricing?: VariantPricingDTO;
   marketRefCents?: number | null;
   marketCapturedDate?: string | null;
@@ -264,6 +266,8 @@ export function M1View() {
               item.pattern && item.finish === 'reverse_holo'
                 ? withPatternFinish(item.card.availableFinishes)
                 : item.card.availableFinishes,
+            patternSlot:
+              !!item.pattern && item.finish === 'reverse_holo' && !item.card.availableFinishes?.includes('reverse_holo'),
             priceSetId: item.card.setId,
           }
         : {}),
@@ -289,6 +293,7 @@ export function M1View() {
       // A2 (I-6): la casilla sabe los acabados de su carta; el cajón suma las piezas de liga sin casilla.
       // §BALL-ASC: con la casilla de patrón, `reverse_holo` también tiene casilla (también desde las hermanas).
       cardFinishes: cell.patternReverseOnly ? withPatternFinish(cell.availableFinishes) : cell.availableFinishes,
+      patternSlot: !!cell.patternReverseOnly && variant.finish === 'reverse_holo',
       ...variantPriceProps(cell, variant),
     });
   }

@@ -140,7 +140,7 @@
 ## Frontend (frontend) — 2026-12-29 · **§BALL-ASC pantalla HECHA** · rama `claude/project-thread-xerald`, sin push · pendiente qa + seguridad-lead
 - M1: casilla «Reverse · patrón» (no cuenta como faltante), alta rápida solo con patrones cuando `reverseNormal=false`, baja rápida por versión (`versionKey`, 422 `VERSION_CHOICE_REQUIRED`). Publicar junto con el back.
 - Medido: vitest completa 8938 verdes, 13 omitidas (757 archivos); tras el último cambio de mocks, 864/864 de lo tocado; tsc 0, lint rc 0; simulador a 390 px sin desborde.
-- Desviación menor: sin `versionsByFinish.reverse_holo`, la casilla cuenta `countsByFinish` (como las demás). Pendiente fuera de alcance: «Alta por lote» sin casilla de patrón; la baja agrupa sobre las primeras 100 piezas de la casilla.
+- Desviación menor: sin `versionsByFinish.reverse_holo`, la casilla cuenta `countsByFinish` (como las demás). Pendiente fuera de alcance: «Alta por lote» sin casilla de patrón. BASC-Q1/Q2/Q3 corregidos (2026-12-29; `admin/m1`, foto, dominio, master-set e i18n 2313/2313; tsc 0; lint rc 0; re-medición qa NO MEDIDA).
 - Heredado POR RATIFICAR (CSB-QA-6): quien tenía DOS días y uno se cae conserva el otro; «Agregar otra persona» copia los días.
 - NO MEDIDO: stack real (ASC/PRE), Playwright de la suite, `next build`, lector de pantalla, CI.
 

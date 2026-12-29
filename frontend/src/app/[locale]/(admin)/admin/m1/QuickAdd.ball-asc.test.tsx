@@ -58,13 +58,17 @@ const cta = () => screen.getByRole('button', { name: /Dar de alta/ });
 describe('§BALL-ASC · alta rápida sin reverse normal', () => {
   it('un solo patrón: preseleccionado, sin «Reverse normal», Inglés y Español vivos y el POST lleva el patrón', async () => {
     const spy = render(data([PB]));
-    const select = (await screen.findByLabelText(/^Versión/)) as HTMLSelectElement;
+    const select = (await screen.findByLabelText(/^Dibujo del reverso/)) as HTMLSelectElement;
     expect(select.value).toBe('poke_ball');
     expect(within(select).queryByRole('option', { name: 'Reverse normal' })).toBeNull();
     expect(radio('Inglés')).not.toHaveAttribute('aria-disabled');
     expect(radio('Español')).not.toHaveAttribute('aria-disabled');
     await waitFor(() => expect(cta()).toBeEnabled());
     fireEvent.click(radio('Español'));
+    // BASC-Q3: la base del precio nombra el dibujo elegido, no «Sin liga».
+    const base = screen.getByTestId('ids-breakdown').textContent;
+    expect(base).toContain('Base: Poké Ball en inglés');
+    expect(base).not.toContain('Sin liga');
     fireEvent.click(cta());
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
     expect(spy.mock.calls[0][0].items[0]).toMatchObject({
@@ -77,7 +81,7 @@ describe('§BALL-ASC · alta rápida sin reverse normal', () => {
 
   it('varios patrones: nada preseleccionado y el botón espera; al elegir se habilita', async () => {
     render(data([PB, DB]));
-    const select = (await screen.findByLabelText(/^Versión/)) as HTMLSelectElement;
+    const select = (await screen.findByLabelText(/^Dibujo del reverso/)) as HTMLSelectElement;
     expect(select.value).toBe('');
     expect(cta()).toBeDisabled();
     expect(radio('Inglés')).not.toHaveAttribute('aria-disabled');
@@ -89,7 +93,7 @@ describe('§BALL-ASC · alta rápida sin reverse normal', () => {
   it('patrón sin precio: el botón queda apagado y no se crea nada', async () => {
     const no = { previewPriceCents: null, unavailableReason: 'no_stamped_market' as const, pattern: PB };
     const spy = render({ combos: [combo(no), combo({ ...no, language: 'es' })], candidates: [], reverseNormal: false });
-    await screen.findByLabelText(/^Versión/);
+    await screen.findByLabelText(/^Dibujo del reverso/);
     expect(cta()).toBeDisabled();
     fireEvent.click(cta());
     expect(spy).not.toHaveBeenCalled();
@@ -109,7 +113,7 @@ describe('§BALL-ASC · alta rápida sin reverse normal', () => {
 
   it('carta con reverse normal (sin `reverseNormal:false`): «Reverse normal» sigue y nada va preseleccionado', async () => {
     render({ combos: [combo({}), combo({ language: 'es' }), ...patternCombos(PB)], candidates: [], reverseNormal: true });
-    const select = (await screen.findByLabelText(/^Versión/)) as HTMLSelectElement;
+    const select = (await screen.findByLabelText(/^Dibujo del reverso/)) as HTMLSelectElement;
     expect(select.value).toBe('');
     expect(within(select).getByRole('option', { name: 'Reverse normal' })).toBeInTheDocument();
   });

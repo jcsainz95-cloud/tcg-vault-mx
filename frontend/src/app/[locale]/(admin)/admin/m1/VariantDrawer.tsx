@@ -68,6 +68,8 @@ export interface VariantDrawerProps {
    * casilla (segunda lectura `stamped=true`). Sin él (sellado, gradeadas, quien no lo sabe) ⇒ solo la lectura de hoy.
    */
   cardFinishes?: Finish[];
+  /** BASC-Q2: casilla «Reverse · patrón», que suma inglés y español. */
+  patternSlot?: boolean;
   /** Consola P-18 (solo scope platform raw/graded del binder; ausente = no se renderiza). */
   pricing?: VariantPricingDTO;
   marketRefCents?: number | null;
@@ -117,6 +119,7 @@ export function VariantDrawer(props: VariantDrawerProps) {
     finish,
     productType,
     cardFinishes,
+    patternSlot = false,
     marketRefCents,
     marketCapturedDate,
     pricingStatus,
@@ -237,6 +240,9 @@ export function VariantDrawer(props: VariantDrawerProps) {
   // §BALL-ASC: las mismas piezas, para que la baja rápida las separe por versión (`version.key`).
   const removableRows = slotRows.filter((r) => r.status === 'in_stock' || r.status === 'listed');
   const removableCount = removableRows.length;
+  // BASC-Q1: la lectura trae ≤ 100 filas; con más, lo cargado no dice cuántas versiones hay.
+  const slotTotal = pieces.data?.total ?? 0;
+  const incompleteTotal = productType === 'raw' && slotTotal > (pieces.data?.data.length ?? 0) ? slotTotal : undefined;
   const refetchPieces = () => {
     void pieces.refetch();
     if (leagueEnabled) void leaguePieces.refetch();
@@ -404,6 +410,7 @@ export function VariantDrawer(props: VariantDrawerProps) {
                   target={{ ...quickAddTarget, cardId }}
                   removableCount={removableCount}
                   pieces={productType === 'raw' ? removableRows : undefined}
+                  incompleteTotal={incompleteTotal}
                   onToast={onToast}
                   onRemoved={() => {
                     refetchPieces();
@@ -529,6 +536,7 @@ export function VariantDrawer(props: VariantDrawerProps) {
                 setPatternFilter('all');
               }}
               showSlotNote={productType === 'raw' && anyNonDefault}
+              patternSlot={patternSlot}
               slotFinish={finish}
               query={{
                 isLoading: pieces.isLoading || (leagueEnabled && leaguePieces.isLoading),
@@ -569,6 +577,7 @@ function PiecesSection({
   filtered = false,
   onClearFilters,
   showSlotNote = false,
+  patternSlot,
   slotFinish,
   query,
   fetchedCount,
@@ -593,6 +602,7 @@ function PiecesSection({
   onClearFilters?: () => void;
   /** Pista del cajón (IDS-UX.3): alguna fila no es inglés sin liga ⇒ «La casilla cuenta solo inglés sin liga…». */
   showSlotNote?: boolean;
+  patternSlot: boolean;
   /** Acabado de la casilla: una pieza de liga con otro acabado lo nombra en su fila (QA-IDS-ROW). */
   slotFinish?: Finish;
   query: { isLoading: boolean; isError: boolean; error: unknown; refetch: () => unknown; data: unknown };
@@ -691,7 +701,7 @@ function PiecesSection({
       <h3 className="text-h3">{t('pieces', { count })}</h3>
 
       {/* Pista del cajón (IDS-UX.3, vIDS-10): bajo «Piezas (n)» y sobre «Filtrar piezas»; sin `role`; hasta dos líneas a 390. */}
-      {showSlotNote && <p className="text-xs text-muted">{t('slotCountNote')}</p>}
+      {showSlotNote && <p className="text-xs text-muted">{t(patternSlot ? 'patternSlotCountNote' : 'slotCountNote')}</p>}
 
       {filters && (
         <div className="flex flex-col gap-2">

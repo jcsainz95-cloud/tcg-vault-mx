@@ -40,7 +40,7 @@ describe('§BALL-22 / CF-3/CF-4 · dinero y «Reverse normal»', () => {
     render(<Wrap cand={asc} />);
     expect(screen.queryByTestId('market')).toBeNull();
     expect(screen.queryByText(/\d+\.\d{2}/)).toBeNull();
-    fireEvent.change(screen.getByLabelText('Versión'), { target: { value: 'poke_ball' } });
+    fireEvent.change(screen.getByLabelText('Dibujo del reverso'), { target: { value: 'poke_ball' } });
     expect(screen.getByTestId('market').textContent).toContain('82.20');
   });
 
@@ -48,13 +48,13 @@ describe('§BALL-22 / CF-3/CF-4 · dinero y «Reverse normal»', () => {
     const { prefill: _p, ...noMoney } = asc;
     render(<Wrap cand={noMoney} isSuperAdmin={false} />);
     expect(screen.queryByTestId('market')).toBeNull();
-    const opts = Array.from((screen.getByLabelText('Versión') as HTMLSelectElement).options).map((o) => o.value);
+    const opts = Array.from((screen.getByLabelText('Dibujo del reverso') as HTMLSelectElement).options).map((o) => o.value);
     expect(opts).toEqual(['', 'poke_ball', 'master_ball']);
   });
 
   it('con `reverseNormal:true` sí se ofrece', () => {
     render(<Wrap />);
-    const opts = Array.from((screen.getByLabelText('Versión') as HTMLSelectElement).options).map((o) => o.value);
+    const opts = Array.from((screen.getByLabelText('Dibujo del reverso') as HTMLSelectElement).options).map((o) => o.value);
     expect(opts).toContain('__normal__');
   });
 });
@@ -64,9 +64,9 @@ describe('§BALL-9 · AltaCard con patrones', () => {
     render(<Wrap />);
     const confirm = screen.getByTestId('confirm') as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
-    const sel = screen.getByLabelText('Versión') as HTMLSelectElement;
+    const sel = screen.getByLabelText('Dibujo del reverso') as HTMLSelectElement;
     expect(sel.value).toBe('');
-    expect(screen.getByText('Elige la versión de esta carta antes de guardar.')).toBeTruthy();
+    expect(screen.getByText('Elige el dibujo del reverso antes de guardar.')).toBeTruthy();
     fireEvent.change(sel, { target: { value: '__normal__' } });
     expect((screen.getByTestId('confirm') as HTMLButtonElement).disabled).toBe(false);
   });
@@ -79,6 +79,6 @@ describe('§BALL-9 · AltaCard con patrones', () => {
 
   it('si el servidor responde PATTERN_CHOICE_REQUIRED sin que la pantalla lo supiera, lo dice', () => {
     render(<Wrap confirm={{ state: 'error', reason: 'patternRequired' }} />);
-    expect(screen.getAllByText(/Elige la versión de esta carta/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Elige el dibujo del reverso/).length).toBeGreaterThan(0);
   });
 });

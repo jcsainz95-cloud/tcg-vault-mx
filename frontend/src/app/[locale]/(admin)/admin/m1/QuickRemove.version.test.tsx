@@ -103,4 +103,31 @@ describe('§BALL-ASC · baja rápida por versión', () => {
     expect(added.map((i) => i.status)).toEqual(['in_stock', 'lost']);
     mockInventory.splice(0, 2);
   });
+
+  it('BASC-Q1: 105 EN + 1 ES con 100 cargadas: no asume versión; el selector sale del 422 y la española se puede elegir', async () => {
+    const spy = vi.spyOn(api, 'bulkRemoveInventory')
+      .mockRejectedValueOnce(
+        new ApiClientError(422, {
+          code: 'VERSION_CHOICE_REQUIRED',
+          message: 'choose',
+          details: { versions: [{ version: EN, available: 105 }, { version: ES, available: 1 }] },
+        }),
+      )
+      .mockResolvedValue(ok);
+    const loaded = Array.from({ length: 100 }, () => piece(EN));
+    renderWithProviders(<QuickRemoveSection target={target} removableCount={100} pieces={loaded} incompleteTotal={106} />, 'es');
+    fireEvent.change(screen.getByLabelText('Nota de la baja'), { target: { value: 'vendida' } });
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.queryByText(/100 disponible/)).toBeNull();
+    confirm();
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    expect(spy.mock.calls[0][0]).not.toHaveProperty('versionKey');
+    fireEvent.click(await screen.findByRole('radio', { name: 'Español · Poké Ball (1)' }));
+    expect(screen.getByRole('radio', { name: 'Inglés · Poké Ball (105)' })).toBeInTheDocument();
+    confirm();
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
+    expect(spy.mock.calls[1][0]).toMatchObject({ versionKey: 'es.poke_ball', quantity: 1 });
+    expect(spy.mock.calls[1][0].batchKey).not.toBe(spy.mock.calls[0][0].batchKey);
+  });
+
 });

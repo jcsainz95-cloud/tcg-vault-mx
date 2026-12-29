@@ -273,3 +273,32 @@ describe('VariantDrawer · filtros de piezas rotulados y bajo «Piezas (n)»', (
     expect(screen.queryByText('Filtrar piezas')).toBeNull();
   });
 });
+
+describe('§BALL-ASC · cajón con lista incompleta y casilla de patrón', () => {
+  const PB = { code: 'poke_ball', label: 'Poke Ball Pattern' };
+  async function mockPieces(total?: number) {
+    const real = await api.getAdminInventory({ cardId: 'c-charizard', finish: 'normal', ownerType: 'platform' });
+    const rows = real.data.map((r) => ({ ...r, status: 'in_stock' as const, version: { key: 'es.poke_ball', language: 'es' as const, stamp: null, pattern: PB } }));
+    vi.spyOn(api, 'getAdminInventory').mockResolvedValue({ ...real, data: rows, total: total ?? rows.length });
+  }
+
+  it('BASC-Q1: con más piezas en la casilla que cargadas la baja no manda `versionKey`', async () => {
+    await mockPieces(106);
+    const spy = vi.spyOn(api, 'bulkRemoveInventory').mockReturnValue(new Promise(() => {}));
+    renderDrawer();
+    await screen.findByText(/INV-000201/);
+    fireEvent.click(screen.getByRole('button', { name: 'Baja rápida' }));
+    fireEvent.change(screen.getByLabelText('Nota de la baja'), { target: { value: 'vendida' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Dar de baja/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Confirmar baja/ }));
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    expect(spy.mock.calls[0][0]).not.toHaveProperty('versionKey');
+  });
+
+  it('BASC-Q2: la casilla de patrón dice que suma inglés y español', async () => {
+    await mockPieces();
+    renderDrawer({ patternSlot: true });
+    expect(await screen.findByText('Esta casilla suma las piezas con patrón en inglés y en español.')).toBeInTheDocument();
+    expect(screen.queryByText(/cuenta solo inglés sin liga/)).toBeNull();
+  });
+});
