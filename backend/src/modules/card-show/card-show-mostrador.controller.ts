@@ -36,14 +36,15 @@ export class CardShowMostradorController {
   @HttpCode(HttpStatus.OK)
   @Post('scan')
   scan(@Body(new StrictBodyPipe(ScanDto)) dto: Record<string, unknown>) {
-    return this.gate.scan((dto as unknown as ScanDto).code);
+    const { code, attemptId } = dto as unknown as ScanDto;
+    return this.gate.scan(code, undefined, attemptId);
   }
 
   @HttpCode(HttpStatus.OK)
   @Post('checkin')
   checkin(@Body(new StrictBodyPipe(CheckinDto)) dto: Record<string, unknown>) {
-    const { kind, id } = dto as unknown as CheckinDto;
-    return this.gate.admit(kind, id);
+    const { kind, id, attemptId } = dto as unknown as CheckinDto;
+    return this.gate.admit(kind, id, undefined, attemptId);
   }
 
   @Get('tickets')

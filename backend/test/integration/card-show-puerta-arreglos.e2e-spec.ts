@@ -15,6 +15,7 @@ import { CardShowMostradorService } from '../../src/modules/card-show/card-show-
 import { CardShowMailService } from '../../src/modules/card-show/card-show-mail.service';
 import { SettingsService } from '../../src/modules/settings/settings.service';
 import { CreateCardShowDoorOrderDto } from '../../src/modules/card-show/eventos/card-show-door.dto';
+import { CardShowTokensService } from '../../src/modules/card-show/card-show-tokens.service';
 import { todayInTz } from '../../src/modules/card-show/eventos/event-time.util';
 import { MOSTRADOR_CONFIG_KEY } from '../../src/modules/card-show/card-show.constants';
 import { taxBaseCentsOf } from '../../src/common/money';
@@ -221,6 +222,82 @@ describe('§CARDSHOW-PUERTA §11 — arreglos tras compuertas', () => {
       expect(intents()).toEqual([]);
       const late = await door.pay(o.orderId, o.accessToken, EXPIRY - 61_000);
       expect(late).toMatchObject({ holdSeconds: 1, reservedUntil: new Date(EXPIRY - 60_000).toISOString() });
+    });
+  });
+
+  describe('§11.2 CSP-Q1: «Reintentar» repite la misma lectura (CSB-95)', () => {
+    const SEASON_YEAR = 2033;
+    afterAll(async () => {
+      await h.prisma.cardShowPassSeason.deleteMany({ where: { year: SEASON_YEAR } });
+    });
+    const rowsOf = async (id: string): Promise<number> =>
+      (await h.prisma.cardShowArrival.count({ where: { ticketId: id } })) + (await h.prisma.cardShowPassEntry.count({ where: { passId: id } }));
+
+    /** Un boleto pagado que todavía no ha llegado (vendido en puerta y sin su llegada automática). */
+    const ticket = async () => {
+      const o = await cashSale(1);
+      const t = await h.prisma.cardShowTicket.findFirstOrThrow({ where: { orderId: o.orderId } });
+      await h.prisma.cardShowArrival.deleteMany({ where: { ticketId: t.id } });
+      return { kind: 'day' as const, id: t.id, orderId: o.orderId, code: h.app.get(CardShowTokensService).ticketCode(t.id) };
+    };
+    /** Un pase pagado del año, sin entrada. */
+    const pass = async () => {
+      const o = await cashSale(1);
+      const season = await h.prisma.cardShowPassSeason.upsert({ where: { year: SEASON_YEAR }, create: { year: SEASON_YEAR, priceCents: 15000, capacity: 200, entries: 3, earlyMinutes: 30 }, update: {} });
+      const code = randomBytes(16).toString('base64url');
+      const p = await h.prisma.cardShowPass.create({
+        data: { orderId: o.orderId, seasonId: season.id, firstName: 'Beto', lastName: 'Pase Ficticio', nameNorm: 'beto pase ficticio', priceCents: 15000, onCancel: 'share', status: 'valid', codeHash: CardShowTokensService.hash(code) },
+      });
+      return { kind: 'pass' as const, id: p.id, orderId: o.orderId, code };
+    };
+    const wipePasses = () => h.prisma.cardShowPass.deleteMany({ where: { season: { year: SEASON_YEAR } } });
+    afterEach(async () => {
+      await h.prisma.cardShowPassEntry.deleteMany({ where: { eventId: { in: eventIds } } });
+      await wipePasses();
+    });
+
+    it.each(['boleto por escaneo', 'boleto por «Marcar llegada»', 'pase por escaneo', 'pase por «Marcar llegada»'])(
+      '%s: respuesta perdida + «Reintentar» ⇒ `ok` y 1 fila; otra lectura ⇒ `already`; a los 6 min ⇒ `already`; reembolsado ⇒ `void`',
+      async (how) => {
+        await mkEvent({ passEligible: true });
+        const it0 = how.startsWith('pase') ? await pass() : await ticket();
+        const attempt = randomUUID();
+        const read = (now: number, attemptId?: string) => (how.endsWith('escaneo') ? gate.scan(it0.code, now, attemptId) : gate.admit(it0.kind, it0.id, now, attemptId));
+
+        const first = await read(NOON, attempt);
+        expect(first.result).toBe('ok');
+        // La respuesta se perdió: la MISMA petición devuelve lo mismo y no escribe.
+        expect(await read(NOON + 40_000, attempt)).toEqual(first);
+        expect((await read(NOON + 5 * MIN, attempt)).result).toBe('ok');
+        expect((await read(NOON + MIN, randomUUID())).result).toBe('already');
+        expect((await read(NOON + MIN)).result).toBe('already');
+        expect((await read(NOON + 6 * MIN, attempt)).result).toBe('already');
+        expect(await rowsOf(it0.id)).toBe(1);
+
+        await h.prisma.cardShowTicketOrder.update({ where: { id: it0.orderId }, data: { status: 'refunded' } });
+        expect((await read(NOON + MIN, attempt)).result).toBe('void');
+      },
+    );
+
+    it('una llegada sin `attemptId` (vendida en puerta) no se toma como reintento; dos envíos a la par del mismo ⇒ los dos `ok`, 1 fila', async () => {
+      await mkEvent();
+      const sale = await cashSale(1);
+      const sold1 = await h.prisma.cardShowTicket.findFirstOrThrow({ where: { orderId: sale.orderId } });
+      expect((await gate.admit('day', sold1.id, NOON)).result).toBe('already');
+      const t = await ticket();
+      const attempt = randomUUID();
+      const both = await Promise.all([gate.scan(t.code, NOON, attempt), gate.scan(t.code, NOON, attempt)]);
+      expect(both.map((r) => r.result)).toEqual(['ok', 'ok']);
+      expect(await rowsOf(t.id)).toBe(1);
+    });
+
+    it('por HTTP: `attemptId` opcional en `scan` y `checkin`; que no sea UUID ⇒ `400`', async () => {
+      await h.prisma.configSetting.deleteMany({ where: { key: MOSTRADOR_CONFIG_KEY } });
+      const headers = { [H]: (await link.createLink(adminId, {})).token };
+      for (const [path, json] of [['scan', { code: 'nada' }], ['checkin', { kind: 'day', id: 'nada' }]] as const) {
+        const post = async (extra: Record<string, unknown>) => (await h.api('POST', `/card-show/mostrador/${path}`, { headers, json: { ...json, ...extra } })).status;
+        expect([path, await post({ attemptId: randomUUID() }), await post({ attemptId: 'no-es-uuid' }), await post({ attemptId: 7 })]).toEqual([path, 200, 400, 400]);
+      }
     });
   });
 });

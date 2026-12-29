@@ -409,8 +409,8 @@ describe('§FOTO-STOCK — existencias por carta y tope (servidor)', () => {
     // Huella congelada de f88b7af6 (commit base del anexo): sha256 de schema.prisma y de la lista
     // «ruta + sha256 del contenido» de cada archivo bajo prisma/migrations. Sirve cuando el checkout
     // es superficial (CI) y no hay historial. Una feature futura que sí migre debe actualizarla.
-    const FROZEN_SCHEMA_SHA = 'e6061594e959a47845d018aa690af71a9a348de24e9bfce5e383fc1e0ae41a10';
-    const FROZEN_MIGRATIONS_SHA = 'ec1fbfa538bd84994cd447d462d4062685c22e8ece27aad704fd997cd2347565';
+    const FROZEN_SCHEMA_SHA = '33a57fdbdb637e57fba850fcc42199bb05ef741a95da3345134395d605b468d5';
+    const FROZEN_MIGRATIONS_SHA = '9c255c8232ee84fe25f34b878bfad071769fadaad802fccd77eef1e9fa44e884';
     const root = `${__dirname}/../..`;
     const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
     const walk = (d: string): string[] =>
@@ -428,7 +428,7 @@ describe('§FOTO-STOCK — existencias por carta y tope (servidor)', () => {
       expect(migrationsDigest()).toBe(FROZEN_MIGRATIONS_SHA);
     });
 
-    // (Huella al día con §CARDSHOW-PUERTA E7 (20270120, migración y schema) sobre §RASTREO-GUIAS-FUERA (20270119, migración y schema) unido a 20270118 (§CARDSHOW-BOLETOS, aditiva); antes 20270117 (§REFERENCIA-HERMANA, solo datos), 20270115 (§PRECIO-EVIDENCIA: PriceEvidence + PriceEvidenceBudget) y 20270113: §BOVEDA-LAK 20270111, SPEI manual 20270112 y chainStartedAt del freno.) El `git diff` contra f88b7af6 se retiró: las migraciones posteriores (accesorios en bóveda, 20270104..08) lo vuelven rojo por
+    // (Huella al día con §CARDSHOW-PUERTA §11.2 (20270121, `attemptId`, migración y schema) sobre E7 (20270120, migración y schema) sobre §RASTREO-GUIAS-FUERA (20270119, migración y schema) unido a 20270118 (§CARDSHOW-BOLETOS, aditiva); antes 20270117 (§REFERENCIA-HERMANA, solo datos), 20270115 (§PRECIO-EVIDENCIA: PriceEvidence + PriceEvidenceBudget) y 20270113: §BOVEDA-LAK 20270111, SPEI manual 20270112 y chainStartedAt del freno.) El `git diff` contra f88b7af6 se retiró: las migraciones posteriores (accesorios en bóveda, 20270104..08) lo vuelven rojo por
     // construcción; la huella congelada de arriba es la única guardia y se actualiza cuando una feature migra.
   });
 });

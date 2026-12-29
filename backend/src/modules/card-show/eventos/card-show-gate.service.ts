@@ -73,6 +73,13 @@ export const GATE_SEARCH_MAX = 20;
 export const GATE_SEARCH_MIN_Q = 2;
 export const GATE_SEARCH_MAX_Q = 100;
 
+/** §11.2: hasta cuándo «Reintentar» recibe el mismo `ok` que se perdió. */
+export const GATE_RETRY_MS = 5 * 60_000;
+
+/** La misma lectura o toque que dejó esa fila, repetida a tiempo. Sin `attemptId` nunca lo es. */
+const isRetry = (row: { attemptId: string | null; arrivedAt: Date }, attemptId: string | undefined, nowMs: number): boolean =>
+  !!attemptId && row.attemptId === attemptId && nowMs - row.arrivedAt.getTime() <= GATE_RETRY_MS;
+
 const CODE_RE = /^[A-Za-z0-9_-]{22}$/;
 const ID_RE = /^[A-Za-z0-9-]{1,64}$/;
 const NUMBER_RE = /^(?:cs-)?(\d{1,12})$/i;
@@ -161,30 +168,30 @@ export class CardShowGateService {
 
   // ───────────────────────────── escanear y marcar llegada (§2.1, §2.2) ─────────────────────────────
 
-  async scan(code: string, nowMs: number = Date.now()): Promise<GateAnswer> {
+  async scan(code: string, nowMs: number = Date.now(), attemptId?: string): Promise<GateAnswer> {
     if (!CODE_RE.test(code)) return empty('unknown');
     const codeHash = CardShowTokensService.hash(code);
     const t = await this.prisma.cardShowTicket.findUnique({ where: { codeHash }, select: { id: true } });
-    if (t) return this.admit('day', t.id, nowMs);
+    if (t) return this.admit('day', t.id, nowMs, attemptId);
     const p = await this.prisma.cardShowPass.findUnique({ where: { codeHash }, select: { id: true } });
-    return p ? this.admit('pass', p.id, nowMs) : empty('unknown');
+    return p ? this.admit('pass', p.id, nowMs, attemptId) : empty('unknown');
   }
 
   /** La ÚNICA función que decide y registra una llegada (la usan `scan` y `checkin`). */
-  async admit(kind: GateKind, id: string, nowMs: number = Date.now()): Promise<GateAnswer> {
+  async admit(kind: GateKind, id: string, nowMs: number = Date.now(), attemptId?: string): Promise<GateAnswer> {
     if (!ID_RE.test(id)) return empty('unknown');
     try {
-      return kind === 'day' ? await this.admitTicket(id, nowMs) : await this.admitPass(id, nowMs);
+      return kind === 'day' ? await this.admitTicket(id, nowMs, attemptId) : await this.admitPass(id, nowMs, attemptId);
     } catch (e) {
       // El único (boleto, día) o (pase, evento) chocó con otra lectura que ganó: esta es `already`.
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-        return kind === 'day' ? this.admitTicket(id, nowMs) : this.admitPass(id, nowMs);
+        return kind === 'day' ? this.admitTicket(id, nowMs, attemptId) : this.admitPass(id, nowMs, attemptId);
       }
       throw e;
     }
   }
 
-  private async admitTicket(id: string, nowMs: number): Promise<GateAnswer> {
+  private async admitTicket(id: string, nowMs: number, attemptId?: string): Promise<GateAnswer> {
     const answer = await this.prisma.$transaction(async (tx): Promise<GateAnswer | { noDay: string; number: string }> => {
       // Quien espera este candado lee después lo que el anterior confirmó (READ COMMITTED).
       await tx.$queryRaw`SELECT "id" FROM "CardShowTicket" WHERE "id" = ${id} FOR UPDATE`;
@@ -216,12 +223,12 @@ export class CardShowGateService {
       if (!day) return to('wrong_day');
 
       const arrival = t.arrivals.find((a) => a.dayId === day.id);
-      if (arrival) return to('already', { arrivedAt: arrival.arrivedAt.toISOString() });
+      if (arrival) return to(isRetry(arrival, attemptId, nowMs) ? 'ok' : 'already', { arrivedAt: arrival.arrivedAt.toISOString() });
 
       const opensAt = zonedInstant(date, day.opensAt, day.event.timezone);
       if (nowMs < opensAt) return to('too_early', { opensFor: new Date(opensAt).toISOString() });
 
-      const row = await tx.cardShowArrival.create({ data: { ticketId: t.id, dayId: day.id, arrivedAt: new Date(nowMs) } });
+      const row = await tx.cardShowArrival.create({ data: { ticketId: t.id, dayId: day.id, arrivedAt: new Date(nowMs), attemptId } });
       return to('ok', { arrivedAt: row.arrivedAt.toISOString() });
     });
     if ('noDay' in answer) {
@@ -231,7 +238,7 @@ export class CardShowGateService {
     return answer;
   }
 
-  private async admitPass(id: string, nowMs: number): Promise<GateAnswer> {
+  private async admitPass(id: string, nowMs: number, attemptId?: string): Promise<GateAnswer> {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "CardShowPass" WHERE "id" = ${id} FOR UPDATE`;
       const p = await tx.cardShowPass.findUnique({ where: { id }, include: PASS_INCLUDE });
@@ -259,13 +266,13 @@ export class CardShowGateService {
       if (!day) return to('other_event');
 
       const entry = p.entries.find((e) => e.eventId === day.eventId);
-      if (entry) return to('already', { arrivedAt: entry.arrivedAt.toISOString() });
+      if (entry) return to(isRetry(entry, attemptId, nowMs) ? 'ok' : 'already', { arrivedAt: entry.arrivedAt.toISOString() });
       if (p.entries.length >= allowed) return to('used_up');
 
       const opensFor = zonedInstant(dayToIso(day.date), day.opensAt, day.event.timezone) - p.season.earlyMinutes * 60_000;
       if (nowMs < opensFor) return to('too_early', { opensFor: new Date(opensFor).toISOString() });
 
-      const row = await tx.cardShowPassEntry.create({ data: { passId: p.id, eventId: day.eventId, dayId: day.id, arrivedAt: new Date(nowMs) } });
+      const row = await tx.cardShowPassEntry.create({ data: { passId: p.id, eventId: day.eventId, dayId: day.id, arrivedAt: new Date(nowMs), attemptId } });
       return to('ok', { arrivedAt: row.arrivedAt.toISOString(), used: p.entries.length + 1 });
     });
   }

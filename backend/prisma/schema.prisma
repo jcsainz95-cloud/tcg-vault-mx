@@ -4484,6 +4484,8 @@ model CardShowArrival {
   ticketId  String
   dayId     String
   arrivedAt DateTime @default(now())
+  // §CARDSHOW-PUERTA §11.2: la lectura o toque que la creó (`attemptId` de la petición); «Reintentar» la repite.
+  attemptId String?
 
   ticket CardShowTicket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
   day    CardShowEventDay @relation(fields: [dayId], references: [id])
@@ -4596,6 +4598,7 @@ model CardShowPassEntry {
   eventId   String
   dayId     String
   arrivedAt DateTime @default(now())
+  attemptId String?
 
   pass  CardShowPass     @relation(fields: [passId], references: [id], onDelete: Cascade)
   event CardShowEvent    @relation(fields: [eventId], references: [id])
