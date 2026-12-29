@@ -1,8 +1,28 @@
-import { PriceReferenceRetentionService, RETENTION_PAUSE_MS, retentionCutoffDay, retentionDaysFor } from '../src/modules/pricing/price-reference-retention.service';
+import { PriceSource } from '@prisma/client';
+import { PPT_LINKED_FRESHNESS_DAYS } from '../src/modules/pricing/pricing.service';
+import { PriceReferenceRetentionService, RETENTION_DAYS_BY_SOURCE, RETENTION_PAUSE_MS, retentionCutoffDay, retentionDaysBySource, retentionDaysFor } from '../src/modules/pricing/price-reference-retention.service';
 
 describe('§PRECIOS-RETENCION — plazo y corte', () => {
   it('plazo = max(14, frescura + 7): el dial solo puede alargarlo', () => {
-    expect([1, 6, 7, 8, 30].map(retentionDaysFor)).toEqual([14, 14, 14, 15, 37]);
+    expect([1, 6, 7, 8, 30].map((d) => retentionDaysFor(d))).toEqual([14, 14, 14, 15, 37]);
+  });
+
+  it('§PRECIOS-RETENCION-2 B1: la tabla de días por fuente (TCGplayer en espera del dueño; sellado, manual y poketrace no se tocan)', () => {
+    expect(RETENTION_DAYS_BY_SOURCE).toEqual({
+      cardmarket: 14, tcgdex: 14, tcgcsv_singles: null, pokemonpricetracker: 30, pokemontcg_io: 14, tcgcsv: null, manual: null, poketrace: null,
+    });
+    // Toda fuente del schema tiene decisión (además de lo que ya exige el tipo).
+    expect(Object.keys(RETENTION_DAYS_BY_SOURCE).sort()).toEqual(Object.values(PriceSource).sort());
+    expect(retentionDaysBySource(7)).toEqual({ cardmarket: 14, tcgdex: 14, pokemonpricetracker: 30, pokemontcg_io: 14 });
+    expect(retentionDaysBySource(30)).toEqual({ cardmarket: 37, tcgdex: 37, pokemonpricetracker: 37, pokemontcg_io: 37 });
+  });
+
+  it('§PRECIOS-RETENCION-2: piso por fuente = max(14, tabla, frescura + 7); PPT nunca bajo su ventana de lectura', () => {
+    const low = { ...RETENTION_DAYS_BY_SOURCE, tcgcsv_singles: 1, pokemonpricetracker: 5, pokemontcg_io: 0 };
+    expect(retentionDaysBySource(1, low)).toEqual({ cardmarket: 14, tcgdex: 14, tcgcsv_singles: 14, pokemonpricetracker: PPT_LINKED_FRESHNESS_DAYS, pokemontcg_io: 14 });
+    // Las dos respuestas posibles del dueño para TCGplayer.
+    for (const days of [30, 14]) expect(retentionDaysBySource(7, { ...RETENTION_DAYS_BY_SOURCE, tcgcsv_singles: days }).tcgcsv_singles).toBe(days);
+    expect(retentionDaysFor(7, 45, 'tcgdex')).toBe(45);
   });
 
   it('el corte es el día UTC de hoy menos el plazo, igual al principio y al final del día', () => {
@@ -28,6 +48,7 @@ describe('§PRECIOS-RETENCION — respiro entre lotes (PR-S2)', () => {
     const prisma = {
       card: { findMany: async () => (chunk < deletedPerChunk.length ? [{ id: `c${(chunk += 1)}` }] : []) },
       auditLog: { create: async () => ({}) },
+      $queryRaw: async () => [], // sin cursor de una corrida anterior
       $transaction: async () => {
         const n = deletedPerChunk[batch++];
         return n > 0 ? [{ source: 'tcgdex', n }] : [];

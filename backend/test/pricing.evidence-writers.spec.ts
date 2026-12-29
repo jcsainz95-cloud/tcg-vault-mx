@@ -30,7 +30,7 @@ const CLASSIFIED: Record<string, Class> = {
   'prisma/prune-p53-price-reference.ts#main': { exento: 'script de poda del histórico: avanza `evidenceDate` y borra duplicados; no escribe precios nuevos' },
   'prisma/seed-e2e.ts#seedE2E': { exento: 'siembra de datos de prueba E2E (no corre contra producción)' },
   'src/modules/catalog/promo-set-products.service.ts#run': { exento: 'solo re-cuelga cardId de filas existentes; no escribe ningún precio' },
-  'src/modules/pricing/price-reference-retention.service.ts#deleteDominated': { exento: '§PRECIOS-RETENCION: solo BORRA historia cardmarket/tcgdex sin producto, ya superada por una fila más nueva; no escribe precios' },
+  'src/modules/pricing/price-reference-retention.service.ts#deleteDominated': { exento: '§PRECIOS-RETENCION(-2): solo BORRA historia vencida por fuente y ya superada por una fila más nueva de su serie; no escribe precios' },
 };
 
 const WRITE_METHODS = new Set(['create', 'createMany', 'createManyAndReturn', 'update', 'updateMany', 'upsert', 'delete', 'deleteMany']);

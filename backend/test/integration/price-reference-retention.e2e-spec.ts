@@ -1,5 +1,6 @@
 /**
- * price-reference-retention.e2e-spec.ts — 💰 §PRECIOS-RETENCION (`docs/DECISIONES.md`), RET-1…RET-8 contra Postgres REAL.
+ * price-reference-retention.e2e-spec.ts — 💰 §PRECIOS-RETENCION (RET-1…RET-9) y §PRECIOS-RETENCION-2 (RET2-1…RET2-8), `docs/DECISIONES.md`, Postgres REAL.
+ * `tcgcsv_singles` está en `null` en el código (pendiente del dueño): sus casos inyectan la tabla (`daysBySource`, solo pruebas) con 30 y con 14.
  * El job borra sobre TODA la tabla y la base de CI se comparte: antes de cada prueba se corre una vez para drenar las filas viejas que
  * otras suites hayan dejado, así los conteos de borrados son solo de las cartas propias (la suite corre en banda).
  */
@@ -13,6 +14,9 @@ import { PricingService } from '../../src/modules/pricing/pricing.service';
 import { ListingPriceService } from '../../src/modules/pricing/listing-price.service';
 import { SetValueService } from '../../src/modules/catalog/set-value.service';
 import { SettingsService } from '../../src/modules/settings/settings.service';
+import { PriceIngestService } from '../../src/modules/pricing/price-ingest.service';
+import { priorTcgcsvRefKeys } from '../../src/modules/pricing/providers/tcgcsv-prior-refs';
+import { coverageOf } from '../../src/modules/pricing/price-evidence-promotion';
 import { SEALED_SALE_PRICE_INCLUDE } from '../../src/common/money';
 import { variantKey } from '../../src/common/variant-key';
 import type { SaleItem } from '../../src/modules/pricing/sale-decision.service';
@@ -38,6 +42,7 @@ interface RowSpec {
   finish?: Finish;
   productType?: ProductType;
   gradeKey?: string;
+  usd?: number;
 }
 
 describe('E2E — §PRECIOS-RETENCION: job price-reference-retention', () => {
@@ -86,6 +91,7 @@ describe('E2E — §PRECIOS-RETENCION: job price-reference-retention', () => {
         finish: s.finish ?? 'normal',
         source: s.source ?? 'tcgdex',
         priceMxnCents: s.price ?? 10_000,
+        priceUsdCents: s.usd ?? null,
         capturedDate: day(s.ago),
         evidenceDate: s.evidenceAgo === undefined ? null : day(s.evidenceAgo),
         isManualOverride: s.manual ?? false,
@@ -126,13 +132,15 @@ describe('E2E — §PRECIOS-RETENCION: job price-reference-retention', () => {
     const res = await job.run();
     expect(await ages(c.cardId, 'cardmarket')).toEqual(range(0, 14));
     expect(await ages(c.cardId, 'tcgdex')).toEqual(range(0, 14));
-    expect(res).toMatchObject({ retentionDays: 14, deleted: 30, deletedBySource: { cardmarket: 15, tcgdex: 15 }, capReached: false });
+    const days = { cardmarket: 14, tcgdex: 14, pokemonpricetracker: 30, pokemontcg_io: 14 };
+    expect(res).toMatchObject({ daysBySource: days, deleted: 30, deletedBySource: { cardmarket: 15, tcgdex: 15 }, capReached: false });
     const log = await audits();
     expect(log.length).toBe(before + 1);
     const last = log[log.length - 1];
     expect(last.actorUserId).toBeNull();
-    expect(last.after).toMatchObject({ retentionDays: 14, cutoff: day(14).toISOString().slice(0, 10), deleted: 30, deletedBySource: { cardmarket: 15, tcgdex: 15 }, capReached: false });
-    expect(Object.keys(last.after as object).sort()).toEqual(['batches', 'capReached', 'cutoff', 'deleted', 'deletedBySource', 'durationMs', 'retentionDays']);
+    const cutoffs = Object.fromEntries(Object.entries(days).map(([src, d]) => [src, day(d).toISOString().slice(0, 10)]));
+    expect(last.after).toMatchObject({ daysBySource: days, cutoffBySource: cutoffs, deleted: 30, deletedBySource: { cardmarket: 15, tcgdex: 15 }, capReached: false });
+    expect(Object.keys(last.after as object).sort()).toEqual(['batches', 'capReached', 'cutoffBySource', 'daysBySource', 'deleted', 'deletedBySource', 'durationMs']);
     expect(JSON.stringify(last.after)).not.toContain(c.cardId);
   });
 
@@ -145,11 +153,11 @@ describe('E2E — §PRECIOS-RETENCION: job price-reference-retention', () => {
     expect(await alive([...old, newest, only])).toEqual([false, false, true, true]);
   });
 
-  it('RET-3: intactas manuales, otras fuentes, graded_estimate y filas con producto', async () => {
+  it('RET-3 (con §PRECIOS-RETENCION-2): intactas manuales, sellado `tcgcsv`, `tcgcsv_singles` sin elegir, poketrace y graded_estimate', async () => {
     const c = await card();
     const keep: Record<string, string> = {};
     // Cada caso es una serie con una fila vieja y una más nueva también vieja: sin la condición que la protege, saldría.
-    for (const source of ['tcgcsv_singles', 'tcgcsv', 'pokemonpricetracker', 'pokemontcg_io', 'manual'] as const) {
+    for (const source of ['tcgcsv_singles', 'tcgcsv', 'manual', 'poketrace'] as const) {
       keep[source] = await row(c.cardId, { ago: 60, source });
       await row(c.cardId, { ago: 50, source });
     }
@@ -157,9 +165,6 @@ describe('E2E — §PRECIOS-RETENCION: job price-reference-retention', () => {
     await row(c.cardId, { ago: 50, source: 'cardmarket' });
     keep.estimate = await row(c.cardId, { ago: 60, source: 'cardmarket', finish: 'holofoil', refKind: 'graded_estimate' });
     await row(c.cardId, { ago: 50, source: 'cardmarket', finish: 'holofoil', refKind: 'graded_estimate' });
-    keep.product = await row(c.cardId, { ago: 60, finish: 'reverse_holo', cardProductId: c.cardProductId });
-    await row(c.cardId, { ago: 50, finish: 'reverse_holo', cardProductId: c.cardProductId });
-    await row(c.cardId, { ago: 40, finish: 'reverse_holo' });
     await job.run();
     const ids = Object.values(keep);
     expect((await alive(ids)).map((ok, i) => `${Object.keys(keep)[i]}:${ok}`)).toEqual(
@@ -331,11 +336,11 @@ describe('E2E — §PRECIOS-RETENCION: job price-reference-retention', () => {
 
   it('RET-5: frescura 7 ⇒ plazo 14; 30 ⇒ 37', async () => {
     await setDial(7);
-    expect(await job.run()).toMatchObject({ retentionDays: 14 });
+    expect((await job.run()).daysBySource).toMatchObject({ cardmarket: 14, tcgdex: 14 });
     await h.prisma.configSetting.update({ where: { key: DIAL }, data: { valueJson: 30 } });
     const c = await card();
     for (const ago of [1, 36, 37, 38]) await row(c.cardId, { ago });
-    expect(await job.run()).toMatchObject({ retentionDays: 37, deleted: 1 });
+    expect(await job.run()).toMatchObject({ daysBySource: { tcgdex: 37 }, deleted: 1 });
     expect(await ages(c.cardId)).toEqual([1, 36, 37]);
   });
 
@@ -343,7 +348,7 @@ describe('E2E — §PRECIOS-RETENCION: job price-reference-retention', () => {
     await setDial(1);
     const c = await card();
     for (const ago of [1, 13, 14, 15]) await row(c.cardId, { ago });
-    expect(await job.run()).toMatchObject({ retentionDays: 14, deleted: 1 });
+    expect(await job.run()).toMatchObject({ daysBySource: { tcgdex: 14 }, deleted: 1 });
     expect(await ages(c.cardId)).toEqual([1, 13, 14]);
   });
 
@@ -481,5 +486,423 @@ describe('E2E — §PRECIOS-RETENCION: job price-reference-retention', () => {
     await lock.release();
     expect(await run).toMatchObject({ deleted: 0 });
     expect(await alive([victim])).toEqual([true]);
+  });
+
+  // ───────────────────────────── §PRECIOS-RETENCION-2 (norma B) ─────────────────────────────
+
+  /** La respuesta del dueño sobre TCGplayer (30 o 14), inyectada SOLO en pruebas. */
+  const singles = (days: number) => ({ daysBySource: { tcgcsv_singles: days } });
+  let nextProductId = 800_000_000 + Math.floor(Math.random() * 100_000_000);
+  async function product(cardId: string, extra: Partial<Prisma.CardProductUncheckedCreateInput> = {}) {
+    nextProductId += 1;
+    return h.prisma.cardProduct.create({
+      data: { cardId, tcgplayerProductId: nextProductId, kind: 'variant', name: `P${nextProductId}`, finishes: ['normal', 'holofoil'], ...extra },
+    });
+  }
+  const many = (cardId: string, agos: number[], s: Omit<RowSpec, 'ago'>) =>
+    h.prisma.priceReference.createMany({
+      data: agos.map((ago) => ({
+        cardId,
+        productType: s.productType ?? 'raw',
+        gradeKey: s.gradeKey ?? 'raw:NM',
+        finish: s.finish ?? 'normal',
+        source: s.source ?? 'tcgdex',
+        priceMxnCents: s.price ?? 10_000,
+        priceUsdCents: s.usd ?? null,
+        capturedDate: day(ago),
+        isManualOverride: s.manual ?? false,
+        refKind: s.refKind ?? 'market',
+        cardProductId: s.cardProductId ?? null,
+      })),
+    });
+  /** Antigüedades que quedan de UNA serie exacta. */
+  const seriesAges = async (where: Prisma.PriceReferenceWhereInput) =>
+    (await h.prisma.priceReference.findMany({ where, orderBy: { capturedDate: 'desc' } })).map((r) => Math.round((day(0).getTime() - r.capturedDate.getTime()) / 86_400_000));
+  /** Las filas de esas cartas, ordenadas por contenido (no por orden físico). */
+  const rowsOf = async (cardIds: string[]) =>
+    (await h.prisma.priceReference.findMany({ where: { cardId: { in: cardIds } } }))
+      .map((r) => ({ id: r.id, captured: r.capturedDate, evidence: r.evidenceDate, text: [r.cardId, r.productType, r.gradeKey, r.finish, r.cardProductId, r.source, r.refKind, r.capturedDate.toISOString(), r.priceMxnCents].join('|') }))
+      .sort((a, b) => byText(a.text, b.text));
+
+  it.each([30, 14])('RET2-1: cada fuente con días guarda SU plazo y la última, con producto, sin producto y graded de mercado (TCGplayer=%s)', async (tcg) => {
+    const c = await card();
+    const table = { tcgcsv_singles: tcg, pokemonpricetracker: 30, pokemontcg_io: 14, cardmarket: 14, tcgdex: 14 } as const;
+    await job.run(singles(tcg)); // el drenado de `beforeEach` no toca tcgcsv_singles: los conteos de abajo deben ser solo de esta carta
+    const shapes: Record<string, Partial<RowSpec>> = {
+      sinProducto: { finish: 'normal' },
+      conProducto: { finish: 'holofoil', cardProductId: c.cardProductId },
+      graded: { productType: 'graded', gradeKey: 'graded:PSA:10' },
+    };
+    for (const source of Object.keys(table) as PriceSource[])
+      for (const spec of Object.values(shapes)) await many(c.cardId, range(0, 59), { source, ...spec });
+    // Intactas: sellado, manual, estimados y serie corta de una sola fila.
+    await many(c.cardId, range(0, 59), { source: 'tcgcsv', productType: 'sealed', gradeKey: 'sealed' });
+    await many(c.cardId, range(0, 59), { source: 'manual', manual: true });
+    await many(c.cardId, range(0, 59), { source: 'tcgdex', finish: 'reverse_holo', refKind: 'graded_estimate' });
+    const res = await job.run(singles(tcg));
+    // La fila con producto y precio constante: su testigo del mínimo es la de ayer, así que nada de más se queda.
+    for (const [source, days] of Object.entries(table) as [PriceSource, number][])
+      for (const [name, spec] of Object.entries(shapes)) {
+        const where = { cardId: c.cardId, source, finish: spec.finish ?? 'normal', productType: spec.productType ?? 'raw', refKind: 'market' as const };
+        expect([source, name, await seriesAges(where)]).toEqual([source, name, range(0, days)]);
+      }
+    expect(await seriesAges({ cardId: c.cardId, source: 'tcgcsv' })).toEqual(range(0, 59));
+    expect(await seriesAges({ cardId: c.cardId, source: 'manual' })).toEqual(range(0, 59));
+    expect(await seriesAges({ cardId: c.cardId, refKind: 'graded_estimate' })).toEqual(range(0, 59));
+    expect(res.daysBySource).toEqual(table);
+    expect(res.cutoffBySource).toEqual(Object.fromEntries(Object.entries(table).map(([s, d]) => [s, day(d).toISOString().slice(0, 10)])));
+    expect(res.deletedBySource).toMatchObject(Object.fromEntries(Object.entries(table).map(([s, d]) => [s, 3 * (59 - d)])));
+  });
+
+  it('RET2-1: con la tabla del código (TCGplayer sin elegir) no se borra NADA de tcgcsv_singles; las demás fuentes sí', async () => {
+    const c = await card();
+    await many(c.cardId, range(0, 59), { source: 'tcgcsv_singles', cardProductId: c.cardProductId });
+    await many(c.cardId, range(0, 59), { source: 'pokemonpricetracker' });
+    const res = await job.run();
+    expect(await ages(c.cardId, 'tcgcsv_singles')).toEqual(range(0, 59));
+    expect(await ages(c.cardId, 'pokemonpricetracker')).toEqual(range(0, 30));
+    expect(res.daysBySource.tcgcsv_singles).toBeUndefined();
+    expect(res.deletedBySource.tcgcsv_singles).toBeUndefined();
+  });
+
+  it('RET2-2: frescura 30 ⇒ 37 en todas; 7 ⇒ los de la tabla', async () => {
+    const c = await card();
+    await setDial(30);
+    for (const source of ['tcgcsv_singles', 'pokemonpricetracker', 'pokemontcg_io', 'cardmarket', 'tcgdex'] as const) await many(c.cardId, [1, 36, 37, 38], { source });
+    const res = await job.run(singles(14));
+    expect(res.daysBySource).toEqual({ tcgcsv_singles: 37, pokemonpricetracker: 37, pokemontcg_io: 37, cardmarket: 37, tcgdex: 37 });
+    for (const source of ['tcgcsv_singles', 'pokemonpricetracker', 'pokemontcg_io', 'cardmarket', 'tcgdex'] as const)
+      expect([source, await ages(c.cardId, source)]).toEqual([source, [1, 36, 37]]);
+    await h.prisma.configSetting.update({ where: { key: DIAL }, data: { valueJson: 7 } });
+    expect((await job.run(singles(30))).daysBySource).toEqual({ tcgcsv_singles: 30, pokemonpricetracker: 30, pokemontcg_io: 14, cardmarket: 14, tcgdex: 14 });
+    expect(await ages(c.cardId, 'tcgdex')).toEqual([1]);
+    expect(await ages(c.cardId, 'pokemonpricetracker')).toEqual([1]);
+  });
+
+  it('RET2-2: un valor de tabla bajo su piso no lo baja (14; PPT nunca bajo su ventana de 30)', async () => {
+    const c = await card();
+    for (const source of ['tcgcsv_singles', 'pokemontcg_io'] as const) await many(c.cardId, [1, 13, 14, 15], { source });
+    await many(c.cardId, [1, 29, 30, 31], { source: 'pokemonpricetracker' });
+    const res = await job.run({ daysBySource: { tcgcsv_singles: 1, pokemontcg_io: 2, pokemonpricetracker: 5 } });
+    expect(res.daysBySource).toMatchObject({ tcgcsv_singles: 14, pokemontcg_io: 14, pokemonpricetracker: 30 });
+    expect(await ages(c.cardId, 'tcgcsv_singles')).toEqual([1, 13, 14]);
+    expect(await ages(c.cardId, 'pokemontcg_io')).toEqual([1, 13, 14]);
+    expect(await ages(c.cardId, 'pokemonpricetracker')).toEqual([1, 29, 30]);
+  });
+
+  it('RET2-2: dial ilegible ⇒ 0 borrados de TODAS las fuentes y job fallido', async () => {
+    const c = await card();
+    for (const source of ['tcgcsv_singles', 'pokemonpricetracker', 'pokemontcg_io'] as const) await many(c.cardId, [1, 60, 90], { source });
+    await setDial('x');
+    await expect(job.run(singles(30))).rejects.toThrow();
+    for (const source of ['tcgcsv_singles', 'pokemonpricetracker', 'pokemontcg_io'] as const) expect(await ages(c.cardId, source)).toEqual([1, 60, 90]);
+    const log = await audits();
+    expect(log[log.length - 1].after).toMatchObject({ deleted: 0, error: 'RangeError', daysBySource: null, cutoffBySource: null });
+  });
+
+  it.each([30, 14])('RET2-3: serie estable (captura vieja, evidencia de hoy) conserva su vigente; captura más nueva con evidencia más vieja ⇒ siguen las dos (TCGplayer=%s)', async (tcg) => {
+    const c = await card();
+    const keep: string[] = [];
+    for (const cardProductId of [undefined, c.cardProductId]) {
+      const base = { source: 'tcgcsv_singles' as const, cardProductId };
+      keep.push(await row(c.cardId, { ...base, ago: 60, evidenceAgo: 0, price: 100 }));
+      keep.push(await row(c.cardId, { ...base, ago: 70, evidenceAgo: 40, finish: 'holofoil', price: 100 }));
+      keep.push(await row(c.cardId, { ...base, ago: 60, evidenceAgo: 50, finish: 'holofoil', price: 200 }));
+    }
+    const gone = await row(c.cardId, { source: 'tcgcsv_singles', ago: 80, evidenceAgo: 80, price: 300 });
+    await job.run(singles(tcg));
+    expect(await alive(keep)).toEqual(keep.map(() => true));
+    expect(await alive([gone])).toEqual([false]);
+  });
+
+  it('B2.3: la dominante es del MISMO producto (nulo solo con nulo) y trae USD si la borrada lo tiene', async () => {
+    const c = await card();
+    const a = await product(c.cardId);
+    const b = await product(c.cardId);
+    const src = { source: 'pokemonpricetracker' as const };
+    // Testigo del mínimo de A (más barato, otro acabado): así solo la dominancia decide.
+    await row(c.cardId, { ...src, ago: 1, finish: 'holofoil', cardProductId: a.id, price: 1 });
+    const keep: Record<string, string> = {};
+    const gradeKey = 'raw:NM';
+    keep.dominanteDeOtroProducto = await row(c.cardId, { ...src, ago: 90, gradeKey, cardProductId: a.id });
+    await row(c.cardId, { ...src, ago: 80, gradeKey, cardProductId: b.id });
+    keep.dominanteSinProducto = await row(c.cardId, { ...src, ago: 70, gradeKey });
+    await row(c.cardId, { ...src, ago: 60, gradeKey, cardProductId: b.id, finish: 'normal', price: 20_000 });
+    keep.sinUsdNoDomina = await row(c.cardId, { ...src, ago: 90, gradeKey: 'raw:usd1', usd: 500 });
+    await row(c.cardId, { ...src, ago: 80, gradeKey: 'raw:usd1' });
+    const conUsd = await row(c.cardId, { ...src, ago: 90, gradeKey: 'raw:usd2', usd: 500 });
+    await row(c.cardId, { ...src, ago: 80, gradeKey: 'raw:usd2', usd: 600 });
+    const sinUsd = await row(c.cardId, { ...src, ago: 90, gradeKey: 'raw:usd3' });
+    await row(c.cardId, { ...src, ago: 80, gradeKey: 'raw:usd3' });
+    const mismoProducto = await row(c.cardId, { ...src, ago: 90, gradeKey: 'raw:prod', cardProductId: a.id });
+    await row(c.cardId, { ...src, ago: 80, gradeKey: 'raw:prod', cardProductId: a.id });
+    await job.run();
+    const labels = Object.keys(keep);
+    expect((await alive(Object.values(keep))).map((ok, i) => `${labels[i]}:${ok}`)).toEqual(labels.map((l) => `${l}:true`));
+    expect(await alive([conUsd, sinUsd, mismoProducto])).toEqual([false, false, false]);
+  });
+
+  it('B2.4: la fila del mínimo histórico de cada producto nunca sale; solo cuentan testigos raw NM de mercado, automáticos, > 0 y de antes de hoy', async () => {
+    const c = await card();
+    const expected: Record<string, boolean> = {};
+    const ids: Record<string, string> = {};
+    /**
+     * Un producto por caso. Víctima (hace 60 días, precio 100) dominada por otra de su serie más nueva y más cara (500), así que
+     * sin mínimo saldría; `extra` son los posibles testigos (otro acabado o fuente para no ser dominantes).
+     */
+    const caso = async (label: string, survives: boolean, extra: Partial<RowSpec>[] = [], victim: Partial<RowSpec> = {}) => {
+      const p = await product(c.cardId);
+      const serie: Partial<RowSpec> = { source: 'tcgdex', price: 100, cardProductId: p.id, ...victim };
+      ids[label] = await row(c.cardId, { ago: 60, ...serie });
+      await row(c.cardId, { ago: 40, ...serie, price: 500 });
+      for (const e of extra) await row(c.cardId, { ago: 30, source: 'cardmarket', finish: 'holofoil', cardProductId: p.id, price: 50, ...e });
+      expected[label] = survives;
+    };
+    await caso('es_el_minimo', true);
+    await caso('testigo_mas_barato_mas_nuevo_de_otra_fuente_y_acabado', false, [{}]);
+    await caso('testigo_mas_barato_mas_viejo', false, [{ ago: 90 }]);
+    await caso('testigo_de_ayer', false, [{ ago: 1 }]);
+    await caso('testigo_de_hoy', true, [{ ago: 0 }]);
+    await caso('testigo_manual', true, [{ manual: true }]);
+    await caso('testigo_fuente_manual_con_bandera', true, [{ manual: true, source: 'manual' }]);
+    await caso('testigo_en_cero', true, [{ price: 0 }]);
+    await caso('testigo_graded', true, [{ productType: 'graded' }]);
+    await caso('testigo_otro_grado', true, [{ gradeKey: 'raw:LP' }]);
+    await caso('testigo_estimado', true, [{ refKind: 'graded_estimate' }]);
+    await caso('testigo_mas_caro', true, [{ price: 101 }]);
+    await caso('testigo_igual_mas_nuevo', false, [{ price: 100 }]);
+    await caso('testigo_igual_mas_viejo', true, [{ price: 100, ago: 90 }]);
+    await caso('testigo_igual_mismo_dia', true, [{ price: 100, ago: 60 }]);
+    // A la que no protege el mínimo: graded con producto, otra condición y precio 0.
+    await caso('victima_no_raw', false, [], { productType: 'graded' });
+    await caso('victima_otro_grado', false, [], { gradeKey: 'raw:LP' });
+    await caso('victima_en_cero', false, [], { price: 0 });
+    // El testigo de OTRO producto no cuenta.
+    await caso('testigo_de_otro_producto', true);
+    const otro = await product(c.cardId);
+    await row(c.cardId, { ago: 30, cardProductId: otro.id, price: 1 });
+    await job.run();
+    const labels = Object.keys(expected);
+    expect((await alive(labels.map((l) => ids[l]))).map((ok, i) => `${labels[i]}:${ok}`)).toEqual(labels.map((l) => `${l}:${expected[l]}`));
+  });
+
+  it('B2.4: precios que solo bajan (cada fila es testigo de la anterior y todas se borran en el mismo lote) ⇒ quedan el plazo y el mínimo', async () => {
+    const c = await card();
+    // El mínimo es la fila de hace 50 días; después solo sube. Antes de ella, solo baja.
+    for (const ago of range(0, 59)) await row(c.cardId, { ago, source: 'pokemonpricetracker', cardProductId: c.cardProductId, price: 1_000 + Math.abs(ago - 50) * 10 });
+    await job.run();
+    expect(await ages(c.cardId, 'pokemonpricetracker')).toEqual([...range(0, 30), 50]);
+  });
+
+  /** RET2-4: productos normales, separados, hermanas y dos del mismo patrón con el mínimo en una fila vieja. */
+  async function readersFixture() {
+    const c = await card(['normal', 'holofoil', 'reverse_holo']);
+    const promo = await product(c.cardId, { kind: 'promo', finishes: ['holofoil'] });
+    const deck = await product(c.cardId, { kind: 'deck_exclusive', finishes: ['holofoil'] });
+    const league = await product(c.cardId, { kind: 'stamped', stampType: 'league', finishes: ['normal'] });
+    const ballA = await product(c.cardId, { pattern: 'poke_ball', finishes: ['holofoil'] });
+    const ballB = await product(c.cardId, { pattern: 'poke_ball', finishes: ['holofoil'] });
+    const all = [c.cardProductId, promo.id, deck.id, league.id, ballA.id, ballB.id];
+    let price = 10_000;
+    for (const [i, cardProductId] of all.entries())
+      for (const finish of i === 0 ? (['normal', 'holofoil'] as const) : ([i < 3 ? 'holofoil' : i === 3 ? 'normal' : 'holofoil'] as const))
+        for (const ago of [1, 3, 5, 20, 33, 40, 59, 90]) await row(c.cardId, { ago, evidenceAgo: ago, source: 'tcgcsv_singles', finish, cardProductId, price: (price += 70), usd: price });
+    // El mínimo de A está en una fila VIEJA y es menor que todo lo de B: hoy gana A solo por esa fila.
+    await row(c.cardId, { ago: 75, source: 'tcgcsv_singles', finish: 'holofoil', cardProductId: ballA.id, price: 500, usd: 50 });
+    for (const source of ['tcgdex', 'cardmarket', 'pokemonpricetracker', 'pokemontcg_io'] as const)
+      for (const finish of ['normal', 'holofoil', 'reverse_holo'] as const)
+        for (const ago of [2, 10, 35, 45, 80]) await row(c.cardId, { ago, evidenceAgo: ago, source, finish, price: (price += 30) });
+    await row(c.cardId, { ago: 45, source: 'manual', manual: true, finish: 'holofoil', price: 55_500 });
+    const items: string[] = [];
+    for (const finish of ['normal', 'holofoil', 'reverse_holo'] as const)
+      items.push(
+        (
+          await h.prisma.inventoryItem.create({
+            data: { folio: `RET2-${randomUUID().slice(0, 8)}`, cardId: c.cardId, productType: 'raw', rawCondition: 'NM', finish, ownerType: 'platform', status: 'listed', acquisitionType: 'compra', acquisitionCostCents: 1000, firstListedAt: new Date() },
+          })
+        ).id,
+      );
+    return { ...c, items, products: [ballA, ballB], productIds: [c.productId, ...[promo, deck, league, ballA, ballB].map((p) => p.tcgplayerProductId)], cardProductIds: all };
+  }
+
+  it.each([30, 14])('RET2-4: todos los lectores idénticos antes y después (TCGplayer=%s)', async (tcg) => {
+    const f = await readersFixture();
+    const keys = (['normal', 'holofoil', 'reverse_holo'] as const).map((finish) => ({ cardId: f.cardId, productType: 'raw' as const, gradeKey: 'raw:NM', finish }));
+    const read = async () => {
+      const loaded = await h.prisma.inventoryItem.findMany({ where: { id: { in: f.items } }, orderBy: { id: 'asc' }, include: { card: { include: { set: true } }, ...SEALED_SALE_PRICE_INCLUDE } });
+      const sale = await h.app.get(ListingPriceService).previewLive(loaded as unknown as SaleItem[], await settings.getIvaDials());
+      const psa = h.app.get(PriceIngestService) as unknown as { rawFinishKeysFor(ids: string[], since: Date): Promise<Set<string>> };
+      return JSON.parse(
+        JSON.stringify(
+          {
+            refs: byKey(await pricing.getReferencesBatch(keys)),
+            byProduct: byKey(
+              await pricing.getReferencesByCardProductBatch(
+                f.cardProductIds.flatMap((cardProductId) => (['normal', 'holofoil'] as const).map((finish) => ({ cardProductId, productType: 'raw' as const, gradeKey: 'raw:NM', finish }))),
+              ),
+            ),
+            quotes: byKey(await pricing.admittedFreshQuotes(keys)).map(([k, qs]) => [k, [...qs].sort((a, b) => byText(a.source, b.source))]),
+            finishes: byKey(await pricing.getPricedRawFinishesBatch([f.cardId])).map(([k, v]) => [k, [...v].sort()]),
+            separate: byKey(await pricing.getSeparateProductsByCard([f.cardId])),
+            stamps: byKey(await pricing.findPatternStampRefs([f.cardId])),
+            canonical: await Promise.all(f.products.map((p) => pricing.canonicalProductId(p.tcgplayerProductId))),
+            prior: [...(await priorTcgcsvRefKeys(h.prisma, f.productIds))].sort(),
+            coverage: await coverageOf(h.prisma, day(0).toISOString().slice(0, 10)),
+            psa: [...(await psa.rawFinishKeysFor([f.cardId], day(30)))].sort(),
+            setValue: await h.app.get(SetValueService, { strict: false }).computeSetValue(f.setId),
+            sale: f.items.map((id) => sale.get(id) ?? null),
+          },
+          (_k, v) => (typeof v === 'bigint' ? Number(v) : v),
+        ),
+      );
+    };
+    const before = await read();
+    for (const k of ['refs', 'byProduct', 'quotes', 'finishes', 'separate', 'stamps', 'prior', 'psa'] as const) expect([k, before[k].length > 0]).toEqual([k, true]);
+    expect(before.canonical).toEqual([f.products[0].tcgplayerProductId, f.products[0].tcgplayerProductId]);
+    const rows = (await rowsOf([f.cardId])).length;
+    await job.run(singles(tcg));
+    expect(rows - (await rowsOf([f.cardId])).length).toBeGreaterThan(20);
+    expect(await read()).toEqual(before);
+  });
+
+  it.each([30, 14])('RET2-5: un segundo producto del patrón creado DESPUÉS de limpiar da el mismo ganador; con un manual más barato que luego se quita, igual (TCGplayer=%s)', async (tcg) => {
+    const c = await card();
+    const a = await product(c.cardId, { pattern: 'poke_ball', finishes: ['holofoil'] });
+    const base = { source: 'tcgcsv_singles' as const, finish: 'holofoil' as const, cardProductId: a.id };
+    await row(c.cardId, { ...base, ago: 70, price: 500 }); // el mínimo histórico de A
+    for (const ago of [60, 45, 20, 1]) await row(c.cardId, { ...base, ago, price: 3_000 });
+    const manual = await row(c.cardId, { ...base, ago: 40, source: 'manual', manual: true, price: 10 });
+    await job.run(singles(tcg));
+    await h.prisma.priceReference.delete({ where: { id: manual } });
+    const b = await product(c.cardId, { pattern: 'poke_ball', finishes: ['holofoil'] });
+    await row(c.cardId, { ...base, cardProductId: b.id, ago: 1, price: 1_000 });
+    expect((await pricing.findPatternStampRefs([c.cardId])).get(c.cardId)!.map((r) => r.productId)).toEqual([a.tcgplayerProductId]);
+    expect(await pricing.canonicalProductId(b.tcgplayerProductId)).toBe(a.tcgplayerProductId);
+  });
+
+  it.each([30, 14])('RET2-6: árbitro (detalle y vista previa) idéntico, con hueco de 60 días; nada borrado cae en la ventana de frescura (TCGplayer=%s)', async (tcg) => {
+    const c = await card();
+    const hueco = await card();
+    const viejo = await card();
+    let price = 10_000;
+    for (const source of ['tcgcsv_singles', 'tcgdex', 'cardmarket'] as const) {
+      for (const ago of range(0, 59)) await row(c.cardId, { ago, evidenceAgo: ago, source, price: (price += 7), cardProductId: source === 'tcgcsv_singles' ? c.cardProductId : undefined });
+      for (const ago of [0, 65, 70]) await row(hueco.cardId, { ago, evidenceAgo: ago, source, price: (price += 11) });
+      for (const ago of [65, 70]) await row(viejo.cardId, { ago, evidenceAgo: ago, source, price: (price += 13) });
+    }
+    const cardIds = [c.cardId, hueco.cardId, viejo.cardId];
+    const keys = cardIds.map((cardId) => ({ cardId, productType: 'raw' as const, gradeKey: 'raw:NM', finish: 'normal' as const }));
+    const candidate = { source: 'tcgcsv_singles', priceMxnCents: 90_000, capturedDate: day(0).toISOString().slice(0, 10) };
+    /** Las listas de cotizaciones del resultado siguen el orden de las filas de la base: se ordenan aquí, por contenido. */
+    const sorted = (v: unknown): unknown =>
+      Array.isArray(v)
+        ? v.map(sorted).sort((x, y) => byText(JSON.stringify(x), JSON.stringify(y)))
+        : v !== null && typeof v === 'object'
+          ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => byText(x, y)).map(([k, x]) => [k, sorted(x)]))
+          : v;
+    const read = async () => ({
+      detail: byKey(await pricing.arbiterDetailForKeys(keys)).map(([k, v]) => [k, sorted(v)] as [string, { baselineMxnCents: number | null }]),
+      preview: byKey(await pricing.arbiterPreviewWithCandidates(keys.map((key) => ({ key, candidate })))).map(([k, v]) => [k, sorted(v)]),
+      vigente: byKey(await pricing.getReferencesBatch(keys)),
+    });
+    const before = await read();
+    expect(before.detail.some(([, v]) => v.baselineMxnCents !== null)).toBe(true);
+    const rowsBefore = await rowsOf(cardIds);
+    await job.run(singles(tcg));
+    const left = new Set((await rowsOf(cardIds)).map((r) => r.id));
+    const gone = rowsBefore.filter((r) => !left.has(r.id));
+    expect(gone.length).toBeGreaterThan(50);
+    const window = day(7 + 7);
+    expect(gone.filter((r) => r.captured >= window || (r.evidence ?? r.captured) >= window)).toEqual([]);
+    expect(await read()).toEqual(before);
+  });
+
+  it.each([30, 14])('RET2-7: el «antes → ahora» del correo de las 8:00 es idéntico con series diarias y fallos de 0 a 12 días (TCGplayer=%s)', async (tcg) => {
+    const c = await card();
+    let price = 10_000;
+    for (const source of ['tcgcsv_singles', 'tcgdex', 'cardmarket'] as const)
+      for (const ago of range(0, 59)) await row(c.cardId, { ago, evidenceAgo: ago, source, price: (price += 9), cardProductId: source === 'tcgcsv_singles' ? c.cardProductId : undefined });
+    const key = { cardId: c.cardId, productType: 'raw' as const, gradeKey: 'raw:NM', finish: 'normal' as const };
+    const read = async () => {
+      const out: unknown[] = [];
+      for (const k of range(0, 12)) out.push([k, byKey(await pricing.marketMovesSince([{ key, failedAt: day(k) }]))]);
+      return out;
+    };
+    const before = await read();
+    expect(JSON.stringify(before)).not.toContain('null');
+    const res = await job.run(singles(tcg));
+    expect(res.deleted).toBeGreaterThanOrEqual(3 * (59 - 30));
+    expect(await read()).toEqual(before);
+  });
+
+  /**
+   * RET2-8: el recorrido queda acotado a esas cartas y de UNA en una (como si cada una fuera una tanda), para que el cursor sea observable
+   * haya las cartas que haya en la base.
+   */
+  async function cursorFixture() {
+    const made = [await card(), await card(), await card()];
+    const ids = (await h.prisma.card.findMany({ where: { id: { in: made.map((m) => m.cardId) } }, select: { id: true }, orderBy: { id: 'asc' } })).map((r) => r.id);
+    const original = h.prisma.card.findMany.bind(h.prisma.card) as (a: Prisma.CardFindManyArgs) => Promise<unknown>;
+    jest
+      .spyOn(h.prisma.card, 'findMany')
+      .mockImplementation(((a: Prisma.CardFindManyArgs) => original({ ...a, take: 1, where: { AND: [a.where ?? {}, { id: { in: ids } }] } })) as never);
+    /** 5 borrables de tcgdex y 5 de PPT, más la vigente de cada una. */
+    const fill = async (cardId: string, from = 40) => {
+      await many(cardId, range(from, from + 4), { source: 'tcgdex' });
+      await many(cardId, range(from, from + 4), { source: 'pokemonpricetracker' });
+    };
+    for (const id of ids) {
+      await fill(id);
+      await many(id, [1], { source: 'tcgdex' });
+      await many(id, [1], { source: 'pokemonpricetracker' });
+    }
+    const counts = async () => {
+      const out: number[] = [];
+      for (const id of ids) out.push((await h.prisma.priceReference.count({ where: { cardId: id } })) - 2);
+      return out;
+    };
+    return { ids, fill, counts };
+  }
+  const lastAfter = async () => (await audits()).slice(-1)[0].after as { resumeAfterCardId?: string; capReached: boolean; error?: string };
+
+  it('RET2-8: tope compartido entre fuentes; la siguiente corrida reanuda por el cursor, da la vuelta y una final borra 0', async () => {
+    const { ids, fill, counts } = await cursorFixture();
+    const limits = { batchRows: 4, maxRows: 12 };
+    const first = await job.run(limits);
+    expect(first).toMatchObject({ deleted: 12, capReached: true, resumeAfterCardId: ids[0] });
+    expect(first.deletedBySource.tcgdex + first.deletedBySource.pokemonpricetracker).toBe(12);
+    expect((await lastAfter()).resumeAfterCardId).toBe(ids[0]);
+    expect(await counts()).toEqual([0, 8, 10]);
+    await fill(ids[0], 60); // filas nuevas vencidas ANTES del cursor: no deben adelantarse a las que esperan
+    expect(await job.run(limits)).toMatchObject({ deleted: 12, capReached: true, resumeAfterCardId: ids[1] });
+    expect(await counts()).toEqual([10, 0, 6]);
+    const third = await job.run({ batchRows: 4 });
+    expect(third).toMatchObject({ deleted: 16, capReached: false });
+    expect(third.resumeAfterCardId).toBeUndefined();
+    expect((await lastAfter()).resumeAfterCardId).toBeUndefined();
+    expect(await counts()).toEqual([0, 0, 0]);
+    expect(await job.run({ batchRows: 4 })).toMatchObject({ deleted: 0, capReached: false });
+  });
+
+  it('RET2-8: una corrida fallida no pierde el cursor', async () => {
+    const { ids, fill, counts } = await cursorFixture();
+    const limits = { batchRows: 4, maxRows: 12 };
+    await job.run(limits);
+    await setDial('x');
+    await expect(job.run(limits)).rejects.toThrow();
+    await h.prisma.configSetting.deleteMany({ where: { key: DIAL } });
+    await fill(ids[0], 60);
+    await job.run(limits);
+    expect(await counts()).toEqual([10, 0, 6]);
+  });
+
+  it('RET2-8: el tope alcanzado antes de terminar ninguna tanda conserva el cursor heredado; un cursor a una carta que ya no existe sigue valiendo', async () => {
+    const { ids, counts } = await cursorFixture();
+    // Cursor justo después de la primera carta, apuntando a un id que no es de ninguna carta.
+    const ghost = `${ids[0]}0`;
+    await h.prisma.auditLog.create({ data: { actorUserId: null, action: RETENTION_AUDIT_ACTION, entityType: 'PriceReference', after: { capReached: true, resumeAfterCardId: ghost } } });
+    expect(await job.run({ maxMs: 0 })).toMatchObject({ deleted: 0, capReached: true, resumeAfterCardId: ghost });
+    await job.run({ batchRows: 4, maxRows: 4 });
+    expect(await counts()).toEqual([10, 6, 10]);
   });
 });
