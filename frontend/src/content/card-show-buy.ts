@@ -112,8 +112,8 @@ export const TICKETS_COPY = {
   pending: 'Pago pendiente. Todavía no confirmamos tu pago; esta página vuelve a consultar sola.',
   pendingStopped: 'Tu pago sigue pendiente. Vuelve más tarde con esta misma liga o toca «Volver a consultar».',
   expired: 'Esta compra venció y no tiene boletos.',
-  /** Literal del anexo §12.1: `autoRefund` (el pago llegó sin lugar y se devuelve completo). */
-  autoRefund: 'Se agotaron los lugares antes de confirmar tu pago. Te devolvemos todo; tu banco puede tardar unos días en reflejarlo.',
+  /** Literal del anexo §12.1: `autoRefund` (pago no honrado, cualquier causa: texto único, sin motivo). */
+  autoRefund: 'Recibimos tu pago, pero no pudimos completar tu compra: no se emitieron boletos ni pases. Te devolvemos todo; tu banco puede tardar unos días en reflejarlo.',
   cancelled: 'Esta compra se canceló. No tiene boletos.',
   refunded: 'Esta compra se reembolsó. Sus boletos ya no sirven.',
   disputed: 'Esta compra está en aclaración con el banco. Sus boletos no sirven.',

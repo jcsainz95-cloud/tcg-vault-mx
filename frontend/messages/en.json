@@ -2294,7 +2294,7 @@
         "salesOpenAt": "Online sales open",
         "salesCloseAt": "Online sales close",
         "maxPerOrder": "Max entries per purchase",
-        "maxPerOrderHint": "5 at most. If you see a higher number here, the store sells at most 5.",
+        "maxPerOrderHint": "5 at most.",
         "doorCard": "Door sales by card",
         "cash": "Door sales in cash",
         "menuNote": "«Card Show» leaves the store menu on its own after the last day ends.",

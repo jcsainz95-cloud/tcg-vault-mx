@@ -2294,7 +2294,7 @@
         "salesOpenAt": "Abre la venta en línea",
         "salesCloseAt": "Cierra la venta en línea",
         "maxPerOrder": "Máx. entradas por compra",
-        "maxPerOrderHint": "Máximo 5. Si aquí ves un número mayor, la tienda vende máximo 5.",
+        "maxPerOrderHint": "Máximo 5.",
         "doorCard": "Venta en la puerta con tarjeta",
         "cash": "Venta en la puerta en efectivo",
         "menuNote": "«Card Show» se quita sola del menú de la tienda al terminar el último día.",

@@ -73,11 +73,11 @@ describe('§12.1: el máximo por compra no pasa de 5', () => {
     fireEvent.blur(f);
   };
 
-  it('6 no se guarda; 5 sí; y dice que la tienda vende máximo 5', async () => {
+  it('6 no se guarda; 5 sí; y la pista dice máximo 5', async () => {
     m.patchCsEvent.mockResolvedValue({ ...EVENT, maxPerOrder: 5 });
     open();
     const f = await field(/Máx\. entradas por compra/);
-    expect(screen.getByText('Máximo 5. Si aquí ves un número mayor, la tienda vende máximo 5.')).toBeInTheDocument();
+    expect(screen.getByText('Máximo 5.')).toBeInTheDocument();
     write(f, '6');
     expect(m.patchCsEvent).not.toHaveBeenCalled();
     expect(f).toHaveAttribute('aria-invalid', 'true');
@@ -89,6 +89,6 @@ describe('§12.1: el máximo por compra no pasa de 5', () => {
   it('en inglés', async () => {
     open('en');
     await field(/Max entries per purchase/);
-    expect(screen.getByText('5 at most. If you see a higher number here, the store sells at most 5.')).toBeInTheDocument();
+    expect(screen.getByText('5 at most.')).toBeInTheDocument();
   });
 });

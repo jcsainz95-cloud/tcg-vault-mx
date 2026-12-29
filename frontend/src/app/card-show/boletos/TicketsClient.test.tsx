@@ -148,7 +148,7 @@ describe('«Mis boletos»', () => {
     expect(screen.queryByRole('img', { name: /Código QR/ })).toBeNull();
   });
 
-  const AUTO = 'Se agotaron los lugares antes de confirmar tu pago. Te devolvemos todo; tu banco puede tardar unos días en reflejarlo.';
+  const AUTO = 'Recibimos tu pago, pero no pudimos completar tu compra: no se emitieron boletos ni pases. Te devolvemos todo; tu banco puede tardar unos días en reflejarlo.';
 
   it.each(['expired', 'refunded', 'pending'])('CSB-76 `autoRefund` (%s): «se devolvió todo», sin «Esta compra venció», sin QR', async (status) => {
     answers = [() => json({ ...ORDER, status, autoRefund: true, tickets: [] })];
