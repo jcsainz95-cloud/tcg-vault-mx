@@ -135,11 +135,11 @@
 - ABIERTO previos: `ivaReport` de la tienda, pedido devuelto entero ⇒ neto −1600 (esperado 0); NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` liga/patrón sin ancla.
 - POR RATIFICAR: QR ilegible sale por envío aceptado; comisión del pago no honrado fechada por su primera fila `auto`. NO MEDIDO: CI, Stripe/Resend/S3 reales, edge de Railway, navegador contra este servidor.
 
-## Frontend (frontend) — 2026-12-28 · §CARDSHOW-BOLETOS §12 (CSB-71, 73, 74) sobre E2–E4 · rama `claude/project-thread-bgww94`, sin push · pendiente qa + seguridad-lead
-- Hecho §12.1/12.3/12.4: `429 CS_HOLD_LIMIT` con su texto y minutos; el apartado se cuenta con `holdSeconds` del servidor (ya no con `reservedUntil` contra la hora del teléfono), al llegar a 0 se cierra la ventana y no hay «Pagar»; a media confirmación no se cierra (ni con X/Esc); `503 CS_BUSY` ya daba «Reintentar» con el mismo `clientKey` (prueba nueva). `StripePaymentModal` gana `onConfirmingChange` opcional; la tienda no lo usa.
-- Medido: CSB-71 rojo 4/4, CSB-73 rojo 3/3, CSB-74 rojo 2/2 antes del arreglo; vitest `card-show` + modal + checkout/envíos 818 en verde (1 saltado), tsc 0, lint rc 0, `next build` (mocks) y Playwright `card-show-comprar` 5/5; captura 390×844 en `gates/capturas-arreglos/`; `mockOnly` nuevas: 0.
-- Antes (E2/E3, QR CSB-38, E4 en `/admin/m7`): en sus commits (`a90ed239`, `1b25e63e`, `58c2b309`, `f047f7d5`); E4 se construyó contra respuestas de prueba.
-- NO MEDIDO: `holdSeconds` contra el servidor real (lo construye backend a la vez; si faltara, no se enseña cuenta atrás), Stripe real y 3-D Secure, iPhone con pantalla apagada, escaneo de QR con cámara, lector de pantalla, CI.
+## Frontend (frontend) — 2026-12-29 · §CARDSHOW-BOLETOS §12 (CSB-71, 73, 74, 76) sobre E2–E4 · rama `claude/project-thread-bgww94`, sin push · pendiente qa + seguridad-lead
+- Hecho §12.1 (reescrito): `409 CS_ACCOUNT_LIMIT` con su texto (boletos o pases); `placeOnPayment` sin reloj y con `onPayment`; `autoRefund` en «mis boletos»; fuera `holdLimit` y `mailbox` (`429` sin `Retry-After` dice 10 minutos); panel: máximo por compra 1–5. §12.3/12.4 sin cambio. Cambia por contrato: casos `CS_HOLD_LIMIT` y el `429` «compras sin pagar» de `BuyClient.test.tsx`.
+- POR RATIFICAR: texto del panel `admin.csx.ed.maxPerOrderHint` (es/en, sin literal en el anexo) y los «10 minutos» del `429` sin cabecera. Un evento guardado con más de 5 se sigue viendo así en el panel hasta que se cambie (la tienda la topa el servidor).
+- Medido: rojo 8/8 (CSB-71/76 pantalla) y 2/2 (panel); selector con 5 ya pasaba (mutación del tope: 1/1 roja). Verde: vitest `card-show`+modal+i18n+mensajes+checkout 1484 (1 saltado), tsc 0, lint rc 0, `next build` (mocks) y Playwright card-show 11/11 + 3 recorridos temporales de captura (390×844, `gates/capturas-arreglos/`); claves es/en 0 de diferencia; `mockOnly` nuevas versionadas: 0.
+- NO MEDIDO: contra el servidor real (`CS_ACCOUNT_LIMIT`, `placeOnPayment`, `autoRefund`, `holdSeconds` los construye backend a la vez), Stripe real y 3-D Secure, iPhone, lector de pantalla, CI.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
