@@ -24,7 +24,18 @@ export interface Violation { file: string; line: number; kind: string; text: str
 /** Escritores que PUEDEN llevar fuente TCGCSV sin `RetainedPriceRow`, con su motivo (lista CERRADA; añadir uno exige revisión de dinero). */
 export const EXEMPT: Record<string, string> = {
   'modules/pricing/pricing.service.ts#promoteRobustReference': 'acción humana del dueño (`accept` de un caso de revisión): promueve el número que él aceptó; no ingiere ningún feed',
+  'modules/pricing/price-reference-retention.service.ts#deleteDominated': '§PRECIOS-RETENCION: solo BORRA filas cardmarket/tcgdex (el `IN` es literal en el SQL); nunca inserta ni actualiza y no toca TCGCSV',
 };
+
+/**
+ * Exenciones que valen SOLO para SQL que borra: cualquier otra escritura en esa función (delegado Prisma, o SQL con INSERT/UPDATE/MERGE)
+ * vuelve a caer en el censo. `FOR UPDATE` es un candado de fila, no una escritura.
+ */
+const DELETE_ONLY = new Set(['modules/pricing/price-reference-retention.service.ts#deleteDominated']);
+function isDeleteOnlySql(n: ts.Node): boolean {
+  if (!ts.isTaggedTemplateExpression(n)) return false;
+  return !/\b(INSERT|UPDATE|MERGE|COPY)\b/i.test(n.template.getText().replace(/\bFOR\s+UPDATE\b/gi, ''));
+}
 
 /**
  * LISTA CERRADA de los únicos sitios (`archivo#función`) que pueden llamar a `releaseTcgcsvRow` / `tcgcsvPersistInput` (§13.4(a)): reciben filas ya filtradas o,
@@ -170,7 +181,8 @@ export function analyze(program: ts.Program, onlyFiles?: (rel: string) => boolea
     };
     const report = (n: ts.Node, kind: string): void => {
       const fn = fnName(n);
-      if (EXEMPT[`${rel}#${fn}`]) return;
+      const key = `${rel}#${fn}`;
+      if (EXEMPT[key] && (!DELETE_ONLY.has(key) || isDeleteOnlySql(n))) return;
       out.push({ file: rel, line: sf.getLineAndCharacterOfPosition(n.getStart()).line + 1, kind, text: n.getText().slice(0, 80).replace(/\s+/g, ' '), fn });
     };
     const visit = (n: ts.Node): void => {
