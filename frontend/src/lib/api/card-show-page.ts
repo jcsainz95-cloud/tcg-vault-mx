@@ -37,6 +37,8 @@ export interface CsPubEntry {
   /** Precio VIGENTE (el servidor decide cuál es). */
   priceCents: number | null;
   left: CsLeft;
+  /** §12.1 b): `left` 0 por compras sin pagar, con lugares aún sin vender. */
+  pending: boolean;
   /** §CARDSHOW-BOLETOS §5: cuál es el vigente, el precio del día y hasta cuándo dura el Early Bird. */
   tier: 'early' | 'day' | null;
   dayPriceCents: number | null;
@@ -53,6 +55,7 @@ export interface CsPubPass {
   reason: string | null;
   unitCents: number | null;
   left: number | null;
+  pending: boolean;
   entries: number;
   earlyMinutes: number | null;
   lastSaleDay: string | null;
@@ -193,6 +196,7 @@ function parseEvent(raw: unknown): CsPubEvent | null {
       note: str(entry.note),
       priceCents: int(entry.priceCents),
       left: parseLeft(entry.left),
+      pending: entry.pending === true,
       tier: entry.tier === 'early' || entry.tier === 'day' ? entry.tier : null,
       dayPriceCents: int(entry.dayPriceCents),
       earlyLastDay: str(entry.earlyLastDay)?.slice(0, 10) ?? null,
@@ -262,6 +266,7 @@ function parsePass(raw: unknown): CsPubPass | null {
     reason: str(raw.reason),
     unitCents: int(raw.unitCents),
     left: int(raw.left),
+    pending: raw.pending === true,
     earlyMinutes: int(raw.earlyMinutes),
     lastSaleDay: str(raw.lastSaleDay)?.slice(0, 10) ?? null,
     moreEditions: int(raw.moreEditions),

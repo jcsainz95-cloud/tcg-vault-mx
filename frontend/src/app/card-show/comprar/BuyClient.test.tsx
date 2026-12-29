@@ -358,7 +358,7 @@ describe('respuestas del servidor: cada una con su salida y sin perder lo escrit
   });
 
   const LIMIT = (what: 'boletos' | 'pases') =>
-    `Con ese correo se pueden tener máximo 5 ${what} y con esta compra te pasarías. Quita alguno; si dejaste un pago sin terminar, espera hasta 1 hora. Lo que escribiste sigue aquí.`;
+    `Con ese correo se pueden tener máximo 5 ${what} y con esta compra te pasarías. Si llevas más de uno, quita alguno; si dejaste un pago sin terminar, espera hasta 1 hora. Lo que escribiste sigue aquí.`;
   const limit = fail(409, 'CS_ACCOUNT_LIMIT', { max: 5 });
 
   it('CSB-71 CS_ACCOUNT_LIMIT en boletos: su texto y lo escrito sigue', async () => {
@@ -599,5 +599,58 @@ describe('pagar con tarjeta', () => {
     submit();
     await waitFor(() => expect(nav).toHaveBeenCalledWith('/card-show/boletos?o=o-1#t=TOK-SECRETO'));
     expect(stripe.confirm).not.toHaveBeenCalled();
+  });
+});
+
+describe('CSB-78 lo apartado llena el cupo (`pending`): nunca «Agotado» (§12.1 b)', () => {
+  const PENDING = (day: string) =>
+    `Por ahora no quedan lugares${day}: hay compras sin terminar de pagar. Inténtalo en unos minutos. No se te cobró y lo que escribiste sigue aquí.`;
+  const noSoldOut = () => expect(document.body.textContent).not.toMatch(/Agotado|Se agotaron/);
+  const full = { ...OFFER, days: OFFER.days.map((d) => ({ ...d, left: 0, pending: true })) };
+
+  it('409 con `pending` de un día: su texto, el día marcado «Sin lugares por ahora» y lo escrito sigue', async () => {
+    offers = [OFFER, { ...OFFER, days: [OFFER.days[0], { ...OFFER.days[1], left: 0, pending: true }] }];
+    posts = [fail(409, 'CS_SOLD_OUT', { dayId: D2, left: 0, pending: true })];
+    await fill();
+    submit();
+    expect(await screen.findByText(PENDING(' para el domingo, 18 de abril'))).toBeInTheDocument();
+    expect(await screen.findAllByText('Sin lugares por ahora')).toHaveLength(2); // una por persona
+    noSoldOut();
+    expect(screen.getByLabelText('Correo')).toHaveValue('ana@ejemplo.test');
+    expect(screen.getAllByLabelText('Nombre').map((i) => (i as HTMLInputElement).value)).toEqual(['Ana', 'Beto']);
+    expect(screen.queryByTestId('cs-pay-total')).toBeNull();
+  });
+
+  it('409 con `pending` en pases (sin día): sin «para el»', async () => {
+    window.history.replaceState(null, '', '/card-show/comprar?pase');
+    offers = [OFFER, { ...OFFER, pass: { ...PASS, left: 0, pending: true } }];
+    posts = [fail(409, 'CS_SOLD_OUT', { left: 0, pending: true })];
+    render(<BuyClient paymentMessages={es as never} />);
+    await screen.findAllByTestId('cs-person');
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Ana' } });
+    fireEvent.change(screen.getByLabelText('Apellido'), { target: { value: 'Prueba' } });
+    fireEvent.change(screen.getByLabelText('Celular (10 dígitos)'), { target: { value: '5512345678' } });
+    fireEvent.change(screen.getByLabelText('Correo'), { target: { value: 'ana@example.com' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /Acepto el/ }));
+    submit();
+    expect(await screen.findByText(PENDING(''))).toBeInTheDocument();
+    expect(await screen.findByText('Sin lugares por ahora')).toBeInTheDocument();
+    noSoldOut();
+    expect(screen.getByLabelText('Correo')).toHaveValue('ana@example.com');
+  });
+
+  it('todos los días en 0 con `pending` (y pase igual): «Sin lugares por ahora», sin formulario ni botón', async () => {
+    offers = [{ ...full, pass: { ...PASS, left: 0, pending: true } }];
+    render(<BuyClient paymentMessages={es as never} />);
+    expect(await screen.findByText('Sin lugares por ahora')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+    noSoldOut();
+  });
+
+  it('`pending:false` con 0 lugares sigue diciendo «Agotado»', async () => {
+    offers = [{ ...full, pass: null, days: full.days.map((d) => ({ ...d, pending: false })) }];
+    render(<BuyClient paymentMessages={es as never} />);
+    expect(await screen.findByText('Agotado')).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('Sin lugares por ahora');
   });
 });

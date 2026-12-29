@@ -16,10 +16,10 @@ export function notOnSaleKind(reason: string | null | undefined, left: CsLeft = 
   return 'off';
 }
 
-export function notOnSaleText(reason: string | null | undefined, left: CsLeft = null, product: 'entry' | 'pass' = 'entry'): string {
+export function notOnSaleText(reason: string | null | undefined, left: CsLeft = null, product: 'entry' | 'pass' = 'entry', pending = false): string {
   const kind = notOnSaleKind(reason, left);
   if (kind === 'soon') return C.soon;
   if (kind === 'closed') return product === 'pass' ? C.pass.closed : C.closed;
-  if (kind === 'soldOut') return C.entry.soldOut;
+  if (kind === 'soldOut') return pending ? C.entry.noPlacesNow : C.entry.soldOut;
   return C.unavailable;
 }

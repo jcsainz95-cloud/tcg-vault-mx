@@ -8,7 +8,7 @@ import { CardShowApiError } from '../card-show-api';
 import type { CsLeft } from './card-show-page';
 import type { CsPassCancelRule } from './card-show-pass';
 
-export interface CsOfferDay { dayId: string; date: string; unitCents: number | null; buyable: boolean; left: CsLeft }
+export interface CsOfferDay { dayId: string; date: string; unitCents: number | null; buyable: boolean; left: CsLeft; /** §12.1 b): 0 libres por compras sin pagar, aún sin vender todo. */ pending: boolean }
 export interface CsOfferPass {
   year: number;
   selling: boolean;
@@ -17,6 +17,7 @@ export interface CsOfferPass {
   /** Lo que se devuelve por una entrada (regla `share`). Lo calcula el servidor; ausente ⇒ no se vende con esa regla. */
   shareCents: number | null;
   left: CsLeft;
+  pending: boolean;
   entries: number;
   onCancel: CsPassCancelRule;
   eventId: string | null;
@@ -109,7 +110,7 @@ export function parseCsOffer(raw: unknown): CsOffer {
     days: (Array.isArray(r.days) ? r.days : []).filter(isRec).flatMap((d) => {
       const dayId = str(d.dayId);
       const date = str(d.date);
-      return dayId && date ? [{ dayId, date: date.slice(0, 10), unitCents: int(d.unitCents), buyable: d.buyable === true, left: left(d.left) }] : [];
+      return dayId && date ? [{ dayId, date: date.slice(0, 10), unitCents: int(d.unitCents), buyable: d.buyable === true, left: left(d.left), pending: d.pending === true }] : [];
     }),
     pass:
       p && year !== null && entries !== null
@@ -121,6 +122,7 @@ export function parseCsOffer(raw: unknown): CsOffer {
             unitCents: int(p.unitCents),
             shareCents: int(p.shareCents),
             left: left(p.left),
+            pending: p.pending === true,
             onCancel: rule(p.onCancel),
             eventId: str(p.eventId),
           }

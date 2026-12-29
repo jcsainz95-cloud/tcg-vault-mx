@@ -75,12 +75,15 @@ export const BUY_COPY = {
       if (left === 0) return `Se agotaron los lugares${where}.`;
       return `No alcanzan los lugares${where}: ${left === 1 ? 'queda 1' : `quedan ${left}`}. Cambia tu selección.`;
     },
+    /** Literal del anexo §12.1 b): `409 CS_SOLD_OUT` con `pending`; sustituye a `soldOut`. Los pases no llevan día. */
+    pending: (day: string | null) =>
+      `Por ahora no quedan lugares${day ? ` para el ${day}` : ''}: hay compras sin terminar de pagar. Inténtalo en unos minutos. No se te cobró y lo que escribiste sigue aquí.`,
     dayClosed: (day: string | null) => `La venta ${day ? `del ${day}` : 'de ese día'} ya cerró. Elige otro día.`,
     formExpired: 'El formulario caducó. Toca el botón otra vez; lo que escribiste sigue aquí.',
     tooMany: (minutes: number) => `Hiciste muchos intentos. Espera ${minutes === 1 ? '1 minuto' : `${minutes} minutos`} e inténtalo de nuevo.`,
     /** Literal del anexo §12.1 a): `409 CS_ACCOUNT_LIMIT` (5 por correo; boletos y pases cuentan aparte). */
     accountLimit: (kind: 'day' | 'pass') =>
-      `Con ese correo se pueden tener máximo 5 ${kind === 'pass' ? 'pases' : 'boletos'} y con esta compra te pasarías. Quita alguno; si dejaste un pago sin terminar, espera hasta 1 hora. Lo que escribiste sigue aquí.`,
+      `Con ese correo se pueden tener máximo 5 ${kind === 'pass' ? 'pases' : 'boletos'} y con esta compra te pasarías. Si llevas más de uno, quita alguno; si dejaste un pago sin terminar, espera hasta 1 hora. Lo que escribiste sigue aquí.`,
     unavailable: 'No pudimos abrir el pago. Toca «Reintentar»; no se te cobra dos veces.',
     network: 'No hay conexión con la tienda. Toca «Reintentar»; no se te cobra dos veces.',
     conflict: 'Tu compra cambió. Toca el botón otra vez.',

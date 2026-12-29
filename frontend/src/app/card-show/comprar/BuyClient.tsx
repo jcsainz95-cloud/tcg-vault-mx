@@ -19,6 +19,7 @@ import { CARD_SHOW } from '@/content/card-show';
 import { formatMoneyCents } from '@/lib/format';
 import { focusFirstInvalid, Honeypot, PrivacyCheckbox, useFormTokens } from '../_components/form-shared';
 import { dayLong } from '../_page/format';
+import { PAGE_COPY } from '@/content/card-show-page';
 import { notOnSaleText } from '../_page/sale-text';
 import { readSaved, writeSaved } from './draft';
 import {
@@ -170,7 +171,9 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
         setNotice({ text: C.server.termsChanged });
         return;
       case 'CS_SOLD_OUT':
-        setNotice({ text: C.server.soldOut(dayName(d.dayId), typeof d.left === 'number' ? d.left : null) });
+        setNotice({
+          text: d.pending === true ? C.server.pending(dayName(d.dayId)) : C.server.soldOut(dayName(d.dayId), typeof d.left === 'number' ? d.left : null),
+        });
         await load();
         return;
       case 'CS_DAY_CLOSED':
@@ -313,8 +316,8 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
   const canDay = dayAvailable(offer);
   const canPass = passAvailable(offer);
   const daysLeft0 = offer.days.length > 0 && offer.days.every((d) => d.left === 0);
-  const dayWhy = canDay ? null : notOnSaleText(offer.reason, daysLeft0 ? 0 : null);
-  const passWhy = canPass || !offer.pass ? null : notOnSaleText(offer.pass.reason, offer.pass.left, 'pass');
+  const dayWhy = canDay ? null : notOnSaleText(offer.reason, daysLeft0 ? 0 : null, 'entry', offer.days.some((d) => d.pending));
+  const passWhy = canPass || !offer.pass ? null : notOnSaleText(offer.pass.reason, offer.pass.left, 'pass', offer.pass.pending);
 
   if (!canDay && !canPass) {
     return frame(
@@ -393,7 +396,7 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
               <div className="flex flex-col gap-2">
                 {offer.days.map((day) => {
                   const open = dayOpen(day);
-                  const note = day.left === 0 ? C.daySoldOut : !day.buyable ? C.dayClosed : typeof day.left === 'number' ? C.dayLeft(day.left) : null;
+                  const note = day.left === 0 ? (day.pending ? PAGE_COPY.entry.noPlacesNow : C.daySoldOut) : !day.buyable ? C.dayClosed : typeof day.left === 'number' ? C.dayLeft(day.left) : null;
                   return (
                     <label key={day.dayId} className={`flex min-h-[48px] items-center gap-3 border border-border px-3 py-2 ${open ? 'cursor-pointer' : 'opacity-60'}`}>
                       <input

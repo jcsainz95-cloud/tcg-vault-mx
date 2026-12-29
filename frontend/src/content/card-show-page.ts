@@ -156,6 +156,8 @@ export const PAGE_COPY = {
     title: 'Tu entrada',
     price: 'Precio',
     soldOut: 'Agotado',
+    /** Literal del anexo §12.1 b): donde iría «Agotado» si lo que falta son pagos sin terminar (página y compra). */
+    noPlacesNow: 'Sin lugares por ahora',
     calendar: 'Agregar al calendario',
     perDay: 'Un boleto por persona, por día',
     early: 'Early Bird',

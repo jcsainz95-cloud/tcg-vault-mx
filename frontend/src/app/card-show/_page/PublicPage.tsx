@@ -256,8 +256,8 @@ function Entry({ event, live, embedded }: { event: CsPubEvent; live: boolean; em
         {e.note ? <p className="mt-2 text-sm text-muted">{e.note}</p> : null}
         {price !== null && (
           <p data-testid="cs-price-current" className="mt-4 flex items-baseline justify-between gap-4 border-t border-border pt-3">
-            <span className="font-mono text-sm">{priceLabel}</span>
-            <span className="font-brand text-xl font-bold text-accent tabular">{e.left === 0 ? C.entry.soldOut : price}</span>
+            <span className="shrink-0 font-mono text-sm">{priceLabel}</span>
+            <span className="text-right font-brand text-xl font-bold text-accent tabular">{e.left === 0 ? (e.pending ? C.entry.noPlacesNow : C.entry.soldOut) : price}</span>
           </p>
         )}
         {other !== null && (
@@ -278,7 +278,7 @@ function Entry({ event, live, embedded }: { event: CsPubEvent; live: boolean; em
             {C.onSale.buy}
           </Link>
         ) : null}
-        {!live && !event.onSale ? <p className="font-mono text-sm uppercase tracking-label text-text">{notOnSaleText(e.reason, e.left)}</p> : null}
+        {!live && !event.onSale ? <p className="font-mono text-sm uppercase tracking-label text-text">{notOnSaleText(e.reason, e.left, 'entry', e.pending)}</p> : null}
         {event.days.length > 0 && !embedded ? (
           <a href="/card-show/evento.ics" className="font-mono text-xs uppercase tracking-label text-text underline underline-offset-4 hover:text-accent">
             {C.entry.calendar}
@@ -300,7 +300,7 @@ function Pass({ pass, today, canBuy }: { pass: CsPubPass; today: string; canBuy:
   const past = pass.lastSaleDay !== null && today > pass.lastSaleDay && notOnSaleKind(pass.reason) !== 'off';
   const reason = past ? 'closed' : pass.reason;
   const selling = pass.selling && !past && pass.left !== 0;
-  const state = selling ? null : notOnSaleText(reason, pass.left, 'pass');
+  const state = selling ? null : notOnSaleText(reason, pass.left, 'pass', pass.pending);
   return (
     <section id="pase" className="gutter py-16">
       <Eyebrow>{C.pass.eyebrow}</Eyebrow>
@@ -378,7 +378,7 @@ function Tournaments({ event, live, embedded }: { event: CsPubEvent; live: boole
         <p className="eyebrow mb-3">{C.tournaments.eyebrow}</p>
         <h2 className="font-serif text-3xl text-on-ink">{C.tournaments.title}</h2>
         <p className="mt-5 max-w-[56ch] text-sm text-on-ink-nav">
-          {C.tournaments.note} {event.onSale ? C.tournaments.limitedPlaces : live ? '' : notOnSaleText(event.entry.reason) + '.'}
+          {C.tournaments.note} {event.onSale ? C.tournaments.limitedPlaces : live ? '' : notOnSaleText(event.entry.reason, null, 'entry', event.entry.pending) + '.'}
         </p>
       </div>
       <ul
@@ -675,7 +675,7 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
           : [range, venueLine].filter(Boolean).join(' · '))
       }
       facts={facts}
-      access={live ? C.live.access : buyable ? C.onSale.access : notOnSaleText(ev.entry.reason, ev.entry.left)}
+      access={live ? C.live.access : buyable ? C.onSale.access : notOnSaleText(ev.entry.reason, ev.entry.left, 'entry', ev.entry.pending)}
       image={ev.heroImageUrl}
       actions={
         <>
@@ -684,7 +684,7 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
               {C.onSale.buy}
             </Link>
           ) : null}
-          {!live && !buyable ? <p className="inline-flex min-h-[48px] items-center border border-on-ink-rule px-5 font-mono text-xs uppercase tracking-label">{notOnSaleText(ev.entry.reason, ev.entry.left)}</p> : null}
+          {!live && !buyable ? <p className="inline-flex min-h-[48px] items-center border border-on-ink-rule px-5 font-mono text-xs uppercase tracking-label">{notOnSaleText(ev.entry.reason, ev.entry.left, 'entry', ev.entry.pending)}</p> : null}
           <WhatsappLink whatsapp={wa} className={btnOut} />
         </>
       }

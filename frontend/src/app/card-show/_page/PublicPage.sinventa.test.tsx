@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { parseCardShowPage } from '@/lib/api/card-show-page';
 import { RAW_EVENT, RAW_ON_SALE_SOON, RAW_PASS } from '@/lib/api/card-show-page.fixtures';
+import { cardShowEventJsonLd } from './event-jsonld';
 import { PublicPage } from './PublicPage';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: React.ReactNode }) => <a href={href} {...p}>{children}</a> }));
@@ -73,5 +74,36 @@ describe('Pase anual: el texto sigue a `pass.reason`', () => {
   it('con el pase a la venta hay botón propio, aunque los días no se vendan', () => {
     const { container } = show({ reason: 'soldOut', left: 0 }, { ...RAW_PASS, selling: true, reason: undefined });
     expect((container.querySelector('#pase a') as HTMLAnchorElement).getAttribute('href')).toBe('/card-show/comprar?pase');
+  });
+});
+
+describe('CSB-78 `pending`: «Sin lugares por ahora», nunca «Agotado»', () => {
+  const NOW = 'Sin lugares por ahora';
+  it.each([true, false])('boleto del día y pase, venta abierta=%s: sin botón', (onSale) => {
+    const { container, queryByRole } = show(
+      { left: 0, pending: true, reason: onSale ? undefined : 'soldOut' },
+      { ...RAW_PASS, selling: false, reason: 'soldOut', left: 0, pending: true },
+      { onSale },
+    );
+    expect(part(container, '#entradas')).toContain(NOW);
+    expect(part(container, '#pase')).toContain(NOW);
+    expect(container.textContent).not.toContain('Agotado');
+    expect(queryByRole('link', { name: /Comprar/ })).toBeNull();
+  });
+
+  it('los datos para buscadores tampoco dicen «agotado» con `pending`', () => {
+    const ld = (pending: boolean) => {
+      const raw = { ...RAW_ON_SALE_SOON, stage: 'on_sale', event: { ...RAW_EVENT, onSale: true, entry: { name: 'Entrada general', priceCents: 6000, left: 0, pending } } };
+      return (cardShowEventJsonLd(parseCardShowPage(raw)) as { offers: { availability: string } }).offers.availability;
+    };
+    expect(ld(true)).toBe('https://schema.org/LimitedAvailability');
+    expect(ld(false)).toBe('https://schema.org/SoldOut');
+  });
+
+  it('`pending:false` con 0 lugares sigue siendo «Agotado»', () => {
+    const { container } = show({ left: 0, pending: false }, { ...RAW_PASS, left: 0, pending: false });
+    expect(part(container, '#entradas')).toContain('Agotado');
+    expect(part(container, '#pase')).toContain('Agotado');
+    expect(container.textContent).not.toContain(NOW);
   });
 });
