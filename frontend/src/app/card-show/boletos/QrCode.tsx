@@ -70,14 +70,19 @@ export function pickQr(z: typeof Zxing, text: string) {
 }
 
 export function QrCode({ code, label }: { code: string; label: string }) {
+  return <QrImage text={qrText(code)} label={label} />;
+}
+
+/** El mismo dibujo para cualquier texto (el QR de pago de la puerta, §CARDSHOW-PUERTA §3). */
+export function QrImage({ text, label }: { text: string; label: string }) {
   const [qr, setQr] = useState<{ size: number; path: string } | null>(null);
   useEffect(() => {
     let alive = true;
-    void import('@zxing/library').then((z) => alive && setQr(pickQr(z, qrText(code))));
+    void import('@zxing/library').then((z) => alive && setQr(pickQr(z, text)));
     return () => {
       alive = false;
     };
-  }, [code]);
+  }, [text]);
   // Siempre negro sobre blanco (no sigue el tema): es lo que un lector lee.
   if (!qr) return <div className="aspect-square w-full max-w-[280px] bg-[#fff]" aria-hidden="true" />;
   return (
