@@ -53,6 +53,8 @@ export interface DoorCutBody {
   countedCents: number;
   closedByName: string;
   note?: string;
+  /** El «Debía haber» que estaba en pantalla (§11.3): si ya no coincide ⇒ `409 CS_CUT_EXPECTED_CHANGED`. */
+  seenExpectedCents: number;
   clientKey: string;
 }
 export interface DoorCutResult {
@@ -121,8 +123,8 @@ export async function cancelDoorOrder(token: string, orderId: string): Promise<v
 }
 
 /** ⛔ El cuerpo no lleva monto (§3). Repetido ⇒ `200`: tocar otra vez no cobra dos veces. */
-export async function payDoorCash(token: string, orderId: string): Promise<{ number: string; totalCents: number }> {
-  const r = rec(await doorCall(token, `${id(orderId)}/cash`, {}));
+export async function payDoorCash(token: string, orderId: string, deviceLabel: string): Promise<{ number: string; totalCents: number }> {
+  const r = rec(await doorCall(token, `${id(orderId)}/cash`, { deviceLabel }));
   if (r.status !== 'paid') throw new DoorError('error');
   return { number: str(r.number) ?? '', totalCents: cents(r.totalCents) };
 }

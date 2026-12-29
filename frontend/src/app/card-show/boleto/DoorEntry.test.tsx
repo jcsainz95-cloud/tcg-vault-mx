@@ -44,7 +44,7 @@ describe('«Registrar entrada» en /card-show/boleto', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Registrar entrada' }));
     expect(await screen.findByRole('heading', { name: 'PASE ANUAL · Entrada prioritaria' })).toBeInTheDocument();
     const scan = calls.find((c) => c.url.endsWith('/mostrador/scan'))!;
-    expect(JSON.parse(scan.init.body as string)).toEqual({ code: CODE });
+    expect(JSON.parse(scan.init.body as string)).toEqual({ code: CODE, attemptId: expect.any(String) });
     expect((scan.init.headers as Record<string, string>)['X-Mostrador-Token']).toBe('ENLACE');
     await userEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
     expect(screen.queryByTestId('door-result')).toBeNull();

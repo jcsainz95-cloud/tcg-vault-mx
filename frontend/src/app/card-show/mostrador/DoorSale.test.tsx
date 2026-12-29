@@ -201,7 +201,8 @@ describe('efectivo: dos pasos y «pagado» frente a «por pagar»', () => {
     fireEvent.click(confirm);
     await waitFor(() => expect(badge().textContent).toBe('Pagado'));
     expect(sent('POST /orders/o-1/cash')).toHaveLength(1);
-    expect(sent('POST /orders/o-1/cash')[0].body).toEqual({});
+    // §11.4: sigue sin monto; viaja solo la etiqueta del aparato.
+    expect(sent('POST /orders/o-1/cash')[0].body).toEqual({ deviceLabel: expect.stringMatching(/^AP-[A-Z0-9]{4}$/) });
     expect(screen.getByRole('button', { name: 'Atender al siguiente' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Cancelar cobro' })).toBeNull();
   });

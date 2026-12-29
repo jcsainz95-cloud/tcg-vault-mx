@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DoorError } from '@/lib/api/card-show-door';
+import { doorDeviceLabel } from '@/lib/api/card-show-door-device';
 import { cancelDoorOrder, getDoorOrder, payDoorCash, readPayToken, savePayToken, type DoorOrderStatus } from '@/lib/api/card-show-door-sales';
 import type { DoorSaleStrings } from '@/lib/card-show-door-sale-i18n';
 import { doorTime } from '@/lib/card-show-door-i18n';
@@ -57,6 +58,8 @@ export function DoorOrderScreen({
   const [busy, setBusy] = useState(false);
   const [cancelArmed, setCancelArmed] = useState(false);
   const [accessToken] = useState(() => readPayToken(order.orderId));
+  const [device] = useState(doorDeviceLabel);
+  const [cashArmed, setCashArmed] = useState(false);
   const working = useRef(false);
   const asking = useRef(false);
   const due = state.status === 'pending';
@@ -95,7 +98,7 @@ export function DoorOrderScreen({
     setNotice(null);
     try {
       if (what === 'cash') {
-        const paid = await payDoorCash(token, order.orderId);
+        const paid = await payDoorCash(token, order.orderId, device);
         setState({ status: 'paid', method: 'cash', totalCents: paid.totalCents });
       } else {
         await cancelDoorOrder(token, order.orderId);
@@ -118,12 +121,15 @@ export function DoorOrderScreen({
       working.current = false;
       setBusy(false);
       setCancelArmed(false);
+      setCashArmed(false);
     }
   }
 
   const total = formatMoneyCents(state.totalCents, lang);
   const paid = state.status === 'paid';
   const reserved = doorTime(order.reservedUntil);
+  /** Sin la llave del QR este teléfono no sabe si el cliente está pagando en el suyo: el efectivo nunca es lo principal. */
+  const blind = !accessToken;
   const ended =
     state.status === 'expired' ? s.orderClosed
       : state.status === 'cancelled' ? s.cancelled
@@ -148,39 +154,45 @@ export function DoorOrderScreen({
       {due && notice && <p role="alert" className={ALERT_BOX}>{notice}</p>}
       {due && stale && <p role="status" className="border-2 border-text p-3 text-base text-text">{s.checkingState}</p>}
 
-      {due && mode === 'card' && (
+      {due && blind && (
+        <>
+          <p role="note" className={ALERT_BOX}>{s.noCashIfCard}</p>
+          <p className="border-2 border-text p-4 text-base text-text">{s.noQr}</p>
+        </>
+      )}
+      {due && !blind && mode === 'card' && (
         <>
           <p className="font-mono text-sm uppercase tracking-[0.06em] text-muted">{s.cardPending}</p>
-          {accessToken ? (
-            <>
-              <p className="font-serif text-2xl text-text">{s.haveThemScan}</p>
-              <div className="flex justify-center bg-[#fff] p-2 [&_svg]:max-w-[340px]">
-                <QrImage text={payUrl(window.location.origin, order.orderId, accessToken)} label={s.qrAlt} />
-              </div>
-            </>
-          ) : (
-            <p className="border-2 border-text p-4 text-base text-text">{s.noQr}</p>
-          )}
+          <p className="font-serif text-2xl text-text">{s.haveThemScan}</p>
+          <div className="flex justify-center bg-[#fff] p-2 [&_svg]:max-w-[340px]">
+            <QrImage text={payUrl(window.location.origin, order.orderId, accessToken)} label={s.qrAlt} />
+          </div>
         </>
       )}
       {due && reserved && <p className="text-base text-muted">{s.dueBy(reserved)}</p>}
-      {due && mode === 'cash' && sells.cash && (
+      {due && !blind && mode === 'cash' && sells.cash && (
         <button type="button" className={BIG_BTN} disabled={busy} onClick={() => void act('cash')}>
           {s.confirmCash(total)}
         </button>
       )}
+      {due && blind && sells.cash && (
+        <button type="button" className={OUT_BTN} disabled={busy} onClick={() => (cashArmed ? void act('cash') : setCashArmed(true))}>
+          {cashArmed ? s.confirmCash(total) : s.takeCash}
+        </button>
+      )}
+      {due && sells.cash && <p data-testid="door-device" className="text-center font-mono text-xs text-muted">{s.thisDevice(device)}</p>}
 
       <button type="button" className={due ? OUT_BTN : BIG_BTN} onClick={onNext}>
         {s.nextCustomer}
       </button>
       {due && (
         <div className="flex flex-col gap-3 border-t border-border pt-4">
-          {mode === 'card' && sells.cash && (
+          {!blind && mode === 'card' && sells.cash && (
             <button type="button" className={OUT_BTN} disabled={busy} onClick={() => { setNotice(null); setMode('cash'); }}>
               {s.takeCash}
             </button>
           )}
-          {mode === 'cash' && sells.card && (
+          {!blind && mode === 'cash' && sells.card && (
             <button type="button" className={OUT_BTN} disabled={busy} onClick={() => { setNotice(null); setMode('card'); }}>
               {s.card}
             </button>

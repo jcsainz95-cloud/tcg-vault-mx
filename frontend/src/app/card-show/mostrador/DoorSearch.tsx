@@ -8,6 +8,9 @@ import type { MostradorLang } from '@/lib/card-show-mostrador-i18n';
 import { BIG_BTN } from './buttons';
 
 export const SEARCH_DEBOUNCE_MS = 300;
+export const SEARCH_MIN_LETTERS = 3;
+/** Un número de compra (`123`, `CS-000123`) se busca desde el primer dígito (§2.1). */
+const searchable = (term: string) => term.length >= SEARCH_MIN_LETTERS || /^(cs-?)?\d+$/i.test(term);
 
 export function DoorSearch({
   s,
@@ -33,7 +36,7 @@ export function DoorSearch({
 
   useEffect(() => {
     setProblem(null);
-    if (term.length < 2) {
+    if (!searchable(term)) {
       setItems(null);
       setLoading(false);
       return;

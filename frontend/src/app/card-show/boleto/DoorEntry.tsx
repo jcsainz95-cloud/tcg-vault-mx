@@ -51,8 +51,9 @@ export function DoorEntry() {
         className={BIG_BTN}
         onClick={() => {
           const code = codeFromQr(window.location.hash.slice(1));
-          if (code === null) door.reject();
-          else void door.run(() => scanDoor(staff.token, code));
+          if (code === null) return door.reject();
+          const attemptId = globalThis.crypto.randomUUID();
+          void door.run(() => scanDoor(staff.token, code, attemptId));
         }}
       >
         {s.registerEntry}

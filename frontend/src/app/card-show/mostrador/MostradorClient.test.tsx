@@ -131,7 +131,7 @@ describe('lector', () => {
     await frames();
     expect(posted('/scan')).toHaveLength(1);
     expect(screen.getByRole('heading', { name: 'Pasa' })).toBeInTheDocument();
-    expect(JSON.parse(posted('/scan')[0]!.init.body as string)).toEqual({ code: CODE });
+    expect(JSON.parse(posted('/scan')[0]!.init.body as string)).toEqual({ code: CODE, attemptId: expect.any(String) });
     expect(getUserMedia).toHaveBeenCalledWith(expect.objectContaining({ video: expect.objectContaining({ facingMode: { ideal: 'environment' } }) }));
 
     // «Siguiente» vuelve solo al lector; el mismo boleto, aún enfrente, no se relee de inmediato.
@@ -276,7 +276,9 @@ describe('sin red', () => {
     await userEvent.click(within(box).getByRole('button', { name: 'Reintentar' }));
     await resolved();
     expect(screen.getByRole('heading', { name: 'Pasa' })).toBeInTheDocument();
-    expect(posted('/scan').map((c) => c.init.body)).toEqual([JSON.stringify({ code: CODE }), JSON.stringify({ code: CODE })]);
+    const [first, second] = posted('/scan').map((c) => c.init.body as string);
+    expect(JSON.parse(first!)).toEqual({ code: CODE, attemptId: expect.any(String) });
+    expect(second).toBe(first);
   });
 
   it('una petición colgada se corta a los 10 s y dice sin conexión', async () => {
@@ -310,15 +312,15 @@ describe('búsqueda y «Marcar llegada»', () => {
     return screen.getByRole('searchbox');
   };
 
-  it('con 1 letra no pregunta; con 2 sí, y «Marcar llegada» llama `checkin` y muestra el resultado', async () => {
+  it('con 2 letras no pregunta; con 3 sí, y «Marcar llegada» llama `checkin` y muestra el resultado', async () => {
     ticketsAnswer = { items: [ITEM, { ...ITEM, kind: 'pass', id: 'p-1', attendee: 'Otra Inventada', date: null, used: 1, entries: 3, arrivedAt: '2027-04-17T16:32:00.000Z' }] };
     const box = await open();
-    await userEvent.type(box, 'p');
+    await userEvent.type(box, 'pe');
     await act(() => new Promise((r) => setTimeout(r, 450)));
     expect(calls.some((c) => c.url.includes('/tickets?'))).toBe(false);
-    await userEvent.type(box, 'e');
+    await userEvent.type(box, 'r');
     const rows = await screen.findAllByTestId('door-row');
-    expect(calls.at(-1)!.url).toContain('/tickets?q=pe');
+    expect(calls.at(-1)!.url).toContain('/tickets?q=per');
     expect(rows[1]).toHaveTextContent('Ya usó esta edición (10:32)');
     expect(rows[1]).toHaveTextContent('Pase anual');
     expect(rows[1]).toHaveTextContent('Usadas 1 de 3');
@@ -326,7 +328,7 @@ describe('búsqueda y «Marcar llegada»', () => {
     await userEvent.click(within(rows[0]!).getByRole('button', { name: /Marcar llegada/ }));
     await resolved();
     expect(screen.getByRole('heading', { name: 'Pasa' })).toBeInTheDocument();
-    expect(JSON.parse(posted('/checkin')[0]!.init.body as string)).toEqual({ kind: 'day', id: 't-1' });
+    expect(JSON.parse(posted('/checkin')[0]!.init.body as string)).toEqual({ kind: 'day', id: 't-1', attemptId: expect.any(String) });
     // «Siguiente» ⇒ búsqueda limpia.
     await userEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
     expect(screen.getByRole('searchbox')).toHaveValue('');

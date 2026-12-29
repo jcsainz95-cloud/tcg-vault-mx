@@ -28,6 +28,9 @@ const es = {
   note: 'Nota (obligatoria si no cuadra)',
   yourName: 'Tu nombre',
   closeCount: 'Cerrar corte',
+  // — anexo §11.3 y §11.5 —
+  cutChanged: (amount: string) => `Entró otro cobro en efectivo. Ahora debía haber ${amount}; cuenta otra vez.`,
+  noCashIfCard: 'Si está pagando con tarjeta, no cobres efectivo.',
   // — propios de la pantalla —
   unit: (amount: string) => `Precio de hoy: ${amount} por persona`,
   unitUnknown: 'El total por persona lo confirma el sistema al cobrar.',
@@ -86,6 +89,9 @@ const es = {
   done: 'Listo',
   retry: 'Reintentar',
   loading: 'Cargando…',
+  cutLower: (amount: string) => `La cifra cambió: ahora debía haber ${amount}; cuenta otra vez.`,
+  cutGone: 'Ese día ya se cortó desde otro teléfono.',
+  thisDevice: (label: string) => `Este aparato: ${label}`,
 };
 
 export type DoorSaleStrings = typeof es;
@@ -113,6 +119,8 @@ const en: DoorSaleStrings = {
   note: 'Note (required if it does not balance)',
   yourName: 'Your name',
   closeCount: 'Close count',
+  cutChanged: (amount) => `Another cash payment came in. Expected is now ${amount}; count again.`,
+  noCashIfCard: 'If they are paying by card, do not take cash.',
   unit: (amount) => `Today's price: ${amount} per person`,
   unitUnknown: 'The system confirms the price per person when charging.',
   person: (n) => `Person ${n}`,
@@ -170,6 +178,9 @@ const en: DoorSaleStrings = {
   done: 'Done',
   retry: 'Retry',
   loading: 'Loading…',
+  cutLower: (amount) => `The figure changed: expected is now ${amount}; count again.`,
+  cutGone: 'That day was already counted from another phone.',
+  thisDevice: (label) => `This device: ${label}`,
 };
 
 export const SALE_STRINGS: Record<MostradorLang, DoorSaleStrings> = { es, en };

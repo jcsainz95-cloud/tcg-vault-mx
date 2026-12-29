@@ -187,9 +187,14 @@ export async function doorCall(token: string, path: string, body?: unknown, sign
 }
 
 export const getDoorSummary = async (token: string): Promise<DoorSummary> => parseDoorSummary(await doorCall(token, '/summary'));
-export const scanDoor = async (token: string, code: string): Promise<DoorCheck> => parseDoorCheck(await doorCall(token, '/scan', { code }));
-export const checkinDoor = async (token: string, kind: DoorKind, id: string): Promise<DoorCheck> =>
-  parseDoorCheck(await doorCall(token, '/checkin', { kind, id }));
+/**
+ * `attemptId` (§11.2): nuevo en cada lectura o toque y repetido SOLO por «Reintentar», para que quien acaba de entrar y
+ * perdió la respuesta vea «Pasa» y no «Ya entró». Quien llama lo genera fuera de la petición que se repite.
+ */
+export const scanDoor = async (token: string, code: string, attemptId: string): Promise<DoorCheck> =>
+  parseDoorCheck(await doorCall(token, '/scan', { code, attemptId }));
+export const checkinDoor = async (token: string, kind: DoorKind, id: string, attemptId: string): Promise<DoorCheck> =>
+  parseDoorCheck(await doorCall(token, '/checkin', { kind, id, attemptId }));
 export const searchDoorTickets = async (token: string, q: string, signal?: AbortSignal): Promise<DoorTicket[]> =>
   parseDoorTickets(await doorCall(token, `/tickets?q=${encodeURIComponent(q)}`, undefined, signal));
 

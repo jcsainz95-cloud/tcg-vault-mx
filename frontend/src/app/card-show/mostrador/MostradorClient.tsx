@@ -11,6 +11,7 @@ import type { MostradorLang } from '@/lib/card-show-mostrador-i18n';
 import { SALE_STRINGS } from '@/lib/card-show-door-sale-i18n';
 import { formatMoneyCents } from '@/lib/format';
 import { BIG_BTN, OUT_BTN } from './buttons';
+import { doorDeviceLabel } from '@/lib/api/card-show-door-device';
 import { DoorCut } from './DoorCut';
 import { DoorOrderScreen, type DoorOrderRef } from './DoorOrderScreen';
 import { DoorPending } from './DoorPending';
@@ -38,7 +39,9 @@ export function MostradorClient({ token }: { token: string }) {
   const [searchTurn, setSearchTurn] = useState(0);
   const [order, setOrder] = useState<DoorOrderRef | null>(null);
 
+  const [device, setDevice] = useState<string | null>(null);
   useEffect(() => setLang(readDoorLang()), []);
+  useEffect(() => setDevice(doorDeviceLabel()), []);
   // Cada pantalla se ve desde arriba (el alta es larga y el cobro va en su inicio).
   useEffect(() => {
     document.documentElement.scrollTop = 0;
@@ -75,10 +78,15 @@ export function MostradorClient({ token }: { token: string }) {
 
   function read(text: string) {
     const code = codeFromQr(text);
-    if (code === null) door.reject();
-    else void door.run(() => scanDoor(token, code));
+    if (code === null) return door.reject();
+    // Fuera de la petición: «Reintentar» la repite con el MISMO `attemptId`.
+    const attemptId = globalThis.crypto.randomUUID();
+    void door.run(() => scanDoor(token, code, attemptId));
   }
-  const checkin = (t: DoorTicket) => void door.run(() => checkinDoor(token, t.kind, t.id));
+  const checkin = (t: DoorTicket) => {
+    const attemptId = globalThis.crypto.randomUUID();
+    void door.run(() => checkinDoor(token, t.kind, t.id, attemptId));
+  };
 
   function next() {
     door.close();
@@ -117,6 +125,8 @@ export function MostradorClient({ token }: { token: string }) {
   }
 
   const day = summary?.day ?? null;
+  // Fuera de un día de evento no se busca por nombre (§11.4). Sin resumen (sin red) no se sabe: no se bloquea.
+  const noSearch = summary !== null && day === null;
   const counts: [string, number][] = summary
     ? [
         [s.arrived, summary.arrived],
@@ -187,7 +197,7 @@ export function MostradorClient({ token }: { token: string }) {
           <button type="button" className="min-h-[112px] w-full border-2 border-text bg-text px-4 font-mono text-3xl uppercase tracking-[0.06em] text-primary-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" onClick={() => setView('scan')}>
             {s.scan}
           </button>
-          <button type="button" className={OUT_BTN} onClick={() => setView('search')}>
+          <button type="button" className={OUT_BTN} disabled={noSearch} onClick={() => setView('search')}>
             {s.searchButton}
           </button>
           {day && (
@@ -206,6 +216,11 @@ export function MostradorClient({ token }: { token: string }) {
           <button type="button" className={OUT_BTN} onClick={() => setView('cut')}>
             {sale.cut}
           </button>
+          {device && (
+            <p data-testid="door-device" className="text-center font-mono text-xs text-muted">
+              {sale.thisDevice(device)}
+            </p>
+          )}
         </>
       )}
 
@@ -222,16 +237,21 @@ export function MostradorClient({ token }: { token: string }) {
         <>
           <h1 className="sr-only">{s.scan}</h1>
           <Scanner s={s} paused={door.outcome !== null} onRead={read} />
-          <button type="button" className={OUT_BTN} onClick={() => setView('search')}>
+          <button type="button" className={OUT_BTN} disabled={noSearch} onClick={() => setView('search')}>
             {s.searchButton}
           </button>
+          {noSearch && <p className="text-base text-muted">{s.noEventToday}</p>}
         </>
       )}
 
       {view === 'search' && (
         <>
           <h1 className="sr-only">{s.searchButton}</h1>
-          <DoorSearch key={searchTurn} s={s} lang={lang} token={token} onCheckin={checkin} onLinkDead={linkDead} />
+          {noSearch ? (
+            <p className="border-2 border-text p-3 text-base text-text">{s.noEventToday}</p>
+          ) : (
+            <DoorSearch key={searchTurn} s={s} lang={lang} token={token} onCheckin={checkin} onLinkDead={linkDead} />
+          )}
           <button type="button" className={OUT_BTN} onClick={() => setView('scan')}>
             {s.scan}
           </button>
