@@ -182,46 +182,59 @@ Fuera de la app: `scripts/db-disk-watch.sh:89-90,231` cuenta filas por día; los
 
 **Fuera de alcance:** dejar de escribir la fila diaria sin cambio (segundo paso), compactar la tabla (`VACUUM FULL`/repack), tocar `tcgcsv_singles` u otras fuentes, quitar o añadir índices.
 
-## §PRECIOS-RETENCION-2 · PROPUESTA SIN CONSTRUIR: frenar el crecimiento de `PriceReference` (2026-12-28; dueño: «Creo es mejor cerrar eso no creo que se ocupe y con eso podemos limitar el crecimiento de la base» ⇒ sin gráfica de precio por carta; `pricing` = dinero ⇒ gates qa + seguridad-lead)
+## §PRECIOS-RETENCION-2 · NORMA B, POR CONSTRUIR: el mismo job recorta también TCGplayer, PPT y pokemontcg.io (2026-12-29; dueño: «Creo es mejor cerrar eso no creo que se ocupe y con eso podemos limitar el crecimiento de la base»; `pricing` = dinero ⇒ gates qa + seguridad-lead; sin endpoint, env ni migración; solo `backend`)
 
-**Orden propuesto:** B (recortar) → A0 (frescura del árbitro) → A (no insertar sin cambio). Con la limpieza del paso 1, cardmarket/tcgdex ya tienen tope (≈ 55 mil/día × 14 ≈ 0.77 M + última por serie); lo que sigue creciendo es el resto, ≈ 14.7 mil/día (≈ 5.4 M/año), casi todo `tcgcsv_singles`. **B frena el crecimiento; A solo reduce el tamaño estable.** Rutas bajo `backend/src/modules/`.
+Amplía `price-reference-retention` (`backend/src/modules/pricing/price-reference-retention.service.ts`). Sustituye de §PRECIOS-RETENCION: punto 1 (`IS NULL`), «sin cursor» y los campos de bitácora del punto 4, RET-3 y RET-4. Lo demás sigue.
 
-**B. Plazos** (mismo job, mismas condiciones: nunca manual ni `graded_estimate`, la última de cada serie se queda siempre; `plazo = max(tabla, frescura del árbitro + 7)`).
+**B1. Plazos: UNA tabla de constantes en el servicio**, `Record<PriceSource, número | null>` (`null` = no se toca; una fuente nueva no compila sin decidirlo).
 
-| Fuente (filas 12-28; altas/día) | Guardar | Razón · qué se pierde |
+| Fuente | Días | Nota |
 |---|---|---|
-| `tcgcsv_singles` (1.74 M; 13.6 mil) | 30 días | lector más largo = 14 días; margen para investigar un precio raro · precio de hace > 30 días |
-| `pokemonpricetracker` (63 mil; ≈ 480) | 30 días | igual a `PPT_LINKED_FRESHNESS_DAYS` (`pricing/pricing.service.ts:648`) |
-| `pokemontcg_io` (49 mil; ≈ 370) | 14 días | lector más largo = 7 (eco) |
-| `tcgcsv` sellado (22 mil; ≈ 215) | todo | única serie que alimenta la gráfica apagada; ≈ 35 MB/año · recortarla es irreversible |
+| `cardmarket`, `tcgdex` | 14 | paso 1 |
+| `tcgcsv_singles` | **lo que elija el dueño** (30 recomendado / 14 / `null`) | sin respuesta al construir ⇒ `null`: borrar es irreversible |
+| `pokemonpricetracker` | 30 | nunca menor que `PPT_LINKED_FRESHNESS_DAYS` (`pricing.service.ts:648`): PPT-22 ya ignora lo más viejo |
+| `pokemontcg_io` | 14 | no vota en el árbitro |
+| `tcgcsv` (sellado), `manual`, `poketrace` | `null` | |
 
-**Lectores que piden historia de estas fuentes.**
+`diasFuente = max(14, tabla, price_arbiter_freshness_days + 7)` (PPT además ≥ su constante); `corteFuente = hoy(UTC) − diasFuente`. Dial ilegible ⇒ no se borra nada de ninguna fuente.
 
-| Lector | Cuánto atrás | Efecto de B |
+**B2. Qué se borra** (todo a la vez). Serie = `(cardId, productType, gradeKey, finish, cardProductId, source, refKind)`; `cardProductId` se compara `IS NOT DISTINCT FROM` (nulo solo con nulo); fecha efectiva = `evidenceDate ?? capturedDate`.
+1. Fuente con días, `isManualOverride=false`, `refKind='market'` (incluye graded de mercado; `graded_estimate` no).
+2. `capturedDate < corte` Y fecha efectiva `< corte`.
+3. Otra fila de la MISMA serie, no manual, `priceMxnCents > 0`, con `capturedDate` y fecha efectiva estrictamente mayores, y con `priceUsdCents` si la borrada lo tiene. La fila vigente de una serie estable (captura vieja, evidencia de hoy) nunca cumple 2 ni 3.
+4. **Mínimo histórico** (`findPatternStampRefs`), solo filas con `cardProductId`, `raw`/`raw:NM` y precio > 0: existe `m` del mismo `cardProductId`, `raw`/`raw:NM`, `market`, no manual, > 0, `m.capturedDate < hoy`, y (`m.priceMxnCents` menor, o igual con `capturedDate` mayor), de cualquier fuente y acabado. Así la fila del mínimo de cada producto nunca sale. ⛔ No se condiciona a «patrón con ≥ 2 productos»: un duplicado o una reclasificación posteriores compararían historia ya borrada.
+
+**B3. Mecanismo.** Una sola sentencia por lote con `(fuente, corte)` parametrizados; lotes de 5,000, tandas de 100 cartas, candado compartido y pausa como hoy. **El tope de 500,000 filas / 10 min es uno, compartido** entre fuentes (se recorre por carta: ninguna fuente se queda sin turno). Nuevo: con `capReached`, la bitácora guarda `resumeAfterCardId` (última tanda terminada; id de catálogo) y la corrida siguiente empieza ahí y da la vuelta: sin eso, un recorrido de > 10 min nunca llegaría a las últimas cartas. Bitácora por corrida: `daysBySource`, `cutoffBySource`, `deleted`, `deletedBySource`, `batches`, `capReached`, `durationMs`, `error`. Actualizar los comentarios `MONEY-REF-EXEMPT`/`PPT-22-EXEMPT` (ahora sí toca PPT).
+
+**B4. Lectores** (bajo `backend/src/modules/`). Lo que toma la última por `capturedDate` o por fecha efectiva, o pregunta si existe algo desde un día, no cambia: la fila que lo responde no tiene otra que la domine en ambas.
+
+| Lector | Atrás | Veredicto |
 |---|---|---|
-| `priceHistory` (auditoría; `pricing.service.ts:4022`, `pricing.controller.ts:752`; sin uso hallado en `frontend/src`) | todo | ve solo el plazo |
-| `marketMovesSince`, correo 8:00 (`pricing.service.ts:1213,1220-1224`) | 14 días antes del fallo más viejo del correo | ninguno |
-| Freno y `PriceReviewCase` (`:1298,1333`; base congelada en el caso) | la fila anterior al cambio de hoy | ninguno (esa fila se confirmó ayer) |
-| `PriceEvidence` (tabla propia) y promoción (`price-evidence-promotion.ts:29`, 4 días); `price-evidence.service.ts:667` (la última) | ≤ 4 días | ninguno |
-| `providers/tcgcsv-prior-refs.ts:16`, `catalog/link-exceptions.service.ts:185` | existencia, cualquier día | ninguno: queda la última por producto+acabado |
-| `findPatternStampRefs` (`pricing.service.ts:1526-1538`) | **mínimo de toda la historia** | **puede cambiar qué producto gana** |
-| Valor de set con `asOf` (`catalog/set-value.service.ts:197`) | histórico; el job no lo pasa (lee `SetValueSnapshot`) | ninguno |
-| Gráfica de sellado (`catalog/sealed-catalog.service.ts:645-662`, `sealed_value_trend=off`) | hasta todo | ninguno si el sellado se conserva |
-| Estimado PSA (`price-ingest.service.ts:2662`, 30 días) y diales graded | ventana o última | ninguno |
-| Reportes y tablero (`admin/admin.service.ts:2318`, último `createdAt`); bóveda usa `PortfolioSnapshot` | última | ninguno (Grep de `priceReference.` en `admin/`: un solo lector) |
+| `findPatternStampRefs` (`pricing/pricing.service.ts:1526-1538`; lo usan alta, buylist, cotizador) | mínimo de todo | igual por B2.4 |
+| Freno: base «antes de hoy» (`pricing.service.ts:1298,1333`); caso `PriceReviewCase` con base congelada | previas | igual: toda borrada es rancia por captura Y por evidencia, con el código de hoy y con A0 (supone `evidenceDate >= capturedDate`, como escriben `:3330,3438`) |
+| Correo 8:00 `marketMovesSince` (`:1202-1232`) | 14 días antes del fallo | igual si la serie se confirma a diario y el fallo tiene < `diasFuente − 1` días; si no, solo puede faltar el «antes» (informativo) |
+| `getReferencesBatch`, por producto, separados (`:1679,1802,1927`), ambigüedad (`:525`), `effective-variant.ts:22,61`, hermana (`auto-link-price-gate.service.ts:175`) | última | igual |
+| `price-evidence.service.ts:667` (última), `price-evidence-promotion.ts:27` (4 días), `providers/tcgcsv-prior-refs.ts:16` (existencia) | ≤ 4 días o existencia | igual; `PriceEvidence` es tabla propia y no se toca |
+| Estimado PSA (`price-ingest.service.ts:2662`), `supply/supply-suggest.service.ts:112` (14 días) | ventana | igual |
+| `priceHistory` (`pricing.service.ts:4022`, auditoría admin) | todo | **cambia a propósito**: plazo + última + mínimos |
+| Gráfica de sellado (`catalog/sealed-catalog.service.ts:645`), valor de set (`set-value.service.ts:190`, sin `asOf`), admin | sellado / última | no toca / igual |
 
-Cambios que B exige: (1) la serie incluye `cardProductId`: la dominancia pasa a `IS NOT DISTINCT FROM` y sale el filtro `IS NULL` (hoy `price-reference-retention.service.ts:170,181`); (2) **no borrar** filas de productos de patrón cuando su (carta, código) tiene ≥ 2 productos: único caso en que el mínimo decide, así el comportamiento no cambia. RET-3 y RET-4 se reescriben. Libera ≈ 1.3 M filas (1.74 M − ≈ 0.41 M del plazo − últimas por serie; estas **NO MEDIDAS**); con tope de 500 mil/día, ≥ 3 corridas.
+**AUTO.** (a) cron diario 10:20 UTC ya programado; (b) 3 intentos de BullMQ y la corrida siguiente; (c) ante duda se conserva; (d) series y mínimos salen de los datos, el cursor evita que más cartas dejen cola sin limpiar. Libera ≈ 1.3 M filas con 30 días (**NO MEDIDO**); frena el crecimiento, no achica la base.
 
-**A0. Prerrequisito y defecto vigente (leído en código, no reproducido).** La frescura del árbitro se mide por `capturedDate`: `arbiterCandidatesBySource` (`pricing.service.ts:615`) → `common/robust-market.ts:160`. `tcgcsv_singles` ya escribe solo si cambia (`:3322-3333`), así que un precio estable > 7 días **hoy deja de votar** aunque se confirme a diario. Cambio: `capturedDate` de la candidata = `evidenceDate ?? capturedDate` (un punto; alcanza `admittedFreshQuotes`, venta sin base y `quotesSnapshot`). La base «antes de hoy» (`:1298,1333`) sigue por `capturedDate`. **Puede mover precios publicados**: construir primero en sombra (la corrida registra sola en `AuditLog` cuántas variantes k/N cambiarían y cuánto), activar con ese número a la vista.
+**Aceptación (qa, Postgres real).**
+- RET2-1 Por fuente con días, serie de 60 ⇒ quedan las del plazo y la última (también con `cardProductId` y graded de mercado). `tcgcsv`, manuales y `graded_estimate` intactas; fuente en `null` ⇒ 0 borrados suyos.
+- RET2-2 Dial 7 ⇒ plazos de la tabla; 30 ⇒ 37 en todas; ilegible ⇒ 0 y job fallido. Un valor de tabla bajo su piso no lo baja.
+- RET2-3 Serie estable (captura hace 60 días, evidencia hoy) ⇒ su vigente sigue. Dos filas donde la de captura más nueva tiene evidencia más vieja ⇒ siguen las dos.
+- RET2-4 Antes y después idénticos todos los lectores de RET-4 más `getSeparateProductsByCard`, `findPatternStampRefs`, `canonicalProductId`, `priorTcgcsvRefKeys`, `coverageOf` y estimado PSA; fixture con productos normales, separados, hermanas y dos del mismo patrón con el mínimo en una fila vieja.
+- RET2-5 Segundo producto del patrón creado DESPUÉS de limpiar ⇒ mismo ganador que sin limpiar; con manual más barato que luego se quita, igual.
+- RET2-6 `arbiterDetailForKeys` y `arbiterPreviewWithCandidates`: mismo resultado, base y decisión (retiene / libera), incluido hueco de 60 días con fila nueva hoy. Ninguna borrada tiene una de sus dos fechas ≥ `hoy − (frescura + 7)`.
+- RET2-7 Correo 8:00 idéntico con series diarias y fallos de 0 a 12 días.
+- RET2-8 Tope reducido con fuentes mezcladas ⇒ se respeta, la siguiente reanuda por el cursor, da la vuelta y una final borra 0. RET-6, 7 y 8 siguen verdes.
 
-**A. No insertar sin cambio (cardmarket y tcgdex), sin migración.** En `persistArbiterReferenceIn` (`:3409-3462`): «igual» = tcgdex: mismo `priceUsdCents`; cardmarket: `usdToMxnCents(EUR de hoy, fxRate, fxBufferPct guardados) == priceMxnCents` (exacto: hoy `:3419-3420` descarta la tasa en EUR y basta con guardarla en esas dos columnas). Igual ⇒ UPDATE de la fila vigente: `evidenceDate` (nunca retrocede), `priceMxnCents`, `fxRate`, `fxBufferPct` del día (el precio queda como hoy). Distinto ⇒ fila nueva. Fecha de fuente anterior a la vigente ⇒ se ignora. Filas viejas de cardmarket sin tasa ⇒ se inserta una vez y queda (sin backfill).
-Descartadas: columna EUR (migración, sin ganancia); tolerancia en MXN (deja precios hasta ese % atrasados; dinero).
-Lectores que hoy toman `capturedDate` como «último visto» y deben pasar a fecha efectiva en la misma entrega: `catalog/auto-confirm-shadow.service.ts:228,232`; `supply/supply-suggest.service.ts:114-124` (además, comparar el salto dentro de la misma fuente: con filas dispersas compararía fuentes distintas); `price-ingest.service.ts:2667` (si no, un raw estable > 30 días pierde el estimado PSA; hoy ya pasa con `tcgcsv_singles`). Sin cambio: `marketMovesSince`, limpieza (dominancia por ambas fechas; la vigente nunca se borra), lectores ya efectivos (`effective-variant.ts`, `auto-link-price-gate.service.ts:182`, `:494`).
-Ahorro: hasta ≈ 55 mil altas/día, por la fracción que no cambia, **NO MEDIDA** (se usan promedios `avg`/`avg-holo` de cardmarket, que pueden moverse a diario). Se mide antes de construir A con un contador automático igual/distinto en la corrida diaria. Cada fila sin cambio sigue costando un UPDATE.
+**Atacar (seguridad-lead).** Mutar cada condición de B2 y cada corte por fuente (una prueba en rojo); nulos en `cardProductId`, `evidenceDate`, `priceUsdCents`; bordes de fecha; lote que borre testigo y testigueado a la vez; reescritura del mismo día o `deleteMany` de `auto-link-admin.service.ts:151` tras limpiar; filas con `evidenceDate < capturedDate`; cursor apuntando a carta borrada; que ningún HTTP, dial ni env baje un piso.
 
-**AUTO.** (a) el cron diario 10:20 UTC (B) y la ingesta diaria (A); (b) reintentos de BullMQ y la corrida siguiente; (c) ante duda no se borra y se escribe la fila; (d) series derivadas de los datos.
-**Aceptación.** B1 por fuente, serie de 60 días ⇒ quedan las del plazo y la última. B2 RET-4 idéntico con filas de producto y con dos productos del mismo patrón cuyo mínimo está en una fila vieja. A1 precio estable 30 días ⇒ una fila, vota y sigue fresco. A2 cardmarket con EUR igual y FX distinto ⇒ una fila, MXN de hoy; EUR +1 centavo ⇒ dos.
-**No hace.** No devuelve espacio a la base (Postgres lo reutiliza); compactar queda fuera.
+**Pendiente, otro hilo:** A0 (frescura del árbitro por `evidenceDate ?? capturedDate`; hoy un precio estable > 7 días deja de votar, `pricing.service.ts:615` → `common/robust-market.ts:160`) y luego A (cardmarket/tcgdex sin fila nueva si no cambia).
+**Fuera de alcance:** compactar la tabla, borrar sellado.
 
 ## §SEGURO-DIN · Seguro de envío por valor real
 2026-12-20 §SEGURO-DIN: seguro por valor real (D redondeado a pasos de MX$500, mínimo MX$500, tope MX$10,000); el costo lo da la paquetería; la tabla queda de respaldo; la curva se mide sola a diario; reversión con `shipping_insurance_mode=tiers`. Entrega en L1 (regla y ajustes) y L2 (job diario). Contrato: `API_CONTRACT_SEGURO_DINAMICO.md`.
