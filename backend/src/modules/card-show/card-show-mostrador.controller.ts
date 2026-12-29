@@ -7,7 +7,7 @@ import { StrictBodyPipe } from '../wishlist/dto/wishlist.dto';
 import { CardShowBodySizeGuard } from './body-size.guard';
 import { CardShowMostradorGuard, MostradorRequest } from './card-show-mostrador.guard';
 import { CardShowThrottleService } from './card-show-throttle.service';
-import { CreateCardShowDoorOrderDto } from './eventos/card-show-door.dto';
+import { CreateCardShowDoorOrderDto, DoorCashDto, DoorCutDto } from './eventos/card-show-door.dto';
 import { CardShowDoorService } from './eventos/card-show-door.service';
 import { ORDER_GATE } from './eventos/card-show-order-gate';
 import { CardShowOrdersService } from './eventos/card-show-orders.service';
@@ -96,5 +96,25 @@ export class CardShowMostradorController {
   @Post('orders/:id/cancel')
   cancel(@Param('id') id: string) {
     return this.door.cancel(id);
+  }
+
+  /** ⛔ El cuerpo no acepta monto. Repetido ⇒ `200`. */
+  @HttpCode(HttpStatus.OK)
+  @Post('orders/:id/cash')
+  cash(@Param('id') id: string, @Body(new StrictBodyPipe(DoorCashDto)) dto: Record<string, unknown>) {
+    return this.door.cash(id, (dto as unknown as DoorCashDto).deviceLabel);
+  }
+
+  @Get('cut')
+  cut() {
+    return this.door.cut();
+  }
+
+  /** `201` corte nuevo; `200` el mismo (mismo `clientKey`). */
+  @Post('cut')
+  async closeCut(@Body(new StrictBodyPipe(DoorCutDto)) dto: Record<string, unknown>, @Res({ passthrough: true }) res: Response) {
+    const { created, cut } = await this.door.closeCut(dto as unknown as DoorCutDto);
+    res.status(created ? HttpStatus.CREATED : HttpStatus.OK);
+    return cut;
   }
 }

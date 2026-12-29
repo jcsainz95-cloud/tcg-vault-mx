@@ -9,6 +9,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CardShowBackupListService } from './card-show-backup-list.service';
+import { CardShowCashMailService } from './card-show-cash-mail.service';
 import { CardShowMailQueueService } from './card-show-mail-queue.service';
 import { ORDER_HOLD_MS, ORDER_NO_CAPACITY_MS } from './card-show-order-lock.util';
 import { CardShowPaymentsService } from './card-show-payments.service';
@@ -28,6 +29,7 @@ export class CardShowOrderJobsService {
     private readonly settlement: CardShowSettlementService,
     private readonly mailQueue: CardShowMailQueueService,
     private readonly backupList: CardShowBackupListService,
+    private readonly cashMail: CardShowCashMailService,
   ) {}
 
   /** §CARDSHOW-PUERTA §2.3 (cada 5 min): la lista de respaldo de los días que abren en ≤ 2 h. */
@@ -35,9 +37,11 @@ export class CardShowOrderJobsService {
     return this.backupList.run(nowMs);
   }
 
-  /** La cola de correos (cada minuto): boletos, avisos de devolución y alertas de dinero. */
-  sendMail(nowMs: number = Date.now()): Promise<{ sent: number; failed: number }> {
-    return this.mailQueue.run(nowMs);
+  /** La cola de correos (cada minuto): boletos, avisos de devolución, alertas de dinero y caja de la puerta. */
+  async sendMail(nowMs: number = Date.now()): Promise<{ sent: number; failed: number }> {
+    const queue = await this.mailQueue.run(nowMs);
+    const cash = await this.cashMail.run(nowMs);
+    return { sent: queue.sent + cash.sent, failed: queue.failed + cash.failed };
   }
 
   /**

@@ -26,6 +26,10 @@ import {
   renderTicketWithoutDayAlert,
   renderBackupList,
   BackupListParams,
+  renderCashCut,
+  renderCashCutOpen,
+  CashCutParams,
+  CashCutOpenParams,
 } from './card-show-internal.templates';
 import { BuyerRefundParams, MoneyAlert, renderBuyerRefund, renderMoneyAlert, renderTicketMail, TicketMailParams } from './eventos/card-show-ticket.templates';
 
@@ -405,6 +409,20 @@ export class CardShowMailService {
   }
 
   /** `true` si el transporte lo aceptó. El fallo se anota solo con el tipo de error (el mensaje puede traer la dirección). */
+  /** §CARDSHOW-PUERTA §3.1: correos de caja, al buzón interno sin copia (nunca un `@jakomi.mx`). */
+  async sendCashCut(params: CashCutParams): Promise<boolean> {
+    return this.deliver('corte de caja', { to: this.ownInbox(), ...renderCashCut(params), from: this.from(), idempotencyKey: `cs-cut-${params.cutId}`, redactBody: true });
+  }
+
+  async sendCashCutOpen(params: CashCutOpenParams): Promise<boolean> {
+    return this.deliver('corte sin cerrar', { to: this.ownInbox(), ...renderCashCutOpen(params), from: this.from(), idempotencyKey: `cs-cut-open-${params.dayId}` });
+  }
+
+  private ownInbox(): string {
+    const own = this.internalTo().split(',').map((a) => a.trim()).filter((a) => a !== '' && !/@(?:[a-z0-9-]+\.)*jakomi\.mx\s*>?\s*$/i.test(a));
+    return own.length ? own.join(', ') : DEFAULT_INTERNAL_TO;
+  }
+
   private async deliver(what: string, msg: Parameters<MailPort['send']>[0]): Promise<boolean> {
     try {
       await this.mail.send(msg);

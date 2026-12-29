@@ -242,3 +242,48 @@ export function renderBackupList(p: BackupListParams): { subject: string; html: 
   });
   return { subject, html, text: `${[prose, notice, '', ...lineas].join('\n')}\n` };
 }
+
+export interface CashCutParams {
+  cutId: string;
+  date: string;
+  eventName: string;
+  seq: number;
+  expectedCents: number;
+  countedCents: number;
+  diffCents: number;
+  closedByName: string;
+  note: string | null;
+}
+
+export interface CashCutOpenParams {
+  dayId: string;
+  date: string;
+  eventName: string;
+  expectedCents: number;
+  cashOrders: number;
+}
+
+const pesos = (cents: number): string => `$${(Math.abs(cents) / 100).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+function cashMail(subject: string, lines: string[]): { subject: string; html: string; text: string } {
+  const html = mailShell({ locale: 'es', title: subject, preheader: lines[0], blocks: lines.map(proseRow), footerWhy: 'Aviso interno del equipo TCG HUNT (caja de la puerta del Card Show).' });
+  return { subject, html, text: `${lines.join('\n')}\n` };
+}
+
+/** §CARDSHOW-PUERTA §3.1 — el corte que se acaba de cerrar. ⛔ Sin datos de clientes. */
+export function renderCashCut(p: CashCutParams): { subject: string; html: string; text: string } {
+  const balance = p.diffCents === 0 ? 'Cuadra' : p.diffCents < 0 ? `Faltan ${pesos(p.diffCents)}` : `Sobran ${pesos(p.diffCents)}`;
+  return cashMail(`[Card Show] Corte de caja ${p.date} #${p.seq} — ${p.eventName}`, [
+    `${p.eventName}, ${p.date}. Corte ${p.seq}, cerrado por ${p.closedByName}.`,
+    `Debía haber ${pesos(p.expectedCents)}. Contado ${pesos(p.countedCents)}. ${balance}.`,
+    ...(p.note ? [`Nota: ${p.note}`] : []),
+  ]);
+}
+
+/** §CARDSHOW-PUERTA §3.1 — 2 h después del cierre queda efectivo sin cortar. */
+export function renderCashCutOpen(p: CashCutOpenParams): { subject: string; html: string; text: string } {
+  return cashMail(`[Card Show] Corte sin cerrar ${p.date} — ${p.eventName}`, [
+    `${p.eventName}, ${p.date}: corte sin cerrar.`,
+    `Debía haber ${pesos(p.expectedCents)} en efectivo de ${p.cashOrders} cobros. Ciérralo desde el enlace del mostrador.`,
+  ]);
+}

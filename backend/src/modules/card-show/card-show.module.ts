@@ -38,6 +38,7 @@ import { CardShowMailQueueService } from './eventos/card-show-mail-queue.service
 import { CardShowTicketsService } from './eventos/card-show-tickets.service';
 import { CardShowGateService } from './eventos/card-show-gate.service';
 import { CardShowBackupListService } from './eventos/card-show-backup-list.service';
+import { CardShowCashMailService } from './eventos/card-show-cash-mail.service';
 import { CardShowDoorService } from './eventos/card-show-door.service';
 import { CardShowSalesService } from './eventos/card-show-sales.service';
 
@@ -76,6 +77,7 @@ import { CardShowSalesService } from './eventos/card-show-sales.service';
     CardShowGateService,
     CardShowBackupListService,
     CardShowDoorService,
+    CardShowCashMailService,
     CardShowSalesService,
     CardShowNoticesService,
     CardShowSignupService,
