@@ -39,7 +39,7 @@ import {
   type Kind,
   type Person,
 } from './model';
-import { PayStep, type PaymentMessages } from './PayStep';
+import { PayStep, type PaymentMessages, type PayRow } from './PayStep';
 import { forgetPreviewToken, previewToken, takePreviewFromUrl } from './preview';
 
 type Notice = { text: string; action?: 'confirm' | 'retry' | 'startOver' };
@@ -53,22 +53,23 @@ function termsFor(kind: Kind, offer: CsOffer): string {
   return pass.onCancel === 'share' ? PASS_TERMS.share(money(pass.shareCents as number)) : PASS_TERMS[pass.onCancel];
 }
 
-/** `offer` ya cargada: se quitan los días que dejaron de venderse, se elige producto y, si solo hay un día, se marca. */
+/** `offer` ya cargada: se elige producto. Los días no se tocan aquí. */
 function fit(draft: Draft, offer: CsOffer, wanted?: Kind): Draft {
   const day = dayAvailable(offer);
   const pass = passAvailable(offer);
   let kind = wanted ?? draft.kind;
   if (kind === 'day' && !day && pass) kind = 'pass';
   if (kind === 'pass' && !pass && day) kind = 'day';
+  return { ...draft, kind };
+}
+
+/**
+ * Única vez que la pantalla marca un día sola: compra recién empezada y un solo día abierto. Sobre lo que la persona ya
+ * vio (recarga, `409`) nunca: un día que se cae se desmarca y lo elige otra vez ella (CSB-QA-6).
+ */
+function preselect(draft: Draft, offer: CsOffer): Draft {
   const open = offer.days.filter(dayOpen).map((d) => d.dayId);
-  return {
-    ...draft,
-    kind,
-    people: draft.people.map((p) => {
-      const dayIds = p.dayIds.filter((id) => open.includes(id));
-      return { ...p, dayIds: dayIds.length === 0 && open.length === 1 ? open : dayIds };
-    }),
-  };
+  return open.length === 1 ? { ...draft, people: draft.people.map((p) => ({ ...p, dayIds: open })) } : draft;
 }
 
 export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessages }) {
@@ -79,6 +80,10 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
   const [notice, setNotice] = useState<Notice | null>(null);
   const [sending, setSending] = useState(false);
   const [order, setOrder] = useState<CsCreatedOrder | null>(null);
+  /** Lo que se está pagando, fijado al crear la compra: una oferta nueva ya no lo cambia. */
+  const [paying, setPaying] = useState<PayRow[]>([]);
+  /** Aviso de días que se desmarcaron porque dejaron de venderse. */
+  const [dropped, setDropped] = useState<string[]>([]);
   const [website, setWebsite] = useState('');
   const [preview, setPreview] = useState<'ok' | 'bad' | null>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -103,7 +108,7 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
         if (saved) attempt.current = { clientKey: saved.clientKey, fingerprint: saved.fingerprint };
         const wanted = new URLSearchParams(window.location.search).has('pase') ? 'pass' : undefined;
         // `?pase` (el botón «Comprar Pase anual») gana también a un borrador guardado.
-        return fit(saved?.draft ?? emptyDraft(), next, wanted);
+        return saved ? fit(saved.draft, next, wanted) : preselect(fit(emptyDraft(), next, wanted), next);
       });
     } catch {
       setLoadFailed(true);
@@ -134,6 +139,23 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
     if (!offer || !draft?.consent || draft.consentText === termsFor(draft.kind, offer)) return;
     setDraft({ ...draft, consent: false });
   }, [draft, offer]);
+
+  // Un día marcado que ya no se puede comprar se desmarca y se dice; no se pone otro en su lugar.
+  useEffect(() => {
+    if (!offer || !draft || order) return;
+    const open = offer.days.filter(dayOpen).map((d) => d.dayId);
+    const stale = draft.people.flatMap((p) => p.dayIds).filter((id) => !open.includes(id));
+    if (stale.length === 0) return;
+    const texts = offer.days
+      .filter((d) => stale.includes(d.dayId))
+      .map((d) => {
+        const name = dayLong(d.date).toLowerCase();
+        if (d.left !== 0) return C.server.dayClosed(name);
+        return d.pending ? C.server.pending(name) : C.server.soldOut(name, 0);
+      });
+    setDropped((before) => Array.from(new Set([...before, ...texts])));
+    setDraft({ ...draft, people: draft.people.map((p) => ({ ...p, dayIds: p.dayIds.filter((id) => open.includes(id)) })) });
+  }, [draft, offer, order]);
 
   const set = (patch: Partial<Draft>) => setDraft((d) => (d ? { ...d, ...patch } : d));
   const setPerson = (id: string, patch: Partial<Person>) =>
@@ -228,6 +250,7 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
       window.requestAnimationFrame(() => focusFirstInvalid(form.current));
       return;
     }
+    setDropped([]);
     busy.current = true;
     setSending(true);
     const body = orderBody(draft, offer);
@@ -243,7 +266,11 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
         try {
           const made = await createCsOrder({ ...body, clientKey, formToken, ...(website ? { website } : {}) }, previewToken());
           if (made.clientSecret === null) setNotice({ text: C.server.closedNoCharge, action: 'startOver' });
-          else setOrder(made);
+          else {
+            const year = body.kind === 'pass' ? offer.pass?.year : undefined;
+            setPaying(lines(draft, offer).map((l) => ({ key: l.key, name: l.name, what: l.date ? dayLong(l.date) : year ? C.pass(year) : '' })));
+            setOrder(made);
+          }
         } catch (e) {
           // Token rechazado = caducado (CSB-34): se pide otro, se esperan 2 s y se reintenta solo.
           if (e instanceof CardShowApiError && e.status === 400 && e.details?.field === 'formToken') {
@@ -301,7 +328,7 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
     const who = payerId(draft);
     const person = draft.people.find((p) => p.id === who);
     const name = person ? `${person.firstName} ${person.lastName}` : `${draft.payerFirst} ${draft.payerLast}`;
-    return frame(<PayStep order={order} messages={paymentMessages} billing={{ email: draft.email, name: name.trim() }} onStartOver={startOver} />);
+    return frame(<PayStep order={order} messages={paymentMessages} billing={{ email: draft.email, name: name.trim() }} rows={paying} onStartOver={startOver} />);
   }
   if (loadFailed && !offer) {
     return frame(
@@ -405,7 +432,10 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
                         disabled={!open}
                         checked={open && p.dayIds.includes(day.dayId)}
                         aria-invalid={errors[`${p.id}.days`] && open ? true : undefined}
-                        onChange={(e) => setPerson(p.id, { dayIds: e.target.checked ? [...p.dayIds, day.dayId] : p.dayIds.filter((x) => x !== day.dayId) })}
+                        onChange={(e) => {
+                          setDropped([]);
+                          setPerson(p.id, { dayIds: e.target.checked ? [...p.dayIds, day.dayId] : p.dayIds.filter((x) => x !== day.dayId) });
+                        }}
                       />
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm">{dayLong(day.date)}</span>
@@ -498,6 +528,12 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
           {C.consentAnd} <span data-testid="cs-terms">«{terms}»</span>
         </PrivacyCheckbox>
         {Object.keys(errors).length > 0 && <p role="alert" className="font-mono text-xs text-accent">{C.errors.summary}</p>}
+        {!isPass &&
+          dropped
+            .filter((text) => text !== notice?.text)
+            .map((text) => (
+              <p key={text} role="alert" className="border border-accent p-4 text-sm">{text}</p>
+            ))}
         {notice && (
           <div role="alert" className="flex flex-col gap-3 border border-accent p-4 text-sm">
             <p>{notice.text}</p>

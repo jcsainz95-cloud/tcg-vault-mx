@@ -15,6 +15,21 @@ import { fullNavigate, ticketsPath } from '../navigate';
 import { clearSaved } from './draft';
 
 export type PaymentMessages = Record<string, string>;
+/** Un renglón de lo que se paga: quién y qué día (o qué pase). */
+export interface PayRow { key: string; name: string; what: string }
+
+function PayRows({ rows, testId }: { rows: PayRow[]; testId?: string }) {
+  return (
+    <ul aria-label={C.summary} data-testid={testId} className="border-t border-border">
+      {rows.map((r) => (
+        <li key={r.key} className="border-b border-border py-2 text-sm">
+          <span className="block [overflow-wrap:anywhere]">{r.name}</span>
+          <span className="block font-mono text-xs text-muted">{r.what}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 const mmss = (ms: number) => {
   const s = Math.ceil(ms / 1000);
@@ -43,11 +58,13 @@ export function PayStep({
   order,
   messages,
   billing,
+  rows,
   onStartOver,
 }: {
   order: CsCreatedOrder;
   messages: PaymentMessages;
   billing: { email: string; name: string };
+  rows: PayRow[];
   onStartOver: () => void;
 }) {
   const [open, setOpen] = useState(true);
@@ -84,7 +101,8 @@ export function PayStep({
     <section aria-labelledby="cs-pay-title" className="flex flex-col gap-5">
       <h2 id="cs-pay-title" className="font-serif text-2xl">{C.pay.title}</h2>
       <p className="font-mono text-xs text-muted">{C.pay.order(order.number)}</p>
-      <p className="flex items-baseline justify-between gap-4 border-y border-border py-4">
+      <PayRows rows={rows} testId="cs-pay-days" />
+      <p className="flex items-baseline justify-between gap-4 border-b border-border pb-4">
         <span className="font-mono text-sm">{C.total}</span>
         <span data-testid="cs-pay-total" className="font-brand text-2xl font-bold text-accent tabular">{total}</span>
       </p>
@@ -122,6 +140,7 @@ export function PayStep({
           returnUrl={`${window.location.origin}${ticketsPath(order.orderId)}`}
           amountLabel={total}
           billingDetails={billing}
+          summary={<PayRows rows={rows} />}
           onConfirmed={done}
         />
       </NextIntlClientProvider>
