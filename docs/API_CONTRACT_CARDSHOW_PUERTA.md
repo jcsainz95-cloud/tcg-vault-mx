@@ -26,7 +26,7 @@ La sesión de admin **no** abre rutas del mostrador ni el enlace las del panel. 
 - `POST /card-show/mostrador/scan` `{code}` · cuerpo estricto, `code` ≤ 64. El cliente manda solo lo que va tras `#` en la URL del QR; texto que no es esa URL ni un código ⇒ `unknown` sin llamar. Siempre `200` →
   `{result, kind:'day'|'pass'|null, id|null, attendee|null, isMinor|null, number|null, tier|null, date|null, arrivedAt|null, opensFor|null, used|null, entries|null}`. `attendee` = nombre completo; `number` = compra; `opensFor` = ISO desde la que entra. Sin correo, celular ni montos.
 - `POST /card-show/mostrador/checkin` `{kind, id}` → la misma respuesta y **la misma función** que `scan` (sustituye «Llegó» de EV §3.5). `id` inexistente ⇒ `unknown`.
-- `GET /card-show/mostrador/tickets?q=` → `{items:[{kind, id, attendee, isMinor, number, origin:'online'|'door', date|null, arrivedAt|null, used|null, entries|null}]}`, máx. 20, primero quien no ha llegado. Solo `valid` de compra `paid`: boletos del evento (todos sus días) y pases de su año si es `passEligible`. `q` recortado, < 2 ⇒ vacío, > 100 ⇒ `400`; nombre (`nameNorm`, sin acentos ni mayúsculas, comodines literales), número de compra (`CS-000123` o `123`) o código pegado. Nunca busca por correo ni celular. Nunca se escribe en logs.
+- `GET /card-show/mostrador/tickets?q=` → `{items:[{kind, id, attendee, isMinor, number, origin:'online'|'door', date|null, arrivedAt|null, used|null, entries|null}]}`, máx. 20, primero quien no ha llegado. Solo `valid` de compra `paid`: boletos del evento (todos sus días) y pases de su año si es `passEligible`. `q` recortado, < 3 o sin día hoy ⇒ vacío (número de compra desde 1 dígito), > 100 ⇒ `400`; nombre (`nameNorm`, sin acentos ni mayúsculas, comodines literales), número de compra (`CS-000123` o `123`) o código pegado. Nunca busca por correo ni celular. Nunca se escribe en logs.
 - `GET /card-show/mostrador/summary` → `{event:{name}|null, day:{date, opensAt, closesAt}|null, sold, arrived, toArrive, passArrived, door:{card, cash}, cashCents, pendingCount, sells:{card:bool, cash:bool}}` (boletos `valid` de hoy; `door` = boletos). Sin día hoy: `event` y `day` `null`, `sells` en `false`.
 
 ### 2.2 Resultado (en este orden; el primero que aplica; **solo `ok` escribe**)
@@ -48,7 +48,7 @@ Por cada día de evento no legado ni cancelado con `opensAt − 2 h ≤ ahora �
 - Portada: conteos, «Escanear» | “Scan”, «Buscar por nombre o número de compra» | “Search by name or purchase number”, «Marcar llegada» | “Check in”.
 - Lector: `@zxing/library` 0.21.3 con cámara trasera, intenta con cada cuadro. Sin permiso o sin cámara: «No se pudo abrir la cámara. Toma una foto del QR o busca por nombre.» | “Could not open the camera. Take a photo of the QR or search by name.”, con «Usar foto» | “Use a photo”.
 - El resultado ocupa la pantalla, con color **y** texto, y **no se vuelve a leer** hasta tocar «Siguiente» | “Next” (si no, el mismo QR pisa el `ok` con `already`). Tras «Siguiente», el mismo código no se relee por cámara hasta salir 2 s de la vista. «Siguiente» regresa a donde se estaba (lector o búsqueda, limpia).
-- «Reintentar» repite la misma petición; si la primera sí se guardó y se perdió la respuesta, sale `already` «Ya entró a las {hora}»: la hora (la de ese momento) le dice al personal que es su propio registro. El servidor no lo convierte en `ok`.
+- «Reintentar» repite la misma petición, con su mismo `attemptId` (§11.2): si la primera sí se guardó y se perdió la respuesta, sale `ok`.
 
 | `result` | es | en |
 |---|---|---|
@@ -72,13 +72,13 @@ Por cada día de evento no legado ni cancelado con `opensAt − 2 h ≤ ahora �
   - `expectedTotalCents`: la web suma `days[].unitCents` de `GET /card-show/offer` (día de hoy) por persona; sin ese dato manda `0`. Distinto del servidor ⇒ `409 CS_TOTAL_CHANGED {totalCents, tier}`: se enseña ese total y se vuelve a tocar. La suma de la web nunca se enseña ni se cobra; lo que se cobra y se confirma es el `totalCents` de la compra.
   - 1 a 10 personas por compra (tope técnico). **El máximo de 5 por correo no aplica**, y estas compras no cuentan para el tope en línea.
   - Cupo por día: vacío ⇒ sin límite; con cupo, `vendidos + apartados + n > cupo` ⇒ `409 CS_SOLD_OUT`; si cabe, aparta 15 min (nunca «sin apartado»).
-  - Sin pagar a los 15 min ⇒ `expired`. Por enlace: 60 altas/min y 100 pendientes (`429`).
+  - Sin pagar a los 15 min ⇒ `expired`. Por enlace: 60 altas/min y 60 personas apartadas sin pagar (`429`; §11.4).
 - `GET …/mostrador/orders/pending` → `{items:[{orderId, number, label:'Ana L. + 2 más', totalCents, reservedUntil}]}` · `GET …/orders/:id` → `{number, status, paymentMethod|null, totalCents}` (cada 3 s) · `POST …/orders/:id/cancel` → la misma forma: cancela el cobro y deja `cancelled`; idempotente (si ya no estaba `pending`, devuelve su estado); pagada ⇒ `409 CS_ORDER_CLOSED`; cobro que Stripe no deja cancelar ⇒ `409 CS_PAYMENT_IN_PROGRESS`.
 - **Tarjeta:** el personal muestra un QR con `<sitio>/card-show/pagar?o=<orderId>#t=<accessToken>` (dibujado en la web, sin terceros). El cliente paga en su celular: `POST /card-show/orders/:id/pay` (`X-CS-Order-Token`, 600/10 min por IP) → `{number, totalCents, reservedUntil, holdSeconds, clientSecret}`; solo `door` `pending` sin vencer y con `doorCardEnabled`; token malo o compra en línea ⇒ `404`; cerrada ⇒ `409 CS_ORDER_CLOSED`. PaymentIntent `pi-cs-<orderId>` creado aquí; su id se guarda bajo candado y, si la compra ya no está `pending`, se cancela. Luego, el mismo webhook y conciliación; ya pagada, `pagar` abre «mis boletos».
   - El `accessToken` sale solo en el alta (abre también los boletos): el QR se vuelve a enseñar solo en el teléfono que capturó (`sessionStorage`); en otro, efectivo, o cancelar y capturar de nuevo.
   - **Cobro cancelado en Stripe** (`payment_intent.canceled`, aviso o conciliación): **no** vence una compra de puerta viva, porque lo cancela el propio `cash`/`cancel`; la vence su reloj (15 min) y el trabajo de cada minuto. Mientras tanto admite efectivo; `pay` ⇒ `409 CS_ORDER_CLOSED` (para tarjeta, capturar de nuevo).
 - **Efectivo:** `POST …/mostrador/orders/:id/cash` `{deviceLabel?}` → `200 {number, status:'paid', totalCents}`; el cuerpo no acepta monto. **Primero** se cancela el PaymentIntent si existe (si Stripe no lo deja cancelar ⇒ `409 CS_PAYMENT_IN_PROGRESS`, no se cobra); **después**, en transacción, `pending` ⇒ `paid`, `paymentMethod='cash'` (si apareció un PaymentIntent distinto, se repite). Así nunca hay dos cobros y el efectivo no depende de Stripe cuando no hubo tarjeta. Repetido ⇒ `200`. Vencida o cancelada ⇒ `409 CS_ORDER_CLOSED`. Congela `ivaCents`, `stripeFeeCents=0`; auditoría `card_show.cash_sale` sin datos personales.
-- **Al pagarse** (tarjeta o efectivo): boletos `valid` **con llegada de hoy**, mismo correo con QR, contacto sin consentimiento de avisos. Pago tardío con el día cerrado o sin lugar ⇒ reembolso `auto`.
+- **Al pagarse** (tarjeta o efectivo): boletos `valid` **con llegada de hoy**, mismo correo con QR, contacto sin consentimiento de avisos. En puerta, todo pago tardío ⇒ reembolso `auto` (§11.1).
 
 ### 3.1 Corte de caja (EV §G con estos cambios)
 - `GET …/mostrador/cut` → `{days:[{dayId, date, expectedCents, cashOrders, lastCut|null}]}` (`lastCut` = `{seq, expectedCents, countedCents, diffCents, closedByName, closedAt}`): hoy y todo día, **de cualquier evento**, con efectivo sin cortar. El corte se cierra solo desde el mostrador; el panel (E8) solo lo lee. `expectedCents` = Σ compras en efectivo pagadas de ese día sin `cashCutId`.
@@ -165,3 +165,34 @@ Ninguna otra ruta nueva tiene `@Query` (por eso `orders/pending` es ruta). Al re
 - CSB-89 (E5) [B] La vista previa iguala lo devuelto; `confirm` malo ⇒ `400`; 2 POST ⇒ mismas tareas; apartados cancelados; pago tardío ⇒ `auto`. **Rojo:** reembolsar dentro de la petición.
 - CSB-90 (E5) [SEG] Stripe falla N veces y el proceso se reinicia ⇒ 0 duplicados, también a las 25 h; disputada no se devuelve hasta ganarse; 1 correo por compra y evento, también con `none`. **Rojo:** confiar solo en la llave.
 - CSB-91 (E8) [B] Σ `byMonth` = `event`; el pase no suma al evento; `own`, `total` y ticket promedio idénticos con y sin Card Show. **Rojo:** boletos en pedidos de la tienda.
+
+## 11. Arreglos tras compuertas (P2a). Construir antes del ensayo (20-mar-2027); prevalece sobre lo anterior
+**11.1 CSP-S2, doble cobro (`backend`, `frontend`).** Compra de puerta vencida por reloj = muerta, aunque el trabajo no haya corrido.
+- Asentar un cobro de puerta con la compra no `pending` o `ahora ≥ reservedUntil` ⇒ **nunca** `paid` ni llegada, aunque quepa: reembolso `auto` (aviso, conciliación, `pay` y trabajo). Costo aceptado: un pago a última hora que Stripe confirme tarde se devuelve y se captura de nuevo.
+- `cash` sobre una vencida por reloj aún `pending`: intenta cancelar el cobro y vencerla; responda o no Stripe, `409 CS_ORDER_CLOSED`.
+- `pay` cierra **60 s antes** (`409 CS_ORDER_CLOSED`); su `reservedUntil` y `holdSeconds` ya traen ese minuto descontado. `/card-show/pagar` cuenta con `holdSeconds` (no el reloj del celular); al llegar a 0 quita el botón y el formulario (salvo confirmación en curso) y muestra el texto de cerrada, que añade: «Si ya se te cobró, se devuelve solo a tu tarjeta.» | “If you were charged, it is refunded to your card automatically.”
+- CSB-92 [B][QA] Vencida con PaymentIntent, **sin** correr el trabajo: `cash` cancela el cobro; recaptura en efectivo y confirmar el viejo ⇒ un solo cobro retenido (N≥30); si Stripe ya cobró ⇒ 1 reembolso, vieja no `paid`. **Rojo:** hoy, `paid/card` + efectivo.
+- CSB-93 [B] A 59 s del vencimiento `pay` ⇒ `409`; a 61 s ⇒ `200` con `holdSeconds` 1. La compra en línea tardía que cabe sigue quedando `paid`.
+- CSB-94 [F] Con `/card-show/pagar` abierta, al agotarse `holdSeconds` no queda botón de pagar y se lee el texto. **Rojo:** botón activo.
+
+**11.2 CSP-Q1, reintento (`backend`, `frontend`).** `scan` y `checkin` aceptan `attemptId?` (UUID), nuevo en cada lectura o toque y repetido solo por «Reintentar». Se guarda en la llegada o entrada (`attemptId String?` en `CardShowArrival` y `CardShowPassEntry`, migración aditiva). En el paso `already`: mismo `attemptId` y `arrivedAt` hace ≤ 5 min ⇒ `ok` sin escribir. Los pasos anteriores mandan igual.
+- CSB-95 [B][F][QA] Respuesta perdida + «Reintentar» ⇒ «Pasa» y 1 fila; otra lectura del mismo QR (otro `attemptId` o ninguno) ⇒ `already`; mismo `attemptId` a los 6 min ⇒ `already`; reembolsado entre ambos ⇒ `void`. **Rojo:** hoy `already`.
+
+**11.3 CSP-Q2, corte (`backend`, `frontend`).** `POST …/mostrador/cut` exige `seenExpectedCents` (el «Debía haber» en pantalla). Tras resolver `clientKey` repetido y bajo el candado, si difiere ⇒ `409 CS_CUT_EXPECTED_CHANGED {expectedCents}`, sin corte. La pantalla relee cada 5 s; si la cifra cambia (o llega ese `409`) la actualiza, desarma la confirmación, conserva lo capturado y avisa: «Entró otro cobro en efectivo. Ahora debía haber {monto}; cuenta otra vez.» | “Another cash payment came in. Expected is now {amount}; count again.”
+- CSB-96 [B][F] Cobro desde otro teléfono entre abrir y cerrar ⇒ cifra nueva y aviso, también con nota escrita; ningún corte nace con un esperado que no se vio. **Rojo:** pide nota sobre la cifra vieja.
+
+**11.4 CSP-S1, enlace sin identidad (`backend`, `frontend`).** No hay login del personal. El enlace caduca como hoy (§2), sin paso manual; fuera de un día de evento no busca nombres (§2.1), no vende ni cobra. Tope: 60 personas apartadas sin pagar (§3). La pantalla genera sola una etiqueta `AP-XXXX` por aparato (`localStorage`), la muestra y la manda como `deviceLabel` en `cash`; el correo del corte desglosa ese efectivo por etiqueta. Ayuda a cuadrar, **no** autentica (se puede falsificar). Riesgo que queda: quien tenga el enlace el día del evento marca efectivo falso o cierra un corte; se ve al sumar cortes contra la caja.
+- CSB-97 [B][F] Sin día hoy, `tickets?q=` ⇒ vacío; con día, 2 letras ⇒ vacío y 3 buscan (la pantalla lo dice); la persona 61 apartada ⇒ `429`; dos aparatos ⇒ dos etiquetas en el correo. **Rojo:** hoy busca cualquier día con 2 y admite 990 apartados.
+
+**11.5 CSP-Q4 (`frontend`).** Compra pendiente abierta en un teléfono sin su QR: «Si está pagando con tarjeta, no cobres efectivo.» | “If they are paying by card, do not take cash.”; efectivo pasa a botón secundario (conserva el segundo toque) y no hay principal.
+- CSB-98 [F] Desde «pendientes» en otro teléfono no hay botón principal de efectivo y se lee el aviso. **Rojo:** hoy es el principal.
+
+**11.6 CSP-S3: se acepta, la migración no cambia.** Los borradores deben quedar encendidos (si no, alguien tendría que marcar la casilla) y un cancelado nunca vende.
+
+**11.7 CSP-S4 y S5 (`backend`, sin cambio de contrato).** S4, antes del 20-mar-2027: ningún correo de la lista pasa de 90 KB; si no cabe, sale en partes «1 de N» y se marca tras la última. S5, antes del 10-abr-2027: un solo filtro de buzón interno.
+- CSB-99 [B] 1 000 filas ⇒ cada parte < 90 KB, cada fila una vez; fallo en la parte 2 ⇒ se reintenta. **Rojo:** un correo de >90 KB.
+
+**PREGUNTAS AL DUEÑO** (ninguna bloquea; rige el defecto):
+1. Enlace: ¿lo generas el mismo día y lo revocas al cerrar? Defecto: opcional; caduca solo 24 h después.
+2. Caja: ¿quién la cuenta? Defecto: un solo encargado cuenta y suma **todos** los cortes del día.
+3. CSP-Q5, lista de respaldo: ¿quién la tiene en la puerta? Defecto: sigue solo al buzón interno y el encargado lo abre en su celular (excepción manual; sin destinatarios nuevos con nombres).
