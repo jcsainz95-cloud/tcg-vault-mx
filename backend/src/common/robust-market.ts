@@ -94,7 +94,7 @@ export function familyOf(source: string): string {
 export interface ArbiterCandidate {
   source: string; // una `PriceSource`
   priceMxnCents: number; // entero, FX-horneado
-  capturedDate: string; // 'YYYY-MM-DD'
+  capturedDate: string; // 'YYYY-MM-DD' — fecha EFECTIVA (captura o última confirmación, la más reciente): con ella se mide la frescura
 }
 
 export interface QuoteSnapshot {

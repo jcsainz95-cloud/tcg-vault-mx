@@ -612,8 +612,18 @@ export function arbiterCandidatesBySource(rows: RefRow[], liveMxnOf: (r: RefRow)
   return [...bySource.values()].map((r) => ({
     source: r.source,
     priceMxnCents: liveMxnOf(r),
-    capturedDate: r.capturedDate.toISOString().slice(0, 10),
+    capturedDate: effectiveRefDate(r).toISOString().slice(0, 10),
   }));
+}
+
+/**
+ * §FRESCURA-ARBITRO — fecha EFECTIVA de una cotización para medir su frescura: la más reciente entre la captura y la última
+ * confirmación (`evidenceDate`). El escritor diario es write-on-change: en un día sin cambio solo avanza `evidenceDate`. Se toma el
+ * máximo (no `??`) para que una `evidenceDate` anterior a la captura no envejezca la fila. ⛔ La base «antes de hoy» del candado NO
+ * usa esto: pregunta cuándo nació el valor (`capturedDate`).
+ */
+function effectiveRefDate(r: RefRow): Date {
+  return r.evidenceDate != null && r.evidenceDate > r.capturedDate ? r.evidenceDate : r.capturedDate;
 }
 
 /**
