@@ -1441,4 +1441,5 @@ Literales bajo `admin.m7.cardShow.` en `frontend/messages/{es,en}.json` (es | en
 **Ratificación §12.1 construido (2026-12-29):** pago no honrado, un texto neutro para todas las causas (descartado: motivo por causa, pide guardarlo); el panel rechaza `maxPerOrder` > 5 y muestra min(guardado, 5); 10 min sin `Retry-After`, ratificado.
 
 **P2 «Puerta» (2026-12-29; `API_CONTRACT_CARDSHOW_PUERTA.md`):** una sola función para escanear y marcar llegada; el mostrador viejo de dic-2026 se retira; el PaymentIntent de puerta nace solo al pagar con tarjeta (el efectivo no depende de Stripe); cancelar usa cola por compra.
+**Puerta P2a, ratificación (2026-12-29):** quedan en `…_PUERTA.md` las decisiones de E6/E7; única rechazada: la lista de respaldo no lleva pases sin entradas (`backend`).
 **Descartado:** resolver la carrera efectivo/tarjeta con un reembolso posterior (marcaría reembolsada la venta en efectivo); una sola publicación (cancelar y finanzas retrasarían el ensayo de puerta).
