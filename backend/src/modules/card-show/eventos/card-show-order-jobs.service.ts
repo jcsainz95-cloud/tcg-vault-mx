@@ -3,10 +3,12 @@
  * procesos a la vez no hacen nada dos veces (cada transición va bajo el candado y con su condición; las llamadas a Stripe son
  * idempotentes). El fallo de una compra no detiene a las demás.
  *  - cada minuto: compras vencidas por reloj y devoluciones pendientes; y la cola de correos (`card-show-mail-queue.service.ts`);
- *  - cada 5 min: conciliación de las `pending` contra Stripe (un aviso que nunca llegó se cobra por aquí) y costo de Stripe.
+ *  - cada 5 min: conciliación de las `pending` contra Stripe (un aviso que nunca llegó se cobra por aquí) y costo de Stripe;
+ *    y la lista de respaldo de la puerta (`card-show-backup-list.service.ts`).
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { CardShowBackupListService } from './card-show-backup-list.service';
 import { CardShowMailQueueService } from './card-show-mail-queue.service';
 import { ORDER_HOLD_MS, ORDER_NO_CAPACITY_MS } from './card-show-order-lock.util';
 import { CardShowPaymentsService } from './card-show-payments.service';
@@ -25,7 +27,13 @@ export class CardShowOrderJobsService {
     private readonly payments: CardShowPaymentsService,
     private readonly settlement: CardShowSettlementService,
     private readonly mailQueue: CardShowMailQueueService,
+    private readonly backupList: CardShowBackupListService,
   ) {}
+
+  /** §CARDSHOW-PUERTA §2.3 (cada 5 min): la lista de respaldo de los días que abren en ≤ 2 h. */
+  sendBackupLists(nowMs: number = Date.now()): Promise<{ sent: number; failed: number }> {
+    return this.backupList.run(nowMs);
+  }
 
   /** La cola de correos (cada minuto): boletos, avisos de devolución y alertas de dinero. */
   sendMail(nowMs: number = Date.now()): Promise<{ sent: number; failed: number }> {

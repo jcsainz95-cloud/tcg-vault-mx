@@ -24,6 +24,8 @@ import {
   renderLeadsSummary,
   renderVisitorDailySummary,
   renderTicketWithoutDayAlert,
+  renderBackupList,
+  BackupListParams,
 } from './card-show-internal.templates';
 import { BuyerRefundParams, MoneyAlert, renderBuyerRefund, renderMoneyAlert, renderTicketMail, TicketMailParams } from './eventos/card-show-ticket.templates';
 
@@ -392,6 +394,14 @@ export class CardShowMailService {
     const own = this.internalTo().split(',').map((a) => a.trim()).filter((a) => a !== '' && !/@(?:[a-z0-9-]+\.)*jakomi\.mx\s*>?\s*$/i.test(a));
     const to = own.length ? own.join(', ') : DEFAULT_INTERNAL_TO;
     return this.deliver('alerta de boleto sin día', { to, ...r, from: this.from(), idempotencyKey: `cs-noday-${ticketId}` });
+  }
+
+  /** §CARDSHOW-PUERTA §2.3: a `internalTo()` sin copia, con el filtro de `sendSignupInternal` (nunca un buzón `@jakomi.mx`). */
+  async sendBackupList(params: BackupListParams): Promise<boolean> {
+    const r = renderBackupList(params);
+    const own = this.internalTo().split(',').map((a) => a.trim()).filter((a) => a !== '' && !/@(?:[a-z0-9-]+\.)*jakomi\.mx\s*>?\s*$/i.test(a));
+    const to = own.length ? own.join(', ') : DEFAULT_INTERNAL_TO;
+    return this.deliver('lista de respaldo', { to, ...r, from: this.from(), idempotencyKey: `cs-backup-${params.dayId}`, redactBody: true });
   }
 
   /** `true` si el transporte lo aceptó. El fallo se anota solo con el tipo de error (el mensaje puede traer la dirección). */

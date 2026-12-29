@@ -37,6 +37,7 @@ import { CardShowOrderJobsService } from './eventos/card-show-order-jobs.service
 import { CardShowMailQueueService } from './eventos/card-show-mail-queue.service';
 import { CardShowTicketsService } from './eventos/card-show-tickets.service';
 import { CardShowGateService } from './eventos/card-show-gate.service';
+import { CardShowBackupListService } from './eventos/card-show-backup-list.service';
 import { CardShowSalesService } from './eventos/card-show-sales.service';
 
 /**
@@ -72,6 +73,7 @@ import { CardShowSalesService } from './eventos/card-show-sales.service';
     CardShowMailQueueService,
     CardShowTicketsService,
     CardShowGateService,
+    CardShowBackupListService,
     CardShowSalesService,
     CardShowNoticesService,
     CardShowSignupService,

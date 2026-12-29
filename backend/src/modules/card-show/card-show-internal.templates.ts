@@ -217,3 +217,28 @@ export function renderTicketWithoutDayAlert(ticketId: string, orderNumber: strin
   });
   return { subject, html, text: `${prose}\n${lineas.join('\n')}\n` };
 }
+
+export interface BackupListParams {
+  dayId: string;
+  date: string;
+  eventName: string;
+  rows: { attendee: string; number: string; kind: 'day' | 'pass'; isMinor: boolean }[];
+}
+
+/** §CARDSHOW-PUERTA §2.3 — lista de respaldo del día: nombre abreviado, número de compra y tipo. ⛔ Nunca apellido, correo ni celular. */
+export function renderBackupList(p: BackupListParams): { subject: string; html: string; text: string } {
+  const subject = `[Card Show] Lista de respaldo ${p.date} — ${p.eventName}`;
+  const notice = 'Lo vendido después de este correo no aparece.';
+  const prose = `Para la puerta si no hay internet. ${p.eventName}, ${p.date}: ${p.rows.length} en la lista.`;
+  const lineas = p.rows.length
+    ? p.rows.map((r) => [r.attendee, r.number, r.kind === 'pass' ? 'Pase' : 'Boleto', ...(r.isMinor ? ['menor'] : [])].join(' · '))
+    : ['Sin boletos ni pases por ahora.'];
+  const html = mailShell({
+    locale: 'es',
+    title: subject,
+    preheader: notice,
+    blocks: [proseRow(prose), proseRow(notice), ...lineas.map(monoRow)],
+    footerWhy: 'Lista interna del equipo TCG HUNT (puerta del Card Show).',
+  });
+  return { subject, html, text: `${[prose, notice, '', ...lineas].join('\n')}\n` };
+}
