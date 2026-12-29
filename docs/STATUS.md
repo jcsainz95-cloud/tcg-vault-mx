@@ -129,11 +129,11 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-29 · §CARDSHOW-BOLETOS §12 · rama `claude/project-thread-bgww94`, sin push · §12.1 reescrito HECHO · pendiente qa + seguridad-lead
+## Backend (backend) — 2026-12-29 · §CARDSHOW-BOLETOS §12 · rama `claude/project-thread-bgww94`, sin push · §12.1 reescrito y su ratificación (`75bcc292`) HECHOS · pendiente qa + seguridad-lead
 - Hecho: 12.1 a/b/c (CSB-68, 69, 70, 77: 5 por correo, compra sin apartado con devolución `auto`, topes por IP 300/1200/100) y 12.2 a 12.4. Sin migración. Rojo→verde 21/21 (`card-show-boletos-apartados`); unitarias 12285/12285; card-show + enum + photo-stock 1616/1616; tsc y lint 0.
 - Arreglado de paso (dinero): un apartado que paga al filo y toma el candado ya vencido ahora se revisa como pago tardío (antes podía compartir lugar). Las compras sin apartado no impiden bajar el cupo ni apagar la venta.
 - ABIERTO previos: `ivaReport` de la tienda, pedido devuelto entero ⇒ neto −1600 (esperado 0); NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` liga/patrón sin ancla.
-- POR RATIFICAR: la devolución `auto` por otra causa (día o venta cerrados, evento cancelado, monto distinto) también dice «no alcanzaste lugar»/«Se agotaron»; el PATCH de evento aún admite `maxPerOrder` 10 (efectivo 5). NO MEDIDO: CI, Stripe/Resend reales, navegador contra este servidor.
+- Ratificado `75bcc292`, aplicado: correo de devolución automática neutro; el panel rechaza `maxPerOrder` > 5, crea con 5 y muestra min(guardado, 5); un PATCH que no lo manda conserva el 10 guardado. Duplicar copia el guardado (efectivo 5). Rojo 3/23→verde 23/23; card-show integración 315/315; unitarias 12285/12285; tsc y lint 0. NO MEDIDO: CI, Stripe/Resend reales, navegador contra este servidor.
 
 ## Frontend (frontend) — 2026-12-29 · §CARDSHOW-BOLETOS §12 (CSB-71, 73, 74, 76) sobre E2–E4 · rama `claude/project-thread-bgww94`, sin push · pendiente qa + seguridad-lead
 - Hecho §12.1 (reescrito): `409 CS_ACCOUNT_LIMIT` con su texto (boletos o pases); `placeOnPayment` sin reloj y con `onPayment`; `autoRefund` en «mis boletos»; fuera `holdLimit` y `mailbox` (`429` sin `Retry-After` dice 10 minutos); panel: máximo por compra 1–5. §12.3/12.4 sin cambio. Cambia por contrato: casos `CS_HOLD_LIMIT` y el `429` «compras sin pagar» de `BuyClient.test.tsx`.
