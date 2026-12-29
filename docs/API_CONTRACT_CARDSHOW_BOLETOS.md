@@ -86,11 +86,7 @@ Manda sobre §CARDSHOW-EVENTOS (`…_EVENTOS.md` y `…_CRITERIOS.md`, «EV», r
 | E2 comprar | compras, cupos, webhook, reembolsos, trabajos, `check`, `resend` | comprar, boletos, boleto | E1 |
 | E3 ver ventas | §11 | §11 | E2 |
 | E4 finanzas | línea `pnl`, desglose IVA | Finanzas | E2 |
-| **P2 «Puerta»**, antes del 17-abr ||||
-| E5 cancelar | reembolsos de §3 y EV §5 | botón y aviso | pregunta 5 |
-| E6 escanear | `scan`, búsqueda, lista de respaldo | mostrador y lector | E2 |
-| E7 cobrar en puerta | EV §3.5 y §G, solo boletos del día | EV §B | E6 |
-| E8 resto de finanzas | EV §F restante | EV §B | E4 |
+| **P2 «Puerta»** (E5 a E8), antes del 17-abr: **`API_CONTRACT_CARDSHOW_PUERTA.md`** (manda; orden y dos publicaciones en su §9) ||||
 
 - **P1: una publicación con E1 a E4** (si E4 se atrasa, sale aparte), con la venta apagada y veredicto de que el aviso de privacidad cubre la compra. Fuera: torneos, «Mis boletos», «Así fue».
 - **E2 además:** `frontend`, «Último día de venta: {date}», apertura propuesta y «Hoy se vende» como CSB-32 (00:00 CDMX); vista previa del enlace (`card-show/layout.tsx`: título, descripción y alternativo) e imagen, los de `DECISIONES.md` §CARDSHOW-FECHAS-2027: fechas 2027 vigentes, sin sede, precio, diciembre ni «Entrada libre», y sus palabras vetadas; `/card-show` solo en español. «Comprar Pase anual» abre `/card-show/comprar?pase`. `/card-show` enlaza «¿Ya compraste? Reenviar mis boletos» en toda etapa salvo `before` sin Pase (`pass:null`; `DECISIONES.md` §CARDSHOW-BOLETOS, «Al unir»).
@@ -147,6 +143,10 @@ Contestadas 5 y 7 (HECHOS:692).
 6. ¿Menos de 3 ediciones en 2027 sin cancelación formal? Lo mismo, automático el 1-ene-2028: por pase, max(0, `entries` − realizadas − devueltas); se construye antes de dic-2027.
 8. Imagen al compartir: contestada por lo publicado (`DECISIONES.md` §CARDSHOW-FECHAS-2027): se queda, con las fechas 2027 vigentes; sin sede ni precio. No se vuelve a preguntar.
 9. Tus «máximo 5 boletos por cuenta»: como se compra sin cuenta, ¿son por correo y en total para la edición (sábado y domingo sumados), con los pases aparte (máx. 5)? Defecto: **sí**. La otra lectura es 5 por cada día.
+10. Enlace del personal de la puerta: ¿lo generas y compartes tú (1 minuto por edición) o quieres que llegue solo por correo antes de abrir? Defecto: **lo generas tú** (quien lo tenga puede cobrar).
+11. Tarjeta en la puerta: el cliente escanea un código y paga en su celular, y entra solo a tus finanzas. ¿Además cobrarás con terminal física? Defecto: **no** (una terminal no quedaría registrada).
+12. ¿En la puerta se vende el Pase anual? Defecto: **no**, solo boletos del día; el pase se compra en la web desde su celular mientras siga en venta.
+13. Si pones cupo por día y se llena, ¿la puerta puede seguir vendiendo? Defecto: **no**, respeta el cupo (sin cupo capturado no hay límite).
 
 ## 11. E3 (sobre EV §3.3). Solo `super_admin`; operador `403`
 - GET `…/events/:id/sales` → `{days:[{dayId, date, capacity|null, left|null, valid, reserved, early:Q, day:Q}], totals:{early:Q, day:Q, …M}, pass:{year, capacity, left, valid, reserved, qty, …M}|null}`; `Q={qty,cents}`, `M={grossCents, cardCents, cashCents, refundedCents, disputedCents, netCents, feeCents, feeMissing, pendingCents}`. Solo `kind=day`. Salvo `reserved|pending`, todo sale de compras con `paidAt`: la `auto` y sus filas no entran en nada (su comisión, en finanzas). `qty|cents|gross`: lo cobrado, aunque se devuelva. `card + cash = gross` (según `paymentMethod`, antes de devoluciones). `refunded` (`source≠dispute`) y `disputed`: filas sin `reversedAt`, topadas por compra (E4 §2); `net = gross − refunded − disputed`, sin restar comisión. `fee`: las recibidas; `feeMissing`: compras de tarjeta cobradas aún sin ella (el trabajo la reintenta 30 días); si >0, junto a la cifra «Comisión incompleta: falta la de 1 compra» / «faltan las de {n} compras». `capacity` nulo: «Sin límite». `valid`: hoy entran; `reserved|pending`: apartado vivo, fuera de `gross`. `pass`: la del año del evento; no suma en él.
