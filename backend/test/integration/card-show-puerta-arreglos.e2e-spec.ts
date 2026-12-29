@@ -393,4 +393,41 @@ describe('§CARDSHOW-PUERTA §11 — arreglos tras compuertas', () => {
       expect(cuts[0].html).not.toContain('<b>x</b>');
     });
   });
+
+  describe('§2.3 CSP-Q3: la lista de respaldo no da por buenos los pases agotados (CSB-82)', () => {
+    const YEAR = 2033;
+    let extra: string[] = [];
+    afterEach(async () => {
+      await h.prisma.cardShowPassEntry.deleteMany({ where: { pass: { season: { year: YEAR } } } });
+      await h.prisma.cardShowRefund.deleteMany({ where: { orderId: { in: extra } } });
+      await h.prisma.cardShowPass.deleteMany({ where: { season: { year: YEAR } } });
+      await h.prisma.cardShowPassSeason.deleteMany({ where: { year: YEAR } });
+      extra = [];
+    });
+
+    it('sale el pase con entradas disponibles; no el que las usó todas ni aquel al que le devolvieron las que quedaban', async () => {
+      const ev = await mkEvent({ passEligible: true }, [SAT]);
+      const past = [await mkEvent({ passEligible: true }, ['2033-02-19']), await mkEvent({ passEligible: true }, ['2033-03-19'])];
+      const season = await h.prisma.cardShowPassSeason.create({ data: { year: YEAR, priceCents: 15000, capacity: 200, entries: 2, earlyMinutes: 30 } });
+      const mkPass = async (firstName: string, used: number, returned: number) => {
+        const o = await cashSale(1);
+        extra.push(o.orderId);
+        const p = await h.prisma.cardShowPass.create({
+          data: { orderId: o.orderId, seasonId: season.id, firstName, lastName: 'Ficticio', nameNorm: `${firstName.toLowerCase()} ficticio`, priceCents: 15000, onCancel: 'share', status: 'valid', codeHash: randomUUID() },
+        });
+        for (const e of past.slice(0, used)) await h.prisma.cardShowPassEntry.create({ data: { passId: p.id, eventId: e.id, dayId: e.days[0].id } });
+        for (const e of past.slice(0, returned)) {
+          await h.prisma.cardShowRefund.create({ data: { orderId: o.orderId, passId: p.id, eventId: e.id, amountCents: 100, source: 'cancel', stripeRefundId: `inventado-${randomUUID()}`, refundedAt: new Date() } });
+        }
+      };
+      await mkPass('Quedauna', 1, 0);
+      await mkPass('Agotado', 2, 0);
+      await mkPass('Devuelto', 1, 1);
+      await mkPass('Sinusar', 0, 0);
+      const out = jest.spyOn(mail, 'sendBackupList').mockResolvedValue(true);
+      await jobs.sendBackupLists(mx(SAT, '09:00'));
+      const mine = out.mock.calls.map((c) => c[0]).find((c) => c.dayId === ev.days[0].id)!;
+      expect(mine.rows.filter((r) => r.kind === 'pass').map((r) => r.attendee)).toEqual(['Quedauna F.', 'Sinusar F.']);
+    });
+  });
 });

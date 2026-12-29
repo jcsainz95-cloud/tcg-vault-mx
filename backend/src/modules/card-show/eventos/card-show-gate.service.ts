@@ -119,7 +119,7 @@ const empty = (result: GateResult): GateAnswer => ({
 });
 
 /** Entradas que el pase todavía puede tener: las de la temporada menos las devueltas. */
-const passEntriesAllowed = (p: { season: { entries: number }; refunds: { source: string; reversedAt: Date | null }[] }): number =>
+export const passEntriesAllowed = (p: { season: { entries: number }; refunds: { source: string; reversedAt: Date | null }[] }): number =>
   Math.max(0, p.season.entries - p.refunds.filter((r) => !r.reversedAt && (r.source === 'cancel' || r.source === 'yearend')).length);
 
 @Injectable()

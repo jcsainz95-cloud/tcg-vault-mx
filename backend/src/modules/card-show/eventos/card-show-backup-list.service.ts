@@ -9,6 +9,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CardShowMailService } from '../card-show-mail.service';
+import { passEntriesAllowed } from './card-show-gate.service';
 import { dayToIso, zonedInstant } from './event-time.util';
 import { shortName } from './card-show-tickets.service';
 
@@ -77,17 +78,20 @@ export class CardShowBackupListService {
     );
   }
 
-  /** Boletos `valid` de ese día y pases `valid` del año sin entrada en esa edición (los de compra `paid`), por nombre. */
+  /**
+   * Boletos `valid` de ese día y pases `valid` del año sin entrada en esa edición (los de compra `paid`), por nombre. De los
+   * pases, solo los que aún tienen entradas: la lista no deja pasar a quien el lector diría `used_up`.
+   */
   private async rows(day: DayRow, db: Prisma.TransactionClient): Promise<BackupListRow[]> {
     const select = { firstName: true, lastName: true, nameNorm: true, isMinor: true, order: { select: { number: true } } } as const;
     const tickets = await db.cardShowTicket.findMany({ where: { dayId: day.id, status: 'valid', order: { status: 'paid' } }, select });
     const passes = day.event.passEligible
       ? await db.cardShowPass.findMany({
           where: { status: 'valid', order: { status: 'paid' }, season: { year: day.date.getUTCFullYear() }, entries: { none: { eventId: day.eventId } } },
-          select,
+          select: { ...select, season: { select: { entries: true } }, refunds: { select: { source: true, reversedAt: true } }, _count: { select: { entries: true } } },
         })
       : [];
-    return [...tickets.map((t) => ({ ...t, kind: 'day' as const })), ...passes.map((p) => ({ ...p, kind: 'pass' as const }))]
+    return [...tickets.map((t) => ({ ...t, kind: 'day' as const })), ...passes.filter((p) => p._count.entries < passEntriesAllowed(p)).map((p) => ({ ...p, kind: 'pass' as const }))]
       .sort((a, b) => a.nameNorm.localeCompare(b.nameNorm) || a.order.number.localeCompare(b.order.number))
       .map((r) => ({ attendee: shortName(r.firstName, r.lastName), number: r.order.number, kind: r.kind, isMinor: r.isMinor }));
   }
