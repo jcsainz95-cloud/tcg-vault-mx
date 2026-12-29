@@ -234,7 +234,9 @@ export function VariantDrawer(props: VariantDrawerProps) {
   // Conteo VISIBLE de piezas ajustables para la baja rápida (P-29): SOLO la primera lectura (la casilla), como hoy;
   // las piezas de liga sin casilla no se dan de baja desde aquí (I-6). Sumo solo las que el backend deja ajustar.
   // TL-A2-5: SIN los filtros Idioma/Liga (son de vista): `bulk-remove` opera sobre la casilla entera, así que el conteo también.
-  const removableCount = slotRows.filter((r) => r.status === 'in_stock' || r.status === 'listed').length;
+  // §BALL-ASC: las mismas piezas, para que la baja rápida las separe por versión (`version.key`).
+  const removableRows = slotRows.filter((r) => r.status === 'in_stock' || r.status === 'listed');
+  const removableCount = removableRows.length;
   const refetchPieces = () => {
     void pieces.refetch();
     if (leagueEnabled) void leaguePieces.refetch();
@@ -401,6 +403,7 @@ export function VariantDrawer(props: VariantDrawerProps) {
                   // aquí `cardId` es el prop (string) del drawer, así que se re-afirma para el target.
                   target={{ ...quickAddTarget, cardId }}
                   removableCount={removableCount}
+                  pieces={productType === 'raw' ? removableRows : undefined}
                   onToast={onToast}
                   onRemoved={() => {
                     refetchPieces();

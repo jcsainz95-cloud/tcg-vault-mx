@@ -63,6 +63,15 @@ export interface CaptureModel {
   altaFinishOptions: Finish[];
 }
 
+/**
+ * §BALL-ASC: carta SIN reverse normal (`reverseNormal:false`) en la casilla reverse. La versión «sin liga» no tiene combo
+ * base: idiomas, precio y botón salen de los combos CON patrón. `code` = el patrón elegido (o el único), si lo hay.
+ */
+export interface PatternOnly {
+  combos: VersionComboDTO[];
+  code: string | undefined;
+}
+
 /** A2: modo casilla. `chosenFinish` = lo elegido en la fila «Acabado» (solo cuenta si la liga tiene varios). */
 export interface SlotOptions {
   chosenFinish: Finish | null;
@@ -129,6 +138,7 @@ export function captureModel(
   language: CardLanguage,
   stampProductId: number | null,
   slot?: SlotOptions,
+  patternOnly?: PatternOnly,
 ): CaptureModel {
   if (!data) {
     // Sin respuesta (cargando o error): los controles de siempre; el servidor valida al crear.
@@ -159,8 +169,20 @@ export function captureModel(
   // Fuera del modo casilla el acabado es el elegido para TODA versión (la que no existe con él se apaga, `combo_missing`).
   const resolve = (id: number | null): FinishResolution =>
     slot ? resolveAltaFinish(combos, finish, id, slot.chosenFinish) : { finish, mode: 'slot', productFinishes: [] };
-  const reason = (lang: CardLanguage, id: number | null, res: FinishResolution) =>
-    slot ? slotReasonFor(combos, lang, id, res) : reasonFor(combos, finish, lang, id);
+  const patternCombo = (lang: CardLanguage) =>
+    patternOnly?.combos.find((c) => c.language === lang && c.finish === finish && c.pattern?.code === patternOnly.code) ?? null;
+  const reason = (lang: CardLanguage, id: number | null, res: FinishResolution): CaptureDisabledReason | null => {
+    if (patternOnly && id == null) {
+      // Nunca `combo_missing`: esa razón haría saltar sola la selección a una liga.
+      if (patternOnly.code !== undefined) {
+        const c = patternCombo(lang);
+        return c ? c.unavailableReason : 'no_stamped_market';
+      }
+      const inLang = patternOnly.combos.filter((c) => c.language === lang && c.finish === finish);
+      return inLang.some((c) => c.unavailableReason == null) ? null : inLang[0]?.unavailableReason ?? 'no_stamped_market';
+    }
+    return slot ? slotReasonFor(combos, lang, id, res) : reasonFor(combos, finish, lang, id);
+  };
 
   const options = (lang: CardLanguage): CaptureVersionOption[] =>
     [null, ...stamps].map((s) => {
@@ -184,8 +206,10 @@ export function captureModel(
   }
 
   const resolved = resolve(effective);
-  const combo =
-    resolved.finish != null
+  const viaPattern = !!patternOnly && effective == null;
+  const combo = viaPattern
+    ? patternCombo(language)
+    : resolved.finish != null
       ? combos.find((c) => c.finish === resolved.finish && c.language === language && stampIdOf(c) === effective) ?? null
       : null;
   return {
@@ -198,8 +222,10 @@ export function captureModel(
     combo,
     // Inglés sin liga se crea como hoy aunque no tenga precio (sigue el camino de siempre: cola de pendientes, I-1);
     // una versión no default sin precio NO se crea (IDS-UX.2: apagada, sin cola ni aviso, I-3).
-    canCreate:
-      (language === 'en' && effective == null) ||
+    // §BALL-ASC: en la versión con patrón no hay «se crea sin precio»; manda el combo del patrón e idioma.
+    canCreate: viaPattern
+      ? combo != null && combo.unavailableReason == null && combo.previewPriceCents !== null
+      : (language === 'en' && effective == null) ||
       (combo != null && combo.unavailableReason == null && combo.previewPriceCents !== null), // `undefined` = operador: el servidor decide
     hasVersions:
       candidates.length > 0 ||

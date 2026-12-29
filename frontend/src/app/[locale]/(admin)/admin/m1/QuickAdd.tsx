@@ -379,7 +379,13 @@ export function QuickAddSection({
 
       {/* §BALL-9: carta con versiones de patrón + reverse ⇒ elegir la versión (sin predeterminado, «Reverse normal» incluido). */}
       {showIds && ids.patternRequired && (
-        <PatternField options={ids.patternOptions} value={ids.pattern} onChange={ids.setPattern} showRequired={ids.patternPending} />
+        <PatternField
+          options={ids.patternOptions}
+          value={ids.pattern}
+          onChange={ids.setPattern}
+          showRequired={ids.patternPending}
+          allowNormal={!ids.patternOnly}
+        />
       )}
 
       {/* 1. Cantidad — stepper (botones 44px, mín 1). */}

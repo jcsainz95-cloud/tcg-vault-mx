@@ -375,11 +375,19 @@ export function MasterSetBinder({ mode, initialNameFilter, userId, set, onBack, 
     const sortedCells = [...all.filter(cellMatches)].sort(byPartThenNumber);
     const out: BinderTileItem[] = [];
     for (const cell of sortedCells) {
-      for (const variant of displayedVariants(cell)) {
+      // §BALL-ASC: en M1 las cartas sin reverse normal suman la casilla «Reverse · patrón».
+      const slot = mode === 'platform' ? patternSlotOf(cell) : null;
+      const painted = displayedVariants(cell);
+      if (slot) {
+        painted.push(slot);
+        painted.sort((a, b) => FINISH_ORDER.indexOf(a.finish) - FINISH_ORDER.indexOf(b.finish));
+      }
+      for (const variant of painted) {
         // Filtros por TARJETA (acabado): con/sin huecos y acabado ahora deciden a nivel impresión.
         if (finishFilter && variant.finish !== finishFilter) continue;
         if (!isQuoter && pieceFilter === 'with' && !variant.covered) continue;
-        if (!isQuoter && pieceFilter === 'gaps' && variant.covered) continue;
+        // §BALL-ASC: la casilla de patrón vacía no es un faltante.
+        if (!isQuoter && pieceFilter === 'gaps' && (variant.covered || variant === slot)) continue;
         out.push({ kind: 'variant', cell, variant });
       }
       // v1.29 (§4.27): los productos SEPARADOS (Deck Exclusives/promo) de la carta son productos
@@ -401,7 +409,7 @@ export function MasterSetBinder({ mode, initialNameFilter, userId, set, onBack, 
       }
     }
     return out;
-  }, [binder.data, partOrder, finishFilter, pieceFilter, onlySecret, isQuoter, nameFilter]);
+  }, [binder.data, partOrder, finishFilter, pieceFilter, onlySecret, isQuoter, nameFilter, mode]);
 
   // v1.33 (P-27, §4.31b.4): agrupa las tejas por PARTE para pintar el separador/etiqueta por bloque.
   // Un set de una sola parte (sin `parts`) es UNA sección sin encabezado (render idéntico a hoy).
@@ -701,6 +709,7 @@ export function MasterSetBinder({ mode, initialNameFilter, userId, set, onBack, 
                           <BinderTile
                             cell={tile.cell}
                             variant={tile.variant}
+                            patternSlot={mode === 'platform' && !!tile.cell.patternReverseOnly && tile.variant.finish === 'reverse_holo'}
                             setCode={codeOfCell(tile.cell)}
                             showCost={mode === 'platform'}
                             onOpen={() =>
@@ -921,6 +930,16 @@ function TileHeader({
 }
 
 /**
+ * §BALL-ASC · casilla derivada de una carta sin reverse normal y con versiones de patrón. No entra en `variants[]` (ni en el
+ * conteo del set): solo se pinta. La cifra es el total de piezas reverse que ya manda el servidor.
+ */
+function patternSlotOf(cell: MasterSetCardCellDTO): MasterSetVariantDTO | null {
+  if (!cell.patternReverseOnly || displayedVariants(cell).some((v) => v.finish === 'reverse_holo')) return null;
+  const count = versionsFor(cell, 'reverse_holo')?.total ?? defaultCountFor(cell, 'reverse_holo');
+  return { finish: 'reverse_holo', count, covered: count > 0 };
+}
+
+/**
  * Tarjeta de impresión del BINDER (M1 / bóveda cliente / bóveda admin) — N-16: una tarjeta por
  * (carta, acabado a pintar). Muestra el conteo de ESE acabado (cubierto) o "HUECO"; el clic abre el
  * drawer de la carta (detalle por acabado, alta/publicación/ajuste en M1, compra de faltantes en la
@@ -934,6 +953,7 @@ function BinderTile({
   setCode,
   readOnly = false,
   showCost = false,
+  patternSlot = false,
 }: {
   cell: MasterSetCardCellDTO;
   variant: MasterSetVariantDTO;
@@ -942,6 +962,8 @@ function BinderTile({
   readOnly?: boolean;
   /** §MS: solo `platform` (M1); aun así, la clave `costView` solo existe para `super_admin`. */
   showCost?: boolean;
+  /** §BALL-ASC: casilla «Reverse · patrón»; sin precios, sin «Hueco» y sin «Falta inglés sin liga». */
+  patternSlot?: boolean;
 }) {
   const t = useTranslations('masterSet');
   const tStamp = useTranslations('version.chip');
@@ -951,13 +973,13 @@ function BinderTile({
   // carga `admin` y sus mensajes no engordan.
   const tRootMsg = useTranslations();
   const locale = useLocale() as AppLocale;
-  const finishLabel = tFinish(variant.finish);
+  const finishLabel = patternSlot ? t('patternSlot') : tFinish(variant.finish);
   const isGap = !variant.covered;
   // §BURBUJAS: con otra versión en mano la casilla enseña el TOTAL; «Falta inglés sin liga» sustituye a
   // «HUECO» cuando no hay inglesa sin liga (el estilo de hueco y el filtro siguen por `covered`).
   const versions = versionsFor(cell, variant.finish);
   const shownCount = versions ? versions.total : variant.count;
-  const missingDefault = !!versions && defaultCountFor(cell, variant.finish) === 0;
+  const missingDefault = !patternSlot && !!versions && defaultCountFor(cell, variant.finish) === 0;
   // P-15 (v1.27): precio de MERCADO POR VARIANTE — cada tarjeta lee la referencia de SU acabado
   // (`variant.marketReferenceMxnCents`), no la de la celda (el bug P-15: Normal y Reverse pintaban
   // el mismo precio del acabado base). Fallback TEMPORAL al campo de celda DEPRECADO solo cuando la
@@ -1009,7 +1031,7 @@ function BinderTile({
       {versions && pricing && (
         <span className="mt-2 font-mono text-[10px] uppercase tracking-wide text-muted">{t('versions.priceOfDefault')}</span>
       )}
-      {pricing ? (
+      {patternSlot ? null : pricing ? (
         <VariantPricingCompact pricing={pricing} marketRefCents={marketRef} />
       ) : (
         /* P-15: precio de mercado de ESTA variante (subtitulado "Mercado"), o affordance de pendiente. */
@@ -1026,7 +1048,7 @@ function BinderTile({
       )}
       {showCost && <CostCellBadge costView={variant.costView} />}
       <span className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-2">
-        {isGap && !versions ? (
+        {isGap && !versions && !patternSlot ? (
           <span className="font-mono text-[10px] uppercase tracking-wide text-accent">{t('gap')}</span>
         ) : (
           <span className="font-mono tabular-nums text-xs text-text">

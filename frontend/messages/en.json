@@ -925,6 +925,7 @@
     },
     "completionLabel": "Completion",
     "completionValue": "{owned}/{total} variants · {pct}%",
+    "patternSlot": "Reverse · pattern",
     "collectionPromosTitle": "Collection promos",
     "collectionPromosProgress": "{owned} of {total} promos",
     "collectionPromosTotalOnly": "{total} promos",
@@ -10095,6 +10096,10 @@
       "cancel": "Cancel",
       "loading": "Removing…",
       "success": "{count} pieces removed.",
+      "versionLabel": "Which one are you removing?",
+      "versionOption": "{version} ({count})",
+      "versionPick": "Choose which one you are removing.",
+      "choiceRequired": "There is more than one version of this card. Choose which one to remove; nothing was removed.",
       "insufficientStock": "There aren't enough adjustable pieces anymore ({available} available). Refresh and try again."
     },
     "publishAll": {
@@ -13152,6 +13157,7 @@
     "field": "Version",
     "pick": "Choose the version…",
     "hint": "This card has versions with a pattern on the back. Pick the one you have, or «Regular reverse».",
+    "hintNoNormal": "This card has no regular reverse. Pick the back pattern of the one you have.",
     "required": "Choose this card's version before saving.",
     "serverRequired": "The server needs the version. Pick «Regular reverse» or the right one and save again.",
     "notFound": "That version no longer exists for this card. Choose again.",

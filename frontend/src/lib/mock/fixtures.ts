@@ -61,6 +61,7 @@ import type {
   SellItemStatus,
   DashboardDTO,
   InventoryItemDTO,
+  VersionDTO,
   InventoryMovementDTO,
   VaultLocationDTO,
   AdminBuylistDTO,
@@ -3245,6 +3246,8 @@ export function mockMasterSetBinder(
         );
         return {
           ...c,
+          // §BALL-ASC: solo scope platform; ni bóveda del panel ni del cliente la traen.
+          ...(scope.kind === 'platform' && c.cardId === 'c-cel25c-25' ? { patternReverseOnly: true as const } : {}),
           numberSort: numberSortKey(c.number),
           isSecretRare:
             partPrinted != null && isPureNumber(c.number) && parseInt(c.number, 10) > partPrinted,
@@ -3505,7 +3508,10 @@ export function mockBulkRemove(req: BulkRemoveInventoryRequest): BulkRemoveInven
   const toStatus: InventoryStatus =
     reason === 'perdida' ? 'lost' : reason === 'danada' ? 'damaged' : 'withdrawn';
 
-  const candidates = mockInventory.filter(
+  if (req.versionKey != null && productType === 'sealed') {
+    throw new ApiFixtureError(400, 'VALIDATION_ERROR', 'versionKey does not apply to sealed');
+  }
+  const adjustable = mockInventory.filter(
     (i) =>
       i.card.id === req.cardId &&
       i.ownerType === 'platform' &&
@@ -3515,6 +3521,20 @@ export function mockBulkRemove(req: BulkRemoveInventoryRequest): BulkRemoveInven
         ? (i.finish ?? 'normal') === req.finish
         : req.sealedCondition == null || (i.sealedCondition ?? 'mint') === req.sealedCondition),
   );
+  // §BALL-ASC: la baja es por versión (`version.key`); con varias y sin elegir no se adivina.
+  const keyOf = (i: InventoryItemDTO) => i.version?.key ?? 'en';
+  if (productType === 'raw' && req.versionKey == null) {
+    const versions = new Map<string, { version: VersionDTO; available: number }>();
+    for (const i of adjustable) {
+      const found = versions.get(keyOf(i));
+      if (found) found.available += 1;
+      else versions.set(keyOf(i), { version: i.version ?? { key: 'en', language: 'en', stamp: null }, available: 1 });
+    }
+    if (versions.size > 1) {
+      throw new ApiFixtureError(422, 'VERSION_CHOICE_REQUIRED', 'choose a version', { versions: [...versions.values()] });
+    }
+  }
+  const candidates = req.versionKey == null ? adjustable : adjustable.filter((i) => keyOf(i) === req.versionKey);
   // ATÓMICO: si no alcanzan, no se baja ninguna (money-safe, misma barrera que el backend).
   if (candidates.length < req.quantity) {
     throw new ApiFixtureError(422, 'INSUFFICIENT_STOCK', 'not enough adjustable pieces', {
@@ -3641,7 +3661,11 @@ export function mockBatchCreate(req: BatchCreateInventoryRequest): BatchCreateIn
       failedLines += 1;
       return { index, ok: false, error: { code: 'VALIDATION_ERROR', message: 'cardProductId is not a stamped product of this card' } };
     }
-    const finishAllowed = stamp ? productCombos.some((c) => c.finish === finish) : card.availableFinishes.includes(finish);
+    // §BALL-ASC: en la carta sin reverse normal, reverse solo entra con patrón.
+    const patternPiece = line.pattern && finish === 'reverse_holo'
+      ? mockCardVersions(card.id, card.availableFinishes, null).combos.find((c) => c.pattern?.code === line.pattern)?.pattern ?? null
+      : null;
+    const finishAllowed = stamp ? productCombos.some((c) => c.finish === finish) : card.availableFinishes.includes(finish) || patternPiece != null;
     if (line.productType === 'raw' && !finishAllowed) {
       failedLines += 1;
       return { index, ok: false, error: { code: 'FINISH_NOT_AVAILABLE', message: 'finish not available' } };
@@ -3671,7 +3695,10 @@ export function mockBatchCreate(req: BatchCreateInventoryRequest): BatchCreateIn
           id: inventoryItemIds[k],
           folio: folios[k],
           card,
-          version: stamp || language !== 'en' ? { key: stamp ? `${language}.${stamp.productId}` : language, language, stamp } : EN_DEFAULT_VERSION,
+          version: patternPiece
+            ? { key: `${language}.${patternPiece.code}`, language, stamp: null, pattern: patternPiece }
+            : stamp || language !== 'en' ? { key: stamp ? `${language}.${stamp.productId}` : language, language, stamp } : EN_DEFAULT_VERSION,
+          ...(patternPiece ? { pattern: patternPiece } : {}),
           productType: 'raw',
           rawCondition: 'NM',
           finish,

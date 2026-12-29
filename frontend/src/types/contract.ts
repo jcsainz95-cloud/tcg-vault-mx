@@ -109,6 +109,8 @@ export interface CardVersionsResponse {
   canAddManual?: boolean;
   /** §ALTA-LIGA-2: tipos de sello que ofrece el selector (los pone el servidor). */
   stampTypes?: StampType[];
+  /** §BALL-ASC: `reverse_holo ∈ availableFinishes`. `false` ⇒ no hay «Reverse normal»; opcional por servidor anterior. */
+  reverseNormal?: boolean;
 }
 /** §IDS.6 — tramo de una línea de Meta deck: partición de `unitInventoryItemIds` por versión, en su orden. */
 export interface MetaDeckUnitDTO {
@@ -4687,6 +4689,11 @@ export interface MasterSetCardCellDTO {
   /** §BOVEDA-DETALLE (aditivo): foto grande de la celda; ausente ⇒ la chica. */
   imageLargeUrl?: string;
   availableFinishes: Finish[];
+  /**
+   * §BALL-ASC (solo scope `platform`): la carta tiene versiones con patrón y NO tiene reverse normal ⇒ M1 pinta la casilla
+   * «Reverse · patrón». No cambia `availableFinishes`, `variants[]` ni el conteo del set.
+   */
+  patternReverseOnly?: true;
   // v1.22-2-finish-display (N-15/N-16): acabados a PINTAR de esta celda (⊆ availableFinishes, orden
   // FINISH_ORDER, nunca vacío). El render PLANO expande la celda en UNA tarjeta por cada displayFinish
   // (equiv. `variants[].displayed===true`). Opcional por resiliencia: fallback a `availableFinishes`.
@@ -5356,6 +5363,13 @@ export interface BulkRemoveInventoryRequest {
   productType?: 'raw' | 'sealed';
   rawCondition?: RawCondition;
   sealedCondition?: SealedCondition;
+  /** §BALL-ASC: `InventoryItemDTO.version.key` de la versión a bajar (≤ 60). No va con `productType='sealed'`. */
+  versionKey?: string;
+}
+
+/** §BALL-ASC · 422 `VERSION_CHOICE_REQUIRED` → `details.versions`: varias versiones en existencia y no se mandó `versionKey`. */
+export interface VersionChoiceRequiredDetails {
+  versions: { version: VersionDTO; available: number }[];
 }
 
 export interface BulkRemoveInventoryResponse {

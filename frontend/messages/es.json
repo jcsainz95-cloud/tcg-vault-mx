@@ -925,6 +925,7 @@
     },
     "completionLabel": "Completitud",
     "completionValue": "{owned}/{total} variantes · {pct}%",
+    "patternSlot": "Reverse · patrón",
     "collectionPromosTitle": "Promos de la colección",
     "collectionPromosProgress": "{owned} de {total} promos",
     "collectionPromosTotalOnly": "{total} promos",
@@ -10095,6 +10096,10 @@
       "cancel": "Cancelar",
       "loading": "Dando de baja…",
       "success": "{count} piezas dadas de baja.",
+      "versionLabel": "¿Cuál das de baja?",
+      "versionOption": "{version} ({count})",
+      "versionPick": "Elige cuál das de baja.",
+      "choiceRequired": "Hay varias versiones de esta carta. Elige cuál das de baja; no se dio de baja nada.",
       "insufficientStock": "Ya no hay suficientes piezas ajustables ({available} disponibles). Actualiza y vuelve a intentar."
     },
     "publishAll": {
@@ -13152,6 +13157,7 @@
     "field": "Versión",
     "pick": "Elige la versión…",
     "hint": "Esta carta tiene versiones con dibujo en el reverso. Elige la que tienes, o «Reverse normal».",
+    "hintNoNormal": "Esta carta no tiene reverse normal. Elige el dibujo del reverso de la que tienes.",
     "required": "Elige la versión de esta carta antes de guardar.",
     "serverRequired": "El servidor pide elegir la versión. Marca «Reverse normal» o la que corresponda y vuelve a guardar.",
     "notFound": "Esa versión ya no existe para esta carta. Vuelve a elegirla.",

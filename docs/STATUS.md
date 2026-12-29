@@ -135,11 +135,12 @@
 - Hallazgo (previo, sin tocar): el índice `GET …/master-sets` cuenta cualquier pieza (patrón, español) en `totalPieces`, `distinctCardsOwned` y `completionPct` (orden `completion_asc`); el «x de y» y % que pinta la pantalla (variantes) no cambian.
 - ABIERTO previos: `ivaReport` de la tienda, pedido devuelto entero ⇒ neto −1600 (esperado 0); NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` liga/patrón sin ancla.
 
-## Frontend (frontend) — 2026-12-29 · §CARDSHOW-BOLETOS §12 + **CSB-QA-6 HECHO** · rama `claude/project-thread-bgww94`, sin push · pendiente qa
-- CSB-QA-6 (`BuyClient.tsx`): la pantalla ya no marca días sobre una compra empezada (409, recarga, borrador): el día que deja de venderse se desmarca, sale su texto (`soldOut`/`pending`/`dayClosed`) y sin elegir no avanza. Con UN solo día abierto, una compra NUEVA sí llega marcada (se lee en «Tu compra» con el total). El pago (pantalla y ventana de tarjeta, `summary` opcional en `StripePaymentModal`; tienda igual) dice persona y día. Sin literales nuevos.
-- POR RATIFICAR: (a) quien tenía DOS días y uno se cae conserva el otro (elegido por él) y puede continuar tras el aviso, sin re-elegir; (b) «Agregar otra persona» sigue copiando los días de la anterior (a la vista). Previos: con `pending` los buscadores leen `LimitedAvailability`; con todo en 0 la compra no pinta formulario.
-- Medido: rojo 5/5 (+1 que describe el día único, ya verde)→verde 6/6; vitest `card-show` 473 (1 skip); con API+i18n+mensajes+checkout 1498 (1 skip); tsc 0, lint rc 0, `next build` rc 0; capturas 390×844 `gates/capturas-arreglos/qa6-*.png` (API y Stripe.js falsos locales, desborde 0).
-- NO MEDIDO: servidor real, Playwright de la suite, Stripe real y 3-D Secure, iPhone, lector de pantalla, CI.
+## Frontend (frontend) — 2026-12-29 · **§BALL-ASC pantalla HECHA** · rama `claude/project-thread-xerald`, sin push · pendiente qa + seguridad-lead
+- M1: casilla «Reverse · patrón» (no cuenta como faltante), alta rápida solo con patrones cuando `reverseNormal=false`, baja rápida por versión (`versionKey`, 422 `VERSION_CHOICE_REQUIRED`). Publicar junto con el back.
+- Medido: vitest completa 8938 verdes, 13 omitidas (757 archivos); tras el último cambio de mocks, 864/864 de lo tocado; tsc 0, lint rc 0; simulador a 390 px sin desborde.
+- Desviación menor: sin `versionsByFinish.reverse_holo`, la casilla cuenta `countsByFinish` (como las demás). Pendiente fuera de alcance: «Alta por lote» sin casilla de patrón; la baja agrupa sobre las primeras 100 piezas de la casilla.
+- Heredado POR RATIFICAR (CSB-QA-6): quien tenía DOS días y uno se cae conserva el otro; «Agregar otra persona» copia los días.
+- NO MEDIDO: stack real (ASC/PRE), Playwright de la suite, `next build`, lector de pantalla, CI.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

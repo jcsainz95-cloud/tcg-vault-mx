@@ -56,6 +56,8 @@ export interface IdsCapture {
   /** `undefined` = sin elegir; `null` = «Reverse normal»; código = esa versión. */
   pattern: string | null | undefined;
   setPattern: (p: string | null) => void;
+  /** §BALL-ASC: `true` = la carta no tiene reverse normal (selector sin esa opción; todo sale de los patrones). */
+  patternOnly: boolean;
   /** Hay patrones y el acabado del alta es reverse ⇒ la elección es obligatoria (BALL-9). */
   patternRequired: boolean;
   patternPending: boolean;
@@ -89,7 +91,7 @@ export function useIdsCapture(
     enabled: active,
   });
   const data = active ? query.data : undefined;
-  const [pattern, setPatternState] = useState<string | null | undefined>(undefined);
+  const [patternChoice, setPatternState] = useState<string | null | undefined>(undefined);
   // §BALL: los combos con patrón no entran al modelo de idioma × liga (colisionarían con el reverse normal, misma clave).
   const baseData = useMemo(() => (data ? { ...data, combos: data.combos.filter((c) => !c.pattern) } : data), [data]);
   const patternOptions = useMemo(() => {
@@ -97,6 +99,15 @@ export function useIdsCapture(
     for (const c of data?.combos ?? []) if (c.pattern) m.set(c.pattern.code, c.pattern);
     return [...m.values()];
   }, [data]);
+  // §BALL-ASC: sin reverse normal, un solo patrón va preseleccionado (derivado: sobrevive a `reset`); varios, ninguno.
+  const patternOnly = data?.reverseNormal === false && patternOptions.length > 0 && finish === 'reverse_holo';
+  const pattern: string | null | undefined = !patternOnly
+    ? patternChoice
+    : typeof patternChoice === 'string'
+      ? patternChoice
+      : patternOptions.length === 1
+        ? patternOptions[0].code
+        : undefined;
   const raw = captureModel(
     baseData,
     fixedFinish ? [finish] : card?.availableFinishes ?? [],
@@ -104,6 +115,9 @@ export function useIdsCapture(
     language,
     stampProductId,
     fixedFinish ? { chosenFinish } : undefined,
+    patternOnly
+      ? { combos: data!.combos.filter((c) => !!c.pattern), code: typeof pattern === 'string' ? pattern : undefined }
+      : undefined,
   );
   const model: CaptureModel = fixedFinish ? { ...raw, finishOptions: null } : raw;
 
@@ -189,6 +203,7 @@ export function useIdsCapture(
     patternOptions,
     pattern,
     setPattern,
+    patternOnly,
     patternRequired,
     patternPending,
     patternCombo,
