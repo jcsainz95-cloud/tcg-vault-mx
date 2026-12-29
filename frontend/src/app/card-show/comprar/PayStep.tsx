@@ -54,7 +54,8 @@ export function PayStep({
   const total = formatMoneyCents(order.totalCents, 'es');
   // El reloj solo cierra la pantalla: quien decide si el lugar sigue (y el pago tardío) es el servidor.
   const [confirming, setConfirming] = useState(false);
-  const rest = useHoldLeft(order.holdSeconds);
+  // Sin apartado (§12.1 b) no hay reloj: nada se cierra solo.
+  const rest = useHoldLeft(order.placeOnPayment ? null : order.holdSeconds);
   const timeUp = rest === 0;
   // A media confirmación (incluida la verificación del banco) no se cierra nada.
   const expired = timeUp && !confirming;
@@ -87,7 +88,9 @@ export function PayStep({
         <span className="font-mono text-sm">{C.total}</span>
         <span data-testid="cs-pay-total" className="font-brand text-2xl font-bold text-accent tabular">{total}</span>
       </p>
-      {expired ? (
+      {order.placeOnPayment ? (
+        <p data-testid="cs-on-payment" role="status" className="border border-accent p-4 text-sm">{C.pay.onPayment}</p>
+      ) : expired ? (
         <p role="alert" className="border border-accent p-4 text-sm">{C.pay.holdExpired}</p>
       ) : (
         rest !== null && (

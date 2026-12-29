@@ -313,7 +313,6 @@ describe('respuestas del servidor: cada una con su salida y sin perder lo escrit
     [fail(409, 'CS_SOLD_OUT', { dayId: D2, left: 1 }), 'No alcanzan los lugares para el domingo, 18 de abril: queda 1. Cambia tu selección.'],
     [fail(409, 'CS_SOLD_OUT', { left: 0 }), 'Se agotaron los lugares.'],
     [fail(409, 'CS_DAY_CLOSED', { dayId: D1 }), 'La venta del sábado, 17 de abril ya cerró. Elige otro día.'],
-    [fail(429, 'RATE_LIMITED'), 'Ya hay 5 compras sin pagar con ese correo; termina una o espera hasta 1 hora'],
     [fail(429, 'RATE_LIMITED', {}, { 'Retry-After': '540' }), 'Hiciste muchos intentos. Espera 9 minutos e inténtalo de nuevo.'],
     [fail(429, 'RATE_LIMITED', { retryAfterSeconds: 61 }), 'Hiciste muchos intentos. Espera 2 minutos e inténtalo de nuevo.'],
     [fail(400, 'PHONE_INVALID', { field: 'phone' }), 'Escribe tu celular a 10 dígitos.'],
@@ -358,23 +357,62 @@ describe('respuestas del servidor: cada una con su salida y sin perder lo escrit
     expect(orderPosts()[1].body?.clientKey).toBe(orderPosts()[0].body?.clientKey);
   });
 
-  const HOLD_LIMIT = (min: string) =>
-    `Desde tu red de internet ya hay muchos lugares apartados sin pagar. Termina ese pago o espera ${min} y vuelve a intentar; lo que escribiste sigue aquí.`;
+  const LIMIT = (what: 'boletos' | 'pases') =>
+    `Con ese correo se pueden tener máximo 5 ${what} y con esta compra te pasarías. Quita alguno; si dejaste un pago sin terminar, espera hasta 1 hora. Lo que escribiste sigue aquí.`;
+  const limit = fail(409, 'CS_ACCOUNT_LIMIT', { max: 5 });
 
-  it.each([
-    ['cabecera y detalle', { retryAfterSeconds: 540 }, { 'Retry-After': '540' }, '9 minutos'],
-    ['solo detalle (la cabecera no se deja leer): techo', { retryAfterSeconds: 61 }, {}, '2 minutos'],
-    ['un minuto', { retryAfterSeconds: 60 }, { 'Retry-After': '60' }, '1 minuto'],
-    ['menos de un minuto', { retryAfterSeconds: 5 }, {}, '1 minuto'],
-  ])('CSB-71 CS_HOLD_LIMIT, %s: su texto con minutos y lo escrito sigue', async (_n, details, headers, min) => {
-    posts = [fail(429, 'CS_HOLD_LIMIT', details, headers as Record<string, string>)];
+  it('CSB-71 CS_ACCOUNT_LIMIT en boletos: su texto y lo escrito sigue', async () => {
+    posts = [limit];
     await fill();
     submit();
-    expect(await screen.findByText(HOLD_LIMIT(min))).toBeInTheDocument();
-    expect(document.body.textContent).not.toMatch(/Hiciste muchos intentos|compras sin pagar con ese correo/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(LIMIT('boletos'));
+    expect(document.body.textContent).not.toMatch(/Hiciste muchos intentos|Hay un dato que no pudimos aceptar/);
     kept();
     expect(screen.getByRole('checkbox', { name: /Acepto el/ })).toBeChecked();
     expect(screen.queryByTestId('cs-pay-total')).toBeNull();
+  });
+
+  it('CSB-71 CS_ACCOUNT_LIMIT en pases: habla de pases y lo escrito sigue', async () => {
+    posts = [limit];
+    show();
+    await screen.findByText('A los niños menores de 12 años no se les cobra');
+    fireEvent.click(screen.getByRole('radio', { name: /Pase anual/ }));
+    name(0, 'Ana', 'Prueba');
+    contact();
+    submit();
+    expect(await screen.findByRole('alert')).toHaveTextContent(LIMIT('pases'));
+    expect(within(people()[0]).getByLabelText('Nombre')).toHaveValue('Ana');
+    expect(screen.getByLabelText('Correo')).toHaveValue('ana@ejemplo.test');
+    expect(orderPosts()[0].body?.kind).toBe('pass');
+  });
+
+  it('CSB-71: con `maxPerOrder` 5 el selector no pasa de 5 boletos (persona × día)', async () => {
+    offers = [{ ...OFFER, maxPerOrder: 5 }];
+    show();
+    await screen.findByText('A los niños menores de 12 años no se les cobra');
+    const add = () => screen.getByRole('button', { name: 'Agregar otra persona' });
+    // 1, 2 y 3 personas × 2 días: a la tercera ya van 6 y se avisa; con 5 personas tampoco se agrega otra.
+    for (let i = 0; i < 4; i += 1) fireEvent.click(add());
+    expect(people()).toHaveLength(5);
+    expect(screen.queryByRole('button', { name: 'Agregar otra persona' })?.hasAttribute('disabled') ?? true).toBe(true);
+    for (let i = 0; i < 3; i += 1) {
+      name(i, 'Ana', 'Prueba');
+      day(i, /17 de abril/);
+      day(i, /18 de abril/);
+    }
+    contact();
+    submit();
+    expect(await screen.findByText('Máximo 5 por compra. Quita alguno para continuar.')).toBeInTheDocument();
+    expect(orderPosts()).toHaveLength(0);
+  });
+
+  it('`429` sin `Retry-After`: «Hiciste muchos intentos» (ya no habla del correo)', async () => {
+    posts = [fail(429, 'RATE_LIMITED')];
+    await fill();
+    submit();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Hiciste muchos intentos. Espera 10 minutos e inténtalo de nuevo.');
+    expect(document.body.textContent).not.toMatch(/con ese correo/);
+    kept();
   });
 
   it('§12.4 CS_BUSY (503): «Reintentar» repite la MISMA compra (mismo clientKey) y no borra nada', async () => {
@@ -514,6 +552,31 @@ describe('pagar con tarjeta', () => {
     expect(screen.queryByText(EXPIRED)).toBeNull();
     return finish;
   }
+
+  const ON_PAYMENT =
+    'Hay muchas compras en curso: tu lugar queda asegurado hasta que se confirme tu pago. Si se agota antes, te devolvemos todo.';
+
+  // `holdSeconds: 0` a propósito: aunque llegara un número, sin apartado no hay reloj que cierre nada.
+  it.each([null, 0])('CSB-76 `placeOnPayment` (holdSeconds %s): su texto, sin reloj ni «Te apartamos», y se puede pagar', async (holdSeconds) => {
+    posts = [() => json({ ...CREATED, holdSeconds, placeOnPayment: true }, 201)];
+    await toPay();
+    expect(screen.getByTestId('cs-on-payment')).toHaveTextContent(ON_PAYMENT);
+    expect(screen.queryByTestId('cs-hold')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Te apartamos tu lugar|Si el tiempo se vence|Se acabó el tiempo/);
+    phoneAhead(3600_000);
+    await act(() => new Promise((r) => setTimeout(r, 1200)));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    pay();
+    await waitFor(() => expect(nav).toHaveBeenCalledWith('/card-show/boletos?o=o-1#t=TOK-SECRETO'));
+  });
+
+  it('CSB-76: con apartado (`placeOnPayment:false`) no sale el aviso de «muchas compras»', async () => {
+    posts = [() => json({ ...CREATED, holdSeconds: 900, placeOnPayment: false }, 201)];
+    await fill();
+    submit();
+    expect(await screen.findByTestId('cs-hold')).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain(ON_PAYMENT);
+  });
 
   it('CSB-74: vence mientras confirma ⇒ sigue abierta; si sale bien, «mis boletos»', async () => {
     const finish = await confirming();

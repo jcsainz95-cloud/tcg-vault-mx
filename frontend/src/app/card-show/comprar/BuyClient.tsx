@@ -182,9 +182,8 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
         setNotice({ text: notOnSaleText(null) });
         await load();
         return;
-      case 'CS_HOLD_LIMIT':
-        // `retryAfter` sale de la cabecera o de `details.retryAfterSeconds`.
-        setNotice({ text: C.server.holdLimit(Math.max(1, Math.ceil((e.retryAfter ?? 0) / 60))) });
+      case 'CS_ACCOUNT_LIMIT':
+        setNotice({ text: C.server.accountLimit(draft?.kind ?? 'day') });
         return;
       case 'CONFLICT':
         attempt.current = { clientKey: null, fingerprint: null };
@@ -204,7 +203,8 @@ export function BuyClient({ paymentMessages }: { paymentMessages: PaymentMessage
         return;
     }
     if (e.status === 429) {
-      setNotice({ text: e.retryAfter ? C.server.tooMany(Math.ceil(e.retryAfter / 60)) : C.server.mailbox });
+      // Sin `Retry-After` se dice la ventana del límite de compras (10 min, anexo §12.1 c).
+      setNotice({ text: C.server.tooMany(e.retryAfter ? Math.ceil(e.retryAfter / 60) : 10) });
       return;
     }
     if (e.status >= 500) {

@@ -78,11 +78,9 @@ export const BUY_COPY = {
     dayClosed: (day: string | null) => `La venta ${day ? `del ${day}` : 'de ese día'} ya cerró. Elige otro día.`,
     formExpired: 'El formulario caducó. Toca el botón otra vez; lo que escribiste sigue aquí.',
     tooMany: (minutes: number) => `Hiciste muchos intentos. Espera ${minutes === 1 ? '1 minuto' : `${minutes} minutos`} e inténtalo de nuevo.`,
-    /** Literal del anexo §12.1: `429 CS_HOLD_LIMIT` (lugares apartados sin pagar desde esa red). */
-    holdLimit: (minutes: number) =>
-      `Desde tu red de internet ya hay muchos lugares apartados sin pagar. Termina ese pago o espera ${minutes === 1 ? '1 minuto' : `${minutes} minutos`} y vuelve a intentar; lo que escribiste sigue aquí.`,
-    /** Literal del anexo §5: `429` sin `Retry-After`. */
-    mailbox: 'Ya hay 5 compras sin pagar con ese correo; termina una o espera hasta 1 hora',
+    /** Literal del anexo §12.1 a): `409 CS_ACCOUNT_LIMIT` (5 por correo; boletos y pases cuentan aparte). */
+    accountLimit: (kind: 'day' | 'pass') =>
+      `Con ese correo se pueden tener máximo 5 ${kind === 'pass' ? 'pases' : 'boletos'} y con esta compra te pasarías. Quita alguno; si dejaste un pago sin terminar, espera hasta 1 hora. Lo que escribiste sigue aquí.`,
     unavailable: 'No pudimos abrir el pago. Toca «Reintentar»; no se te cobra dos veces.',
     network: 'No hay conexión con la tienda. Toca «Reintentar»; no se te cobra dos veces.',
     conflict: 'Tu compra cambió. Toca el botón otra vez.',
@@ -96,6 +94,8 @@ export const BUY_COPY = {
     hold: (clock: string) => `Te apartamos tu lugar. Tienes ${clock} para pagar.`,
     holdExpired: 'Se acabó el tiempo del apartado. Toca «Empezar otra compra».',
     holdRule: 'Si el tiempo se vence sin pagar, tu lugar se libera.',
+    /** Literal del anexo §12.1: sustituye a `hold` y `holdRule` en la compra sin apartado (`placeOnPayment`). */
+    onPayment: 'Hay muchas compras en curso: tu lugar queda asegurado hasta que se confirme tu pago. Si se agota antes, te devolvemos todo.',
     button: (total: string) => `Pagar ${total}`,
     settleNotice: 'Tus códigos QR aparecen cuando el pago queda confirmado.',
   },
@@ -112,6 +112,8 @@ export const TICKETS_COPY = {
   pending: 'Pago pendiente. Todavía no confirmamos tu pago; esta página vuelve a consultar sola.',
   pendingStopped: 'Tu pago sigue pendiente. Vuelve más tarde con esta misma liga o toca «Volver a consultar».',
   expired: 'Esta compra venció y no tiene boletos.',
+  /** Literal del anexo §12.1: `autoRefund` (el pago llegó sin lugar y se devuelve completo). */
+  autoRefund: 'Se agotaron los lugares antes de confirmar tu pago. Te devolvemos todo; tu banco puede tardar unos días en reflejarlo.',
   cancelled: 'Esta compra se canceló. No tiene boletos.',
   refunded: 'Esta compra se reembolsó. Sus boletos ya no sirven.',
   disputed: 'Esta compra está en aclaración con el banco. Sus boletos no sirven.',

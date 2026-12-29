@@ -148,6 +148,16 @@ describe('«Mis boletos»', () => {
     expect(screen.queryByRole('img', { name: /Código QR/ })).toBeNull();
   });
 
+  const AUTO = 'Se agotaron los lugares antes de confirmar tu pago. Te devolvemos todo; tu banco puede tardar unos días en reflejarlo.';
+
+  it.each(['expired', 'refunded', 'pending'])('CSB-76 `autoRefund` (%s): «se devolvió todo», sin «Esta compra venció», sin QR', async (status) => {
+    answers = [() => json({ ...ORDER, status, autoRefund: true, tickets: [] })];
+    open();
+    expect(await screen.findByText(AUTO)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/Esta compra venció|Pago pendiente|Sus boletos ya no sirven/);
+    expect(screen.queryByRole('img', { name: /Código QR/ })).toBeNull();
+  });
+
   it.each(['/card-show/boletos', '/card-show/boletos?o=o-1', '/card-show/boletos#t=x'])('%s: liga incompleta, mensaje claro y ninguna consulta', async (url) => {
     open(url);
     expect(await screen.findByText('Esta liga no sirve. Ábrela tal como te llegó en el correo.')).toBeInTheDocument();

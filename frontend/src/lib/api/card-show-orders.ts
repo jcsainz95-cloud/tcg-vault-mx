@@ -62,6 +62,8 @@ export interface CsCreatedOrder {
   reservedUntil: string | null;
   /** Segundos de apartado que quedan según el reloj del SERVIDOR (§12.3); `null` = compra sin reloj. */
   holdSeconds: number | null;
+  /** Compra SIN apartado (§12.1 b): el lugar se asigna al confirmarse el pago. */
+  placeOnPayment: boolean;
   clientSecret: string | null;
 }
 
@@ -80,6 +82,8 @@ export interface CsOrderView {
   kind: 'day' | 'pass';
   totalCents: number | null;
   buyerEmailMasked: string | null;
+  /** El pago llegó sin lugar y se devuelve completo (§12.1 b). */
+  autoRefund: boolean;
   tickets: CsOrderTicket[];
 }
 
@@ -134,6 +138,7 @@ function parseView(raw: unknown): CsOrderView {
     kind: r.kind === 'pass' ? 'pass' : 'day',
     totalCents: int(r.totalCents),
     buyerEmailMasked: str(r.buyerEmailMasked),
+    autoRefund: r.autoRefund === true,
     tickets: (Array.isArray(r.tickets) ? r.tickets : []).filter(isRec).map((t) => ({
       label: str(t.label) ?? '',
       date: str(t.date)?.slice(0, 10) ?? null,
@@ -176,7 +181,11 @@ export async function createCsOrder(body: CsOrderBody, preview?: string | null):
   if (!res.ok) throw await failure(res);
   const made = (await res.json()) as CsCreatedOrder;
   const hold: unknown = made.holdSeconds;
-  return { ...made, holdSeconds: typeof hold === 'number' && Number.isFinite(hold) ? Math.max(0, hold) : null };
+  return {
+    ...made,
+    holdSeconds: typeof hold === 'number' && Number.isFinite(hold) ? Math.max(0, hold) : null,
+    placeOnPayment: made.placeOnPayment === true,
+  };
 }
 
 /** El token viaja SOLO en la cabecera, nunca en la dirección. */

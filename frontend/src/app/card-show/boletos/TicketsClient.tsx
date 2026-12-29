@@ -98,7 +98,8 @@ export function TicketsClient({ contact = null }: { contact?: Contact | null } =
     void load();
   }, [load]);
 
-  const pending = state.kind === 'ok' && state.order.status === 'pending';
+  // Con la devolución automática ya no se espera nada: no se vuelve a consultar.
+  const pending = state.kind === 'ok' && state.order.status === 'pending' && !state.order.autoRefund;
   useEffect(() => {
     if (!pending) return;
     if (tries >= POLL_DELAYS_MS.length) {
@@ -140,7 +141,9 @@ export function TicketsClient({ contact = null }: { contact?: Contact | null } =
     body = (
       <div className="flex flex-col gap-5">
         <p className="font-mono text-xs text-muted">{C.order(order.number)}</p>
-        {order.status === 'paid' ? (
+        {order.autoRefund && order.status !== 'paid' ? (
+          <p role="status" className="border border-accent p-5">{C.autoRefund}</p>
+        ) : order.status === 'paid' ? (
           <>
             {order.buyerEmailMasked && <p className="text-sm">{C.sentTo(order.buyerEmailMasked)}</p>}
             <ul className="flex flex-col gap-6">
