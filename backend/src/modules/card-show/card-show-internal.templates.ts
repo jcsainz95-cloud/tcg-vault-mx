@@ -225,13 +225,18 @@ export interface BackupListParams {
   rows: { attendee: string; number: string; kind: 'day' | 'pass'; isMinor: boolean }[];
 }
 
+/** §11.7: lo más que pesa cada correo de la lista (HTML + texto); arriba de ~102 KB Gmail lo recorta. */
+export const BACKUP_LIST_MAX_BYTES = 90_000;
+
+type Mail = { subject: string; html: string; text: string };
+
 /** §CARDSHOW-PUERTA §2.3 — lista de respaldo del día: nombre abreviado, número de compra y tipo. ⛔ Nunca apellido, correo ni celular. */
-export function renderBackupList(p: BackupListParams): { subject: string; html: string; text: string } {
-  const subject = `[Card Show] Lista de respaldo ${p.date} — ${p.eventName}`;
+function renderBackupList(p: BackupListParams, rows: BackupListParams['rows'], part: string): Mail {
+  const subject = `[Card Show] Lista de respaldo ${p.date} — ${p.eventName}${part ? ` (${part})` : ''}`;
   const notice = 'Lo vendido después de este correo no aparece.';
-  const prose = `Para la puerta si no hay internet. ${p.eventName}, ${p.date}: ${p.rows.length} en la lista.`;
-  const lineas = p.rows.length
-    ? p.rows.map((r) => [r.attendee, r.number, r.kind === 'pass' ? 'Pase' : 'Boleto', ...(r.isMinor ? ['menor'] : [])].join(' · '))
+  const prose = `Para la puerta si no hay internet. ${p.eventName}, ${p.date}: ${p.rows.length} en la lista.${part ? ` Parte ${part}.` : ''}`;
+  const lineas = rows.length
+    ? rows.map((r) => [r.attendee, r.number, r.kind === 'pass' ? 'Pase' : 'Boleto', ...(r.isMinor ? ['menor'] : [])].join(' · '))
     : ['Sin boletos ni pases por ahora.'];
   const html = mailShell({
     locale: 'es',
@@ -241,6 +246,19 @@ export function renderBackupList(p: BackupListParams): { subject: string; html: 
     footerWhy: 'Lista interna del equipo TCG HUNT (puerta del Card Show).',
   });
   return { subject, html, text: `${[prose, notice, '', ...lineas].join('\n')}\n` };
+}
+
+/** §11.7: un correo si cabe; si no, los menos posibles «1 de N», cada fila en una sola parte y en el mismo orden. */
+export function renderBackupListParts(p: BackupListParams): Mail[] {
+  const fits = (m: Mail): boolean => Buffer.byteLength(m.html) + Buffer.byteLength(m.text) < BACKUP_LIST_MAX_BYTES;
+  const whole = renderBackupList(p, p.rows, '');
+  if (fits(whole)) return [whole];
+  const bytes = Buffer.byteLength(whole.html) + Buffer.byteLength(whole.text);
+  for (let count = Math.ceil(bytes / BACKUP_LIST_MAX_BYTES); ; count++) {
+    const perPart = Math.ceil(p.rows.length / count);
+    const parts = Array.from({ length: count }, (_, i) => renderBackupList(p, p.rows.slice(i * perPart, (i + 1) * perPart), `${i + 1} de ${count}`));
+    if (parts.every(fits) || perPart === 1) return parts;
+  }
 }
 
 export interface CashCutParams {

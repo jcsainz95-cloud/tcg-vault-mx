@@ -430,4 +430,56 @@ describe('§CARDSHOW-PUERTA §11 — arreglos tras compuertas', () => {
       expect(mine.rows.filter((r) => r.kind === 'pass').map((r) => r.attendee)).toEqual(['Quedauna F.', 'Sinusar F.']);
     });
   });
+
+  describe('§11.7 CSP-S4: la lista de respaldo sale en partes de menos de 90 KB (CSB-99)', () => {
+    type Msg = { subject: string; html: string; text: string; idempotencyKey: string };
+    const port = () => (mail as unknown as { mail: { send: (m: unknown) => Promise<void> } }).mail;
+    const size = (m: Msg) => Buffer.byteLength(m.html) + Buffer.byteLength(m.text);
+    const thousand = async () => {
+      const ev = await mkEvent({}, [SAT]);
+      const o = await sold(1);
+      await h.prisma.cardShowTicketOrder.update({ where: { id: o.orderId }, data: { status: 'paid' } });
+      const first = await h.prisma.cardShowTicket.findFirstOrThrow({ where: { orderId: o.orderId } });
+      await h.prisma.cardShowTicket.deleteMany({ where: { orderId: o.orderId } });
+      await h.prisma.cardShowTicket.createMany({
+        data: Array.from({ length: 1000 }, (_, i) => {
+          const tag = `Fila${String(i).padStart(4, '0')}`;
+          return { orderId: o.orderId, eventId: ev.id, dayId: first.dayId, firstName: tag, lastName: 'Ficticio', nameNorm: tag.toLowerCase(), entryPriceCents: 10000, priceTier: first.priceTier, status: 'valid' as const, codeHash: `${tag}-${randomUUID()}` };
+        }),
+      });
+      return ev;
+    };
+
+    it('1 000 filas ⇒ cada parte < 90 KB, numerada «k de N», cada fila una vez y con su propia clave; se marca tras la última', async () => {
+      const ev = await thousand();
+      const sent = jest.spyOn(port(), 'send').mockResolvedValue(undefined);
+      expect(await jobs.sendBackupLists(mx(SAT, '09:00'))).toEqual({ sent: 1, failed: 0 });
+      const parts = sent.mock.calls.map((c) => c[0] as Msg);
+      expect(parts.length).toBeGreaterThan(1);
+      expect(parts.map((m) => size(m) < 90_000)).toEqual(parts.map(() => true));
+      expect(parts.map((m) => m.subject.endsWith(`(${parts.indexOf(m) + 1} de ${parts.length})`))).toEqual(parts.map(() => true));
+      for (const body of ['text', 'html'] as const) {
+        const seen = parts.flatMap((m) => m[body].match(/Fila\d{4}/g) ?? []);
+        expect([seen.length, new Set(seen).size]).toEqual([1000, 1000]);
+      }
+      expect(new Set(parts.map((m) => m.idempotencyKey)).size).toBe(parts.length);
+      expect((await h.prisma.cardShowEventDay.findUniqueOrThrow({ where: { id: ev.days[0].id } })).backupListSentAt).not.toBeNull();
+    });
+
+    it('fallo en la parte 2 ⇒ no se marca; la siguiente vuelta las manda todas, con las mismas claves', async () => {
+      const ev = await thousand();
+      const sent = jest.spyOn(port(), 'send').mockResolvedValue(undefined);
+      sent.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('transporte caído'));
+      expect(await jobs.sendBackupLists(mx(SAT, '09:00'))).toEqual({ sent: 0, failed: 1 });
+      const firstTry = sent.mock.calls.map((c) => (c[0] as Msg).idempotencyKey);
+      expect(firstTry).toHaveLength(2);
+      expect((await h.prisma.cardShowEventDay.findUniqueOrThrow({ where: { id: ev.days[0].id } })).backupListSentAt).toBeNull();
+      sent.mockClear();
+      expect(await jobs.sendBackupLists(mx(SAT, '09:05'))).toEqual({ sent: 1, failed: 0 });
+      const second = sent.mock.calls.map((c) => c[0] as Msg);
+      expect(second.length).toBeGreaterThan(2);
+      expect(second.slice(0, 2).map((m) => m.idempotencyKey)).toEqual(firstTry);
+      expect((await h.prisma.cardShowEventDay.findUniqueOrThrow({ where: { id: ev.days[0].id } })).backupListSentAt).not.toBeNull();
+    });
+  });
 });

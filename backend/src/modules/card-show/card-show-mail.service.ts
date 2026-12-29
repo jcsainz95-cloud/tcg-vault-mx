@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { promises as dns } from 'dns';
+import { createHash } from 'crypto';
 import { MAIL_PORT, MailAttachment, MailPort } from '../mail/mail.port';
 import { ctaRows, headingRow, mailShell, proseRow, smallLinkRow, spacerRow } from '../buylist/mail-shell';
 import {
@@ -24,7 +25,7 @@ import {
   renderLeadsSummary,
   renderVisitorDailySummary,
   renderTicketWithoutDayAlert,
-  renderBackupList,
+  renderBackupListParts,
   BackupListParams,
   renderCashCut,
   renderCashCutOpen,
@@ -402,10 +403,17 @@ export class CardShowMailService {
 
   /** §CARDSHOW-PUERTA §2.3: a `internalTo()` sin copia, con el filtro de `sendSignupInternal` (nunca un buzón `@jakomi.mx`). */
   async sendBackupList(params: BackupListParams): Promise<boolean> {
-    const r = renderBackupList(params);
     const own = this.internalTo().split(',').map((a) => a.trim()).filter((a) => a !== '' && !/@(?:[a-z0-9-]+\.)*jakomi\.mx\s*>?\s*$/i.test(a));
     const to = own.length ? own.join(', ') : DEFAULT_INTERNAL_TO;
-    return this.deliver('lista de respaldo', { to, ...r, from: this.from(), idempotencyKey: `cs-backup-${params.dayId}`, redactBody: true });
+    const parts = renderBackupListParts(params);
+    // §11.7: en orden; al primer fallo se deja todo para la siguiente vuelta. La clave lleva el contenido: repetir una parte
+    // igual no la duplica, y una que cambió (ventas nuevas) no choca con la que ya salió.
+    for (const [i, part] of parts.entries()) {
+      const digest = createHash('sha256').update(part.text).digest('hex').slice(0, 16);
+      const idempotencyKey = `cs-backup-${params.dayId}-${i + 1}de${parts.length}-${digest}`;
+      if (!(await this.deliver('lista de respaldo', { to, ...part, from: this.from(), idempotencyKey, redactBody: true }))) return false;
+    }
+    return true;
   }
 
   /** `true` si el transporte lo aceptó. El fallo se anota solo con el tipo de error (el mensaje puede traer la dirección). */
