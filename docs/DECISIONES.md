@@ -1493,4 +1493,5 @@ Literales bajo `admin.m7.cardShow.` en `frontend/messages/{es,en}.json` (es | en
 - **CSB-61, devolución revertida:** la comisión se sigue contando en el mes de su primera fila `auto`, revertida o no: Stripe la cobró aunque el reembolso fallara. «Deja de restar» habla de devoluciones. **Descartado:** quitarla (escondería un costo real y movería un mes ya visto).
 - **Ficha, `sources` y `attendee`:** se quedan con `orders.length`. A un contacto solo se le ligan compras `paid`, y `paid` nace con `paidAt`: no hay compra ligada sin pagar. Si E7 liga otras, ficha y lista filtran por `paidAt`. **Descartado:** reabrir P1 por un estado que no ocurre.
 
-**Antes de publicar «Vender» (2026-12-28; CSB-SA-1, QB-1, QA-1, SA-3):** reglas, textos y CSB-68 a 75 en el anexo `API_CONTRACT_CARDSHOW_BOLETOS.md` §12; pregunta 9 en su §10.
+**Antes de publicar «Vender» (2026-12-28; CSB-SA-1, QB-1, QA-1, SA-3):** reglas, textos y CSB-68 a 77 en el anexo `API_CONTRACT_CARDSHOW_BOLETOS.md` §12; pregunta 9 en su §10.
+**Enmienda §12.1 (2026-12-29):** 5 por correo (dueño); lo no pagado retiene máx. la mitad (o 20) y después se compra sin apartado; nada depende de la IP (sin `originHmac`). **Descartado:** tope por red (un intermediario frenaría a todos), tope que rechace, captcha o verificar correo.
