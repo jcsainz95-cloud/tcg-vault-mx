@@ -124,6 +124,7 @@ Ya contestado, no se repregunta: ~~1. mini sitio~~ (A+B) · ~~2. comisión con p
 | 26 | ¿Retoque de fotos, «esto buscan tus clientes» y modo evento salen antes de vender? | Después del paso 3, en los huecos | no (L8) |
 | 2a | ¿La página propia es opcional y sus 11.5 % aplican a todas las ventas de ese vendedor? | Sí | no (L9) |
 | 2c | ¿Su página aparece en Google solo con 5 o más piezas y sin reportes? | Sí | no (L9) |
-| 11 | ¿Por dónde entra el cliente al marketplace desde tu portada: A, B, C o A + B? | A + B, más el enlace en el menú | no (L9) |
+| 11 | ¿Por dónde entra el cliente a las tiendas desde tu portada: A, B, C o A + B? | A + B, apuntando a «Tiendas» (con 32 = no: a «Marketplace», más enlace en el menú) | no (L9) |
+| 32 | **PROPUESTA, sin confirmar** (tu pregunta: «el boton de comprar y marketplace debriamos de hacerlos uno mismo?»): ¿botón único «Comprar», sin página ni enlace «Marketplace», con filtro por tienda y fila «Tiendas» arriba? (contrato §6e) | Sí; con la venta de vendedores apagada, «Comprar» queda como hoy | no (L9) |
 | 14 | ¿Qué frase lleva el sello de quien tiene mini sitio (solo ellos lo llevan): «Vendedor seleccionado por TCG HUNT» o «compra garantizada»? | «Vendedor seleccionado por TCG HUNT» | no (L9) |
 | 8 | ¿Cuándo hablas con contador y abogado (facturas, retenciones, términos)? Al abogado, además: ¿la ley de consumo obliga a decirle al cliente que vende un tercero (marca blanca)?, y qué deben decir factura, términos y privacidad (quién recibe las fotos del reclamo) | Queda en Pendientes; la venta no se puede encender sin su visto bueno | no (frena L6) |

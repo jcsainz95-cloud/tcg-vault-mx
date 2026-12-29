@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
 <title>Marketplace de TCG HUNT: recorrido de ejemplo</title>
-<meta name="claude:search" content="Prototipo clicable del marketplace de TCG HUNT para jugar con el recorrido completo: el inicio con cuatro formas de entrada (A, B, C y A + B), el marketplace, tres tiendas de ejemplo con su propio estilo, la ficha de una pieza, el carrito con un envío por tienda, el pago, el pedido con varios paquetes, el rastreo, el reclamo con fotos y el panel del vendedor. Tiendas, precios y certificados son de ejemplo; no se cobra nada.">
+<meta name="claude:search" content="Prototipo clicable del marketplace de TCG HUNT para jugar con el recorrido completo: el inicio con cuatro formas de entrada (A, B, C y A + B), la página Comprar, tres tiendas de ejemplo con su propio estilo, la ficha de una pieza, el carrito con un envío por tienda, el pago, el pedido con varios paquetes, el rastreo, el reclamo con fotos y el panel del vendedor. Tiendas, precios y certificados son de ejemplo; no se cobra nada.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <style>
@@ -259,15 +259,17 @@ a{color:inherit}img{display:block;height:auto;max-width:100%}
 .mhead{padding:30px 0 22px}
 .mhead .h1z{margin-top:10px}
 .mhead .lede{margin-top:12px}
-.trust{background:var(--tink);color:var(--tpaper);padding:26px 0}
-.trust .wrap{display:grid;gap:18px}
-.trust h2{font:400 24px/1.2 var(--zen);max-width:24ch}
-.trust ul{list-style:none;display:grid;gap:12px}
-.trust li{display:grid;grid-template-columns:auto 1fr;gap:12px;font-size:15px;line-height:1.45;color:#e5e0d4}
-.trust li .i{font-size:22px;color:#f0685f;margin-top:1px}
-@media(min-width:900px){.trust .wrap{grid-template-columns:1fr 1.3fr;gap:50px;align-items:center}}
-.sgrid{display:grid;gap:18px;grid-template-columns:1fr}
-@media(min-width:1000px){.sgrid{grid-template-columns:repeat(3,1fr)}}
+/* Comprar: una sola página (piezas y tiendas) */
+.chd{padding:18px 0 12px}.chd p{margin-top:6px;font-size:14px;line-height:1.45;color:#4a463e}.chd .lnk{font:inherit;min-height:44px;margin:-12px 0;background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.tsec{scroll-margin-top:calc(var(--dh,0px) + 8px)}.tsec h2{font:400 10.5px var(--jb);letter-spacing:.14em;text-transform:uppercase;color:var(--tmute);margin-bottom:6px}
+.tsg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tsc{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:84px;padding:8px 4px;background:#fff;border:1px solid rgba(26,26,24,.28);border-top:3px solid var(--sa);text-align:center;text-decoration:none;color:var(--tink)}
+.tsc .logo{width:32px;height:32px;outline-width:0;flex:none}.tsc b{display:block;font:600 12px/1.2 var(--sans)}.tsc small{font-size:11px;color:var(--tmute)}
+.tsc:hover{border-color:var(--tink);border-top-color:var(--sa)}
+.fr{display:flex;align-items:center;gap:10px;min-width:0}.fbar .fr .lab{margin:0;width:46px;flex:none}
+.fbar .fr .chips{flex:1;min-width:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:3px 30px 3px 3px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent)}
+.fr .chip{flex:none;white-space:nowrap}
+@media(min-width:900px){.tsg{grid-template-columns:repeat(3,260px)}.tsc{flex-direction:row;justify-content:flex-start;gap:12px;min-height:60px;padding:8px 14px;text-align:left}.fbar .fr .chips{flex-wrap:wrap;-webkit-mask-image:none;mask-image:none}}
 .scard{display:block;min-height:292px;border-radius:var(--sr,16px);text-decoration:none;color:var(--ink);padding:0;isolation:isolate;overflow:hidden}
 .scard[data-st=noc]{--sr:22px}.scard[data-st=gal]{--sr:6px;box-shadow:0 0 0 1px var(--line)}.scard[data-st=foil]{--sr:26px}
 .scard .sc-in{position:relative;z-index:3;padding:18px 18px 0;display:grid;gap:10px;align-content:start;width:63%}
@@ -521,7 +523,7 @@ a{color:inherit}img{display:block;height:auto;max-width:100%}
 .mcount{font:400 11px var(--jb);letter-spacing:.14em;text-transform:uppercase;color:var(--tmute);margin-bottom:14px}
 .band h2+p{margin-top:8px}
 .v[data-st=foil] .id{margin:18px auto 0;width:calc(100% - 28px)}
-.hero-art,.logos-big{display:none}
+.hero-art{display:none}
 @media(min-width:900px){
  .hero-h .wrap{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:40px;align-items:center}
  .hero-art{display:flex;justify-content:center;align-items:center;height:380px;position:relative}
@@ -529,9 +531,6 @@ a{color:inherit}img{display:block;height:auto;max-width:100%}
  .hero-art img:nth-child(1){transform:translateX(-120px) rotate(-9deg)}
  .hero-art img:nth-child(2){transform:translateY(-10px);z-index:2}
  .hero-art img:nth-child(3){transform:translateX(120px) rotate(9deg)}
- .mhead .mh{display:grid;grid-template-columns:1fr auto;align-items:center;gap:40px}
- .logos-big{display:flex}
- .logos-big .logo{width:84px;height:84px;margin-left:-16px;outline:4px solid var(--tpaper)}
 }
 .draft .ctl{flex-wrap:wrap}
 .seg{display:flex;flex:1 1 230px;min-width:0}
@@ -815,7 +814,7 @@ a{color:inherit}img{display:block;height:auto;max-width:100%}
    <div class="seg" role="group" aria-labelledby="seglab">
     <button type="button" data-entry-btn="a" aria-pressed="true" aria-label="Entrada A: menú y tiendas a media página (recomendada)">A</button>
     <button type="button" data-entry-btn="b" aria-pressed="false" aria-label="Entrada B: franja bajo el hero">B</button>
-    <button type="button" data-entry-btn="c" aria-pressed="false" aria-label="Entrada C: discreta, solo menú y Vendido por">C</button>
+    <button type="button" data-entry-btn="c" aria-pressed="false" aria-label="Entrada C: discreta, sin bloque en la portada; solo el menú Comprar y la chapa Vendido por">C</button>
     <button type="button" data-entry-btn="ab" aria-pressed="false" aria-label="Entrada A más B combinadas: franja bajo el hero y tiendas a media página">A + B</button>
    </div>
    <a class="dbtn alt" href="#cliente">Pantallas del cliente</a>
@@ -890,7 +889,7 @@ const byId=id=>ITEMS.find(x=>x.id===id);
 const sOf=it=>SBK[it.store];
 const gradeTxt=it=>it.k==='slab'?`${it.co} ${it.g}`:it.c;
 const setTxt=it=>`${it.set} ${it.no}`;
-const S={limit:8,cart:{},chip:'all',q:'',store:'all',sel:null,view:'front',cq:'',route:''};
+const S={limit:10,cart:{},chip:'all',q:'',store:'all',sel:null,view:'front',route:''};
 const mine=STORES[0];
 const qty=id=>S.cart[id]||0;
 /* ===== color: AA para botones y para el acento usado como texto o icono ===== */
@@ -924,17 +923,16 @@ const stateBtn=(it,kind)=>{const n=qty(it.id),full=n>=it.st,inn=n>0;
  return `<button type="button" class="btn${inn?' in':''}" data-add="${it.id}"${full?' aria-disabled="true"':''}>${inn?ic('check')+'En tu carrito'+(n>1?` (${n})`:''):'Añadir al carrito'}</button>`};
 const hrefOf=it=>'#pieza-'+it.id;
 const hrefS=s=>'#tienda-'+s.slug;
-const TCGCHIP=`<span class="vchip cx-vchip" style="box-shadow:inset 0 0 0 2px #1a1a18"><span class="logo cx-logo" aria-hidden="true"><svg style="color:var(--tred)"><use href="#i-mark"/></svg></span><span class="t"><small>Vendido por</small><b>TCG HUNT</b></span></span>`;
 const isOurs=i=>i.store==='tcg'||i.store==='sm';
 const chipOf=s=>s.anon?`<span class="vchip cx-vchip" style="box-shadow:inset 0 0 0 2px #1a1a18"><span class="logo cx-logo" aria-hidden="true"><svg style="color:var(--tred)"><use href="#i-mark"/></svg></span><span class="t"><b>TCG HUNT</b><small>Sale de otra ubicación</small></span></span>`:`<a class="vchip" href="${hrefS(s)}" style="box-shadow:inset 0 0 0 2px ${s.accent}">${logoHTML(s,true)}<span class="t"><small>Vendido por</small><b>${esc(s.name)}</b></span></a>`;
 /* tarjeta de catálogo de TCG HUNT (piezas propias y de vendedores) */
-function tile(it,mk){const s=sOf(it);
+function tile(it){const s=sOf(it);
  const media=it.k==='slab'?`<span class="slabwrap" aria-hidden="true">${slabHTML(it,'')}</span>`:`<img src="${img(it.img,'S')}" alt="" width="260" height="364">`;
  const spec=it.k==='slab'?`GRADED ${it.co} ${it.g}`:'RAW NM';
  const well=s?`<a class="well" href="${hrefOf(it)}" tabindex="-1" aria-hidden="true">${media}</a>`:`<span class="well" aria-hidden="true">${media}</span>`;
  const nm=s?`<a href="${hrefOf(it)}">${esc(it.nm)}</a>`:esc(it.nm);
  return `<article class="ct">${well}<p class="tn">${nm}</p><p class="tm">${esc(it.set)} ${it.code||''} ${it.no}</p><p class="spec">${spec}</p><p class="tp2">${MXN(it.p)}</p>
- ${mk===true&&isOurs(it)?TCGCHIP:s?chipOf(s):''}${stateBtn(it,'cta')}</article>`}
+ ${s?chipOf(s):''}${stateBtn(it,'cta')}</article>`}
 /* tarjeta de tienda: anticipa el estilo de la tienda */
 function storeCard(s){const f=byId(s.feat),n=ITEMS.filter(i=>i.store===s.key).length;
  const media=f.k==='slab'?slabHTML(f,''):`<img class="cimg" src="${img(f.img)}" alt="" width="500" height="700">`;
@@ -945,9 +943,9 @@ function storeCard(s){const f=byId(s.feat),n=ITEMS.filter(i=>i.store===s.key).le
 function hd(cur){const n=totals().n;
  const L=(h,t,k)=>`<a href="${h}"${cur===k?' aria-current="page"':''}>${t}</a>`;
  return `<header class="hd"><a class="brand" href="#home" aria-label="TCG HUNT, ir al inicio"><svg style="color:var(--tred)" aria-hidden="true"><use href="#i-mark"/></svg><span class="wm">TCG HUNT</span></a>
- <nav id="nav" aria-label="Menú principal">${L('#catalogo','Comprar','catalogo')}${L('#marketplace','Marketplace','marketplace')}<button type="button" data-todo>Vende tus cartas</button><button type="button" data-todo>Meta Battle Decks</button>${L('#c-pedido','Mi cuenta','pedidos')}</nav>
+ <nav id="nav" aria-label="Menú principal">${L('#catalogo','Comprar','catalogo')}<button type="button" data-todo>Vende tus cartas</button><button type="button" data-todo>Meta Battle Decks</button>${L('#c-pedido','Mi cuenta','pedidos')}</nav>
  <div class="hr"><button class="lang" type="button" data-todo aria-label="Idioma: español">es / en</button><a class="hcart" href="#carrito" aria-label="Carrito: ${n} ${n===1?'pieza':'piezas'}">${ic('bag')}<span class="ct">Carrito</span><span class="hn">${n}</span></a><button class="burger" type="button" data-burger aria-expanded="false" aria-controls="nav" aria-label="Menú">${ic('menu')}</button></div></header>`}
-const pfoot=()=>`<footer class="pfoot"><div class="wrap pf"><p class="pf-l">TCG HUNT · tcghunt.mx · © 2026 · contacto@tcghunt.mx</p><nav class="pf-n" aria-label="Información"><button type="button" data-todo>Cómo funciona</button><button type="button" data-todo>Preguntas</button><button type="button" data-todo>Guías</button><button type="button" data-todo>Quiénes somos y contacto</button><button type="button" data-todo>Términos y política</button><button type="button" data-todo>Aviso de privacidad</button><button type="button" data-todo>Preferencias de cookies</button></nav><p class="pf-s">Operado y cobrado por TCG HUNT. [Razón social de TCG HUNT]. <a href="#marketplace">Marketplace</a></p></div></footer>`;
+const pfoot=()=>`<footer class="pfoot"><div class="wrap pf"><p class="pf-l">TCG HUNT · tcghunt.mx · © 2026 · contacto@tcghunt.mx</p><nav class="pf-n" aria-label="Información"><button type="button" data-todo>Cómo funciona</button><button type="button" data-todo>Preguntas</button><button type="button" data-todo>Guías</button><button type="button" data-todo>Quiénes somos y contacto</button><button type="button" data-todo>Términos y política</button><button type="button" data-todo>Aviso de privacidad</button><button type="button" data-todo>Preferencias de cookies</button></nav><p class="pf-s">Operado y cobrado por TCG HUNT. [Razón social de TCG HUNT]. <a href="#marketplace">Tiendas</a></p></div></footer>`;
 const railBtns=id=>`<div class="rb"><button type="button" data-rail="-1" data-for="${id}" aria-label="Anteriores">${ic('left')}</button><button type="button" data-rail="1" data-for="${id}" aria-label="Siguientes">${ic('right')}</button></div>`;
 /* ===== vistas de TCG HUNT ===== */
 function quoterPanel(surf){const id='qin-'+surf;
@@ -961,6 +959,8 @@ function ftile(it,i){const s=sOf(it);
  const body=`<span class="well">${media}</span>${i<3?'<span class="eyebrow eb">Recién llegada</span>':''}<span class="nm">${esc(it.nm)}</span><span class="sm">${meta}</span><span class="sm">${it.k==='slab'?`GRADED ${esc(it.co)} ${esc(it.g)}`:'HOLOFOIL'}</span><span class="pr">${MXN(it.p)}</span><span class="queda">Queda ${it.st}</span>`;
  return `<article class="ftile">${s?`<a class="fl" href="${hrefOf(it)}" aria-label="Ver ${esc(it.nm)}, ${esc(gradeTxt(it))}">${body}</a>`:`<div class="fl">${body}</div>`}${s?chipOf(s):''}</article>`}
 const BOXI='<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 22l22-10 22 10v26L32 58 10 48z" fill="#d8d2c4" stroke="#1a1a18" stroke-width="2" stroke-linejoin="round"/><path d="M10 22l22 10 22-10M32 32v26" fill="none" stroke="#1a1a18" stroke-width="2"/><rect x="36" y="38" width="12" height="8" fill="#b31217"/></svg>';
+const SEALED=[['Destined Rivals Elite Trainer Box','MX$2,100',3],['Delta Reign Elite Trainer Box','MX$1,357',3],['Chaos Rising Booster Bundle','MX$781',2]];
+const sealedRow=([n,p,q])=>`<div class="h-srow"><span class="bx">${BOXI}</span><div><p class="nm">${n}</p><p class="pr">${p}</p><p class="stk">${q} en stock</p></div></div>`;
 const GEMS=[['o-mew','MX$4,200','SPECIAL ILLUSTRATION RARE'],['o-charizard-tg','MX$9,800','TRAINER GALLERY RARE HOLO'],['o-lugia-v','MX$6,300','ULTRA RARE'],['o-gengar-tg','MX$3,100','TRAINER GALLERY RARE HOLO']];
 function gemTile([id,psa,rar]){const it=byId(id);return `<article class="gem"><span class="well" aria-hidden="true"><img src="${img(it.img,'S')}" alt="" width="260" height="364"></span><p class="nm">${esc(it.nm)}</p><p class="sm">${esc(it.set)} · ${esc(it.code)} ${esc(it.no.split('/')[0])}</p><p class="sm">RAW · NM · HOLO</p><p class="sm">${rar}</p><p class="pr">${MXN(it.p)}</p><p class="queda">Queda ${it.st}</p><p class="psa">En PSA 10 vale ≈ ${psa}<span class="ast">*</span></p><p class="ilu">Ilustrativo; no evaluamos esta carta.</p>${stateBtn(it,'cta')}</article>`}
 function viewHome(){
@@ -973,16 +973,16 @@ function viewHome(){
   <div class="h-qd">${quoterPanel('hero')}</div></div>
  <section class="band b-hero e-b" aria-labelledby="bT"><div class="wrap"><div class="logos">${STORES.map(s=>logoHTML(s,true)).join('')}</div>
   <div><h2 id="bT">TCG HUNT y coleccionistas, un solo carrito.</h2><p>Vendedores seleccionados por TCG HUNT. Pagas a TCG HUNT y tu compra está garantizada.</p></div>
-  <a class="bt red" href="#marketplace">Entrar al marketplace</a></div></section>
+  <a class="bt red" href="#marketplace">Ver las tiendas</a></div></section>
  <section class="h-sec h-feat" aria-labelledby="fT"><div class="h-row"><h2 id="fT"><span class="d-lg">Piezas destacadas</span><span class="d-sm">Destacadas</span></h2><button class="h-link d-lg-i" type="button" data-todo>Ver todo el catálogo</button>${railBtns('drail')}</div>
   <div class="drail" id="drail" role="group" aria-label="Piezas destacadas">${dest.map(ftile).join('')}</div></section>
  <div class="h-qm">${quoterPanel('mobile')}</div>
  <section class="h-sec h-sealed" aria-labelledby="sT"><div class="h-row"><h2 id="sT">Producto sellado</h2><button class="h-link" type="button" data-todo>Ver todo el sellado</button></div>
-  <div class="h-sgrid">${[['Destined Rivals Elite Trainer Box','MX$2,100',3],['Delta Reign Elite Trainer Box','MX$1,357',3],['Chaos Rising Booster Bundle','MX$781',2]].map(([n,p,s])=>`<div class="h-srow"><span class="bx">${BOXI}</span><div><p class="nm">${n}</p><p class="pr">${p}</p><p class="stk">${s} en stock</p></div></div>`).join('')}</div></section>
- <section class="msec e-a" aria-labelledby="mT"><div class="h-in"><div class="rh"><div><p class="eyebrow">Nuevo en TCG HUNT</p><h2 class="h2z" id="mT" style="margin-top:8px">Marketplace</h2></div>${railBtns('srail')}</div>
+  <div class="h-sgrid">${SEALED.map(sealedRow).join('')}</div></section>
+ <section class="msec e-a" aria-labelledby="mT"><div class="h-in"><div class="rh"><div><p class="eyebrow">Nuevo en TCG HUNT</p><h2 class="h2z" id="mT" style="margin-top:8px">Tiendas</h2></div>${railBtns('srail')}</div>
   <p class="lede" style="margin-bottom:18px">Tiendas de coleccionistas invitadas por TCG HUNT, cada una con su estilo. Tú pagas a TCG HUNT.</p>
-  <div class="srail" id="srail" role="group" aria-label="Tiendas del marketplace">${STORES.map(storeCard).join('')}</div>
-  <p style="margin-top:16px"><a class="lnk" href="#marketplace">Ver todo el marketplace</a></p></div></section>
+  <div class="srail" id="srail" role="group" aria-label="Tiendas de coleccionistas">${STORES.map(storeCard).join('')}</div>
+  <p style="margin-top:16px"><a class="lnk" href="#marketplace">Ver las tiendas y sus piezas</a></p></div></section>
  <section class="h-sec h-gems" aria-labelledby="gT"><div class="h-gh"><h2 id="gT">Joyas para gradear</h2><span class="eyebrow">Ilustrativo · no evaluamos la pieza</span></div><p class="h-gl">Cartas sin gradear cuyo valor de mercado, ya gradeadas, es muy superior.</p>
   <div class="h-ggrid">${GEMS.map(gemTile).join('')}</div></section>
  <section class="h-how" aria-labelledby="hT"><div class="h-gh"><h2 id="hT">Cómo funciona la bóveda</h2><span class="eyebrow">Custodia en bóveda</span></div>
@@ -997,36 +997,32 @@ function viewHome(){
 function listFilter(){const q=norm(S.q.trim());
  const r=ITEMS.filter(i=>(S.chip==='all'||(S.chip==='slab')===(i.k==='slab'))&&(S.store==='all'||(S.store==='tcg'?isOurs(i):i.store===S.store))&&(!q||norm([i.nm,i.set,i.no,i.cert||'',i.co||'',isOurs(i)?'TCG HUNT':sOf(i).name].join(' ')).includes(q)));
  const by={};r.forEach(i=>{const k=isOurs(i)?'tcg':i.store;(by[k]=by[k]||[]).push(i)});const out=[];let more=true;
- for(let n=0;more;n++){more=false;for(const k of ['cp','sj','tp','tcg']){if(by[k]&&by[k][n]){out.push(by[k][n]);more=true}}}return out}
-function viewMarket(){
- const chips=[['all','Todo'],['slab','Gradeadas'],['raw','Cartas']];
- return `<div class="tp">${hd('marketplace')}
- <section class="mhead"><div class="wrap mh"><div><p class="eyebrow">Nuevo en TCG HUNT</p><h1 class="h1z">Marketplace</h1><p class="lede">Cartas de TCG HUNT y de tiendas de coleccionistas, en un solo carrito.</p></div><div class="logos-big" aria-hidden="true">${STORES.map(s=>logoHTML(s,true)).join('')}</div></div></section>
- <section class="trust" aria-labelledby="tT"><div class="wrap"><h2 id="tT">Compra a quien quieras. Pagas a TCG HUNT.</h2>
-  <ul><li>${ic('shield')}<span>Vendedores seleccionados por TCG HUNT.</span></li><li>${ic('wallet')}<span>Pagas a TCG HUNT, nunca al vendedor.</span></li><li>${ic('lock')}<span>Compra garantizada: si la pieza no llega o no es la que compraste, te devolvemos tu dinero.</span></li></ul></div></section>
- <section class="sec-p"><div class="wrap"><h2 class="h2z" style="margin-bottom:18px">Tiendas</h2><div class="sgrid">${STORES.map(storeCard).join('')}</div><p class="tcgline">TCG HUNT también vende aquí. <a class="lnk" href="#catalogo">Ver el catálogo de TCG HUNT</a></p></div></section>
- <section class="pg" style="border-top:1px solid rgba(26,26,24,.16);padding-top:36px"><div class="wrap"><h2 class="h2z">Todas las piezas</h2>
-  <div class="fbar"><div class="sf2">${ic('search')}<input id="mq" type="search" placeholder="Busca una carta, TCG HUNT, una tienda o un certificado" aria-label="Busca una carta, TCG HUNT, una tienda o un certificado" autocomplete="off" value="${esc(S.q)}"></div>
-  <div><p class="lab" id="l1">Tipo</p><div class="chips" role="group" aria-labelledby="l1">${chips.map(([k,t])=>`<button class="chip" type="button" data-chip="${k}" aria-pressed="${S.chip===k}">${t}</button>`).join('')}</div></div>
-  <div><p class="lab" id="l2">Tienda</p><div class="chips" role="group" aria-labelledby="l2"><button class="chip" type="button" data-store="all" aria-pressed="${S.store==='all'}">Todas</button><button class="chip" type="button" data-store="tcg" aria-pressed="${S.store==='tcg'}">TCG HUNT</button>${STORES.map(s=>`<button class="chip" type="button" data-store="${s.key}" aria-pressed="${S.store===s.key}">${esc(s.name)}</button>`).join('')}</div></div></div>
-  <div id="mgrid"></div></div></section>${pfoot()}</div>`}
-function renderMGrid(){const el=$('#mgrid');if(!el)return;const l=listFilter(),shown=l.slice(0,S.limit);
- el.innerHTML=l.length?`<p class="mcount" aria-live="polite">${l.length} ${l.length===1?'pieza':'piezas'}</p><div class="cgrid">${shown.map(i=>tile(i,true)).join('')}</div>${l.length>shown.length?`<p style="margin-top:28px"><button class="bt" type="button" data-more>Ver más piezas</button></p>`:''}`:`<p class="emptyp">No encontramos piezas con ese filtro. Prueba con otro filtro o con otro nombre.</p>`}
-function viewCatalog(){
+ for(let n=0;more;n++){more=false;for(const k of ['tcg','cp','sj','tp']){if(by[k]&&by[k][n]){out.push(by[k][n]);more=true}}}return out}
+function viewComprar(){
+ const chips=[['all','Todo'],['raw','Cartas sueltas'],['sealed','Producto sellado'],['slab','Gradeadas'],['acc','Accesorios']];
+ const chip=(attr,k,t,on)=>`<button class="chip" type="button" data-${attr}="${k}" aria-pressed="${on}">${t}</button>`;
  return `<div class="tp">${hd('catalogo')}
- <section class="mhead"><div class="wrap"><p class="eyebrow">Tienda de cartas Pokémon</p><h1 class="h1z">Catálogo</h1><p class="lede">Piezas de TCG HUNT y de las tiendas del marketplace, juntas. Donde ves «Vendido por», la pieza es de esa tienda.</p></div></section>
- <section class="pg"><div class="wrap"><div class="fbar"><div class="sf2">${ic('search')}<input id="cq" type="search" placeholder="Busca una carta" aria-label="Busca una carta" autocomplete="off" value="${esc(S.cq)}"></div></div><div id="cgrid"></div></div></section>${pfoot()}</div>`}
-const CAT=['o-mew','sm-gengar','cp-umbreon-vmax','sj-mewtwo','o-charizard-tg','tp-charizard-sir','cp-charizard-ex','tp-gengar-vmax','o-lugia-v','sj-umbreon-v'];
-function renderCGrid(){const el=$('#cgrid');if(!el)return;const q=norm(S.cq.trim());const l=CAT.map(byId).filter(i=>!q||norm(i.nm+' '+i.set).includes(q));
- el.innerHTML=l.length?`<div class="cgrid">${l.map(i=>tile(i)).join('')}</div>`:`<p class="emptyp">No hay cartas con ese nombre.</p>`}
+ <section class="chd"><div class="wrap"><h1 class="h1z">Comprar</h1><p>Un solo carrito. Pagas a TCG HUNT y tu compra está garantizada. <button class="lnk" type="button" data-sheet="trust" aria-haspopup="dialog">Cómo funciona</button></p></div></section>
+ <section class="tsec" id="tiendas" aria-labelledby="tiT"><div class="wrap"><h2 id="tiT">Tiendas</h2><div class="tsg">${STORES.map(s=>{const n=ITEMS.filter(i=>i.store===s.key).length;return `<a class="tsc" href="${hrefS(s)}" style="--sa:${s.accent}" aria-label="Entrar a la tienda ${esc(s.name)}, ${n} piezas">${logoHTML(s,true)}<span><b>${esc(s.name)}</b><small>${n} piezas</small></span></a>`}).join('')}</div></div></section>
+ <section class="pg"><div class="wrap"><div class="fbar"><div class="sf2">${ic('search')}<input id="mq" type="search" placeholder="Busca una carta, tienda o certificado" aria-label="Busca una carta, una tienda o un certificado" autocomplete="off" value="${esc(S.q)}"></div>
+  <div class="fr"><p class="lab" id="l1">Tipo</p><div class="chips" role="group" aria-labelledby="l1">${chips.map(([k,t])=>chip('chip',k,t,S.chip===k)).join('')}</div></div>
+  <div class="fr"><p class="lab" id="l2">Tienda</p><div class="chips" role="group" aria-labelledby="l2">${[['all','Todas'],['tcg','TCG HUNT'],...STORES.map(s=>[s.key,esc(s.name)])].map(([k,t])=>chip('store',k,t,S.store===k)).join('')}</div></div></div>
+  <div id="mgrid"></div></div></section>${pfoot()}</div>`}
+function renderMGrid(){const el=$('#mgrid');if(!el)return;
+ const none=t=>`<p class="emptyp" aria-live="polite">${t}</p>`;
+ if(S.chip==='acc'){el.innerHTML=none('En la tienda real aquí se ven los accesorios. Este borrador no trae ejemplos.');return}
+ if(S.chip==='sealed'){const q=norm(S.q.trim()),l=S.store==='all'||S.store==='tcg'?SEALED.filter(p=>!q||norm(p[0]).includes(q)):[];
+  el.innerHTML=l.length?`<p class="mcount" aria-live="polite">${l.length} ${l.length===1?'producto':'productos'}</p><div class="h-sgrid">${l.map(sealedRow).join('')}</div>`:none('No encontramos producto sellado con ese filtro.');return}
+ const l=listFilter(),shown=l.slice(0,S.limit);
+ el.innerHTML=l.length?`<p class="mcount" aria-live="polite">${l.length} ${l.length===1?'pieza':'piezas'}</p><div class="cgrid">${shown.map(tile).join('')}</div>${l.length>shown.length?`<p style="margin-top:28px"><button class="bt" type="button" data-more>Ver más piezas</button></p>`:''}`:none('No encontramos piezas con ese filtro. Prueba con otro filtro o con otro nombre.')}
 /* carrito agrupado por quién envía */
 function totals(){let n=0,t=0;for(const id in S.cart){const it=byId(id);for(let i=0;i<S.cart[id];i++){n++;t+=it.p}}return{n,t}}
 function groups(){const g={};for(const id in S.cart){const n=S.cart[id];if(!n)continue;const it=byId(id);(g[it.store]=g[it.store]||[]).push([it,n])}
  return ['tcg','cp','sj','tp','sm'].filter(k=>g[k]).map(k=>({key:k,store:SBK[k],lines:g[k],sub:g[k].reduce((a,[it,n])=>a+it.p*n,0)}))}
 const senderName=g=>g.key==='tcg'?'Envía TCG HUNT':g.store.anon?'Envía TCG HUNT, desde otra ubicación':'Envía '+g.store.name;
 /* ===== tiendas (estilo del vendedor, con TCG HUNT a juego) ===== */
-const stripHTML=(s)=>`<div class="strip tcgf"><div class="sin"><svg class="i sg" aria-hidden="true"><use href="#i-shield"/></svg><span class="stx"><span class="s1">Vendedor seleccionado por</span><a class="wm" href="#home" aria-label="TCG HUNT, ir al inicio">TCG HUNT</a></span><a class="smp" href="#marketplace">Marketplace</a><button class="sinfo" type="button" data-sheet="trust" aria-haspopup="dialog" aria-label="Más información sobre la compra garantizada">${ic('info')}</button></div></div>`;
-const footHTML=(s)=>`<footer class="tfoot tcgf"><span class="wm">TCG HUNT</span><b>Operado y cobrado por TCG HUNT</b><p>Pagas a TCG HUNT y tu compra está garantizada. Los vendedores de esta tienda son invitados por TCG HUNT.</p><div class="fl"><a href="#marketplace">Marketplace</a><a href="#home">Inicio de TCG HUNT</a></div><span class="rs">[Razón social de TCG HUNT]</span></footer>`;
+const stripHTML=(s)=>`<div class="strip tcgf"><div class="sin"><svg class="i sg" aria-hidden="true"><use href="#i-shield"/></svg><span class="stx"><span class="s1">Vendedor seleccionado por</span><a class="wm" href="#home" aria-label="TCG HUNT, ir al inicio">TCG HUNT</a></span><a class="smp" href="#marketplace">Tiendas</a><button class="sinfo" type="button" data-sheet="trust" aria-haspopup="dialog" aria-label="Más información sobre la compra garantizada">${ic('info')}</button></div></div>`;
+const footHTML=(s)=>`<footer class="tfoot tcgf"><span class="wm">TCG HUNT</span><b>Operado y cobrado por TCG HUNT</b><p>Pagas a TCG HUNT y tu compra está garantizada. Los vendedores de esta tienda son invitados por TCG HUNT.</p><div class="fl"><a href="#catalogo">Comprar</a><a href="#home">Inicio de TCG HUNT</a></div><span class="rs">[Razón social de TCG HUNT]</span></footer>`;
 const idHTML=s=>`${logoHTML(s,false)}<div><h1>${esc(s.name)}</h1><p>${esc(s.tag)}</p></div>`;
 function heroHTML(it,mini){return `<div class="stage"><i class="pool"></i>${tiltHTML(it,'s-xl',mini?null:hrefOf(it))}<i class="floor"></i></div>
  <div class="hinfo"><div><h2>${esc(it.nm)}</h2><p class="sub"><span>${esc(gradeTxt(it))}</span> <span>${esc(setTxt(it))}</span></p><p class="price">${MXN(it.p)}</p></div>${mini?`<span class="btn">Añadir al carrito</span>`:stateBtn(it,'btn')}</div>`}
@@ -1195,10 +1191,10 @@ function viewCart(){const gs=groups();
   <aside class="csum" aria-label="Resumen">${sumRows(gs)}
   <p>Pagas una sola vez a TCG HUNT, aunque las piezas vengan de varias tiendas. Compra garantizada: si una pieza no llega o no es la que compraste, te devolvemos tu dinero.</p>
   <a class="bt red" href="#c-pago">Continuar al pago</a></aside></div>`
- :`<div class="cempty"><p class="lede">Tu carrito está vacío.</p><p class="cx-btns"><a class="bt dark" href="#marketplace">Ir al marketplace</a><button class="bt" type="button" data-sample>Llenar con un ejemplo</button></p></div>`;
+ :`<div class="cempty"><p class="lede">Tu carrito está vacío.</p><p class="cx-btns"><a class="bt dark" href="#catalogo">Ir a Comprar</a><button class="bt" type="button" data-sample>Llenar con un ejemplo</button></p></div>`;
  return `<div class="tp">${hd('carrito')}<section class="cartpg cx"><div class="wrap"><p class="eyebrow">Un solo carrito, un solo pago</p><h1 class="h1z" style="margin-top:8px">Tu carrito</h1>${body}</div></section>${pfoot()}</div>`}
 function viewPay(){const gs=groups();
- if(!gs.length)return cxWrap('Pago','No hay nada que pagar',`<div class="cempty"><p class="lede">Tu carrito está vacío.</p><p class="cx-btns"><a class="bt dark" href="#marketplace">Ir al marketplace</a><button class="bt" type="button" data-sample>Llenar con un ejemplo</button></p></div>`);
+ if(!gs.length)return cxWrap('Pago','No hay nada que pagar',`<div class="cempty"><p class="lede">Tu carrito está vacío.</p><p class="cx-btns"><a class="bt dark" href="#catalogo">Ir a Comprar</a><button class="bt" type="button" data-sample>Llenar con un ejemplo</button></p></div>`);
  const sel=gs.some(g=>isSeller(g.key)),s=sumOf(gs);
  const f=(id,l,v,type='text',ac='')=>`<div class="cx-f"><label for="${id}">${l}</label><input id="${id}" type="${type}" value="${v}" autocomplete="${ac}"></div>`;
  return cxWrap('Un solo pago a TCG HUNT','Pago',`${pkBanner(gs)}<div class="cols"><div>
@@ -1212,7 +1208,7 @@ function viewPay(){const gs=groups();
 function viewDone(){const gs=S.order||EXG(),s=sumOf(gs),n=gs.length;
  return cxWrap('Pedido TH-EJEMPLO-1042 · lun 21 dic','Pedido confirmado',`<div class="cx-banner ok">${ic('check')}<div><b>Pagaste ${MXN(s.tot)}. Recibirás ${nPk(n)}.</b><p>Te mandamos un correo y un aviso cada vez que un paquete avance.</p></div></div>
  ${gs.map((g,i)=>`<section class="cx-pk">${pkHead(g,i,n)}<p class="cx-when">${ic('box')}Sale a más tardar el <b>mié 23 dic</b></p>${isSeller(g.key)?`<p class="cx-s">${isWL(g)?'Este paquete se prepara. Si no se puede surtir en 12 horas, lo cancelamos':'El vendedor tiene 12 horas para confirmar. Si no confirma, cancelamos este paquete'} y te devolvemos su importe y su envío.</p>`:''}${pkLines(g)}${pkFoot(g)}</section>`).join('')}
- <p class="cx-btns"><a class="bt red" href="#c-pedido">Ver mi pedido</a><a class="bt" href="#marketplace">Seguir viendo piezas</a></p>`,'narrow')}
+ <p class="cx-btns"><a class="bt red" href="#c-pedido">Ver mi pedido</a><a class="bt" href="#catalogo">Seguir viendo piezas</a></p>`,'narrow')}
 /* pedido de ejemplo, visto el miércoles 23 dic */
 const STEPS=['Pagado','Confirmado','Enviado','Entregado'];
 const PKST={tcg:{st:'camino',tag:'En camino',at:2,line:'Llega mañana, jue 24 dic',guide:'EJEMPLO-7701'},
@@ -1220,14 +1216,14 @@ const PKST={tcg:{st:'camino',tag:'En camino',at:2,line:'Llega mañana, jue 24 di
  sj:{st:'cancelado',tag:'Cancelado y reembolsado',at:-1,line:'La tienda no confirmó a tiempo'},
  sm:{st:'salir',tag:'Por salir',at:1,line:'Sale a más tardar hoy, mié 23 dic'}};
 const solo=()=>!!(S.order&&S.order.length===1&&isWL(S.order[0])),wlDone=()=>!!(S.wlDone||S.claim&&S.claim.rk==='sm');const stOf=k=>k==='sm'&&wlDone()?{st:'entregado',tag:'Entregado',at:3,line:'Entregado hoy, mié 23 dic, 13:05',guide:'EJEMPLO-7704'}:PKST[k];const bar=(at,label)=>`<ol class="cx-bar" aria-label="Avance de ${esc(label)}">${STEPS.map((t,i)=>`<li class="${i<=at?'on':''}"${i===at?' aria-current="step"':''}><i></i><span>${t}</span></li>`).join('')}</ol>`;
-function viewOrder(k){if(k==='vacio')return cxWrap('Mis pedidos','Aún no tienes pedidos',`<div class="cempty"><p class="lede">Cuando compres, aquí verás cada paquete y por dónde va.</p><p class="cx-btns"><a class="bt dark" href="#marketplace">Ir al marketplace</a></p></div>${cases('pedido',[['','Con paquetes'],['vacio','Sin pedidos']],'vacio')}`,'narrow');
+function viewOrder(k){if(k==='vacio')return cxWrap('Mis pedidos','Aún no tienes pedidos',`<div class="cempty"><p class="lede">Cuando compres, aquí verás cada paquete y por dónde va.</p><p class="cx-btns"><a class="bt dark" href="#catalogo">Ir a Comprar</a></p></div>${cases('pedido',[['','Con paquetes'],['vacio','Sin pedidos']],'vacio')}`,'narrow');
  if(solo())S.wlDone=k==='entregado';const gs=EXG(),n=gs.length,s=sumOf(gs),ref=gs.filter(g=>PKST[g.key].st==='cancelado').reduce((a,g)=>a+g.sub+shipOf(g),0);
  return cxWrap('Pedido TH-EJEMPLO-1042 · lun 21 dic','Mi pedido',`<p class="lede" style="margin-top:10px">${n===1?'1 paquete.':`${n} paquetes. Cada uno avanza por su cuenta.`}</p>
  ${gs.map((g,i)=>{const p=stOf(g.key),c=p.st==='cancelado';const claim=S.claim&&g.key===(S.claim.rk||'cp');
   return `<section class="cx-pk ${p.st}">${pkHead(g,i,n)}<p class="cx-state"><span class="cx-tag ${p.st}">${p.tag}</span></p><p class="cx-line">${p.line}</p>
   ${c?`<div class="cx-refund">${ic('wallet')}<div><b>Te devolvimos ${MXN(g.sub+shipOf(g))} a tu tarjeta</b><p>Piezas ${MXN(g.sub)} y envío ${MXN(shipOf(g))}, el mar 22 dic. Cuándo lo ves en tu estado de cuenta depende de tu banco. Los otros paquetes siguen igual.</p></div></div>`:bar(p.at,'paquete de '+pkAlt(g))}
   ${pkLines(g)}
-  <p class="cx-btns">${c?'<a class="bt" href="#marketplace">Buscar otra igual</a>':`<a class="bt${p.st==='camino'?' dark':''}" href="#c-rastreo.${g.key}">${p.st==='salir'?'Ver detalle':'Rastrear'}</a>`}${p.st==='entregado'?(claim?'<a class="bt dark" href="#c-reclamo">Ver mi reclamo</a>':`<a class="bt" href="#c-reportar${isWL(g)?'.sm':''}">Reportar un problema</a>`):''}</p>
+  <p class="cx-btns">${c?'<a class="bt" href="#catalogo">Buscar otra igual</a>':`<a class="bt${p.st==='camino'?' dark':''}" href="#c-rastreo.${g.key}">${p.st==='salir'?'Ver detalle':'Rastrear'}</a>`}${p.st==='entregado'?(claim?'<a class="bt dark" href="#c-reclamo">Ver mi reclamo</a>':`<a class="bt" href="#c-reportar${isWL(g)?'.sm':''}">Reportar un problema</a>`):''}</p>
   ${p.st==='entregado'&&!claim?'<p class="cx-s">Puedes reportar hasta el mié 30 dic (7 días desde la entrega).</p>':''}</section>`}).join('')}
  <div class="csum">${sumRows(gs)}${ref?`<div class="r"><span>Reembolsado</span><span>−${MXN(ref)}</span></div><div class="r tt"><span>Pagado neto</span><span>${MXN(s.tot-ref)}</span></div>`:''}</div>
  <p class="cx-s" style="margin-top:14px">¿Algo no cuadra? Todo se ve con TCG HUNT: <button type="button" class="cx-lk" data-todo>escríbenos</button>.</p>
@@ -1299,7 +1295,7 @@ function cliView(h){if(h==='cliente')return viewIndex();const [r,k]=h.slice(2).s
  return {pago:viewPay,confirmado:viewDone,pedido:()=>viewOrder(k),rastreo:()=>viewTrack(k),reportar:()=>viewReport(k),reclamo:()=>viewClaim(k)}[r]()}
 const CLT={cliente:'Pantallas del cliente',pago:'Pago',confirmado:'Pedido confirmado',pedido:'Mi pedido',rastreo:'Rastreo',reportar:'Reportar un problema',reclamo:'Tu reclamo'};
 /* ficha de un vendedor sin mini sitio: sin nombre ni tienda propia */
-function viewFichaAnon(it){return `<div class="tp">${hd('catalogo')}<section class="cartpg cx narrow"><div class="wrap"><a class="cx-lk" href="#catalogo">Volver al catálogo</a>
+function viewFichaAnon(it){return `<div class="tp">${hd('catalogo')}<section class="cartpg cx narrow"><div class="wrap"><a class="cx-lk" href="#catalogo">Volver a Comprar</a>
  <div class="cx-anon"><img src="${img(it.img)}" alt="" width="500" height="700"><div><div class="cx-ph" style="margin-bottom:12px">${pkLogo({key:it.store,store:ANON})}<div><h2>TCG HUNT</h2><p class="cx-s">Sale de otra ubicación</p></div></div><h1 class="h1z">${esc(it.nm)}</h1><p class="cx-s">${esc(it.c)} en ${esc(setTxt(it))}</p><p class="cx-big">${MXN(it.p)}</p><p class="cx-when">${ic('box')}${esc(ANON.ship)}</p>${stateBtn(it,'cta')}
  <div class="cx-note">${ic('shield')}<div><p>Llega en su propio paquete. Pagas a TCG HUNT y tu compra está garantizada: si la pieza no llega o no es la que compraste, te devolvemos tu dinero.</p></div></div></div></div></div></section>${pfoot()}</div>`}
 document.addEventListener('click',e=>{const t=e.target;let m;
@@ -1322,11 +1318,12 @@ function parse(){const h=location.hash.replace(/^#/,'')||'home';
  if(h.startsWith('pieza-')&&byId(h.slice(6))&&sOf(byId(h.slice(6))))return {name:'pieza',it:byId(h.slice(6))};
  if(h==='v'||h==='v-correos'||/^v-[PE]\d\d(\.\w+)?$/.test(h)||/^p-(P\d\d|menu)(\.\w+)?$/.test(h))return {name:'vend',h:h};
  if(h==='cliente'||/^c-(pago|confirmado|pedido|rastreo|reportar|reclamo)(\.\w+)?$/.test(h))return {name:'cli',h:h};
- if(['home','marketplace','catalogo','carrito','mi-vitrina'].includes(h))return {name:h};
+ if(h==='marketplace')return {name:'catalogo',tiendas:true};
+ if(['home','catalogo','carrito','mi-vitrina'].includes(h))return {name:h};
  return {name:'home'}}
 let lastRoute='';
 function render(){const r=parse(),key=r.name+(r.s?r.s.slug:'')+(r.it?r.it.id:'')+(r.h?r.h.split('.')[0]:'')+(r.k||'');
- if(key!==lastRoute){S.limit=8;S.chip='all';S.q='';S.store='all';S.view='front';S.cq=''}
+ if(key!==lastRoute){S.limit=10;S.chip='all';S.q='';S.store='all';S.view='front'}
  const changed=key!==lastRoute;lastRoute=key;S.route=r.name;
  closeSheetQuiet();
  if(r.k)S.pv=r.k;else if(r.name!=='pieza')S.pv=null;
@@ -1335,8 +1332,7 @@ function render(){const r=parse(),key=r.name+(r.s?r.s.slug:'')+(r.it?r.it.id:'')
  let html,title='TCG HUNT';
  switch(r.name){
   case 'home':html=viewHome();title='Inicio, TCG HUNT';break;
-  case 'marketplace':html=viewMarket();title='Marketplace, TCG HUNT';break;
-  case 'catalogo':html=viewCatalog();title='Catálogo, TCG HUNT';break;
+  case 'catalogo':html=viewComprar();title='Comprar, TCG HUNT';break;
   case 'carrito':html=viewCart();title='Carrito, TCG HUNT';break;
   case 'cli':html=cliView(r.h);title=CLT[r.h.split('.')[0].replace('c-','')]+', TCG HUNT';break;
   case 'vend':html=VD.view(r.h);title=VD.title(r.h)+', TCG HUNT';break;
@@ -1346,15 +1342,15 @@ function render(){const r=parse(),key=r.name+(r.s?r.s.slug:'')+(r.it?r.it.id:'')
   case 'pieza':html=viewFicha(r.it);title=r.it.nm+', '+sOf(r.it).name;break;}
  view.innerHTML=html;document.title=title;
  document.body.classList.toggle('cli',r.name==='cli'||r.name==='carrito');
- if(r.name==='marketplace')renderMGrid();
  if(r.name==='estilos')lazyMinis({cover:S.expo===false?null:mine.cover||'demo'});
- if(r.name==='catalogo')renderCGrid();
+ if(r.name==='catalogo')renderMGrid();
  if(r.name==='tienda')renderLists(r.s);
  document.body.classList.toggle('pmode',r.name==='vend'&&r.h[0]==='p');
  if(r.name==='vend')VD.after(r.h);
  if(r.name==='mi-vitrina'){renderPanelParts();$('#inTag').value=mine.tag;tagIn()}
  renderCart();
  window.scrollTo(0,0);try{view.focus({preventScroll:true})}catch(x){}
+ if(r.tiendas)$('#tiendas').scrollIntoView();
  if(S.reveal&&r.name==='home'){S.reveal=false;reveal()}}
 function closeSheetQuiet(){$('#sbg').hidden=true}
 window.addEventListener('hashchange',render);
@@ -1365,21 +1361,21 @@ document.addEventListener('click',e=>{const t=e.target;let m;
  if(m=t.closest('[data-add]')){if(m.getAttribute('aria-disabled')==='true'){toast('Ya tienes todas las piezas disponibles');return}add(m.dataset.add);return}
  if(m=t.closest('[data-sheet]')){openSheet(m.dataset.sheet);return}
  if(m=t.closest('[data-expo]')){S.expo=m.dataset.expo==='true';const y=scrollY;render();scrollTo(0,y);const b=$('[data-expo]');b&&b.focus({preventScroll:true});return}
- if(m=t.closest('[data-chip]')){S.limit=8;S.chip=m.dataset.chip;$$('[data-chip]').forEach(b=>b.setAttribute('aria-pressed',String(b===m)));if(S.route==='tienda')renderLists(parse().s);else renderMGrid();return}
- if(m=t.closest('[data-store]')){S.limit=8;S.store=m.dataset.store;$$('[data-store]').forEach(b=>b.setAttribute('aria-pressed',String(b===m)));renderMGrid();return}
+ if(m=t.closest('[data-chip]')){S.limit=10;S.chip=m.dataset.chip;$$('[data-chip]').forEach(b=>b.setAttribute('aria-pressed',String(b===m)));if(S.route==='tienda')renderLists(parse().s);else renderMGrid();return}
+ if(m=t.closest('[data-store]')){S.limit=10;S.store=m.dataset.store;$$('[data-store]').forEach(b=>b.setAttribute('aria-pressed',String(b===m)));renderMGrid();return}
  if(m=t.closest('[data-view]')){S.view=m.dataset.view;view.innerHTML=viewFicha(parse().it);renderCart();$(`[data-view="${S.view}"]`).focus();return}
  if(m=t.closest('[data-rail]')){const r=document.getElementById(m.dataset.for);if(r)r.scrollBy({left:m.dataset.rail*r.clientWidth*.8,behavior:reduce?'auto':'smooth'});return}
+ if(t.closest('#nav a')){$('#nav').classList.remove('open');const b=$('[data-burger]');b&&b.setAttribute('aria-expanded','false')}
  if(m=t.closest('[data-burger]')){const n=$('#nav'),o=n.classList.toggle('open');m.setAttribute('aria-expanded',String(o));return}
  if(m=t.closest('[data-fam]')){S.fam=m.dataset.fam;$$('[data-fam]').forEach(b=>b.setAttribute('aria-pressed',String(b===m)));$$('.fam').forEach(x=>x.hidden=S.fam!=='all'&&x.dataset.f!==S.fam);return}
  if(m=t.closest('[data-pfam]')){S.pfam=m.dataset.pfam;$$('[data-pfam]').forEach(b=>b.setAttribute('aria-pressed',String(b===m)));$$('#styBox .sty').forEach(x=>x.hidden=S.pfam!=='all'&&famOf(x.querySelector('input').value)!==S.pfam);return}
- if(t.closest('[data-more]')){S.limit+=8;renderMGrid();return}
+ if(t.closest('[data-more]')){S.limit+=10;renderMGrid();return}
  if(t.closest('[data-todo]')){toast('Borrador: esta parte no está en el recorrido');return}
  if(t.closest('[data-close]')||t===$('#sbg')){closeSheet();return}
  if(m=t.closest('[data-rm]')){delete S.cart[m.dataset.rm];syncButtons(m.dataset.rm);renderCart();if(S.route==='carrito'){view.innerHTML=viewCart();return}if(S.route==='cli'){render();return}openSheet('cart');return}});
 document.addEventListener('input',e=>{const t=e.target;
  if(t.id==='q'){S.q=t.value;renderLists(parse().s)}
- else if(t.id==='mq'){S.limit=8;S.q=t.value;renderMGrid()}
- else if(t.id==='cq'){S.cq=t.value;renderCGrid()}
+ else if(t.id==='mq'){S.limit=10;S.q=t.value;renderMGrid()}
  else if(t.id==='inName')nameIn(t);else if(t.id==='inTag')tagIn()});
 document.addEventListener('submit',e=>{e.preventDefault();if(e.target.matches('[data-fake]'))toast('Borrador: aquí se cotizaría tu lista')});
 document.addEventListener('change',e=>{const t=e.target;
@@ -1412,7 +1408,7 @@ function setEntry(v){document.body.dataset.entry=v;$$('[data-entry-btn]').forEac
 function reveal(){const v=document.body.dataset.entry;
  if(v==='a'||v==='b'||v==='ab'){const el=$(v==='a'?'.msec':'.band');if(el)window.scrollTo(0,Math.max(0,el.getBoundingClientRect().top+scrollY-76))}
  else{window.scrollTo(0,0);const bg=$('[data-burger]'),nav=$('#nav');if(nav&&getComputedStyle(bg).display!=='none'){nav.classList.add('open');bg.setAttribute('aria-expanded','true')}
-  const l=$('#nav a[href="#marketplace"]');if(l){l.classList.add('flash');setTimeout(()=>l.classList.remove('flash'),3200)}}}
+  const l=$('#nav a[href="#catalogo"]');if(l){l.classList.add('flash');setTimeout(()=>l.classList.remove('flash'),3200)}}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-entry-btn]');if(!b)return;setEntry(b.dataset.entryBtn);
  if(S.route==='home')reveal();else{S.reveal=true;location.hash='#home'}});
 try{const v=localStorage.getItem('tcgh-entry');if(v&&['a','b','c','ab'].includes(v))setEntry(v)}catch(x){}
