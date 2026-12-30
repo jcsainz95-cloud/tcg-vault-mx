@@ -323,12 +323,12 @@ describe('MKT-TL2 · casos con nombre (§MKT.H.14 prueba 3)', () => {
     orders(w, 9, '2026-10-07', ['tiktok', 'bio', null], 10000);
     const p = await published(w, W41);
     expectClean(auditDisclosure(w, [p], EQUATIONS));
-    // §MKT.G (dueño 2026-12-30): lo pagado es público por `paid-orders` ⇒ las celdas «… / paid» cuentan como conocidas y ya no se
-    // tapan unas con otras. b2[Promoción] y b1[instagram / paid] quedan a la vista; facebook / paid sigue saliendo «< 5».
+    // Lo que seguridad reprodujo: b2[Promoción] − b1[instagram / paid] no puede quedar con los dos números a la vista.
+    // (MKTP-S1: `paid-orders` publica por `utm_content`, no por fuente ⇒ b1 «fuente / paid» es una celda normal.)
     const t = (id: string) => p.tables.find((x) => x.id === id)!;
-    const b1 = (k: string) => t('b1').rows.find((r) => r.origen === k)!;
-    expect(t('b2').rows.find((r) => r.puerta === 'Promoción')!.pedidos).toBe(7);
-    expect([b1('instagram / paid').pedidos, b1('facebook / paid').pedidos, b1('facebook / paid').mxnPedidos]).toEqual([6, '< 5', 'oculta']);
+    const promo = t('b2').rows.find((r) => r.puerta === 'Promoción')!;
+    const ig = t('b1').rows.find((r) => r.origen === 'instagram / paid')!;
+    expect(typeof promo.mxnPedidos === 'number' && typeof ig.mxnPedidos === 'number').toBe(false);
   });
 
   it('«g1 pareja en b2»: la pareja de R3a en b2 es Promoción ⇒ g1 (su idéntica, E4) se oculta con ella (R4)', async () => {
@@ -425,6 +425,15 @@ describe('MKT-PAGADOS · lo que publica paid-orders es una constante (§MKT.G «
     const p = await published(w, W41);
     expectClean(auditDisclosure(w, [p], EQUATIONS));
     expect(b(p, 'b3', 'pieza-x')).toMatchObject({ pedidos: 'oculta', mxnPedidos: 'oculta' });
+  });
+
+  it('«(oculto)»: teléfono y CURP en utm_content caen en la misma fila de b3, sin el dato, y el auditor queda limpio (MKTP-S3)', async () => {
+    const w = world();
+    orders(w, 3, '2026-10-07', ['instagram', 'paid', '55-1234-5678']);
+    orders(w, 4, '2026-10-07', ['instagram', 'paid', 'gomc900101hdfrrl09']);
+    const p = await published(w, W41);
+    expectClean(auditDisclosure(w, [p], EQUATIONS));
+    expect(p.tables.find((x) => x.id === 'b3')!.rows.map((r) => [r.pieza, r.pedidos])).toEqual([['(oculto)', 7]]);
   });
 
   it('«b3 mixta con resto 5» y «solo-paid» siguen a la vista', async () => {

@@ -12,6 +12,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { parseFirstUtm } from '../../common/first-utm';
 import { MarketingAnalyticsService, paidAdOrders } from './marketing-analytics.service';
 import type { MarketingPeriod, MarketingPeriodKind } from './marketing-period';
+import { maskUtmContent } from './marketing-utm-content';
 
 export interface PaidOrdersTotals {
   paidOrders: number;
@@ -49,7 +50,7 @@ export class MarketingPaidOrdersService {
     const orders = measured ? await paidAdOrders(this.prisma, period) : [];
     const byContent = new Map<string | null, PaidOrdersRow>();
     for (const o of orders) {
-      const utmContent = parseFirstUtm({ utm_content: o.content }).content ?? null;
+      const utmContent = maskUtmContent(parseFirstUtm({ utm_content: o.content }).content ?? null);
       const row = byContent.get(utmContent) ?? { utmContent, paidOrders: 0, collectedCents: 0 };
       row.paidOrders += 1;
       row.collectedCents += o.totalCents;

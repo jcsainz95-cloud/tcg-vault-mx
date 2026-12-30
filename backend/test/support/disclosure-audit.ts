@@ -8,6 +8,7 @@
  * «qué cuenta cada tabla» y de «qué se despeja».
  */
 import type { PopulationId } from '../../src/modules/marketing/marketing-populations';
+import { maskUtmContent } from '../../src/modules/marketing/marketing-utm-content';
 
 /** Mediodía CDMX = 18:00 UTC; los rangos del oráculo son días civiles CDMX `YYYY-MM-DD`, ambos inclusive. */
 export interface AuditRange {
@@ -157,7 +158,7 @@ export const POPULATION_ORACLES: Record<PopulationId | 'CS_LEAD' | 'CS_SIGNUP', 
 //   D3 · §MKT.G: fila de b3 mixta cuyo resto NO pagado (total − lo que publica `paid-orders`) es 0 < N < 5, a la vista.
 //
 // §MKT.G «Anti-despeje»: `GET …/paid-orders` publica exactos los pedidos pagados (y sus centavos) con `utm_medium=paid`. Aquí esas
-// celdas son CONSTANTES (b1 «… / paid», b2 «Promoción», g1, b3 solo-paid): ni incógnitas ni auditadas por A1/A2 (D1/D2 sí).
+// celdas son CONSTANTES (b2 «Promoción», g1, b3 solo-paid): ni incógnitas ni auditadas por A1/A2 (D1/D2 sí).
 // Despejable: incógnitas = celdas no publicadas como número; la celda se despeja ⇔ rango(A) = rango(A sin su columna) + 1
 // (el criterio de rango; el servicio usa forma escalonada: dos caminos distintos para el mismo hecho). Enteros `bigint`.
 
@@ -280,7 +281,7 @@ export const AUDIT_DAY_TABLES: ReadonlySet<string> = new Set(['b5']);
 export const AUDIT_TABLES: Readonly<Record<string, AuditTableSpec>> = {
   b1: { keyCol: 'origen', parts: B_PARTS, oracle: bOracle((s, m) => `${s} / ${m ?? '—'}`) },
   b2: { keyCol: 'puerta', parts: B_PARTS, oracle: bOracle((_s, m) => (m !== null && DOORS[m] ? DOORS[m] : null)) },
-  b3: { keyCol: 'pieza', parts: B_PARTS, oracle: bOracle((_s, m, c) => (m === 'dm' ? 'Mensaje directo (dm)' : c)) },
+  b3: { keyCol: 'pieza', parts: B_PARTS, oracle: bOracle((_s, m, c) => (m === 'dm' ? 'Mensaje directo (dm)' : maskUtmContent(c))) },
   g1: {
     keyCol: 'concepto',
     parts: { pedidos: ['pedidos', 'mxn'] },
@@ -407,11 +408,10 @@ export function auditDisclosure(
   /** Incógnitas de UNA celda (vacío ⇒ constante: publicada como número, o fila inexistente ⇒ 0). */
   const isKnown = (t: string, col: string) => (opts.known ?? []).some((k) => k.table === t && k.column === col);
   /** Pedidos `utm_medium=paid` por `utm_content` en el rango (segunda implementación de lo que publica `paid-orders`). */
-  const paidByContent = (c: Ctx, content: string) => paid(world, c.p.range).filter((o) => o.firstUtmMedium === 'paid' && o.firstUtmContent === content).length;
+  const paidByContent = (c: Ctx, content: string) => paid(world, c.p.range).filter((o) => o.firstUtmMedium === 'paid' && maskUtmContent(o.firstUtmContent) === content).length;
   const isPaidPublished = (c: Ctx, t: string, key: string, col: string) => {
     if (col !== 'pedidos' && col !== 'mxnPedidos' && col !== 'mxn') return false;
     if (t === 'g1') return true;
-    if (t === 'b1') return key.endsWith(' / paid');
     if (t === 'b2') return key === 'Promoción';
     if (t !== 'b3') return false;
     const n = paidByContent(c, key);
@@ -489,6 +489,20 @@ export function auditDisclosure(
   const blind = system(true);
   const findings: AuditFinding[] = [];
   const x1: string[] = [];
+  /**
+   * Residual aceptado (§MKT-PAGADOS): con UNA sola fuente pagada en un periodo, su fila de b1 = `totals` de `paid-orders`
+   * (resta inevitable). El mes hereda el residual si en CADA una de sus semanas con pedidos de esa fuente era la única (T).
+   */
+  const paidSources = (c: Ctx) => [...c.oracle.get('b1')!].filter(([k, n]) => k.endsWith(' / paid') && (n.pedidos ?? 0) > 0).map(([k]) => k);
+  const onlySource = (c: Ctx, key: string) => paidSources(c).length === 1 && paidSources(c)[0] === key;
+  const solePaidSource = (c: Ctx, t: string, key: string, part: string) => {
+    if (t !== 'b1' || part !== 'pedidos' || !key.endsWith(' / paid')) return false;
+    if (onlySource(c, key)) return true;
+    const mw = opts.monthOfWeeks;
+    if (!mw || c.p.label !== mw.month) return false;
+    const weeks = mw.weeks.map((w) => ctxs.get(w)!).filter((w) => paidSources(w).includes(key));
+    return weeks.length > 0 && weeks.every((w) => onlySource(w, key));
+  };
   for (const c of ctxs.values()) {
     for (const [t, spec] of Object.entries(AUDIT_TABLES)) {
       if (!measured(c, t)) continue;
@@ -514,7 +528,7 @@ export function auditDisclosure(
               continue;
             }
             const u = cell(c, t, key, col, false);
-            if (u.length !== 1 || !auditDetermined(normal, u[0])) continue;
+            if (u.length !== 1 || solePaidSource(c, t, key, part) || !auditDetermined(normal, u[0])) continue;
             if (i === 0 && auditDetermined(blind, u[0])) x1.push(u[0]);
             else findings.push({ rule: i === 0 ? 'A1' : 'A2', ...at });
           }

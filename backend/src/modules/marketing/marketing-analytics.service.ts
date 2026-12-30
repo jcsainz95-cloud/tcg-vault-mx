@@ -85,7 +85,7 @@ const DOOR_LABEL: Record<string, string> = { bio: 'Bio', story: 'Story', paid: '
 const bKeyOrigin: BKey = (s, m, _c, kind) => (s ? `${kind === 'visit' ? VISIT_KEY_PREFIX : ''}${s} / ${m ?? '—'}` : null);
 const bKeyDoor: BKey = (_s, m) => (m && DOOR_LABEL[m] ? DOOR_LABEL[m] : null);
 // `dm` en una sola fila: un mensaje directo no tiene pieza que publicar.
-const bKeyPiece: BKey = (_s, m, c) => (m === 'dm' ? 'Mensaje directo (dm)' : (c ?? null));
+const bKeyPiece: BKey = (_s, m, c) => (m === 'dm' ? 'Mensaje directo (dm)' : maskUtmContent(c ?? null));
 import { PRODUCT_TYPE_VALUES } from '../../common/enum-values';
 import {
   applySmallCells,
@@ -105,6 +105,7 @@ import {
   type DimensionRow,
   type SafeRow,
 } from './small-cells';
+import { maskUtmContent } from './marketing-utm-content';
 import { MarketingAnnotationsService, type EmbeddedAnnotation } from './marketing-annotations.service';
 import { B2_DOORS, enforceFamily, type FamilyCell } from './marketing-populations';
 import { weeksTouchingMonth, type DayRange, type MarketingPeriod, type MarketingScreen } from './marketing-period';
@@ -297,11 +298,10 @@ const accessoryIdsOf = (ids: string[]): string[] =>
 const small = (n: number): boolean => n > 0 && n < SMALL_CELL_THRESHOLD;
 
 /**
- * §MKT.G «Anti-despeje»: ¿`paid-orders` ya publica exacta esta celda de pedidos? b1 «… / paid», b2 «Promoción» y b3 solo-paid
+ * §MKT.G «Anti-despeje»: ¿`paid-orders` ya publica exacta esta celda de pedidos? b2 «Promoción» y b3 solo-paid
  * (g1 entera, en su bucle).
  */
 function paidPublished(d: FamilyDims, t: string, r: ComponentRow): boolean {
-  if (t === 'b1') return r.key.endsWith(' / paid');
   if (t === 'b2') return r.key === B2_DOORS.paid;
   if (t !== 'b3') return false;
   const paid = d.paidByPiece?.get(r.key) ?? 0;

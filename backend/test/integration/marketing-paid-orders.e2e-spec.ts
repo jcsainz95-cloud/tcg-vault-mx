@@ -142,6 +142,21 @@ describe('E2E — §MKT.G pedidos pagados por anuncio, exactos', () => {
     expect((await get()).body.totals).toEqual({ paidOrders: 2, collectedCents: 12400 });
   });
 
+  it('utm_content con teléfono o CURP sale «(oculto)», sumado; fecha e id de anuncio intactos; totals igual (MKTP-S3)', async () => {
+    const at = mx('2034-02-21');
+    const contents = ['5512345678', '55-1234-5678', '5215512345678', 'gomc900101hdfrrl09', 'prueba', 'promo-20261230', '120210000000000123'];
+    for (const c of contents) await seed({ first: ['instagram', 'paid', c], cents: 100, settledAt: at });
+    const r = await get('weekStart=2034-02-20');
+    expect(r.body.rows).toEqual([
+      { utmContent: '(oculto)', paidOrders: 4, collectedCents: 400 },
+      { utmContent: '120210000000000123', paidOrders: 1, collectedCents: 100 },
+      { utmContent: 'promo-20261230', paidOrders: 1, collectedCents: 100 },
+      { utmContent: 'prueba', paidOrders: 1, collectedCents: 100 },
+    ]);
+    expect(r.body.totals).toEqual({ paidOrders: 7, collectedCents: 700 });
+    for (const dato of ['5512345678', '55-1234-5678', '5215512345678', 'gomc900101hdfrrl09']) expect(r.text).not.toContain(dato);
+  });
+
   it('periodo sin pedidos pagados por anuncio ⇒ rows [] y totales en cero', async () => {
     const r = await get('weekStart=2034-02-06');
     expect(r.status).toBe(200);
