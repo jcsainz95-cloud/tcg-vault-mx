@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { promises as dns } from 'dns';
+import { createHash } from 'crypto';
 import { MAIL_PORT, MailAttachment, MailPort } from '../mail/mail.port';
 import { ctaRows, headingRow, mailShell, proseRow, smallLinkRow, spacerRow } from '../buylist/mail-shell';
 import {
@@ -23,6 +24,13 @@ import {
   renderInternalNotice,
   renderLeadsSummary,
   renderVisitorDailySummary,
+  renderTicketWithoutDayAlert,
+  renderBackupListParts,
+  BackupListParams,
+  renderCashCut,
+  renderCashCutOpen,
+  CashCutParams,
+  CashCutOpenParams,
 } from './card-show-internal.templates';
 import { BuyerRefundParams, MoneyAlert, renderBuyerRefund, renderMoneyAlert, renderTicketMail, TicketMailParams } from './eventos/card-show-ticket.templates';
 
@@ -84,6 +92,9 @@ export interface ConfirmMailParams {
   /** Solo para el torneo: los últimos dígitos del Player ID para «terminado en NNNN». ⛔ nunca el completo. */
   playerIdLast4?: string;
 }
+
+/** ⛔ Un buzón `@jakomi.mx` (tercero) no recibe avisos internos, aunque una variable lo pusiera. El ÚNICO filtro (§11.7). */
+const notThirdParty = (address: string): boolean => !/@(?:[a-z0-9-]+\.)*jakomi\.mx\s*>?\s*$/i.test(address);
 
 @Injectable()
 export class CardShowMailService {
@@ -279,15 +290,13 @@ export class CardShowMailService {
    */
   async sendSignupInternal(params: SignupInternalParams): Promise<boolean> {
     const r = renderSignupInternal(params);
-    const notJakomi = (a: string): boolean => !/@(?:[a-z0-9-]+\.)*jakomi\.mx\s*>?\s*$/i.test(a);
     let to: string;
     let cc: string[] | undefined;
     if (params.kind === 'vendor') {
-      to = INTERNAL_NOTICE_CC.filter(notJakomi).join(', ');
+      to = INTERNAL_NOTICE_CC.filter(notThirdParty).join(', ');
     } else {
-      const toList = this.internalTo().split(',').map((a) => a.trim()).filter((a) => a !== '' && notJakomi(a));
-      to = toList.length ? toList.join(', ') : DEFAULT_INTERNAL_TO;
-      cc = INTERNAL_NOTICE_CC.filter(notJakomi);
+      to = this.ownInbox();
+      cc = INTERNAL_NOTICE_CC.filter(notThirdParty);
     }
     try {
       await this.mail.send({ to, subject: r.subject, html: r.html, text: r.text, from: this.from(), headers: { 'Reply-To': this.replyTo() }, ...(cc ? { cc } : {}) });
@@ -380,9 +389,42 @@ export class CardShowMailService {
   /** Alerta interna de dinero: a `internalTo()`, SIN copia; un buzón `@jakomi.mx` (tercero) se descarta siempre. */
   async sendMoneyAlert(alert: MoneyAlert, idempotencyKey: string): Promise<boolean> {
     const r = renderMoneyAlert(alert);
-    const own = this.internalTo().split(',').map((a) => a.trim()).filter((a) => a !== '' && !/@(?:[a-z0-9-]+\.)*jakomi\.mx\s*>?\s*$/i.test(a));
-    const to = own.length ? own.join(', ') : DEFAULT_INTERNAL_TO;
-    return this.deliver('alerta de dinero', { to, ...r, from: this.from(), idempotencyKey });
+    return this.deliver('alerta de dinero', { to: this.ownInbox(), ...r, from: this.from(), idempotencyKey });
+  }
+
+  /** §CARDSHOW-BOLETOS §7: boleto sin día leído en la puerta. Mismos destinatarios que la alerta de dinero. */
+  async sendTicketWithoutDayAlert(ticketId: string, orderNumber: string): Promise<boolean> {
+    const r = renderTicketWithoutDayAlert(ticketId, orderNumber);
+    return this.deliver('alerta de boleto sin día', { to: this.ownInbox(), ...r, from: this.from(), idempotencyKey: `cs-noday-${ticketId}` });
+  }
+
+  /** §CARDSHOW-PUERTA §2.3: a `internalTo()` sin copia, con el filtro de `sendSignupInternal` (nunca un buzón `@jakomi.mx`). */
+  async sendBackupList(params: BackupListParams): Promise<boolean> {
+    const to = this.ownInbox();
+    const parts = renderBackupListParts(params);
+    // §11.7: en orden; al primer fallo se deja todo para la siguiente vuelta. La clave lleva el contenido: repetir una parte
+    // igual no la duplica, y una que cambió (ventas nuevas) no choca con la que ya salió.
+    for (const [i, part] of parts.entries()) {
+      const digest = createHash('sha256').update(part.text).digest('hex').slice(0, 16);
+      const idempotencyKey = `cs-backup-${params.dayId}-${i + 1}de${parts.length}-${digest}`;
+      if (!(await this.deliver('lista de respaldo', { to, ...part, from: this.from(), idempotencyKey, redactBody: true }))) return false;
+    }
+    return true;
+  }
+
+  /** §CARDSHOW-PUERTA §3.1: correos de caja, al buzón interno sin copia (nunca un `@jakomi.mx`). */
+  async sendCashCut(params: CashCutParams): Promise<boolean> {
+    return this.deliver('corte de caja', { to: this.ownInbox(), ...renderCashCut(params), from: this.from(), idempotencyKey: `cs-cut-${params.cutId}`, redactBody: true });
+  }
+
+  async sendCashCutOpen(params: CashCutOpenParams): Promise<boolean> {
+    return this.deliver('corte sin cerrar', { to: this.ownInbox(), ...renderCashCutOpen(params), from: this.from(), idempotencyKey: `cs-cut-open-${params.dayId}` });
+  }
+
+  /** El buzón interno de todos los avisos del Card Show: la variable sin buzones de terceros; si no queda ninguno, el de omisión. */
+  private ownInbox(): string {
+    const own = this.internalTo().split(',').map((a) => a.trim()).filter((a) => a !== '' && notThirdParty(a));
+    return own.length ? own.join(', ') : DEFAULT_INTERNAL_TO;
   }
 
   /** `true` si el transporte lo aceptó. El fallo se anota solo con el tipo de error (el mensaje puede traer la dirección). */

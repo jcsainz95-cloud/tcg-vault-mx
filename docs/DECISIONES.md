@@ -1439,3 +1439,8 @@ Literales bajo `admin.m7.cardShow.` en `frontend/messages/{es,en}.json` (es | en
 **Antes de publicar «Vender» (2026-12-28; CSB-SA-1, QB-1, QA-1, SA-3):** reglas, textos y CSB-68 a 77 en el anexo `API_CONTRACT_CARDSHOW_BOLETOS.md` §12; pregunta 9 en su §10.
 **Enmienda §12.1 (2026-12-29):** 5 por correo (dueño); lo no pagado retiene máx. la mitad (o 20) y después se compra sin apartado; nada depende de la IP (sin `originHmac`). **Descartado:** tope por red (un intermediario frenaría a todos), tope que rechace, captcha o verificar correo.
 **Ratificación §12.1 construido (2026-12-29):** pago no honrado, un texto neutro para todas las causas (descartado: motivo por causa, pide guardarlo); el panel rechaza `maxPerOrder` > 5 y muestra min(guardado, 5); 10 min sin `Retry-After`, ratificado.
+
+**P2 «Puerta» (2026-12-29; `API_CONTRACT_CARDSHOW_PUERTA.md`):** una sola función para escanear y marcar llegada; el mostrador viejo de dic-2026 se retira; el PaymentIntent de puerta nace solo al pagar con tarjeta (el efectivo no depende de Stripe); cancelar usa cola por compra.
+**Puerta P2a, ratificación (2026-12-29):** quedan en `…_PUERTA.md` las decisiones de E6/E7; única rechazada: la lista de respaldo no lleva pases sin entradas (`backend`).
+**Descartado:** resolver la carrera efectivo/tarjeta con un reembolso posterior (marcaría reembolsada la venta en efectivo); una sola publicación (cancelar y finanzas retrasarían el ensayo de puerta).
+**Puerta, tras compuertas (2026-12-29; `…_PUERTA.md` §11):** en puerta un pago tardío nunca se honra (se devuelve solo); el reintento del lector se reconoce por `attemptId`; sin login del personal, el enlace queda inerte fuera del día del evento; CSP-S3 aceptado.

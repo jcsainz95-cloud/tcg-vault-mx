@@ -70,6 +70,16 @@ export class CardShowThrottleService {
     return this.single(`t:mostrador:m:${tokenHash}`, MIN_MS, THROTTLE.MOSTRADOR_PER_MIN);
   }
 
+  /** §CARDSHOW-PUERTA §3: altas en la puerta, 60/min por enlace (cubo propio, además del de todo el mostrador). */
+  async hitDoorOrder(tokenHash: string): Promise<ThrottleDecision> {
+    return this.single(`t:cs-door-order:m:${tokenHash}`, MIN_MS, THROTTLE.DOOR_ORDERS_PER_MIN);
+  }
+
+  /** §CARDSHOW-PUERTA §3 `POST /card-show/orders/:id/pay`: 600/10 min por IP (el Wi-Fi del evento es compartido). */
+  async hitDoorPay(ipKey: string): Promise<ThrottleDecision> {
+    return this.single(`t:cs-door-pay:10m:${ipKey}`, 10 * MIN_MS, THROTTLE.DOOR_PAY_PER_10MIN);
+  }
+
   /**
    * §CARDSHOW-EVENTOS: exportación de contactos (PII), 10/h por usuario del panel (⇒ 429 en la 11.ª). A diferencia de los topes de
    * la landing, FALLA CERRADO: si Redis no responde NO se exporta (503 transitorio), porque el tope es un control de fuga de datos.

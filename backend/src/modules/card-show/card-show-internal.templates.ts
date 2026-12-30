@@ -202,3 +202,109 @@ export function renderLeadsSummary(p: LeadsSummaryParams): { subject: string; ht
   const text = `${lineas.join('\n')}\n`;
   return { subject, html, text };
 }
+
+/** §CARDSHOW-BOLETOS §7 — alerta interna: en la puerta se leyó un boleto sin día (una fila que no debería existir). Sin PII. */
+export function renderTicketWithoutDayAlert(ticketId: string, orderNumber: string): { subject: string; html: string; text: string } {
+  const subject = `[Card Show] Boleto sin día en la puerta (${orderNumber})`;
+  const prose = 'Se leyó en la puerta un boleto sin día asignado. La pantalla dijo «No reconocido» y no registró nada. Revísalo en la compra.';
+  const lineas = [`Compra: ${orderNumber}`, `Boleto: ${ticketId}`];
+  const html = mailShell({
+    locale: 'es',
+    title: subject,
+    preheader: prose,
+    blocks: [proseRow(prose), ...lineas.map(monoRow)],
+    footerWhy: 'Alerta interna del equipo TCG HUNT (puerta del Card Show).',
+  });
+  return { subject, html, text: `${prose}\n${lineas.join('\n')}\n` };
+}
+
+export interface BackupListParams {
+  dayId: string;
+  date: string;
+  eventName: string;
+  rows: { attendee: string; number: string; kind: 'day' | 'pass'; isMinor: boolean }[];
+}
+
+/** §11.7: lo más que pesa cada correo de la lista (HTML + texto); arriba de ~102 KB Gmail lo recorta. */
+export const BACKUP_LIST_MAX_BYTES = 90_000;
+
+type Mail = { subject: string; html: string; text: string };
+
+/** §CARDSHOW-PUERTA §2.3 — lista de respaldo del día: nombre abreviado, número de compra y tipo. ⛔ Nunca apellido, correo ni celular. */
+function renderBackupList(p: BackupListParams, rows: BackupListParams['rows'], part: string): Mail {
+  const subject = `[Card Show] Lista de respaldo ${p.date} — ${p.eventName}${part ? ` (${part})` : ''}`;
+  const notice = 'Lo vendido después de este correo no aparece.';
+  const prose = `Para la puerta si no hay internet. ${p.eventName}, ${p.date}: ${p.rows.length} en la lista.${part ? ` Parte ${part}.` : ''}`;
+  const lineas = rows.length
+    ? rows.map((r) => [r.attendee, r.number, r.kind === 'pass' ? 'Pase' : 'Boleto', ...(r.isMinor ? ['menor'] : [])].join(' · '))
+    : ['Sin boletos ni pases por ahora.'];
+  const html = mailShell({
+    locale: 'es',
+    title: subject,
+    preheader: notice,
+    blocks: [proseRow(prose), proseRow(notice), ...lineas.map(monoRow)],
+    footerWhy: 'Lista interna del equipo TCG HUNT (puerta del Card Show).',
+  });
+  return { subject, html, text: `${[prose, notice, '', ...lineas].join('\n')}\n` };
+}
+
+/** §11.7: un correo si cabe; si no, los menos posibles «1 de N», cada fila en una sola parte y en el mismo orden. */
+export function renderBackupListParts(p: BackupListParams): Mail[] {
+  const fits = (m: Mail): boolean => Buffer.byteLength(m.html) + Buffer.byteLength(m.text) < BACKUP_LIST_MAX_BYTES;
+  const whole = renderBackupList(p, p.rows, '');
+  if (fits(whole)) return [whole];
+  const bytes = Buffer.byteLength(whole.html) + Buffer.byteLength(whole.text);
+  for (let count = Math.ceil(bytes / BACKUP_LIST_MAX_BYTES); ; count++) {
+    const perPart = Math.ceil(p.rows.length / count);
+    const parts = Array.from({ length: count }, (_, i) => renderBackupList(p, p.rows.slice(i * perPart, (i + 1) * perPart), `${i + 1} de ${count}`));
+    if (parts.every(fits) || perPart === 1) return parts;
+  }
+}
+
+export interface CashCutParams {
+  cutId: string;
+  date: string;
+  eventName: string;
+  seq: number;
+  expectedCents: number;
+  countedCents: number;
+  diffCents: number;
+  closedByName: string;
+  note: string | null;
+  /** §11.4: el efectivo de ese corte por etiqueta de aparato (`null` = sin etiqueta). Ayuda a cuadrar; no autentica. */
+  byDevice: { label: string | null; cents: number; orders: number }[];
+}
+
+export interface CashCutOpenParams {
+  dayId: string;
+  date: string;
+  eventName: string;
+  expectedCents: number;
+  cashOrders: number;
+}
+
+const pesos = (cents: number): string => `$${(Math.abs(cents) / 100).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+function cashMail(subject: string, lines: string[]): { subject: string; html: string; text: string } {
+  const html = mailShell({ locale: 'es', title: subject, preheader: lines[0], blocks: lines.map(proseRow), footerWhy: 'Aviso interno del equipo TCG HUNT (caja de la puerta del Card Show).' });
+  return { subject, html, text: `${lines.join('\n')}\n` };
+}
+
+/** §CARDSHOW-PUERTA §3.1 — el corte que se acaba de cerrar. ⛔ Sin datos de clientes. */
+export function renderCashCut(p: CashCutParams): { subject: string; html: string; text: string } {
+  const balance = p.diffCents === 0 ? 'Cuadra' : p.diffCents < 0 ? `Faltan ${pesos(p.diffCents)}` : `Sobran ${pesos(p.diffCents)}`;
+  return cashMail(`[Card Show] Corte de caja ${p.date} #${p.seq} — ${p.eventName}`, [
+    `${p.eventName}, ${p.date}. Corte ${p.seq}, cerrado por ${p.closedByName}.`,
+    `Debía haber ${pesos(p.expectedCents)}. Contado ${pesos(p.countedCents)}. ${balance}.`,
+    ...(p.note ? [`Nota: ${p.note}`] : []),
+    ...p.byDevice.map((d) => `${d.label ?? 'Sin etiqueta'}: ${pesos(d.cents)} en ${d.orders} ${d.orders === 1 ? 'cobro' : 'cobros'}.`),
+  ]);
+}
+
+/** §CARDSHOW-PUERTA §3.1 — 2 h después del cierre queda efectivo sin cortar. */
+export function renderCashCutOpen(p: CashCutOpenParams): { subject: string; html: string; text: string } {
+  return cashMail(`[Card Show] Corte sin cerrar ${p.date} — ${p.eventName}`, [
+    `${p.eventName}, ${p.date}: corte sin cerrar.`,
+    `Debía haber ${pesos(p.expectedCents)} en efectivo de ${p.cashOrders} cobros. Ciérralo desde el enlace del mostrador.`,
+  ]);
+}

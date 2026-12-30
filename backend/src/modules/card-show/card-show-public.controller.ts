@@ -13,6 +13,7 @@ import { CardShowPageService } from './eventos/card-show-page.service';
 import { CardShowBoletosService } from './eventos/card-show-boletos.service';
 import { CardShowNoticesService } from './eventos/card-show-notices.service';
 import { ORDER_GATE } from './eventos/card-show-order-gate';
+import { CardShowDoorService } from './eventos/card-show-door.service';
 import { CardShowOrdersService } from './eventos/card-show-orders.service';
 import { CreateCardShowOrderDto } from './eventos/card-show-orders.dto';
 import { CardShowTicketsService } from './eventos/card-show-tickets.service';
@@ -31,6 +32,7 @@ export class CardShowPublicController {
     private readonly notices: CardShowNoticesService,
     private readonly throttle: CardShowThrottleService,
     private readonly orders: CardShowOrdersService,
+    private readonly door: CardShowDoorService,
     private readonly tickets: CardShowTicketsService,
   ) {}
 
@@ -93,6 +95,15 @@ export class CardShowPublicController {
   async getOrder(@Param('id') id: string, @Headers('x-cs-order-token') token: string | undefined, @Res({ passthrough: true }) res: Response) {
     res.setHeader('Cache-Control', 'no-store');
     return this.orders.view(id, token);
+  }
+
+  /** §CARDSHOW-PUERTA §3: el cliente paga en SU celular la compra que se capturó en la puerta. 600/10 min por IP. */
+  @Post('orders/:id/pay')
+  @HttpCode(HttpStatus.OK)
+  async payOrder(@Param('id') id: string, @Headers('x-cs-order-token') token: string | undefined, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'no-store');
+    this.limit(await this.throttle.hitDoorPay(ipThrottleKey(req.ip)), res);
+    return this.door.pay(id, token);
   }
 
   @Get('page')

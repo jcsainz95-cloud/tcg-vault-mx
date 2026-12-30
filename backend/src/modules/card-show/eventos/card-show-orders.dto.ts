@@ -20,11 +20,15 @@ const squash = ({ value }: { value: unknown }) => (typeof value === 'string' ? v
 /** Tope de filas por cuerpo (el `maxPerOrder` efectivo, ≤ 5, lo aplica el servicio). */
 const MAX_ROWS = 10;
 
-export class OrderAttendeeDto {
+/** La persona, sin sus días: en la puerta el día lo pone el servidor. */
+export class OrderAttendeeBaseDto {
   @Transform(squash) @IsString() @MinLength(1) @MaxLength(MAX_PLAYER_NAME_LEN) @Matches(PERSON_NAME) firstName!: string;
   @Transform(squash) @IsString() @MinLength(1) @MaxLength(MAX_PLAYER_NAME_LEN) @Matches(PERSON_NAME) lastName!: string;
   @IsBoolean() isMinor!: boolean;
   @IsOptional() @IsBoolean() guardianConsent?: boolean;
+}
+
+export class OrderAttendeeDto extends OrderAttendeeBaseDto {
   @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(MAX_ROWS) @ArrayUnique() @IsUUID(undefined, { each: true }) dayIds?: string[];
 }
 

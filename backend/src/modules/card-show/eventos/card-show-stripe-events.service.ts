@@ -64,7 +64,7 @@ export class CardShowStripeEventsService implements CardShowStripeHandler, OnMod
         break;
       }
       case 'payment_intent.canceled':
-        await this.settlement.expireUnpaid(order.id);
+        await this.settlement.intentCanceled(order.id);
         break;
       case 'charge.refunded':
       case 'charge.refund.updated':

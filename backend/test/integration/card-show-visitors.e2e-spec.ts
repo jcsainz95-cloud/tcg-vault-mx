@@ -1,9 +1,8 @@
 /**
- * card-show-visitors.e2e-spec.ts — alta de VISITANTE del mostrador (`POST /card-show/mostrador/visitors`) y autorregistro por QR
- * (`POST /card-show/registro`, `GET /card-show/registro/estado`) contra Postgres + Redis REALES por HTTP. Propiedad: backend.
- * | CV-1 | alta OK: 201 registered, lead visitor confirmado, 0 correos, utm mostrador/checkin, auditoría sin PII |
- * | CV-2 | duplicado ⇒ 200 already_registered SIN pisar gameInterest; 1 sola fila |
- * | CV-3 | sin token ⇒ 401; menor sin tutor ⇒ 400; menor con tutor ⇒ marca utmContent; campo extra (day/playerId) ⇒ 400 |
+ * card-show-visitors.e2e-spec.ts — alta de VISITANTE por autorregistro QR
+ * (`POST /card-show/registro`, `GET /card-show/registro/estado`; la del mostrador se retiró con §CARDSHOW-PUERTA E6) contra Postgres + Redis REALES por HTTP. Propiedad: backend.
+ * | CV-1 | alta OK: 201 registered, lead visitor confirmado, 0 correos, utm mostrador/autoregistro, auditoría sin PII |
+ * | CV-3 | menor sin tutor ⇒ 400; menor con tutor ⇒ marca utmContent; campo extra (day/playerId) ⇒ 400 |
  * | CV-4 | autorregistro: abierto ⇒ 201/200 (utm autoregistro); apagado/vencido ⇒ 403 REGISTRO_CERRADO; estado {open}; honeypot ⇒ 0 filas |
  * | CV-5 | límite por IP: la 31.ª en 1 min ⇒ 429 con Retry-After; otra IP no |
  */
@@ -16,9 +15,8 @@ import { MOSTRADOR_CONFIG_KEY, THROTTLE } from '../../src/modules/card-show/card
 jest.setTimeout(120_000);
 const RUN = `cv${Date.now().toString(36)}${randomBytes(2).toString('hex')}`;
 const mail = (n: string) => `${n}-${RUN}@e2e-visitor.example`;
-const H = 'x-mostrador-token';
 
-describe('E2E — CARDSHOW visitantes (mostrador + autorregistro)', () => {
+describe('E2E — CARDSHOW visitantes (autorregistro)', () => {
   let h: E2EHarness;
   let adminToken: string;
 
@@ -40,22 +38,20 @@ describe('E2E — CARDSHOW visitantes (mostrador + autorregistro)', () => {
     expect(r.status).toBe(201);
     return r.body.token as string;
   };
-  const visitor = (t: string | undefined, body: Record<string, unknown>) =>
-    h.api('POST', '/card-show/mostrador/visitors', { headers: t ? { [H]: t } : {}, json: body });
   const ok = (n: string, over: Record<string, unknown> = {}) => ({ name: `Ana ${n}`, email: mail(n), gameInterest: 'lorcana', isMinor: false, consent: true, ...over });
   const registro = (body: Record<string, unknown>, ip?: string) =>
     h.api('POST', '/card-show/registro', { json: body, headers: ip ? { 'x-forwarded-for': ip } : {} });
   const row = (email: string) => h.prisma.cardShowLead.findUnique({ where: { email_type: { email, type: 'visitor' } } });
 
-  it('CV-1 alta OK sin correo, con utm mostrador/checkin y auditoría sin PII', async () => {
-    const t = await newToken();
+  it('CV-1 alta OK sin correo, con utm mostrador/autoregistro y auditoría sin PII', async () => {
+    await newToken(); // abre el autorregistro
     const sendSpy = jest.spyOn(h.app.get(CardShowMailService), 'sendConfirmation' as never).mockImplementation((() => undefined) as never);
     const b = ok('uno');
-    const r = await visitor(t, b);
+    const r = await registro(b, '198.19.41.1');
     expect(r.status).toBe(201);
     expect(r.body).toEqual({ status: 'registered', lead: { name: b.name, email: b.email, gameInterest: 'lorcana', isMinor: false } });
     const l = await row(b.email as string);
-    expect(l).toMatchObject({ type: 'visitor', raffleOptIn: false, gameInterest: 'lorcana', utmSource: 'mostrador', utmMedium: 'checkin', utmContent: null });
+    expect(l).toMatchObject({ type: 'visitor', raffleOptIn: false, gameInterest: 'lorcana', utmSource: 'mostrador', utmMedium: 'autoregistro', utmContent: null });
     expect(l!.confirmedAt).not.toBeNull();
     expect(sendSpy).not.toHaveBeenCalled();
     const a = await h.prisma.auditLog.findMany({ where: { entityId: l!.id, action: 'card_show.mostrador_visitor' } });
@@ -64,33 +60,21 @@ describe('E2E — CARDSHOW visitantes (mostrador + autorregistro)', () => {
     expect(JSON.stringify(a)).not.toContain('Ana');
   });
 
-  it('CV-2 duplicado ⇒ 200 already_registered y NO pisa gameInterest', async () => {
-    const t = await newToken();
-    const b = ok('dup');
-    expect((await visitor(t, b)).status).toBe(201);
-    const r = await visitor(t, { ...b, name: 'Otra Persona', gameInterest: 'magic' });
-    expect(r.status).toBe(200);
-    expect(r.body).toEqual({ status: 'already_registered', lead: { name: 'Otra Persona', email: b.email, gameInterest: 'magic', isMinor: false } }); // eco de lo ENVIADO, no de lo guardado
-    expect((await row(b.email as string))!.gameInterest).toBe('lorcana');
-    expect(await h.prisma.cardShowLead.count({ where: { email: b.email as string } })).toBe(1);
-  });
-
-  it('CV-3 sin token 401; menor sin tutor 400; menor con tutor marca; campos fuera de contrato 400', async () => {
-    const t = await newToken();
-    expect((await visitor(undefined, ok('notok'))).status).toBe(401);
-    expect(await row(mail('notok'))).toBeNull();
-    const m = await visitor(t, ok('menor', { isMinor: true }));
+  it('CV-3 menor sin tutor 400; menor con tutor marca; campos fuera de contrato 400', async () => {
+    await newToken();
+    const post = (b: Record<string, unknown>) => registro(b, '198.19.42.1');
+    const m = await post(ok('menor', { isMinor: true }));
     expect(m.status).toBe(400);
     expect(m.body.error.details.field).toBe('guardianConsent');
     expect(await row(mail('menor'))).toBeNull();
-    const g = await visitor(t, ok('menor2', { isMinor: true, guardianConsent: true }));
+    const g = await post(ok('menor2', { isMinor: true, guardianConsent: true }));
     expect(g.status).toBe(201);
     expect(g.body.lead.isMinor).toBe(true);
     expect((await row(mail('menor2')))!.utmContent).toBe('menor_con_tutor');
-    expect((await visitor(t, ok('x1', { day: 'sat' }))).status).toBe(400);
-    expect((await visitor(t, ok('x2', { playerId: '123' }))).status).toBe(400);
-    expect((await visitor(t, ok('x3', { consent: false }))).status).toBe(400);
-    expect((await visitor(t, ok('x4', { gameInterest: 'POKEMON' }))).status).toBe(400);
+    expect((await post(ok('x1', { day: 'sat' }))).status).toBe(400);
+    expect((await post(ok('x2', { playerId: '123' }))).status).toBe(400);
+    expect((await post(ok('x3', { consent: false }))).status).toBe(400);
+    expect((await post(ok('x4', { gameInterest: 'POKEMON' }))).status).toBe(400);
   });
 
   it('CV-4 autorregistro: abierto 201 (duplicado también 201); apagado 403; vencido 403; estado; honeypot', async () => {

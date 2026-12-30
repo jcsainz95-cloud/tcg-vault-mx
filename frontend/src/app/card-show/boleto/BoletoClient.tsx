@@ -12,6 +12,7 @@ import { checkCsTicket, type CsTicketCheck, type CsTicketState } from '@/lib/api
 import { CHECK_COPY as C, RESEND_COPY, RESEND_PATH } from '@/content/card-show-ticket';
 import { SecretShell } from '../_components/SecretShell';
 import { dayLong } from '../_page/format';
+import { DoorEntry } from './DoorEntry';
 
 type State =
   | { kind: 'loading' }
@@ -143,5 +144,16 @@ export function BoletoClient() {
       </div>
     );
 
-  return <SecretShell>{body}</SecretShell>;
+  // El botón del personal va antes del veredicto: en la puerta no hay que desplazarse para encontrarlo.
+  const hasCode = state.kind !== 'loading' && state.kind !== 'noCode';
+  return (
+    <SecretShell>
+      {hasCode && (
+        <div className="mb-4 empty:hidden">
+          <DoorEntry />
+        </div>
+      )}
+      {body}
+    </SecretShell>
+  );
 }
