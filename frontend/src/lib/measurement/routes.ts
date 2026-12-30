@@ -6,9 +6,12 @@
  *
  * Excluidas a propósito (no aparecen): cuenta y perfil, bóveda, admin, el PASO de crear la solicitud de
  * venta (`/buylist/solicitud`: CLABE, INE), el detalle de una solicitud (`/buylist/requests/:id`),
- * login/registro/restablecer/verificar, `/pedido?token=…`, `/orders`, envíos, accesorios, decks, lista de
+ * login/registro/restablecer/verificar, `/pedido?token=…`, `/orders`, envíos, lista de
  * deseos, aviso de privacidad y términos, y las páginas con token del Card Show (`confirm`, `cancel`,
  * `unsubscribe`).
+ *
+ * §MKT.H (§MKT-MEDIR-ACC, 2026-12-30): accesorios y mazos ENTRAN, incluida `/decks-meta/pegar` (la lista pegada
+ * viaja en el cuerpo, nunca en la URL, y no se manda ningún texto del visitante).
  *
  * v1.109 (D-MKT2-8, D-MKT2-9; candados C-F5 y C-F9 de API_CONTRACT §MKT.H.11):
  *  - `/buylist` (el cotizador) entra porque su documento ya no pinta CLABE ni INE: el paso de crear vive en
@@ -27,6 +30,10 @@ export const MEASURED_ROUTE_PATTERNS: readonly string[] = [
   '/catalog/:seg', // ficha de carta
   '/sellado', // lista de sellado
   '/sellado/:seg', // ficha de sellado
+  '/accesorios', // §MKT.H: lista de accesorios
+  '/accesorios/:seg', // ficha de accesorio
+  '/decks-meta', // «Meta decks»
+  '/decks-meta/:seg', // un mazo y «pegar lista»
   '/checkout', // carrito y checkout (con cuenta e invitado)
   '/guias',
   '/guias/:seg',

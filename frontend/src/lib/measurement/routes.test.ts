@@ -31,6 +31,15 @@ describe('lista blanca de medición', () => {
     '/en/buylist',
     '/es/buylist/',
     '/card-show',
+    // §MKT.H (§MKT-MEDIR-ACC, 2026-12-30): accesorios y mazos.
+    '/es/accesorios',
+    '/en/accesorios',
+    '/es/accesorios/acc-1',
+    '/es/accesorios?category=binders',
+    '/es/decks-meta',
+    '/es/decks-meta/dragapult-ex',
+    '/es/decks-meta/pegar',
+    '/en/decks-meta/pegar',
   ])('medida: %s', (p) => {
     expect(isMeasuredPath(p)).toBe(true);
   });
@@ -55,8 +64,8 @@ describe('lista blanca de medición', () => {
     '/es/shipments',
     '/es/privacidad',
     '/es/terminos',
-    '/es/accesorios',
-    '/es/decks-meta',
+    '/es/accesorios/acc-1/x',
+    '/es/decks-meta/dragapult-ex/x',
     '/es/lista-de-deseos/aviso',
     '/card-show/confirm',
     '/card-show/cancel',

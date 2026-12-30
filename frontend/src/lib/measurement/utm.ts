@@ -5,9 +5,13 @@
  *
  * Regla (`parseFirstUtm`): solo `utm_source|utm_medium|utm_campaign|utm_content`; cada valor en minúsculas
  * y solo si cumple `^[a-z0-9._-]{1,64}$`. La query que sale hacia Google/Meta la decide
- * `MEASUREMENT_QUERY_ALLOWLIST` (D-MKT2-11): GA4 esos cuatro; el píxel, además `fbclid`. Lo demás se
+ * `MEASUREMENT_QUERY_ALLOWLIST` (D-MKT2-11): GA4 esos cuatro; el píxel, además `fbclid` y, solo en
+ * `/accesorios` (§MKT.H), `category` y `page`. Lo demás se
  * borra (`q`, `token`, `session_id`, `email`, `code`, el fragmento `#…`). Candado C-F4 (`utm.test.ts`).
  */
+
+import { ACCESSORY_CATEGORIES } from '@/types/contract';
+import { stripLocale } from './routes';
 
 export interface FirstUtmValues {
   source?: string;
@@ -90,6 +94,19 @@ export const MEASUREMENT_QUERY_ALLOWLIST: Readonly<Record<MeasurementDest, Reado
   pixel: { ...UTM_ALLOWED, fbclid: fbclidValue },
 };
 
+/** §MKT.H: query que el píxel admite SOLO en la lista de accesorios (`category` del enum; `page` de 1 a 3 dígitos). */
+const ACCESSORIES_PIXEL_QUERY = {
+  category: (v: string): string | null => ((ACCESSORY_CATEGORIES as readonly string[]).includes(v) ? v : null),
+  page: (v: string): string | null => (/^\d{1,3}$/.test(v) ? v : null),
+} as const;
+
+/** La lista que vale para ESTA URL: la del destino, más la de `/accesorios` para el píxel. */
+function allowlistFor(url: URL, dest: MeasurementDest): Readonly<Record<string, (v: string) => string | null>> {
+  const base = MEASUREMENT_QUERY_ALLOWLIST[dest];
+  if (dest !== 'pixel' || stripLocale(url.pathname)?.replace(/\/+$/, '') !== '/accesorios') return base;
+  return { ...base, ...ACCESSORIES_PIXEL_QUERY };
+}
+
 function parseHttpUrl(raw: string | null | undefined): URL | null {
   if (!raw) return null;
   let url: URL;
@@ -111,7 +128,7 @@ function parseHttpUrl(raw: string | null | undefined): URL | null {
 export function sanitizeMeasurementUrl(raw: string | null | undefined, dest: MeasurementDest): string {
   const url = parseHttpUrl(raw);
   if (!url) return '';
-  const allowed = MEASUREMENT_QUERY_ALLOWLIST[dest];
+  const allowed = allowlistFor(url, dest);
   const kept = new URLSearchParams();
   for (const [key, validate] of Object.entries(allowed)) {
     const all = url.searchParams.getAll(key);
@@ -132,7 +149,7 @@ export function isPixelSafeUrl(href: string | null | undefined): boolean {
   if (!href || href.includes('#')) return false;
   const url = parseHttpUrl(href);
   if (!url) return false;
-  const allowed = MEASUREMENT_QUERY_ALLOWLIST.pixel;
+  const allowed = allowlistFor(url, 'pixel');
   const keys = [...url.searchParams.keys()];
   if (new Set(keys).size !== keys.length) return false;
   for (const key of keys) {

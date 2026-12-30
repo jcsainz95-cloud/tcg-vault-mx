@@ -9,7 +9,8 @@
  *
  * - carta (raw/graded): `c_<cardId>`, nombre `name · setName` (o `name` sin set);
  * - sellado ligado: `s_<sealedProductId>`; sin ligar: `sc_<cardId ancla>`; nombre = el resuelto, sin set;
- * - carta sin `cardId`, o sellado sin ligar y sin ancla ⇒ `null`: la línea no viaja. Accesorios (`a_`/`m_`) solo salen del servidor.
+ * - carta sin `cardId`, o sellado sin ligar y sin ancla ⇒ `null`: la línea no viaja;
+ * - accesorio (§MKT.H): `a_<accessoryId>` (`measurementAccessoryItemOf`). El paquete de energías (`m_`) solo sale del servidor.
  * ⛔ Nunca un `inventoryItemId` (`representativeItemId` cambia al vender) ni `orderNumber`.
  */
 
@@ -24,7 +25,13 @@ export interface MeasurementItemFacts {
 export interface MeasurementItem {
   item_id: string;
   item_name: string;
-  item_category: 'card' | 'sealed';
+  item_category: 'card' | 'sealed' | 'accessory';
+}
+
+/** §MKT.H: identidad de un accesorio, igual que la del servidor. `name` = el del producto del catálogo. */
+export function measurementAccessoryItemOf(accessoryId: string | null | undefined, name: string | null | undefined): MeasurementItem | null {
+  if (typeof accessoryId !== 'string' || !accessoryId) return null;
+  return { item_id: `a_${accessoryId}`, item_name: typeof name === 'string' ? name : '', item_category: 'accessory' };
 }
 
 export function measurementItemOf(facts: MeasurementItemFacts): MeasurementItem | null {

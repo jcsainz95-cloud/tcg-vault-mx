@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { SignedInAccessoryNotice } from '@/components/domain/accessories/SignedInNotice';
 import { Paginator } from '../_shared/Paginator';
+import { trackAddAccessory } from '@/lib/measurement/ecommerce';
 import { CartAddedToast } from '../catalog/CartAddedToast';
 import { AccessoryTile } from './AccessoryTile';
 
@@ -135,12 +136,16 @@ export function AccessoriesShopView({ initialData, initialAgeMs, initialFilters 
   const [addedSignal, setAddedSignal] = useState(0);
   const dismissToast = useCallback(() => setAddedSignal(0), []);
   const { addAccessory } = cart;
+  const items = query.data?.items;
   const onAdd = useCallback(
     (id: string) => {
-      addAccessory(id, 1);
+      const added = addAccessory(id, 1);
       setAddedSignal(Date.now());
+      // §MKT.H `add_to_cart` (con el modo `off`, no hace nada).
+      const item = items?.find((i) => i.id === id);
+      if (item) trackAddAccessory(item, added);
     },
-    [addAccessory],
+    [addAccessory, items],
   );
 
   const total = query.data?.total ?? 0;

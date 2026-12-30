@@ -9,6 +9,7 @@ import { formatMoneyCents } from '@/lib/format';
 import { useCart } from '@/lib/cart';
 import { useSession } from '@/lib/session';
 import { energyBreakdown, totalQuantity } from '@/lib/accessories';
+import { trackAddAccessory, trackAddDeckCards, type DeckCardFacts } from '@/lib/measurement/ecommerce';
 import { useRouter } from '@/i18n/navigation';
 import { AccessoryPhoto } from '@/components/domain/accessories/AccessoryPhoto';
 import { SignedInAccessoryNotice } from '@/components/domain/accessories/SignedInNotice';
@@ -46,6 +47,32 @@ export function pullableItemIds(groups: MetaDeckGroupsDTO): string[] {
 }
 
 /**
+ * §MKT.H: qué carta es cada pieza que se puede agregar desde un mazo (línea, edición alterna o sustituto), con el
+ * precio que manda el servidor. ⛔ Nunca `rawName`: en «pegar lista» es texto del visitante.
+ */
+export function deckPieceFacts(groups: MetaDeckGroupsDTO): Map<string, DeckCardFacts> {
+  const out = new Map<string, DeckCardFacts>();
+  for (const line of flatLines(groups)) {
+    const { card, substitute: sub } = line;
+    for (const id of line.unitInventoryItemIds) {
+      const unit = line.units?.find((u) => u.inventoryItemIds.includes(id));
+      const alt = line.alternates?.find((a) => a.inventoryItemIds.includes(id));
+      const cardId = alt?.cardId ?? unit?.cardId ?? card?.cardId;
+      const name = alt?.name ?? card?.name;
+      if (!cardId || !name) continue;
+      const priceCents = unit?.unitPriceMxnCents ?? alt?.unitPriceMxnCents ?? line.unitPriceMxnCents ?? 0;
+      out.set(id, { cardId, name, setName: alt?.setName, priceCents });
+    }
+    if (sub) {
+      for (const id of sub.unitInventoryItemIds) {
+        out.set(id, { cardId: sub.cardId, name: sub.name, priceCents: sub.unitPriceMxnCents ?? 0 });
+      }
+    }
+  }
+  return out;
+}
+
+/**
  * Vista de disponibilidad compartida por el detalle de un deck del top-20 y por «pegar lista»
  * (§13: `paste` devuelve la MISMA forma que `groups`). Deja CLARO qué tenemos disponible, qué está
  * agotado y qué no se identificó, y ofrece «agregar de jalón» lo disponible.
@@ -73,17 +100,32 @@ export function DeckAvailability({
   const deckPull = deck ? cart.deckPulls.find((p) => p.slug === deck.slug) : undefined;
   const bundleInCart = deckPull?.withEnergyBundle === true;
 
+  const pieces = useMemo(() => deckPieceFacts(groups), [groups]);
+  /** Mete las piezas y manda UN `add_to_cart` solo con las que no estaban (§MKT.H). */
+  const addPieces = useCallback(
+    (ids: readonly string[]) => {
+      const added: DeckCardFacts[] = [];
+      for (const id of ids) {
+        const changed = cart.add(id);
+        const facts = pieces.get(id);
+        if (changed && facts) added.push(facts);
+      }
+      trackAddDeckCards(added);
+    },
+    [cart, pieces],
+  );
+
   const onAdd = useCallback(
     (id: string) => {
-      cart.add(id);
+      addPieces([id]);
       setAddedSignal(Date.now());
     },
-    [cart],
+    [addPieces],
   );
 
   const onAddAll = useCallback(() => {
     if (remaining.length === 0) return;
-    for (const id of remaining) cart.add(id);
+    addPieces(remaining);
     // §AC-UX.8: el jalón guarda el `deckPull` SIN paquete (para que el carrito pueda OFRECERLO). ⛔ Nunca
     // `withEnergyBundle: true` desde aquí (AC-UX-7, criterio 735); si ya estaba en el carrito, se conserva.
     if (deck && energyBundle) {
@@ -95,11 +137,11 @@ export function DeckAvailability({
       });
     }
     setAddedSignal(Date.now());
-  }, [cart, remaining, deck, energyBundle, deckPull]);
+  }, [cart, addPieces, remaining, deck, energyBundle, deckPull]);
 
   const onAddEnergy = useCallback(
-    (accessoryId: string, qty: number) => {
-      cart.addAccessory(accessoryId, qty);
+    (accessoryId: string, qty: number, name: string, unitPriceCents: number) => {
+      trackAddAccessory({ id: accessoryId, name, priceCents: unitPriceCents }, cart.addAccessory(accessoryId, qty));
       setAddedSignal(Date.now());
     },
     [cart],
@@ -424,7 +466,7 @@ function EnergyLineRow({
   energy: NonNullable<MetaDeckLineDTO['basicEnergy']>;
   inCartQty: number;
   inBundle: boolean;
-  onAdd: (accessoryId: string, qty: number) => void;
+  onAdd: (accessoryId: string, qty: number, name: string, unitPriceCents: number) => void;
 }) {
   const t = useTranslations('decksMeta');
   const ta = useTranslations('accessories');
@@ -449,7 +491,7 @@ function EnergyLineRow({
         variant="primary"
         size="sm"
         aria-label={t('energy.addAria', { qty: line.quantity, type })}
-        onClick={() => onAdd(energy.accessoryId, line.quantity)}
+        onClick={() => onAdd(energy.accessoryId, line.quantity, name, energy.unitPriceCents)}
       >
         {t('energy.add', { qty: line.quantity })}
       </Button>

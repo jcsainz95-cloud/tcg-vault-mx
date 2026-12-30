@@ -31,6 +31,7 @@ import { setRuntimeConsent } from '@/lib/measurement/track';
 import { CheckoutView } from './CheckoutView';
 import { GuestCheckoutView } from './GuestCheckoutView';
 import { setCheckoutViewport } from './test-viewport';
+import { guestQuote, quoteLine } from '@/test/accessories.testkit';
 
 setCheckoutViewport('desktop');
 
@@ -102,6 +103,20 @@ async function quoteTotal(fn: ReturnType<typeof vi.fn>): Promise<number> {
   return r.breakdown.totalCents / 100;
 }
 
+async function fillGuest(usr: ReturnType<typeof userEvent.setup>, phone = '5512345678') {
+  await screen.findByLabelText('Correo electrónico');
+  await usr.type(screen.getByLabelText('Correo electrónico'), 'juan@dominio.com');
+  await usr.click(screen.getByRole('checkbox', { name: /Confirmo que/ }));
+  await usr.type(screen.getByLabelText('Nombre'), 'Juan');
+  await usr.type(screen.getByLabelText('Apellidos'), 'Pérez');
+  await usr.type(screen.getByLabelText('Calle y número'), 'Av. Reforma 123');
+  await usr.type(screen.getByLabelText('Código postal'), '06600');
+  await screen.findByRole('option', { name: 'Juárez' });
+  await usr.selectOptions(screen.getByRole('combobox', { name: 'Colonia' }), 'Juárez');
+  await usr.type(screen.getByLabelText('Teléfono'), phone);
+  await usr.click(screen.getByRole('checkbox', { name: /Acepto los términos/ }));
+}
+
 describe('C-F11 · checkout con cuenta', () => {
   beforeEach(() => setStoredUser(user));
 
@@ -169,25 +184,12 @@ describe('C-F11 · checkout con cuenta', () => {
 });
 
 describe('C-F11 · checkout de invitado', () => {
-  async function fill(usr: ReturnType<typeof userEvent.setup>, phone = '5512345678') {
-    await screen.findByLabelText('Correo electrónico');
-    await usr.type(screen.getByLabelText('Correo electrónico'), 'juan@dominio.com');
-    await usr.click(screen.getByRole('checkbox', { name: /Confirmo que/ }));
-    await usr.type(screen.getByLabelText('Nombre'), 'Juan');
-    await usr.type(screen.getByLabelText('Apellidos'), 'Pérez');
-    await usr.type(screen.getByLabelText('Calle y número'), 'Av. Reforma 123');
-    await usr.type(screen.getByLabelText('Código postal'), '06600');
-    await screen.findByRole('option', { name: 'Juárez' });
-    await usr.selectOptions(screen.getByRole('combobox', { name: 'Colonia' }), 'Juárez');
-    await usr.type(screen.getByLabelText('Teléfono'), phone);
-    await usr.click(screen.getByRole('checkbox', { name: /Acepto los términos/ }));
-  }
 
   it('formulario incompleto ⇒ 0; completo ⇒ 1 `begin_checkout` antes de la sesión y 1 `add_payment_info` con el total de la sesión', async () => {
     vi.mocked(createGuestCheckoutSession).mockResolvedValue(guestSession());
     const usr = userEvent.setup();
     renderWithProviders(<GuestCheckoutView onPaid={vi.fn()} onAccountReady={vi.fn()} />, 'es');
-    await fill(usr, '55123');
+    await fillGuest(usr, '55123');
     const quoteValue = await quoteTotal(vi.mocked(getGuestCheckoutQuote));
     expect(ga('begin_checkout')).toHaveLength(0);
     await usr.click(screen.getByRole('button', { name: /Pagar/ }));
@@ -209,10 +211,28 @@ describe('C-F11 · checkout de invitado', () => {
   it('elegir bóveda (abre el upsell) ⇒ 0 `begin_checkout`', async () => {
     const usr = userEvent.setup();
     renderWithProviders(<GuestCheckoutView onPaid={vi.fn()} onAccountReady={vi.fn()} />, 'es');
-    await fill(usr);
+    await fillGuest(usr);
     await usr.click(screen.getByRole('button', { name: /Guardar en mi bóveda/ }));
     expect(screen.getByRole('button', { name: /Pagar/ })).toBeDisabled();
     expect(ga('begin_checkout')).toHaveLength(0);
     expect(createGuestCheckoutSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('§MKT.H · carrito SOLO de accesorios', () => {
+  it('`begin_checkout` y `add_payment_info` llevan los renglones de accesorios', async () => {
+    const binder = quoteLine({ accessoryId: 'acc-binder', name: 'Binder 9', unitPriceCents: 25000, quantity: 2 });
+    window.localStorage.setItem('tcg.cart', JSON.stringify({ ids: [], accessories: [{ id: 'acc-binder', qty: 2 }], updatedAt: Date.now() }));
+    vi.mocked(getGuestCheckoutQuote).mockResolvedValue(guestQuote({ items: [], accessoryLines: [binder] }));
+    vi.mocked(createGuestCheckoutSession).mockResolvedValue(guestSession());
+    const usr = userEvent.setup();
+    renderWithProviders(<GuestCheckoutView onPaid={vi.fn()} onAccountReady={vi.fn()} />, 'es');
+    await fillGuest(usr);
+    await usr.click(screen.getByRole('button', { name: /Pagar/ }));
+    await screen.findByRole('dialog');
+    const items = [{ item_id: 'a_acc-binder', item_name: 'Binder 9', item_category: 'accessory', price: 250, quantity: 2 }];
+    expect(ga('begin_checkout')[0][2]).toMatchObject({ items, n_items: 2 });
+    expect(ga('add_payment_info')[0][2]).toMatchObject({ items });
+    expect(px('InitiateCheckout')[0][2]).toMatchObject({ content_ids: ['a_acc-binder'], num_items: 2 });
   });
 });

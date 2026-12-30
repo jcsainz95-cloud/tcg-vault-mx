@@ -137,12 +137,12 @@
 - Para arquitecto/seguridad: con las `/ paid` conocidas, un `fuente / paid` con 1-4 pedidos se puede restar (b2 «Promoción» − b1), aunque `paid-orders` no da la fuente; tope de `NO_ENUM_POR_RUTA` 180→187 sin ratificar.
 - ABIERTO previos: `ivaReport` de la tienda, pedido devuelto entero ⇒ neto −1600 (esperado 0); NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` liga/patrón sin ancla; índice `GET …/master-sets` cuenta patrón/español en `totalPieces` y %.
 
-## Frontend (frontend) — 2026-12-29 · **§BALL-ASC pantalla HECHA** · rama `claude/project-thread-xerald`, sin push · pendiente qa + seguridad-lead
-- M1: casilla «Reverse · patrón» (no cuenta como faltante), alta rápida solo con patrones cuando `reverseNormal=false`, baja rápida por versión (`versionKey`, 422 `VERSION_CHOICE_REQUIRED`). Publicar junto con el back.
-- Medido: vitest completa 8938 verdes, 13 omitidas (757 archivos); tras el último cambio de mocks, 864/864 de lo tocado; tsc 0, lint rc 0; simulador a 390 px sin desborde.
-- Desviación menor: sin `versionsByFinish.reverse_holo`, la casilla cuenta `countsByFinish` (como las demás). Pendiente fuera de alcance: «Alta por lote» sin casilla de patrón. BASC-Q1/Q2/Q3 corregidos (2026-12-29; `admin/m1`, foto, dominio, master-set e i18n 2313/2313; tsc 0; lint rc 0; re-medición qa NO MEDIDA). BASC-Q7 corregido (2026-12-30): el mock elige las cartas con patrón por lista de ids; candado `ball-single-classifier` verde.
+## Frontend (frontend) — 2026-12-30 · **§MKT.H medir accesorios y mazos HECHO** · rama `claude/project-thread-ltqwty`, sin push · pendiente qa + seguridad-lead
+- `/accesorios[/:id]` y `/decks-meta[/:slug|pegar]` medidas; PageView a Meta en toda ruta con píxel; ViewContent/AddToCart de accesorio y mazo; accesorios en los eventos de pago; `category`/`page` admitidos al píxel solo en `/accesorios`.
+- Aviso de privacidad (frase + versión `2026-12-medicion-2`): commit APARTE y último, `approvedByOwnerOn` PROVISIONAL hasta el sí del dueño; ⛔ no publicar la medición nueva sin él. Falta que `docs/specs/AVISO_MEDICION_APROBADO.md` recoja la frase (no es ruta de frontend).
+- Medido: vitest 9063 verdes, 13 omitidas (762 archivos); tsc 0; lint sin errores; e2e measurement-on 43/44 y tras corregir ese caso C-F5 + §MKT.H 13/13. NO MEDIDO: stack real, Meta/GA4 reales, CI. Sin medir por contrato: agregar desde «¿Te falta algo?» del carrito.
 - Vigente §CARDSHOW-PUERTA §11 (CSB-94..98 [F], ya en `production`, PR 243): `attemptId`, corte con `seenExpectedCents`, `/card-show/pagar` se apaga al agotar `holdSeconds`, etiqueta `AP-XXXX`, búsqueda desde 3 letras. POR RATIFICAR: texto de cifra que BAJA, «Ese día ya se cortó…», corte sin respuesta + cifra nueva repite el mismo envío, `pagar` vencida pero pagada en efectivo abre «mis boletos» (o «Reintentar»), «Hoy no hay día de evento…», «Este aparato…»; y CSB-QA-6 (con DOS días, si uno se cae conserva el otro; «Agregar otra persona» copia los días). NO MEDIDO: backend y Stripe reales, 3-D Secure, cámara, celular dormido, iPhone, lector de pantalla.
-- NO MEDIDO: stack real (ASC/PRE), Playwright de la suite, `next build`, lector de pantalla, CI.
+- §BALL-ASC pantalla en la rama anterior (BASC-Q1/Q2/Q3/Q7 corregidos); pendiente fuera de alcance: «Alta por lote» sin casilla de patrón. NO MEDIDO: stack real (ASC/PRE), lector de pantalla.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
