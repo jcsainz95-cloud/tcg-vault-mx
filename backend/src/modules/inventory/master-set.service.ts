@@ -260,6 +260,11 @@ export interface MasterSetCardCellDTO {
   expectedVariantCount: number;
   coveredVariantCount: number;
   variants: MasterSetVariantDTO[];
+  /**
+   * §BALL-ASC (API_CONTRACT_BALL): SOLO scope `platform`, y solo si la carta tiene producto de patrón y `reverse_holo ∉
+   * availableFinishes`. M1 pinta con ella la casilla «Reverse · patrón»; no cuenta para completar. Ausente en bóvedas.
+   */
+  patternReverseOnly?: true;
   // v1.26 (P-2, §M1 / §4.24d) — precio de MERCADO de la carta = la `PriceReference` CRUDA del
   // acabado BASE (raw:NM, primer acabado del universo), FX-recomputada al MXN vigente (misma lógica
   // `liveMxnCents` que valúa la bóveda). NO es el precio de VENTA derivado (referencia × (1+markup));
@@ -1168,6 +1173,18 @@ export class MasterSetService implements OnModuleInit {
     const variantOverrides = includePricing
       ? await this.pricing.getVariantOverridesBatch(universeKeys)
       : new Map<string, never>();
+    // §BALL-ASC: qué cartas tienen producto de patrón, en UNA consulta por lote (solo scope platform).
+    const patternCards = new Set(
+      includePricing && cardIds.length && versionIds.pattern.length
+        ? (
+            await this.prisma.cardProduct.findMany({
+              where: { cardId: { in: cardIds }, kind: 'variant', pattern: { not: null } },
+              select: { cardId: true },
+              distinct: ['cardId'],
+            })
+          ).map((p) => p.cardId)
+        : [],
+    );
     // §CONSOLAS-ANCLA regla 4: UNA lectura de evidencia para todas las celdas; la referencia de compra se resuelve antes de componer.
     // Con «Promos de la colección» este constructor corre dos veces en la petición ⇒ dos lecturas (constante: no crece por carta).
     const buyRefs = new Map<string, ConsoleBuyRef | undefined>();
@@ -1266,6 +1283,10 @@ export class MasterSetService implements OnModuleInit {
           expectedVariantCount: universe.length,
           coveredVariantCount: variants.filter((v) => v.covered).length,
           variants,
+          // §BALL-ASC: derivada al servir; no toca `availableFinishes`, `variants[]` ni los conteos.
+          ...(patternCards.has(c.id) && !(c.availableFinishes as Finish[]).includes('reverse_holo')
+            ? { patternReverseOnly: true as const }
+            : {}),
           marketReferenceMxnCents,
           // v1.29 (§4.27i): SOLO si la carta tiene productos separados (el caso común: ausente).
           ...(separateByCard.has(c.id)

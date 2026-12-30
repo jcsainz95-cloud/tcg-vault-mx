@@ -124,13 +124,18 @@ export function mockVersionOptions(groups: GroupedListingDTO[]): VersionOptionDT
  * español ≈ 75 %). Cartas del simulador con liga: `c-pikachu-ir` (Prize Pack Holo con precio, Staff sin mercado y una
  * candidata ambigua por colgar). El resto: solo idioma (sin fila «Versión»).
  */
+export const MOCK_PATTERN_ONLY_CARD_ID = 'c-cel25c-25';
+/** Cartas del simulador que traen versiones de patrón (fixture por id; el simulador no clasifica nombres). */
+const MOCK_PATTERN_CARD_IDS = new Set(['c-ball-noctowl-078', MOCK_PATTERN_ONLY_CARD_ID]);
 const MOCK_ATTACHED = new Map<string, StampDTO[]>();
 export function mockCardVersions(cardId: string, cardFinishes: Finish[], basePriceCents: number | null): CardVersionsResponse {
   const combos: VersionComboDTO[] = [];
   const pct = (c: number | null) => (c == null ? null : Math.floor((c * 75 + 50) / 100));
   // MOCK de `buySuggestedCents` (IDS-F12): el servidor real aplica la curva de compra y luego X; aquí, 60 % fijo.
   const buy = (c: number | null) => (c == null ? null : Math.floor((c * 60 + 50) / 100));
-  for (const finish of cardFinishes) {
+  // §BALL-ASC: Classic Collection #25 hace de carta SIN reverse normal (holo + patrones); no hay combo base en reverse, pida lo que pida.
+  const patternOnly = cardId === MOCK_PATTERN_ONLY_CARD_ID;
+  for (const finish of patternOnly ? (['holofoil'] as Finish[]) : cardFinishes) {
     const en = basePriceCents;
     // MOCK: `baseReferenceMxnCents` = la referencia antes de X; en el simulador `P` de la inglesa = su referencia.
     combos.push({ finish, finishLabel: mockFinishLabelOf(finish, null), language: 'en', stamp: null, previewPriceCents: en, baseReferenceMxnCents: en, appliedMarketPct: null, buySuggestedCents: buy(en), unavailableReason: en == null ? 'no_market' : null });
@@ -150,7 +155,7 @@ export function mockCardVersions(cardId: string, cardFinishes: Finish[], basePri
     stamps.push({ stamp: { type: 'prize_pack', label: null, productId: 651002 }, finishes: ['reverse_holo', 'holofoil'], price: 15000 });
   }
   // §BALL: Noctowl PRE 78 con tres versiones de patrón, cada una con SU mercado (no el del reverse normal).
-  if (cardId === 'c-ball-noctowl-078') {
+  if (MOCK_PATTERN_CARD_IDS.has(cardId)) {
     const patterns = [
       { pattern: { code: 'poke_ball', label: 'Poke Ball Pattern' }, price: 8220 },
       { pattern: { code: 'master_ball', label: 'Master Ball Pattern' }, price: 31000 },
@@ -190,7 +195,7 @@ export function mockCardVersions(cardId: string, cardFinishes: Finish[], basePri
     cardId === 'c-pikachu-ir' && !(MOCK_ATTACHED.get(cardId) ?? []).length
       ? [{ tcgplayerProductId: 777001, name: 'Pikachu ex - 238/191 (Prize Pack Series Seven)', stamp: { type: 'prize_pack' as const, label: 'Prize Pack Series Seven', productId: 777001 }, finishes: ['normal' as Finish] }]
       : [];
-  return { combos, candidates };
+  return { combos, candidates, ...(patternOnly ? { reverseNormal: false } : {}) };
 }
 
 /** MOCK §IDS.4 `attach`: cuelga la candidata (identidad, no precio) y responde el `GET …/versions` nuevo. */

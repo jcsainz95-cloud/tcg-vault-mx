@@ -925,6 +925,7 @@
     },
     "completionLabel": "Completitud",
     "completionValue": "{owned}/{total} variantes · {pct}%",
+    "patternSlot": "Reverse · patrón",
     "collectionPromosTitle": "Promos de la colección",
     "collectionPromosProgress": "{owned} de {total} promos",
     "collectionPromosTotalOnly": "{total} promos",
@@ -10095,6 +10096,11 @@
       "cancel": "Cancelar",
       "loading": "Dando de baja…",
       "success": "{count} piezas dadas de baja.",
+      "incomplete": "Esta casilla tiene más piezas de las que se cargan aquí. Si hay varias versiones, al confirmar te pediremos elegir cuál.",
+      "versionLabel": "¿Cuál das de baja?",
+      "versionOption": "{version} ({count})",
+      "versionPick": "Elige cuál das de baja.",
+      "choiceRequired": "Hay varias versiones de esta carta. Elige cuál das de baja; no se dio de baja nada.",
       "insufficientStock": "Ya no hay suficientes piezas ajustables ({available} disponibles). Actualiza y vuelve a intentar."
     },
     "publishAll": {
@@ -10163,6 +10169,7 @@
         "confirm": "Registrar merma"
       },
       "slotCountNote": "La casilla cuenta solo inglés sin liga. Las piezas en español o de liga se ven aquí.",
+      "patternSlotCountNote": "Esta casilla suma las piezas con patrón en inglés y en español.",
       "emptyFiltered": "Ninguna pieza con este filtro.",
       "clearFilters": "Quitar filtros",
       "showingFiltered": "Mostrando {shown} de {total}"
@@ -13149,10 +13156,11 @@
     },
     "normal": "Reverse normal",
     "none": "Sin versión especial",
-    "field": "Versión",
-    "pick": "Elige la versión…",
+    "field": "Dibujo del reverso",
+    "pick": "Elige el dibujo…",
     "hint": "Esta carta tiene versiones con dibujo en el reverso. Elige la que tienes, o «Reverse normal».",
-    "required": "Elige la versión de esta carta antes de guardar.",
+    "hintNoNormal": "Esta carta no tiene reverse normal. Elige el dibujo del reverso de la que tienes.",
+    "required": "Elige el dibujo del reverso antes de guardar.",
     "serverRequired": "El servidor pide elegir la versión. Marca «Reverse normal» o la que corresponda y vuelve a guardar.",
     "notFound": "Esa versión ya no existe para esta carta. Vuelve a elegirla.",
     "finishMismatch": "Esa versión solo existe como reverse. Cambia el acabado o la versión.",

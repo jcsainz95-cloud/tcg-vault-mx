@@ -222,7 +222,7 @@
 - POST `/admin/inventory/items/bulk-publish` · staff
 - POST `/admin/inventory/publish-all` · staff
 - POST `/admin/inventory/adjustments` · staff
-- POST `/admin/inventory/items/bulk-remove` · staff
+- POST `/admin/inventory/items/bulk-remove` · staff · `versionKey?`; varias versiones sin él ⇒ 422 `VERSION_CHOICE_REQUIRED` (`API_CONTRACT_BALL.md` §BALL-ASC)
 - GET `/admin/inventory/export.xlsx` · staff
 - POST `/admin/inventory/items` · staff
 - GET `/admin/inventory/items` · staff
@@ -406,7 +406,7 @@
 ## 2. Reglas vigentes: alta rápida y cajón del binder (UX-ALTA-LIGA, HECHOS 2026-11-05)
 - **Alta y cajón:** `items/batch` suma `language?`, `cardProductId?` y el `finish` de la liga; el cajón lee `GET /admin/inventory/items` (tope 100). `…/cards/:cardId/versions` suma por combo `buySuggestedCents: number | null`. Spec: `docs/specs/IDS_COMPRA_SUGERIDA.md`.
 - **P-PROMOS (ARCH §5.12/§5.13):** `StampType` suma `event_promo`; `GroupedListingDetailResponse.pricePending`; `sync`/`refresh-variants` suman `promoSkipped?`, `pendingCards?` (`docs/specs/P_PROMOS.md`).
-- **TL-A2-5:** `removableCount` cuenta SIN filtros de Idioma/Liga (`bulk-remove` opera sobre toda la casilla).
+- **TL-A2-5:** `removableCount` cuenta SIN filtros de Idioma/Liga (`bulk-remove` opera sobre la casilla; con varias versiones se elige una y la cantidad se topa a ella, §BALL-ASC).
 
 ## 3. D9 — comisión dentro del precio (HECHOS:201, :272; `docs/specs/D9_COMISION.md`)
 `displayPriceCents` incluye la comisión; filas nuevas `totalCents = subtotalCents + shippingFeeCents`, `processingFeeCents = 0`, `feeConvention = FEE_INCLUDED` (viejas `FEE_ON_TOP`).

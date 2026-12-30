@@ -26,6 +26,7 @@ function p2002(): Error {
 function buildPricing(): PricingService {
   return {
     getReferencesBatch: jest.fn(async () => new Map()),
+    findStampedProducts: jest.fn(async () => new Map()),
   } as unknown as PricingService;
 }
 const settings = { ...ivaDialsStub(), getNumber: jest.fn(async () => 70) } as unknown as SettingsService;
@@ -40,8 +41,7 @@ function buildPrisma(candidates: any[], over: any = {}) {
     inventoryItem: {
       findMany: jest.fn(async (args: any) => {
         lastFindArgs = args;
-        // Simula `take`: el servicio pide `take: quantity`; devolvemos como mucho ese tope.
-        return candidates.slice(0, args.take);
+        return candidates;
       }),
       // Por default la guardia atómica "gana" para todas las piezas pedidas.
       updateMany: jest.fn(async ({ where }: any) => ({ count: where.id.in.length })),
@@ -84,7 +84,13 @@ function buildPrisma(candidates: any[], over: any = {}) {
   return prisma;
 }
 
-const ITEM = (id: string, status: string, folio: string) => ({ id, folio, status });
+const ITEM = (id: string, status: string, folio: string, language = 'en', cardProductId: number | null = null) => ({
+  id,
+  folio,
+  status,
+  language,
+  cardProductId,
+});
 
 const baseDto = (over: Partial<BulkRemoveRequestDto> = {}): BulkRemoveRequestDto =>
   ({
@@ -125,7 +131,12 @@ describe('InventoryService.bulkRemove — baja por cantidad (P-29)', () => {
     expect(prisma.inventoryBatch.create).not.toHaveBeenCalled();
     // Guardia atómica: transiciona SOLO piezas platform aún en el allowlist.
     expect(prisma.inventoryItem.updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ['i1', 'i2'] }, ownerType: 'platform', status: { in: ['in_stock', 'listed'] } },
+      where: {
+        id: { in: ['i1', 'i2'] },
+        ownerType: 'platform',
+        status: { in: ['in_stock', 'listed'] },
+        OR: [{ id: { in: ['i1', 'i2'] }, language: 'en', cardProductId: null }],
+      },
       data: { status: toStatus },
     });
     // Una fila InventoryAdjustment + un movement reason=adjustment por pieza.
@@ -144,10 +155,11 @@ describe('InventoryService.bulkRemove — baja por cantidad (P-29)', () => {
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
   });
 
-  it('selección: filtra platform ∈ {in_stock,listed} y ordena in_stock→listed / FIFO, take=quantity', async () => {
-    const prisma = buildPrisma([ITEM('i1', 'in_stock', 'INV-1'), ITEM('i2', 'in_stock', 'INV-2')]);
+  it('selección: filtra platform ∈ {in_stock,listed} y ordena in_stock→listed / FIFO, toma las `quantity` primeras', async () => {
+    const prisma = buildPrisma([ITEM('i1', 'in_stock', 'INV-1'), ITEM('i2', 'in_stock', 'INV-2'), ITEM('i3', 'listed', 'INV-3')]);
     const svc = new InventoryService(prisma as PrismaService, buildPricing(), settings);
-    await svc.bulkRemove(baseDto({ quantity: 2 }), 'op-1');
+    const res = await svc.bulkRemove(baseDto({ quantity: 2 }), 'op-1');
+    expect(res.inventoryItemIds).toEqual(['i1', 'i2']);
     const args = prisma.__lastFindArgs();
     expect(args.where).toMatchObject({
       cardId: 'c1',
@@ -156,7 +168,8 @@ describe('InventoryService.bulkRemove — baja por cantidad (P-29)', () => {
       status: { in: ['in_stock', 'listed'] },
     });
     expect(args.orderBy).toEqual([{ status: 'asc' }, { createdAt: 'asc' }]);
-    expect(args.take).toBe(2);
+    // §BALL-ASC: se leen todas (la versión se decide antes de recortar).
+    expect(args.take).toBeUndefined();
   });
 
   it('filtros opcionales productType/rawCondition/sealedCondition se aplican al where', async () => {
@@ -337,6 +350,50 @@ describe('InventoryService.bulkRemove — idempotencia por batchKey (v1.35, H1)'
     // El perdedor NO escribió baja (movements/adjustments quedan vacíos).
     expect(prisma.__movements).toHaveLength(0);
     expect(prisma.__adjustments).toHaveLength(0);
+  });
+});
+
+describe('InventoryService.bulkRemove — por versión (§BALL-ASC)', () => {
+  const mixed = () => [ITEM('i1', 'in_stock', 'INV-000001'), ITEM('i2', 'in_stock', 'INV-000002', 'es'), ITEM('i3', 'listed', 'INV-000003', 'es')];
+  const make = (items: any[]) => {
+    const prisma = buildPrisma(items);
+    return { prisma, svc: new InventoryService(prisma as PrismaService, buildPricing(), settings) };
+  };
+
+  it('varias versiones sin `versionKey` ⇒ 422 VERSION_CHOICE_REQUIRED y ninguna escritura', async () => {
+    const { prisma, svc } = make(mixed());
+    await expect(svc.bulkRemove(baseDto({ quantity: 1 }), 'op-1')).rejects.toMatchObject({
+      code: 'VERSION_CHOICE_REQUIRED',
+      status: 422,
+      details: {
+        versions: [
+          { version: { key: 'en', language: 'en', stamp: null, pattern: null }, available: 1 },
+          { version: { key: 'es', language: 'es', stamp: null, pattern: null }, available: 2 },
+        ],
+      },
+    });
+    expect(prisma.inventoryItem.updateMany).not.toHaveBeenCalled();
+    expect(prisma.__movements).toHaveLength(0);
+  });
+
+  it('con `versionKey` toma solo de esa versión; la cantidad se compara con la de ESA versión', async () => {
+    const { prisma, svc } = make(mixed());
+    await expect(svc.bulkRemove(baseDto({ quantity: 3, versionKey: 'es' }), 'op-1')).rejects.toMatchObject({
+      code: 'INSUFFICIENT_STOCK',
+      details: { available: 2, requested: 3 },
+    });
+    expect(prisma.inventoryItem.updateMany).not.toHaveBeenCalled();
+    const res = await svc.bulkRemove(baseDto({ quantity: 2, versionKey: 'es' }), 'op-1');
+    expect(res.inventoryItemIds).toEqual(['i2', 'i3']);
+  });
+
+  it('`versionKey` con sellado ⇒ 400 VALIDATION_ERROR sin leer piezas', async () => {
+    const { prisma, svc } = make(mixed());
+    await expect(svc.bulkRemove(baseDto({ versionKey: 'en', productType: 'sealed' }), 'op-1')).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      status: 400,
+    });
+    expect(prisma.inventoryItem.findMany).not.toHaveBeenCalled();
   });
 });
 

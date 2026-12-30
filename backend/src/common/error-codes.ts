@@ -265,6 +265,9 @@ export const ErrorCode = {
   // de las que hay». `details.available`/`details.requested`. 422. PENDIENTE de formalizar en
   // API_CONTRACT por el arquitecto (patrón de los códigos M1 dedicados de arriba).
   INSUFFICIENT_STOCK: 'INSUFFICIENT_STOCK',
+  // §BALL-ASC C (API_CONTRACT_BALL): baja rápida sin `versionKey` con ≥ 2 versiones en existencia en la casilla. Nada se baja.
+  // `details.versions: [{ version: VersionDTO, available }]`. 422.
+  VERSION_CHOICE_REQUIRED: 'VERSION_CHOICE_REQUIRED',
   // v1.39-sealed-product-module (P-38, §4.34d): el `sealedProductId` de una línea de alta de sellado
   // NO existe o está inactivo (soft-deleted). El backend deriva la identidad del sellado desde el
   // `SealedProduct` persistido; un id muerto no puede dar identidad. 422 (por-línea en el lote).

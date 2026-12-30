@@ -47,7 +47,7 @@ export function PatternField({
           onChange(v === NORMAL ? null : v);
         }}
         options={[...(allowNormal ? [{ value: NORMAL, label: t('normal') }] : []), ...options.map((p) => ({ value: p.code, label: name(p) }))]}
-        hint={t('hint')}
+        hint={t(allowNormal ? 'hint' : 'hintNoNormal')}
         error={showRequired && value === undefined ? t('required') : undefined}
       />
     </div>

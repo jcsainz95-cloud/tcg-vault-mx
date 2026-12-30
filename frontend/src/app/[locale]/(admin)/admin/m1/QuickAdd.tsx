@@ -361,6 +361,7 @@ export function QuickAddSection({
         <IdsCaptureFields
           card={idsCard}
           model={ids.model}
+          patternPrice={chosenPattern ? { name: patternName(chosenPattern), combo: ids.patternCombo } : undefined}
           data={ids.data}
           isLoading={ids.isLoading}
           isError={ids.isError}
@@ -379,7 +380,13 @@ export function QuickAddSection({
 
       {/* §BALL-9: carta con versiones de patrón + reverse ⇒ elegir la versión (sin predeterminado, «Reverse normal» incluido). */}
       {showIds && ids.patternRequired && (
-        <PatternField options={ids.patternOptions} value={ids.pattern} onChange={ids.setPattern} showRequired={ids.patternPending} />
+        <PatternField
+          options={ids.patternOptions}
+          value={ids.pattern}
+          onChange={ids.setPattern}
+          showRequired={ids.patternPending}
+          allowNormal={!ids.patternOnly}
+        />
       )}
 
       {/* 1. Cantidad — stepper (botones 44px, mín 1). */}

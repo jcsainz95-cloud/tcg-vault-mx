@@ -599,6 +599,7 @@ export class InventoryController {
         idempotentReplay: out.idempotentReplay,
         cardId: dto.cardId,
         finish: dto.finish,
+        ...(dto.versionKey != null ? { versionKey: dto.versionKey } : {}),
         reason: out.reason,
         toStatus: out.toStatus,
         requested: out.requested,

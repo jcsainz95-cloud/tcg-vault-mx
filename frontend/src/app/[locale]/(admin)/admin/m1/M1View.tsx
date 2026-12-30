@@ -88,6 +88,10 @@ function triggerBlobDownload(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
+/** §BALL-ASC: los acabados con casilla de una carta sin reverse normal (`availableFinishes` + la de patrón). */
+const withPatternFinish = (finishes: Finish[]): Finish[] =>
+  finishes.includes('reverse_holo') ? finishes : [...finishes, 'reverse_holo'];
+
 /** Estado del drill-down abierto (desde teja, folio, grupo sellado o grupo gradeado). */
 interface DrawerState {
   cardId: string;
@@ -98,6 +102,8 @@ interface DrawerState {
   productType: ProductType;
   /** A2 (I-6): acabados de la carta en el binder; el cajón suma las piezas de liga cuyo acabado no tiene casilla. */
   cardFinishes?: Finish[];
+  /** BASC-Q2: casilla «Reverse · patrón». */
+  patternSlot?: boolean;
   pricing?: VariantPricingDTO;
   marketRefCents?: number | null;
   marketCapturedDate?: string | null;
@@ -253,7 +259,18 @@ export function M1View() {
       imageSmallUrl: item.card.imageSmallUrl,
       finish: (item.finish ?? 'normal') as Finish,
       productType: item.productType,
-      ...(item.productType === 'raw' ? { cardFinishes: item.card.availableFinishes, priceSetId: item.card.setId } : {}),
+      ...(item.productType === 'raw'
+        ? {
+            // §BALL-ASC: una pieza de patrón en una carta sin reverse normal vive en la casilla «Reverse · patrón».
+            cardFinishes:
+              item.pattern && item.finish === 'reverse_holo'
+                ? withPatternFinish(item.card.availableFinishes)
+                : item.card.availableFinishes,
+            patternSlot:
+              !!item.pattern && item.finish === 'reverse_holo' && !item.card.availableFinishes?.includes('reverse_holo'),
+            priceSetId: item.card.setId,
+          }
+        : {}),
       marketRefCents: item.referenceValue?.referenceMxnCents ?? null,
       ...(item.productType === 'sealed'
         ? { sealedSubtype: item.sealedSubtype ?? null, sealedCondition: item.sealedCondition ?? 'mint' }
@@ -274,7 +291,9 @@ export function M1View() {
       finish: variant.finish,
       productType: 'raw',
       // A2 (I-6): la casilla sabe los acabados de su carta; el cajón suma las piezas de liga sin casilla.
-      cardFinishes: cell.availableFinishes,
+      // §BALL-ASC: con la casilla de patrón, `reverse_holo` también tiene casilla (también desde las hermanas).
+      cardFinishes: cell.patternReverseOnly ? withPatternFinish(cell.availableFinishes) : cell.availableFinishes,
+      patternSlot: !!cell.patternReverseOnly && variant.finish === 'reverse_holo',
       ...variantPriceProps(cell, variant),
     });
   }

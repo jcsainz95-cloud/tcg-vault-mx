@@ -36,10 +36,10 @@ describe('§BALL-9 · PatternField', () => {
   it('sin predeterminado: arranca vacío, ofrece «Reverse normal» y pide elegir', () => {
     const onChange = vi.fn();
     renderWithIntl(<PatternField options={OPTS} value={undefined} onChange={onChange} showRequired />);
-    const sel = screen.getByLabelText('Versión') as HTMLSelectElement;
+    const sel = screen.getByLabelText('Dibujo del reverso') as HTMLSelectElement;
     expect(sel.value).toBe('');
-    expect(Array.from(sel.options).map((o) => o.textContent)).toEqual(['Elige la versión…', 'Reverse normal', 'Poké Ball', 'Master Ball']);
-    expect(screen.getByText('Elige la versión de esta carta antes de guardar.')).toBeTruthy();
+    expect(Array.from(sel.options).map((o) => o.textContent)).toEqual(['Elige el dibujo…', 'Reverse normal', 'Poké Ball', 'Master Ball']);
+    expect(screen.getByText('Elige el dibujo del reverso antes de guardar.')).toBeTruthy();
     fireEvent.change(sel, { target: { value: 'master_ball' } });
     expect(onChange).toHaveBeenLastCalledWith('master_ball');
   });
@@ -47,13 +47,13 @@ describe('§BALL-9 · PatternField', () => {
   it('«Reverse normal» se manda como null explícito', () => {
     const onChange = vi.fn();
     renderWithIntl(<PatternField options={OPTS} value={undefined} onChange={onChange} />);
-    fireEvent.change(screen.getByLabelText('Versión'), { target: { value: '__normal__' } });
+    fireEvent.change(screen.getByLabelText('Dibujo del reverso'), { target: { value: '__normal__' } });
     expect(onChange).toHaveBeenLastCalledWith(null);
   });
 
   it('en inglés los rótulos y el aviso salen en inglés', () => {
     renderWithIntl(<PatternField options={OPTS} value={undefined} onChange={() => {}} showRequired />, 'en');
-    const sel = screen.getByLabelText('Version') as HTMLSelectElement;
-    expect(Array.from(sel.options).map((o) => o.textContent)).toEqual(['Choose the version…', 'Regular reverse', 'Poké Ball', 'Master Ball']);
+    const sel = screen.getByLabelText('Back pattern') as HTMLSelectElement;
+    expect(Array.from(sel.options).map((o) => o.textContent)).toEqual(['Choose the pattern…', 'Regular reverse', 'Poké Ball', 'Master Ball']);
   });
 });

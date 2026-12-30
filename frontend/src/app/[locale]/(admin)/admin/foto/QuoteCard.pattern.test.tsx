@@ -21,7 +21,7 @@ describe('§BALL-2 · cotizador de foto', () => {
     quote.mockResolvedValue({ status: 'offer', offerCents: 5000 });
     renderWithProviders(<QuoteCard isSuperAdmin={false} onToggleManual={() => {}} shot={shot as never} online onRetake={() => {}} onChoose={() => {}} onRemove={() => {}} />);
     expect(quote).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText('Versión'), { target: { value: 'master_ball' } });
+    fireEvent.change(screen.getByLabelText('Dibujo del reverso'), { target: { value: 'master_ball' } });
     await waitFor(() => expect(quote).toHaveBeenCalledTimes(1));
     const body = quote.mock.calls[0][0];
     expect(body.cardProductId).toBe(8);
@@ -33,7 +33,7 @@ describe('§BALL-2 · cotizador de foto', () => {
     quote.mockClear();
     quote.mockResolvedValue({ status: 'offer', offerCents: 5000 });
     renderWithProviders(<QuoteCard isSuperAdmin={false} onToggleManual={() => {}} shot={shot as never} online onRetake={() => {}} onChoose={() => {}} onRemove={() => {}} />);
-    fireEvent.change(screen.getByLabelText('Versión'), { target: { value: '__normal__' } });
+    fireEvent.change(screen.getByLabelText('Dibujo del reverso'), { target: { value: '__normal__' } });
     await waitFor(() => expect(quote).toHaveBeenCalledTimes(1));
     expect(quote.mock.calls[0][0].cardProductId).toBeUndefined();
     expect('pattern' in quote.mock.calls[0][0]).toBe(false);
@@ -41,7 +41,7 @@ describe('§BALL-2 · cotizador de foto', () => {
 
   it('sin `reverseNormal` (ASC) la lista no ofrece «Reverse normal»', () => {
     renderWithProviders(<QuoteCard isSuperAdmin={false} onToggleManual={() => {}} shot={{ ...shot, chosen: { ...chosen, reverseNormal: false } } as never} online onRetake={() => {}} onChoose={() => {}} onRemove={() => {}} />);
-    const opts = Array.from((screen.getByLabelText('Versión') as HTMLSelectElement).options).map((o) => o.value);
+    const opts = Array.from((screen.getByLabelText('Dibujo del reverso') as HTMLSelectElement).options).map((o) => o.value);
     expect(opts).toEqual(['', 'poke_ball', 'master_ball']);
   });
 });

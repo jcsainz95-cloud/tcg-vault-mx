@@ -925,6 +925,7 @@
     },
     "completionLabel": "Completion",
     "completionValue": "{owned}/{total} variants · {pct}%",
+    "patternSlot": "Reverse · pattern",
     "collectionPromosTitle": "Collection promos",
     "collectionPromosProgress": "{owned} of {total} promos",
     "collectionPromosTotalOnly": "{total} promos",
@@ -10095,6 +10096,11 @@
       "cancel": "Cancel",
       "loading": "Removing…",
       "success": "{count} pieces removed.",
+      "incomplete": "This slot has more pieces than are loaded here. If there are several versions, we will ask you to choose one when you confirm.",
+      "versionLabel": "Which one are you removing?",
+      "versionOption": "{version} ({count})",
+      "versionPick": "Choose which one you are removing.",
+      "choiceRequired": "There is more than one version of this card. Choose which one to remove; nothing was removed.",
       "insufficientStock": "There aren't enough adjustable pieces anymore ({available} available). Refresh and try again."
     },
     "publishAll": {
@@ -10163,6 +10169,7 @@
         "confirm": "Record loss"
       },
       "slotCountNote": "The slot counts only English, non-league pieces. Spanish and league pieces show up here.",
+      "patternSlotCountNote": "This slot counts patterned pieces in both English and Spanish.",
       "emptyFiltered": "No pieces match this filter.",
       "clearFilters": "Clear filters",
       "showingFiltered": "Showing {shown} of {total}"
@@ -13149,10 +13156,11 @@
     },
     "normal": "Regular reverse",
     "none": "No special version",
-    "field": "Version",
-    "pick": "Choose the version…",
+    "field": "Back pattern",
+    "pick": "Choose the pattern…",
     "hint": "This card has versions with a pattern on the back. Pick the one you have, or «Regular reverse».",
-    "required": "Choose this card's version before saving.",
+    "hintNoNormal": "This card has no regular reverse. Pick the back pattern of the one you have.",
+    "required": "Choose the back pattern before saving.",
     "serverRequired": "The server needs the version. Pick «Regular reverse» or the right one and save again.",
     "notFound": "That version no longer exists for this card. Choose again.",
     "finishMismatch": "That version only exists as reverse. Change the finish or the version.",

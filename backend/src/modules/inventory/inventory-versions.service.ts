@@ -85,6 +85,8 @@ export interface CardVersionsResponse {
   canAddManual: boolean;
   /** §ALTA-LIGA-2: los tipos de sello para poblar el selector. */
   stampTypes: StampType[];
+  /** §BALL-ASC: `reverse_holo ∈ Card.availableFinishes` (la carta tiene reverse normal). */
+  reverseNormal: boolean;
 }
 
 export interface CreateManualVersionInput {
@@ -171,6 +173,7 @@ export class InventoryVersionsService {
       })),
       canAddManual: true,
       stampTypes: Object.values(StampType),
+      reverseNormal: card.availableFinishes.includes('reverse_holo'),
     };
   }
 
