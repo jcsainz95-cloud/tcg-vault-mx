@@ -181,7 +181,7 @@ const energyLine: MetaDeckLineDTO = {
   availableQty: 0,
   unitPriceMxnCents: null,
   unitInventoryItemIds: [],
-  basicEnergy: { energyType: 'fire', accessoryId: 'acc-fire', unitPriceCents: 500, soldOut: false, photo: photo('acc-fire') },
+  basicEnergy: { energyType: 'fire', accessoryId: 'acc-fire', name: 'Energía Fuego', unitPriceCents: 500, soldOut: false, photo: photo('acc-fire') },
 };
 const groups: MetaDeckGroupsDTO = { pokemon: [line], trainer: [], energy: [energyLine] };
 const CARD_ITEM = { item_id: 'c_c-1', item_name: 'Dragapult ex', item_category: 'card', price: 615 };
@@ -209,6 +209,15 @@ describe('§MKT.H · mazos', () => {
       value: 40,
     });
     expect(px('AddToCart')[1]).toMatchObject({ content_ids: ['a_acc-fire'], num_items: 8 });
+  });
+
+  it('en /en el `item_name` de la energía es el nombre del catálogo; lo visible sigue traducido', async () => {
+    at('/en/decks-meta/dragapult-ex');
+    const usr = userEvent.setup();
+    renderWithProviders(<DeckAvailability groups={groups} />, 'en');
+    expect(screen.getByText('Fire Energy')).toBeInTheDocument();
+    await usr.click(screen.getByRole('button', { name: /Add 8 Fire/ }));
+    expect(ga('add_to_cart')[0]).toMatchObject({ items: [{ item_id: 'a_acc-fire', item_name: 'Energía Fuego' }] });
   });
 
   it('sin consentimiento ⇒ 0 llamadas', async () => {

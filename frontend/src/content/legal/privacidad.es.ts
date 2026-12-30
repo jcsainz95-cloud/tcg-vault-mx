@@ -21,6 +21,9 @@
  * regularizar: se pone el dato, `pendingOwnerData: []`, se quita la frase fija y se sube
  * `version`/`updatedAt`.
  *
+ * ✏ 2026-12-30: `updatedAt` sube con la frase de medición de accesorios y mazos (sí del dueño, HECHOS.md); `version`
+ * del aviso no cambia: lo que vuelve a preguntar es `measurement-disclosure.ts`.
+ *
  * Vive aquí y no en `messages/*.json` (§4.63.7): es largo, se valida palabra por palabra, no pasa
  * por la paridad de traducciones y no choca con las ramas que editan `messages/`.
  * Formato mínimo de los textos: `**negrita**` y `[marcador]`.
@@ -100,7 +103,7 @@ export const PROVISIONAL_FISCAL_TEXT =
 export const privacyNoticeEs: LegalDocument = {
   version: '0.8-provisional-2026-12-09',
   pendingOwnerData: ['razonSocial', 'rfc', 'domicilio'],
-  updatedAt: '9 de diciembre de 2026',
+  updatedAt: '30 de diciembre de 2026',
   measurementDisclosure: MEASUREMENT_DISCLOSURE,
   title: 'Aviso de privacidad integral — TCG HUNT',
   sections: [

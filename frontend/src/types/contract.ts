@@ -9611,6 +9611,8 @@ export interface QuoteShippingBoxDTO {
 export interface MetaDeckBasicEnergyDTO {
   energyType: EnergyType;
   accessoryId: string;
+  /** §MKT.H — nombre del catálogo, sin traducir (`item_name` de la medición; no se pinta). */
+  name: string;
   unitPriceCents: number;
   soldOut: boolean;
   photo: AccessoryPhotoDTO;

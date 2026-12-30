@@ -27,7 +27,7 @@ import { AmountBreakdown } from '@/components/ui/AmountBreakdown';
 import { Button } from '@/components/ui/Button';
 import { QueryState, useErrorMessage } from '@/components/ui/QueryState';
 import { StripePaymentModal } from '@/components/domain/StripePaymentModal';
-import { trackAddPaymentInfo, trackBeginCheckout, trackPurchase } from '@/lib/measurement/ecommerce';
+import { trackAddAccessory, trackAddPaymentInfo, trackBeginCheckout, trackPurchase } from '@/lib/measurement/ecommerce';
 import { CheckoutLines } from './CheckoutLines';
 import { CheckoutPayBar } from './CheckoutPayBar';
 import { VaultUpsellPanel } from './VaultUpsellPanel';
@@ -1092,7 +1092,8 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
                   <BundleOffers offers={data.energyBundleOffers ?? []} onAdd={(slug) => cart.setBundle(slug, true)} />
                   <AccessorySuggestions
                     exclude={cart.accessories.map((a) => a.id)}
-                    onAdd={(id) => cart.addAccessory(id, 1)}
+                    // §MKT.H: se mide lo que DE VERDAD entró (0 ⇒ nada).
+                    onAdd={(item) => trackAddAccessory(item, cart.addAccessory(item.id, 1))}
                   />
                 </>
               )}

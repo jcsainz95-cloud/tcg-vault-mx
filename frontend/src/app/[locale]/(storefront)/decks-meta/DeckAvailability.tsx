@@ -491,7 +491,8 @@ function EnergyLineRow({
         variant="primary"
         size="sm"
         aria-label={t('energy.addAria', { qty: line.quantity, type })}
-        onClick={() => onAdd(energy.accessoryId, line.quantity, name, energy.unitPriceCents)}
+        // §MKT.H: a la medición va el nombre del catálogo (sin traducir); respaldo si falta: el texto visible.
+        onClick={() => onAdd(energy.accessoryId, line.quantity, energy.name || name, energy.unitPriceCents)}
       >
         {t('energy.add', { qty: line.quantity })}
       </Button>
