@@ -32,7 +32,6 @@
 - POST `/admin/accessories/:id/photo` · staff
 - POST `/admin/accessories/:id/stock` · staff
 - GET `/admin/accessories/:id/stock-movements` · staff
-
 ### admin
 - GET `/admin/shipping/packages` · staff
 - PUT `/admin/shipping/packages` · admin
@@ -59,7 +58,6 @@
 - GET `/admin/reports/pricing-brackets` · admin
 - GET `/admin/reports/export.csv` · admin
 - GET `/admin/dashboard` · staff
-
 ### auth
 - POST `/auth/register` · público
 - POST `/auth/register/email-only` · público
@@ -74,7 +72,6 @@
 - POST `/auth/verify-email` · público
 - POST `/auth/forgot-password` · público
 - POST `/auth/reset-password` · público
-
 ### buylist
 - GET `/admin/buylist` · staff
 - GET `/admin/buylist/rejected-items` · staff
@@ -105,7 +102,6 @@
 - POST `/buylist/requests/:id/respond` · cuenta
 - POST `/buylist/requests/:id/offer-response` · cuenta
 - POST `/buylist/requests/:id/declare-shipped` · cuenta
-
 ### card-show (módulo completo ⇒ `API_CONTRACT_CARDSHOW_EVENTOS.md` §3 + `…_CRITERIOS.md`)
 - GET `/admin/card-show/{leads,players}` · admin
 - POST `/admin/card-show/leads/:id/release` · admin
@@ -121,7 +117,6 @@
 - §CS-RECUPERA (`API_CONTRACT_CARDSHOW_RECUPERA.md`): `POST /card-show/notify` gana `kind` (`attendee`*|`vendor`|`sponsor`) + `firstName,lastName,phone,brand,vendorGame?`; `GET /card-show/{page,header}` gana `brand:{jakomi}`; Contactos filtra por `kind`
 - POST `/card-show/webhooks/resend` · público
 - GET `/card-show/ir/:destino` · POST `/card-show/click` · público
-
 ### catalog
 - GET `/admin/catalog/remote-sets` · admin
 - GET `/admin/catalog/sync-status` · admin — autoenlace ⇒ `API_CONTRACT_AUTOENLACE.md`
@@ -150,7 +145,6 @@
 - GET `/admin/pricing/graded-estimates/preview` · admin
 - GET `/admin/pricing/graded-estimates/review` · admin
 - DELETE `/admin/pricing/graded-estimates/:cardId/:gradeValue` · admin
-
 ### decks-meta
 - GET `/admin/decks-meta` · staff
 - GET `/admin/decks-meta/preview` · staff
@@ -162,7 +156,6 @@
 - GET `/decks-meta` · público
 - GET `/decks-meta/:slug` · público
 - POST `/decks-meta/paste` · público
-
 ### discounts
 - GET `/admin/discount-codes` · admin
 - POST `/admin/discount-codes` · admin
@@ -185,19 +178,16 @@
 - GET `/admin/discount-code-batches/:id/report` · admin
 - GET `/admin/discount-code-batches/:id/report.csv` · admin
 - GET `/admin/discount-code-batches/:id/audit` · admin
-
 ### disputes
 - POST `/disputes` · cuenta
 - GET `/disputes` · cuenta
 - GET `/disputes/:id` · cuenta
 - GET `/admin/disputes` · staff
 - GET `/admin/disputes/:id` · staff
-
 ### health
 - GET `/health` · público
 - POST `/telemetry/csp` · público
 - POST `/telemetry/client-error` · público
-
 ### inventory
 - GET `/admin/inventory/master-sets` · staff
 - GET `/admin/inventory/master-sets/:setId` · staff
@@ -231,7 +221,6 @@
 - POST `/admin/inventory/items/:id/mark` · staff
 - GET `/admin/locations` · staff
 - POST `/admin/locations` · staff
-
 ### marketing
 - GET `/admin/marketing/annotations` · cuenta
 - POST `/admin/marketing/annotations` · cuenta
@@ -257,11 +246,14 @@
 - **200** `{period:{kind,from,to,label}, timezone:'America/Mexico_City', utmMedium:'paid', measured, rows:[{utmContent:string|null, paidOrders:int, collectedCents:int}], totals:{paidOrders,collectedCents}}`. Sin más campos.
 - **Población** = g1: `settledAt` en el periodo, estado `settled|refunded|chargeback`, origen efectivo (`firstUtm*` si hay `firstUtmSource`; si no `visit*`) con medium `paid`, sin tráfico propio. `collectedCents` = Σ`totalCents` (envío y comisión incluidos; no resta reembolsos). `totals` = g1 exacto.
 - `utmContent`: revalidado con `parseFirstUtm` (`[a-z0-9._-]{1,64}`); ausente o inválido ⇒ `null`. Orden: pedidos desc, clave asc, `null` al final. Sin filas ⇒ `[]`.
+- **Dato personal en `utm_content`:** quitando `._-`, racha de 10-14 dígitos (teléfono) o CURP completa ⇒ clave fija `(oculto)` (suma pedidos y MX$; `totals` igual). Mismo helper en la clave de b3 y en `paidByPiece`.
 - Tipo propio: no usa `CellPrivacy` ni `ExactPrivacy`; no entra en `aggregates`, `panel`, exports ni correo.
-- **Anti-despeje:** en `small_cells`, las celdas de pedidos pagados (b1 `… / paid`, b2 «Promoción», g1, b3 solo-paid) cuentan como CONOCIDAS al planificar la familia (no sirven de tapadera); b3 mixta con `0 < total − paid < 5` se oculta. Siguen mostrándose igual.
+- **Anti-despeje** (`small_cells`): CONOCIDAS al planificar solo g1, b2 «Promoción» (≡ `totals`) y b3 solo-paid. b1 `fuente / paid` es celda normal (<5 ⇒ oculta, incógnita, puede ser tapadera). b3 mixta con `0 < total − paid < 5` se oculta.
 
 #### §MKT.H · Accesorios y mazos (`ARCHITECTURE.md` §14.4)
 - `item` de accesorio también en navegador: `{item_id:'a_<accessoryId>', item_name, item_category:'accessory', price, quantity}`.
+- Todo «agregar» en ruta medida manda `add_to_cart`, también «¿Te falta algo?» del carrito (lo que de verdad entró; 0 ⇒ nada).
+- `item_name` de accesorio = nombre del catálogo, sin traducir: `MetaDeckLineDTO.basicEnergy` suma `name:string`. Carta desde mazo: puede ir sin « · set»; la identidad es `item_id`.
 - `page_view` va además al píxel como `PageView` (toda ruta con píxel).
 - Query admitida para el píxel, solo en `/accesorios`: `category` (valor del enum) y `page` (1-3 dígitos).
 
@@ -418,11 +410,5 @@
 - `items/batch` suma `language?`, `cardProductId?`, `finish` de liga; `…/cards/:cardId/versions`, `buySuggestedCents` por combo (`specs/IDS_COMPRA_SUGERIDA.md`). Promos: `specs/P_PROMOS.md`.
 - **TL-A2-5:** `removableCount` cuenta sin filtros de Idioma/Liga.
 
-## 3. D9 — comisión dentro del precio (HECHOS:201, :272; `docs/specs/D9_COMISION.md`)
-`displayPriceCents` incluye la comisión; filas nuevas `totalCents = subtotalCents + shippingFeeCents`, `processingFeeCents = 0`, `feeConvention = FEE_INCLUDED` (viejas `FEE_ON_TOP`).
-
-## 4. PSA-ACABADO (`docs/specs/PSA_ACABADO.md`; detalle en `docs/archive/API_CONTRACT_PSA_PROMOS.md`)
-**Rompiente:** `POST /admin/pricing/override` (`intent:'graded_estimate'`) y `DELETE …/graded-estimates/:cardId/:gradeValue` exigen `finish` (si falta ⇒ 400 `VALIDATION_ERROR`).
-## 5-6. PROMOS-MASTERSET y AUTO (`docs/specs/PROMOS_MASTERSET.md`, `AUTO_CATALOGO.md`)
-Campos aditivos de `sync-all`/`sync-status`, Master Set y `graded-estimates/review`: en las specs. Grupo TCGCSV desconocido ⇒ 404 `TCGCSV_GROUP_UNKNOWN`.
+## 3-6. D9, PSA-ACABADO, PROMOS-MASTERSET y AUTO ⇒ `DECISIONES.md` §MOVIDOS-CONTRATO
 Aparte: mesa `API_CONTRACT_BUYLIST_MESA.md`; celular `_CELULAR`, `_CONTACTO`; `_FICHA_CLIENTE`; flujo `_BUYLIST_FLUJO`; `_MARKETPLACE`; `_REPORTES`; `_REPORTES_A` (`/admin/reports/*`); `_FOTO` (`/admin/photo/*`); `_FOTO_STOCK` (existencias, topes); `visitOrigin` `_ORIGEN`, `_BITACORA`, `_M5_VIVAS`, `_FOLIO_FICHA` (prefijo `API_CONTRACT`).

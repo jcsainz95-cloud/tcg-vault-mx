@@ -1,11 +1,9 @@
 # PROJECT.md — TCG HUNT (marketplace Pokémon TCG con bóveda, México)
 
-> **Estado vigente, no bitácora** (anterior: `docs/archive/PROJECT.md`). **Decisiones literales del dueño:** `HECHOS.md`
-> (no se re-preguntan; **manda HECHOS**); historia: `docs/DECISIONES.md`. Marca **TCG HUNT** (`tcghunt.mx`); razón social pendiente.
-
+> **Estado vigente** (anterior: `docs/archive/PROJECT.md`). **Manda `HECHOS.md`** (no se re-pregunta); historia: `docs/DECISIONES.md`.
+> Marca **TCG HUNT** (`tcghunt.mx`); razón social pendiente.
 ## 1. Idea y problema
 Cartas y sellado de Pokémon en México con **precio derivado del mercado** y **bóveda de custodia**; también **compramos cartas** (buylist).
-
 ## 2. Roles
 | Rol | Puede | No puede |
 |---|---|---|
@@ -14,7 +12,6 @@ Cartas y sellado de Pokémon en México con **precio derivado del mercado** y **
 | **Operador de bóveda** (`vault_operator`) | M1 inventario, M4 «Pedidos por preparar» (envíos, colocaciones, «Por reponer»), M5 buylist hasta verificación; ofertas de buylist **hasta su tope** (dial M10); comprar/cancelar guías Skydropx; reembolsar **solo** la carta faltante/dañada de un ENVÍO en preparación, **tope MX$5,000 por 24 h**; M6: clientes (totales y notas) | Diales, finanzas, SPEI, reembolso total, KYC, altas, staff, bloquear, editar celular |
 | **Súper-admin** (`super_admin`, el dueño; **una sola cuenta**, sin 2FA por ahora) | Todo M1–M11; único que saca dinero (SPEI buylist, reembolsos), edita diales, ve finanzas, verifica KYC, autoriza ofertas sobre tope | — |
 | **Staff sin correo** | Operadores/admins entran con **usuario + contraseña**; contraseña temporal **obliga** a cambiarla | KYC |
-
 ## 3. Reglas de negocio críticas (vigentes)
 **Condición e identidad**
 - Raw solo **Near Mint (NM)**. Gradeadas (PSA/CGC): el slab es la garantía (empresa + grado + `certNumber` verificable).
@@ -72,11 +69,9 @@ Cartas y sellado de Pokémon en México con **precio derivado del mercado** y **
 **§PISO-COSTO** (HECHOS 2026-11-28; `…_PISO_COSTO.md`, PC-1..38; qa + seg.): SKU con costo neto promedio ≥ MX$50 que perdería al precio de mercado se OCULTA solo; el dueño lo libera con precio MÍNIMO; `shadow`, `on` tras medir.
 ## 4. Fuera de alcance hoy
 Envío internacional · japonés (después) · fotos propias de cartas · pentest externo (riesgo aceptado por el dueño) · Meta Ads / bots en redes · disputas dentro de la tienda.
-
 ## 5. Restricciones técnicas
 Repo **público**: ningún secreto en el árbol. Solo producción (no hay staging); blanco de seguridad = local.
 Publica **solo la rama `production`** (Vercel + Railway despliegan al recibir push). ES por defecto, EN a un clic.
-
 ## 6. Criterios de aceptación vigentes (resumen por área)
 1-3. **Tienda** (filtros, ficha con IVA incluido, sellado, accesorios) · **Checkout** (invitado o cuenta, bóveda/domicilio, Stripe real, correo) · **Bóveda/portafolio** (custodia, Sellado, valuación, gráfica).
 4. **Retiro/envío**: solicitud, cobro, guía Skydropx, rastreo y correos. **§ENV3**: solo con CP; cotización caducada ⇒ 409; ≥ MX$4,000 o código gratis ⇒ 0.
@@ -98,11 +93,9 @@ Del 9 en adelante: fecha en HECHOS, anexo `docs/API_CONTRACT_*.md` y gates qa + 
 22. **§PPT-MEMORIA-TECHO**: PPT no cuenta como mercado aparte. **§PRECIO-EVIDENCIA**: precio automático solo con evidencia; sin ella, referencia = lo listado; nada se libera solo por tiempo.
 23. **§BUSCAR-CARTA** (BC-1..13, BCA-1..7): el buscador de Compra busca sets y cartas, con precio.
 24. **§PRECIOS-RETENCION** (`DECISIONES.md`): 14 días; empate: gana tcgdex. 25. **§BALL-ASC** (dueño 2026-12-29; `…_BALL.md` 1..9; qa + seg.): M1: patrón sin reverse normal, alta y visible; baja rápida pregunta versión, nunca otra.
-26. **§MKT-MEDIR-ACC** (dueño 2026-12-30; `DECISIONES.md`): en `/accesorios` y `/decks-meta` (y lo que se abre desde ahí): (a) entrada directa en ventana nueva ⇒ aviso de cookies; (b) sin aceptar no sale nada; (c) aceptando, ver y agregar un binder manda `PageView`, `ViewContent`, `AddToCart` a Meta y `page_view`, `view_item`, `add_to_cart` a GA4; (d) agregar cartas o energías desde un mazo manda `add_to_cart`; (e) el aviso de privacidad nombra accesorios y mazos.
-27. **§MKT-PAGADOS** (dueño 2026-12-30; qa + seg.): por semana o mes cerrado y por `utm_content`, SOLO `utm_medium=paid`: pedidos pagados y MX$ cobrados EXACTOS (aun 1 o 2), sin nombres, correos, folios ni productos; lo demás del panel igual. Pedido de prueba (`utm_source=instagram&utm_medium=paid&utm_content=prueba`) ⇒ «1» con su monto al cerrar la semana.
-
+26. **§MKT-MEDIR-ACC** (dueño 2026-12-30; `DECISIONES.md`): en `/accesorios`, `/decks-meta` y lo que abren: aviso de cookies al entrar directo; sin aceptar no sale nada; aceptando, ver y agregar mandan `PageView`, `ViewContent`, `AddToCart` (Meta) y `page_view`, `view_item`, `add_to_cart` (GA4), también desde un mazo o «¿Te falta algo?»; el aviso de privacidad nombra accesorios y mazos, con fecha nueva.
+27. **§MKT-PAGADOS** (dueño 2026-12-30; qa + seg.): por semana o mes cerrado y `utm_content`, solo `utm_medium=paid`: pedidos y MX$ EXACTOS (aun 1), sin datos de personas ni productos (teléfono/CURP ⇒ «(oculto)»); lo demás igual. Pedido de prueba (`utm_source=instagram&utm_medium=paid&utm_content=prueba`) ⇒ «1» con su monto al cerrar la semana.
 ## 7. Métrica de «lanzado»
 Tienda en vivo cobrando en real, con compra, bóveda, retiro, buylist y reembolso recorridos de punta a punta en producción.
-
 ## 8. Preguntas abiertas
 En `PENDIENTES.md`; las respondidas pasan a `HECHOS.md`.
