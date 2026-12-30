@@ -1096,3 +1096,17 @@ test.describe('§MKT.H · accesorios y mazos', () => {
     });
   }
 });
+
+test('MKT-Q6: a 390 el aviso «Agregado al carrito» queda encima del aviso de cookies y no tapa sus botones', async ({ page, context }) => {
+  await setup(context);
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto('/es/accesorios');
+  await expect(banner(page)).toBeVisible();
+  await page.getByRole('button', { name: /^Agregar .* al carrito$/ }).first().click();
+  const toast = page.locator('[role="status"] > div.bg-ink').first();
+  await expect(toast).toBeVisible();
+  const tb = (await toast.boundingBox())!;
+  const bb = (await banner(page).boundingBox())!;
+  expect(tb.y + tb.height).toBeLessThanOrEqual(bb.y);
+  await page.getByTestId('consent-accept').click({ timeout: 2000 });
+});
