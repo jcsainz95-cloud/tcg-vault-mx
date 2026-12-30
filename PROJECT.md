@@ -89,7 +89,7 @@ Publica **solo la rama `production`** (Vercel + Railway despliegan al recibir pu
 11. **§AUTO-ENLACE** (HECHOS 2026-11-27; `…_AUTOENLACE.md`; qa + seg.): cada día se ligan y precian solas las cartas sin precio; lo irresoluble sale en UNA lista.
 12. **§SEO-AGOTADA** (HECHOS 2026-12-02): agotada ⇒ indexable, «Agotado» visible, sin `offers`.
 13. **§PEDIDOS-FALLIDOS** (HECHOS 2026-12-06 B; `…_PEDIDOS_FALLIDOS.md`, PF-1..14; qa + seg.): pedido fallido guarda su motivo; vencido/rechazado ⇒ UN correo «reintenta».
-14. **§BUSCADOR** (HECHOS 2026-12-07; `…_BUSCADOR.md`, BUS-1..31; qa + seg.): error de dedo ⇒ «¿Quisiste decir…?».
+14. **§BUSCADOR** (HECHOS 2026-12-07; `…_BUSCADOR.md`, BUS-1..31; qa + seg.): error de dedo ⇒ «¿Quisiste decir…?». **§BUSCADOR-COLECCION** (`DECISIONES.md`, BCOL-1..12): buscar por colección.
 15. **§CARDSHOW-EVENTOS** (HECHOS 2026-12-07/08; `…_CARDSHOW_EVENTOS.md` + `_CRITERIOS`; qa + seg.).
 16-17. **§NOMBRE-APELLIDO** NA-1..12, **§CS-RECUPERA** CSR-1..22, **§BOVEDA-REMEDIAR** BR-1..12, **§REPORTES-A** RA-1..13 (anexos `docs/API_CONTRACT_*.md`; qa + seg.).
 18. **§FOTO** (HECHOS 2026-12-09/10; `…_FOTO.md`, FT-1..41, FT-A1..A11; qa + seg.): alta por foto; sin guardar fotos.
