@@ -125,6 +125,8 @@ export function mockVersionOptions(groups: GroupedListingDTO[]): VersionOptionDT
  * candidata ambigua por colgar). El resto: solo idioma (sin fila «Versión»).
  */
 export const MOCK_PATTERN_ONLY_CARD_ID = 'c-cel25c-25';
+/** Cartas del simulador que traen versiones de patrón (fixture por id; el simulador no clasifica nombres). */
+const MOCK_PATTERN_CARD_IDS = new Set(['c-ball-noctowl-078', MOCK_PATTERN_ONLY_CARD_ID]);
 const MOCK_ATTACHED = new Map<string, StampDTO[]>();
 export function mockCardVersions(cardId: string, cardFinishes: Finish[], basePriceCents: number | null): CardVersionsResponse {
   const combos: VersionComboDTO[] = [];
@@ -153,7 +155,7 @@ export function mockCardVersions(cardId: string, cardFinishes: Finish[], basePri
     stamps.push({ stamp: { type: 'prize_pack', label: null, productId: 651002 }, finishes: ['reverse_holo', 'holofoil'], price: 15000 });
   }
   // §BALL: Noctowl PRE 78 con tres versiones de patrón, cada una con SU mercado (no el del reverse normal).
-  if (cardId === 'c-ball-noctowl-078' || patternOnly) {
+  if (MOCK_PATTERN_CARD_IDS.has(cardId)) {
     const patterns = [
       { pattern: { code: 'poke_ball', label: 'Poke Ball Pattern' }, price: 8220 },
       { pattern: { code: 'master_ball', label: 'Master Ball Pattern' }, price: 31000 },
