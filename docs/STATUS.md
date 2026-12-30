@@ -131,10 +131,10 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-30 · §MKT.G `paid-orders` · rama `claude/project-thread-ltqwty`, sin push · pendiente qa + seguridad-lead
-- Hecho: `GET /admin/marketing/paid-orders` (consulta única con g1); celdas pagadas = conocidas al planificar la familia; b3 mixta (resto 1-4) se oculta; d2/AV3 nombran y descuentan accesorios `a_`. Sin migración.
-- Medido: `npm test` 12298/12298; integración `marketing|enum-query|lectura` 1364/1364; lint y tsc 0. Rojo→verde visto. NO MEDIDO: suite de integración completa, CI, datos reales, GA4 real.
-- Para arquitecto/seguridad: con las `/ paid` conocidas, un `fuente / paid` con 1-4 pedidos se puede restar (b2 «Promoción» − b1), aunque `paid-orders` no da la fuente; tope de `NO_ENUM_POR_RUTA` 180→187 sin ratificar.
+## Backend (backend) — 2026-12-30 · hallazgos de revisión §MKT.G/§MKT.H, commit `8967d95` · rama `claude/project-thread-ltqwty`, sin push · pendiente qa + seguridad-lead
+- Hecho: MKTP-S1 (b1 `fuente / paid` celda normal), MKTP-S3 (`marketing-utm-content.ts`: teléfono/CURP ⇒ `(oculto)`), MKT-Q4 (`basicEnergy.name`), MKTP-Q2. Sin migración.
+- Medido: `npm test` 12317/12317; integración `marketing|enum-query|lectura|decks` 1444/1444 (BD solo `seed:synthetic`; con `seed` además, `/catalog/cards?sort=` rojo 2/2); tsc y lint 0. NO MEDIDO: suite de integración completa, CI, datos reales.
+- Para arquitecto/seguridad: el auditor acepta como residual b1 `/ paid` de fuente única, también en el mes si lo fue en cada semana con pedidos (el mes sale de sumar semanas de `paid-orders`); §MKT.G solo nombra el caso de un periodo.
 - ABIERTO previos: `ivaReport` de la tienda, pedido devuelto entero ⇒ neto −1600 (esperado 0); NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` liga/patrón sin ancla; índice `GET …/master-sets` cuenta patrón/español en `totalPieces` y %.
 
 ## Frontend (frontend) — 2026-12-30 · **§MKT.H medir accesorios y mazos HECHO** · rama `claude/project-thread-ltqwty`, sin push · pendiente qa + seguridad-lead
