@@ -5,10 +5,19 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale } from 'next-intl';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
+import { CARD_SHOW } from '@/content/card-show';
 import { formatDateTimeMx } from '@/lib/format';
 import type { AppLocale } from '@/i18n/routing';
 import { createMostradorLink, getMostradorLink, revokeMostradorLink } from '@/lib/card-show-admin-api';
 import { MOSTRADOR_STRINGS } from '@/lib/card-show-mostrador-i18n';
+
+/**
+ * §CARDSHOW-PUERTA §2.4: el enlace y la liga del QR (`CARD_SHOW.homeUrl`) deben ser del MISMO origen, o el teléfono no
+ * encuentra el enlace guardado al abrir un boleto (p. ej. panel abierto en `www.`). En desarrollo, el origen local.
+ */
+export function doorOrigin(origin: string = window.location.origin): string {
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) ? origin : CARD_SHOW.homeUrl;
+}
 
 /**
  * §CARDSHOW-MOSTRADOR: interruptor «Modo Card Show». Encender genera el enlace secreto (se muestra UNA vez);
@@ -41,7 +50,7 @@ export function MostradorModeCard() {
 
   const active = state.data?.active === true || created !== null;
   const expiresAt = created?.expiresAt ?? state.data?.expiresAt ?? null;
-  const url = created ? `${window.location.origin}/card-show/mostrador/${created.token}` : null;
+  const url = created ? `${doorOrigin()}/card-show/mostrador/${created.token}` : null;
   const busy = on.isPending || off.isPending;
 
   async function copy() {

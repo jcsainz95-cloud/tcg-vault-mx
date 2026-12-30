@@ -3,10 +3,13 @@
  * procesos a la vez no hacen nada dos veces (cada transición va bajo el candado y con su condición; las llamadas a Stripe son
  * idempotentes). El fallo de una compra no detiene a las demás.
  *  - cada minuto: compras vencidas por reloj y devoluciones pendientes; y la cola de correos (`card-show-mail-queue.service.ts`);
- *  - cada 5 min: conciliación de las `pending` contra Stripe (un aviso que nunca llegó se cobra por aquí) y costo de Stripe.
+ *  - cada 5 min: conciliación de las `pending` contra Stripe (un aviso que nunca llegó se cobra por aquí) y costo de Stripe;
+ *    y la lista de respaldo de la puerta (`card-show-backup-list.service.ts`).
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { CardShowBackupListService } from './card-show-backup-list.service';
+import { CardShowCashMailService } from './card-show-cash-mail.service';
 import { CardShowMailQueueService } from './card-show-mail-queue.service';
 import { ORDER_HOLD_MS, ORDER_NO_CAPACITY_MS } from './card-show-order-lock.util';
 import { CardShowPaymentsService } from './card-show-payments.service';
@@ -25,11 +28,20 @@ export class CardShowOrderJobsService {
     private readonly payments: CardShowPaymentsService,
     private readonly settlement: CardShowSettlementService,
     private readonly mailQueue: CardShowMailQueueService,
+    private readonly backupList: CardShowBackupListService,
+    private readonly cashMail: CardShowCashMailService,
   ) {}
 
-  /** La cola de correos (cada minuto): boletos, avisos de devolución y alertas de dinero. */
-  sendMail(nowMs: number = Date.now()): Promise<{ sent: number; failed: number }> {
-    return this.mailQueue.run(nowMs);
+  /** §CARDSHOW-PUERTA §2.3 (cada 5 min): la lista de respaldo de los días que abren en ≤ 2 h. */
+  sendBackupLists(nowMs: number = Date.now()): Promise<{ sent: number; failed: number }> {
+    return this.backupList.run(nowMs);
+  }
+
+  /** La cola de correos (cada minuto): boletos, avisos de devolución, alertas de dinero y caja de la puerta. */
+  async sendMail(nowMs: number = Date.now()): Promise<{ sent: number; failed: number }> {
+    const queue = await this.mailQueue.run(nowMs);
+    const cash = await this.cashMail.run(nowMs);
+    return { sent: queue.sent + cash.sent, failed: queue.failed + cash.failed };
   }
 
   /**
@@ -79,7 +91,7 @@ export class CardShowOrderJobsService {
     const failed = await this.each(pending, 'conciliación', async (o) => {
       const pi = await this.payments.retrieveIntent(o.id, o.stripePaymentIntentId as string);
       if (pi.status === 'succeeded') return this.settlement.settlePaid(o.id, pi, nowMs);
-      if (pi.status === 'canceled') return this.settlement.expireUnpaid(o.id);
+      if (pi.status === 'canceled') return this.settlement.intentCanceled(o.id, nowMs);
       const error = pi.last_payment_error;
       if (error) return this.settlement.paymentDeclined(o.id, pi.id, error.decline_code ?? error.code ?? null);
     });

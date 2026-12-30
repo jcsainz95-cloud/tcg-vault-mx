@@ -1,30 +1,24 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { CardShowDay, CardShowGame, CardShowLeadSource, CardShowLeadStatus, CardShowLeadType, CardShowSignupStatus, Prisma } from '@prisma/client';
+import { CardShowGame, CardShowLeadSource, CardShowLeadStatus, CardShowLeadType, Prisma } from '@prisma/client';
 import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
-import { runSerializable } from '../../common/serializable-retry';
 import { AuditService } from '../audit/audit.service';
 import { CardShowService } from './card-show.service';
-import { MostradorPlayerDto, MostradorVisitorDto } from './dto/card-show.dto';
+import { MostradorVisitorDto } from './dto/card-show.dto';
 import { normalizeEmail } from './mailbox.util';
-import { playerIdLast4, TOURNAMENT_OCCUPIED_STATUSES } from './tournament.util';
+import { eventWindow, isCurrentEvent } from './eventos/event-stage.util';
 import {
   MOSTRADOR_CONFIG_KEY,
-  MOSTRADOR_DEFAULT_EXPIRES_AT,
   MOSTRADOR_MAX_TTL_MS,
-  MOSTRADOR_SEARCH_MAX,
-  MOSTRADOR_SEARCH_MIN_Q,
-  MOSTRADOR_UTM,
   MOSTRADOR_VISITOR_UTM,
   DAY_MS,
 } from './card-show.constants';
 
 /**
- * card-show-mostrador.service.ts — §CARDSHOW-MOSTRADOR (docs/DECISIONES.md). Mostrador de check-in del Card Show:
- * enlace secreto del dueño (solo `sha256(token)` en `ConfigSetting`), búsqueda mínima, «Llegó» y alta sin correo.
- * Sin migración. ⛔ Nunca devuelve correo, `mailboxHmac`, `playerId` completo ni utm; ⛔ nunca manda correo ni toca
- * los topes de buzón/IP; ⛔ ni el token ni su hash van a logs ni a `AuditLog`.
+ * card-show-mostrador.service.ts — §CARDSHOW-MOSTRADOR (docs/DECISIONES.md) + §CARDSHOW-PUERTA §2: el enlace secreto del
+ * personal (solo `sha256(token)` en `ConfigSetting`) y el alta de visitante del autorregistro. La puerta (escanear, buscar,
+ * resumen) vive en `eventos/card-show-gate.service.ts`. ⛔ Ni el token ni su hash van a logs ni a `AuditLog`.
  */
 export interface MostradorLinkRecord {
   hash: string;
@@ -32,33 +26,7 @@ export interface MostradorLinkRecord {
   createdAt: string;
 }
 
-export interface MostradorItem {
-  id: string;
-  playerName: string;
-  game: CardShowGame;
-  day: CardShowDay;
-  status: CardShowSignupStatus;
-  playerIdLast4: string | null;
-  isMinor: boolean;
-}
-
-const LIVE_STATUSES: CardShowSignupStatus[] = [
-  CardShowSignupStatus.pending,
-  CardShowSignupStatus.confirmed,
-  CardShowSignupStatus.waitlist,
-  CardShowSignupStatus.checked_in,
-];
-
 export const sha256Hex = (token: string): string => createHash('sha256').update(token, 'utf8').digest('hex');
-
-/** «Juan Pérez» ⇒ «J. P.» (menores: la lista no expone el nombre completo). */
-export function initialsOf(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter((w) => w.length > 0)
-    .map((w) => `${Array.from(w)[0].toLocaleUpperCase('es-MX')}.`)
-    .join(' ');
-}
 
 function invalid(): BusinessException {
   return new BusinessException('MOSTRADOR_LINK_INVALID', HttpStatus.UNAUTHORIZED, 'invalid mostrador link');
@@ -76,7 +44,7 @@ export class CardShowMostradorService {
 
   /** Genera el enlace nuevo (invalida el anterior). El token en claro se devuelve UNA vez y no se guarda. */
   async createLink(userId: string, body: unknown, now: number = Date.now()): Promise<{ token: string; expiresAt: string }> {
-    const expiresAt = this.resolveExpiry(body, now);
+    const expiresAt = this.resolveExpiry(body, now, await this.defaultExpiry(now));
     const token = randomBytes(32).toString('base64url'); // 256 bits
     const record: MostradorLinkRecord = {
       hash: sha256Hex(token),
@@ -115,7 +83,20 @@ export class CardShowMostradorService {
     return { active: now <= Date.parse(rec.expiresAt), expiresAt: rec.expiresAt, createdAt: rec.createdAt };
   }
 
-  private resolveExpiry(body: unknown, now: number): Date {
+  /** 24 h después del cierre del último día del evento vigente; sin evento vigente (o sin días), 24 h desde ahora. */
+  private async defaultExpiry(now: number): Promise<number> {
+    const events = await this.prisma.cardShowEvent.findMany({
+      where: { isLegacy: false, cancelledAt: null, announceAt: { not: null, lte: new Date(now) } },
+      include: { days: true },
+    });
+    const current = events
+      .filter((ev) => isCurrentEvent(ev, ev.days, now))
+      .sort((a, b) => (eventWindow(a, a.days).start ?? Infinity) - (eventWindow(b, b.days).start ?? Infinity))[0];
+    const end = current ? eventWindow(current, current.days).end : null;
+    return end === null ? now + DAY_MS : end + DAY_MS;
+  }
+
+  private resolveExpiry(body: unknown, now: number, fallback: number): Date {
     let raw: unknown;
     if (body !== undefined && body !== null) {
       if (typeof body !== 'object' || Array.isArray(body)) throw this.badExpiry();
@@ -123,19 +104,15 @@ export class CardShowMostradorService {
       if (keys.some((k) => k !== 'expiresAt')) throw this.badExpiry();
       raw = (body as { expiresAt?: unknown }).expiresAt;
     }
-    if (raw === undefined || raw === null) {
-      const def = Date.parse(MOSTRADOR_DEFAULT_EXPIRES_AT);
-      // Pasado el evento, el default fijo ya no sirve: 24 h desde ahora (nunca un enlace que nace vencido).
-      return new Date(def > now && def - now <= MOSTRADOR_MAX_TTL_MS ? def : now + DAY_MS);
-    }
+    if (raw === undefined || raw === null) return new Date(fallback);
     if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(raw)) throw this.badExpiry();
     const t = Date.parse(raw);
-    if (!Number.isFinite(t) || t <= now || t - now > MOSTRADOR_MAX_TTL_MS) throw this.badExpiry();
+    if (!Number.isFinite(t) || t <= now || t > Math.max(fallback, now + MOSTRADOR_MAX_TTL_MS)) throw this.badExpiry();
     return new Date(t);
   }
 
   private badExpiry(): BusinessException {
-    return BusinessException.badRequest('VALIDATION_ERROR', 'expiresAt must be a future ISO date within 7 days', { field: 'expiresAt' });
+    return BusinessException.badRequest('VALIDATION_ERROR', 'expiresAt must be a future ISO date within 7 days (or up to 24 h after the event closes)', { field: 'expiresAt' });
   }
 
   private async readLink(): Promise<MostradorLinkRecord | null> {
@@ -162,163 +139,6 @@ export class CardShowMostradorService {
     return rec.hash;
   }
 
-  // ───────────────────────────── búsqueda ─────────────────────────────
-
-  async search(day: CardShowDay, qRaw: string): Promise<{ items: MostradorItem[] }> {
-    const q = qRaw.trim();
-    if (q.length < MOSTRADOR_SEARCH_MIN_Q) return { items: [] };
-    const base: Prisma.CardShowPlayerSignupWhereInput = { day, status: { in: LIVE_STATUSES } };
-    let where: Prisma.CardShowPlayerSignupWhereInput;
-    if (/^\d+$/.test(q)) where = { ...base, game: CardShowGame.pokemon, playerId: q }; // Player ID exacto
-    else if (q.includes('@')) where = { ...base, email: normalizeEmail(q) }; // correo: igualdad exacta
-    else where = { ...base, playerName: { contains: q.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' } }; // M-1: escapa % _ \\ (búsqueda literal)
-    const rows = await this.prisma.cardShowPlayerSignup.findMany({
-      where,
-      orderBy: [{ playerName: 'asc' }, { createdAt: 'asc' }],
-      take: MOSTRADOR_SEARCH_MAX,
-    });
-    return { items: rows.map((r) => this.toItem(r)) };
-  }
-
-  private toItem(r: {
-    id: string;
-    playerName: string;
-    game: CardShowGame;
-    day: CardShowDay;
-    status: CardShowSignupStatus;
-    playerId: string | null;
-    isMinor: boolean;
-  }): MostradorItem {
-    return {
-      id: r.id,
-      playerName: r.isMinor ? initialsOf(r.playerName) : r.playerName,
-      game: r.game,
-      day: r.day,
-      status: r.status,
-      playerIdLast4: !r.isMinor && r.playerId ? playerIdLast4(r.playerId) : null,
-      isMinor: r.isMinor,
-    };
-  }
-
-  // ───────────────────────────── «Llegó» ─────────────────────────────
-
-  async arrive(id: string, now: number = Date.now()): Promise<{ id: string; status: 'checked_in' }> {
-    const cap = this.cardShow.tournamentCap();
-    try {
-      await runSerializable(
-        this.prisma,
-        async (tx) => {
-          const row = await tx.cardShowPlayerSignup.findUnique({ where: { id } });
-          if (!row) throw BusinessException.notFound('NOT_FOUND', 'signup not found');
-          if (row.status === CardShowSignupStatus.checked_in) return; // idempotente: 1 cambio, 1 auditoría
-          if (row.status === CardShowSignupStatus.cancelled) {
-            throw new BusinessException('SIGNUP_CANCELLED', HttpStatus.CONFLICT, 'signup cancelled');
-          }
-          if (
-            row.game === CardShowGame.pokemon &&
-            (row.status === CardShowSignupStatus.pending || row.status === CardShowSignupStatus.waitlist)
-          ) {
-            await this.assertCupo(tx, row.day, cap);
-          }
-          const upd = await tx.cardShowPlayerSignup.updateMany({
-            where: { id, status: row.status }, // escritura condicionada al estado leído
-            data: { status: CardShowSignupStatus.checked_in, confirmedAt: row.confirmedAt ?? new Date(now) },
-          });
-          if (upd.count === 0) throw new Prisma.PrismaClientKnownRequestError('stale', { code: 'P2034', clientVersion: 'mostrador' });
-          await this.audit.log(
-            { actorUserId: null, action: 'card_show.mostrador_arrive', entityType: 'CardShowPlayerSignup', entityId: id, after: { signupId: id } },
-            tx,
-          );
-        },
-        { label: 'card-show.mostrador-arrive' },
-      );
-    } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-        // Índice parcial (playerId, día): otra fila viva del mismo Player ID ya ocupa ese día.
-        const row = await this.prisma.cardShowPlayerSignup.findUnique({ where: { id } });
-        const existing = row?.playerId
-          ? await this.prisma.cardShowPlayerSignup.findFirst({
-              where: { game: CardShowGame.pokemon, playerId: row.playerId, day: row.day, id: { not: id }, status: { in: LIVE_STATUSES } },
-            })
-          : null;
-        throw this.duplicate(existing);
-      }
-      throw e;
-    }
-    return { id, status: 'checked_in' };
-  }
-
-  // ───────────────────────────── alta en el mostrador ─────────────────────────────
-
-  async createSignup(dto: MostradorPlayerDto, now: number = Date.now()): Promise<{ id: string; status: 'checked_in' }> {
-    // Mismas validaciones de forma que la preinscripción pública (⛔ no se duplica la regla).
-    this.cardShow.validatePlayerFields(dto);
-    if (dto.isMinor && dto.guardianConsent !== true) {
-      throw BusinessException.badRequest('VALIDATION_ERROR', 'guardian consent required for a minor', { field: 'guardianConsent' });
-    }
-    const game = dto.game as CardShowGame;
-    const day = dto.day as CardShowDay;
-    const email = normalizeEmail(dto.email);
-    const mailboxHmac = this.cardShow.mailboxHmac(email);
-    const cap = this.cardShow.tournamentCap();
-    const isPokemon = game === CardShowGame.pokemon;
-
-    try {
-      return await runSerializable(
-        this.prisma,
-        async (tx) => {
-          const dup = await tx.cardShowPlayerSignup.findFirst({
-            where: isPokemon
-              ? { game, playerId: dto.playerId, day, status: { in: LIVE_STATUSES } }
-              : { game, email, day, playerName: { equals: dto.playerName, mode: 'insensitive' }, status: { in: LIVE_STATUSES } },
-          });
-          if (dup) throw this.duplicate(dup);
-          if (isPokemon) await this.assertCupo(tx, day, cap);
-
-          const created = await tx.cardShowPlayerSignup.create({
-            data: {
-              game,
-              day,
-              playerName: dto.playerName,
-              playerId: isPokemon ? dto.playerId : null,
-              email,
-              mailboxHmac,
-              isMinor: dto.isMinor,
-              guardianConsentAt: dto.isMinor ? new Date(now) : null,
-              consentAt: new Date(now),
-              confirmedAt: new Date(now),
-              privacyVersion: this.cardShow.privacyVersion(),
-              status: CardShowSignupStatus.checked_in,
-              utmSource: MOSTRADOR_UTM.source,
-              utmMedium: MOSTRADOR_UTM.medium,
-            },
-          });
-          // ⛔ sin nombre ni correo en la auditoría.
-          await this.audit.log(
-            {
-              actorUserId: null,
-              action: 'card_show.mostrador_signup',
-              entityType: 'CardShowPlayerSignup',
-              entityId: created.id,
-              after: { signupId: created.id, game, day, isMinor: dto.isMinor },
-            },
-            tx,
-          );
-          return { id: created.id, status: 'checked_in' as const };
-        },
-        { label: 'card-show.mostrador-signup' },
-      );
-    } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002' && isPokemon) {
-        const existing = await this.prisma.cardShowPlayerSignup.findFirst({
-          where: { game, playerId: dto.playerId, day, status: { in: LIVE_STATUSES } },
-        });
-        throw this.duplicate(existing);
-      }
-      throw e;
-    }
-  }
-
   // ───────────────────────────── alta de VISITANTE (mostrador y autorregistro QR) ─────────────────────────────
 
   /** «Modo Card Show» encendido y no vencido (mismo ConfigSetting del enlace del mostrador). */
@@ -327,11 +147,11 @@ export class CardShowMostradorService {
   }
 
   /**
-   * Alta de un lead `visitor` sin correo ni doble opt-in (`confirmedAt=now`, `raffleOptIn=false`). Sin migración: el modelo no
+   * Alta por autorregistro de un lead `visitor` sin correo ni doble opt-in (`confirmedAt=now`, `raffleOptIn=false`). Sin migración: el modelo no
    * tiene campos de menor/tutor, así que la marca va en `utmContent='menor_con_tutor'` y en la auditoría (sin PII).
    * Duplicado `(email,visitor)` ⇒ `already_registered` SIN pisar nada (ni `gameInterest`).
    */
-  async registerVisitor(dto: MostradorVisitorDto, origin: 'checkin' | 'autoregistro', now: number = Date.now()) {
+  async registerVisitor(dto: MostradorVisitorDto, now: number = Date.now()) {
     if (dto.isMinor && dto.guardianConsent !== true) {
       throw BusinessException.badRequest('VALIDATION_ERROR', 'guardian consent required for a minor', { field: 'guardianConsent' });
     }
@@ -356,7 +176,7 @@ export class CardShowMostradorService {
             source: CardShowLeadSource.header,
             status: CardShowLeadStatus.new,
             utmSource: MOSTRADOR_VISITOR_UTM.source,
-            utmMedium: origin === 'checkin' ? MOSTRADOR_VISITOR_UTM.mediumCheckin : MOSTRADOR_VISITOR_UTM.mediumSelf,
+            utmMedium: MOSTRADOR_VISITOR_UTM.medium,
             utmContent: dto.isMinor ? MOSTRADOR_VISITOR_UTM.contentMinor : null,
           },
         });
@@ -367,7 +187,7 @@ export class CardShowMostradorService {
             action: 'card_show.mostrador_visitor',
             entityType: 'CardShowLead',
             entityId: row.id,
-            after: { leadId: row.id, gameInterest, isMinor: dto.isMinor, guardianConsent: dto.isMinor ? true : null, origin },
+            after: { leadId: row.id, gameInterest, isMinor: dto.isMinor, guardianConsent: dto.isMinor ? true : null, origin: 'autoregistro' },
           },
           tx,
         );
@@ -381,22 +201,5 @@ export class CardShowMostradorService {
       }
       throw e;
     }
-  }
-
-  // ───────────────────────────── helpers ─────────────────────────────
-
-  /** Cupo compartido con el público: mismos `TOURNAMENT_OCCUPIED_STATUSES` y `tournamentCap()`. Solo dentro de `runSerializable`. */
-  private async assertCupo(tx: Prisma.TransactionClient, day: CardShowDay, cap: number | null): Promise<void> {
-    if (cap === null) return;
-    const occupied = await tx.cardShowPlayerSignup.count({
-      where: { game: CardShowGame.pokemon, day, status: { in: [...TOURNAMENT_OCCUPIED_STATUSES] } },
-    });
-    if (occupied >= cap) throw new BusinessException('CUPO_LLENO', HttpStatus.CONFLICT, 'tournament full');
-  }
-
-  private duplicate(existing: Parameters<CardShowMostradorService['toItem']>[0] | null): BusinessException {
-    return new BusinessException('DUPLICATE', HttpStatus.CONFLICT, 'signup already exists', {
-      existing: existing ? this.toItem(existing) : null,
-    });
   }
 }

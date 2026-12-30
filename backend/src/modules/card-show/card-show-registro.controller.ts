@@ -49,7 +49,7 @@ export class CardShowRegistroController {
       return { status: 'registered', lead: { name: body.name, email: body.email, gameInterest: body.gameInterest ?? null, isMinor: body.isMinor } };
     }
     const { website: _w, ...clean } = body;
-    const r = await this.service.registerVisitor(clean as MostradorVisitorDto, 'autoregistro');
+    const r = await this.service.registerVisitor(clean as MostradorVisitorDto);
     // Anti-enumeración: nuevo o duplicado, MISMA respuesta 201 armada solo con lo enviado.
     return { status: 'registered' as const, lead: r.lead };
   }

@@ -98,7 +98,7 @@ export class CardShowContactsSyncService {
       tx.cardShowTicketOrder.findMany({
         where: { status: 'paid', contactId: null, ...one },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        select: { mailboxHmac: true, buyerEmail: true, buyerFirstName: true, buyerLastName: true, buyerPhone: true, consentAt: true, privacyVersion: true },
+        select: { mailboxHmac: true, buyerEmail: true, buyerFirstName: true, buyerLastName: true, buyerPhone: true, consentAt: true, privacyVersion: true, channel: true },
       }),
       tx.cardShowLead.findMany({
         where: { confirmedAt: { not: null }, ...one },
@@ -129,7 +129,10 @@ export class CardShowContactsSyncService {
       a.firstName ??= o.buyerFirstName;
       a.lastName ??= o.buyerLastName;
       a.phone ??= o.buyerPhone;
-      a.consent.push({ source: 'order', consentAt: o.consentAt.toISOString(), privacyVersion: o.privacyVersion });
+      // §CARDSHOW-PUERTA §3: en la puerta el correo lo teclea el personal ⇒ evidencia, sin consentimiento de avisos.
+      const atDoor = o.channel === 'door';
+      if (atDoor) staffKeys.add(`order|${o.consentAt.toISOString()}`);
+      a.consent.push({ source: 'order', consentAt: o.consentAt.toISOString(), privacyVersion: atDoor ? staffVersion(o.privacyVersion) : o.privacyVersion });
     }
     const adultLeads = leads.filter((l) => l.utmContent !== 'menor_con_tutor');
     for (const l of [...adultLeads.filter((x) => x.type !== 'visitor'), ...adultLeads.filter((x) => x.type === 'visitor')]) {

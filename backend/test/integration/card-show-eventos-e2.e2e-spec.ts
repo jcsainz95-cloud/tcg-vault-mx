@@ -968,13 +968,9 @@ describe('§CARDSHOW-EVENTOS entrega 2 — backend (CSE-2.x [B])', () => {
         // Imágenes del evento anunciado: servidas (cubierto arriba); aquí, el mostrador (X-Mostrador-Token) NO se rompe.
         const link = await h.api('POST', `${BASE}/mostrador/link`, { token: admin, json: {} });
         expect(link.status).toBe(201);
-        const mv = await h.api('POST', '/card-show/mostrador/visitors', {
-          headers: { 'x-mostrador-token': link.body.token },
-          json: { name: `Mostr ${RUN}`, email: `${RUN}-m@cse2.local`, gameInterest: 'lorcana', isMinor: false, consent: true },
-        });
-        expect(mv.status).toBe(201);
+        const mv = await h.api('GET', '/card-show/mostrador/summary', { headers: { 'x-mostrador-token': link.body.token } });
+        expect(mv.status).toBe(200);
         await h.prisma.configSetting.deleteMany({ where: { key: 'card_show.mostrador' } });
-        await h.prisma.auditLog.deleteMany({ where: { action: 'card_show.mostrador_visitor' } });
       } finally {
         await dropReal();
       }

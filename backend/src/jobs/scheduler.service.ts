@@ -529,6 +529,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       await this.queue.add('card-show-order-expiry', {}, this.repeatEvery('card-show-order-expiry', '* * * * *'));
       await this.queue.add('card-show-order-reconcile', {}, this.repeatEvery('card-show-order-reconcile', '*/5 * * * *'));
       await this.queue.add('card-show-order-mail', {}, this.repeatEvery('card-show-order-mail', '* * * * *'));
+      // §CARDSHOW-PUERTA §2.3: lista de respaldo de la puerta (una por día de evento, desde 2 h antes de abrir).
+      await this.queue.add('card-show-backup-list', {}, this.repeatEvery('card-show-backup-list', '*/5 * * * *'));
     } else {
       this.logger.error('Scheduler: CardShowOrderJobsService NO está inyectado; los cobros del Card Show no se vencen ni concilian.');
     }
@@ -805,6 +807,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
         return this.cardShowOrders?.reconcile() ?? null;
       case 'card-show-order-mail':
         return this.cardShowOrders?.sendMail() ?? null;
+      case 'card-show-backup-list':
+        return this.cardShowOrders?.sendBackupLists() ?? null;
       case 'batch-publish-retry':
         return this.inventory?.retryBatchPublications() ?? null;
       case 'decks-floor-sync':

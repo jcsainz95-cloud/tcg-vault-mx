@@ -1103,6 +1103,15 @@ export const ErrorCode = {
   CS_ACCOUNT_LIMIT: 'CS_ACCOUNT_LIMIT',
   // §12.4 (503 + `Retry-After: 5`, sin compra): demasiadas compras a la vez; el mismo `clientKey` reintenta.
   CS_BUSY: 'CS_BUSY',
+  // §CARDSHOW-PUERTA §3 (E7). 409: CS_DOOR_CLOSED {method: 'card'|'cash'|null} · CS_PAYMENT_IN_PROGRESS (el cobro con tarjeta no
+  // se pudo cancelar o ya se hizo: no se cobra efectivo) · CS_ORDER_CLOSED (compra vencida, cancelada o ya pagada).
+  CS_DOOR_CLOSED: 'CS_DOOR_CLOSED',
+  CS_PAYMENT_IN_PROGRESS: 'CS_PAYMENT_IN_PROGRESS',
+  CS_ORDER_CLOSED: 'CS_ORDER_CLOSED',
+  // §3.1 (400) {field:'note'}: el contado no cuadra y no hay nota.
+  CS_CUT_NOTE_REQUIRED: 'CS_CUT_NOTE_REQUIRED',
+  // §11.3 (409) {expectedCents}: lo esperado cambió desde que se vio en la pantalla; no nace el corte.
+  CS_CUT_EXPECTED_CHANGED: 'CS_CUT_EXPECTED_CHANGED',
   // 409 (PATCH de evento y PUT de días): con ventas vivas no se retira el anuncio ni se cambia de año.
   CS_EVENT_HAS_SALES: 'CS_EVENT_HAS_SALES',
   CS_PAYER_MINOR: 'CS_PAYER_MINOR',
