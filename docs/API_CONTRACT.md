@@ -1,5 +1,5 @@
 # API_CONTRACT.md — TCG HUNT · API v1
-> **Estado vigente.** Índice del código (352 endpoints). Anterior: `docs/archive/API_CONTRACT.md` (`grep`). `PROJECT.md` > contrato > código.
+> **Estado vigente.** Índice del código (353 endpoints). Anterior: `docs/archive/API_CONTRACT.md` (`grep`). `PROJECT.md` > contrato > código.
 ## 0. Convenciones
 - **Base**: `/api/v1`, REST/JSON. Fechas ISO-8601 UTC.
 - **Auth**: `Authorization: Bearer <access>`. `JwtAuthGuard` es global: todo endpoint exige sesión salvo `@Public()`.
@@ -113,10 +113,7 @@
 - GET `/admin/card-show/{leads,players}/export.csv` · admin
 - GET|POST|DELETE `/admin/card-show/mostrador/link` · super_admin · GET → `{active, expiresAt|null, createdAt|null}` (nunca token)
 - GET `/card-show/mostrador/search` · POST `…/arrive/:id` · POST `…/signups` · token `X-Mostrador-Token` (§CARDSHOW-MOSTRADOR). «Nuevo» ya NO usa `…/signups` (compat.).
-- POST `/card-show/mostrador/visitors` · token `X-Mostrador-Token` · body estricto `{name,email,gameInterest?:pokemon|riftbound|lorcana|shardbugs|magic,isMinor,guardianConsent?(obligatorio si isMinor),consent:true}`; sin día/Player ID/cupo ni correo → `201 {status:'registered',lead}`; repetido (email+visitor) → `200 {status:'already_registered',lead}` sin sobrescribir; `lead` = valores ENVIADOS, nunca los guardados; `401 MOSTRADOR_LINK_INVALID`
-- POST `/card-show/registro` · público · mismo body + `website?` (honeypot); solo con «Modo Card Show» y enlace vigentes, si no `403 REGISTRO_CERRADO`; SIEMPRE `201 {status:'registered',lead:<enviado, con isMinor>}` aun repetido (no escribe); 30/min y 300/h por IP + 600/min global ⇒ `429` `Retry-After`
-- GET `/card-show/registro/estado` · público → `{open}`
-- Guardado: `CardShowLead` visitor, `utmSource='mostrador'`, `utmMedium='checkin'`|`'autoregistro'` (QR); menor ⇒ `utmContent='menor_con_tutor'`; auditoría `card_show.mostrador_visitor` sin PII.
+- POST `/card-show/mostrador/visitors` · token `X-Mostrador-Token` · POST `/card-show/registro` · público · GET `/card-show/registro/estado` · público (cuerpos ⇒ `DECISIONES.md` §MOVIDOS-CONTRATO)
 - GET `/card-show/{form-token,tournament/count}` · público
 - POST `/card-show/{leads,players,confirm}` · público
 - POST `/card-show/{cancel,unsubscribe,unsubscribe-oneclick}` · público
@@ -134,8 +131,7 @@
 - GET `/admin/catalog/refresh-variants-status` · admin
 - POST `/admin/catalog/{refresh-variants-all,sync-all,backfill}` · admin
 - POST `/admin/catalog/{finish-sweep,image-repair}` · super_admin — 200 resumen o `{skipped:'disabled'|'running'}` (image-repair suma `'upstream'`); 429 `RATE_LIMITED` + `retryAfterSeconds` si otra corrida manual <10 min. `sync-status.imageRepair` aditivo (DECISIONES §IMAGENES-REPARA)
-- GET `/admin/catalog/tcgcsv-groups` · super_admin — grupos de `TCGCSV_IMPORTABLE_GROUPS`: `[{groupId,name,publishedOn,imported,productCount,cardCount}]`, `publishedOn` desc
-- POST `/admin/catalog/import-tcgcsv-set` · solo `super_admin` — `{groupId:int}` ⇒ `{setId,created,updated,stamped,noPrice,skipped:[{productId,name,reason}]}`; 400, 404 `TCGCSV_GROUP_UNKNOWN`, 409 `TCGCSV_GROUP_COVERED`/`TCGCSV_IMPORT_IN_PROGRESS`, 502 `UPSTREAM_ERROR`, 503 `POKEMONTCG_UNAVAILABLE`/`TCGCSV_IMPORT_FAILED` (rollback total); idempotente; auditoría `catalog.tcgcsv_import`; `reason`: DECISIONES §AUTO-ENLACE
+- GET `/admin/catalog/tcgcsv-groups` · POST `/admin/catalog/import-tcgcsv-set` · solo `super_admin` (formas y errores ⇒ `DECISIONES.md` §MOVIDOS-CONTRATO)
 - GET `/catalog/featured` · público
 - GET `/catalog/cards` · cuenta · `/catalog/search-assist` ⇒ `API_CONTRACT_BUSCADOR.md`
 - GET `/catalog/facets` · cuenta
@@ -253,6 +249,21 @@
 - **§MKT-V2** (`docs/specs/MKT_PANEL_V2.md`): `pantalla` pasa a `r|a|b|c|d|e|f|g|h` (`r` = Resumen; detalle spec §1). `r2` suma AV7 (§GSHOP).
 - POST `/marketing/search-miss` · público · `{term≤80, kind:'card'|'sealed'}` ⇒ `204`; `413` si cuerpo >1 KB; `429` por throttle; sin eco, sin identificador (c6).
 - Sin endpoint para el correo del lunes (job interno `marketing-weekly-digest`, idempotente por semana).
+- GET `/admin/marketing/paid-orders` · token `marketing-reader` (§MKT.G)
+
+#### §MKT.G · Pedidos pagados por anuncio, EXACTOS (única excepción a «< 5»; `DECISIONES.md` §MKT-PAGADOS)
+- **Auth** igual que `aggregates` (`@Public` + `MarketingApiTokenGuard`; 401/429; nunca 403); `no-store`; `MarketingAccessLog` `screen:'paid-orders'`.
+- **Query** `week`|`weekStart`|`month`, solo cerrados, misma validación (400 sin periodo, rango o día). Sin `pantalla`.
+- **200** `{period:{kind,from,to,label}, timezone:'America/Mexico_City', utmMedium:'paid', measured, rows:[{utmContent:string|null, paidOrders:int, collectedCents:int}], totals:{paidOrders,collectedCents}}`. Sin más campos.
+- **Población** = g1: `settledAt` en el periodo, estado `settled|refunded|chargeback`, origen efectivo (`firstUtm*` si hay `firstUtmSource`; si no `visit*`) con medium `paid`, sin tráfico propio. `collectedCents` = Σ`totalCents` (envío y comisión incluidos; no resta reembolsos). `totals` = g1 exacto.
+- `utmContent`: revalidado con `parseFirstUtm` (`[a-z0-9._-]{1,64}`); ausente o inválido ⇒ `null`. Orden: pedidos desc, clave asc, `null` al final. Sin filas ⇒ `[]`.
+- Tipo propio: no usa `CellPrivacy` ni `ExactPrivacy`; no entra en `aggregates`, `panel`, exports ni correo.
+- **Anti-despeje:** en `small_cells`, las celdas de pedidos pagados (b1 `… / paid`, b2 «Promoción», g1, b3 solo-paid) cuentan como CONOCIDAS al planificar la familia (no sirven de tapadera); b3 mixta con `0 < total − paid < 5` se oculta. Siguen mostrándose igual.
+
+#### §MKT.H · Accesorios y mazos (`ARCHITECTURE.md` §14.4)
+- `item` de accesorio también en navegador: `{item_id:'a_<accessoryId>', item_name, item_category:'accessory', price, quantity}`.
+- `page_view` va además al píxel como `PageView` (toda ruta con píxel).
+- Query admitida para el píxel, solo en `/accesorios`: `category` (valor del enum) y `page` (1-3 dígitos).
 
 ### measurement
 - POST `/admin/measurement/meta-test-event` · admin
@@ -404,18 +415,14 @@
 - **Siempre activa (ARCH §5.14).** Sin `wishlistEnabled` (PUT con ella ⇒ 422) ni `404 FEATURE_DISABLED`.
 
 ## 2. Reglas vigentes: alta rápida y cajón del binder (UX-ALTA-LIGA, HECHOS 2026-11-05)
-- **Alta y cajón:** `items/batch` suma `language?`, `cardProductId?` y el `finish` de la liga; el cajón lee `GET /admin/inventory/items` (tope 100). `…/cards/:cardId/versions` suma por combo `buySuggestedCents: number | null`. Spec: `docs/specs/IDS_COMPRA_SUGERIDA.md`.
-- **P-PROMOS (ARCH §5.12/§5.13):** `StampType` suma `event_promo`; `GroupedListingDetailResponse.pricePending`; `sync`/`refresh-variants` suman `promoSkipped?`, `pendingCards?` (`docs/specs/P_PROMOS.md`).
-- **TL-A2-5:** `removableCount` cuenta SIN filtros de Idioma/Liga (`bulk-remove` opera sobre la casilla; con varias versiones se elige una y la cantidad se topa a ella, §BALL-ASC).
+- `items/batch` suma `language?`, `cardProductId?`, `finish` de liga; `…/cards/:cardId/versions`, `buySuggestedCents` por combo (`specs/IDS_COMPRA_SUGERIDA.md`). Promos: `specs/P_PROMOS.md`.
+- **TL-A2-5:** `removableCount` cuenta sin filtros de Idioma/Liga.
 
 ## 3. D9 — comisión dentro del precio (HECHOS:201, :272; `docs/specs/D9_COMISION.md`)
 `displayPriceCents` incluye la comisión; filas nuevas `totalCents = subtotalCents + shippingFeeCents`, `processingFeeCents = 0`, `feeConvention = FEE_INCLUDED` (viejas `FEE_ON_TOP`).
 
 ## 4. PSA-ACABADO (`docs/specs/PSA_ACABADO.md`; detalle en `docs/archive/API_CONTRACT_PSA_PROMOS.md`)
 **Rompiente:** `POST /admin/pricing/override` (`intent:'graded_estimate'`) y `DELETE …/graded-estimates/:cardId/:gradeValue` exigen `finish` (si falta ⇒ 400 `VALIDATION_ERROR`).
-## 5. PROMOS-MASTERSET (`docs/specs/PROMOS_MASTERSET.md`)
-`sync-all` incluye las 6 promos de `PTCG_PROMO_GROUPS` y grupos TCGCSV (HTTP solo `super_admin`, si no `skipped_needs_super_admin`); `202` y `sync-status.summary` suman `promos:{sets,tcgcsv:[{groupId,status,created,updated,errorCode?}]}`; pokemontcg.io caído ⇒ ni promos ni TCGCSV. Master Set suma `collectionPromos?:{items,owned,total}`.
-
-## 6. AUTO (`docs/specs/AUTO_CATALOGO.md`)
-**Aditivo:** `sync-status` suma `lastSuccessAt`, `lastTrigger`, `attempt`; `summary.promos` suma `links`, `discovery`; `promos.tcgcsv[]` suma `source` y `status:'quarantined'`; `graded-estimates/review` suma `quarantined`/`quarantinedCount` (ARCH §5.17). **Cambio:** grupo TCGCSV desconocido ⇒ 404 `TCGCSV_GROUP_UNKNOWN`.
+## 5-6. PROMOS-MASTERSET y AUTO (`docs/specs/PROMOS_MASTERSET.md`, `AUTO_CATALOGO.md`)
+Campos aditivos de `sync-all`/`sync-status`, Master Set y `graded-estimates/review`: en las specs. Grupo TCGCSV desconocido ⇒ 404 `TCGCSV_GROUP_UNKNOWN`.
 Aparte: mesa `API_CONTRACT_BUYLIST_MESA.md`; celular `_CELULAR`, `_CONTACTO`; `_FICHA_CLIENTE`; flujo `_BUYLIST_FLUJO`; `_MARKETPLACE`; `_REPORTES`; `_REPORTES_A` (`/admin/reports/*`); `_FOTO` (`/admin/photo/*`); `_FOTO_STOCK` (existencias, topes); `visitOrigin` `_ORIGEN`, `_BITACORA`, `_M5_VIVAS`, `_FOLIO_FICHA` (prefijo `API_CONTRACT`).
