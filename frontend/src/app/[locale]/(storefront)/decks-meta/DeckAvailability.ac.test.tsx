@@ -39,7 +39,7 @@ const fireLine: MetaDeckLineDTO = {
   availableQty: 0,
   unitPriceMxnCents: null,
   unitInventoryItemIds: [],
-  basicEnergy: { energyType: 'fire', accessoryId: 'acc-fire', unitPriceCents: 500, soldOut: false, photo: photo('acc-fire') },
+  basicEnergy: { energyType: 'fire', accessoryId: 'acc-fire', name: 'Energía Fuego', unitPriceCents: 500, soldOut: false, photo: photo('acc-fire') },
 };
 const waterLine: MetaDeckLineDTO = { ...fireLine, rawName: 'Basic Water Energy', quantity: 4, basicEnergy: null };
 

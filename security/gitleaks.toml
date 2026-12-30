@@ -141,6 +141,16 @@ condition = "AND"
 paths = ['''^frontend/src/app/card-show/comprar/BuyClient\.preview\.test\.tsx$''']
 regexTarget = "secret"
 regexes = ['''^tok\.prueba-SECRETO_1$''']
+# PR #245 (devops, 2026-12-30): falso positivo medido. `r.key === B2_DOORS.paid`
+# (commit ebe1e4cc) compara con un IDENTIFICADOR del codigo, no con un valor. El
+# commit ya esta en la rama. Misma forma AND (ruta exacta Y secreto exacto).
+# Canario: security/scripts/sast-gitleaks-marketing-canary.sh.
+[[rules.allowlists]]
+description = "Identificador B2_DOORS.paid en el servicio de analitica de marketing"
+condition = "AND"
+paths = ['''^backend/src/modules/marketing/marketing-analytics\.service\.ts$''']
+regexTarget = "secret"
+regexes = ['''^B2_DOORS\.paid$''']
 
 # --- Allowlist: placeholders y valores de prueba NO son hallazgos ------------
 [allowlist]

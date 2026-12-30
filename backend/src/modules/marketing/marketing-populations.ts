@@ -269,6 +269,11 @@ export interface FamilyCell {
    * ocultarla solo en el mes no tapa nada, porque la semana la publica — R4 entre periodos).
    */
   fixed?: boolean;
+  /**
+   * §MKT.G «Anti-despeje»: su valor ya es público por `GET …/paid-orders` (pedidos pagados por anuncio). Para DESPEJAR es una
+   * constante (ni incógnita ni tapadera de R3b). Cómo se muestra no cambia.
+   */
+  known?: boolean;
 }
 export type FamilyCellId = string;
 export const familyCellId = (c: Pick<FamilyCell, 'table' | 'key' | 'column'>): FamilyCellId => `${c.table}\u0000${c.key}\u0000${c.column}`;
@@ -328,7 +333,7 @@ function instantiate(cells: readonly FamilyCell[], equations: readonly Marketing
         (c) => c.column === t.column && (sel === 'all' ? true : 'key' in sel ? c.key === sel.key : c.key.endsWith(sel.keySuffix)),
       );
       members.push(...chosen);
-      for (const c of chosen) if (c.hidden) row.set(familyCellId(c), (row.get(familyCellId(c)) ?? 0n) + sign);
+      for (const c of chosen) if (c.hidden && !c.known) row.set(familyCellId(c), (row.get(familyCellId(c)) ?? 0n) + sign);
     };
     add(eq.left, 1n);
     for (const t of eq.right) add(t, -1n);
@@ -431,8 +436,8 @@ export function enforceFamily(plan: FamilyPlan, equations: readonly MarketingEqu
       let candidate: FamilyCell | undefined;
       while (frontier.length > 0 && !candidate) {
         const ring = frontier.flatMap(eqsOf).flatMap((e) => e.members);
-        candidate = ring.filter((c) => !c.hidden && !c.fixed && c.value !== null && c.value !== 0).sort((a, b) => a.value! - b.value! || tieBreak(a, b))[0];
-        frontier = [...new Set(ring.filter((c) => c.hidden).map(familyCellId))].filter((id) => !seen.has(id));
+        candidate = ring.filter((c) => !c.hidden && !c.fixed && !c.known && c.value !== null && c.value !== 0).sort((a, b) => a.value! - b.value! || tieBreak(a, b))[0];
+        frontier = [...new Set(ring.filter((c) => c.hidden && !c.known).map(familyCellId))].filter((id) => !seen.has(id));
         for (const id of frontier) seen.add(id);
       }
       if (candidate) {

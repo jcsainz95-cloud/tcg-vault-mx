@@ -113,7 +113,9 @@ export function useCart() {
   const add = useCallback((id: string, name?: string | null) => {
     rememberCartName(id, name); // PPT-28: para nombrar la pieza si pasa a «precio pendiente»
     const current = read();
-    if (!current.ids.includes(id)) write({ ...current, ids: [...current.ids, id] });
+    if (current.ids.includes(id)) return false;
+    write({ ...current, ids: [...current.ids, id] });
+    return true; // el carrito cambió (la medición solo cuenta esto)
   }, []);
 
   const remove = useCallback((id: string) => {
@@ -136,16 +138,17 @@ export function useCart() {
     if (next.length !== current.ids.length) write({ ...current, ids: next });
   }, []);
 
-  /** Suma `qty` unidades (tope 99). */
+  /** Suma `qty` unidades (tope 99). Devuelve las que DE VERDAD entraron (0 si ya estaba en el tope). */
   const addAccessory = useCallback((id: string, qty = 1) => {
     const current = read();
     const found = current.accessories.find((a) => a.id === id);
     const nextQty = clampQty((found?.qty ?? 0) + qty);
-    if (nextQty < 1) return;
+    if (nextQty < 1) return 0;
     const accessories = found
       ? current.accessories.map((a) => (a.id === id ? { id, qty: nextQty } : a))
       : [...current.accessories, { id, qty: nextQty }];
     write({ ...current, accessories });
+    return Math.max(0, nextQty - (found?.qty ?? 0));
   }, []);
 
   /** Fija la cantidad; 0 quita el renglón. Idempotente (no escribe si no cambia). */

@@ -188,6 +188,11 @@ jobs:
       - name: Canario de boletos — la exencion del token de prueba es estrecha
         if: ${{ !cancelled() }}
         run: ./security/scripts/sast-gitleaks-boletos-canary.sh
+      # PR #245: la exencion del identificador de marketing-analytics es estrecha
+      # (ruta exacta Y valor exacto); una llave en ese mismo fichero sigue roja.
+      - name: Canario de marketing — la exencion del identificador es estrecha
+        if: ${{ !cancelled() }}
+        run: ./security/scripts/sast-gitleaks-marketing-canary.sh
 
   # ---------------------------------------------------------------------------
   # npm audit — backend + frontend. ACTIVO (se salta la app que no exista).

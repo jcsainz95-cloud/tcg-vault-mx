@@ -88,6 +88,8 @@ export interface MetaDeckAlternateDTO {
 export interface MetaBasicEnergyDTO {
   energyType: EnergyType;
   accessoryId: string;
+  /** Nombre del catálogo, sin traducir (§MKT.H: `item_name` de la medición). */
+  name: string;
   unitPriceCents: number;
   soldOut: boolean;
   photo: AccessoryPhotoDTO;

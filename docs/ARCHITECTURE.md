@@ -1,7 +1,6 @@
 # ARCHITECTURE.md — TCG HUNT
 
 > **Estado vigente** (medido 2026-11-06). Versión anterior congelada en `docs/archive/ARCHITECTURE.md` (`grep -n "§4.NN"` cuando un comentario cite una sección). Endpoints: `docs/API_CONTRACT.md`; negocio: `PROJECT.md`.
-
 ## 1. Stack (medido 2026-11-06)
 | Capa | Elección |
 |---|---|
@@ -18,7 +17,6 @@
 | Precios | Proveedores enchufables en `pricing/providers/`: PokemonPriceTracker v2, TCGCSV (singles y sellado), TCGdex, pokemontcg.io; FX Banxico |
 | Catálogo | pokemontcg.io (datos en inglés) |
 | Hosting | Frontend en **Vercel**, backend + Postgres + Redis en **Railway** (`railway.json`, healthcheck `/api/v1/health`, 1 réplica). Solo `production` despliega |
-
 ## 2. Estructura de carpetas
 ```
 backend/src/
@@ -43,7 +41,6 @@ frontend/src/
   middleware.ts               # locale + rutas protegidas
 scripts/  security/  .github/workflows/   # devops: stack local, candados de CI, SAST/DAST
 ```
-
 ## 3. Módulos backend y work streams
 | Stream | Módulos (`backend/src/modules/`) |
 |---|---|
@@ -54,7 +51,6 @@ scripts/  security/  .github/workflows/   # devops: stack local, candados de CI,
 | Admin, auditoría y marketing | `admin`, `audit`, `health`, `sales-analytics`, `marketing`, `measurement`, `card-show`, `demand` (§DEMANDA F1+F2: huecos de catálogo por búsquedas sin resultado; job `demand-match` diario 04:30 UTC, idempotente, 3 intentos con backoff exponencial; cuarentena/expiración solas, 0 intervención del dueño) |
 Zonas compartidas (un stream a la vez): `backend/src/common/`, `backend/src/config/`, `backend/prisma/`,
 `frontend/src/components/`, `frontend/src/lib/`, `frontend/src/hooks/`, `docs/API_CONTRACT.md`.
-
 ## 4. Esquema de BD (resumen por dominio; fuente: `backend/prisma/schema.prisma`)
 - **Cuentas**: `User` (rol, `tokenVersion`, `mustChangePassword`, staff sin correo), `KycProfile` (INE/CLABE/RFC cifrados),
   `KycUploadGrant`, `BillingProfile`, `Address`, `PostalCode` (SEPOMEX), `AuthToken`, `UserPermission`.
@@ -70,7 +66,6 @@ Zonas compartidas (un stream a la vez): `backend/src/common/`, `backend/src/conf
 - **Buylist**: `SellRequest`, `SellRequestItem`, `BuylistQuoteDailyCount`, `Dispute` (histórico; ya no se abren).
 - **Otros**: `Accessory*`, `Wishlist*`, `SealedRestockSubscription`, `MetaDeck*`, `Marketing*`, `Measurement*`, `CardShow*`,
   `ConfigSetting` (diales M10), `AuditLog`. **Demanda (m112)**: `SearchDemandDaily` (carta×día, personas), `SearchDemandSeen` (dedupe carta×día×h), `DemandTermMatch` (término→cartas, re-evalúa a 30 d, máx. 5). Dueño: `modules/demand/`; excepción aceptada (patrón AL2-5): `marketing-search-miss.service.ts` hoy escribe `SearchDemandSeen`/`SearchDemandDaily` por SQL crudo (INSERT y purgas): viola la propiedad; backend debe moverlo a un servicio de `demand/` (decidido 2026-11-20, no se acepta como excepción).
-
 ## 5. Decisiones activas
 1. **Dinero**: enteros en centavos MXN (`*Cents`), `currency = "MXN"`; aritmética solo en `common/money.ts` y servicios;
    el frontend **nunca multiplica** precios (candado `frontend-never-multiplies.test.ts`).
@@ -88,15 +83,17 @@ Zonas compartidas (un stream a la vez): `backend/src/common/`, `backend/src/conf
 10. **Mocks de frontend** (`lib/mock/`) espejan el contrato; pruebas de paridad los vigilan.
 11. **Despliegue**: Vercel + Railway publican al recibir push a `production`; migraciones con `scripts/db-migrate.sh`.
 12. **Cartas de origen TCGCSV (P-PROMOS opción C; 1 migración aditiva: `StampType.event_promo`)**. Marca = prefijo `tcgcsv:` en `externalId` (set, carta); un `CardProduct set_base` por carta; helper `isTcgcsvOrigin`. Semilla `TCGCSV_IMPORTABLE_GROUPS` + grupos descubiertos (§5.17). Guardia fail-closed contra la lista viva de pokemontcg.io (503/409); tx con advisory lock, idempotente; sin precio ⇒ `PRICE_PENDING`. Detalle: `docs/specs/ARQ_PROMOS_VIEJAS.md`.
-13. **Promos viejas de pokemontcg.io (P-PROMOS-VIEJAS; extiende §5.12; SIN migración).** Tabla fija `PTCG_PROMO_GROUPS` (`promo-set-groups.ts`: svp→22872, swshp→2545, smp→1861, xyp→1451, bwp→1407, dpp→1421) con precedencia tabla > `pptSetId` > nombre; `PromoSetProductsService` (todo-o-nada por set, `upsert` por `tcgplayerProductId`, `promoNumberKey`, unión `set_base`/`stamped`, re-sync en una tx, `stale_in_use`); un sello nunca hereda el precio de la plana. Ver `docs/specs/ARQ_PROMOS_VIEJAS.md`.
+13. **Promos viejas de pokemontcg.io (P-PROMOS-VIEJAS; extiende §5.12; SIN migración).** Tabla fija `PTCG_PROMO_GROUPS` (`promo-set-groups.ts`); un sello nunca hereda el precio de la plana. `docs/specs/ARQ_PROMOS_VIEJAS.md`.
 14. **Lista de deseos siempre activa (HECHOS 2026-11-08; sin cambio de esquema).** Sin `WISHLIST_ENABLED`; `…_wsh_always_on` borra su clave de `ConfigSetting`.
-15. **Estimado PSA por acabado (HECHOS 2026-11-09; sustituye §4.38a; `docs/specs/PSA_ACABADO.md`).** La clave de `PriceReference` ya incluye `finish` (`schema.prisma:1432`): el escritor graded deja de fijar `normal` y escribe el acabado real. Migración aditiva `PriceReference.estimateFinishScoped BOOLEAN NOT NULL DEFAULT false` (el escritor nuevo la fija `true` en create y update) y `GradedCardScanOutcome` suma `no_finish_split`. Filas viejas automáticas se borran en la tx que escribe las nuevas; manuales valen solo para el acabado principal; un helper junto a `MONEY_REF_WHERE` filtra lecturas. Proveedor sin separación (`finishScope='card_level'`) ⇒ solo cartas de acabado único. Tope ×raw y gancho de grading usan el raw del MISMO acabado.
-16. **Promos en la actualización del catálogo (2026-11-09; `docs/specs/PROMOS_MASTERSET.md`).** `selectSyncAllCandidates` trata siempre como candidatos los ids de `PTCG_PROMO_GROUPS` (sin corte de fecha, re-sync aunque `force=false`, solo si están en la lista viva de pokemontcg.io); tras el recorrido, `sync-all` llama `TcgcsvSetImportService` por cada grupo de `TCGCSV_IMPORTABLE_GROUPS` (misma guardia fail-closed y lock; fallo por grupo no aborta; `super_admin` requerido). Apartado «Promos de la colección» bajo el Master Set (propio «x de y»; fuera de conteo, % y `SetValueSnapshot`): sellos por su carta lisa sin datos nuevos; Black Star/ETB por la inferencia de §5.17 (sin tabla manual).
+15. **Estimado PSA por acabado (HECHOS 2026-11-09; sustituye §4.38a; `docs/specs/PSA_ACABADO.md`).** `PriceReference` separa el estimado por `finish` (`estimateFinishScoped`); manuales valen solo para el acabado principal; tope ×raw y gancho de grading usan el raw del MISMO acabado.
+16. **Promos en la actualización del catálogo (2026-11-09; `docs/specs/PROMOS_MASTERSET.md`).** `sync-all` re-sincroniza siempre las promos y los grupos TCGCSV. «Promos de la colección» va bajo el Master Set, fuera de conteo, % y `SetValueSnapshot`.
 17. **AUTO — nada depende del dueño (HECHOS 2026-11-09; `docs/specs/AUTO_CATALOGO.md`).** (A) Job `catalog-metadata-sync` (01:00 UTC, `scheduler.service.ts`) con backoff (6 intentos); `syncAll` con actor `user|system` (`system` audita `actorUserId=null`, no alcanzable por HTTP). (F) `TcgcsvGroupDiscoveryService.evaluate(groupId)` (puro) decide elegible/cuarentena/ignorado; máx. 2 nuevos por corrida. (B) Migración aditiva `PromoCollectionLink` (caché recalculada al final de `syncAll`; solo confianza `high` se publica). (C) Barrido PSA dentro de `price-ingest`. (D) Cuarentena: helper único al leer las cotas duras (§5.15); sin estado guardado.
 18. **Panel de Marketing v2 (HECHOS 2026-11-09; `docs/specs/MKT_PANEL_V2.md`).** Pantalla `r` en el mismo `screen()` con `privacy` obligatorio; `r3` (diario) solo con `'exact'`. Migración aditiva `m99`: `SearchNoResultDaily` (c6) y `MarketingWeeklyDigest` (PK `weekStart`, idempotencia del correo del lunes, job con `ownerRecipients`). Tráfico propio: prefijo en `internal-traffic.ts` (copia en front), bandera `tcg_int`, filtro `notExpression` en `ga4Report`. 19. **Portal de proveedores (HECHOS 2026-11-12; `docs/DECISIONES.md` §PROV).** Módulo `supplier-portal`, tablas propias (`Supplier*`/`Supply*`), rol `supplier` default-deny; no reutiliza `SellRequest`. 20. **Entregado en persona (HECHOS 2026-11-18; `docs/DECISIONES.md` §PERSONA).** Método propio `ShipmentsService.deliverInPerson` (⛔ no se abre `TRANSITIONS`). Migración aditiva: `ShipmentLabelSource` suma `in_person`; CHECK `shipment_delivered_notice_skydropx_only` recreado. Retiro: `withdrawn` en `enviado` (§RETIRO-SALIDA). 21. **Envío por CP (HECHOS 2026-11-19; `docs/DECISIONES.md` §ENV3).** `POST /checkout/shipping-quote` deriva el perfil del carrito en servidor; caché Redis 6 h; timeout Skydropx 6 s, disyuntor y respaldo `ShippingZoneRate` por prefijo de CP; `quoteId` HMAC 30 min congela el cobro en `Order.shippingQuoteSnapshot`. Migración aditiva; diales `ship_*`; reversa `ship_v3_enabled=off`. 22. **Reportes CEO (HECHOS 2026-11-22/23; `docs/DECISIONES.md` §REPORTES-CEO; `API_CONTRACT_REPORTES.md`).** Lectura al abrir, sin jobs; P&L por línea = `pnlBuckets` + reparto por pedido con mayor residuo; gastos fijos: `FixedCostConcept`/`FixedCostAmount` solo-inserción (migración aditiva F3); `Order` sin cambios. 23. **Origen de visita (`DECISIONES.md` §ORIGEN-VISITA).** sessionStorage en front; saneador en back; columnas `visit*` aditivas en `Order`/`SellRequest`. 24. **Auto-enlace (`DECISIONES.md` §AUTO-ENLACE; `API_CONTRACT_AUTOENLACE.md`).** Job diario 05:00, tanda ≤ 8 sets, liga y precia; `CardSet.cardGroupId` aditivo.
-
+## 14.4 Medición y marketing (detalle: `DECISIONES.md` §MKT-MEDIR-ACC, §MKT-PAGADOS)
+- **Lista blanca** única (`frontend/src/lib/measurement/routes.ts`); ruta nueva nace excluida. Medidas: portada, catálogo/compra y ficha, sellado y ficha, **`/accesorios[/:id]`, `/decks-meta[/:slug]` (incluye `pegar`)**, checkout, guías, preguntas, cómo funciona, `/buylist`; `/card-show` solo `page_view` a GA4. Excluidas: cuenta, bóveda, admin, login, pedidos, envíos, lista de deseos, legales, rutas con token. Ir de medida a excluida recarga el documento.
+- **Nada sale sin consentimiento.** URL saliente solo con `utm_*` (píxel: `fbclid` y, en `/accesorios`, `category`/`page` válidos). Ampliar lo medido obliga a actualizar el aviso y su versión.
+- **Panel:** `small_cells` fuera de la pantalla del dueño; excepción única `paid-orders` (pagados por `utm_content`, exactos). Sin job: lectura al pedir, crece sola con cada anuncio.
 ## 6. Seguridad (arquitectura)
 JWT con forma y llave por tipo (access sin `typ`, refresh `typ:refresh`, device HKDF); `JWT_ACCESS_SECRET ≠ JWT_REFRESH_SECRET` o no arranca. Helmet + CSP (hoy `report-only`). Throttle global y por actor (login, cotizador). Presign solo de prefijos permitidos y bucket privado. `$queryRawUnsafe`: 2 usos, ambos constantes o parametrizados (`prisma/prisma.service.ts`, folios; medido 2026-11-06). Repo público: secretos solo en Railway/Vercel/GitHub.
-
 ## 7. Riesgos técnicos vigentes
 Ver `docs/STATUS.md` (deuda y hallazgos abiertos). Los más estructurales: `frontend/src/lib/api.ts` monolítico; ~35 candados de paridad leen la copia congelada `docs/archive/` (el contrato vivo ya no los alimenta); 1 réplica en Railway (throttle en memoria).

@@ -309,7 +309,7 @@ export function CheckoutView() {
       const key = `${quote.items.map((i) => i.inventoryItemId).join(',')}:${quote.breakdown.totalCents}`;
       if (key !== beginCheckoutKey.current) {
         beginCheckoutKey.current = key;
-        trackBeginCheckout(quote.breakdown, quote.items);
+        trackBeginCheckout(quote.breakdown, quote.items, quote.accessoryLines);
       }
     }
     try {
@@ -340,7 +340,7 @@ export function CheckoutView() {
       // C-F11: el modal de Stripe se abre ⇒ `add_payment_info` una vez por PI (el reuso §4-R no repite).
       if (res.stripe?.clientSecret && res.stripe.paymentIntentId !== paymentInfoPi.current) {
         paymentInfoPi.current = res.stripe.paymentIntentId;
-        trackAddPaymentInfo(res.breakdown, quote?.items);
+        trackAddPaymentInfo(res.breakdown, quote?.items, quote?.accessoryLines);
       }
     } catch (e) {
       if (dsc.handleSessionError(e)) {
@@ -412,7 +412,7 @@ export function CheckoutView() {
     // §MKT.H.4: `purchase` del navegador solo con `succeeded` sin redirección; mismo id que CAPI
     // (`p_<Order.id>`). Con el modo `off` no hace nada. El servidor lo manda siempre (§14.6).
     // ⛔ AL FINAL, después de todo el estado de dinero (TL R1): la medición nunca va delante del cobro.
-    if (status === 'succeeded' && confirmed) trackPurchase(confirmed.orderId, confirmed.breakdown, query.data?.items);
+    if (status === 'succeeded' && confirmed) trackPurchase(confirmed.orderId, confirmed.breakdown, query.data?.items, query.data?.accessoryLines);
   }
 
   const data = query.data;

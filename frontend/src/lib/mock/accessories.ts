@@ -236,7 +236,7 @@ function decorateLine(line: MetaDeckLineDTO): MetaDeckLineDTO {
     ...line,
     basicEnergy:
       t && prod
-        ? { energyType: t, accessoryId: prod.id, unitPriceCents: prod.priceCents!, soldOut: prod.availableQty <= 0, photo: prod.photo! }
+        ? { energyType: t, accessoryId: prod.id, name: prod.name, unitPriceCents: prod.priceCents!, soldOut: prod.availableQty <= 0, photo: prod.photo! }
         : null,
   };
 }

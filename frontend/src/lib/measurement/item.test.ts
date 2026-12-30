@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { measurementItemOf, type MeasurementItemFacts } from './item';
+import { measurementAccessoryItemOf, measurementItemOf, type MeasurementItemFacts } from './item';
 import { itemsFromQuote } from './ecommerce';
 import { IDS_EN } from '@/test/ids-defaults';
 
@@ -43,6 +43,19 @@ describe('C-F8 · measurementItemOf = la tabla de §MKT.H.4', () => {
   it('carta sin cardId, o sellado sin ligar y sin ancla: la línea no viaja', () => {
     expect(measurementItemOf({ name: 'x', productType: 'raw' })).toBeNull();
     expect(measurementItemOf({ cardId: '', name: 'x', productType: 'sealed', sealedProductId: null })).toBeNull();
+  });
+});
+
+describe('§MKT.H · accesorio (`a_<accessoryId>`)', () => {
+  it('ítem de accesorio con su nombre de catálogo; sin id no viaja', () => {
+    expect(measurementAccessoryItemOf('acc-1', 'Binder 9 bolsillos')).toEqual({ item_id: 'a_acc-1', item_name: 'Binder 9 bolsillos', item_category: 'accessory' });
+    expect(measurementAccessoryItemOf('', 'x')).toBeNull();
+    expect(measurementAccessoryItemOf(undefined, 'x')).toBeNull();
+  });
+
+  it('`itemsFromQuote` suma los renglones de accesorios con su cantidad (carrito solo de accesorios)', () => {
+    const line = { accessoryId: 'acc-1', name: 'Binder', unitPriceCents: 25000, quantity: 2 } as never;
+    expect(itemsFromQuote([], [line])).toEqual([{ item_id: 'a_acc-1', item_name: 'Binder', item_category: 'accessory', price: 250, quantity: 2 }]);
   });
 });
 

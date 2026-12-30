@@ -21,6 +21,7 @@ export type { AccessoryPhotoDTO };
 /** Un producto «Energía <tipo>» ACTIVO, con su disponible (`stockQty − reservedQty` [+ lo propio de quien llama]). */
 export interface EnergyProduct {
   accessoryId: string;
+  name: string;
   energyType: EnergyType;
   priceCents: number;
   availableQty: number;

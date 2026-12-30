@@ -48,11 +48,13 @@ export const EVENT_PARAMS: Readonly<Record<BrowserEvent, readonly string[]>> = {
   signup_phone_done: ['method'],
 };
 
-/** Claves de cada `items[]` (§MKT.H.4: `items[{item_id, item_name, item_category, price}]`). */
-export const ITEM_KEYS: readonly string[] = ['item_id', 'item_name', 'item_category', 'price'];
+/** Claves de cada `items[]` (§MKT.H.4: `items[{item_id, item_name, item_category, price}]`; §MKT.H suma `quantity`). */
+export const ITEM_KEYS: readonly string[] = ['item_id', 'item_name', 'item_category', 'price', 'quantity'];
 
 /** Nombre estándar del píxel (§MKT.H.4). Los que no están aquí no van a Meta. */
 export const PIXEL_EVENT: Readonly<Partial<Record<BrowserEvent, string>>> = {
+  // §MKT.H (§MKT-MEDIR-ACC): en TODA ruta medida con píxel. El píxel no lo manda solo (`disablePushState`, sin autoConfig).
+  page_view: 'PageView',
   view_item: 'ViewContent',
   add_to_cart: 'AddToCart',
   begin_checkout: 'InitiateCheckout',
@@ -64,8 +66,10 @@ export const PIXEL_EVENT: Readonly<Partial<Record<BrowserEvent, string>>> = {
 export interface TrackItem {
   item_id: string;
   item_name: string;
-  item_category: 'card' | 'sealed';
+  item_category: 'card' | 'sealed' | 'accessory';
   price: number;
+  /** §MKT.H: unidades de la línea; ausente = 1. */
+  quantity?: number;
 }
 
 export type TrackParams = Record<string, unknown>;
@@ -147,7 +151,8 @@ function pixelParams(filtered: Record<string, unknown>): Record<string, unknown>
   if (items && items.length > 0) {
     out.content_ids = items.map((i) => String(i.item_id ?? '')).filter(Boolean);
     out.content_type = 'product';
-    out.num_items = items.length;
+    // Unidades, como el servidor (CAPI): una línea sin `quantity` cuenta 1.
+    out.num_items = items.reduce((n, i) => n + (typeof i.quantity === 'number' ? i.quantity : 1), 0);
   }
   return out;
 }

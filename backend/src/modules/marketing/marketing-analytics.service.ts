@@ -16,7 +16,7 @@ import { addDays, daysBetween, isoWeekday, mxRange, type Ymd } from '../sales-an
 // v1.102⟨mkt-fase2⟩ (§MKT.H.9): f1/f3/g1 con Fase 2 y la lectura de GA4 / Search Console.
 import { MeasurementService } from '../measurement/measurement.service';
 import { BANNER_RESPONSES } from '../measurement/banner-response.service';
-import { measurementItemOf, parseMeasurementItemId } from '../measurement/measurement-item';
+import { ITEM_ID_PREFIX, measurementItemOf, parseMeasurementItemId } from '../measurement/measurement-item';
 import { UNIDENTIFIED_SEALED_NAME } from '../../common/piece-display-identity';
 import { MarketingExternalSources, type Ga4ReportSpec, type Ga4Row } from './marketing-external-sources';
 import { MarketingSearchMissService, SEARCH_MISS_MIN_DAYS, SEARCH_MISS_MIN_PEOPLE } from './marketing-search-miss.service';
@@ -85,7 +85,7 @@ const DOOR_LABEL: Record<string, string> = { bio: 'Bio', story: 'Story', paid: '
 const bKeyOrigin: BKey = (s, m, _c, kind) => (s ? `${kind === 'visit' ? VISIT_KEY_PREFIX : ''}${s} / ${m ?? '—'}` : null);
 const bKeyDoor: BKey = (_s, m) => (m && DOOR_LABEL[m] ? DOOR_LABEL[m] : null);
 // `dm` en una sola fila: un mensaje directo no tiene pieza que publicar.
-const bKeyPiece: BKey = (_s, m, c) => (m === 'dm' ? 'Mensaje directo (dm)' : (c ?? null));
+const bKeyPiece: BKey = (_s, m, c) => (m === 'dm' ? 'Mensaje directo (dm)' : maskUtmContent(c ?? null));
 import { PRODUCT_TYPE_VALUES } from '../../common/enum-values';
 import {
   applySmallCells,
@@ -105,8 +105,9 @@ import {
   type DimensionRow,
   type SafeRow,
 } from './small-cells';
+import { maskUtmContent } from './marketing-utm-content';
 import { MarketingAnnotationsService, type EmbeddedAnnotation } from './marketing-annotations.service';
-import { enforceFamily, type FamilyCell } from './marketing-populations';
+import { B2_DOORS, enforceFamily, type FamilyCell } from './marketing-populations';
 import { weeksTouchingMonth, type DayRange, type MarketingPeriod, type MarketingScreen } from './marketing-period';
 import type { AggTable, Cell, ScreenPayload } from './marketing-aggregates.types';
 
@@ -280,6 +281,8 @@ interface FamilyDims {
    * sin R3a local y nunca candidatas de R3b (`FamilyCell.fixed`). Lo oculto les llega por R2 (`forced`).
    */
   fixed?: string[];
+  /** §MKT.G: pedidos `utm_medium=paid` por fila de b3 (lo que `paid-orders` publica exacto). */
+  paidByPiece?: ReadonlyMap<string, number>;
 }
 /** `forced`: lo que cada tabla recibe como oculto forzado (R2 + familia); `hidden`: lo que acaba oculto (clave o CellId). */
 interface FamilyResult {
@@ -288,7 +291,32 @@ interface FamilyResult {
   hidden: Map<string, Set<string>>;
 }
 
+/** `a_<accessoryId>` de GA4 ⇒ los ids de accesorio (`parseMeasurementItemId` no los trata: d1 es solo de cartas). */
+const accessoryIdsOf = (ids: string[]): string[] =>
+  ids.filter((id) => id.startsWith(ITEM_ID_PREFIX.accessory) && id.length > ITEM_ID_PREFIX.accessory.length).map((id) => id.slice(ITEM_ID_PREFIX.accessory.length));
+
 const small = (n: number): boolean => n > 0 && n < SMALL_CELL_THRESHOLD;
+
+/**
+ * §MKT.G «Anti-despeje»: ¿`paid-orders` ya publica exacta esta celda de pedidos? b2 «Promoción» y b3 solo-paid
+ * (g1 entera, en su bucle).
+ */
+function paidPublished(d: FamilyDims, t: string, r: ComponentRow): boolean {
+  if (t === 'b2') return r.key === B2_DOORS.paid;
+  if (t !== 'b3') return false;
+  const paid = d.paidByPiece?.get(r.key) ?? 0;
+  return paid > 0 && paid === r.parts.pedidos.subjects;
+}
+
+/** §MKT.G: en b3 mixta, total − pagado = lo NO pagado; si son 1-4 la celda de pedidos se oculta (en `small_cells`). */
+function paidMixedHidden(d: FamilyDims, forced0: Map<string, Set<string>>): Map<string, Set<string>> {
+  const forced = new Map([...forced0].map(([t, s]) => [t, new Set(s)]));
+  for (const r of d.parts.b3 ?? []) {
+    const paid = d.paidByPiece?.get(r.key) ?? 0;
+    if (paid > 0 && small(r.parts.pedidos.subjects - paid)) forced.set('b3', (forced.get('b3') ?? new Set<string>()).add(cellId(r.key, 'pedidos')));
+  }
+  return forced;
+}
 
 /** Estado LOCAL de cada tabla (R1, R2/forzadas, R3a): claves (una parte) o CellId (b1-b3). */
 function localHidden(d: FamilyDims, forced: Map<string, Set<string>>): Map<string, Set<string>> {
@@ -306,8 +334,9 @@ function familyCells(d: FamilyDims, hidden: Map<string, Set<string>>): FamilyCel
     for (const r of rows!) {
       for (const [part, p] of Object.entries(r.parts)) {
         const h = hidden.get(t)!.has(cellId(r.key, part));
-        cells.push({ table: t, key: r.key, part, column: part, value: p.count, hidden: h, small: small(p.subjects), fixed });
-        for (const [column, v] of Object.entries(p.money)) cells.push({ table: t, key: r.key, part, column, value: v, hidden: h, small: small(p.subjects), fixed });
+        const known = part === 'pedidos' && paidPublished(d, t, r);
+        cells.push({ table: t, key: r.key, part, column: part, value: p.count, hidden: h, small: small(p.subjects), fixed, known });
+        for (const [column, v] of Object.entries(p.money)) cells.push({ table: t, key: r.key, part, column, value: v, hidden: h, small: small(p.subjects), fixed, known });
       }
     }
   }
@@ -315,8 +344,9 @@ function familyCells(d: FamilyDims, hidden: Map<string, Set<string>>): FamilyCel
     const part = ONE_COUNT[t];
     for (const r of rows) {
       const h = hidden.get(t)!.has(r.key);
-      cells.push({ table: t, key: r.key, part, column: part, value: r.count, hidden: h, small: small(r.subjects) });
-      for (const [column, v] of Object.entries(r.money)) cells.push({ table: t, key: r.key, part, column, value: v, hidden: h, small: small(r.subjects) });
+      const known = t === 'g1';
+      cells.push({ table: t, key: r.key, part, column: part, value: r.count, hidden: h, small: small(r.subjects), known });
+      for (const [column, v] of Object.entries(r.money)) cells.push({ table: t, key: r.key, part, column, value: v, hidden: h, small: small(r.subjects), known });
     }
   }
   return cells;
@@ -328,7 +358,7 @@ function familyCells(d: FamilyDims, hidden: Map<string, Set<string>>): FamilyCel
  * Solo oculta ⇒ termina.
  */
 export function solveFamily(d: FamilyDims, forced0: Map<string, Set<string>>): { forced: Map<string, Set<string>>; hidden: Map<string, Set<string>> } {
-  const forced = new Map([...forced0].map(([t, s]) => [t, new Set(s)]));
+  const forced = paidMixedHidden(d, forced0);
   for (;;) {
     const hidden = localHidden(d, forced);
     const out = enforceFamily({ cells: familyCells(d, hidden), unmeasured: d.unmeasured });
@@ -365,6 +395,29 @@ const SOURCE_LEGEND: Record<string, string> = {
   SC: 'Search Console API — Fase 2',
   Srv: 'Conteo anónimo del servidor de la tienda',
 };
+
+/**
+ * LA consulta de «pedidos pagados por anuncio» (g1 y `GET …/paid-orders`, §MKT.G): `settledAt` en el rango, estado vendido, origen
+ * EFECTIVO (primer origen si hay; si no, el de la visita, §ORIGEN-VISITA) con medium `paid`, sin tráfico propio (MKT-V2 §4; por eso
+ * `findMany` y no `aggregate`: el patrón no se expresa en SQL).
+ */
+export async function paidAdOrders(prisma: Pick<PrismaService, 'order'>, p: DayRange): Promise<{ totalCents: number; content: string | null }[]> {
+  const rows = await prisma.order.findMany({
+    where: {
+      settledAt: mxRange(p.from, p.to),
+      status: { in: SOLD_STATUSES },
+      OR: [
+        { firstUtmSource: { not: null }, firstUtmMedium: 'paid' },
+        { firstUtmSource: null, visitUtmSource: { not: null }, visitUtmMedium: 'paid' },
+      ],
+    },
+    select: { ...ORIGIN_SELECT, totalCents: true },
+  });
+  return rows.flatMap((o) => {
+    const e = effectiveOrigin(o);
+    return e !== null && e.medium === 'paid' && !isInternalUtm(e.source, e.medium) ? [{ totalCents: o.totalCents, content: e.content }] : [];
+  });
+}
 
 @Injectable()
 export class MarketingAnalyticsService {
@@ -463,7 +516,7 @@ export class MarketingAnalyticsService {
    * f3/g1 y las columnas BD de b1-b3 (§MKT.H.9): con `on`, **o** con `off` si el periodo ya tiene algún pedido pagado con
    * `measurementConsentAnalytics IS NOT NULL` (la medición estuvo encendida y se apagó). Si no, Fase 0.
    */
-  private async originMeasured(p: DayRange): Promise<boolean> {
+  async originMeasured(p: DayRange): Promise<boolean> {
     if (this.measurement?.mode === 'on') return true;
     const n = await this.prisma.order.count({
       where: { settledAt: mxRange(p.from, p.to), status: { in: SOLD_STATUSES }, measurementConsentAnalytics: { not: null } },
@@ -788,8 +841,9 @@ export class MarketingAnalyticsService {
         d.unmeasured.push('b1', 'b2', 'b3', 'g1');
         return d;
       }
-      const b = await this.bDims(p);
+      const { paidByPiece, ...b } = await this.bDims(p);
       d.parts = b;
+      d.paidByPiece = paidByPiece;
       d.one.g1 = await this.g1Dims(p);
       return d;
     }
@@ -925,7 +979,9 @@ export class MarketingAnalyticsService {
     const title = 'Vistas sin venta';
     if (!views) return this.notMeasured('d2', title, 'mixed', this.ga4Reason());
     const sold = await this.soldIdsOf(period);
-    const candidates = [...views.entries()].filter(([id, v]) => v.views >= D2_MIN_VIEWS && !sold.has(id));
+    const viewed = [...views.entries()].filter(([, v]) => v.views >= D2_MIN_VIEWS);
+    for (const id of await this.soldAccessoryIds(period, viewed.map(([id]) => id))) sold.add(id);
+    const candidates = viewed.filter(([id]) => !sold.has(id));
     const nameOf = await this.itemNames(candidates.map(([id]) => id));
     const dims: DimensionRow[] = candidates
       .map(([id, v]) => ({ key: nameOf.get(id) ?? id, count: v.views, subjects: v.views, money: { carritoPct: v.views > 0 ? Math.round((v.carts / v.views) * 1000) / 10 : null } }))
@@ -967,12 +1023,28 @@ export class MarketingAnalyticsService {
     const sealedName = new Map(sealed.map((x) => [x.id, x.name]));
     const anchorName = new Map(anchors.map((a) => [a.cardId, a.sealedProductName ?? '']));
     const nameOf = new Map<string, string>();
+    const accessoryIds = accessoryIdsOf(ids);
+    if (accessoryIds.length > 0) {
+      const rows = await this.prisma.accessory.findMany({ where: { id: { in: accessoryIds } }, select: { id: true, name: true } });
+      for (const a of rows) nameOf.set(`${ITEM_ID_PREFIX.accessory}${a.id}`, a.name);
+    }
     for (const [id, p] of parsed) {
       const n =
         p?.table === 'card' ? cardName.get(p.id) : p?.table === 'sealedProduct' ? sealedName.get(p.id) : p?.table === 'sealedAnchor' ? anchorName.get(p.id) || `${UNIDENTIFIED_SEALED_NAME} (${p.id})` : undefined;
       if (n) nameOf.set(id, n);
     }
     return nameOf;
+  }
+
+  /** §14.4: de los `a_<accessoryId>` vistos en GA4, los que se vendieron en el periodo (líneas de accesorio, no `OrderItem`). */
+  private async soldAccessoryIds(p: DayRange, ids: string[]): Promise<string[]> {
+    const accessoryIds = accessoryIdsOf(ids);
+    if (accessoryIds.length === 0) return [];
+    const lines = await this.prisma.orderAccessoryLine.findMany({
+      where: { accessoryId: { in: accessoryIds }, order: { settledAt: mxRange(p.from, p.to), status: { in: SOLD_STATUSES } } },
+      select: { accessoryId: true },
+    });
+    return lines.map((l) => `${ITEM_ID_PREFIX.accessory}${l.accessoryId}`);
   }
 
   /** `itemId` canónicos vendidos en el periodo (§MKT.H.4, `measurementItemOf` del snapshot congelado) — para d2. */
@@ -1572,7 +1644,7 @@ export class MarketingAnalyticsService {
    * (`PAID_ORIGIN`, sujeto = pedido) y `solicitudes`→`mxnOfertado` (`REQ_ORIGIN`, sujeto = solicitud). Cada componente con su
    * propio umbral (R1): ⛔ nunca la suma de los dos (SEC-MKT-1). Una sola lectura para las tres tablas.
    */
-  private async bDims(p: DayRange): Promise<Record<'b1' | 'b2' | 'b3', ComponentRow[]>> {
+  private async bDims(p: DayRange): Promise<Record<'b1' | 'b2' | 'b3', ComponentRow[]> & { paidByPiece: Map<string, number> }> {
     const range = mxRange(p.from, p.to);
     const [allOrders, allRequests] = await Promise.all([
       this.prisma.order.findMany({
@@ -1614,7 +1686,12 @@ export class MarketingAnalyticsService {
           },
         }));
     };
-    return { b1: rowsOf(bKeyOrigin), b2: rowsOf(bKeyDoor), b3: rowsOf(bKeyPiece) };
+    const paidByPiece = new Map<string, number>();
+    for (const o of orders) {
+      const k = o.eff.medium === 'paid' ? bKeyPiece(o.eff.source, o.eff.medium, o.eff.content, o.eff.kind) : null;
+      if (k !== null) paidByPiece.set(k, (paidByPiece.get(k) ?? 0) + 1);
+    }
+    return { b1: rowsOf(bKeyOrigin), b2: rowsOf(bKeyDoor), b3: rowsOf(bKeyPiece), paidByPiece };
   }
 
   /** b4 (§MKT.H.9) — Google orgánico, Directo, Referencias por dominio, Asistentes de IA (misma consulta que a4). */
@@ -1736,24 +1813,8 @@ export class MarketingAnalyticsService {
 
   /** g1 (dimensión única): pedidos cobrados en el rango con primer origen `paid`, y su MX$ con IVA. */
   private async g1Dims(p: DayRange): Promise<DimensionRow[]> {
-    // Base de b1-b3 (`PAID_ORIGIN`, §MKT.H.14): sin `firstUtmSource` no entra, para que g1 ≡ b2[Promoción] sea identidad exacta.
-    // MKT-V2 §4: igual que b1-b3, sin tráfico propio (por eso `findMany` y no `aggregate`: el patrón no se expresa en SQL).
-    const rows = await this.prisma.order.findMany({
-      where: {
-        settledAt: mxRange(p.from, p.to),
-        status: { in: SOLD_STATUSES },
-        // §ORIGEN-VISITA: origen efectivo = primer origen si hay; si no, el de visita.
-        OR: [
-          { firstUtmSource: { not: null }, firstUtmMedium: 'paid' },
-          { firstUtmSource: null, visitUtmSource: { not: null }, visitUtmMedium: 'paid' },
-        ],
-      },
-      select: { ...ORIGIN_SELECT, totalCents: true },
-    });
-    const own = rows.filter((o) => {
-      const e = effectiveOrigin(o);
-      return e !== null && e.medium === 'paid' && !isInternalUtm(e.source, e.medium);
-    });
+    // Base de b1-b3 (`PAID_ORIGIN`, §MKT.H.14), para que g1 ≡ b2[Promoción] sea identidad exacta.
+    const own = await paidAdOrders(this.prisma, p);
     const cents = own.reduce((n, o) => n + o.totalCents, 0);
     return [{ key: G1_KEY, count: own.length, subjects: own.length, money: { mxn: centsToPesos(cents) } }];
   }
@@ -1904,7 +1965,9 @@ export class MarketingAnalyticsService {
     if (itemRows) {
       const views = itemViews(itemRows);
       const sold = await this.soldIdsOf(period);
-      const cand = [...views.entries()].filter(([id, v]) => v.views >= AV3_MIN_VIEWS && v.carts <= AV3_MAX_CARTS && !sold.has(id)).sort((a, b) => b[1].views - a[1].views || a[0].localeCompare(b[0])).slice(0, 10);
+      const viewed = [...views.entries()].filter(([, v]) => v.views >= AV3_MIN_VIEWS && v.carts <= AV3_MAX_CARTS);
+      for (const id of await this.soldAccessoryIds(period, viewed.map(([id]) => id))) sold.add(id);
+      const cand = viewed.filter(([id]) => !sold.has(id)).sort((a, b) => b[1].views - a[1].views || a[0].localeCompare(b[0])).slice(0, 10);
       const names = await this.itemNames(cand.map(([id]) => id));
       items = cand.map(([id, v]) => ({ name: names.get(id) ?? id, views: v.views, carts: v.carts, sold: false }));
     }

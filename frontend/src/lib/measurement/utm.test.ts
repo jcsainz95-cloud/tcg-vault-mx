@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  MEASUREMENT_QUERY_ALLOWLIST,
-  isPixelSafeDocument,
-  isPixelSafeUrl,
-  parseFirstUtm,
-  sanitizeMeasurementUrl,
-  sanitizePath,
-  utmFromSearch,
-} from './utm';
+import { MEASUREMENT_QUERY_ALLOWLIST, isPixelSafeDocument, isPixelSafeUrl, parseFirstUtm, sanitizeMeasurementUrl, sanitizePath, utmFromSearch } from './utm';
 
 /** C-F4 (API_CONTRACT §MKT.H.11) — el saneador de URL deja solo origen + ruta + `utm_*` válidos. */
 describe('C-F4 · sanitizeMeasurementUrl', () => {
@@ -153,5 +145,32 @@ describe('checkoutReferrer (§MKT-V2 6.8, page_referrer del checkout)', () => {
     expect(checkoutReferrer('', own)).toBe('');
     expect(checkoutReferrer('ftp://x/y', own)).toBe('');
     expect(checkoutReferrer(null, own)).toBe('');
+  });
+});
+
+describe('§MKT.H · query del píxel en /accesorios (`category` del enum y `page` de 1 a 3 dígitos)', () => {
+  const list = 'https://tcghunt.mx/es/accesorios';
+  it.each([`${list}?category=binders`, `${list}?category=binders&page=2`, `${list}?page=999&utm_source=ig`])('seguro: %s', (u) => {
+    expect(isPixelSafeUrl(u)).toBe(true);
+    expect(sanitizeMeasurementUrl(u, 'pixel')).toBe(u.includes('utm_source') ? `${list}?utm_source=ig&page=999` : u);
+  });
+
+  it.each([
+    `${list}?q=binder`,
+    `${list}?category=binders&q=x`,
+    `${list}?category=otra`,
+    `${list}?page=1000`,
+    `${list}?page=a`,
+    'https://tcghunt.mx/es/accesorios/acc-1?category=binders',
+    'https://tcghunt.mx/es/catalog?category=binders',
+    'https://tcghunt.mx/es/catalog?page=2',
+  ])('NO seguro (sin píxel): %s', (u) => {
+    expect(isPixelSafeUrl(u)).toBe(false);
+  });
+
+  it('GA4 sigue solo con utm_*; un referente con categoría no bloquea la ficha', () => {
+    expect(sanitizeMeasurementUrl(`${list}?category=binders&page=2&utm_source=ig`, 'ga4')).toBe(`${list}?utm_source=ig`);
+    expect(isPixelSafeDocument(`${list}/acc-1`, `${list}?category=binders`)).toBe(true);
+    expect(isPixelSafeDocument(`${list}/acc-1`, `${list}?q=binder`)).toBe(false);
   });
 });

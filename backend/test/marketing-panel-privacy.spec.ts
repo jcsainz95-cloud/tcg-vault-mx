@@ -73,7 +73,7 @@ function build(sales: Sale[], opts: { paid?: { n: number; cents: number } } = {}
   const analytics = new MarketingAnalyticsService(prisma, { report: m.report } as never, { forPeriod: jest.fn().mockResolvedValue([]) } as never);
   const exporter = new MarketingExportService();
   const accessLog = { record: jest.fn().mockResolvedValue(undefined) };
-  const ctrl = new MarketingController(analytics, exporter, accessLog as never);
+  const ctrl = new MarketingController(analytics, exporter, accessLog as never, {} as never);
   return { ctrl, m };
 }
 

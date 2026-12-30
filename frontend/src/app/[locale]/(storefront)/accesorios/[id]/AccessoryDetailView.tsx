@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
@@ -16,6 +16,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { AccessoryPhoto } from '@/components/domain/accessories/AccessoryPhoto';
 import { QuantityStepper } from '@/components/domain/accessories/QuantityStepper';
 import { SignedInAccessoryNotice } from '@/components/domain/accessories/SignedInNotice';
+import { trackAddAccessory, trackViewAccessory } from '@/lib/measurement/ecommerce';
 import { CartAddedToast } from '../../catalog/CartAddedToast';
 
 /**
@@ -33,6 +34,14 @@ export function AccessoryDetailView({ id }: { id: string }) {
   const [addedSignal, setAddedSignal] = useState(0);
   const dismissToast = useCallback(() => setAddedSignal(0), []);
   const reasonId = useId();
+  // §MKT.H `view_item`: una vez por accesorio cargado (un refetch no lo repite).
+  const viewed = useRef('');
+  const loaded = query.data;
+  useEffect(() => {
+    if (!loaded || viewed.current === loaded.id) return;
+    viewed.current = loaded.id;
+    trackViewAccessory(loaded);
+  }, [loaded]);
 
   if (query.isLoading) {
     return (
@@ -120,7 +129,7 @@ export function AccessoryDetailView({ id }: { id: string }) {
                 disabled={room === 0}
                 aria-describedby={room === 0 ? reasonId : undefined}
                 onClick={() => {
-                  cart.addAccessory(item.id, value);
+                  trackAddAccessory(item, cart.addAccessory(item.id, value));
                   setQty(1);
                   setAddedSignal(Date.now());
                 }}

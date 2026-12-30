@@ -18,7 +18,7 @@
  */
 
 /** CURP: 4 letras + 6 dígitos (fecha) + H/M + 5 letras + 1 alfanumérico + 1 dígito. */
-const CURP = /[a-z]{4}\d{6}[hm][a-z]{5}[a-z0-9]\d/;
+export const CURP = /[a-z]{4}\d{6}[hm][a-z]{5}[a-z0-9]\d/;
 /** RFC (persona física/moral): 3-4 letras + 6 dígitos (fecha) + 3 alfanuméricos (homoclave). */
 const RFC = /[a-z&ñ]{3,4}\d{6}[a-z0-9]{3}/;
 /** Correo electrónico (el `@` ya lo cubre, pero dejamos la forma explícita documentada). */

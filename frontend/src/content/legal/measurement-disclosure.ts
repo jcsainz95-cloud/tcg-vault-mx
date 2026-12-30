@@ -26,12 +26,14 @@ export interface MeasurementDisclosure {
   legalReviewWaivedByOwnerOn: string | null;
 }
 
-// Aprobado por el dueño el 2026-10-26 (HECHOS.md, «Aviso de privacidad con la medición: aprobado»); sin revisión
+// `2026-12-medicion-2` (§MKT-MEDIR-ACC): el aviso nombra accesorios y mazos ⇒ vuelve a preguntar a todos. La frase la
+// aprobó el dueño el 2026-12-30 15:23 UTC (HECHOS.md), que es la fecha `approvedByOwnerOn` de abajo.
+// Antes: aprobado por el dueño el 2026-10-26 (HECHOS.md, «Aviso de privacidad con la medición: aprobado»); sin revisión
 // legal externa por decisión del dueño del 2026-10-23 (HECHOS.md). ⛔ Sin `;` dentro del objeto: next.config.mjs lo
 // lee como texto hasta el primer `;`.
 export const MEASUREMENT_DISCLOSURE: MeasurementDisclosure | null = {
-  version: '2026-10-medicion-1',
-  approvedByOwnerOn: '2026-10-26',
+  version: '2026-12-medicion-2',
+  approvedByOwnerOn: '2026-12-30',
   legalReviewOn: null,
   legalReviewWaivedByOwnerOn: '2026-10-23',
 };

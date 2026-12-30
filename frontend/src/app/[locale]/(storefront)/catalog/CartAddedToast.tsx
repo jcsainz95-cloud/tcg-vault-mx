@@ -29,7 +29,13 @@ export function CartAddedToast({ signal, onDismiss }: { signal: number; onDismis
 
   return (
     // La región vive SIEMPRE en el DOM para que aria-live anuncie el cambio (§8.2).
-    <div role="status" aria-live="polite" className="pointer-events-none fixed bottom-5 right-5 z-50">
+    // MKT-Q6: sube lo que midan la barra fija y el aviso de cookies, para no tapar sus botones.
+    <div
+      role="status"
+      aria-live="polite"
+      style={{ bottom: 'calc(var(--sticky-bottom-h, 0px) + var(--consent-banner-h, 0px) + 1.25rem)' }}
+      className="pointer-events-none fixed right-5 z-50"
+    >
       {signal > 0 && (
         <div className="pointer-events-auto flex items-center gap-5 bg-ink px-5 py-4">
           <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-on-ink">

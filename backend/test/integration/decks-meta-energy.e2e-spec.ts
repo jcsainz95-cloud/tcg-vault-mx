@@ -132,6 +132,7 @@ describe('decks-meta energías y paquete (§AC.8, integración)', () => {
       expect(p.basicEnergy).toEqual({
         energyType: 'psychic',
         accessoryId: energyIds.psychic,
+        name: (await prisma.accessory.findUniqueOrThrow({ where: { id: energyIds.psychic } })).name,
         unitPriceCents: 500,
         soldOut: false,
         photo: accessoryPhotoOf(energyIds.psychic, PHOTO_V),
