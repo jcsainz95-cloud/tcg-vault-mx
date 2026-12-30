@@ -2571,7 +2571,9 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // ⭐ §LECTURA-2 — 172 → **177** (ratificado, API_CONTRACT_LECTURA_2 §4): `texto`, `diasMin`, `disponiblesMax`, `limit` y `cursor` de
     // `GET /lectura/inventario`: texto libre, enteros acotados y cursor opaco; ninguno es un conjunto de tokens.
     // Unión de boletos (E3, +3) y §LECTURA-2 (+5): 172 → **180**.
-    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(180);
+    // ⭐ §MKT.G — 180 → **187** (⚠️ PENDIENTE de ratificar por el arquitecto): los siete parámetros de periodo de
+    // `GET /admin/marketing/paid-orders` (formatos y prohibidos, igual que `aggregates`); ninguno es un conjunto de tokens.
+    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(187);
     // ⭐⭐ `R2a` — LA QUINTA PUERTA, que era la única sin techo Y la única que cruza por NOMBRE.
     //
     // `QA-M5` lo demostró con mutación (no leyendo): endpoint nuevo con `@Query('q')` + `@Query('date')`

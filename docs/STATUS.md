@@ -131,11 +131,11 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-29 · §BALL-ASC (D22) · rama `claude/project-thread-xerald`, sin push · pendiente qa + seguridad-lead
-- Hecho: `patternReverseOnly` (binder M1), `reverseNormal` en `…/versions`, `bulk-remove` por `versionKey` (422 `VERSION_CHOICE_REQUIRED`). Sin migración ni cambio de precio.
-- Medido: unitarias 12288/12288; integración tocada 26 suites 1547/1547 (`ball-asc` 8/8, concurrencia 20/20); tsc y lint 0. Rojo→verde visto. NO MEDIDO: suite de integración completa, CI, datos reales ASC/PRE, ficha pública antes/después.
-- Hallazgo (previo, sin tocar): el índice `GET …/master-sets` cuenta cualquier pieza (patrón, español) en `totalPieces`, `distinctCardsOwned` y `completionPct` (orden `completion_asc`); el «x de y» y % que pinta la pantalla (variantes) no cambian.
-- ABIERTO previos: `ivaReport` de la tienda, pedido devuelto entero ⇒ neto −1600 (esperado 0); NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` liga/patrón sin ancla.
+## Backend (backend) — 2026-12-30 · §MKT.G `paid-orders` · rama `claude/project-thread-ltqwty`, sin push · pendiente qa + seguridad-lead
+- Hecho: `GET /admin/marketing/paid-orders` (consulta única con g1); celdas pagadas = conocidas al planificar la familia; b3 mixta (resto 1-4) se oculta; d2/AV3 nombran y descuentan accesorios `a_`. Sin migración.
+- Medido: `npm test` 12298/12298; integración `marketing|enum-query|lectura` 1364/1364; lint y tsc 0. Rojo→verde visto. NO MEDIDO: suite de integración completa, CI, datos reales, GA4 real.
+- Para arquitecto/seguridad: con las `/ paid` conocidas, un `fuente / paid` con 1-4 pedidos se puede restar (b2 «Promoción» − b1), aunque `paid-orders` no da la fuente; tope de `NO_ENUM_POR_RUTA` 180→187 sin ratificar.
+- ABIERTO previos: `ivaReport` de la tienda, pedido devuelto entero ⇒ neto −1600 (esperado 0); NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` liga/patrón sin ancla; índice `GET …/master-sets` cuenta patrón/español en `totalPieces` y %.
 
 ## Frontend (frontend) — 2026-12-29 · **§BALL-ASC pantalla HECHA** · rama `claude/project-thread-xerald`, sin push · pendiente qa + seguridad-lead
 - M1: casilla «Reverse · patrón» (no cuenta como faltante), alta rápida solo con patrones cuando `reverseNormal=false`, baja rápida por versión (`versionKey`, 422 `VERSION_CHOICE_REQUIRED`). Publicar junto con el back.

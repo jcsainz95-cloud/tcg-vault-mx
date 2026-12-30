@@ -351,6 +351,14 @@ export const NO_ENUM_POR_RUTA: readonly string[] = [
   // (`YYYY-MM-DD`, lunes) y `month` (`YYYY-MM`) son FORMATOS; `from`/`to`/`day`/`preset` son PROHIBIDOS en estas cinco
   // rutas (dominio aceptado VACÍO: cualquier valor no vacío ⇒ `400`) y se declaran con nombre solo para que lleguen a la
   // validación. Las dos de `annotations` son días `YYYY-MM-DD`. Autorizado: tope +37 (70 → 107).
+  // §MKT.G (2026-12-30): mismos siete parámetros de periodo que `aggregates`.
+  'GET /admin/marketing/paid-orders::week',
+  'GET /admin/marketing/paid-orders::weekStart',
+  'GET /admin/marketing/paid-orders::month',
+  'GET /admin/marketing/paid-orders::from',
+  'GET /admin/marketing/paid-orders::to',
+  'GET /admin/marketing/paid-orders::day',
+  'GET /admin/marketing/paid-orders::preset',
   'GET /admin/marketing/aggregates::week',
   'GET /admin/marketing/aggregates::weekStart',
   'GET /admin/marketing/aggregates::month',

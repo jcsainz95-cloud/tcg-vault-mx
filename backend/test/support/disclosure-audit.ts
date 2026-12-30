@@ -154,6 +154,10 @@ export const POPULATION_ORACLES: Record<PopulationId | 'CS_LEAD' | 'CS_SIGNUP', 
 // persona queda a la vista o se despeja cruzando tablas:
 //   D1 · conteo visible cuyo oráculo es 0 < N < 5;  D2 · MX$ visible de un componente con el conteo oculto;
 //   A1 · celda (conteo) con N < 5 despejable fuera de X1;  A2 · MX$ con N < 5 despejable (⛔ nunca X1).
+//   D3 · §MKT.G: fila de b3 mixta cuyo resto NO pagado (total − lo que publica `paid-orders`) es 0 < N < 5, a la vista.
+//
+// §MKT.G «Anti-despeje»: `GET …/paid-orders` publica exactos los pedidos pagados (y sus centavos) con `utm_medium=paid`. Aquí esas
+// celdas son CONSTANTES (b1 «… / paid», b2 «Promoción», g1, b3 solo-paid): ni incógnitas ni auditadas por A1/A2 (D1/D2 sí).
 // Despejable: incógnitas = celdas no publicadas como número; la celda se despeja ⇔ rango(A) = rango(A sin su columna) + 1
 // (el criterio de rango; el servicio usa forma escalonada: dos caminos distintos para el mismo hecho). Enteros `bigint`.
 
@@ -186,7 +190,7 @@ export interface AuditPeriod {
   tables: AuditPublishedTable[];
 }
 export interface AuditFinding {
-  rule: 'D1' | 'D2' | 'A1' | 'A2';
+  rule: 'D1' | 'D2' | 'A1' | 'A2' | 'D3';
   period: string;
   table: string;
   key: string;
@@ -402,9 +406,21 @@ export function auditDisclosure(
   const v = (c: Ctx, t: string, key: string, col: string) => `${c.p.label}|${t}|${key}|${col}`;
   /** Incógnitas de UNA celda (vacío ⇒ constante: publicada como número, o fila inexistente ⇒ 0). */
   const isKnown = (t: string, col: string) => (opts.known ?? []).some((k) => k.table === t && k.column === col);
+  /** Pedidos `utm_medium=paid` por `utm_content` en el rango (segunda implementación de lo que publica `paid-orders`). */
+  const paidByContent = (c: Ctx, content: string) => paid(world, c.p.range).filter((o) => o.firstUtmMedium === 'paid' && o.firstUtmContent === content).length;
+  const isPaidPublished = (c: Ctx, t: string, key: string, col: string) => {
+    if (col !== 'pedidos' && col !== 'mxnPedidos' && col !== 'mxn') return false;
+    if (t === 'g1') return true;
+    if (t === 'b1') return key.endsWith(' / paid');
+    if (t === 'b2') return key === 'Promoción';
+    if (t !== 'b3') return false;
+    const n = paidByContent(c, key);
+    return n > 0 && n === c.oracle.get('b3')!.get(key)?.pedidos;
+  };
   const cell = (c: Ctx, t: string, key: string, col: string, allUnknown: boolean): string[] => {
     if (AUDIT_ACCEPTED_TABLES.has(t) || !AUDIT_TABLES[t] || isKnown(t, col)) return [];
     if (!measured(c, t)) return [`?${c.p.label}|${t}|${key}|${col}`];
+    if (isPaidPublished(c, t, key, col)) return [];
     const row = rowOf(c, t, key);
     // En «ciego» (X1) toda celda que se PUEDE ocultar es incógnita; un 0 publicado no (R1/R3: nunca se oculta un 0).
     if (row) return isNum(row[col]) && (!allUnknown || row[col] === 0) ? [] : [v(c, t, key, col)];
@@ -477,6 +493,14 @@ export function auditDisclosure(
     for (const [t, spec] of Object.entries(AUDIT_TABLES)) {
       if (!measured(c, t)) continue;
       for (const [key, ns] of c.oracle.get(t)!) {
+        if (t === 'b3') {
+          const n = paidByContent(c, key);
+          const rest = (ns.pedidos ?? 0) - n;
+          const row = rowOf(c, t, key);
+          if (n > 0 && rest > 0 && rest < 5) {
+            for (const column of spec.parts.pedidos) if (row && isNum(row[column])) findings.push({ rule: 'D3', period: c.p.label, table: t, key, column });
+          }
+        }
         if (spec.acceptedRows?.includes(key)) continue;
         for (const [part, cols] of Object.entries(spec.parts)) {
           const n = ns[part] ?? 0;

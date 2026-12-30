@@ -18,6 +18,7 @@ import { MarketingTokenService } from './marketing-token.service';
 import { MarketingTokenAdminService } from './marketing-token-admin.service';
 import { MarketingTokensController } from './marketing-tokens.controller';
 import { MarketingAccessLogService } from './marketing-access-log.service';
+import { MarketingPaidOrdersService } from './marketing-paid-orders.service';
 import { MarketingQuoteCounterService } from './marketing-quote-counter.service';
 import { MarketingSearchMissController } from './marketing-search-miss.controller';
 import { MarketingSearchMissService } from './marketing-search-miss.service';
@@ -36,6 +37,7 @@ import { GOOGLE_READ_PORT, MarketingExternalSources, googleAuthReadPort } from '
     MarketingTokenService,
     MarketingTokenAdminService,
     MarketingAccessLogService,
+    MarketingPaidOrdersService,
     MarketingQuoteCounterService,
     MarketingSearchMissService,
     MarketingSearchVocabulary,
