@@ -51,10 +51,14 @@ function oldNotice(): LegalDocument {
 
 /** C-D1 (API_CONTRACT §MKT.H.11, ARCHITECTURE §14.1) — encender exige el aviso nuevo. */
 describe('C-D1 · puerta del aviso de medición', () => {
-  it('HOY el aviso real declara la medición (aprobado 2026-10-26, revisión renunciada 2026-10-23) y no tiene problemas', () => {
+  it('§MKT-MEDIR-ACC (criterio 26e): «Dónde se mide» nombra accesorios y mazos', () => {
+    expect(JSON.stringify(privacyNoticeEs)).toContain('las fichas de cartas, sellado y accesorios, los mazos («Meta decks»), el carrito y el pago');
+  });
+
+  it('HOY el aviso real declara la medición (aprobado 2026-12-30, revisión renunciada 2026-10-23) y no tiene problemas', () => {
     expect(MEASUREMENT_DISCLOSURE).toEqual({
-      version: '2026-10-medicion-1',
-      approvedByOwnerOn: '2026-10-26',
+      version: '2026-12-medicion-2',
+      approvedByOwnerOn: '2026-12-30',
       legalReviewOn: null,
       legalReviewWaivedByOwnerOn: '2026-10-23',
     });
@@ -66,7 +70,7 @@ describe('C-D1 · puerta del aviso de medición', () => {
     expect(ENCENDER_BLOCKERS).toEqual([]);
     expect(measurementGateProblems('on', privacyNoticeEs)).toEqual([]);
     expect(formatMeasurementNoticeReport('on', measurementGateProblems('on', privacyNoticeEs), MEASUREMENT_DISCLOSURE?.version ?? null)).toEqual([
-      'MEASUREMENT_NOTICE_OK mode=on version=2026-10-medicion-1',
+      'MEASUREMENT_NOTICE_OK mode=on version=2026-12-medicion-2',
     ]);
   });
 

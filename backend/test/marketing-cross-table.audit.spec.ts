@@ -324,6 +324,7 @@ describe('MKT-TL2 · casos con nombre (§MKT.H.14 prueba 3)', () => {
     const p = await published(w, W41);
     expectClean(auditDisclosure(w, [p], EQUATIONS));
     // Lo que seguridad reprodujo: b2[Promoción] − b1[instagram / paid] no puede quedar con los dos números a la vista.
+    // (MKTP-S1: `paid-orders` publica por `utm_content`, no por fuente ⇒ b1 «fuente / paid» es una celda normal.)
     const t = (id: string) => p.tables.find((x) => x.id === id)!;
     const promo = t('b2').rows.find((r) => r.puerta === 'Promoción')!;
     const ig = t('b1').rows.find((r) => r.origen === 'instagram / paid')!;
@@ -397,6 +398,52 @@ describe('MKT-TL2 · casos con nombre (§MKT.H.14 prueba 3)', () => {
     sessions(w, d, 4, 1, 1, 1);
     sessions(w, d, 5, 12, 2);
     expectClean(await audit(w, W41));
+  });
+});
+
+// ──────────────────────────────── §MKT.G · lo pagado es público (paid-orders) ────────────────────────────────
+
+describe('MKT-PAGADOS · lo que publica paid-orders es una constante (§MKT.G «Anti-despeje»)', () => {
+  const b = (p: AuditPeriod, t: 'b1' | 'b2' | 'b3', key: string) => p.tables.find((x) => x.id === t)!.rows.find((r) => r[{ b1: 'origen', b2: 'puerta', b3: 'pieza' }[t]] === key)!;
+
+  it('«lo pagado no sirve de tapadera»: instagram/bio 2 + instagram/paid 5 + google/organic 9 ⇒ se oculta google, no solo paid', async () => {
+    const w = world();
+    orders(w, 2, '2026-10-07', ['instagram', 'bio', null]);
+    orders(w, 5, '2026-10-07', ['instagram', 'paid', null]);
+    orders(w, 9, '2026-10-07', ['google', 'organic', null]);
+    const p = await published(w, W41);
+    expectClean(auditDisclosure(w, [p], EQUATIONS));
+    expect(b(p, 'b1', 'instagram / bio').pedidos).toBe('< 5');
+    expect(b(p, 'b1', 'google / organic').pedidos).toBe('oculta');
+  });
+
+  it.each([1, 4])('«b3 mixta»: 5 pagados + %i de bio con la misma pieza ⇒ la celda de pedidos se oculta (MX$ incluidos)', async (rest) => {
+    const w = world();
+    orders(w, 5, '2026-10-07', ['instagram', 'paid', 'pieza-x']);
+    orders(w, rest, '2026-10-07', ['instagram', 'bio', 'pieza-x']);
+    orders(w, 9, '2026-10-07', ['instagram', 'bio', 'pieza-y']);
+    const p = await published(w, W41);
+    expectClean(auditDisclosure(w, [p], EQUATIONS));
+    expect(b(p, 'b3', 'pieza-x')).toMatchObject({ pedidos: 'oculta', mxnPedidos: 'oculta' });
+  });
+
+  it('«(oculto)»: teléfono y CURP en utm_content caen en la misma fila de b3, sin el dato, y el auditor queda limpio (MKTP-S3)', async () => {
+    const w = world();
+    orders(w, 3, '2026-10-07', ['instagram', 'paid', '55-1234-5678']);
+    orders(w, 4, '2026-10-07', ['instagram', 'paid', 'gomc900101hdfrrl09']);
+    const p = await published(w, W41);
+    expectClean(auditDisclosure(w, [p], EQUATIONS));
+    expect(p.tables.find((x) => x.id === 'b3')!.rows.map((r) => [r.pieza, r.pedidos])).toEqual([['(oculto)', 7]]);
+  });
+
+  it('«b3 mixta con resto 5» y «solo-paid» siguen a la vista', async () => {
+    const w = world();
+    orders(w, 6, '2026-10-07', ['instagram', 'paid', 'pieza-x']);
+    orders(w, 5, '2026-10-07', ['instagram', 'bio', 'pieza-x']);
+    orders(w, 7, '2026-10-07', ['instagram', 'paid', 'pieza-y']);
+    const p = await published(w, W41);
+    expectClean(auditDisclosure(w, [p], EQUATIONS));
+    expect([b(p, 'b3', 'pieza-x').pedidos, b(p, 'b3', 'pieza-y').pedidos]).toEqual([11, 7]);
   });
 });
 

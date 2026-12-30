@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { measurementItemOf as browserItemOf, type MeasurementItemFacts } from './item';
+import { measurementAccessoryItemOf, measurementItemOf as browserItemOf, type MeasurementItemFacts } from './item';
 
 // La gemela del servidor corre en un PROCESO de Node aparte (Node ≥ 22.18 quita los tipos de un `.ts` sin dependencias
 // de ejecución, como `measurement-item.ts`): ni `tsc` del frontend recorre el backend (`@prisma/client`) ni Vite
@@ -69,5 +69,10 @@ describe('C-F8 × C-B10 · navegador y servidor dan el mismo item', () => {
       .map((f, i) => ({ f, browser: browserItemOf(f), server: server[i] }))
       .filter((d) => JSON.stringify(d.browser) !== JSON.stringify(d.server));
     expect(diffs).toEqual([]);
+  });
+
+  it('§MKT.H: el accesorio del navegador = el del servidor', () => {
+    const facts = [{ kind: 'accessory', accessoryId: 'acc-1', name: 'Binder' }, { kind: 'accessory', accessoryId: '', name: 'x' }];
+    expect(serverItems(facts)).toEqual(facts.map((f) => measurementAccessoryItemOf(f.accessoryId, f.name)));
   });
 });

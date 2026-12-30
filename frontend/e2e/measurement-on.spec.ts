@@ -314,12 +314,12 @@ test.describe('C-F5 · navegación dura hacia rutas excluidas', () => {
     });
   }
 
-  // v1.109: «Vende tus cartas» lleva a `/buylist`, que ya se mide; el enlace excluido del encabezado es «Decks».
-  test('clic en un enlace del encabezado (Decks) y del pie (Términos) ⇒ documento nuevo sin etiquetas', async ({ page, context }) => {
+  // §MKT.H: «Decks» ya se mide (como `/buylist`); el enlace excluido del encabezado es «Mi cuenta» (a login).
+  test('clic en un enlace del encabezado (Mi cuenta) y del pie (Términos) ⇒ documento nuevo sin etiquetas', async ({ page, context }) => {
     const { log, href } = await acceptOnCard(page, context);
     let before = log.measurement.length;
-    await page.locator('header').getByRole('link', { name: t('es', 'nav.decksMeta') }).first().click();
-    await page.waitForURL(/\/es\/decks-meta/);
+    await page.locator('header').getByRole('link', { name: t('es', 'nav.myAccount') }).first().click();
+    await page.waitForURL(/\/es\/login/);
     await settle(page);
     await expectCleanDocument(page);
     expect(log.measurement.slice(before)).toEqual([]);
@@ -1031,4 +1031,82 @@ test.describe('MKT-V2 · view_item al aceptar y tráfico propio', () => {
     await expect(banner(page)).toHaveCount(0);
     expect(log.measurement).toHaveLength(0);
   });
+});
+
+/**
+ * API_CONTRACT §MKT.H (criterio 26): accesorios y mazos se miden como las cartas. `fbevents.js` va interceptado,
+ * así que lo mandado a Meta queda en `fbq.queue` y lo de GA4 en `dataLayer`.
+ */
+test.describe('§MKT.H · accesorios y mazos', () => {
+  const sent = (page: Page) =>
+    page.evaluate(() => {
+      const w = window as unknown as { dataLayer?: ArrayLike<unknown>[]; fbq?: { queue?: ArrayLike<unknown>[] } };
+      const names = (list: ArrayLike<unknown>[] | undefined, kind: string) =>
+        (list ?? []).map((a) => Array.from(a)).filter((a) => a[0] === kind).map((a) => String(a[1]));
+      return { ga: names(w.dataLayer, 'event'), px: names(w.fbq?.queue, 'track') };
+    });
+  const has = async (page: Page, ga: string, px: string) => {
+    await expect.poll(async () => (await sent(page)).ga).toContain(ga);
+    await expect.poll(async () => (await sent(page)).px).toContain(px);
+  };
+
+  for (const path of ['/es/accesorios', '/es/accesorios?category=sleeves']) {
+    test(`entrada directa en ${path}: aviso, nada antes de aceptar; PageView, AddToCart y ViewContent`, async ({ page, context }) => {
+      const log = await setup(context);
+      await page.goto(path);
+      await expect(banner(page)).toBeVisible();
+      await settle(page);
+      expect(log.measurement).toEqual([]);
+      await banner(page).getByRole('button', { name: t('es', 'consent.accept') }).click();
+      await has(page, 'page_view', 'PageView');
+      const tile = page.locator('[data-testid^="accessory-tile-"]').filter({ has: page.getByRole('button') }).first();
+      await tile.getByRole('button').click();
+      await has(page, 'add_to_cart', 'AddToCart');
+      await tile.getByRole('link').first().click();
+      await page.waitForURL(/\/es\/accesorios\/[^/?]+$/);
+      await has(page, 'view_item', 'ViewContent');
+      expect(await page.locator('input[type="password"], input[type="email"], input[type="tel"], input[autocomplete^="cc-"]').count()).toBe(0);
+    });
+  }
+
+  test('mazo: «Agregar de jalón» manda add_to_cart / AddToCart', async ({ page, context }) => {
+    await setup(context);
+    await page.goto('/es/decks-meta');
+    await banner(page).getByRole('button', { name: t('es', 'consent.accept') }).click();
+    await has(page, 'page_view', 'PageView');
+    await page.locator('#main a[href*="/decks-meta/"]:not([href$="/pegar"])').first().click();
+    await page.getByRole('button', { name: t('es', 'decksMeta.addAll.button') }).click();
+    await has(page, 'add_to_cart', 'AddToCart');
+  });
+
+  for (const from of ['/es/accesorios', '/es/decks-meta/pegar']) {
+    test(`C-F5: de ${from} a /es/account ⇒ documento nuevo sin etiquetas`, async ({ page, context }) => {
+      await setup(context);
+      await page.goto(from);
+      await banner(page).getByRole('button', { name: t('es', 'consent.accept') }).click();
+      await has(page, 'page_view', 'PageView');
+      await page.evaluate(() => ((window as unknown as { __cf5?: number }).__cf5 = 1));
+      await page
+        .evaluate(() => (window as unknown as { next: { router: { push: (u: string) => void } } }).next.router.push('/es/account'))
+        .catch(() => undefined);
+      await page.waitForURL((u) => u.pathname !== from);
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __cf5?: number }).__cf5 ?? 0).catch(() => -1)).toBe(0);
+      await settle(page);
+      expect(await page.locator('script[data-th-measurement]').count()).toBe(0);
+    });
+  }
+});
+
+test('MKT-Q6: a 390 el aviso «Agregado al carrito» queda encima del aviso de cookies y no tapa sus botones', async ({ page, context }) => {
+  await setup(context);
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto('/es/accesorios');
+  await expect(banner(page)).toBeVisible();
+  await page.getByRole('button', { name: /^Agregar .* al carrito$/ }).first().click();
+  const toast = page.locator('[role="status"] > div.bg-ink').first();
+  await expect(toast).toBeVisible();
+  const tb = (await toast.boundingBox())!;
+  const bb = (await banner(page).boundingBox())!;
+  expect(tb.y + tb.height).toBeLessThanOrEqual(bb.y);
+  await page.getByTestId('consent-accept').click({ timeout: 2000 });
 });

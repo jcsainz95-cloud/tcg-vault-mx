@@ -87,10 +87,23 @@ describe('C-F6 · track() descarta lo que no está en la lista de §MKT.H.4', ()
     expect(r.fbq).toHaveBeenCalledWith('track', 'Purchase', expect.any(Object), { eventID: 'p_ord-1' });
   });
 
-  it('page_view no va al píxel (no está en la lista de nombres estándar de §MKT.H.4)', () => {
-    const r = rt({ pathname: '/es' });
+  it('§MKT.H: page_view va además al píxel como `PageView`, sin parámetros; en /card-show no', () => {
+    const r = rt({ pathname: '/es', href: 'https://tcghunt.mx/es' });
     trackWith(r, 'page_view', { page_location: 'https://tcghunt.mx/es' });
-    expect(r.fbq).not.toHaveBeenCalled();
+    expect(r.fbq).toHaveBeenCalledWith('track', 'PageView', {});
+    const cs = rt({ pathname: '/card-show', href: 'https://tcghunt.mx/card-show' });
+    trackWith(cs, 'page_view', { page_location: 'https://tcghunt.mx/card-show' });
+    expect(cs.fbq).not.toHaveBeenCalled();
+  });
+
+  it('§MKT.H: `quantity` viaja en items (ausente ⇒ no se inventa) y `num_items` cuenta unidades', () => {
+    const acc = { item_id: 'a_acc-1', item_name: 'Binder', item_category: 'accessory', price: 250, quantity: 3 };
+    const r = rt({ pathname: '/es/accesorios', href: 'https://tcghunt.mx/es/accesorios' });
+    trackWith(r, 'add_to_cart', { items: [acc, ITEM], value: 870.5 });
+    expect((r.gtag.mock.calls[0][2] as { items: unknown }).items).toEqual([acc, ITEM]);
+    expect(r.fbq).toHaveBeenCalledWith('track', 'AddToCart', {
+      value: 870.5, currency: 'MXN', content_ids: ['a_acc-1', 'card-1'], content_type: 'product', num_items: 4,
+    });
   });
 
   it('first_utm_* solo con analítica y cookie th_first_utm', () => {

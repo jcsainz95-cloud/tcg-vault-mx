@@ -26,6 +26,7 @@ vi.mock('@/i18n/navigation', () => ({
 import { GuestCheckoutView } from './GuestCheckoutView';
 import { clearAccessoryNotices } from './accessory-notice';
 import { setCheckoutViewport } from './test-viewport';
+import { setRuntimeConsent } from '@/lib/measurement/track';
 
 // Escritas para el layout de escritorio (`aside`); la barra fija móvil tiene su prueba propia (CheckoutPayBar.test.tsx).
 setCheckoutViewport('desktop');
@@ -242,6 +243,51 @@ describe('AC-UX-5 (AC-F4) · «¿Te falta algo?»', () => {
     expect(within(section).getByRole('button', { name: /En el carrito/ })).toBeDisabled();
     await user.click(within(section).getByRole('button', { name: 'No, gracias' }));
     expect(screen.queryByRole('region', { name: '¿Te falta algo?' })).toBeNull();
+  });
+
+  it.each([
+    { caso: 'con consentimiento ⇒ un add_to_cart con id, nombre y precio', qty: 0, consent: true, eventos: 1 },
+    { caso: 'si no entró nada (ya había 99) ⇒ nada', qty: 99, consent: true, eventos: 0 },
+    { caso: 'sin consentimiento ⇒ nada', qty: 0, consent: false, eventos: 0 },
+  ])('§MKT.H · «Agregar» desde «¿Te falta algo?»: $caso', async ({ qty, consent, eventos }) => {
+    vi.stubEnv('NEXT_PUBLIC_MEASUREMENT_MODE', 'on');
+    window.history.replaceState(null, '', '/es/checkout');
+    setRuntimeConsent({ analytics: consent, ads: consent });
+    const gtag = vi.fn();
+    const fbq = vi.fn();
+    const w = window as unknown as { gtag?: unknown; fbq?: unknown };
+    w.gtag = gtag;
+    w.fbq = fbq;
+    try {
+      const user = userEvent.setup();
+      // El servidor aún la sugiere aunque el carrito llegue al tope (`exclude` mockeado).
+      seedCart({ ids: ['inv-1002'], accessories: qty ? [{ id: 'acc-9', qty }] : [] });
+      vi.spyOn(api, 'getGuestCheckoutQuote').mockResolvedValue(guestQuote());
+      vi.spyOn(api, 'getAccessorySuggestions').mockResolvedValue({
+        items: [accCard({ id: 'acc-9', name: 'Deck box negra', priceCents: 15000 })],
+      });
+      render();
+      const section = await screen.findByRole('region', { name: '¿Te falta algo?' });
+      await user.click(within(section).getByRole('button', { name: 'Agregar Deck box negra al carrito' }));
+      const added = gtag.mock.calls.filter((c) => c[1] === 'add_to_cart').map((c) => c[2]);
+      const pixel = fbq.mock.calls.filter((c) => c[1] === 'AddToCart').map((c) => c[2]);
+      expect(added).toHaveLength(eventos);
+      expect(pixel).toHaveLength(eventos);
+      if (eventos) {
+        expect(added[0]).toMatchObject({
+          items: [{ item_id: 'a_acc-9', item_name: 'Deck box negra', item_category: 'accessory', price: 150, quantity: 1 }],
+          value: 150,
+          currency: 'MXN',
+        });
+        expect(pixel[0]).toMatchObject({ content_ids: ['a_acc-9'], value: 150, num_items: 1 });
+      }
+    } finally {
+      vi.unstubAllEnvs();
+      setRuntimeConsent(null);
+      delete w.gtag;
+      delete w.fbq;
+      window.history.replaceState(null, '', '/');
+    }
   });
 
   it('con items: [] no hay sección (nunca recuadro vacío)', async () => {

@@ -25,6 +25,7 @@ import { MarketingApiTokenGuard, type MarketingTokenRequest } from './marketing-
 import { MarketingAnalyticsService } from './marketing-analytics.service';
 import { MarketingExportService } from './export/marketing-export.service';
 import { MarketingAccessLogService } from './marketing-access-log.service';
+import { MarketingPaidOrdersService, type PaidOrdersResponse } from './marketing-paid-orders.service';
 import {
   MARKETING_SCREENS,
   marketingPeriodOptions,
@@ -56,6 +57,7 @@ export class MarketingController {
     private readonly analytics: MarketingAnalyticsService,
     private readonly exporter: MarketingExportService,
     private readonly accessLog: MarketingAccessLogService,
+    private readonly paid: MarketingPaidOrdersService,
   ) {}
 
   /**
@@ -100,6 +102,36 @@ export class MarketingController {
       rowCount: payload.tables.reduce((m, t) => m + t.rows.length, 0),
     });
     return payload;
+  }
+
+  /**
+   * `GET /admin/marketing/paid-orders` (§MKT.G; dueño 2026-12-30) — pedidos pagados y centavos cobrados EXACTOS por anuncio
+   * (`utm_medium=paid`, por `utm_content`), solo periodo cerrado. Misma puerta que `aggregates`.
+   */
+  @Public()
+  @UseGuards(MarketingApiTokenGuard)
+  @Get('paid-orders')
+  @Header('Cache-Control', 'no-store')
+  async paidOrders(
+    @Req() req: MarketingTokenRequest,
+    @Query('week') week?: string,
+    @Query('weekStart') weekStart?: string,
+    @Query('month') month?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('day') day?: string,
+    @Query('preset') preset?: string,
+  ): Promise<PaidOrdersResponse> {
+    const period = resolveMarketingPeriod(this.periodQuery(week, weekStart, month, from, to, day, preset), new Date());
+    const body = await this.paid.report(period);
+    await this.accessLog.record({
+      tokenId: req.marketingToken?.id ?? null,
+      screen: 'paid-orders',
+      format: 'json',
+      filters: { period: period.label, kind: period.kind },
+      rowCount: body.rows.length,
+    });
+    return body;
   }
 
   // ─────────────────────────── Pantalla del panel (sesión admin con marketing:read) ───────────────────────────

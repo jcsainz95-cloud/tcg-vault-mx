@@ -19,7 +19,14 @@ import { AccessoryPhoto } from '@/components/domain/accessories/AccessoryPhoto';
 /** CHK-MOVIL.2.5: tope de tarjetas de sugerencia. */
 export const MAX_SUGGESTIONS = 3;
 
-export function AccessorySuggestions({ exclude, onAdd }: { exclude: string[]; onAdd: (id: string) => void }) {
+export function AccessorySuggestions({
+  exclude,
+  onAdd,
+}: {
+  exclude: string[];
+  /** La sugerencia tal como la da el servidor: la medición necesita nombre y precio (§MKT.H). */
+  onAdd: (item: { id: string; name: string; priceCents: number }) => void;
+}) {
   const t = useTranslations('checkout.suggestions');
   const locale = useLocale() as AppLocale;
   const [hidden, setHidden] = useState(false);
@@ -61,7 +68,7 @@ export function AccessorySuggestions({ exclude, onAdd }: { exclude: string[]; on
                 disabled={added}
                 aria-label={added ? undefined : t('addAria', { name: it.name })}
                 onClick={() => {
-                  onAdd(it.id);
+                  onAdd({ id: it.id, name: it.name, priceCents: it.priceCents });
                   setAddedHere((a) => [...a, it.id]);
                 }}
               >

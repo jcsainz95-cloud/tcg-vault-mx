@@ -21,6 +21,9 @@
  * regularizar: se pone el dato, `pendingOwnerData: []`, se quita la frase fija y se sube
  * `version`/`updatedAt`.
  *
+ * ✏ 2026-12-30: `updatedAt` sube con la frase de medición de accesorios y mazos (sí del dueño, HECHOS.md); `version`
+ * del aviso no cambia: lo que vuelve a preguntar es `measurement-disclosure.ts`.
+ *
  * Vive aquí y no en `messages/*.json` (§4.63.7): es largo, se valida palabra por palabra, no pasa
  * por la paridad de traducciones y no choca con las ramas que editan `messages/`.
  * Formato mínimo de los textos: `**negrita**` y `[marcador]`.
@@ -100,7 +103,7 @@ export const PROVISIONAL_FISCAL_TEXT =
 export const privacyNoticeEs: LegalDocument = {
   version: '0.8-provisional-2026-12-09',
   pendingOwnerData: ['razonSocial', 'rfc', 'domicilio'],
-  updatedAt: '9 de diciembre de 2026',
+  updatedAt: '30 de diciembre de 2026',
   measurementDisclosure: MEASUREMENT_DISCLOSURE,
   title: 'Aviso de privacidad integral — TCG HUNT',
   sections: [
@@ -343,7 +346,7 @@ export const privacyNoticeEs: LegalDocument = {
         { type: 'p', text: VISIT_ORIGIN_NOTICE },
         { type: 'p', text: '**Qué se mide:** las páginas que visitas (sin datos personales en la dirección), los productos que ves, agregas al carrito o compras, el monto, el envío y la forma de pago que eliges (por ejemplo, tarjeta), los clics para escribirnos por WhatsApp o mensaje, cuánto tarda en aparecer el botón de compra, cuántos resultados da una búsqueda (no lo que buscaste) y de qué publicación llegaste. Cuando completas una compra o una solicitud de venta, nuestro servidor también avisa a Google y a Meta, según lo que hayas aceptado, con el número interno del pedido o de la solicitud, los productos y el monto.' },
         { type: 'p', text: '**Qué no se envía nunca:** tu nombre, correo, teléfono, dirección, código postal, datos de tarjeta, CLABE, INE, RFC, el número de pedido que tú ves (TCG-…) ni lo que escribes en los formularios. **Tampoco se envían cifrados** (lo que a veces se llama «hash»): simplemente no salen. Como pasa en cualquier sitio que usa estas herramientas, cuando tu navegador se conecta con Google o con Meta, ellos ven tu dirección IP y el tipo de navegador; desde nuestros servidores no les enviamos tu IP.' },
-        { type: 'p', text: '**Dónde se mide y dónde no:** solo medimos en la portada, el catálogo y las fichas de cartas y sellado, el carrito y el pago, las guías, las preguntas frecuentes, «Cómo funciona» y el cotizador de venta. **No hay ninguna herramienta de medición** en tu cuenta, tu bóveda, el paso donde capturas tu CLABE y tu INE para vendernos cartas, el detalle de tus solicitudes de venta, el inicio de sesión y las contraseñas, el seguimiento de tus pedidos ni en este aviso. En la página de pago las herramientas están configuradas para no recoger lo que escribes. En la página del **Card Show** solo usamos Google Analytics para contar visitas: no usamos Meta y no medimos lo que escribes en sus formularios.' },
+        { type: 'p', text: '**Dónde se mide y dónde no:** solo medimos en la portada, el catálogo y las fichas de cartas, sellado y accesorios, los mazos («Meta decks»), el carrito y el pago, las guías, las preguntas frecuentes, «Cómo funciona» y el cotizador de venta. **No hay ninguna herramienta de medición** en tu cuenta, tu bóveda, el paso donde capturas tu CLABE y tu INE para vendernos cartas, el detalle de tus solicitudes de venta, el inicio de sesión y las contraseñas, el seguimiento de tus pedidos ni en este aviso. En la página de pago las herramientas están configuradas para no recoger lo que escribes. En la página del **Card Show** solo usamos Google Analytics para contar visitas: no usamos Meta y no medimos lo que escribes en sus formularios.' },
         { type: 'p', text: '**Si eliges «Solo lo necesario»:** no se carga nada de Google ni de Meta. Solo cuando completas una compra o una solicitud de venta, nuestro servidor le avisa a Google Analytics que ocurrió (productos y monto), con un identificador al azar que no es tuyo ni de tu navegador, para que nuestras cifras de ventas cuadren. A Meta no le avisamos nada.' },
         { type: 'p', text: '**Cambiar de opinión:** puedes cambiar tu elección cuando quieras con el botón «Preferencias de cookies», que está al final de este apartado y en el pie de la tienda. Si quitas un permiso, borramos las cookies de esa medición que podemos borrar (th_first_utm, _ga, _fbp, _fbc) y la página se recarga sin esas herramientas. Lo que ya se envió antes de cambiar queda con Google o con Meta según sus propios avisos.' },
         { type: 'p', text: '**Cookies de otros servicios:** nuestro procesador de pagos (**Stripe**) y, si eliges entrar con Google, **Google**, pueden usar sus propias cookies para prevenir fraudes y para el acceso; en la página del Card Show, el mapa de Google también puede usarlas. Se rigen por sus avisos de privacidad. Puedes borrar todo desde la configuración de tu navegador; si lo haces, se cerrará tu sesión, se vaciará tu carrito y te volveremos a preguntar por las cookies.' },

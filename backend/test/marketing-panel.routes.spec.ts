@@ -6,7 +6,7 @@
  *    `@Public()` ⇒ el token opaco no es JWT ⇒ 401; sesión sin permiso ⇒ 403.
  *  - Las tres de `admin/marketing/tokens`: `@Roles(super_admin)` (solo), ⛔ no `@Public()`, ⛔ no se conforman con
  *    `marketing_read` (leer y emitir credencial no son el mismo poder).
- *  - `MarketingApiTokenGuard` montado SOLO en `GET admin/marketing/aggregates` (en todo el grafo).
+ *  - `MarketingApiTokenGuard` montado SOLO en `GET admin/marketing/aggregates` y `paid-orders` (§MKT.G).
  *  - `Cache-Control: no-store` declarado en panel, periods y POST tokens.
  */
 import { RequestMethod } from '@nestjs/common';
@@ -126,8 +126,15 @@ describe('§MKT.G.9 (2) — metadatos de ruta: panel, periods, tokens', () => {
     expect(noStore(find(RequestMethod.POST, 'admin/marketing/tokens'))).toBe(true);
   });
 
-  it('MarketingApiTokenGuard está montado SOLO en GET admin/marketing/aggregates (en todo el grafo)', () => {
+  it('MarketingApiTokenGuard está montado SOLO en GET admin/marketing/aggregates y paid-orders (en todo el grafo)', () => {
     const con = rutas.filter((r) => guardsOf(r).includes(MarketingApiTokenGuard)).map((r) => `${RequestMethod[r.method]} ${r.path}`);
-    expect(con).toEqual(['GET admin/marketing/aggregates']);
+    expect(con.sort()).toEqual(['GET admin/marketing/aggregates', 'GET admin/marketing/paid-orders']);
+  });
+
+  it('GET admin/marketing/paid-orders (§MKT.G): @Public (se reautentica por token), no-store, sin permiso de sesión', () => {
+    const r = find(RequestMethod.GET, 'admin/marketing/paid-orders');
+    expect(effective<boolean>(IS_PUBLIC_KEY, r)).toBe(true);
+    expect(effective<Permission>(PERMISSION_KEY, r)).toBeUndefined();
+    expect(noStore(r)).toBe(true);
   });
 });

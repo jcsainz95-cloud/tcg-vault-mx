@@ -121,7 +121,7 @@ function build(): Built {
   } as never;
   const analytics = new MarketingAnalyticsService(prisma, { report: m.report } as never, { forPeriod: m.forPeriod } as never);
   const accessLog = { record: jest.fn().mockResolvedValue(undefined) };
-  const ctrl = new MarketingController(analytics, {} as never, accessLog as never);
+  const ctrl = new MarketingController(analytics, {} as never, accessLog as never, {} as never);
   return { ctrl, accessLog, m };
 }
 

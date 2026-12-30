@@ -380,7 +380,7 @@ export class DecksMetaService {
   ): Promise<Map<EnergyType, EnergyProduct>> {
     const rows = await db.accessory.findMany({
       where: { active: true, category: AccessoryCategory.energy, energyType: { not: null } },
-      select: { id: true, energyType: true, priceCents: true, stockQty: true, reservedQty: true, photoVersion: true },
+      select: { id: true, name: true, energyType: true, priceCents: true, stockQty: true, reservedQty: true, photoVersion: true },
     });
     const out = new Map<EnergyType, EnergyProduct>();
     for (const r of rows) {
@@ -388,6 +388,7 @@ export class DecksMetaService {
       const extra = Math.max(0, extraAvailableByAccessoryId?.get(r.id) ?? 0);
       out.set(r.energyType, {
         accessoryId: r.id,
+        name: r.name,
         energyType: r.energyType,
         priceCents: r.priceCents,
         availableQty: Math.max(0, r.stockQty - r.reservedQty) + extra,
@@ -716,6 +717,7 @@ function basicEnergyOf(line: StoredLine, products: ReadonlyMap<EnergyType, Energ
   return {
     energyType: t,
     accessoryId: p.accessoryId,
+    name: p.name,
     unitPriceCents: p.priceCents,
     soldOut: p.availableQty <= 0,
     photo: accessoryPhotoOf(p.accessoryId, p.photoVersion),

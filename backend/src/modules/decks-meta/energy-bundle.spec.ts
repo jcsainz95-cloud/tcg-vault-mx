@@ -24,7 +24,7 @@ function products(over: Partial<Record<EnergyType, Partial<EnergyProduct> | null
   const m = new Map<EnergyType, EnergyProduct>();
   for (const t of ALL_TYPES) {
     if (over[t] === null) continue; // sin producto activo de ese tipo
-    m.set(t, { accessoryId: `acc-${t}`, energyType: t, priceCents: 500, availableQty: 40, photoVersion: `ver${t}`, ...(over[t] ?? {}) });
+    m.set(t, { accessoryId: `acc-${t}`, name: `Energía ${t}`, energyType: t, priceCents: 500, availableQty: 40, photoVersion: `ver${t}`, ...(over[t] ?? {}) });
   }
   return m;
 }
