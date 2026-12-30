@@ -131,9 +131,9 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-29 · §BALL-ASC (D22) · rama `claude/project-thread-xerald`, sin push · pendiente qa + seguridad-lead
-- Hecho: `patternReverseOnly` (binder M1), `reverseNormal` en `…/versions`, `bulk-remove` por `versionKey` (422 `VERSION_CHOICE_REQUIRED`). Sin migración ni cambio de precio.
-- Medido: unitarias 12288/12288; integración tocada 26 suites 1547/1547 (`ball-asc` 8/8, concurrencia 20/20); tsc y lint 0. Rojo→verde visto. NO MEDIDO: suite de integración completa, CI, datos reales ASC/PRE, ficha pública antes/después.
+## Backend (backend) — 2026-12-30 · §BUSCADOR-COLECCION · rama `claude/project-thread-9gl9qf` · pendiente qa + seguridad-lead · §BALL-ASC fusionado `1c9d0dd`
+- Hecho: cada palabra de `q` casa también con `CardSet.name` (`common/card-search.ts`); en `searchCardsPage` lo que entra solo por colección va al final. Sin schema, endpoint ni forma nuevos. Ojo: un set cuyo nombre contenga la palabra buscada ya la suma, aunque su clave sea ambigua.
+- Medido: `npm test` 12304/12304; integración de buscadores y vecinos 22 suites 1573/1573 + `card-search` y `buylist-buscar-carta` 36/36; typecheck y lint 0; rojo→verde visto. Una palabra que casa colección usa el camino de varias consultas (p95 12.4 vs 3.4 ms, catálogo de prueba). NO MEDIDO: integración completa, CI, latencia con catálogo real, BCOL-12 (tras publicar).
 - Hallazgo (previo, sin tocar): el índice `GET …/master-sets` cuenta cualquier pieza (patrón, español) en `totalPieces`, `distinctCardsOwned` y `completionPct` (orden `completion_asc`); el «x de y» y % que pinta la pantalla (variantes) no cambian.
 - ABIERTO previos: `ivaReport` de la tienda, pedido devuelto entero ⇒ neto −1600 (esperado 0); NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` liga/patrón sin ancla.
 
