@@ -675,44 +675,61 @@ describe('v1.86⟨accesorios⟩ stream (A) — panel, tienda y fotos', () => {
   // ---------------------------------------------------------------- AC-B23 sugerencias
 
   describe('AC-B23 — sugerencias', () => {
-    it('2 «Sugerido» + el más vendido en 30 d; nunca inactivo, agotado, excluido ni energía; el dial cambia N', async () => {
+    it('surtido: uno por categoría, marcados primero, misma seed ⇒ misma respuesta; nunca inactivo, agotado, excluido ni energía; el dial cambia N', async () => {
       // Aislar: en este esquema solo hay datos de esta suite; se apagan los activos previos.
       await h.prisma.accessory.updateMany({ where: { active: true }, data: { active: false } });
       const tag = `${RUN}sug`;
-      const s1 = await ready({ name: `${tag} B sugerido`, suggested: true });
-      const s2 = await ready({ name: `${tag} a sugerido`, suggested: true });
-      const top = await ready({ name: `${tag} y top` });
-      const second = await ready({ name: `${tag} x segundo` });
-      const viejo = await ready({ name: `${tag} c vendido hace 40 d` });
-      const pend = await ready({ name: `${tag} d pedido pendiente` });
-      const resto = await ready({ name: `${tag} e resto` });
-      const agotado = await ready({ name: `${tag} 0 agotado`, suggested: true });
-      const inactivo = await ready({ name: `${tag} 0 inactivo`, suggested: true }, false);
-      const energia = await ready({ name: `${tag} 0 energía`, category: 'energy', energyType: 'grass', priceCents: 500, lengthMm: null, widthMm: null, heightMm: null, weightG: null });
-      for (const id of [s1, s2, top, second, viejo, pend, resto, inactivo, energia]) await setStock(id, 10);
+      const sl1 = await ready({ name: `${tag} sleeve marcado`, suggested: true });
+      const sl2 = await ready({ name: `${tag} sleeve suelto` });
+      const top = await ready({ name: `${tag} toploader`, category: 'toploaders' });
+      const bin = await ready({ name: `${tag} binder`, category: 'binders' });
+      const agotado = await ready({ name: `${tag} agotado`, category: 'playmats', suggested: true });
+      const inactivo = await ready({ name: `${tag} inactivo`, category: 'deck_boxes', suggested: true }, false);
+      const energia = await ready({ name: `${tag} energía`, category: 'energy', energyType: 'grass', priceCents: 500, lengthMm: null, widthMm: null, heightMm: null, weightG: null });
+      for (const id of [sl1, sl2, top, bin, inactivo, energia]) await setStock(id, 10);
       await setStock(agotado, 2, 2);
-      await soldLine(top, 5, new Date(Date.now() - 2 * 86400_000));
-      await soldLine(second, 2, new Date(Date.now() - 29 * 86400_000));
-      await soldLine(viejo, 50, new Date(Date.now() - 40 * 86400_000));
-      await soldLine(pend, 50, new Date(), 'pending');
-      await soldLine(energia, 99, new Date());
+      await soldLine(sl2, 50, new Date()); // las ventas no influyen
+
+      const get = async (qs = '') => {
+        const res = await h.api('GET', `/accessories/suggestions${qs}`);
+        expect(res.status).toBe(200);
+        return res.body.items.map((i: any) => i.id) as string[];
+      };
 
       await h.prisma.configSetting.deleteMany({ where: { key: 'accessory_suggestion_count' } });
       const r = await h.api('GET', '/accessories/suggestions');
       expect(r.status).toBe(200);
       expect(r.headers['cache-control']).toBe('public, max-age=60');
-      expect(r.body.items.map((i: any) => i.id)).toEqual([s2, s1, top]);
       for (const it of r.body.items) expect(Object.keys(it).sort()).toEqual(CARD_KEYS);
+
+      const orders = new Set<string>();
+      for (let seed = 0; seed < 20; seed++) {
+        const first = await get(`?seed=${seed}`);
+        expect([...first].sort()).toEqual([sl1, top, bin].sort());
+        expect(await get(`?seed=${seed}`)).toEqual(first);
+        orders.add(first.join());
+      }
+      expect(orders.size).toBeGreaterThan(1);
 
       const put = await h.api('PUT', '/admin/settings', { token: admin, json: { accessorySuggestionCount: 6 } });
       expect(put.status).toBe(200);
-      const six = await h.api('GET', `/accessories/suggestions?exclude=${s1},${randomUUID()}`);
-      expect(six.body.items.map((i: any) => i.id)).toEqual([s2, top, second, viejo, pend, resto]);
+      const all = await get('?seed=5');
+      expect([...all].sort()).toEqual([sl1, sl2, top, bin].sort());
+      expect(all[3]).toBe(sl2);
+      expect((await get(`?seed=5&exclude=${sl1},${randomUUID()}`)).sort()).toEqual([sl2, top, bin].sort());
 
       await h.api('PUT', '/admin/settings', { token: admin, json: { accessorySuggestionCount: 1 } });
-      expect((await h.api('GET', '/accessories/suggestions')).body.items.map((i: any) => i.id)).toEqual([s2]);
+      expect(await get('?seed=5')).toEqual([all[0]]);
       await h.api('PUT', '/admin/settings', { token: admin, json: { accessorySuggestionCount: 0 } });
-      expect((await h.api('GET', '/accessories/suggestions')).body.items).toEqual([]);
+      expect(await get('?seed=5')).toEqual([]);
+    });
+
+    it('seed inválida o repetida ⇒ 400 VALIDATION_ERROR field=seed; vacía ⇒ 200', async () => {
+      for (const qs of ['seed=abc', 'seed=-1', 'seed=1.5', 'seed=2147483648', 'seed=1&seed=2']) {
+        const r = await h.api('GET', `/accessories/suggestions?${qs}`);
+        expect([qs, r.status, r.body.error?.code, r.body.error?.details?.field]).toEqual([qs, 400, 'VALIDATION_ERROR', 'seed']);
+      }
+      expect((await h.api('GET', '/accessories/suggestions?seed=')).status).toBe(200);
     });
 
     it('exclude inválido (no uuid o > 50) ⇒ 400', async () => {
