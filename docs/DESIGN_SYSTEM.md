@@ -8,8 +8,7 @@
 2. **Claridad sobre decoración**: jerarquía tipográfica fuerte, aire, cifras siempre etiquetadas; el dinero desglosado (subtotal + envío + descuento; la comisión va DENTRO del precio, sin renglón). Cada línea se nombra por lo que es para quien paga.
 3. **Coleccionismo serio**: la **carta es el héroe** (imagen grande de catálogo) sobre base editorial de papel; un solo
    acento bermellón usado con avaricia. ⛔ Sin degradados arcoíris, tipografías de juguete ni emojis en la UI.
-4. **Operable con una mano**: «Pedidos por preparar» funciona en celular;
-   el resto del panel es de computadora. Objetivos táctiles grandes, acción primaria siempre visible.
+4. **Operable con una mano**: «Pedidos por preparar» funciona en celular; el resto del panel es de computadora. Objetivos táctiles grandes, acción primaria siempre visible.
 5. **Bilingüe**: ES por defecto, EN a un clic; el layout aguanta ES ~30 % más largo.
 Tono: claro, directo, tranquilizador. Precio: lleva el IVA dentro y **no se rotula** «IVA incluido» (dueño, 2026-11-03).
 
