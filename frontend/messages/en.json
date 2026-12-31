@@ -714,6 +714,7 @@
     "suggestions": {
       "title": "Anything else?",
       "subtitle": "Accessories that go in the same shipment.",
+      "subtitleVault": "Accessories that are kept in your vault.",
       "add": "Add",
       "addAria": "Add {name} to cart",
       "inCart": "In cart",

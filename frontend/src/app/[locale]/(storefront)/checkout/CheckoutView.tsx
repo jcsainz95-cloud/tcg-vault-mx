@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { QueryState, useErrorMessage } from '@/components/ui/QueryState';
 import { StripePaymentModal } from '@/components/domain/StripePaymentModal';
-import { trackAddPaymentInfo, trackBeginCheckout, trackPurchase } from '@/lib/measurement/ecommerce';
+import { trackAddAccessory, trackAddPaymentInfo, trackBeginCheckout, trackPurchase } from '@/lib/measurement/ecommerce';
 import { EmailNotVerifiedNotice } from '@/components/domain/EmailNotVerifiedNotice';
 import { useSession } from '@/lib/session';
 import { GuestCheckoutView } from './GuestCheckoutView';
@@ -35,6 +35,7 @@ import { CheckoutRetryNotice, PaymentInProgressNotice, type CheckoutRetryOutcome
 import { PrivacySiteNote } from '@/components/legal/PrivacyNoticeLink';
 import { CheckoutLines } from './CheckoutLines';
 import { CheckoutPayBar } from './CheckoutPayBar';
+import { AccessorySuggestions, useSuggestionVisit } from './AccessorySuggestions';
 import { useIsDesktop } from './use-is-desktop';
 import { VaultAddressSection, isVaultAddressError, revealAndFocus, useVaultAddress } from './VaultAddressSection';
 import { CodeRow } from '@/components/domain/CodeRow';
@@ -92,6 +93,8 @@ export function CheckoutView() {
   const getMessage = useErrorMessage();
   const cart = useCart();
   const { isAuthenticated, ready, user } = useSession();
+  /** §SURTIDO SUR-3: UNA visita (seed, «No, gracias», «En el carrito») para invitado y cuenta; sobrevive al iniciar sesión. */
+  const suggestionVisit = useSuggestionVisit();
   // §BOVEDA-DIRECCION §4: con cuenta se compra a bóveda y eso pide una dirección utilizable en la libreta.
   const vaultAddress = useVaultAddress(ready && isAuthenticated);
   const addressHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -254,6 +257,7 @@ export function CheckoutView() {
   if (guestPaid || !isAuthenticated) {
     return (
       <GuestCheckoutView
+        suggestionVisit={suggestionVisit}
         onPaid={() => setGuestPaid(true)}
         onAccountReady={({ fromVaultUpsell }) => setVaultUpsellDone(fromVaultUpsell)}
       />
@@ -295,7 +299,8 @@ export function CheckoutView() {
   }
 
   async function pay() {
-    if (payInFlight.current) return;
+    // 💰 SUR-5: mientras se re-cotiza, lo que está en pantalla es el total viejo: no se crea sesión.
+    if (payInFlight.current || query.isPlaceholderData) return;
     payInFlight.current = true;
     setCreating(true);
     setPayError(null);
@@ -416,11 +421,13 @@ export function CheckoutView() {
   }
 
   const data = query.data;
+  // 💰 SUR-5: `keepPreviousData` deja el desglose anterior mientras llega el nuevo; «Pagar» se apaga y no lo anuncia.
+  const requoting = query.isPlaceholderData;
   const payLabel = creating
     ? t('preparing')
     : useSpei
       ? t('paymentMethod.speiPay')
-      : data
+      : data && !requoting
         ? t('pay', { amount: formatMoneyCents(data.breakdown.totalCents, locale) })
         : t('payNoAmount');
 
@@ -543,6 +550,17 @@ export function CheckoutView() {
 
               <VaultAddressSection state={vaultAddress} user={user} headingRef={addressHeadingRef} />
 
+              {/* §SURTIDO SUR-4: tras lo obligatorio («Tu dirección»), antes de los avisos de pago y las notas legales. */}
+              <div className="max-w-[620px]">
+                <AccessorySuggestions
+                  toVault
+                  visit={suggestionVisit}
+                  exclude={cart.accessories.map((a) => a.id)}
+                  // §MKT.H: se mide lo que DE VERDAD entró (0 ⇒ nada).
+                  onAdd={(item) => trackAddAccessory(item, cart.addAccessory(item.id, 1))}
+                />
+              </div>
+
               {!isDesktop && <div className="mt-6">{notices}</div>}
 
               {/* Los tres avisos del contrato, como notas al margen (criterio 48b). T8 junto a «ventas finales». */}
@@ -604,7 +622,7 @@ export function CheckoutView() {
                 <Button
                   variant="accent"
                   loading={creating}
-                  disabled={!!paymentInProgress || addressBlocked}
+                  disabled={!!paymentInProgress || addressBlocked || requoting}
                   aria-describedby={addressReason ? addressReasonId : undefined}
                   onClick={pay}
                   className="mt-7 min-h-[54px] w-full tracking-eyebrow"
@@ -632,7 +650,7 @@ export function CheckoutView() {
           totalLabel={formatMoneyCents(data.breakdown.totalCents, locale)}
           payLabel={creating ? t('preparing') : useSpei ? t('paymentMethod.speiPay') : t('payNoAmount')}
           loading={creating}
-          disabled={!!paymentInProgress || addressBlocked}
+          disabled={!!paymentInProgress || addressBlocked || requoting}
           // La lectura de la libreta no cambia la barra: solo un bloqueo que el cliente puede resolver.
           blockedReason={vaultAddress.status === 'loading' ? null : addressReason}
           blockedAction={

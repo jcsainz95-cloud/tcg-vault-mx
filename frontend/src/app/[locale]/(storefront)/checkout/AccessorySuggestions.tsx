@@ -25,8 +25,8 @@ export const MAX_SUGGESTIONS = 3;
 const SEED_SPAN = 2_147_483_648;
 
 /**
- * Estado de UNA visita al checkout. ⚠️ Llamarlo fuera de la condición que monta el bloque. La `seed` nace en el
- * navegador (`CheckoutView` no monta el checkout de invitado en el servidor) y no se pinta: no hay hidratación que romper.
+ * Estado de UNA visita al checkout (lo llama `CheckoutView`, fuera de la condición que monta el bloque). La `seed` no
+ * se pinta y el bloque no se monta en el servidor: no hay hidratación que romper.
  */
 export function useSuggestionVisit() {
   const [seed] = useState(() => Math.floor(Math.random() * SEED_SPAN));
@@ -45,11 +45,14 @@ export function AccessorySuggestions({
   visit,
   exclude,
   onAdd,
+  toVault = false,
 }: {
   visit: ReturnType<typeof useSuggestionVisit>;
   exclude: string[];
   /** La sugerencia tal como la da el servidor: la medición necesita nombre y precio (§MKT.H). */
   onAdd: (item: { id: string; name: string; priceCents: number }) => void;
+  /** SUR-5: con sesión lo agregado se guarda en la bóveda (sin envío): cambia el subtítulo. */
+  toVault?: boolean;
 }) {
   const t = useTranslations('checkout.suggestions');
   const locale = useLocale() as AppLocale;
@@ -71,7 +74,7 @@ export function AccessorySuggestions({
       <h2 id="accessory-suggestions-title" className="font-serif text-h3 text-text">
         {t('title')}
       </h2>
-      <p className="mt-1 text-sm text-muted">{t('subtitle')}</p>
+      <p className="mt-1 text-sm text-muted">{toVault ? t('subtitleVault') : t('subtitle')}</p>
       <ul className="mt-4">
         {items.map((it) => {
           // Si lo quitó del carrito, el botón vuelve a «Agregar».

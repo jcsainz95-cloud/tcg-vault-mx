@@ -714,6 +714,7 @@
     "suggestions": {
       "title": "¿Te falta algo?",
       "subtitle": "Accesorios que se van en el mismo envío.",
+      "subtitleVault": "Accesorios que se guardan en tu bóveda.",
       "add": "Agregar",
       "addAria": "Agregar {name} al carrito",
       "inCart": "En el carrito",

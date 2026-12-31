@@ -66,6 +66,8 @@ export interface GuestCheckoutViewProps {
    * localStorage y el desglose se re-cotiza, no se reinicia (criterio 46/48).
    */
   onAccountReady: (options: { fromVaultUpsell: boolean }) => void;
+  /** §SURTIDO SUR-3: la visita la tiene `CheckoutView` (sobrevive al iniciar sesión). Sin ella, la propia. */
+  suggestionVisit?: ReturnType<typeof useSuggestionVisit>;
 }
 
 /**
@@ -83,13 +85,14 @@ export interface GuestCheckoutViewProps {
  * con explicación. Sin él (otra pestaña, token vencido) la reserva propia cuenta como ajena y la
  * respuesta es la de hoy (`ITEM_UNAVAILABLE` ⇒ poda), a propósito: un correo no es identidad.
  */
-export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewProps) {
+export function GuestCheckoutView({ onPaid, onAccountReady, suggestionVisit: parentVisit }: GuestCheckoutViewProps) {
   const t = useTranslations('checkout');
   const locale = useLocale() as AppLocale;
   const getMessage = useErrorMessage();
   const cart = useCart();
-  /** §SURTIDO: una `seed` por visita; aquí arriba para que cambiar de destino no la regenere. */
-  const suggestionVisit = useSuggestionVisit();
+  /** §SURTIDO: una `seed` por visita; arriba del bloque de destino para que cambiar de destino no la regenere. */
+  const ownVisit = useSuggestionVisit();
+  const suggestionVisit = parentVisit ?? ownVisit;
 
   /**
    * CHK-MOVIL.2.1 (opción A): sin pantalla de tres vías. El invitado ve su formulario en el primer pintado y la
