@@ -8,7 +8,7 @@ import { CARD_ORDER_BY_GLOBAL } from './card-order';
  *
  * Entiende (todas las palabras en Y, cualquier orden): número («078», «78/131»), código con prefijo
  * («SWSH132», «TG12», «GG05»), clave de set (`CardSet.ptcgoCode`: «PRE 078», «PRE-078», «pre78») y nombre
- * (sin acentos/símbolos). Una sola palabra conserva la conducta anterior (nombre OR número contiene).
+ * (sin acentos/símbolos); cada palabra puede además coincidir con el nombre de la colección (§BUSCADOR-COLECCION). Una sola palabra conserva la conducta anterior (nombre OR número contiene).
  * Sin regex ni comodines del usuario: las palabras quedan solo en [a-z0-9] y todo va parametrizado por Prisma.
  */
 
@@ -28,6 +28,8 @@ export interface CardSearchSetKeys {
   byKey: Map<string, string[]>;
   /** setId → printedTotal. */
   totals: Map<string, number | null>;
+  /** setId → palabras de `CardSet.name` (`setNameWords`). */
+  names: Map<string, string[]>;
 }
 
 let keysCache: { at: number; value: CardSearchSetKeys } | null = null;
@@ -40,10 +42,12 @@ export function clearCardSearchKeysCache(): void {
 export async function loadCardSearchSetKeys(db: SetKeyDb, now = Date.now()): Promise<CardSearchSetKeys> {
   if (keysCache && now - keysCache.at < CARD_SEARCH_KEYS_TTL_MS) return keysCache.value;
   // Todos los sets (cientos de filas): los totales impresos sirven también a los sets SIN clave («078/131»).
-  const sets = await db.cardSet.findMany({ select: { id: true, ptcgoCode: true, printedTotal: true } });
+  const sets = await db.cardSet.findMany({ select: { id: true, name: true, ptcgoCode: true, printedTotal: true } });
   const byKey = new Map<string, string[]>();
   const totals = new Map<string, number | null>();
+  const names = new Map<string, string[]>();
   for (const s of sets) {
+    names.set(s.id, setNameWords(s.name ?? ''));
     totals.set(s.id, s.printedTotal ?? null);
     const k = (s.ptcgoCode ?? '').trim().toLowerCase();
     if (!/^[a-z0-9]{2,5}$/.test(k)) continue;
@@ -51,7 +55,7 @@ export async function loadCardSearchSetKeys(db: SetKeyDb, now = Date.now()): Pro
   }
   // KEY-1: una clave que comparten dos o más sets es AMBIGUA ⇒ no se usa para buscar (el nombre y el número siguen valiendo).
   for (const [k, ids] of byKey) if (ids.length > 1) byKey.delete(k);
-  const value = { byKey, totals };
+  const value = { byKey, totals, names };
   keysCache = { at: now, value };
   return value;
 }
@@ -64,6 +68,37 @@ export function foldCardText(raw: string): string {
     .replace(/[δΔ]/g, 'delta')
     .replace(/[♀♂]/g, '')
     .toLowerCase();
+}
+
+/** §BUSCADOR-COLECCION 2: palabras del nombre de una colección (sin apóstrofos, «&» ⇒ «and»). */
+export function setNameWords(name: string): string[] {
+  return foldCardText(name)
+    .replace(/['’]/g, '')
+    .replace(/&/g, ' and ')
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+/** §BUSCADOR-COLECCION 4: además de las de ≤ 2 letras. Lista constante, no por set. */
+const WEAK_SET_WORDS = new Set(['mega', 'set', 'the', 'and']);
+const isWeakSetWord = (w: string): boolean => w.length <= 2 || WEAK_SET_WORDS.has(w);
+
+/** §BUSCADOR-COLECCION 3: igual, o comienzo de ≥ 4 caracteres que no sean solo dígitos. */
+const inSetName = (w: string, name: string[]): boolean => {
+  const prefix = w.length >= 4 && !/^\d+$/.test(w);
+  return name.some((n) => n === w || (prefix && n.startsWith(w)));
+};
+
+/** Sets cuya colección cumple la palabra `w` dentro de la consulta `words`. */
+function collectionSetIds(w: string, words: string[], names: CardSearchSetKeys['names']): string[] {
+  const ids: string[] = [];
+  for (const [id, name] of names) {
+    if (!inSetName(w, name)) continue;
+    // Una palabra débil solo cuenta con otra NO débil de la misma colección, o con el nombre entero en `q`.
+    if (isWeakSetWord(w) && !words.some((o) => !isWeakSetWord(o) && inSetName(o, name)) && !name.every((n) => words.includes(n))) continue;
+    ids.push(id);
+  }
+  return ids;
 }
 
 export interface ParsedCardQuery {
@@ -127,6 +162,8 @@ export interface CardSearchPlan {
   matchesNothing: boolean;
   /** El filtro nuevo equivale EXACTAMENTE al de production (una palabra sin acentos/clave): una sola consulta. */
   sameAsLegacy?: boolean;
+  /** Alguna palabra coincidió con el nombre de alguna colección. */
+  usesCollection?: boolean;
 }
 
 /** Puro (recibe las claves ya cargadas): arma `where` e identidad. */
@@ -152,21 +189,27 @@ export function buildCardSearchPlan(
   const soft: Prisma.CardWhereInput[] = [];
   const strict: Prisma.CardWhereInput[] = [];
   let hasIdentityWord = false;
+  let usesCollection = false;
 
   const wordConds = (w: string): { soft: Prisma.CardWhereInput; strict: Prisma.CardWhereInput; identity: boolean } | null => {
     const isNum = /^\d{1,3}$/.test(w);
     const code = /^([a-z]{1,5})(\d{1,3})$/.exec(w);
     const keyMatch = keyIds(w);
+    // §BUSCADOR-COLECCION: suma por nombre de colección; no da identidad ni la quita.
+    const setIds = collectionSetIds(w, words, keys.names);
+    const bySet: Prisma.CardWhereInput[] = setIds.length > 0 ? [{ setId: { in: setIds } }] : [];
+    if (setIds.length > 0) usesCollection = true;
+    const orSet = (c: Prisma.CardWhereInput): Prisma.CardWhereInput => (bySet.length > 0 ? { OR: [c, ...bySet] } : c);
     if (isNum) {
       const s0 = stripZeros(w);
       if (single) {
         // Una sola palabra = hoy (nombre OR número contiene), sin ceros a la izquierda.
         const sc: Prisma.CardWhereInput = { OR: [{ name: { contains: s0, mode: 'insensitive' } }, { number: { contains: s0, mode: 'insensitive' } }] };
         const identity = s0 !== w || total !== null;
-        return { soft: sc, strict: identity ? { OR: [numberEq(s0), numberEq(w)] } : sc, identity };
+        return { soft: orSet(sc), strict: identity ? { OR: [numberEq(s0), numberEq(w)] } : sc, identity };
       }
       const c: Prisma.CardWhereInput = { OR: [numberEq(s0), ...(w !== s0 ? [numberEq(w)] : [])] };
-      return { soft: c, strict: c, identity: true };
+      return { soft: orSet(c), strict: orSet(c), identity: true };
     }
     const alts: Prisma.CardWhereInput[] = [];
     const altsStrict: Prisma.CardWhereInput[] = [];
@@ -189,10 +232,12 @@ export function buildCardSearchPlan(
     if (single) {
       alts.push(nameCond(w), { number: { contains: w, mode: 'insensitive' } });
       // Identidad de una sola palabra: solo código exacto (no clave sola ni nombre).
-      return { soft: { OR: alts }, strict: code ? { OR: altsStrict } : { OR: alts }, identity: !!code };
+      return { soft: { OR: [...alts, ...bySet] }, strict: code ? { OR: altsStrict } : { OR: alts }, identity: !!code };
     }
-    alts.push(nameCond(w));
-    return { soft: alts.length === 1 ? alts[0] : { OR: alts }, strict: altsStrict.length > 0 ? { OR: altsStrict } : nameCond(w), identity };
+    alts.push(nameCond(w), ...bySet);
+    const strictAlts = altsStrict.length > 0 ? altsStrict : [nameCond(w)];
+    const strictBase: Prisma.CardWhereInput = altsStrict.length > 0 ? { OR: altsStrict } : nameCond(w);
+    return { soft: alts.length === 1 ? alts[0] : { OR: alts }, strict: bySet.length > 0 ? { OR: [...strictAlts, ...bySet] } : strictBase, identity };
   };
 
   for (let i = 0; i < words.length; i++) {
@@ -235,10 +280,11 @@ export function buildCardSearchPlan(
     !w0.includes('e') &&
     !w0.includes('delta') &&
     keyIds(w0).length === 0 &&
+    !usesCollection &&
     !/^[a-z]{1,5}\d{1,3}$/.test(w0) &&
     (!/^\d{1,3}$/.test(w0) || stripZeros(w0) === w0) &&
     total === null;
-  return { where, identityTiers: tiers, matchesNothing: false, sameAsLegacy };
+  return { where, identityTiers: tiers, matchesNothing: false, sameAsLegacy, usesCollection };
 }
 
 /** «Lo que production encontraba»: `contains` del texto completo (sin plegar) en nombre (y número). */
@@ -303,30 +349,50 @@ export async function searchCardsPage<I extends Prisma.CardInclude>(
 
   // Bloques, en este orden (ANTES de paginar): (0) lo que production encontraba (`contains` del texto completo), en su orden
   // normativo; (1) coincidencia de identidad nueva (clave+número, código…; ≤ 200 ids; solo sin `setId`); (2) el resto.
+  // §BUSCADOR-COLECCION (BCOL-9): si alguna palabra casa con una colección, (1) y (2) salen primero SIN colecciones y
+  // después se repiten con lo que solo entra por colección.
   const legacy = legacyCardWhere(params.q as string, 'name_number');
   const where: Prisma.CardWhereInput = { AND: [base, { OR: [legacy, plan.where] }] };
   const legacyWhere: Prisma.CardWhereInput = { AND: [base, legacy] };
+  const noCollection = plan.usesCollection
+    ? buildCardSearchPlan(params.q, { ...(keys as CardSearchSetKeys), names: new Map() }, { allowFolio: params.allowFolio })
+    : null;
+  const passes: { plan: CardSearchPlan; not: Prisma.CardWhereInput[] }[] = noCollection
+    ? [
+        { plan: noCollection, not: [{ NOT: legacy }] },
+        { plan, not: [{ NOT: legacy }, { NOT: noCollection.where }] },
+      ]
+    : [{ plan, not: [{ NOT: legacy }] }];
 
-  const identityIds = async (): Promise<string[]> => {
-    const ids: string[] = [];
-    if (params.hasSetId) return ids;
-    for (const tier of plan.identityTiers) {
-      if (ids.length >= CARD_SEARCH_IDENTITY_MAX) break;
-      const got = await db.card.findMany({
-        where: { AND: [base, plan.where, tier, { NOT: legacy }, ...(ids.length ? [{ id: { notIn: ids } }] : [])] },
-        select: { id: true },
-        orderBy: CARD_ORDER_BY_GLOBAL,
-        take: CARD_SEARCH_IDENTITY_MAX - ids.length,
-      });
-      ids.push(...got.map((g) => g.id));
+  const identityIds = async (): Promise<string[][]> => {
+    const byPass: string[][] = passes.map(() => []);
+    if (params.hasSetId) return byPass;
+    let found = 0;
+    for (const [i, pass] of passes.entries()) {
+      const ids = byPass[i];
+      for (const tier of pass.plan.identityTiers) {
+        if (found >= CARD_SEARCH_IDENTITY_MAX) break;
+        const got = await db.card.findMany({
+          where: { AND: [base, pass.plan.where, tier, ...pass.not, ...(ids.length ? [{ id: { notIn: ids } }] : [])] },
+          select: { id: true },
+          orderBy: CARD_ORDER_BY_GLOBAL,
+          take: CARD_SEARCH_IDENTITY_MAX - found,
+        });
+        ids.push(...got.map((g) => g.id));
+        found += got.length;
+      }
     }
-    return ids;
+    return byPass;
   };
   // Tope de volcado: pasado `page × pageSize` > 1000 solo se cuenta (ni siquiera se consulta la página).
   if (!params.hasSetId && skip + take > CARD_SEARCH_DEPTH_CAP) return { rows: [] as Row[], total: await db.card.count({ where }) };
   // `count` y búsquedas en paralelo (I-4).
-  const [total, n0, ids1] = await Promise.all([db.card.count({ where }), db.card.count({ where: legacyWhere }), identityIds()]);
-  if (!params.hasSetId && skip + take > CARD_SEARCH_DEPTH_CAP) return { rows: [] as Row[], total };
+  const [total, n0, idsByPass, n1] = await Promise.all([
+    db.card.count({ where }),
+    db.card.count({ where: legacyWhere }),
+    identityIds(),
+    noCollection ? db.card.count({ where: { AND: [base, noCollection.where, ...passes[0].not] } }) : Promise.resolve(0),
+  ]);
 
   let rows: Row[] = [];
   let remaining = take;
@@ -335,24 +401,30 @@ export async function searchCardsPage<I extends Prisma.CardInclude>(
     rows = (await db.card.findMany({ where: legacyWhere, include: params.include, orderBy: params.orderBy, skip, take: from0 })) as Row[];
     remaining -= rows.length;
   }
-  const afterLegacy = Math.max(0, skip - n0);
-  if (remaining > 0 && afterLegacy < ids1.length) {
-    const head = ids1.slice(afterLegacy, afterLegacy + remaining);
-    const found = (await db.card.findMany({ where: { id: { in: head } }, include: params.include })) as Row[];
-    const byId = new Map(found.map((r) => [r.id, r]));
-    const got = head.map((id) => byId.get(id)).filter((r): r is Row => !!r);
-    rows = rows.concat(got);
-    remaining -= got.length;
-  }
-  if (remaining > 0) {
-    const rest = (await db.card.findMany({
-      where: { AND: [base, plan.where, { NOT: legacy }, ...(ids1.length ? [{ id: { notIn: ids1 } }] : [])] },
-      include: params.include,
-      orderBy: params.orderBy,
-      skip: Math.max(0, afterLegacy - ids1.length),
-      take: remaining,
-    })) as Row[];
-    rows = rows.concat(rest);
+  let offset = Math.max(0, skip - n0);
+  for (const [i, pass] of passes.entries()) {
+    const ids = idsByPass[i];
+    if (remaining > 0 && offset < ids.length) {
+      const head = ids.slice(offset, offset + remaining);
+      const found = (await db.card.findMany({ where: { id: { in: head } }, include: params.include })) as Row[];
+      const byId = new Map(found.map((r) => [r.id, r]));
+      const got = head.map((id) => byId.get(id)).filter((r): r is Row => !!r);
+      rows = rows.concat(got);
+      remaining -= got.length;
+    }
+    if (remaining > 0) {
+      const rest = (await db.card.findMany({
+        where: { AND: [base, pass.plan.where, ...pass.not, ...(ids.length ? [{ id: { notIn: ids } }] : [])] },
+        include: params.include,
+        orderBy: params.orderBy,
+        skip: Math.max(0, offset - ids.length),
+        take: remaining,
+      })) as Row[];
+      rows = rows.concat(rest);
+      remaining -= rest.length;
+    }
+    // Solo hay una pasada siguiente tras la de sin-colecciones, que tiene `n1` cartas.
+    offset = Math.max(0, offset - n1);
   }
   return { rows, total };
 }

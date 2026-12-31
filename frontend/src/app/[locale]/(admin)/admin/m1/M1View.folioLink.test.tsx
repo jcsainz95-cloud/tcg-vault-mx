@@ -43,7 +43,7 @@ describe('M1 · cambio de ?folio= con el alta abierta', () => {
     const view = render(tree());
     fireEvent.click(screen.getByRole('tab', { name: 'Gradeadas' }));
     fireEvent.click((await screen.findAllByRole('button', { name: /Agregar gradeada/ }))[0]);
-    const search = await screen.findByPlaceholderText('Nombre, número o código impreso (PRE 078)');
+    const search = await screen.findByPlaceholderText('Nombre, colección, número o código (PRE 078)');
     fireEvent.change(search, { target: { value: 'INV-001306' } });
     expect(await screen.findByRole('link', { name: 'Abrir INV-001306 en Inventario' })).toHaveAttribute('href', '/admin/m1?folio=INV-001306');
     expect(byFolio).not.toHaveBeenCalled();
@@ -54,7 +54,7 @@ describe('M1 · cambio de ?folio= con el alta abierta', () => {
     expect(await screen.findByTestId('piece-by-folio')).toHaveTextContent('Umbreon ex');
     expect(byFolio).toHaveBeenCalledWith('INV-001306');
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Agregar gradeada' })).toBeNull());
-    expect(screen.queryByPlaceholderText('Nombre, número o código impreso (PRE 078)')).toBeNull();
+    expect(screen.queryByPlaceholderText('Nombre, colección, número o código (PRE 078)')).toBeNull();
   });
 
   it('llegando desde otra página (M2 estimados, proveedores) con ?folio= en la URL al montar, abre el detalle', async () => {

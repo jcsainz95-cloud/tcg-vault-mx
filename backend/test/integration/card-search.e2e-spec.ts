@@ -22,14 +22,16 @@ const SETS: { slug: string; name: string; key: string | null; total: number; dat
   { slug: 'crz', name: 'Crown Zenith GG', key: 'CRZ', total: 159, date: '2023/01/20', cards: [['crz-gg05', 'Mimikyu', 'GG05']] },
   { slug: 'bwp', name: 'BW Black Star Promos', key: null, total: 0, date: '2011/03/01', cards: [['bw100', 'Reshiram', 'BW100']] },
   { slug: 'nokey', name: 'Sin Clave Set', key: null, total: 50, date: '2020/01/01', cards: [['nokey-5', 'Sinclavemon', '5']] },
-  { slug: 'dupa', name: 'Dup A', key: 'DUP', total: 20, date: '2020/02/01', cards: [['dupa-7', 'Alfaone', '7']] },
-  { slug: 'dupb', name: 'Dup B', key: 'DUP', total: 20, date: '2020/03/01', cards: [['dupb-7', 'Betatwo', '7']] },
+  { slug: 'dupa', name: 'Repetida A', key: 'DUP', total: 20, date: '2020/02/01', cards: [['dupa-7', 'Alfaone', '7']] },
+  { slug: 'dupb', name: 'Repetida B', key: 'DUP', total: 20, date: '2020/03/01', cards: [['dupb-7', 'Betatwo', '7']] },
   { slug: 'nk131', name: 'Sin clave 131', key: null, total: 131, date: '2020/04/01', cards: [['nk131-78', 'Zzkeyless', '78']] },
   { slug: 'leg', name: 'Legacy', key: null, total: 0, date: '2020/05/01', cards: [['leg-dex', 'Pokédex', '1'], ['leg-gear', 'Pokégear 3.0', '2'], ['leg-quiz', "Blaine's Quiz #1", '3'], ['leg-pory', 'Porygon-Z', '4'], ['leg-mchar', 'M Charizard-EX', '5']] },
   { slug: 'mew151', name: '151', key: 'MEW', total: 165, date: '2023/09/22', cards: [['mew151-1', 'Zubatx', '1'], ['mew151-mew', 'Mew ex', '151']] },
   { slug: 'gal', name: 'Galería', key: null, total: 0, date: '2022/03/01', cards: [['gal-tg14', 'Umbreon TG', 'TG14'], ['gal-gg06', 'Mimikyu GG', 'GG06']] },
   { slug: 'tcsv', name: 'TCGCSV Set', key: null, total: 0, date: '2024/01/01', cards: [['tcsv-12', 'Charmander', '12']] },
-  { slug: 'many', name: 'Muchos Charizard', key: 'MCH', total: 30, date: '2021/01/01', cards: Array.from({ length: 9 }, (_, i): CardSeed => [`many-${i + 1}`, 'Charizard', String(i + 1)]) },
+  // ⚠️ §BUSCADOR-COLECCION: el nombre del set ya se busca; estos nombres no deben contener las consultas de la tabla
+  // (si no, «DUP 7» y «Charizard» dejarían de medir la clave ambigua y el atajo de una palabra).
+  { slug: 'many', name: 'Muchas Copias', key: 'MCH', total: 30, date: '2021/01/01', cards: Array.from({ length: 9 }, (_, i): CardSeed => [`many-${i + 1}`, 'Charizard', String(i + 1)]) },
 ];
 
 describe('E2E — búsqueda de cartas (§BUSCADOR-CARTAS, tabla de 32 filas)', () => {
@@ -318,5 +320,112 @@ describe('E2E — búsqueda de cartas (§BUSCADOR-CARTAS, tabla de 32 filas)', (
     // eslint-disable-next-line no-console
     console.log(`card-search «Charizard» p95 (mediana de ${TANDAS} tandas de 30): production=${o.toFixed(1)} ms, nuevo=${n.toFixed(1)} ms; por tanda old=[${p95Old.map((x) => x.toFixed(0))}] new=[${p95Now.map((x) => x.toFixed(0))}]`);
     expect(n).toBeLessThanOrEqual(Math.max(o * 1.2, o + 10));
+  });
+});
+
+/** §BUSCADOR-COLECCION (BCOL-1..10): la colección también encuentra, contra Postgres real. Prefijo `e2e-bc-`. */
+describe('E2E — búsqueda por nombre de colección (§BUSCADOR-COLECCION)', () => {
+  const B = 'e2e-bc-';
+  type Row = [slug: string, name: string, number: string];
+  const COLS: { slug: string; name: string; key?: string; total?: number; cards: Row[] }[] = [
+    { slug: 'sf', name: 'Shrouded Fable', cards: [['sf-1', 'Joltik', '1'], ['sf-2', 'Kingambit', '2']] },
+    { slug: 'ah', name: 'Ascended Heroes', cards: [['ah-1', 'Charizard', '1'], ['ah-2', 'Pikachu', '2']] },
+    { slug: 'mew', name: '151', cards: [['mew-25', 'Pikachu', '25']] },
+    { slug: 'c30', name: '30th Celebration', cards: [['c30-1', 'Bulbasaur', '1']] },
+    { slug: 'pgo', name: 'Pokémon GO', cards: [['pgo-1', 'Snorlax', '1']] },
+    { slug: 'sv', name: 'Scarlet & Violet', cards: [['sv-1', 'Sprigatito', '7']] },
+    { slug: 'df', name: 'EX Dragon Frontiers', cards: [['df-1', 'Salamence', '1']] },
+    { slug: 'me', name: 'Mega Evolution', cards: [['me-1', 'Riolu', '2']] },
+    { slug: 'xy', name: 'XY', cards: [['xy-1', 'Venusaur', '1']] },
+    { slug: 'mcd', name: "McDonald's Collection 2021", cards: [['mcd-1', 'Rowlet', '1']] },
+    { slug: 'pre', name: 'Prismatic Evolutions', key: 'PRE', total: 131, cards: [['pre-78', 'Pikachu', '78']] },
+    { slug: 'spk', name: 'Surging Sparks', cards: [['spk-1', 'Latias', '9']] },
+    { slug: 'oth', name: 'Obsidian Flames', cards: [['oth-2', 'Sparks Zzenergy', '3']] },
+  ];
+  const setIds = COLS.map((s) => `${B}set-${s.slug}`);
+  let h: E2EHarness;
+
+  type Item = { id?: string; card?: { id: string } };
+  const get = async (path: string, q: string, pageSize = 100) => {
+    const r = await h.api<{ data: Item[]; total: number }>('GET', `${path}?q=${encodeURIComponent(q)}&pageSize=${pageSize}`);
+    expect(r.status).toBe(200);
+    const all = r.body.data.map((d) => (d.card ? d.card.id : (d.id as string)));
+    return { total: r.body.total, ids: all.filter((id) => id.startsWith(B)).map((id) => id.slice(B.length)) };
+  };
+  const cards = async (q: string) => (await get('/catalog/cards', q)).ids.sort();
+  const of = (slug: string) => COLS.find((s) => s.slug === slug)!.cards.map((c) => c[0]).sort();
+
+  beforeAll(async () => {
+    h = await E2EHarness.create();
+    for (const s of COLS) {
+      await h.prisma.cardSet.create({ data: { id: `${B}set-${s.slug}`, externalId: `${B}set-${s.slug}`, name: s.name, releaseDate: '2024/01/01', ptcgoCode: s.key ?? null, printedTotal: s.total ?? null } });
+      for (const [slug, name, number] of s.cards) {
+        const parts = deriveNumberParts(number);
+        await h.prisma.card.create({ data: { id: `${B}${slug}`, externalId: `${B}${slug}`, setId: `${B}set-${s.slug}`, name, number, rarity: 'Rare', availableFinishes: ['normal'], numberSort: parts.numberSort, numberPrefix: parts.prefix } });
+      }
+    }
+    // La tienda (`/catalog/cards`) solo lista cartas con pieza a la venta: una suelta por carta.
+    await h.prisma.inventoryItem.createMany({
+      data: COLS.flatMap((s) => s.cards).map(([slug]) => ({ folio: `E2E-BC-${slug}`, cardId: `${B}${slug}`, productType: 'raw' as const, rawCondition: 'NM' as const, finish: 'normal' as const, status: 'listed' as const, ownerType: 'platform' as const, listPriceCents: 12_300, acquisitionType: 'compra' as const })),
+    });
+    await h.prisma.inventoryItem.create({
+      data: { folio: 'E2E-BC-SEALED-1', cardId: `${B}sf-1`, productType: 'sealed', sealedSubtype: 'box', sealedCondition: 'mint', status: 'listed', ownerType: 'platform', listPriceCents: 123_400, acquisitionType: 'compra' },
+    });
+    clearCardSearchKeysCache();
+  });
+
+  afterAll(async () => {
+    await h?.prisma.inventoryItem.deleteMany({ where: { folio: { startsWith: 'E2E-BC-' } } });
+    await h?.prisma.card.deleteMany({ where: { setId: { in: setIds } } });
+    await h?.prisma.cardSet.deleteMany({ where: { id: { in: setIds } } });
+    clearCardSearchKeysCache();
+    await h?.close();
+  });
+
+  it('BCOL-1/2/3: nombre de colección, comienzo de ≥ 4 y combinación con la carta', async () => {
+    for (const q of ['shrouded fable', 'SHROUDED  FABLE', 'fable shrouded']) expect(await cards(q)).toEqual(of('sf'));
+    expect(await cards('ascended heroes')).toEqual(of('ah'));
+    expect(await cards('ascended hero')).toEqual(of('ah'));
+    expect(await cards('cended')).toEqual([]);
+    expect(await cards('charizard ascended')).toEqual(['ah-1']);
+  });
+
+  it('BCOL-4/5/6: «151», símbolos y apóstrofos, palabras débiles', async () => {
+    expect(await cards('151')).toEqual(of('mew'));
+    expect(await cards('pikachu 151')).toEqual(['mew-25']);
+    expect(await cards('15')).toEqual([]);
+    expect(await cards('pokemon go')).toEqual(of('pgo'));
+    for (const q of ['scarlet violet', 'scarlet and violet', 'scarlet & violet']) expect(await cards(q)).toEqual(of('sv'));
+    expect(await cards('mcdonalds 2021')).toEqual(of('mcd'));
+    expect(await cards('30th')).toEqual(of('c30'));
+    for (const q of ['ex', 'mega', 'charizard ex', 'mega charizard']) expect((await cards(q)).filter((i) => i === 'me-1' || i === 'df-1')).toEqual([]);
+    expect(await cards('mega evolution')).toEqual(of('me'));
+    expect(await cards('ex dragon frontiers')).toEqual(of('df'));
+    expect(await cards('xy')).toEqual(of('xy'));
+  });
+
+  it('BCOL-8/9: identidad intacta; lo que entra solo por colección va después y cuenta en `total`', async () => {
+    expect((await get('/catalog/cards', 'prismatic 078/131')).ids[0]).toBe('pre-78');
+    // «Latias» ordena antes que «Sparks Zzenergy», pero solo entra por colección.
+    const all = (await get('/buylist/cards', 'sparks')).ids;
+    expect(all.filter((i) => i === 'oth-2' || i === 'spk-1')).toEqual(['oth-2', 'spk-1']);
+    const pages: string[] = [];
+    const { total } = await get('/buylist/cards', 'sparks');
+    for (let p = 1; p <= total; p++) {
+      const r = await h.api<{ data: Item[] }>('GET', `/buylist/cards?q=sparks&page=${p}&pageSize=1`);
+      pages.push(...r.body.data.map((d) => d.id as string).filter((id) => id.startsWith(B)).map((id) => id.slice(B.length)));
+    }
+    expect(pages).toEqual(all);
+  });
+
+  it('BCOL-10: /catalog/cards, /catalog/sealed y /buylist/cards por colección; comodines y tope igual', async () => {
+    for (const path of ['/catalog/cards', '/buylist/cards']) expect((await get(path, 'shrouded fable')).ids.sort()).toEqual(of('sf'));
+    expect((await get('/catalog/sealed', 'shrouded fable')).ids).toEqual(['sf-1']);
+    for (const path of ['/catalog/cards', '/catalog/sealed', '/buylist/cards']) {
+      for (const q of ['%', '_', '\\']) expect((await get(path, q)).ids).toEqual([]);
+    }
+    const capped = await h.api<{ data: Item[]; total: number }>('GET', '/catalog/cards?q=shrouded%20fable&page=11&pageSize=100');
+    expect(capped.body.data).toEqual([]);
+    expect(capped.body.total).toBeGreaterThanOrEqual(2);
   });
 });
