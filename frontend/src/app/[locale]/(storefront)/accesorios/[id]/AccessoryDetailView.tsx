@@ -96,7 +96,7 @@ export function AccessoryDetailView({ id }: { id: string }) {
         ← {t('back')}
       </Link>
       <div className="mt-8 grid gap-10 lg:grid-cols-2">
-        <AccessoryPhoto src={item.photo.url} alt={item.name} fallbackText={item.name} eager className="w-full" />
+        <AccessoryPhoto src={item.photo.url} alt={item.name} fallbackText={item.name} eager stage className="w-full self-start" />
         <div className="flex flex-col gap-5">
           <p className="eyebrow">{eyebrow}</p>
           <h1 className="font-serif text-[30px] leading-[1.1] text-text lg:text-[40px]">{item.name}</h1>

@@ -10,6 +10,8 @@ import { PricingService } from '../../src/modules/pricing/pricing.service';
 import { PhotoService } from '../../src/modules/photo/photo.service';
 import { PriceEvidenceService } from '../../src/modules/pricing/price-evidence.service';
 import { resetEvidenceSignal } from '../../src/modules/pricing/price-evidence-signal';
+import { ListingPriceService } from '../../src/modules/pricing/listing-price.service';
+import { flushStockChanges } from '../../src/modules/pricing/stock-change';
 import { usdToMxnCents } from '../../src/common/money';
 import { DEFAULT_PRICING_CURVE, resolveBuyFromCurve } from '../../src/common/pricing-curve';
 import { randomUUID } from 'crypto';
@@ -220,8 +222,20 @@ describe('E2E — §CONSOLAS-ANCLA: el panel dice lo que la tienda paga', () => 
     return r.candidates[0];
   }
 
+  /**
+   * El recálculo de precios en segundo plano también lee `PriceEvidence` y los espías cuentan TODO el proceso: las piezas de las
+   * pruebas de foto dejan un aviso `cost_change` con debounce de 2 s cuya corrida (leyendo aún `on`) caía dentro del conteo.
+   */
+  async function backgroundIdle() {
+    const listing = h.app.get(ListingPriceService);
+    await flushStockChanges(); // lo que aún espera al temporizador
+    await listing.drainQueued(); // las filas durables y la pasada en vuelo (cadena aparte: `idle()` sola no la espera)
+    await listing.idle();
+  }
+
   /** Cuenta las lecturas de `PriceEvidence` que hace `fn`. */
   async function reads<T>(fn: () => Promise<T>): Promise<{ n: number; out: T }> {
+    await backgroundIdle();
     evidence.resetCache();
     const spies = (['findMany', 'findUnique', 'findFirst', 'count'] as const).map((m) => jest.spyOn(h.prisma.priceEvidence, m));
     try {

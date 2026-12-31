@@ -188,8 +188,8 @@ function Detail({
       </nav>
 
       <div className="grid lg:grid-cols-2">
-        <div className="flex items-center justify-center border-b border-border bg-surface-2 px-6 py-10 lg:border-b-0 lg:border-r lg:px-11 lg:py-14">
-          <SealedPhoto src={group.imageUrl} alt={group.productName} />
+        <div className="flex items-center justify-center border-b border-border bg-surface-2 lg:border-b-0 lg:border-r">
+          <SealedPhoto src={group.imageUrl} alt={group.productName} priority className="w-full max-w-[640px]" />
         </div>
 
         <div className="gutter py-10 lg:py-14">
