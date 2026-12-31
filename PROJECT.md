@@ -84,7 +84,7 @@ Del 9 en adelante: fecha en HECHOS, anexo `docs/API_CONTRACT_*.md` y gates qa + 
 11. **§AUTO-ENLACE**: a diario se ligan y precian solas las cartas sin precio; lo irresoluble, en UNA lista.
 12. **§SEO-AGOTADA**: indexable, «Agotado» visible, sin `offers`.
 13. **§PEDIDOS-FALLIDOS** (PF-1..14): guarda motivo; vencido/rechazado ⇒ UN correo «reintenta».
-14. **§BUSCADOR** (BUS-1..31): error de dedo ⇒ «¿Quisiste decir…?». 15. **§CARDSHOW-EVENTOS**.
+14. **§BUSCADOR** (BUS-1..31): error de dedo ⇒ «¿Quisiste decir…?»; **§BUSCADOR-COLECCION** (`DECISIONES.md`, BCOL-1..12): buscar por colección. 15. **§CARDSHOW-EVENTOS**.
 16-17. **§NOMBRE-APELLIDO** NA-1..12, **§CS-RECUPERA** CSR-1..22, **§BOVEDA-REMEDIAR** BR-1..12, **§REPORTES-A** RA-1..13.
 18. **§FOTO** (FT-1..41, FT-A1..A11): alta por foto; sin guardar fotos.
 19. **§LAK + §SPEI** (LAK-1..12, SPEI-1..22): recoger con cita; SPEI, reserva 72 h. Sin nombre y celular no hay pedido ni trámite.

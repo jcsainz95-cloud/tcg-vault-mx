@@ -102,7 +102,7 @@ describe('Buscador de la cabecera · < lg', () => {
     kept();
     expect(push).not.toHaveBeenCalled();
     // El campo de FILTROS enseña siempre lo mismo (y al revés).
-    const sheetFields = () => screen.getAllByRole('searchbox', { name: /Nombre, número/ }) as HTMLInputElement[];
+    const sheetFields = () => screen.getAllByRole('searchbox', { name: /Nombre, colección, número/ }) as HTMLInputElement[];
     for (const el of sheetFields()) expect(el).toHaveValue('Chariz');
     fireEvent.change(sheetFields()[0], { target: { value: 'Charizard' } });
     await waitFor(() => expect(field()).toHaveValue('Charizard'));
@@ -191,7 +191,7 @@ describe('Buscador de la cabecera · escrito antes de cargar', () => {
     expect(input).toHaveValue('Pik');
     expect(url().get('productType')).toBe('raw');
     expect(url().get('sort')).toBe('price_asc');
-    for (const el of screen.getAllByRole('searchbox', { name: /Nombre, número/ })) expect(el).toHaveValue('Pik');
+    for (const el of screen.getAllByRole('searchbox', { name: /Nombre, colección, número/ })) expect(el).toHaveValue('Pik');
     expect(push).not.toHaveBeenCalled();
     cleanup();
   });
@@ -214,7 +214,7 @@ describe('Buscador de la cabecera · escrito antes de cargar', () => {
     window.history.replaceState(null, '', '/es/catalog?q=Char');
     fireEvent.click(screen.getByRole('button', { name: 'ir a Comprar' }));
     await waitFor(() => expect(input).toHaveValue('Char'));
-    for (const el of screen.getAllByRole('searchbox', { name: /Nombre, número/ })) expect(el).toHaveValue('Char');
+    for (const el of screen.getAllByRole('searchbox', { name: /Nombre, colección, número/ })) expect(el).toHaveValue('Char');
     expect(url().get('q')).toBe('Char');
     cleanup();
   });

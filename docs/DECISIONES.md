@@ -1441,29 +1441,11 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Preguntas al dueño (rige el defecto):** 18 «En Finanzas, ¿el Card Show se muestra sin IVA, como las cartas?» Así queda: sí; el resumen de cada evento sigue en pesos cobrados, por eso las dos cifras difieren. 19 «¿Lo que cobras por mesas y patrocinios ya incluye IVA?» Así queda: sí.
 
 Literales bajo `admin.m7.cardShow.` en `frontend/messages/{es,en}.json` (es | en); montos con el formateador de la tienda:
-- `title`: «Card Show» | «Card Show»
-- `intro`: «Boletos, pases, mesas y patrocinios, sin IVA, menos gastos del evento y comisiones. Va aparte de las ventas de la tienda.» | «Tickets, passes, tables and sponsorships, without VAT, minus event expenses and fees. Kept apart from store sales.»
-- `empty`: «Sin movimientos del Card Show en este periodo.» | «No Card Show activity in this period.»
-- `rows.tickets` (`ticketsCardCents` y `ticketsCashCents` en dos renglones; el segundo, `rows.ticketsCash`, solo si no es 0): «Boletos del día» | «Day tickets»
-- `rows.ticketsCash`: «Boletos del día en efectivo» | «Day tickets paid in cash»
-- `rows.pass`: «Pase anual» | «Annual pass»
-- `rows.tables`: «Mesas» | «Tables»
-- `rows.sponsorships`: «Patrocinios» | «Sponsorships»
-- `rows.refunds` (resta): «Devuelto o reclamado al banco» | «Refunded or disputed»
-- `rows.shortfall` (resta; solo si no es 0): «Faltante de caja» | «Cash shortfall»
-- `rows.gross`: «Cobrado (con IVA)» | «Charged (VAT included)»
-- `rows.iva` (resta): «IVA incluido en lo cobrado» | «VAT included in charges»
-- `rows.income`: «Ingreso sin IVA» | «Revenue without VAT»
-- `rows.expenses` (resta): «Gastos del evento pagados» | «Event expenses paid»
-- `rows.fee` (resta; con `~` si hay estimadas): «Comisiones Stripe» | «Stripe fees»
-- `rows.result`: «Resultado del Card Show» | «Card Show result»
+- `title`: «Card Show» | «Card Show» · `intro`: «Boletos, pases, mesas y patrocinios, sin IVA, menos gastos del evento y comisiones. Va aparte de las ventas de la tienda.» | «Tickets, passes, tables and sponsorships, without VAT, minus event expenses and fees. Kept apart from store sales.» · `empty`: «Sin movimientos del Card Show en este periodo.» | «No Card Show activity in this period.»
+- `rows.tickets` (`ticketsCardCents` y `ticketsCashCents` en dos renglones; el segundo, `rows.ticketsCash`, solo si no es 0): «Boletos del día» | «Day tickets» · `rows.ticketsCash`: «Boletos del día en efectivo» | «Day tickets paid in cash» · `rows.pass`: «Pase anual» | «Annual pass» · `rows.tables`: «Mesas» | «Tables» · `rows.sponsorships`: «Patrocinios» | «Sponsorships» · `rows.refunds` (resta): «Devuelto o reclamado al banco» | «Refunded or disputed» · `rows.shortfall` (resta; solo si no es 0): «Faltante de caja» | «Cash shortfall» · `rows.gross`: «Cobrado (con IVA)» | «Charged (VAT included)» · `rows.iva` (resta): «IVA incluido en lo cobrado» | «VAT included in charges» · `rows.income`: «Ingreso sin IVA» | «Revenue without VAT» · `rows.expenses` (resta): «Gastos del evento pagados» | «Event expenses paid» · `rows.fee` (resta; con `~` si hay estimadas): «Comisiones Stripe» | «Stripe fees» · `rows.result`: «Resultado del Card Show» | «Card Show result»
 - `feeEstimated` (comisión que aún no llega): «{count, plural, one {Incluye # compra con comisión estimada ({amount}): Stripe aún no entrega la cifra real.} other {Incluye # compras con comisión estimada ({amount}): Stripe aún no entrega la cifra real.}}» | «{count, plural, one {Includes # purchase with an estimated fee ({amount}): Stripe has not sent the actual figure yet.} other {Includes # purchases with an estimated fee ({amount}): Stripe has not sent the actual figure yet.}}»
 - `negative` (si `resultCents < 0`, con el monto con signo «−»): «El Card Show va en negativo en este periodo: entre devoluciones, gastos y comisiones salió más de lo que entró.» | «Card Show is negative for this period: refunds, expenses and fees exceeded what came in.»
-- `statementResult`: «Resultado del Card Show» | «Card Show result»
-- `statementTotal`: «Tienda + Card Show» | «Store + Card Show»
-- `statementHelp`: «Antes de gastos fijos.» | «Before fixed costs.»
-- `ivaNote` (bajo el IVA informativo, si `ivaCents` no es 0): «Incluye {amount} de IVA del Card Show.» | «Includes {amount} of Card Show VAT.»
-- `scope` (al pie de la sección): «El resultado por línea, los consolidados y el archivo descargado del estado de resultados son solo de la tienda.» | «Results by line, consolidated periods and the downloaded P&L file cover the store only.»
+- `statementResult`: «Resultado del Card Show» | «Card Show result» · `statementTotal`: «Tienda + Card Show» | «Store + Card Show» · `statementHelp`: «Antes de gastos fijos.» | «Before fixed costs.» · `ivaNote` (bajo el IVA informativo, si `ivaCents` no es 0): «Incluye {amount} de IVA del Card Show.» | «Includes {amount} of Card Show VAT.» · `scope` (al pie de la sección): «El resultado por línea, los consolidados y el archivo descargado del estado de resultados son solo de la tienda.» | «Results by line, consolidated periods and the downloaded P&L file cover the store only.»
 
 **Puntos de pantalla y de «Ventas» (2026-12-27).**
 - **Nota de alcance:** sin cambio. Con la sección vacía no se pinta: en cero no hay diferencia que explicar.
@@ -1491,3 +1473,33 @@ Literales bajo `admin.m7.cardShow.` en `frontend/messages/{es,en}.json` (es | en
 **Puerta P2a, ratificación (2026-12-29):** quedan en `…_PUERTA.md` las decisiones de E6/E7; única rechazada: la lista de respaldo no lleva pases sin entradas (`backend`).
 **Descartado:** resolver la carrera efectivo/tarjeta con un reembolso posterior (marcaría reembolsada la venta en efectivo); una sola publicación (cancelar y finanzas retrasarían el ensayo de puerta).
 **Puerta, tras compuertas (2026-12-29; `…_PUERTA.md` §11):** en puerta un pago tardío nunca se honra (se devuelve solo); el reintento del lector se reconoce por `attemptId`; sin login del personal, el enlace queda inerte fuera del día del evento; CSP-S3 aceptado.
+
+## §BUSCADOR-COLECCION · Las cartas se encuentran por el nombre de su colección (2026-12-30; pedido del dueño vía marketing; amplía §BUSCADOR-CARTAS; sin `schema.prisma`, forma de respuesta, endpoint ni job; `catalog`/`pricing` ⇒ gates qa + seguridad-lead)
+**Causa medida (orquestador, production 2026-12-30):** `q=<colección>` da 0 en 38/40 colecciones con existencias; `buildCardSearchPlan` (`backend/src/common/card-search.ts:133-242`) no mira `CardSet.name`.
+### Regla
+1. Cada palabra de `q` puede coincidir, además de como hoy, con el nombre de la colección de la carta. Las palabras siguen en Y y cada una puede cumplirse por un lado distinto («charizard ascended»).
+2. **Palabras de la colección:** `foldCardText(CardSet.name)`, sin apóstrofos (`'` `’`), `&` → «and», partido por todo lo que no sea `a-z0-9`.
+3. **Coincide** si la palabra es IGUAL a una del nombre, o es su comienzo con ≥ 4 caracteres (no solo dígitos: «151» solo exacto). Nunca en medio de palabra.
+4. **Palabras débiles** = largo ≤ 2, «mega», «set», «the», «and» (lista constante, no por set). Solo cuentan para una colección si otra palabra NO débil de `q` coincide con ESA colección, o si `q` trae todas las palabras de su nombre («XY», «ex dragon frontiers»). Así «charizard ex» y «mega charizard» no cambian.
+5. Se resuelve en memoria sobre la lista cacheada (`loadCardSearchSetKeys`, `select` suma `name`, TTL 10 min) y entra como `setId: { in: [...] }` en el OR de esa palabra (incluidas la rama numérica y la de código). Sin `contains` nuevo en SQL ni texto del usuario.
+6. **Solo suma:** la unión con `legacyCardWhere` no cambia. La colección no da identidad (no marca `identity` ni crea nivel) ni la quita: en `strict` de una consulta de varias palabras el `setId IN` va en OR (si no, «prismatic 078/131» perdería la prioridad por número); en una sola palabra no entra a `strict`.
+7. `sameAsLegacy` es `false` si la palabra única coincide con alguna colección; el resto de sus condiciones, igual.
+8. **Alcance:** todos los que usan la función (tienda de singles, sellado, sellado graduado, supply, bounties, `searchCardsPage`/buylist). El sellado no necesita nada aparte: cada pieza cuelga de una carta de su set, así que aparece por colección. Buscar por nombre de PRODUCTO sellado («elite trainer box») queda fuera.
+9. `search-assist` no cambia. Se llama en toda búsqueda de ≥ 3 letras, no solo con 0; con resultados el front usa solo `in_stock`, y `search-miss` solo sale con total 0 (`CatalogView.tsx:301-343`).
+10. Mock `frontend/src/lib/mock/catalog-search.ts`: recibe `setName` y aplica 1-4; conserva lo que hoy acepta.
+**AUTO:** (a) sin job: se calcula en cada búsqueda; un set nuevo entra solo al vencer la caché (≤ 10 min). (b) Sin proveedor externo. (c) Set sin nombre útil ⇒ no coincide por colección; nada que revisar. (d) Sale de `CardSet.name`; sin tablas ni alias.
+**Costo aceptado:** una colección con nombre de Pokémon (p. ej. «Arceus», «Deoxys», un Trainer Kit «…Latias») añade sus demás cartas al buscar ese nombre. Con `searchCardsPage` van después de las que coinciden por nombre; en la tienda se mezclan según el orden elegido. **Descartado:** `contains` sobre el nombre del set (comodines y ruido en medio de palabra); sumar la colección solo con 0 resultados (rompe «pikachu 151»); tabla de palabras comunes por set.
+### Criterios de aceptación (BCOL)
+Fixtures: «Shrouded Fable», «Ascended Heroes», «151», «30th Celebration», «Pokémon GO», «Scarlet & Violet», «EX Dragon Frontiers», «Mega Evolution», «XY», «McDonald's Collection 2021», «Prismatic Evolutions» (clave PRE).
+1. «shrouded fable», «SHROUDED  FABLE» y «fable shrouded» ⇒ exactamente las cartas de Shrouded Fable.
+2. «ascended heroes» y «ascended her**o**» ⇒ las de Ascended Heroes; «cended» ⇒ no suma ninguna colección.
+3. «charizard ascended» ⇒ solo los Charizard de Ascended Heroes (más lo que hoy diera).
+4. «151» ⇒ lo de hoy ∪ toda la colección 151; «pikachu 151» ⇒ lo de hoy ∪ los Pikachu de 151; «15» no suma la colección.
+5. «pokemon go», «scarlet violet», «scarlet and violet», «scarlet & violet», «mcdonalds 2021» y «30th» ⇒ su colección.
+6. «ex», «mega», «charizard ex» y «mega charizard» ⇒ mismo conjunto que antes del cambio; «mega evolution», «ex dragon frontiers» y «xy» ⇒ su colección.
+7. Superconjunto: para cada consulta de `card-search.e2e-spec.ts`, ningún id que salía antes deja de salir; las filas primeras exigidas (PRE 078, 078/131, charizard 4) no cambian.
+8. «prismatic 078/131» ⇒ la carta 78 de Prismatic Evolutions, primera.
+9. En `searchCardsPage` sin `setId`, una carta que coincide solo por colección va después de las que encuentra la búsqueda de hoy; con «sparks» (una palabra, sin «e») `total` incluye la colección (`sameAsLegacy` falso).
+10. `GET /catalog/cards?q=`, `/catalog/sealed?q=` y `/buylist/cards?q=` devuelven por colección; `%`, `_`, `\` y el tope `page × pageSize` ≤ 1000 siguen igual.
+11. El mock cumple 1, 3, 4 y 6 sobre sus fixtures.
+12. Tras publicar (solo lectura): en cada colección con existencias, `total(q=nombre)` ≥ `total(setId)`; se reporta `k/N` en `docs/STATUS.md`.

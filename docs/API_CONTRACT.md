@@ -128,7 +128,7 @@
 - POST `/admin/catalog/{finish-sweep,image-repair}` · super_admin — 200 resumen o `{skipped:'disabled'|'running'}` (image-repair suma `'upstream'`); 429 `RATE_LIMITED` + `retryAfterSeconds` si otra corrida manual <10 min. `sync-status.imageRepair` aditivo (DECISIONES §IMAGENES-REPARA)
 - GET `/admin/catalog/tcgcsv-groups` · POST `/admin/catalog/import-tcgcsv-set` · solo `super_admin` (formas y errores ⇒ `DECISIONES.md` §MOVIDOS-CONTRATO)
 - GET `/catalog/featured` · público
-- GET `/catalog/cards` · cuenta · `/catalog/search-assist` ⇒ `API_CONTRACT_BUSCADOR.md`
+- GET `/catalog/cards` · cuenta · `/catalog/search-assist` ⇒ `API_CONTRACT_BUSCADOR.md` · `q` casa la colección: §BUSCADOR-COLECCION
 - GET `/catalog/facets` · cuenta
 - GET `/catalog/sitemap` · `/catalog/merchant-feed` (DTO: spec `GOOGLE_SHOPPING_E_INDEXACION` §B) · público
 - GET `/catalog/sealed` · cuenta
