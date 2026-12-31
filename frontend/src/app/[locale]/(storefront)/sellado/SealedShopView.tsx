@@ -19,9 +19,9 @@ import { PUBLIC_CONTACT_EMAIL } from '@/lib/about';
 import { IvaLabel } from '@/components/ui/IvaLabel';
 import { Link } from '@/i18n/navigation';
 import { cn } from '@/lib/cn';
-import { CardImage } from '@/components/ui/CardImage';
+import { SealedPhoto } from '@/components/domain/SealedPhoto';
 import { Select } from '@/components/ui/Select';
-import { CardSkeleton } from '@/components/ui/Skeleton';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { QueryState } from '@/components/ui/QueryState';
 import {
@@ -271,9 +271,9 @@ export function SealedShopView({ initialData, initialAgeMs, initialFilters }: Se
         error={query.error}
         onRetry={() => query.refetch()}
         loading={
-          <div className="gutter grid grid-cols-2 gap-5 py-9 sm:grid-cols-3 lg:gap-[34px] xl:grid-cols-4">
+          <div className="gutter grid grid-cols-2 gap-x-4 gap-y-9 py-9 sm:grid-cols-3 lg:gap-x-[34px] xl:grid-cols-4">
             {Array.from({ length: 6 }).map((_, i) => (
-              <CardSkeleton key={i} />
+              <Skeleton key={i} className="aspect-square w-full" />
             ))}
           </div>
         }
@@ -281,10 +281,10 @@ export function SealedShopView({ initialData, initialAgeMs, initialFilters }: Se
         {(query.data?.data.length ?? 0) === 0 ? (
           <EmptyState title={t('emptyTitle')} body={t('emptyBody')} />
         ) : (
-          /* Banda de sellado sobre pozo (home 1a): tejas horizontales en retícula. */
+          /* Sobre papel: el pozo lo pone cada escenario de foto, no la banda. */
           <>
-            <div className="border-b border-border bg-surface-2">
-              <div className="gutter grid gap-x-8 gap-y-7 py-9 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="border-b border-border">
+              <div className="gutter grid grid-cols-2 gap-x-4 gap-y-9 py-9 sm:grid-cols-3 lg:gap-x-[34px] xl:grid-cols-4">
                 {query.data!.data.map((group, i) => (
                   <SealedGroupTile key={`${group.representativeItemId}-${group.sealedCondition}`} group={group} priority={i === 0} />
                 ))}
@@ -309,9 +309,8 @@ export function SealedShopView({ initialData, initialAgeMs, initialFilters }: Se
 }
 
 /**
- * Teja HORIZONTAL agregada del sellado (§7.1b + banda 1a): miniatura cuadrada
- * (object-contain, la caja no se recorta), nombre en mincho, renglón mono con
- * set · presentación (+ condición si trae detalle), precio «desde» tabular y el
+ * Teja agregada del sellado (DESIGN_SYSTEM §4 «Foto de producto»): la foto en su escenario como protagonista y debajo
+ * nombre en mincho, renglón mono con set · presentación (+ condición si trae detalle), precio «desde» tabular y el
  * distintivo real de stock. Toda la teja enlaza a la ficha por `representativeItemId`.
  */
 function SealedGroupTile({ group, priority = false }: { group: SealedGroupSummaryDTO; priority?: boolean }) {
@@ -321,48 +320,36 @@ function SealedGroupTile({ group, priority = false }: { group: SealedGroupSummar
   const href = `/sellado/${group.representativeItemId}`;
 
   return (
-    <Link href={href} className="flex items-start gap-4 border-t border-border-strong pt-4">
-      {/* Miniatura cuadrada sobre papel: imagen de catálogo remota, sin recortes. */}
-      <CardImage
-        src={group.imageUrl ?? undefined}
-        alt={group.productName}
-        priority={priority}
-        className="aspect-auto h-[88px] w-[88px] shrink-0 border border-border bg-surface p-1.5"
-      />
-      <div className="min-w-0">
-        <p className="font-serif text-base leading-[1.3] text-text" lang="en">
-          {group.productName}
-        </p>
-        <p className="mt-1.5 font-mono text-[10px] uppercase leading-snug tracking-[0.08em] text-muted">
-          <span lang="en">{group.card.setName}</span>
-          {group.sealedSubtype && <> · {tSub(group.sealedSubtype)}</>}
-          {group.sealedCondition === 'minor_box_damage' && (
-            <>
-              {' · '}
-              <span className="text-accent">{t('condition.minor_box_damage')}</span>
-            </>
-          )}
-        </p>
-        <p className="tabular mt-3 text-base font-medium leading-none text-text">
+    <Link href={href} className="group flex min-w-0 flex-col focus-visible:shadow-focus">
+      <SealedPhoto src={group.imageUrl} alt={group.productName} fallbackText={group.productName} priority={priority} />
+      <p className="mt-3 break-words font-serif text-base leading-[1.3] text-text group-hover:text-accent" lang="en">
+        {group.productName}
+      </p>
+      <p className="mt-1.5 font-mono text-[10px] uppercase leading-snug tracking-[0.08em] text-muted">
+        <span lang="en">{group.card.setName}</span>
+        {group.sealedSubtype && <> · {tSub(group.sealedSubtype)}</>}
+        {group.sealedCondition === 'minor_box_damage' && (
+          <>
+            {' · '}
+            <span className="text-accent">{t('condition.minor_box_damage')}</span>
+          </>
+        )}
+      </p>
+      {/* ⛔ §M10-IVA.3 — `fromPriceCents` ya lleva el IVA dentro bajo `IVA_INCLUSIVE`: lo dice `ivaIncluded`, que
+          viaja por grupo. El «·» solo existe si hay rótulo que separar (`IvaLabel` calla con el IVA dentro). */}
+      <p className="mt-3 flex flex-wrap items-baseline gap-x-1.5">
+        <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted">{t('fromPrice')}</span>
+        <span className="tabular text-[17px] font-medium leading-none text-text">
           {formatMoneyCents(group.fromPriceCents, locale)}
-        </p>
-        {/* ⛔ §M10-IVA.3 — `fromPriceCents` CONSERVA el nombre y CAMBIA el significado: bajo
-            `IVA_INCLUSIVE` **ya lleva el IVA dentro**. Por eso el sufijo ya no es el literal
-            `withoutIva`: lo dice `ivaIncluded`, que viaja por grupo. */}
-        <p className="mt-1.5 font-mono text-[10px] leading-none text-muted">
-          {t('fromPrice')} ·{' '}
-          <IvaLabel
-            ivaIncluded={group.ivaIncluded}
-            ivaRatePct={group.ivaRatePct}
-            className="text-[10px] leading-none"
-          />
-        </p>
-        <StockBadge
-          variant={stockVariantFromCount(group.availableCount)}
-          count={group.availableCount}
-          className="mt-2"
-        />
-      </div>
+        </span>
+        {group.ivaIncluded === false && (
+          <span className="font-mono text-[10px] text-muted">
+            ·{' '}
+            <IvaLabel ivaIncluded={group.ivaIncluded} ivaRatePct={group.ivaRatePct} className="text-[10px] leading-none" />
+          </span>
+        )}
+      </p>
+      <StockBadge variant={stockVariantFromCount(group.availableCount)} count={group.availableCount} className="mt-2" />
     </Link>
   );
 }
