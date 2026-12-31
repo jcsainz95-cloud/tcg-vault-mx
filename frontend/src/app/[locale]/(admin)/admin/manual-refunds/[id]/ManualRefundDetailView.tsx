@@ -21,6 +21,7 @@ import type { AppLocale } from '@/i18n/routing';
 import type { ManualRefundConfirmationRequiredDetails, ManualRefundDTO, OriginChargeReason, RevealManualRefundClabeResponse } from '@/types/contract';
 import { MANUAL_REFUNDS_KEY } from '../ManualRefundsView';
 import { manualRefundWhy } from '../why';
+import { ManualCreditSplit } from '@/components/domain/store-credit/OrderCredit';
 
 const DASH = '—';
 const TAG = 'font-mono text-[11px] uppercase tracking-[0.06em]';
@@ -238,6 +239,7 @@ function ManualRefundDetail({ id }: { id: string }) {
             <header className="flex flex-col gap-2">
               <h1 className="text-h1 font-bold">{t('detailTitle', { id: m.id })}</h1>
               <p className="tabular font-serif text-2xl text-text">{formatMoneyCents(m.amountCents, locale)}</p>
+              <ManualCreditSplit m={m} />
               <div className="flex flex-wrap items-center gap-2 text-sm text-text">
                 <span className={cn(TAG, m.status === 'paid' ? 'text-success' : 'text-text')}>{tStatus(m.status)}</span>
                 <span>{beneficiary}</span>
@@ -407,7 +409,7 @@ function ManualRefundDetail({ id }: { id: string }) {
                       </label>
                     )}
                     <Button variant="primary" className="self-start" disabled={speiRefInvalid} onClick={() => setPaidOpen(true)} data-testid="mr-paid-cta">
-                      {t('paid.cta', { amount: formatMoneyCents(m.amountCents, locale) })}
+                      {t('paid.cta', { amount: formatMoneyCents(m.transferCents ?? m.amountCents, locale) })}
                     </Button>
                   </div>
                 )}
@@ -449,7 +451,7 @@ function ManualRefundDetail({ id }: { id: string }) {
               </>
             }
           >
-            <p className="text-sm text-text">{t('paid.body', { amount: formatMoneyCents(m.amountCents, locale) })}</p>
+            <p className="text-sm text-text">{t('paid.body', { amount: formatMoneyCents(m.transferCents ?? m.amountCents, locale) })}</p>
           </Modal>
           <Modal
             open={cancelOpen}

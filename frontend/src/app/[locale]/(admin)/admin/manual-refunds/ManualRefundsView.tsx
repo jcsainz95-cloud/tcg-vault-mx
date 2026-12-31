@@ -16,6 +16,7 @@ import { Link } from '@/i18n/navigation';
 import type { AppLocale } from '@/i18n/routing';
 import type { ManualRefundDTO, ManualRefundStatus } from '@/types/contract';
 import { manualRefundWhy } from './why';
+import { ManualCreditSplit } from '@/components/domain/store-credit/OrderCredit';
 
 const DASH = '—';
 export const MANUAL_REFUNDS_KEY = ['admin-manual-refunds'] as const;
@@ -151,6 +152,7 @@ function ManualRefundRow({ m, locale, t, tStatus }: { m: ManualRefundDTO; locale
       <div className="flex flex-col md:text-right">
         <span className={LABEL}>{t('col.amount')}</span>
         <span className="tabular font-medium">{formatMoneyCents(m.amountCents, locale)}</span>
+        <ManualCreditSplit m={m} />
       </div>
       <div className="flex min-w-0 flex-col">
         <span className={LABEL}>{t('col.why')}</span>

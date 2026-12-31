@@ -35,6 +35,7 @@ import { RefundAccessoryLineDialog, type AccessoryRefundTarget } from '../Refund
 import { WhatsappButton } from '../../m4/WhatsappButton';
 import { PickupNoData } from '../../m4/PickupNoData';
 import { energyBreakdown } from '@/lib/accessories';
+import { OrderCreditSplit } from '@/components/domain/store-credit/OrderCredit';
 
 const DASH = '—';
 const TAG = 'font-mono text-[11px] uppercase tracking-[0.06em]';
@@ -793,6 +794,7 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
               </div>
               <aside className="h-fit">
                 <AmountBreakdown breakdown={o.breakdown} variant="purchase" discount={appliedDiscountOfOrder(o.breakdown, o.discount)} />
+                <OrderCreditSplit split={o.storeCredit} />
               </aside>
             </div>
           </div>

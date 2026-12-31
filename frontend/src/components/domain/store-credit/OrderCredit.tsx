@@ -35,3 +35,19 @@ function Back({ cents }: { cents: number }) {
     </span>
   );
 }
+
+/** Panel · reembolso manual: cuánto se transfiere y cuánto vuelve como crédito (las dos cifras del servidor). */
+export function ManualCreditSplit({ m }: { m: { creditCents?: number; transferCents?: number } }) {
+  if (!m.creditCents || m.transferCents == null) return null;
+  return <Manual credit={m.creditCents} transfer={m.transferCents} />;
+}
+
+function Manual({ credit, transfer }: { credit: number; transfer: number }) {
+  const t = useTranslations('storeCredit.admin.refund');
+  const locale = useLocale() as AppLocale;
+  return (
+    <span className="block text-[13px] text-muted" data-testid="manual-credit-split">
+      {t('manualSplit', { transfer: formatMoneyCents(transfer, locale), credit: formatMoneyCents(credit, locale) })}
+    </span>
+  );
+}

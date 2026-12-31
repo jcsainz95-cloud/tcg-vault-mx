@@ -65,6 +65,17 @@ function creditBlock(
   };
 }
 
+export function pnl<T extends object>(p: T): T {
+  if (!isOn()) return p;
+  return {
+    ...p,
+    storeCreditOutstandingCents: balance() + adjusted,
+    storeCreditRedeemedCents: 27000,
+    inventoryPurchasesCreditCents: 92000,
+    storeCreditBonusCents: 8400,
+  };
+}
+
 export function sellDetail(d: SellRequestDetailDTO): SellRequestDetailDTO {
   if (!isOn() || !d.offer) return d;
   const payoutMethod = methodOf(d.sellRequestId);
@@ -127,7 +138,8 @@ const fail = (status: number, code: string, details?: Record<string, unknown>) =
 
 export const storeCreditMock = {
   mine: () => later(page()),
-  user: () => later(page()),
+  // Apagado el falso se porta como un servidor anterior (404): las pantallas quedan como hoy.
+  user: () => (isOn() ? later(page()) : fail(404, 'NOT_FOUND')),
   adjust(_userId: string, body: { amountCents: number; reason: string; clientRequestId: string }) {
     if (entries.some((e) => e.id === body.clientRequestId)) return later(page());
     if (page().balanceCents + body.amountCents < 0) return fail(422, 'STORE_CREDIT_INSUFFICIENT');

@@ -29,6 +29,7 @@ import type { AppLocale } from '@/i18n/routing';
 import type { AdminBuylistDTO, BuylistRejectReasonCode, SellItemDTO, SellRequestStatus } from '@/types/contract';
 import { formatMoneyCents, formatDate } from '@/lib/format';
 import { Badge } from '@/components/ui/Badge';
+import { CreditPayModal, PayoutMethodTag, paysInCredit } from './StoreCreditPay';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { PipelineStepper } from '@/components/ui/PipelineStepper';
 import { BuylistDecisionDesk } from './BuylistDecisionDesk';
@@ -856,6 +857,8 @@ export function M5View() {
   function closePay() {
     setPayTarget(null);
   }
+  const [creditTarget, setCreditTarget] = useState<string | null>(null);
+  const tCredit = useTranslations('storeCredit.admin');
 
   // --- Pestañas por etapa + buscador (folio/vendedor) ---
   const [tab, setTab] = useState<M5TabAll | null>(null);
@@ -1396,6 +1399,7 @@ export function M5View() {
                             {t('seller')}: {sellerLabel(req)}
                           </Link>
                           <SellerContact seller={req.seller} />
+                          <PayoutMethodTag req={req} />
                           <span className="tabular text-xs text-muted">
                             {t('created')}: {formatDate(req.createdAt, locale)}
                           </span>
@@ -1570,6 +1574,7 @@ export function M5View() {
           // §27.1.4: *«un botón apagado sin motivo visible es un callejón»* — el motivo se pinta
           // debajo y el botón lo REFERENCIA, para que el lector de pantalla lo anuncie con él.
           const pendingDecisionsId = `pay-pending-${req.id}`;
+          const inCredit = paysInCredit(req);
           const payButton = (
             <Button
               variant="accent"
@@ -1577,9 +1582,9 @@ export function M5View() {
               disabled={!canPay || req.status === 'pagada'}
               title={!isSuperAdmin ? tm('masked') : pendingDecisionsNote}
               aria-describedby={pendingDecisionsNote ? pendingDecisionsId : undefined}
-              onClick={() => openPay(req.id)}
+              onClick={() => (inCredit ? setCreditTarget(req.id) : openPay(req.id))}
             >
-              {t('paySpei')}
+              {inCredit ? tCredit('payCredit') : t('paySpei')}
             </Button>
           );
           // Solo se muestran las acciones de la ETAPA actual de la solicitud:
@@ -1623,6 +1628,7 @@ export function M5View() {
                     {t('seller')}: {sellerLabel(req)}
                   </Link>
                   <SellerContact seller={req.seller} />
+                  <PayoutMethodTag req={req} />
                   {/* Fecha de creación (orden createdAt desc lo aplica el server; no se re-ordena). */}
                   <span className="tabular text-xs text-muted">
                     {t('created')}: {formatDate(req.createdAt, locale)}
@@ -2291,9 +2297,10 @@ export function M5View() {
               {showMoneyOut && (
                 <div className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <span className="text-xs text-muted">{tm('moneyOutNote')}</span>
+                    <span className="text-xs text-muted">{inCredit ? tCredit('modal.note') : tm('moneyOutNote')}</span>
                     <div className="flex flex-wrap gap-2">
-                      {revealed?.requestId === req.id ? (
+                      {/* §CREDITO-TIENDA §6: pagada en crédito no usa la CLABE (`reveal-clabe` responde 409). */}
+                      {inCredit ? null : revealed?.requestId === req.id ? (
                         <Button size="sm" variant="ghost" onClick={() => setRevealed(null)}>
                           {t('hideClabe')}
                         </Button>
@@ -2670,6 +2677,15 @@ export function M5View() {
           // Higiene: al registrar el pago se descarta cualquier CLABE revelada en pantalla.
           setRevealed(null);
           ok(requestId, t('feedback.paid', { amount: paidNetCents != null ? formatMoneyCents(paidNetCents, locale) : '—' }));
+        }}
+      />
+      <CreditPayModal
+        req={creditTarget ? (all.find((r) => r.id === creditTarget) ?? null) : null}
+        onClose={() => setCreditTarget(null)}
+        onStale={refresh}
+        onPaid={(requestId, netCents) => {
+          setCreditTarget(null);
+          ok(requestId, tCredit('paidFeedback', { amount: formatMoneyCents(netCents, locale) }));
         }}
       />
     </div>

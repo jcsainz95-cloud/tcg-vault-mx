@@ -8184,7 +8184,7 @@ export async function getPnl(range: FinanceRange = {}): Promise<PnlDTO> {
     return apiRequest<PnlDTO>('/admin/finance/pnl', { query: { from: range.from, to: range.to, kind: range.from && range.to ? range.kind : undefined } });
   }
   // Modo demo (F2a): servidor falso con `period/previousPeriod/comparison` del MISMO tramo (`mock/period-compare.ts`).
-  return delay(mockPnlWithComparison(fx.mockPnl, range));
+  return delay(mockCredit.pnl(mockPnlWithComparison(fx.mockPnl, range)));
 }
 
 /**

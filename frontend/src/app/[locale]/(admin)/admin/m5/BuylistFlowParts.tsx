@@ -5,6 +5,7 @@
  * Regla de oro: el front MUESTRA lo que manda el servidor (`payout`, `offerNet`, `statusClock`, `agreedPriceCents`) y no
  * multiplica ni suma dinero. El único cálculo de pantalla es el % del chip de mercado (proporción, no monto).
  */
+import { CreditPaidReceipt } from './StoreCreditPay';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
@@ -276,7 +277,10 @@ export function PayoutBar({
 }) {
   const t = useTranslations('admin.m5.flow.bar');
   const locale = useLocale() as AppLocale;
-  const p = req.payout;
+  const tCredit = useTranslations('storeCredit.admin');
+  // §CREDITO-TIENDA: eligió crédito ⇒ la barra enseña las cifras en crédito del servidor, no las de la transferencia.
+  const credit = req.payoutMethod === 'store_credit' ? (req.storeCredit ?? null) : null;
+  const p = req.payout ? { ...req.payout, ...(credit ? { grossCents: credit.grossCents, shippingFeeCents: credit.shippingFeeCents, netCents: credit.netCents } : {}) } : null;
   if (!p) return null;
   return (
     <div
@@ -308,7 +312,7 @@ export function PayoutBar({
         <span aria-hidden="true">=</span>
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-on-ink-muted" data-testid="payout-net-label">
-            {p.isFinal ? t('net') : t('netEstimated')}
+            {credit ? tCredit(p.isFinal ? 'creditNet' : 'creditNetEstimated') : p.isFinal ? t('net') : t('netEstimated')}
           </p>
           <p className="tabular font-serif text-3xl leading-none" data-testid="payout-net">{formatMoneyCents(p.netCents, locale)}</p>
         </div>
@@ -445,6 +449,7 @@ export function PaymentReceipt({ req }: { req: AdminBuylistDTO }) {
   const copied = useCopiedLabel();
   const locale = useLocale() as AppLocale;
   if (req.status !== 'pagada') return null;
+  if (req.payoutMethod === 'store_credit') return <CreditPaidReceipt req={req} />;
   return (
     <section
       aria-label={t('payTitle')}
