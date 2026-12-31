@@ -109,7 +109,7 @@
 | 2026-10-07 | P-ACC-3a · ¿Qué cajas usas? | Las registra el dueño en el panel; el catálogo empieza vacío («"Termina wishlist y accesorios"…») | §AC.4.1, criterio 725 |
 | 2026-10-07 | P-ACC-3b · ¿Cómo se cobra cada caja? | Tarifa fija por caja que escribe el dueño | §AC.4.1 |
 | 2026-10-07 | P-ACC-3c · ¿Y si no cabe en ninguna caja? | Se cobra la más grande y lo resuelve quien prepara | §AC.4.1, criterios 728, 729 |
-| 2026-10-07 | P-ACC-10 · ¿Accesorios para cuenta con envío a domicilio? | (a): solo en compra de invitado a domicilio | §AC.4, §AC.5, criterios 713, 749 |
+| 2026-10-07 | P-ACC-10 · ¿Accesorios para cuenta con envío a domicilio? | No hay; con cuenta van a bóveda (desde 2026-12-13, `API_CONTRACT_BOVEDA_WA_ACC.md` §2); invitado, a domicilio | §AC.4, criterio 713 |
 | 2026-10-07 | P-EN-1 · ¿Los 8 tipos de energía? | Sí: Planta, Fuego, Agua, Rayo, Psíquica, Lucha, Oscura y Metálica | §AC.9 |
 | 2026-10-07 | P-EN-2 · ¿Energías en «¿Te falta algo?»? | No, nunca | §AC.5 |
 | 2026-10-07 | P-EN-3 · ¿Deck con 4 energías o menos? | «P-EN-3 y P-EN-7 van con la recomendación del product-owner» ⇒ no se muestra el paquete | §AC.10 |
@@ -431,7 +431,14 @@ Sustituye las tarifas fijas MX$100/MX$175 (HECHOS 178-179, 200) en compra a domi
 - **Causa (medida 2026-12-30 en vivo):** 3 sleeves; `suggestion-rule.ts` ordenaba por `suggested`, ventas y nombre, sin mirar `category`.
 - **Regla:** uno por categoría (sleeves, toploaders, binders, deck_boxes, playmats, other) antes de repetir; la `seed` rota categorías y artículos. Se quita la consulta de ventas 30 d. Con menos categorías con existencias que N, se repite categoría con otro artículo.
 - **«Sugerido»:** preferencia opcional; en su categoría la primera vuelta sale solo de los marcados (un no marcado solo si la vuelta extra agota los marcados). `suggestedHelp`: es «Opcional. Si marcas alguno, en «¿Te falta algo?» su categoría rota solo entre los marcados.» · en “Optional. If you mark any, its category rotates only among marked items in “Anything else?”.”
-- **Sustituye:** criterio 718, regla 3 de AC.5, el orden de §AC.3 `suggestions`, AC-B23 y el texto «Aparece primero…» (archivo). Siguen: 719, AC-F4, AC-UX.6, `D-AC-3` (nunca energías); dónde se muestra no cambia.
+- **Sustituye:** criterio 718, regla 3 de AC.5, el orden de §AC.3 `suggestions`, AC-B23 y el texto «Aparece primero…» (archivo). Siguen: 719, AC-F4, `D-AC-3` (nunca energías) y AC-UX.6 salvo «Cuándo aparece» (abajo).
+- **Con sesión** (dueño 2026-12-31, tarjeta «Sí, también con sesión»; sin backend ni schema):
+  - **SUR-3** El checkout de cuenta monta el mismo bloque: tope 3, `exclude`, «Agregar» suma 1 y queda «En el carrito», «No, gracias» lo oculta. Una visita = una entrada a `/checkout`: `seed`, «No, gracias» y «En el carrito» sobreviven si el invitado inicia sesión ahí mismo.
+  - **SUR-4 Posición:** columna de renglones, tras renglones, nota de bóveda y «Tu dirección» (lo obligatorio va antes, como en CHK-MOVIL.2.5), antes de los desenlaces de pago en `<lg` y de las notas legales; nunca en el resumen, barra de pagar ni modal.
+  - **SUR-5** Lo agregado va en `accessoryLines` de `quote` y `session` (bóveda, sin envío); aparece `toVaultNote`; `add_to_cart` igual que invitado (`trackAddAccessory`, lo que de verdad entró). El subtítulo con sesión es «Accesorios que se guardan en tu bóveda.» / “Accessories that are kept in your vault.” 💰 Mientras se re-cotiza, «Pagar» queda apagado (nunca un total viejo).
+  - **SUR-6** (sustituye criterio 749, AC-F7/AC-UX-4 y `accessories.spec.ts` «749»): con sesión, la ficha tiene «Agregar» y `signedInNotice`; una cuenta con una carta agrega desde «¿Te falta algo?» ⇒ la cotización lleva el accesorio, sale `toVaultNote` y la sesión de pago aparta 1 (`reservedQty` 1).
+  - **Invitado:** sin cambios (solo envío a domicilio).
+  - **AUTO:** lectura pura, sin job ni reintento; nada que el dueño active.
 - **Backend:** `GET /accessories/suggestions::seed` entra a `NO_ENUM_POR_RUTA` (`backend/test/helpers/query-axis-cross.ts`, sube su candado).
 - **AUTO:** sin job ni reintento (lectura pura, sin proveedor); accesorio o categoría nuevos entran solos; sin marcar nada funciona.
 

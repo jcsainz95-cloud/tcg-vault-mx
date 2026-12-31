@@ -406,7 +406,8 @@
 - `seed?`: entero decimal 0..2147483647; ausente o vacío ⇒ al azar; otra cosa (o repetido) ⇒ `400 VALIDATION_ERROR` `details.field='seed'`.
 - Candidatos: `active ∧ disponible > 0 ∧ category ≠ energy ∧ id ∉ exclude`.
 - Función pura de (seed, candidatos, N). Categorías ordenadas por `SHA-256("seed:category")`; dentro de cada una, los `suggested` y luego el resto, cada grupo por `SHA-256("seed:id")`. Se reparte por vueltas: uno por categoría; otra vuelta solo si faltan para N. `items` sale en ese orden. Ventas no influyen.
-- Front: una `seed` al azar por visita al checkout, guardada arriba del bloque (cambiar de destino no la regenera) y parte de la clave de caché.
+- Front: una `seed` al azar por visita al checkout (ni cambiar destino ni iniciar sesión la regeneran), parte de la clave de caché.
+- Con sesión también se muestra; lo agregado va en `accessoryLines` (bóveda, `_BOVEDA_WA_ACC` §2.1).
 
 ## 2. Alta rápida y cajón del binder ⇒ `DECISIONES.md` §MOVIDOS-CONTRATO
 
