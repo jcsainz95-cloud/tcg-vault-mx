@@ -34,8 +34,8 @@ vi.mock('@/i18n/navigation', () => ({
 }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
 
-const PLACEHOLDER_ES = 'Nombre, número o código impreso (PRE 078)';
-const NO_RESULTS_ES = 'No encontramos esa carta. Prueba con el nombre, el número (078) o el código impreso (PRE 078).';
+const PLACEHOLDER_ES = 'Nombre, colección, número o código (PRE 078)';
+const NO_RESULTS_ES = 'No encontramos esa carta. Prueba con el nombre, la colección, el número (078) o el código impreso (PRE 078).';
 const EMPTY = { data: [], page: 1, pageSize: 20, total: 0 };
 const FACETS: CatalogFacetsDTO = {
   rarities: [],
@@ -85,7 +85,7 @@ describe('Catálogo público', () => {
     expect(field).toHaveAttribute('maxLength', '60');
     fireEvent.change(field, { target: { value: 'PRE 078' } });
     expect(await screen.findByText('No encontramos esa carta.')).toBeInTheDocument();
-    expect(screen.getByText('Prueba con el nombre, el número (078) o el código impreso (PRE 078).')).toBeInTheDocument();
+    expect(screen.getByText('Prueba con el nombre, la colección, el número (078) o el código impreso (PRE 078).')).toBeInTheDocument();
     expect(screen.queryByText(es.catalog.emptyTitle)).toBeNull();
   });
 });
@@ -109,11 +109,11 @@ describe('Cotizador del inicio', () => {
       return <HomeQuoterPanel state={state} surface="hero" />;
     }
     renderWithProviders(<Harness />, 'en');
-    const field = screen.getByPlaceholderText('Name, number or printed code (PRE 078)');
+    const field = screen.getByPlaceholderText('Name, set, number or code (PRE 078)');
     expect(field).toHaveAttribute('maxLength', '60');
     fireEvent.change(field, { target: { value: 'PRE 078' } });
     expect(
-      await screen.findByText("We couldn't find that card. Try the name, the number (078) or the printed code (PRE 078).", undefined, { timeout: 2000 }),
+      await screen.findByText("We couldn't find that card. Try the name, the set, the number (078) or the printed code (PRE 078).", undefined, { timeout: 2000 }),
     ).toBeInTheDocument();
   });
 });
