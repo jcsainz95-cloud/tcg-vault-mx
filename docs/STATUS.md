@@ -130,10 +130,9 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-30 · hallazgos de revisión §MKT.G/§MKT.H, commit `8967d95` · rama `claude/project-thread-ltqwty`, sin push · pendiente qa + seguridad-lead
-- Hecho: MKTP-S1 (b1 `fuente / paid` celda normal), MKTP-S3 (`marketing-utm-content.ts`: teléfono/CURP ⇒ `(oculto)`), MKT-Q4 (`basicEnergy.name`), MKTP-Q2. Sin migración.
-- Medido: `npm test` 12317/12317; integración `marketing|enum-query|lectura|decks` 1444/1444 (BD solo `seed:synthetic`; con `seed` además, `/catalog/cards?sort=` rojo 2/2); tsc y lint 0. NO MEDIDO: suite de integración completa, CI, datos reales.
-- Para arquitecto/seguridad: el auditor acepta como residual b1 `/ paid` de fuente única, también en el mes si lo fue en cada semana con pedidos (el mes sale de sumar semanas de `paid-orders`); §MKT.G solo nombra el caso de un periodo.
+## Backend (backend) — 2026-12-31 · §SURTIDO («¿Te falta algo?» surtido con `seed`), commit `ee67eb6` · rama `claude/project-thread-r26iyf`, sin push · pendiente qa + seguridad-lead
+- Hecho: uno por categoría antes de repetir, marcados primero, `?seed=` (400 `details.field`); las ventas ya no influyen; `::seed` en `NO_ENUM_POR_RUTA` (tope 188, falta ratificar arquitecto). Sin schema ni migración. §MKT.G/H (`8967d95`) sin cambios.
+- Medido: `jest accessories` 173/173; integración `accessories|enum-query` 1511/1511 (Postgres propio, `seed:synthetic`, sin S3, Node 22); tsc y lint 0. NO MEDIDO: integración completa, CI, Node 24, front contra este back.
 - ABIERTO previos: `ivaReport` de la tienda, pedido devuelto entero ⇒ neto −1600 (esperado 0); NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` liga/patrón sin ancla; índice `GET …/master-sets` cuenta patrón/español en `totalPieces` y %.
 
 ## Frontend (frontend) — 2026-12-30 · **§MKT.H + hallazgos MKT-Q2/Q3/Q4/Q6 y MKTP-S2 corregidos** (`2248e37`) · rama `claude/project-thread-ltqwty`, sin push · pendiente re-medir qa + seguridad-lead
