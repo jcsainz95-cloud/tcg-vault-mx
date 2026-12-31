@@ -11096,7 +11096,7 @@
         "energyTaken": "Another “{type} Energy” is already listed. Remove it from the store first; there can only be one per type.",
         "seeOther": "See the other one",
         "suggested": "Suggested in the cart",
-        "suggestedHelp": "Shows up first in “Anything else?”.",
+        "suggestedHelp": "Optional. If you mark any, its category rotates only among marked items in “Anything else?”.",
         "suggestedEnergy": "Energy cards aren't suggested in the cart: they're offered with the decks.",
         "missingItem": {
           "price": "price",

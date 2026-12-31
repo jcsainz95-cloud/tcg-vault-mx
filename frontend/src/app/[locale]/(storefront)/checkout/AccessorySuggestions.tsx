@@ -14,29 +14,52 @@ import { AccessoryPhoto } from '@/components/domain/accessories/AccessoryPhoto';
  * «¿Te falta algo?» (`API_CONTRACT §AC.3`, `DESIGN_SYSTEM §AC-UX.6`, AC-UX-5). ⛔ No es modal ni hoja; vive en la
  * columna de renglones, nunca en el resumen. Sin sugerencias, cargando o con error: nada (⛔ nunca recuadro vacío).
  * «Agregar» suma 1; la fila se queda con «En el carrito» para que la lista no salte bajo el dedo. «No, gracias»
- * oculta el recuadro en ESTA visita (estado del componente).
+ * oculta el recuadro en ESTA visita.
+ * §SURTIDO: el surtido lo arma el servidor según la `seed` de la visita; el estado de la visita vive en
+ * `useSuggestionVisit`, arriba del bloque de destino, para que cambiar de destino no cambie la lista.
  */
 /** CHK-MOVIL.2.5: tope de tarjetas de sugerencia. */
 export const MAX_SUGGESTIONS = 3;
 
+/** §SURTIDO: tope de `seed` (entero 0..2147483647). */
+const SEED_SPAN = 2_147_483_648;
+
+/**
+ * Estado de UNA visita al checkout. ⚠️ Llamarlo fuera de la condición que monta el bloque. La `seed` nace en el
+ * navegador (`CheckoutView` no monta el checkout de invitado en el servidor) y no se pinta: no hay hidratación que romper.
+ */
+export function useSuggestionVisit() {
+  const [seed] = useState(() => Math.floor(Math.random() * SEED_SPAN));
+  const [hidden, setHidden] = useState(false);
+  const [addedHere, setAddedHere] = useState<string[]>([]);
+  return {
+    seed,
+    hidden,
+    hide: () => setHidden(true),
+    addedHere,
+    markAdded: (id: string) => setAddedHere((a) => [...a, id]),
+  };
+}
+
 export function AccessorySuggestions({
+  visit,
   exclude,
   onAdd,
 }: {
+  visit: ReturnType<typeof useSuggestionVisit>;
   exclude: string[];
   /** La sugerencia tal como la da el servidor: la medición necesita nombre y precio (§MKT.H). */
   onAdd: (item: { id: string; name: string; priceCents: number }) => void;
 }) {
   const t = useTranslations('checkout.suggestions');
   const locale = useLocale() as AppLocale;
-  const [hidden, setHidden] = useState(false);
-  const [addedHere, setAddedHere] = useState<string[]>([]);
+  const { seed, hidden, addedHere } = visit;
   const sectionRef = useRef<HTMLElement>(null);
   // Lo agregado AQUÍ no entra en `exclude` durante la visita: así la lista no se recarga ni salta.
   const ex = exclude.filter((id) => !addedHere.includes(id));
   const query = useQuery({
-    queryKey: ['accessory-suggestions', [...ex].sort()],
-    queryFn: () => getAccessorySuggestions(ex),
+    queryKey: ['accessory-suggestions', seed, [...ex].sort()],
+    queryFn: () => getAccessorySuggestions(ex, seed),
     staleTime: 60_000,
   });
   // CHK-MOVIL.2.5: máximo 3 tarjetas, una columna.
@@ -51,7 +74,8 @@ export function AccessorySuggestions({
       <p className="mt-1 text-sm text-muted">{t('subtitle')}</p>
       <ul className="mt-4">
         {items.map((it) => {
-          const added = addedHere.includes(it.id);
+          // Si lo quitó del carrito, el botón vuelve a «Agregar».
+          const added = addedHere.includes(it.id) && exclude.includes(it.id);
           return (
             // CHK-MOVIL.1 (causa medida de los 439 px a 390, mocks): foto + nombre + precio + «Agregar» en UNA fila
             // fijaban un mínimo de 359 px que ensanchaba la pista implícita de la rejilla raíz. Nombre y precio van
@@ -69,7 +93,7 @@ export function AccessorySuggestions({
                 aria-label={added ? undefined : t('addAria', { name: it.name })}
                 onClick={() => {
                   onAdd({ id: it.id, name: it.name, priceCents: it.priceCents });
-                  setAddedHere((a) => [...a, it.id]);
+                  visit.markAdded(it.id);
                 }}
               >
                 {added && <Check size={14} aria-hidden />}
@@ -86,7 +110,7 @@ export function AccessorySuggestions({
           // El foco va al primer control siguiente en el orden de tabulación (§AC-UX.6).
           const all = Array.from(document.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input, select, textarea'));
           const next = all.find((el) => sectionRef.current && !sectionRef.current.contains(el) && sectionRef.current.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
-          setHidden(true);
+          visit.hide();
           next?.focus();
         }}
       >

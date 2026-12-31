@@ -19,7 +19,7 @@ import type { GuestAddressInput, GuestCheckoutQuoteResponse, GuestCheckoutSessio
 import { Banner } from '@/components/ui/Banner';
 import { AccessoryCartLines } from './AccessoryCartLines';
 import { AccessoryCartNotices } from './AccessoryCartNotices';
-import { AccessorySuggestions } from './AccessorySuggestions';
+import { AccessorySuggestions, useSuggestionVisit } from './AccessorySuggestions';
 import { BundleOffers } from './BundleOffers';
 import { pushAccessoryNotices, type AccessoryNotice } from './accessory-notice';
 import type { NeighborhoodMode } from '@/hooks/useNeighborhoodMode';
@@ -88,6 +88,8 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   const locale = useLocale() as AppLocale;
   const getMessage = useErrorMessage();
   const cart = useCart();
+  /** §SURTIDO: una `seed` por visita; aquí arriba para que cambiar de destino no la regenere. */
+  const suggestionVisit = useSuggestionVisit();
 
   /**
    * CHK-MOVIL.2.1 (opción A): sin pantalla de tres vías. El invitado ve su formulario en el primer pintado y la
@@ -1091,6 +1093,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
                 <>
                   <BundleOffers offers={data.energyBundleOffers ?? []} onAdd={(slug) => cart.setBundle(slug, true)} />
                   <AccessorySuggestions
+                    visit={suggestionVisit}
                     exclude={cart.accessories.map((a) => a.id)}
                     // §MKT.H: se mide lo que DE VERDAD entró (0 ⇒ nada).
                     onAdd={(item) => trackAddAccessory(item, cart.addAccessory(item.id, 1))}

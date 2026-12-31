@@ -206,7 +206,7 @@ for (const locale of LOCALES) {
           await admin.getByRole('dialog').getByLabel(A('stock.receiveQty'), { exact: true }).fill('20');
           await admin.getByRole('button', { name: A('stock.receiveConfirm', { n: 20 }) }).click();
           await expect(admin.getByText(A('stock.receiveDone', { n: 20, stock: 20 }))).toBeVisible();
-          // «Sugerido» (★): así «¿Te falta algo?» lo pone primero aunque la tienda tenga otros (§AC.3, regla de orden).
+          // «Sugerido» (★): se marca por pantalla y se comprueba abajo que el servidor lo guardó.
           const suggested = admin.getByRole('switch', { name: A('publish.suggested') });
           await suggested.click();
           await expect(suggested).toHaveAttribute('aria-checked', 'true');
@@ -240,6 +240,16 @@ for (const locale of LOCALES) {
               window.localStorage.setItem(key, JSON.stringify({ ids: [id], accessories: [], deckPulls: [], updatedAt: Date.now() })),
             ['tcg.cart', piece.inventoryItemId] as const,
           );
+          // §SURTIDO: el surtido rota al azar y puede no traer ESTE; la petición (al servidor real) excluye a los demás.
+          const others = (await apiAsOk<{ items: AdminAccessory[] }>('admin', 'GET', '/admin/accessories?active=true&pageSize=100')).items
+            .filter((a) => a.id !== id && a.category !== 'energy')
+            .map((a) => a.id);
+          expect(others.length, '`exclude` admite 50 ids: hay accesorios de pruebas sin retirar').toBeLessThanOrEqual(50);
+          await page.route(/\/accessories\/suggestions(\?|$)/, (route) => {
+            const url = new URL(route.request().url());
+            if (others.length) url.searchParams.set('exclude', others.join(','));
+            return route.continue({ url: url.toString() });
+          });
           await page.goto(`/${locale}/checkout`);
           // CHK-MOVIL.2.1: sin pantalla de tres vías; el formulario de invitado está desde el primer pintado.
           await expect(page.getByLabel(t(locale, 'checkout.guest.email.label'), { exact: true })).toBeVisible();
