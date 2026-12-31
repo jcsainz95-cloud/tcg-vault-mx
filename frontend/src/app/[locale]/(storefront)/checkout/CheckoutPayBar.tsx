@@ -16,6 +16,8 @@ export interface CheckoutPayBarProps {
   blockedAction?: { label: string; onClick: () => void };
   /** Importe de «TOTAL», ya formateado (cotización antes de la sesión; F-SP-5). */
   totalLabel: string;
+  /** §CREDITO-TIENDA: rótulo de la cifra cuando no es el total («Pagas con tarjeta»). */
+  totalCaption?: string;
   /** Texto del botón (`Pagar` / `Preparando…`). */
   payLabel: string;
   loading: boolean;
@@ -51,6 +53,7 @@ export function CheckoutPayBar({
   blockedReason,
   blockedAction,
   totalLabel,
+  totalCaption,
   payLabel,
   loading,
   disabled,
@@ -201,7 +204,7 @@ export function CheckoutPayBar({
             className="block min-h-[44px] min-w-0 text-left"
           >
             <span className="eyebrow flex items-center gap-1">
-              {t('bar.total')}
+              {totalCaption ?? t('bar.total')}
               {open ? <ChevronDown size={12} aria-hidden /> : <ChevronUp size={12} aria-hidden />}
             </span>
             <span
@@ -214,7 +217,7 @@ export function CheckoutPayBar({
           </button>
         ) : (
           <div className="min-w-0">
-            <p className="eyebrow">{t('bar.total')}</p>
+            <p className="eyebrow">{totalCaption ?? t('bar.total')}</p>
             <p className="tabular text-[22px] font-medium leading-tight text-text" data-testid="checkout-pay-bar-total">
               {totalLabel}
             </p>

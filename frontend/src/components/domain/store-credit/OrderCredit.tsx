@@ -1,0 +1,37 @@
+'use client';
+
+import { useLocale, useTranslations } from 'next-intl';
+import type { AppLocale } from '@/i18n/routing';
+import { formatMoneyCents } from '@/lib/format';
+
+/** §CREDITO-TIENDA · cómo se pagó el pedido (las dos cifras del servidor). Sin crédito aplicado no se monta. */
+export function OrderCreditSplit({ split }: { split: { appliedCents: number; cardCents: number } | null | undefined }) {
+  if (!split || split.appliedCents <= 0) return null;
+  return <Split split={split} />;
+}
+
+function Split({ split }: { split: { appliedCents: number; cardCents: number } }) {
+  const t = useTranslations('storeCredit.order');
+  const locale = useLocale() as AppLocale;
+  return (
+    <p className="mt-3 text-sm text-text" data-testid="order-credit-split">
+      {t('split', { card: formatMoneyCents(split.cardCents, locale), credit: formatMoneyCents(split.appliedCents, locale) })}
+    </p>
+  );
+}
+
+/** La parte de un reembolso que volvió como crédito (`creditCents`); ⛔ no se resta aquí la parte de tarjeta. */
+export function RefundCredit({ cents }: { cents: number | undefined }) {
+  if (!cents) return null;
+  return <Back cents={cents} />;
+}
+
+function Back({ cents }: { cents: number }) {
+  const t = useTranslations('storeCredit.order');
+  const locale = useLocale() as AppLocale;
+  return (
+    <span className="block w-full text-[13px] text-muted" data-testid="refund-credit">
+      {t('refundCredit', { credit: formatMoneyCents(cents, locale) })}
+    </span>
+  );
+}

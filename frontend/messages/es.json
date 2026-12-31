@@ -13404,7 +13404,7 @@
     },
     "order": {
       "split": "{card} a tarjeta y {credit} con crédito",
-      "refundSplit": "{card} a tu tarjeta y {credit} a tu crédito"
+      "refundCredit": "De esto, {credit} volvió a tu crédito."
     },
     "mail": {
       "granted": {

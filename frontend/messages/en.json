@@ -13404,7 +13404,7 @@
     },
     "order": {
       "split": "{card} by card and {credit} with store credit",
-      "refundSplit": "{card} to your card and {credit} to your store credit"
+      "refundCredit": "Of this, {credit} went back to your store credit."
     },
     "mail": {
       "granted": {
