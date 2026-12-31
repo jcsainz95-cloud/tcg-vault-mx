@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { Check } from 'lucide-react';
@@ -46,6 +46,7 @@ export function AccessorySuggestions({
   exclude,
   onAdd,
   toVault = false,
+  busy = false,
 }: {
   visit: ReturnType<typeof useSuggestionVisit>;
   exclude: string[];
@@ -53,11 +54,29 @@ export function AccessorySuggestions({
   onAdd: (item: { id: string; name: string; priceCents: number }) => void;
   /** SUR-5: con sesión lo agregado se guarda en la bóveda (sin envío): cambia el subtítulo. */
   toVault?: boolean;
+  /** Se está re-cotizando: el renglón nuevo del carrito (que empuja el bloque) aún no está. */
+  busy?: boolean;
 }) {
   const t = useTranslations('checkout.suggestions');
   const locale = useLocale() as AppLocale;
   const { seed, hidden, addedHere } = visit;
   const sectionRef = useRef<HTMLElement>(null);
+  // SUR-QA-4: al agregar, el renglón nuevo entra ARRIBA y empuja el bloque; se compensa con scroll para que el botón
+  // pulsado no se mueva de la pantalla. Si el cliente desplaza mientras tanto, no se le corrige.
+  const anchor = useRef<{ el: HTMLElement; top: number } | null>(null);
+  const holdInPlace = (el: HTMLElement) => {
+    anchor.current = { el, top: el.getBoundingClientRect().top };
+    const release = () => (anchor.current = null);
+    window.addEventListener('wheel', release, { once: true, passive: true });
+    window.addEventListener('touchmove', release, { once: true, passive: true });
+  };
+  useLayoutEffect(() => {
+    const a = anchor.current;
+    if (!a || busy) return;
+    anchor.current = null;
+    const delta = a.el.getBoundingClientRect().top - a.top;
+    if (delta !== 0) window.scrollBy({ top: delta, behavior: 'instant' });
+  });
   // Lo agregado AQUÍ no entra en `exclude` durante la visita: así la lista no se recarga ni salta.
   const ex = exclude.filter((id) => !addedHere.includes(id));
   const query = useQuery({
@@ -92,9 +111,13 @@ export function AccessorySuggestions({
               <Button
                 variant="secondary"
                 size="sm"
-                disabled={added}
+                // SUR-QA-4: `aria-disabled` (no `disabled`) para que el foco se quede en el botón pulsado.
+                aria-disabled={added || undefined}
+                className="aria-disabled:cursor-not-allowed aria-disabled:border-border-strong aria-disabled:bg-transparent aria-disabled:text-muted aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted"
                 aria-label={added ? undefined : t('addAria', { name: it.name })}
-                onClick={() => {
+                onClick={(e) => {
+                  if (added) return;
+                  holdInPlace(e.currentTarget);
                   onAdd({ id: it.id, name: it.name, priceCents: it.priceCents });
                   visit.markAdded(it.id);
                 }}

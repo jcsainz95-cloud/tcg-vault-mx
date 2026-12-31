@@ -240,7 +240,7 @@ describe('AC-UX-5 (AC-F4) · «¿Te falta algo?»', () => {
       { id: 'acc-1', qty: 1 },
       { id: 'acc-9', qty: 1 },
     ]);
-    expect(within(section).getByRole('button', { name: /En el carrito/ })).toBeDisabled();
+    expect(within(section).getByRole('button', { name: /En el carrito/ })).toHaveAttribute('aria-disabled', 'true');
     await user.click(within(section).getByRole('button', { name: 'No, gracias' }));
     expect(screen.queryByRole('region', { name: '¿Te falta algo?' })).toBeNull();
   });
@@ -318,7 +318,7 @@ describe('AC-UX-5 (AC-F4) · «¿Te falta algo?»', () => {
     await user.click(screen.getByRole('button', { name: /Envío a mi domicilio/ }));
     const back = await screen.findByRole('region', { name: '¿Te falta algo?' });
     // Misma lista: lo agregado sigue en su fila y, si se vuelve a pedir (la caché de prueba no guarda), es LA MISMA petición.
-    expect(await within(back).findByRole('button', { name: /En el carrito/ })).toBeDisabled();
+    expect(await within(back).findByRole('button', { name: /En el carrito/ })).toHaveAttribute('aria-disabled', 'true');
     for (const call of sugg.mock.calls) expect(call).toEqual([[], 536_870_912]);
 
     first.unmount();

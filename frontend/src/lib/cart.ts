@@ -203,6 +203,26 @@ export function useCart() {
     }
   }, []);
 
+  /**
+   * 💰 SUR-QA-2: tras confirmar el pago se retira SOLO lo que esa sesión compró (`bought` = el carrito tal como se
+   * mandó). Lo que entró después (otra pestaña, una corrección) se queda. De accesorios se restan las unidades
+   * compradas; un deck sale salvo que el paquete se haya agregado DESPUÉS de crear la sesión.
+   */
+  const removePurchased = useCallback((bought: CartV3) => {
+    forgetCartNames(bought.ids);
+    const current = read();
+    write({
+      ids: current.ids.filter((id) => !bought.ids.includes(id)),
+      accessories: current.accessories
+        .map((a) => ({ id: a.id, qty: a.qty - (bought.accessories.find((b) => b.id === a.id)?.qty ?? 0) }))
+        .filter((a) => a.qty > 0),
+      deckPulls: current.deckPulls.filter((p) => {
+        const sent = bought.deckPulls.find((b) => b.slug === p.slug);
+        return !sent || (p.withEnergyBundle && !sent.withEnergyBundle);
+      }),
+    });
+  }, []);
+
   const clear = useCallback(() => {
     forgetCartNames('all');
     write(EMPTY());
@@ -228,6 +248,7 @@ export function useCart() {
     upsertDeckPull,
     setBundle,
     removeDeckPull,
+    removePurchased,
     clear,
     ...derived,
   };

@@ -118,7 +118,7 @@ describe('§SURTIDO SUR-3..5 · «¿Te falta algo?» con sesión', () => {
     expect(desktopPay()).not.toHaveTextContent('MX$');
     await usr.click(desktopPay());
     expect(session).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: /En el carrito/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /En el carrito/ })).toHaveAttribute('aria-disabled', 'true');
 
     await act(async () => release());
     expect(await screen.findByTestId('cart-accessory-acc-9')).toBeInTheDocument();
