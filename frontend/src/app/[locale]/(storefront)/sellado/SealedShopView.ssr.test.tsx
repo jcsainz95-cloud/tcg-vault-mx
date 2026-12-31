@@ -60,7 +60,7 @@ describe('§SSR-SELLADO · HTML del servidor (SSR-1/2/3/7)', () => {
     const html = renderToString(tree(newQc(), { initialData: null, initialAgeMs: null, initialFilters: {} }));
     expect(html).not.toContain('Sin productos');
     expect(html).not.toContain('Aún no hay sellado');
-    expect(html).toContain('aspect-[5/7]');
+    expect(html).toContain('aspect-square');
   });
   it('vacío legítimo (datos con 0 grupos) ⇒ EmptyState en el HTML', () => {
     const html = renderToString(

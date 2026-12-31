@@ -1,6 +1,6 @@
 # DESIGN_SYSTEM.md — TCG HUNT (dirección «5a»: papel, tinta y bermellón)
 
-> **Estado vigente** (tokens reales: `tailwind.config.ts`, `globals.css`, `lib/breakpoints.ts`). Versión anterior congelada en `docs/archive/DESIGN_SYSTEM.md` (`grep -n "§NN"` si un comentario la cita). **Si este documento y `globals.css` discrepan, manda `globals.css`.** Propiedad: **frontend**.
+> **Estado vigente** (tokens: `tailwind.config.ts`, `globals.css`, `breakpoints.ts`). Anterior: `docs/archive/DESIGN_SYSTEM.md` (`grep "§NN"`). **Si este documento y `globals.css` discrepan, manda `globals.css`.** Propiedad: **frontend**.
 
 ## 1. Principios
 1. **Confianza visible**: todo estado de propiedad o dinero lleva badge claro (titularidad `pending/settled`, condición
@@ -8,9 +8,8 @@
 2. **Claridad sobre decoración**: jerarquía tipográfica fuerte, aire, cifras siempre etiquetadas; el dinero desglosado (subtotal + envío + descuento; la comisión va DENTRO del precio, sin renglón). Cada línea se nombra por lo que es para quien paga.
 3. **Coleccionismo serio**: la **carta es el héroe** (imagen grande de catálogo) sobre base editorial de papel; un solo
    acento bermellón usado con avaricia. ⛔ Sin degradados arcoíris, tipografías de juguete ni emojis en la UI.
-4. **Operable con una mano**: «Pedidos por preparar» funciona en celular (quien prepara está en el estante); el resto
-   del panel es de computadora. Objetivos táctiles grandes, acción primaria siempre visible.
-5. **Bilingüe sin costuras**: ES por defecto, EN a un clic; el layout aguanta ES ~30 % más largo.
+4. **Operable con una mano**: «Pedidos por preparar» funciona en celular; el resto del panel es de computadora. Objetivos táctiles grandes, acción primaria siempre visible.
+5. **Bilingüe**: ES por defecto, EN a un clic; el layout aguanta ES ~30 % más largo.
 Tono: claro, directo, tranquilizador. Precio: lleva el IVA dentro y **no se rotula** «IVA incluido» (dueño, 2026-11-03).
 
 ## 2. Color (tokens en `:root` de `globals.css`; clases Tailwind entre paréntesis)
@@ -31,7 +30,7 @@ Tono: claro, directo, tranquilizador. Precio: lleva el IVA dentro y **no se rotu
 | `--color-success` (`success`) | `#4a7345` | Éxito (sin fondo; lleno solo en `card-show`: boleto y puerta) |
 | `--color-warning`, `--color-danger` | `#b31217` | Aviso y error usan el bermellón (fondo transparente) |
 | `--color-info` / `--color-quote` | `#6e695e` / `#7a4f00` | Información / ámbar SOLO del modo «Cotizar» (6.3:1 sobre papel) |
-| `--color-neutral-warm` / `--color-photo-mat` | `#9a6c57` / `#ffffff` | Neutro cálido / tarjeta de foto de sellado (`SealedPhoto`) |
+| `--color-neutral-warm` / `--color-photo-mat` | `#9a6c57` / `#ffffff` | Neutro cálido / miniatura de sellado del panel (`SealedPhoto compact`) |
 | `--color-finish-reverse` / `--color-finish-holo` | bermellón / `#1f5c8f` | Badges de acabado (holo sin ratificar) |
 | `--color-focus-ring` | `#b31217` | Anillo de foco (`shadow-focus`: 2 px) |
 Reglas: contraste **WCAG AA** mínimo en todo texto (4.5:1; 3:1 para texto grande y bordes de control). Un color nuevo entra primero aquí y en `globals.css`; ⛔ fuera de la tabla.
@@ -53,19 +52,20 @@ Tracking: `label` 0.14em · `eyebrow` 0.18em · `wordmark` 0.2em.
 - Breakpoints (`lib/breakpoints.ts`): `sm` 640 · `md` 768 · `lg` 1024 · `xl` 1280 · `2xl` 1536. Móvil primero.
 - `prefers-reduced-motion: reduce` desactiva animaciones (`globals.css`). Animación sobria.
 - Iconos: `lucide-react`, trazo fino, con texto o `aria-label`.
+- **Foto de producto** (sellado y accesorios; `photo-stage.ts`): 1:1 `surface-2` sin marco, paspartú 7 %, `mix-blend-multiply`, sin agrandar. Sellado: tejas 2/3/4 columnas.
 
 ## 5. Componentes base (`frontend/src/components/ui/`)
 `Button` (primario tinta, acento bermellón, secundario con borde, fantasma; estados hover/foco/deshabilitado/cargando;
 clases en `button-classes.ts`) · `Input`, `Select`, `Textarea` (borde `border-control`, anillo de foco visible siempre) ·
 `Modal`, `BodyPortal` · `Banner`, `Toast`, `VerdictNotice` · `Badge`, `StatusBadge` (estado → texto + color, nunca solo color) ·
-`PriceTag`, `AmountBreakdown`, `IvaLabel` (desgloses de dinero; el frontend no multiplica) · `CardImage` (imagen de catálogo
+`PriceTag`, `AmountBreakdown`, `IvaLabel` (el frontend no multiplica) · `CardImage` (imagen de catálogo
 optimizada; hosts permitidos en `lib/image-optimizer-hosts.mjs`) · `GradedCertChip`, `CertNumberField` · `DataTable`,
 `StatCard`, `PipelineStepper`, `Skeleton`, `EmptyState`, `QueryState` (carga/error/vacío uniformes) · `PhotoUploader`
 (solo INE y accesorios) · `LocaleToggle`.
 
 ## 6. Patrones de UX
-- Acción con dinero: importe final antes de confirmar y resultado visible (toast o banner). M5: una lista de cartas por solicitud, no compradas plegadas.
-- Errores: mensaje humano por código (`lib/error-audience.ts`), sin código crudo. Vacíos con siguiente paso; `Skeleton`. Textos: todo en `frontend/messages/{es,en}.json` (paridad vigilada).
+- Dinero: importe final antes de confirmar y resultado visible. M5: una lista de cartas por solicitud, no compradas plegadas.
+- Errores: mensaje humano (`lib/error-audience.ts`), sin código crudo. Vacíos con siguiente paso; `Skeleton`. Textos en `messages/{es,en}.json` (paridad vigilada).
 - Formularios: etiqueta siempre visible, error bajo el campo, teléfono MX `+52`, colonia sugerida por CP. Puerta del celular (§CELULAR B; `PhoneGateForm.tsx`): modal `role=dialog` `aria-modal` si `phoneRequired`; único escape «Cerrar sesión»; no en `/login` ni `/register`.
 - Panel: filtros en la URL; tablas con orden y paginación del servidor. Menú: Inicio · Pedidos, Día a día, Reportes (Junta, Finanzas, Ventas, Compras, Inventario, Operación, Marketing), Existencias.
 - **Reportes = «Informe de una página»** (§REPORTES-A; `components/reports/`). Esqueleto de las 7 áreas: (1) **titular** serif 26/34 px que ELIGE el servidor (`GET reports/headline`: `ruleId` + variables; sin IA); (2) **4-5 cifras** (`KeyFigure`: rótulo mono, cifra mincho 22/28 px, ▲▼ + % con UN decimal (`fmtPct`) y «antes $X», «—» sin base, nunca 0 %; **etiqueta en texto** del servidor: Va bien · Parejo · Atención · Sobre/Bajo la meta · Foto de hoy · Informativo; 2×2 en móvil); (3) **secciones-pregunta** (`QuestionSection`: regla superior 2 px, `h2` serif = pregunta, frase-respuesta con regla izquierda, UNA gráfica, tabla en `<details>` «Ver tabla» con CSV; una lectura que falla solo marca ESA sección). Celular: 1 col.
