@@ -250,12 +250,7 @@
 - Tipo propio: no usa `CellPrivacy` ni `ExactPrivacy`; no entra en `aggregates`, `panel`, exports ni correo.
 - **Anti-despeje** (`small_cells`): CONOCIDAS al planificar solo g1, b2 «Promoción» (≡ `totals`) y b3 solo-paid. b1 `fuente / paid` es celda normal (<5 ⇒ oculta, incógnita, puede ser tapadera). b3 mixta con `0 < total − paid < 5` se oculta.
 
-#### §MKT.H · Accesorios y mazos (`ARCHITECTURE.md` §14.4)
-- `item` de accesorio también en navegador: `{item_id:'a_<accessoryId>', item_name, item_category:'accessory', price, quantity}`.
-- Todo «agregar» en ruta medida manda `add_to_cart`, también «¿Te falta algo?» del carrito (lo que de verdad entró; 0 ⇒ nada).
-- `item_name` de accesorio = nombre del catálogo, sin traducir: `MetaDeckLineDTO.basicEnergy` suma `name:string`. Carta desde mazo: puede ir sin « · set»; la identidad es `item_id`.
-- `page_view` va además al píxel como `PageView` (toda ruta con píxel).
-- Query admitida para el píxel, solo en `/accesorios`: `category` (valor del enum) y `page` (1-3 dígitos).
+#### §MKT.H · Accesorios y mazos ⇒ `DECISIONES.md` §MOVIDOS-CONTRATO
 
 ### measurement
 - POST `/admin/measurement/meta-test-event` · admin
@@ -406,9 +401,14 @@
 - GET `/admin/reports/wishlist-demand` · GET `/admin/reports/wishlist-demand/export.csv` — admin ⇒ API_CONTRACT_DEMANDA.md
 - **Siempre activa (ARCH §5.14).** Sin `wishlistEnabled` (PUT con ella ⇒ 422) ni `404 FEATURE_DISABLED`.
 
-## 2. Reglas vigentes: alta rápida y cajón del binder (UX-ALTA-LIGA, HECHOS 2026-11-05)
-- `items/batch` suma `language?`, `cardProductId?`, `finish` de liga; `…/cards/:cardId/versions`, `buySuggestedCents` por combo (`specs/IDS_COMPRA_SUGERIDA.md`). Promos: `specs/P_PROMOS.md`.
-- **TL-A2-5:** `removableCount` cuenta sin filtros de Idioma/Liga.
+## §SURTIDO · `GET /accessories/suggestions?exclude=&seed=` (sustituye el orden de §AC.3)
+- `200 {items: AccessoryCardDTO[]}`, máx. `accessory_suggestion_count` (3; 0..6; 0 ⇒ `[]`); el front topa en 3. `Cache-Control: public, max-age=60`. `exclude` sin cambio.
+- `seed?`: entero decimal 0..2147483647; ausente o vacío ⇒ al azar; otra cosa (o repetido) ⇒ `400 VALIDATION_ERROR` `details.field='seed'`.
+- Candidatos: `active ∧ disponible > 0 ∧ category ≠ energy ∧ id ∉ exclude`.
+- Función pura de (seed, candidatos, N). Categorías ordenadas por `SHA-256("seed:category")`; dentro de cada una, los `suggested` y luego el resto, cada grupo por `SHA-256("seed:id")`. Se reparte por vueltas: uno por categoría; otra vuelta solo si faltan para N. `items` sale en ese orden. Ventas no influyen.
+- Front: una `seed` al azar por visita al checkout, guardada arriba del bloque (cambiar de destino no la regenera) y parte de la clave de caché.
+
+## 2. Alta rápida y cajón del binder ⇒ `DECISIONES.md` §MOVIDOS-CONTRATO
 
 ## 3-6. D9, PSA-ACABADO, PROMOS-MASTERSET y AUTO ⇒ `DECISIONES.md` §MOVIDOS-CONTRATO
 Aparte: mesa `API_CONTRACT_BUYLIST_MESA.md`; celular `_CELULAR`, `_CONTACTO`; `_FICHA_CLIENTE`; flujo `_BUYLIST_FLUJO`; `_MARKETPLACE`; `_REPORTES`; `_REPORTES_A` (`/admin/reports/*`); `_FOTO` (`/admin/photo/*`); `_FOTO_STOCK` (existencias, topes); `visitOrigin` `_ORIGEN`, `_BITACORA`, `_M5_VIVAS`, `_FOLIO_FICHA` (prefijo `API_CONTRACT`).
