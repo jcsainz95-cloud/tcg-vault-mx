@@ -33,7 +33,7 @@ Cartas y sellado de Pokémon en México con **precio derivado del mercado** y **
 - Dinero siempre en **centavos enteros MXN**; markup y gross-up de comisión de Stripe calculados en servidor.
 
 **Compra, pago y custodia**
-- Checkout con **Stripe** (modo real desde 2026-10-16, según el dueño). Webhook firmado e idempotente.
+- Checkout con **Stripe** (modo real). Webhook firmado e idempotente.
 - Destino: con cuenta, **bóveda**; invitado, **domicilio**. Titularidad `pending` → `settled` al liquidar; solo se retira lo `settled`. **§BOVEDA-DIRECCION** (`…_BOVEDA_DIRECCION.md`): comprar en línea a bóveda exige dirección completa guardada; no retroactivo.
 - Retiro sin mínimo de cartas; envío nacional; retiro con tarifa fija configurable (M10) hasta ENV3-b; **todo paquete va asegurado por su valor real** (costo nuestro). **§RETIRO-SALIDA:** cartas fuera de bóveda al `enviado` (DECISIONES).
 - **§ENV3 (HECHOS 2026-11-19; DECISIONES; qa + seg.):** domicilio cobra **costo real de la guía FedEx (seguro, zona extendida) + MX$20**, según CP; **gratis desde MX$4,000**. Mostrado = cobrado, congelado; guía más cara ⇒ AG-26.
@@ -51,6 +51,7 @@ Cartas y sellado de Pokémon en México con **precio derivado del mercado** y **
 - **§BUYLIST-ES** (HECHOS 2026-11-27; `…_BUYLIST_ES.md`): el vendedor marca Inglés/Español (y «De liga»); español = mercado −15 % y luego la curva. **§BUYLIST-PERSONA** (HECHOS 2026-11-30): «en persona»: sin guía ni descuento.
 - **Bounties**: nunca pagan arriba del mercado (`min(bounty, mercado)`); se pueden eliminar.
 - Topes AML/mensuales por vendedor según dial; KYC lo verifica **solo el dueño**.
+- **§CREDITO-TIENDA** (dueño 2026-12-31; `…_CREDITO_TIENDA.md`, 1..30; qa + seg.): SPEI o crédito en tienda (+10 %); nace apagado.
 
 **Disputas y reembolsos**
 - **No hay disputas en la tienda.** Tras la entrega el cliente escribe a soporte («Escríbenos») o reclama a su banco
@@ -93,8 +94,8 @@ Del 9 en adelante: fecha en HECHOS, anexo `docs/API_CONTRACT_*.md` y gates qa + 
 22. **§PPT-MEMORIA-TECHO**: PPT no cuenta como mercado aparte. **§PRECIO-EVIDENCIA**: precio automático solo con evidencia; sin ella, referencia = lo listado; nada se libera solo por tiempo.
 23. **§BUSCAR-CARTA** (BC-1..13, BCA-1..7): el buscador de Compra busca sets y cartas, con precio.
 24. **§PRECIOS-RETENCION** (`DECISIONES.md`): 14 días; empate: gana tcgdex. 25. **§BALL-ASC** (dueño 2026-12-29; `…_BALL.md` 1..9; qa + seg.): M1: patrón sin reverse normal, alta y visible; baja rápida pregunta versión, nunca otra.
-26. **§MKT-MEDIR-ACC** (dueño 2026-12-30; `DECISIONES.md`): en `/accesorios`, `/decks-meta` y lo que abren: aviso de cookies al entrar directo; sin aceptar no sale nada; aceptando, ver y agregar mandan `PageView`, `ViewContent`, `AddToCart` (Meta) y `page_view`, `view_item`, `add_to_cart` (GA4), también desde un mazo o «¿Te falta algo?»; el aviso de privacidad nombra accesorios y mazos, con fecha nueva.
-27. **§MKT-PAGADOS** (dueño 2026-12-30; qa + seg.): por semana o mes cerrado y `utm_content`, solo `utm_medium=paid`: pedidos y MX$ EXACTOS (aun 1), sin datos de personas ni productos (teléfono/CURP ⇒ «(oculto)»); lo demás igual. Pedido de prueba (`utm_source=instagram&utm_medium=paid&utm_content=prueba`) ⇒ «1» con su monto al cerrar la semana.
+26. **§MKT-MEDIR-ACC** (dueño 2026-12-30; `DECISIONES.md`): en `/accesorios`, `/decks-meta` y lo que abren: aviso de cookies al entrar directo; sin aceptar no sale nada; aceptando, ver y agregar se miden en Meta y GA4, también desde un mazo o «¿Te falta algo?»; el aviso de privacidad nombra accesorios y mazos, con fecha nueva.
+27. **§MKT-PAGADOS** (dueño 2026-12-30; qa + seg.): por semana o mes cerrado y `utm_content`, solo `utm_medium=paid`: pedidos y MX$ EXACTOS (aun 1), sin datos de personas ni productos (teléfono/CURP ⇒ «(oculto)»); lo demás igual. Prueba: pagado con `utm_content=prueba` ⇒ «1» y su monto al cerrar la semana.
 ## 7. Métrica de «lanzado»
 Tienda en vivo cobrando en real, con compra, bóveda, retiro, buylist y reembolso recorridos de punta a punta en producción.
 ## 8. Preguntas abiertas
