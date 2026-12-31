@@ -25,9 +25,11 @@ function RevisionCard({
   line,
   onChanged,
   onConflict,
+  creditSelected,
 }: {
   sellRequestId: string;
   line: SellItemDTO;
+  creditSelected?: boolean;
   onChanged: (fresh?: SellRequestDetailDTO) => void;
   /** 409 `REVISION_CHANGED` / `REVISION_ALREADY_RESOLVED`: el padre recarga y conserva el aviso aunque la tarjeta desaparezca. */
   onConflict: (itemId: string, kind: 'changed' | 'alreadyResolved', currentCents?: number) => void;
@@ -84,6 +86,7 @@ function RevisionCard({
           )}
         </div>
       </div>
+      {creditSelected && rev.creditNetIfAcceptedCents != null && <RevisionCredit cents={rev.creditNetIfAcceptedCents} />}
       {days != null && <p className="mt-4 text-sm text-muted">{t('revision.deadline', { count: days })}</p>}
       <div className="mt-3 grid gap-3 sm:grid-cols-[3fr_2fr]">
         <Button
@@ -225,7 +228,16 @@ function revisionKey(l: SellItemDTO): string {
 }
 
 /** Bloque del portal (`/buylist/requests/:id`) con las propuestas de baja pendientes y las cartas por recoger. */
-export function SellerFlujoLines({ sellRequestId, lines }: { sellRequestId: string; lines: SellItemDTO[] }) {
+export function SellerFlujoLines({
+  sellRequestId,
+  lines,
+  creditSelected,
+}: {
+  sellRequestId: string;
+  lines: SellItemDTO[];
+  /** §CREDITO-TIENDA: con crédito elegido se dice además el neto en crédito que quedaría. */
+  creditSelected?: boolean;
+}) {
   const t = useTranslations('sellerFlujo');
   const locale = useLocale() as AppLocale;
   const qc = useQueryClient();
@@ -261,7 +273,14 @@ export function SellerFlujoLines({ sellRequestId, lines }: { sellRequestId: stri
         </div>
       )}
       {pending.map((l) => (
-        <RevisionCard key={l.id} sellRequestId={sellRequestId} line={l} onChanged={changed} onConflict={conflict} />
+        <RevisionCard
+          key={l.id}
+          sellRequestId={sellRequestId}
+          line={l}
+          onChanged={changed}
+          onConflict={conflict}
+          creditSelected={creditSelected}
+        />
       ))}
       {resolved.map((l) => {
         const rev = l.revision!;
@@ -276,5 +295,15 @@ export function SellerFlujoLines({ sellRequestId, lines }: { sellRequestId: stri
         <PickupChoice key={l.id} sellRequestId={sellRequestId} line={l} onChanged={changed} />
       ))}
     </section>
+  );
+}
+
+function RevisionCredit({ cents }: { cents: number }) {
+  const t = useTranslations('storeCredit.detail');
+  const locale = useLocale() as AppLocale;
+  return (
+    <p className="mt-4 text-sm text-text" data-testid="revision-credit">
+      {t('revisionCredit', { amount: formatMoneyCents(cents, locale) })}
+    </p>
   );
 }

@@ -27,6 +27,8 @@ import { LanguageSegment } from '@/components/domain/LanguageSegment';
 import { LanguageChip, StampChip } from '@/components/domain/VersionChip';
 import { minimumShortfallCents } from './useQuotePolicy';
 import { CartTotalFigure } from './CartTotalFigure';
+import { CartLineCredit } from './CartLineCredit';
+import { CreditBanner } from '@/components/domain/store-credit/CreditQuoteLine';
 import { CardCode } from '@/components/domain/CardCode';
 import { displaySetCode } from '@/lib/setCode';
 
@@ -106,6 +108,8 @@ export interface SellCartContentsProps {
   /** La re-cotización falló entera (red): motivo mono rojo + «Reintentar»; el CTA sigue apagado. */
   requoteFailed?: boolean;
   onRetryRequote?: () => void;
+  /** §CREDITO-TIENDA: `storeCredit` de `quote-policy`; `null`/ausente ⇒ la lista de siempre. */
+  storeCredit?: { bonusPct: number } | null;
 }
 
 /**
@@ -137,6 +141,7 @@ export function SellCartContents({
   requoting = false,
   requoteFailed = false,
   onRetryRequote,
+  storeCredit = null,
 }: SellCartContentsProps) {
   const t = useTranslations('buylist');
   const tSellPrice = useTranslations('buylist.sellPrice');
@@ -353,6 +358,7 @@ export function SellCartContents({
                           </dd>
                         </div>
                       </dl>
+                      {storeCredit && !pending && !noFreshPrice && <CartLineCredit cart={cart} line={l} />}
                       {/* §BUYLIST-ES: segmento Inglés | Español con el monto de cada opción (sin red). */}
                       {onSetLanguage && lineOffersSpanish(l, spanishEnabled) && (
                         <LanguageSegment
@@ -501,6 +507,8 @@ export function SellCartContents({
                 distinto («cuando las recibimos») — bajo el ciclo de oferta esas cartas se cotizan
                 a mano AL OFERTAR, no al recibirlas. */}
             <BuylistPendingLinesNote count={pendingCardCount} className="mt-3" />
+            {/* §CREDITO-TIENDA: el servidor no manda el total en crédito de la lista (§6); se dice el porcentaje. */}
+            <CreditBanner storeCredit={storeCredit} kind="total" className="mt-3" />
 
             {/* La nota de servicio: aire, no regla ni caja (§23.3c). Misma frase por encima y por
                 debajo del mínimo — al no llevar cifras no depende de ningún estado. */}

@@ -17,6 +17,8 @@ import { EditorialLink } from '../../_shared/EditorialLink';
 import { useSellCart } from '../useSellCart';
 import { useQuotePolicy, minimumShortfallCents } from '../useQuotePolicy';
 import { CartTotalFigure } from '../CartTotalFigure';
+import { CartLineCredit } from '../CartLineCredit';
+import { CreditBanner } from '@/components/domain/store-credit/CreditQuoteLine';
 import { adjustLinesToCaps } from './adjust-to-caps';
 
 /**
@@ -45,7 +47,7 @@ export function SellRequestStepView() {
   const { cart, clearCart, totalEstimatedCents, pendingCardCount, requestItems, requoting, requoteFailed, retryRequote, setQuantity, removeLine } =
     useSellCart();
   const sellReq = useSellRequirements(totalEstimatedCents);
-  const { minimumRequestCents } = useQuotePolicy();
+  const { minimumRequestCents, storeCredit } = useQuotePolicy();
   const [created, setCreated] = useState(false);
   // §FOTO-STOCK §7: cupo por carta que dijo el servidor en el 409 (`cardId → maxAcceptable`). Nada se recorta solo: el cliente pulsa «Ajustar».
   const [cardCaps, setCardCaps] = useState<Record<string, number>>({});
@@ -138,6 +140,7 @@ export function SellRequestStepView() {
                     {pending ? <BuylistPendingLineLabel /> : formatMoneyCents(unitCents * l.quantity, locale)}
                   </span>
                 </div>
+                {storeCredit && !pending && !noFreshPrice && <CartLineCredit cart={cart} line={l} />}
                 {capMax !== undefined && <BuylistCardCapNote maxAcceptable={capMax} className="mt-2" />}
                 </li>
               );
@@ -156,6 +159,7 @@ export function SellRequestStepView() {
           </div>
           {/* §23.3h: el paso de crear también explica su propia aritmética. */}
           <BuylistPendingLinesNote count={pendingCardCount} className="mt-2" />
+          <CreditBanner storeCredit={storeCredit} kind="total" className="mt-2" />
           {Object.keys(cardCaps).length > 0 && (
             <Button size="sm" variant="secondary" onClick={adjustToCaps} data-testid="card-cap-adjust" className="mt-3">
               {tCap('capAdjust')}

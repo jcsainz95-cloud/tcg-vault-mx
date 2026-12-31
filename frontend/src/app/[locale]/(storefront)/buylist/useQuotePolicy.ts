@@ -27,6 +27,8 @@ export function useQuotePolicy(): {
   spanishEnabled?: boolean;
   leagueEnabled?: boolean;
   spanishPenaltyPct?: number;
+  /** §CREDITO-TIENDA: `null` ⇒ no se pinta nada de crédito (apagado, sin dato o servidor anterior). */
+  storeCredit: { bonusPct: number } | null;
 } {
   const query = useQuery({
     queryKey: ['buylist-quote-policy'],
@@ -47,6 +49,7 @@ export function useQuotePolicy(): {
     // §BUYLIST-ES F4: ligas, mismo criterio fail-closed de UI que el español.
     leagueEnabled: query.data?.leagueEnabled === true,
     spanishPenaltyPct: query.data?.spanishPenaltyPct,
+    storeCredit: query.data?.storeCredit ?? null,
   };
 }
 

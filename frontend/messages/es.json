@@ -13317,5 +13317,174 @@
         "refundedLine": "Reembolsada · {amount}"
       }
     }
+  },
+  "storeCredit": {
+    "errors": {
+      "STORE_CREDIT_UNAVAILABLE": "El crédito en tienda no está disponible para esta solicitud.",
+      "PAYOUT_ALREADY_SETTLED": "Esta solicitud ya está pagada o cerrada: la forma de pago ya no se cambia.",
+      "PAYOUT_METHOD_MISMATCH": "El vendedor eligió otra forma de pago. Recarga la solicitud.",
+      "STORE_CREDIT_CHANGED": "Tu crédito cambió. Revisa el total y vuelve a pagar.",
+      "STORE_CREDIT_NOT_COMBINABLE": "El crédito no se combina con esa forma de pago o código.",
+      "STORE_CREDIT_INSUFFICIENT": "El saldo no alcanza para restar ese monto.",
+      "STORE_CREDIT_BALANCE_PRESENT": "La cuenta tiene crédito en tienda."
+    },
+    "choose": {
+      "title": "¿Cómo quieres tu pago?",
+      "cash": "Transferencia: {amount}",
+      "credit": "Crédito en tienda: {amount}",
+      "cashLabel": "Transferencia",
+      "creditLabel": "Crédito en tienda",
+      "badge": "{pct} % más",
+      "note": "El crédito no vence y no se cambia por dinero. Puedes cambiar tu elección hasta que te paguemos.",
+      "cashPending": "Te la confirmamos al revisar",
+      "saving": "Guardando tu elección…",
+      "saved": "Guardamos tu elección.",
+      "chosenCash": "Te pagaremos por transferencia.",
+      "chosenCredit": "Te pagaremos en crédito en tienda: {amount}."
+    },
+    "detail": {
+      "netCredit": "Se abona a tu crédito",
+      "netCreditEstimated": "Se abonaría a tu crédito",
+      "netCreditPaid": "Abonado a tu crédito",
+      "lineCredit": "{amount} en crédito",
+      "revisionCredit": "Si aceptas, tu crédito quedaría en {amount}.",
+      "confirmAccept": "Aceptas vender {count, plural, one {# carta} other {# cartas}} y recibir {amount} en crédito en tienda. El crédito no vence y no se cambia por dinero. {condition}"
+    },
+    "quote": {
+      "credit": "O {amount} en crédito",
+      "creditEach": "O {amount} en crédito c/u",
+      "banner": "Cobra en transferencia o en crédito en tienda ({pct} % más). Eliges al aceptar la oferta.",
+      "total": "En crédito en tienda recibes {pct} % más. El monto exacto lo ves en tu oferta."
+    },
+    "checkout": {
+      "use": "Usar mi crédito ({balance})",
+      "applied": "Crédito en tienda",
+      "card": "Pagas con tarjeta",
+      "paidAll": "Pagar con mi crédito",
+      "scope": "El crédito aplica a {types}; no cubre envío.",
+      "scopeGeneric": "El crédito no cubre envío y solo aplica a algunos productos.",
+      "type": {
+        "raw": "cartas sueltas",
+        "graded": "cartas gradeadas",
+        "sealed": "producto sellado",
+        "accessory": "accesorios"
+      },
+      "minimum": "Dejamos MX$10 a tu tarjeta: es el cobro mínimo.",
+      "noCode": "El crédito no se combina con códigos de descuento.",
+      "noSpei": "Con crédito, el resto se paga con tarjeta.",
+      "changed": "Tu crédito cambió. Revisa el total y vuelve a pagar.",
+      "nothingEligible": "Nada de este pedido se puede pagar con crédito.",
+      "belowMinimum": "Este pedido no puede usar crédito: la tarjeta tiene un cobro mínimo de MX$10.",
+      "frozen": "Tu crédito está en revisión. Escríbenos para resolverlo.",
+      "updating": "Actualizando…",
+      "paidTitle": "Pagado con tu crédito",
+      "paidBody": "Tu pedido ya quedó pagado. No se hizo ningún cargo a tarjeta."
+    },
+    "account": {
+      "title": "Mi crédito",
+      "balance": "Disponible para gastar",
+      "reserved": "Apartado en pedidos sin pagar: {amount}",
+      "frozen": "Tu crédito está en revisión y por ahora no se puede usar. Escríbenos.",
+      "history": "Movimientos",
+      "empty": "Todavía no tienes movimientos.",
+      "orderRef": "Pedido {ref}",
+      "sellRef": "Ver tu venta",
+      "note": "No vence y no se cambia por dinero. Se usa al pagar tu pedido.",
+      "prev": "Anteriores",
+      "next": "Siguientes",
+      "page": "Página {page} de {pages}",
+      "kind": {
+        "abono": "Abono por tus cartas",
+        "apartado": "Apartado en un pedido",
+        "consumo": "Usado",
+        "liberacion": "Liberado",
+        "devolucion": "Devolución",
+        "ajuste": "Ajuste"
+      }
+    },
+    "order": {
+      "split": "{card} a tarjeta y {credit} con crédito",
+      "refundSplit": "{card} a tu tarjeta y {credit} a tu crédito"
+    },
+    "mail": {
+      "granted": {
+        "subject": "Abonamos {amount} a tu crédito"
+      },
+      "split": "{card} a tu tarjeta y {credit} a tu crédito"
+    },
+    "admin": {
+      "method": "Eligió: {method, select, store_credit {Crédito} other {Transferencia}}",
+      "payCredit": "Aprobar y abonar crédito",
+      "outstanding": "Crédito pendiente de gastar",
+      "creditNet": "Se abona en crédito",
+      "creditNetEstimated": "Se abonaría en crédito (provisional)",
+      "bonus": "Incluye {pct} % más que en efectivo",
+      "modal": {
+        "subtitle": "{id} · {seller}",
+        "note": "No sale dinero por transferencia: se suma al saldo de la cuenta del vendedor. No se puede deshacer desde aquí.",
+        "confirm": "Abonar {amount}",
+        "changed": "El monto cambió: antes {previous}, ahora {current}. Revísalo y confirma otra vez.",
+        "methodChanged": "El vendedor cambió la forma de pago. Recargamos la solicitud; no se pagó nada."
+      },
+      "paidFeedback": "Abonado en crédito: {amount}.",
+      "receiptTitle": "Pagada en crédito en tienda",
+      "receiptAmount": "Abonado",
+      "settings": {
+        "title": "Crédito en tienda para quien nos vende",
+        "subtitle": "Quien te vende puede elegir transferencia o crédito. El crédito es la oferta en efectivo de las cartas más el porcentaje.",
+        "accountant": "No lo enciendas sin el visto bueno de tu contador.",
+        "enabled": "Ofrecer crédito en tienda",
+        "enabledHelp": "Apagado, todo funciona como antes. Los saldos ya abonados se siguen pudiendo gastar.",
+        "pct": "Porcentaje extra sobre el efectivo",
+        "pctHelp": "Entero entre 0 y 50. No mueve las ofertas ya enviadas.",
+        "pctInvalid": "Escribe un entero entre 0 y 50.",
+        "scope": "¿En qué se puede gastar?",
+        "scopeHelp": "El envío nunca se cubre.",
+        "unavailable": "Este servidor todavía no tiene estos ajustes.",
+        "save": "Guardar",
+        "saved": "Guardado."
+      },
+      "ficha": {
+        "title": "Crédito en tienda",
+        "balance": "Saldo disponible",
+        "reserved": "Apartado",
+        "frozen": "Cuenta de crédito congelada: no puede gastar.",
+        "empty": "Sin movimientos de crédito.",
+        "by": "por {name}",
+        "system": "sistema",
+        "adjustCta": "Ajustar saldo",
+        "adjustTitle": "Ajuste manual de crédito",
+        "direction": "¿Qué quieres hacer?",
+        "add": "Sumar",
+        "subtract": "Restar",
+        "amount": "Monto (MXN)",
+        "amountInvalid": "Escribe un monto mayor a 0, con hasta 2 decimales.",
+        "reason": "Motivo",
+        "reasonHelp": "De 3 a 500 caracteres. Queda en la bitácora.",
+        "confirmAdd": "Sumar {amount}",
+        "confirmSubtract": "Restar {amount}",
+        "done": "Ajuste registrado."
+      },
+      "summary": {
+        "detail": "Disponible {available} · apartado {reserved} · {accounts, plural, one {# cuenta} other {# cuentas}}",
+        "frozen": "{count, plural, one {# cuenta congelada} other {# cuentas congeladas}}"
+      },
+      "pnl": {
+        "redeemed": "Crédito gastado en el periodo",
+        "purchases": "Compras de cartas pagadas en crédito",
+        "bonus": "Extra pagado por usar crédito",
+        "outstandingNote": "Deuda con clientes, a hoy"
+      },
+      "refund": {
+        "split": "{card} a tarjeta · {credit} a crédito",
+        "manualSplit": "Transferir {transfer} · {credit} vuelve como crédito"
+      },
+      "delete": {
+        "title": "Este cliente tiene crédito",
+        "body": "Saldo {balance}, apartado {reserved}. Si eliminas la cuenta, el saldo se pierde.",
+        "reserved": "Tiene {reserved} apartado en un pedido sin terminar. Espera unas horas y vuelve a intentarlo.",
+        "confirm": "Eliminar y perder el saldo"
+      }
+    }
   }
 }
