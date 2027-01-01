@@ -18,6 +18,8 @@ export const C10_SEALED = 'Pidieron aviso de un producto sellado';
 export const C10_PICKUP = 'Recogieron en persona';
 export const C10_NO_PEOPLE = 'No se mide';
 export const C10_NOT_MEASURED = 'No medido';
+/** §5 (USO-S1): las altas totales de deseos menos las filas visibles de d3 despejan celdas «< 5» ⇒ solo en `exact`. */
+export const C10_OWNER_ONLY = 'Solo panel del dueño';
 
 const NOTES = [
   'Cada renglón se cuenta aparte: una misma persona puede estar en varios; no se suman.',
@@ -26,7 +28,7 @@ const NOTES = [
   'En persona: envíos y retiros de bóveda marcados «entregado en persona», por fecha de entrega. No es «Recogida en persona» de la tabla por estado.',
   'Listas pegadas: veces que la página dio resultado, sin saber quién; incluye repeticiones y pruebas del equipo; robots fuera.',
 ];
-export const C10_SMALL_NOTE = `Con menos de ${SMALL_CELL_THRESHOLD} personas el renglón sale «< ${SMALL_CELL_THRESHOLD}» y sus veces se ocultan (§5.2).`;
+export const C10_SMALL_NOTE = `Con menos de ${SMALL_CELL_THRESHOLD} personas el renglón sale «< ${SMALL_CELL_THRESHOLD}» y sus veces se ocultan (§5.2). Las veces de lista de deseos solo se ven en el panel del dueño.`;
 
 type PeopleRow = 'wish' | 'sealed' | 'pickup';
 interface Usage {
@@ -117,13 +119,16 @@ export async function c10FeatureUsage(prisma: PrismaService, period: MarketingPe
     if (notMeasured(row)) return { funcion: label, personas: C10_NOT_MEASURED, veces: C10_NOT_MEASURED };
     const u = await USAGE[row](prisma, period);
     if (privacy !== 'exact') {
-      if (small(u.people)) return { funcion: label, personas: SMALL_CELL_SENTINEL, veces: SMALL_CELL_HIDDEN };
+      // Deseos: el texto fijo no depende de la cifra (0, «< 5», mes oculto o ≥ 5).
+      const hiddenTimes: Cell = row === 'wish' ? C10_OWNER_ONLY : SMALL_CELL_HIDDEN;
+      if (small(u.people)) return { funcion: label, personas: SMALL_CELL_SENTINEL, veces: hiddenTimes };
       // §MKT.G.10: oculta en alguna semana que toca el mes ⇒ oculta en el mes.
       if (period.kind === 'month') {
         for (const week of weeksTouchingMonth(period)) {
-          if (small((await USAGE[row](prisma, week)).people)) return { funcion: label, personas: SMALL_CELL_HIDDEN, veces: SMALL_CELL_HIDDEN };
+          if (small((await USAGE[row](prisma, week)).people)) return { funcion: label, personas: SMALL_CELL_HIDDEN, veces: hiddenTimes };
         }
       }
+      if (row === 'wish') return { funcion: label, personas: u.people, veces: C10_OWNER_ONLY };
     }
     return { funcion: label, personas: u.people, veces: u.times };
   };

@@ -6,6 +6,7 @@
  * mide en 1999 (anterior a cualquier dato) y el «0» en 2036 (posterior, sin actividad). Todo lo sembrado se borra al final.
  */
 import { randomBytes } from 'crypto';
+import { PrismaClient } from '@prisma/client';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { E2EHarness } from './helpers/e2e-app';
@@ -35,7 +36,8 @@ const NOTES = [
   'En persona: envíos y retiros de bóveda marcados «entregado en persona», por fecha de entrega. No es «Recogida en persona» de la tabla por estado.',
   'Listas pegadas: veces que la página dio resultado, sin saber quién; incluye repeticiones y pruebas del equipo; robots fuera.',
 ];
-const SMALL_NOTE = 'Con menos de 5 personas el renglón sale «< 5» y sus veces se ocultan (§5.2).';
+const SMALL_NOTE = 'Con menos de 5 personas el renglón sale «< 5» y sus veces se ocultan (§5.2). Las veces de lista de deseos solo se ven en el panel del dueño.';
+const OWNER = 'Solo panel del dueño';
 const EXACT_NOTE = 'Vista del dueño: cifras exactas. Fuera de esta pantalla (exports, analista) las celdas pequeñas se ocultan.';
 
 /** Mediodía CDMX (UTC−6) del día dado. */
@@ -161,9 +163,17 @@ describe('c10 «Uso de funciones» contra Postgres', () => {
     expect((await paste('')).status).toBe(200);
     expect((await paste(undefined)).status).toBe(200);
     const admin = await h.login(E2E_USERS.admin.email, E2E_USERS.admin.password);
-    await h.api('POST', '/admin/decks-meta', { token: admin, json: {}, headers: { 'user-agent': BROWSER } });
-    await new Promise((r) => setTimeout(r, 300));
-    expect(await counted()).toBe(before);
+    const slug = `c10-${RUN}`;
+    try {
+      const curated = await h.api('POST', '/admin/decks-meta', { token: admin, json: { slug, name: 'c10', listText: LIST }, headers: { 'user-agent': BROWSER } });
+      expect(curated.status).toBe(201);
+      await new Promise((r) => setTimeout(r, 300));
+      expect(await counted()).toBe(before);
+    } finally {
+      await h.prisma.metaDeckCard.deleteMany({ where: { list: { deck: { slug } } } });
+      await h.prisma.metaDeckList.deleteMany({ where: { deck: { slug } } });
+      await h.prisma.metaDeck.deleteMany({ where: { slug } });
+    }
   });
 
   it('(3) un 429 no suma', async () => {
@@ -193,6 +203,39 @@ describe('c10 «Uso de funciones» contra Postgres', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it('(4) con la fila del día bloqueada: las listas responden, el resto de la tienda también, y al soltar se suman todas', async () => {
+    const before = await counted();
+    let release!: () => void;
+    let locked!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const ready = new Promise<void>((r) => (locked = r));
+    const day = toMexicoCityDateKey(new Date());
+    // Otra conexión retiene la fila (`FOR UPDATE`): la escritura del contador queda colgada.
+    const blocker = new PrismaClient();
+    const tx = blocker.$transaction(
+      async (t) => {
+        await t.$queryRawUnsafe(`SELECT 1 FROM "ListPasteDailyCount" WHERE "day" = '${day}'::date FOR UPDATE`);
+        locked();
+        await held;
+      },
+      { timeout: 60_000, maxWait: 10_000 },
+    );
+    try {
+      await ready;
+      const started = Date.now();
+      for (let i = 0; i < 40; i++) expect((await paste(BROWSER)).status).toBe(200);
+      expect((await h.api('GET', '/decks-meta')).status).toBe(200);
+      expect(Date.now() - started).toBeLessThan(8_000);
+      const waiting = await blocker.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%ListPasteDailyCount%'`;
+      expect(waiting[0].n).toBe(1);
+    } finally {
+      release();
+      await tx;
+      await blocker.$disconnect();
+    }
+    expect(await reaches(before + 40)).toBe(before + 40);
   });
 
   it('(5) la tabla tiene solo `day` y `count`, y la migración deja la fila marca de hoy (CDMX) en 0', async () => {
@@ -227,7 +270,8 @@ describe('c10 «Uso de funciones» contra Postgres', () => {
     await people(1, '2034-01-10', 'seed');
     const after = await c10({ week: '2036-W10' }, 'small_cells');
     expect(row(after, PASTE)).toEqual(['No se mide', 0]);
-    for (const f of PEOPLE_ROWS) expect([f, ...row(after, f)]).toEqual([f, 0, 0]);
+    for (const f of PEOPLE_ROWS) expect([f, ...row(after, f)]).toEqual([f, 0, f === WISH ? OWNER : 0]);
+    expect(row(await c10({ week: '2036-W10' }, EXACT), WISH)).toEqual([0, 0]);
   });
 
   it('(6) el periodo que contiene el primer día del contador sale con cifra y con la nota de «incompleto»', async () => {
@@ -279,12 +323,12 @@ describe('c10 «Uso de funciones» contra Postgres', () => {
     const small = await c10({ week: '2034-W18' }, 'small_cells');
     const exact = await c10({ week: '2034-W18' }, EXACT);
     for (const f of PEOPLE_ROWS) {
-      expect([f, ...row(small, f)]).toEqual([f, '< 5', 'oculta']);
+      expect([f, ...row(small, f)]).toEqual([f, '< 5', f === WISH ? OWNER : 'oculta']);
       expect([f, ...row(exact, f)]).toEqual([f, 4, 4]);
     }
     await people(1, '2034-05-03', 'quinto');
     const five = await c10({ week: '2034-W18' }, 'small_cells');
-    for (const f of PEOPLE_ROWS) expect([f, ...row(five, f)]).toEqual([f, 5, 5]);
+    for (const f of PEOPLE_ROWS) expect([f, ...row(five, f)]).toEqual([f, 5, f === WISH ? OWNER : 5]);
   });
 
   it('(11) una semana oculta ⇒ su mes sale «oculta» en esa fila, aunque el mes tenga 5 o más', async () => {
@@ -294,10 +338,34 @@ describe('c10 «Uso de funciones» contra Postgres', () => {
     await people(5, '2034-07-05', 'mesC');
     await people(5, '2034-07-12', 'mesD');
     const june = await c10({ month: '2034-06' }, 'small_cells');
-    for (const f of PEOPLE_ROWS) expect([f, ...row(june, f)]).toEqual([f, 'oculta', 'oculta']);
+    for (const f of PEOPLE_ROWS) expect([f, ...row(june, f)]).toEqual([f, 'oculta', f === WISH ? OWNER : 'oculta']);
     for (const f of PEOPLE_ROWS) expect(row(await c10({ month: '2034-06' }, EXACT), f)).toEqual([8, 8]);
     const july = await c10({ month: '2034-07' }, 'small_cells');
-    for (const f of PEOPLE_ROWS) expect([f, ...row(july, f)]).toEqual([f, 10, 10]);
+    for (const f of PEOPLE_ROWS) expect([f, ...row(july, f)]).toEqual([f, 10, f === WISH ? OWNER : 10]);
+  });
+
+  it('(9) C10-Q2: los bordes de periodo son días CDMX en los deseos, y el primer dato de cada fila también', async () => {
+    const at = (iso: string) => new Date(iso);
+    const u = await user('borde');
+    const ids = { shipment: '', userId: u.id };
+    try {
+      // Domingo 8-ene-1995 23:00 CDMX = lunes 9 05:00 UTC. Es el primer dato de las tres filas con persona.
+      const sunday = at('1995-01-09T05:00:00.000Z');
+      await h.prisma.wishlistItem.create({ data: { userId: u.id, cardId, finish: 'normal', maxPct: 10, createdAt: sunday } });
+      await h.prisma.sealedRestockSubscription.create({ data: { email: u.email!, cardId, sealedCondition: 'mint', createdAt: sunday } });
+      const s = await shipment('1995-01-08', { userId: u.id });
+      ids.shipment = s.id;
+      await h.prisma.shipmentRequest.update({ where: { id: s.id }, data: { deliveredAt: sunday } });
+      const first = await c10({ week: '1995-W01' }, EXACT);
+      for (const f of PEOPLE_ROWS) expect([f, ...row(first, f)]).toEqual([f, 1, 1]);
+      // La semana siguiente (desde el lunes 9 00:00 CDMX) ya no lo cuenta, aunque en UTC sea día 9.
+      const next = await c10({ week: '1995-W02' }, EXACT);
+      for (const f of PEOPLE_ROWS) expect([f, ...row(next, f)]).toEqual([f, 0, 0]);
+    } finally {
+      await h.prisma.shipmentRequest.deleteMany({ where: { id: ids.shipment } });
+      await h.prisma.sealedRestockSubscription.deleteMany({ where: { email: u.email! } });
+      await h.prisma.wishlistItem.deleteMany({ where: { userId: ids.userId } });
+    }
   });
 
   it('(1)(12) la pantalla `c` lista c1…c10 con sus columnas y filas en orden, igual en `aggregates` y export, sin datos de nadie', async () => {
@@ -308,11 +376,19 @@ describe('c10 «Uso de funciones» contra Postgres', () => {
     const id = issued.body.id as string;
     try {
       const periods = await h.api('GET', '/admin/marketing/periods', { token: admin });
+      // USO-T1: datos REALES en la misma semana que se pide por HTTP; si no, «no sale ningún correo» no prueba nada.
+      const monday = periods.body.lastClosedWeek.weekStart as string;
+      await people(5, monday, 'fuga');
       const q = `pantalla=c&weekStart=${periods.body.lastClosedWeek.weekStart}`;
       const panel = await h.api('GET', `/admin/marketing/panel?${q}`, { token: admin });
       const agg = await h.api('GET', `/admin/marketing/aggregates?${q}`, { token });
       const csv = await h.api('GET', `/admin/marketing/export?${q}&format=csv`, { token: admin });
       expect([panel.status, agg.status, csv.status]).toEqual([200, 200, 200]);
+      // El dueño (exacto) y el analista ven la semana sembrada, no una vacía.
+      for (const f of PEOPLE_ROWS) expect(row((panel.body.tables as AggTable[])[9], f)[0]).toBeGreaterThanOrEqual(5);
+      for (const f of PEOPLE_ROWS) expect(row((agg.body.tables as AggTable[])[9], f)[0]).toBeGreaterThanOrEqual(5);
+      expect(row((agg.body.tables as AggTable[])[9], WISH)[1]).toBe(OWNER);
+      expect(csv.text).toContain(OWNER);
       for (const body of [panel.body, agg.body]) {
         expect(body.tables.map((t: AggTable) => t.id)).toEqual(['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10']);
         const t = body.tables[9] as AggTable;

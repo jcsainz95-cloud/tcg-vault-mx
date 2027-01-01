@@ -20,6 +20,7 @@ import { MarketingAnalyticsService } from '../src/modules/marketing/marketing-an
 import { resolvePaidOrdersPeriod, type MarketingPeriod, type MarketingScreen } from '../src/modules/marketing/marketing-period';
 import { MarketingPaidOrdersService } from '../src/modules/marketing/marketing-paid-orders.service';
 import type { Ga4ReportSpec } from '../src/modules/marketing/marketing-external-sources';
+import type { CellPrivacy } from '../src/modules/marketing/small-cells';
 import {
   auditDetermined,
   auditDisclosure,
@@ -138,10 +139,17 @@ function prismaOf(w: AuditWorld) {
     inventoryItem: { groupBy: jest.fn(async () => []), findMany: jest.fn(async () => []) },
     card: { findMany: jest.fn(async () => []) },
     sealedProduct: { findMany: jest.fn(async () => []) },
-    // §USO-FUNCIONES (c10): d3 agrupa por (carta, usuario) y aquí no tiene filas; c10 agrupa por usuario.
+    // §USO-FUNCIONES (c10): c10 agrupa por usuario; d3, por (carta, usuario).
     wishlistItem: {
       aggregate: jest.fn(async () => ({ _min: { createdAt: minOf(w.wishes.map((x) => x.createdAt)) } })),
-      groupBy: jest.fn(async ({ by, where }: { by: string[]; where: Where }) => (by.length === 1 ? groups(w.wishes as never, 'userId', where) : [])),
+      groupBy: jest.fn(async ({ by, where }: { by: string[]; where: Where }) =>
+        by.length === 1
+          ? groups(w.wishes as never, 'userId', where)
+          : groups(w.wishes.map((x) => ({ ...x, pair: `${x.cardId}|${x.userId}` })) as never, 'pair', where).map((g) => {
+              const [cardId, userId] = (g.pair as string).split('|');
+              return { cardId, userId, _count: g._count };
+            }),
+      ),
     },
     sealedRestockSubscription: {
       aggregate: jest.fn(async () => ({ _min: { createdAt: minOf((w.sealedSubs ?? []).map((x) => x.createdAt)) } })),
@@ -666,12 +674,13 @@ describe('§USO-FUNCIONES · c10 bajo el auditor de cruces', () => {
     }
   };
   const c10 = (p: AuditPeriod) => p.tables.find((t) => t.id === 'c10')!.rows.slice(1).map((r) => [r.personas, r.veces]);
+  const OWNER = 'Solo panel del dueño';
 
   it.each([1, 2, 3, 4])('semana con %i persona(s): «< 5»/«oculta» y limpio', async (n) => {
     const w = world();
     use(w, n, '2026-10-07', 'a');
     const p = await published(w, W41);
-    expect(c10(p)).toEqual([['< 5', 'oculta'], ['< 5', 'oculta'], ['< 5', 'oculta']]);
+    expect(c10(p)).toEqual([['< 5', OWNER], ['< 5', 'oculta'], ['< 5', 'oculta']]);
     expect(auditBoth(w, [p]).findings).toEqual([]);
   });
 
@@ -681,8 +690,26 @@ describe('§USO-FUNCIONES · c10 bajo el auditor de cruces', () => {
     use(w, 2, '2027-02-10', 'b');
     const periods = [await published(w, FEB27)];
     for (const week of FEB_WEEKS) periods.push(await published(w, week));
-    expect(c10(periods[0])).toEqual([['oculta', 'oculta'], ['oculta', 'oculta'], ['oculta', 'oculta']]);
+    expect(c10(periods[0])).toEqual([['oculta', OWNER], ['oculta', 'oculta'], ['oculta', 'oculta']]);
     const out = auditBoth(w, periods, { monthOfWeeks: { month: FEB27.label, weeks: FEB_WEEKS.map((x) => x.label) } });
     expect(out.findings).toEqual([]);
+  });
+
+  it('USO-S1: dos cartas ocultas de una alta cada una no se despejan con `veces` de c10 − d3 visible', async () => {
+    const w = world();
+    for (let i = 0; i < 5; i++) w.wishes.push({ cardId: 'A', userId: `a${i}`, createdAt: at18('2026-10-07') });
+    w.wishes.push({ cardId: 'B', userId: 'a0', createdAt: at18('2026-10-07') }, { cardId: 'C', userId: 'a1', createdAt: at18('2026-10-07') });
+    const p = await published(w, W41);
+    const d3 = p.tables.find((t) => t.id === 'd3')!.rows;
+    // El montaje es el del hallazgo: una carta visible (5) y el resto oculto; las altas totales (7) darían 2 = 1 + 1.
+    expect(d3.map((r) => r.listaDeseos).filter((v) => typeof v === 'number')).toEqual([5]);
+    expect(d3.filter((r) => r.listaDeseos === '< 5').length).toBeGreaterThan(0);
+    expect(c10(p)[0]).toEqual([5, OWNER]);
+    // Ninguna tabla de ninguna pantalla lleva el total de altas.
+    const numbers = p.tables.flatMap((t) => t.rows.flatMap((r) => Object.values(r))).filter((v) => v === 7);
+    expect(numbers).toEqual([]);
+    // La vista del dueño sí lo trae.
+    const exact = (await serviceOf(w).screen('c', W41, NOW, 'exact' as CellPrivacy)).tables.find((t) => t.id === 'c10')!;
+    expect(exact.rows[1].veces).toBe(7);
   });
 });
