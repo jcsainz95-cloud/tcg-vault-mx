@@ -141,6 +141,29 @@ describe('⏳ R1 · caducidad de FAQ con el reloj real', () => {
   });
 });
 
+// HECHOS 2026-10-04/05: la tienda no tiene disputas ni plazo escrito para reclamar tras la entrega. Se mira la
+// respuesta ENTERA (partir la frase no la salva). El plazo de P13 es de la carta que TÚ vendes: no dispara.
+describe('FAQ: sin disputas ni plazo para reclamar tras la entrega', () => {
+  const DISPUTE = /disput/i;
+  const DEADLINE = /\bplazos?\b|(\d+|un|dos|tres|cinco|siete|diez|quince|treinta)\s+(d[íi]as?|horas?)(?![a-záéíóúñ])/i;
+  const CLAIM = /dañad|equivocad|reclam|no lleg|(desde|tras|después de) (la |su |tu )?entrega/i;
+  const claimsDeadline = (t: string) => DEADLINE.test(t) && CLAIM.test(t);
+  const texts = [...PUBLIC_FAQS, ...HELD_FAQS].map((f) => `${f.question} ${f.answer}`);
+
+  it('ninguna FAQ menciona disputas ni un plazo para reclamar', () => {
+    expect(texts.filter((t) => DISPUTE.test(t))).toEqual([]);
+    expect(texts.filter(claimsDeadline)).toEqual([]);
+  });
+
+  it('canario: el texto retirado de P7 y sus variantes se detectan', () => {
+    const old = 'Si una carta te llegara dañada o equivocada, tienes 7 días desde la entrega para abrir una disputa.';
+    expect(DISPUTE.test(old)).toBe(true);
+    expect(claimsDeadline(old)).toBe(true);
+    expect(claimsDeadline('Si llegó dañada, escríbenos. Tienes siete días.')).toBe(true);
+    expect(claimsDeadline('Hay un plazo para reclamar.')).toBe(true);
+  });
+});
+
 describe('§E4 /como-funciona compone FAQ públicas por id', () => {
   it('cada id existe en PUBLIC_FAQS', () => {
     const ids = new Set(PUBLIC_FAQS.map((f) => f.id));
