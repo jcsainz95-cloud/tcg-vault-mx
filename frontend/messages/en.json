@@ -13403,6 +13403,7 @@
         "consumo": "Used",
         "liberacion": "Released",
         "devolucion": "Refund",
+        "devolucionReversa": "Cancelled refund removed",
         "ajuste": "Adjustment"
       },
       "alreadyHeld": "Deducted when held"
@@ -13411,7 +13412,11 @@
       "split": "{card} by card and {credit} with store credit",
       "refundSplit": "Of this, {card} went back to your card and {credit} to your store credit.",
       "refundSplitTransfer": "Of this, {transfer} goes by bank transfer and {credit} went back to your store credit.",
-      "refundCredit": "Of this, {credit} went back to your store credit."
+      "refundCredit": "Of this, {credit} went back to your store credit.",
+      "refundSplitPending": "Of this, {card} goes to your card and {credit} to your store credit.",
+      "refundCreditPending": "Of this, {credit} goes to your store credit.",
+      "refundSplitFailed": "Of this, the {card} refund to your card failed. The {credit} store credit part is not confirmed: check your balance in your account.",
+      "refundCreditFailed": "The {credit} store credit part is not confirmed: check your balance in your account."
     },
     "mail": {
       "granted": {
@@ -13517,6 +13522,7 @@
       },
       "delete": {
         "title": "This customer has store credit",
+        "titlePendingSells": "{count, plural, one {This customer has an open store-credit sale} other {This customer has open store-credit sales}}",
         "body": "Balance {balance}, held {reserved}. If you delete the account, the balance is lost.",
         "reserved": "There is {reserved} held in an unfinished order. Wait a few hours and try again.",
         "confirm": "Delete and forfeit the balance",

@@ -44,3 +44,22 @@ describe('§CREDITO-TIENDA · «Mi crédito»', () => {
     expect(screen.getByRole('link', { name: 'Ver tu venta' })).toHaveAttribute('href', '/buylist/requests/sr-1');
   });
 });
+
+describe('CT-7 · la reversa por cancelar no se lee como devolución', () => {
+  it('`devolucion` negativa dice que se retiró; positiva sigue «Devolución»', () => {
+    const at = '2026-12-02T12:00:00Z';
+    renderWithProviders(
+      <StoreCreditAccountSection
+        first={page({
+          total: 2,
+          data: [
+            { id: '1', kind: 'devolucion', amountCents: -18284, createdAt: at },
+            { id: '2', kind: 'devolucion', amountCents: 500, createdAt: at },
+          ],
+        })}
+      />,
+    );
+    expect(screen.getByText('Se retiró una devolución cancelada')).toBeInTheDocument();
+    expect(screen.getByText('Devolución')).toBeInTheDocument();
+  });
+});

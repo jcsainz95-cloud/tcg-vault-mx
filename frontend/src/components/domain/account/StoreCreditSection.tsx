@@ -89,7 +89,7 @@ export function StoreCreditAccountSection({ first }: { first: StoreCreditPageDTO
           {data.data.map((e) => (
             <li key={e.id} className="flex items-baseline justify-between gap-4 py-3">
               <span className="min-w-0">
-                <span className="block text-sm text-text">{t(`kind.${e.kind}`)}</span>
+                <span className="block text-sm text-text">{t(`kind.${e.kind === 'devolucion' && e.amountCents < 0 ? 'devolucionReversa' : e.kind}`)}</span>
                 <span className="mt-1 flex flex-wrap gap-x-2 text-[12px] text-muted">
                   <span>{formatDate(e.createdAt, locale)}</span>
                   <EntryRef entry={e} />

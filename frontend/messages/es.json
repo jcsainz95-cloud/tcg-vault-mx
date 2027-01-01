@@ -13403,6 +13403,7 @@
         "consumo": "Usado",
         "liberacion": "Liberado",
         "devolucion": "Devolución",
+        "devolucionReversa": "Se retiró una devolución cancelada",
         "ajuste": "Ajuste"
       },
       "alreadyHeld": "Descontado al apartar"
@@ -13411,7 +13412,11 @@
       "split": "{card} a tarjeta y {credit} con crédito",
       "refundSplit": "De esto, {card} volvió a tu tarjeta y {credit} a tu crédito.",
       "refundSplitTransfer": "De esto, {transfer} va por transferencia y {credit} volvió a tu crédito.",
-      "refundCredit": "De esto, {credit} volvió a tu crédito."
+      "refundCredit": "De esto, {credit} volvió a tu crédito.",
+      "refundSplitPending": "De esto, {card} va a tu tarjeta y {credit} a tu crédito.",
+      "refundCreditPending": "De esto, {credit} va a tu crédito.",
+      "refundSplitFailed": "De esto, la devolución de {card} a tu tarjeta falló. La parte de {credit} en crédito no está confirmada: revisa tu saldo en tu cuenta.",
+      "refundCreditFailed": "La parte de {credit} en crédito no está confirmada: revisa tu saldo en tu cuenta."
     },
     "mail": {
       "granted": {
@@ -13517,6 +13522,7 @@
       },
       "delete": {
         "title": "Este cliente tiene crédito",
+        "titlePendingSells": "{count, plural, one {Este cliente tiene una venta en crédito sin cerrar} other {Este cliente tiene ventas en crédito sin cerrar}}",
         "body": "Saldo {balance}, apartado {reserved}. Si eliminas la cuenta, el saldo se pierde.",
         "reserved": "Tiene {reserved} apartado en un pedido sin terminar. Espera unas horas y vuelve a intentarlo.",
         "confirm": "Eliminar y perder el saldo",

@@ -893,7 +893,16 @@ export function M6View() {
             <p className="text-sm text-muted">{t('deleteModeNote')}</p>
             {deleteError && <Banner variant="danger" role="alert">{deleteError}</Banner>}
             {creditBlock && (
-              <Banner variant="danger" role="alert" title={tCreditDelete('title')}>
+              <Banner
+                variant="danger"
+                role="alert"
+                // CT-8: con saldo y apartado en 0 lo que bloquea es la venta pendiente, no un crédito.
+                title={
+                  creditBlock.balanceCents > 0 || creditBlock.reservedCents > 0
+                    ? tCreditDelete('title')
+                    : tCreditDelete('titlePendingSells', { count: creditBlock.pendingSells })
+                }
+              >
                 {creditBlock.pendingSells > 0 ? (
                   <span data-testid="delete-pending-sells">{tCreditDelete('pendingSells', { count: creditBlock.pendingSells })}</span>
                 ) : creditBlock.reservedCents > 0

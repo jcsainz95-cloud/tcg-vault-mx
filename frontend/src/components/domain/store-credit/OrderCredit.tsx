@@ -20,19 +20,29 @@ function Split({ split }: { split: { appliedCents: number; cardCents: number } }
   );
 }
 
-/** La parte de un reembolso que volvió como crédito; con `card` (del servidor) dice las dos. ⛔ Aquí no se resta. */
-export function RefundCredit({ cents, card }: { cents: number | undefined; card?: number }) {
+/**
+ * La parte en crédito de un reembolso; con `card` (del servidor) dice las dos. ⛔ Aquí no se resta.
+ * CT-5: solo `succeeded` puede decir «volvió». En `failed` la parte de tarjeta no salió y el contrato no dice si el
+ * crédito se abonó (casi siempre no); cualquier otro estado sigue en proceso.
+ */
+export function RefundCredit({ state, cents, card }: { state: string; cents: number | undefined; card?: number }) {
   if (!cents) return null;
-  return <Back cents={cents} card={card} />;
+  return <Back state={state} cents={cents} card={card} />;
 }
 
-function Back({ cents, card }: { cents: number; card?: number }) {
+function Back({ state, cents, card }: { state: string; cents: number; card?: number }) {
   const t = useTranslations('storeCredit.order');
   const locale = useLocale() as AppLocale;
   const credit = formatMoneyCents(cents, locale);
+  const [split, only] =
+    state === 'succeeded'
+      ? (['refundSplit', 'refundCredit'] as const)
+      : state === 'failed'
+        ? (['refundSplitFailed', 'refundCreditFailed'] as const)
+        : (['refundSplitPending', 'refundCreditPending'] as const);
   return (
     <span className="block w-full text-[13px] text-muted" data-testid="refund-credit">
-      {card ? t('refundSplit', { card: formatMoneyCents(card, locale), credit }) : t('refundCredit', { credit })}
+      {card ? t(split, { card: formatMoneyCents(card, locale), credit }) : t(only, { credit })}
     </span>
   );
 }

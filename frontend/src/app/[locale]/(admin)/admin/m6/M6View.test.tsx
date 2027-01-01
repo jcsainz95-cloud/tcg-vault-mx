@@ -366,3 +366,26 @@ describe('§CREDITO-TIENDA · baja con ventas en crédito por pagar', () => {
     expect(screen.queryByRole('button', { name: 'Eliminar y perder el saldo' })).toBeNull();
   });
 });
+
+describe('CT-8 · baja con venta en crédito pendiente y saldo 0', () => {
+  async function tryDelete(details: Record<string, number>) {
+    vi.spyOn(api, 'deleteUser').mockRejectedValue(new ApiClientError(409, { code: 'STORE_CREDIT_BALANCE_PRESENT', message: 'x', details }));
+    renderWithProviders(<M6View />, 'es');
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Ver ficha' }))[1]);
+    await screen.findByRole('dialog', { name: /Ficha 360/ });
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar usuario' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar' }));
+    await screen.findByTestId('delete-pending-sells');
+  }
+
+  it('saldo y apartado en 0: el título no dice que tiene crédito', async () => {
+    await tryDelete({ balanceCents: 0, reservedCents: 0, pendingSellRequests: 1 });
+    expect(screen.getByText('Este cliente tiene una venta en crédito sin cerrar')).toBeInTheDocument();
+    expect(screen.queryByText('Este cliente tiene crédito')).toBeNull();
+  });
+
+  it('con saldo además de la venta: el título sigue siendo de crédito', async () => {
+    await tryDelete({ balanceCents: 500, reservedCents: 0, pendingSellRequests: 1 });
+    expect(screen.getByText('Este cliente tiene crédito')).toBeInTheDocument();
+  });
+});

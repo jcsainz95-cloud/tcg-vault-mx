@@ -289,6 +289,32 @@ describe('M5View · Buylist admin end-to-end', () => {
     expect(screen.queryAllByRole('button', { name: 'Convertir a inventario' })).toHaveLength(0);
   });
 
+  it('CT-6 · pantalla atrasada: revelar CLABE con 409 PAYOUT_METHOD_MISMATCH sale en español', async () => {
+    vi.spyOn(api, 'revealBuylistClabe').mockRejectedValue(
+      new ApiClientError(409, { code: 'PAYOUT_METHOD_MISMATCH', message: 'The seller chose a different payout method' }),
+    );
+    renderWithProviders(<M5View />, 'es');
+    await openStage('Verificando');
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Revelar CLABE' }))[0]);
+    expect(await screen.findByText(/El vendedor eligió otra forma de pago/)).toBeInTheDocument();
+    expect(screen.queryByText(/different payout method/)).toBeNull();
+  });
+
+  it('CT-6 · el diálogo de pago con pantalla atrasada también sale en español', async () => {
+    vi.spyOn(api, 'revealBuylistClabe').mockRejectedValue(
+      new ApiClientError(409, { code: 'PAYOUT_METHOD_MISMATCH', message: 'The seller chose a different payout method' }),
+    );
+    renderWithProviders(<M5View />, 'es');
+    await openStage('Por pagar');
+    await screen.findByText('sr-3006');
+    fireEvent.click(within(requestCard('sr-3006')).getByRole('button', { name: 'Pagar por SPEI' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Pagar por SPEI' });
+    const reveal = within(dialog).queryByRole('button', { name: /Ver CLABE/ });
+    if (reveal) fireEvent.click(reveal);
+    expect(await within(dialog).findByText(/El vendedor eligió otra forma de pago/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/different payout method/)).toBeNull();
+  });
+
   it('Revelar CLABE la muestra bajo demanda y Ocultar la retira (no persiste)', async () => {
     const spy = vi
       .spyOn(api, 'revealBuylistClabe')

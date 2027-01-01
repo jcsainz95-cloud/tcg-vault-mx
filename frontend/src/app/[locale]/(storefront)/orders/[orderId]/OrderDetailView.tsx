@@ -271,7 +271,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                       <li key={i} data-refund-state={r.state} data-cents={r.amountCents} className="flex flex-wrap items-center justify-between py-1 text-sm text-text">
                         <span className="text-muted">{tm(`refundState.${r.state}`)}</span>
                         <span className="tabular">{formatMoneyCents(r.amountCents, locale)}</span>
-                        <RefundCredit cents={r.creditCents} card={r.cardCents} />
+                        <RefundCredit state={r.state} cents={r.creditCents} card={r.cardCents} />
                       </li>
                     ))}
                   </ul>

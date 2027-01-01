@@ -69,7 +69,8 @@ import { Banner } from '@/components/ui/Banner';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { CardImage } from '@/components/ui/CardImage';
-import { QueryState, useErrorMessage } from '@/components/ui/QueryState';
+import { QueryState } from '@/components/ui/QueryState';
+import { useStoreCreditError } from '@/components/domain/store-credit/useStoreCreditError';
 import { Textarea } from '@/components/ui/Textarea';
 import { asApiError } from '@/lib/api-client';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -283,7 +284,7 @@ export function M5View() {
   const qc = useQueryClient();
   // ⚠️ Back-office: quien lee es el OPERADOR (DESIGN_SYSTEM §26). Aquí caen `REQUEST_NOT_RECEIVED`
   // y `APPROVED_PRICE_CAP_EXCEEDED` de la mesa de verificación, que **solo** existen de este lado.
-  const getError = useErrorMessage('operator');
+  const getError = useStoreCreditError('operator');
   const tRoot = useTranslations();
   // Operativas: TODAS las solicitudes vivas (§M5-VIVAS, `live-requests`); las etapas y el buscador filtran en memoria.
   // 💰 rev BSD-1 (BSD-1.3 punto 4): «solo con alerta en su guía de entrada» ⇒ `?inboundLabelAlert=true` (filtra el
