@@ -21,7 +21,7 @@ Siempre cuatro filas, en este orden (sin reordenar por valor):
 | «Pidieron aviso de un producto sellado» | correos distintos | suscripciones |
 | «Recogieron en persona» | personas distintas | entregas |
 
-**«No medido»** (texto en la celda, nunca `0`): si el periodo terminó antes del primer dato de esa fila (§3), `veces` dice
+**«No medido»** (texto en la celda, nunca `0`): si la fila no tiene ningún dato en la base, o el periodo terminó antes de su primer dato (§3), `veces` dice
 «No medido», y `personas` también (la fila de pegar conserva «No se mide»). Si el periodo contiene el primer dato, sale la
 cifra. Sin nada en el periodo pero ya iniciada la fila ⇒ `0`.
 
@@ -56,6 +56,7 @@ Modelo nuevo y migración **aditiva** (`…_mkt_list_paste_daily_count`, posteri
 
 La migración inserta además **una fila con el día CDMX en que corre y `count=0`**: marca desde cuándo se mide. Revertir =
 dejar de escribir; la tabla puede quedarse.
+- La limpieza de datos de prueba **conserva** `ListPasteDailyCount`: sin PII, y su fila más vieja dice desde cuándo se mide.
 - Suma 1 a `(día CDMX)` solo después de que `POST /decks-meta/paste` calculó la respuesta `200`. `422`, `429`, DTO
   inválido o error ⇒ no suma. El `paste` del admin no cuenta.
 - `isBotUserAgent(user-agent)` (incluye vacío) ⇒ no suma. El `User-Agent` se lee y se descarta.
