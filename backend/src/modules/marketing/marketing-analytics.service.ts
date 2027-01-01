@@ -396,15 +396,21 @@ const SOURCE_LEGEND: Record<string, string> = {
   Srv: 'Conteo anónimo del servidor de la tienda',
 };
 
+/** `mxRange` con un tope exclusivo opcional antes del fin del periodo. */
+function cappedRange(p: DayRange, before?: Date): { gte: Date; lt: Date } {
+  const r = mxRange(p.from, p.to);
+  return before && before < r.lt ? { gte: r.gte, lt: before } : r;
+}
+
 /**
  * LA consulta de «pedidos pagados por anuncio» (g1 y `GET …/paid-orders`, §MKT.G): `settledAt` en el rango, estado vendido, origen
  * EFECTIVO (primer origen si hay; si no, el de la visita, §ORIGEN-VISITA) con medium `paid`, sin tráfico propio (MKT-V2 §4; por eso
- * `findMany` y no `aggregate`: el patrón no se expresa en SQL).
+ * `findMany` y no `aggregate`: el patrón no se expresa en SQL). `before`: tope exclusivo del día en curso (`paid-orders?day=`).
  */
-export async function paidAdOrders(prisma: Pick<PrismaService, 'order'>, p: DayRange): Promise<{ totalCents: number; content: string | null }[]> {
+export async function paidAdOrders(prisma: Pick<PrismaService, 'order'>, p: DayRange, before?: Date): Promise<{ totalCents: number; content: string | null }[]> {
   const rows = await prisma.order.findMany({
     where: {
-      settledAt: mxRange(p.from, p.to),
+      settledAt: cappedRange(p, before),
       status: { in: SOLD_STATUSES },
       OR: [
         { firstUtmSource: { not: null }, firstUtmMedium: 'paid' },
@@ -516,15 +522,16 @@ export class MarketingAnalyticsService {
    * f3/g1 y las columnas BD de b1-b3 (§MKT.H.9): con `on`, **o** con `off` si el periodo ya tiene algún pedido pagado con
    * `measurementConsentAnalytics IS NOT NULL` (la medición estuvo encendida y se apagó). Si no, Fase 0.
    */
-  async originMeasured(p: DayRange): Promise<boolean> {
+  async originMeasured(p: DayRange, before?: Date): Promise<boolean> {
     if (this.measurement?.mode === 'on') return true;
+    const settledAt = cappedRange(p, before);
     const n = await this.prisma.order.count({
-      where: { settledAt: mxRange(p.from, p.to), status: { in: SOLD_STATUSES }, measurementConsentAnalytics: { not: null } },
+      where: { settledAt, status: { in: SOLD_STATUSES }, measurementConsentAnalytics: { not: null } },
     });
     if (n > 0) return true;
     // §ORIGEN-VISITA: el origen de visita no depende de la medición; con él también hay origen que mostrar.
     const v = await this.prisma.order.count({
-      where: { settledAt: mxRange(p.from, p.to), status: { in: SOLD_STATUSES }, OR: [{ visitUtmSource: { not: null } }, { visitReferrer: { not: null } }] },
+      where: { settledAt, status: { in: SOLD_STATUSES }, OR: [{ visitUtmSource: { not: null } }, { visitReferrer: { not: null } }] },
     });
     return v > 0;
   }

@@ -3,6 +3,8 @@
  * PROJECT.md §6 criterio 27). ÚNICA excepción a «< 5»: pedidos pagados y centavos cobrados EXACTOS por anuncio
  * (`utm_medium=paid`, por `utm_content`). Sin nombres, correos, folios ni productos.
  *
+ * Periodo: semana o mes cerrados, o un día CDMX (`day`; el día en curso solo hasta el último corte de 6 h).
+ *
  * Tipo propio, a propósito fuera del régimen de celdas del panel: no es una tabla de `aggregates`, `panel`, exports ni correo.
  * La población es la de g1 (`paidAdOrders`), así que `totals` = g1 exacto. Lo que aquí se publica, el planificador de familia
  * lo trata como conocido (`FamilyCell.known`). Dinero en centavos enteros.
@@ -10,8 +12,9 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { parseFirstUtm } from '../../common/first-utm';
+import { addDays, isoWeekday } from '../sales-analytics/sales-period';
 import { MarketingAnalyticsService, paidAdOrders } from './marketing-analytics.service';
-import type { MarketingPeriod, MarketingPeriodKind } from './marketing-period';
+import type { MarketingPeriodKind, PaidOrdersPeriod } from './marketing-period';
 import { maskUtmContent } from './marketing-utm-content';
 
 export interface PaidOrdersTotals {
@@ -22,7 +25,9 @@ export interface PaidOrdersRow extends PaidOrdersTotals {
   utmContent: string | null;
 }
 export interface PaidOrdersResponse {
-  period: { kind: MarketingPeriodKind; from: string; to: string; label: string };
+  period:
+    | { kind: MarketingPeriodKind; from: string; to: string; label: string }
+    | { kind: 'day'; from: string; to: string; complete: boolean };
   timezone: 'America/Mexico_City';
   utmMedium: 'paid';
   measured: boolean;
@@ -44,10 +49,13 @@ export class MarketingPaidOrdersService {
     private readonly analytics: MarketingAnalyticsService,
   ) {}
 
-  async report(period: MarketingPeriod): Promise<PaidOrdersResponse> {
-    // Misma compuerta que g1: sin origen medido en el periodo no hay cifras (ni ceros que afirmen algo).
-    const measured = await this.analytics.originMeasured(period);
-    const orders = measured ? await paidAdOrders(this.prisma, period) : [];
+  async report(period: PaidOrdersPeriod): Promise<PaidOrdersResponse> {
+    const before = period.kind === 'day' ? period.before : undefined;
+    // Misma compuerta que g1: sin origen medido en el periodo no hay cifras (ni ceros que afirmen algo). Con `day` se
+    // mira del lunes de su semana a ese día (un día sin ventas no es un día sin medición), con el mismo corte.
+    const gate = period.kind === 'day' ? { from: addDays(period.from, 1 - isoWeekday(period.from)), to: period.to } : period;
+    const measured = await this.analytics.originMeasured(gate, before);
+    const orders = measured ? await paidAdOrders(this.prisma, period, before) : [];
     const byContent = new Map<string | null, PaidOrdersRow>();
     for (const o of orders) {
       const utmContent = maskUtmContent(parseFirstUtm({ utm_content: o.content }).content ?? null);
@@ -57,7 +65,10 @@ export class MarketingPaidOrdersService {
       byContent.set(utmContent, row);
     }
     return {
-      period: { kind: period.kind, from: period.from, to: period.to, label: period.label },
+      period:
+        period.kind === 'day'
+          ? { kind: period.kind, from: period.from, to: period.to, complete: period.complete }
+          : { kind: period.kind, from: period.from, to: period.to, label: period.label },
       timezone: 'America/Mexico_City',
       utmMedium: 'paid',
       measured,

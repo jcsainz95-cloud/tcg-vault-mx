@@ -10,6 +10,8 @@ import {
   parseExportFormat,
   parseScreen,
   resolveMarketingPeriod,
+  PAID_ORDERS_OPEN_DAY,
+  resolvePaidOrdersPeriod,
 } from '../src/modules/marketing/marketing-period';
 
 // 2026-10-16 (viernes) 12:00 CDMX.
@@ -121,5 +123,63 @@ describe('v1.104 — `pantalla` y `format` son SELECTOR (§0-Q punto 6-bis): 400
   it('`format` = el literal exportado `[xlsx, csv]` (dominio del contrato §MKT.E)', () => {
     expect([...MARKETING_EXPORT_FORMATS]).toEqual(['xlsx', 'csv']);
     expect(parseExportFormat('xlsx')).toBe('xlsx');
+  });
+});
+
+describe('resolvePaidOrdersPeriod (§MKT.G, `day` solo en paid-orders)', () => {
+  const day = (d: unknown, now = NOW, openDay?: boolean) => resolvePaidOrdersPeriod({ day: d }, now, openDay);
+
+  it('día pasado ⇒ completo y sin corte; sin límite de antigüedad', () => {
+    expect(day('2026-10-15')).toEqual({ kind: 'day', from: '2026-10-15', to: '2026-10-15', complete: true });
+    expect(day('2024-02-29')).toMatchObject({ complete: true });
+  });
+
+  it('sin `day` es exactamente `resolveMarketingPeriod`', () => {
+    expect(resolvePaidOrdersPeriod({ weekStart: '2026-10-05' }, NOW)).toEqual(resolveMarketingPeriod({ weekStart: '2026-10-05' }, NOW));
+  });
+
+  it.each([
+    ['00:00:00.000', '00'],
+    ['05:59:59.999', '00'],
+    ['06:00:00.000', '06'],
+    ['11:59:59.999', '06'],
+    ['12:00:00.000', '12'],
+    ['23:59:59.999', '18'],
+  ])('hoy a las %s CDMX ⇒ corte %s:00 CDMX, incompleto', (hora, corte) => {
+    const p = day('2026-10-16', new Date(`2026-10-16T${hora}-06:00`));
+    expect(p).toMatchObject({ kind: 'day', complete: false, before: new Date(`2026-10-16T${corte}:00:00.000-06:00`) });
+  });
+
+  it('«hoy» es el de CDMX, no el de UTC', () => {
+    const noche = new Date('2026-10-17T03:00:00.000Z'); // viernes 16, 21:00 CDMX
+    expect(day('2026-10-16', noche)).toMatchObject({ complete: false });
+    expect(status(() => day('2026-10-17', noche))).toBe(400);
+  });
+
+  it('día en curso: la constante está encendida; apagado ⇒ hoy 400 y ayer igual', () => {
+    expect(PAID_ORDERS_OPEN_DAY).toBe(true);
+    expect(status(() => day('2026-10-16', NOW, true))).toBe(200);
+    expect(status(() => day('2026-10-16', NOW, false))).toBe(400);
+    expect(day('2026-10-15', NOW, false)).toMatchObject({ complete: true });
+  });
+
+  it.each([
+    [{ day: '2026-10-17' }],
+    [{ day: '2026-02-30' }],
+    [{ day: '2026-10-5' }],
+    [{ day: 'ayer' }],
+    [{ day: ['2026-10-05', '2026-10-06'] }],
+    [{ day: '2026-10-07', weekStart: '2026-10-05' }],
+    [{ day: '2026-10-07', week: '2026-W41' }],
+    [{ day: '2026-10-07', month: '2026-09' }],
+    [{ day: '2026-10-07', from: '2026-10-07' }],
+    [{ day: '2026-10-07', to: '2026-10-07' }],
+    [{ day: '2026-10-07', preset: 'today' }],
+  ])('400 · %j', (q) => {
+    expect(status(() => resolvePaidOrdersPeriod(q, NOW))).toBe(400);
+  });
+
+  it('`resolveMarketingPeriod` (aggregates, panel, exports) sigue rechazando `day`', () => {
+    expect(status(() => resolveMarketingPeriod({ day: '2026-10-07' }, NOW))).toBe(400);
   });
 });
