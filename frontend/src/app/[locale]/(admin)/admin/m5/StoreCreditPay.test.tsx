@@ -50,3 +50,14 @@ describe('§CREDITO-TIENDA · «Aprobar y abonar crédito»', () => {
     expect(container).toBeEmptyDOMElement();
   });
 });
+
+describe('§CREDITO-TIENDA SC-2 · cuenta no activa', () => {
+  it('409 STORE_CREDIT_ACCOUNT_NOT_ACTIVE se explica y no se da por pagada', async () => {
+    vi.spyOn(creditApi, 'payCreditSellRequest').mockRejectedValue(new ApiClientError(409, { code: 'STORE_CREDIT_ACCOUNT_NOT_ACTIVE', message: 'x' }));
+    const onPaid = vi.fn();
+    renderWithProviders(<CreditPayModal req={req} onClose={noop} onPaid={onPaid} onStale={noop} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Abonar MX$590.00' }));
+    expect(await screen.findByText(/bloqueada o dada de baja/)).toBeInTheDocument();
+    expect(onPaid).not.toHaveBeenCalled();
+  });
+});

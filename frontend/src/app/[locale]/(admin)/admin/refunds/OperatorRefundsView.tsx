@@ -41,6 +41,7 @@ function OperatorRefunds({ customerUserId }: { customerUserId?: string }) {
   const tr = useTranslations('admin.m3.refunds');
   const tRole = useTranslations('admin.m3.role');
   const tRefund = useTranslations('status.paymentRefund');
+  const tcr = useTranslations('storeCredit.admin.refund');
   const tc = useTranslations('common');
   const locale = useLocale() as AppLocale;
   const getError = useErrorMessage('operator');
@@ -135,7 +136,7 @@ function OperatorRefunds({ customerUserId }: { customerUserId?: string }) {
       header: t('col.status'),
       render: (r) => (
         <span className="flex flex-wrap items-center gap-2">
-          <span>{tRefund(r.status)}</span>
+          <span>{r.creditCents && r.creditCents >= r.amountCents ? tcr(`status.${r.status}`) : tRefund(r.status)}</span>
           {r.status === 'requested' && (
             <Button size="sm" variant="ghost" loading={retry.isPending && retry.variables === r.id} onClick={() => retry.mutate(r.id)}>
               {t('retry')}

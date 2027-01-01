@@ -25,7 +25,8 @@ import { BuylistShippingNote } from '@/components/domain/BuylistShippingNote';
 import { FinishLabel } from '../../../_shared/FinishLabel';
 import { SUPPORT_CONTACT_FALLBACK } from '../../../checkout/support-contact';
 import { changedDeposit, LineDeposit, SellerAmounts } from './SellerDeposit';
-import { ConfirmAcceptCredit, CreditAmounts, LineCredit, useStoreCreditChoice } from './SellerStoreCredit';
+import { useStoreCreditError } from '@/components/domain/store-credit/useStoreCreditError';
+import { ConfirmAcceptCredit, CreditAmounts, CreditCardsTotal, LineCredit, useStoreCreditChoice } from './SellerStoreCredit';
 import { PayoutChoice } from '@/components/domain/store-credit/PayoutChoice';
 import { readOffer } from './offer-readiness';
 import { SellerLabelBlock } from './SellerLabelBlock';
@@ -106,6 +107,8 @@ export function SellRequestDetailView({ sellRequestId }: { sellRequestId: string
 
   // §CREDITO-TIENDA: la elección al aceptar y el cambio posterior (solo si el servidor manda `storeCredit`).
   const credit = useStoreCreditChoice(sellRequestId, query.data);
+  // Los códigos del crédito (p. ej. `PAYOUT_METHOD_LOCKED` al aceptar) tienen su texto; el resto cae al de siempre.
+  const getCreditError = useStoreCreditError();
 
   const respond = useMutation({
     mutationFn: (decision: 'accept' | 'reject') =>
@@ -181,7 +184,7 @@ export function SellRequestDetailView({ sellRequestId }: { sellRequestId: string
           onRespond={(decision) => respond.mutate(decision)}
           onLabelUnavailable={() => void query.refetch()}
           isResponding={respond.isPending}
-          respondError={respond.isError ? getErrorMessage(respond.error) : null}
+          respondError={respond.isError ? getCreditError(respond.error) : null}
           credit={credit}
         />
       )}
@@ -399,7 +402,7 @@ function Detail({
             </p>
           </div>
 
-          {storeCredit?.canChoose && (
+          {storeCredit?.canChoose && !credit.locked && (
             <div className="mt-8 max-w-[560px]">
               <PayoutChoice
                 value={awaitingAnswer ? credit.choice : (data.payoutMethod ?? 'spei')}
@@ -410,6 +413,12 @@ function Detail({
                 disabled={isResponding || credit.saving}
               />
               {!awaitingAnswer && <div className="mt-2 text-[13px] text-text">{credit.status}</div>}
+            </div>
+          )}
+
+          {credit.locked && (
+            <div className="mt-8 max-w-[560px] text-[13px] text-text" data-testid="payout-locked">
+              {credit.status}
             </div>
           )}
 
@@ -546,14 +555,16 @@ function Detail({
                   </span>
                 )}
               </span>
-              {changed && <LineDeposit id={line.id} {...changed} />}
-              {!changed && !hideMoney && line.quotedPriceCents != null && (
+              {/* §CREDITO-TIENDA CT-4: con crédito, la cifra por carta es la de crédito del servidor. */}
+              {creditView && !hideMoney && creditCentsOf.has(line.id) && <LineCredit id={line.id} cents={creditCentsOf.get(line.id)} testId="cards-credit-line" />}
+              {!creditView && changed && <LineDeposit id={line.id} {...changed} />}
+              {!creditView && !changed && !hideMoney && line.quotedPriceCents != null && (
                 <span className="tabular font-mono text-sm text-muted">
                   {formatMoneyCents(line.quotedPriceCents, locale)}
                 </span>
               )}
               {/* §BUYLIST-ES: desglose congelado (mercado → −idioma → % de la curva → te pagamos). */}
-              {!changed && !hideMoney && line.language === 'es' && (
+              {!creditView && !changed && !hideMoney && line.language === 'es' && (
                 <div className="basis-full">
                   <BuylistBreakdown breakdown={line.breakdown} />
                 </div>
@@ -561,13 +572,14 @@ function Detail({
               {/* §BUYLIST-ES F3/F4 (§4.2): llegó en otro idioma/versión ⇒ «Llegó como …» + desglose de lo recibido. */}
               {!hideMoney && (
                 <div className="basis-full">
-                  <SellerVersionOutcome line={line} showBreakdown={!changed} />
+                  <SellerVersionOutcome line={line} showBreakdown={!changed && !creditView} creditView={creditView} />
                 </div>
               )}
             </li>
             );
           })}
         </ul>
+        {creditView && !hideMoney && <CreditCardsTotal data={data} />}
       </section>
 
       {/* §BUYLIST-FLUJO F2: bajas de precio por responder y cartas por recoger (el servidor manda `revision`/`pickup`). */}

@@ -94,6 +94,9 @@ describe('§CREDITO-TIENDA · detalle de la solicitud', () => {
     expect(credit).toBeChecked();
     expect(screen.getByTestId('offer-net')).toHaveTextContent('MX$632.34');
     expect(screen.getByTestId('credit-line-a')).toHaveTextContent('MX$812.34');
+    // CT-4: «Tus cartas» enseña la cifra en crédito por carta y el total del servidor.
+    expect(screen.getByTestId('cards-credit-line-a')).toHaveTextContent('MX$812.34');
+    expect(screen.getByTestId('credit-cards-total')).toHaveTextContent('MX$632.34');
     await user.click(screen.getByRole('button', { name: /^Aceptar/ }));
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveTextContent('MX$632.34 en crédito en tienda');
@@ -132,5 +135,18 @@ describe('§CREDITO-TIENDA · detalle de la solicitud', () => {
     vi.spyOn(api, 'getSellRequest').mockResolvedValue(detail({ status: 'verificacion', payoutMethod: 'store_credit', deposit: null, storeCredit }));
     view();
     expect(await screen.findByRole('radio', { name: /Transferencia.*MX\$412\.34/ })).not.toBeChecked();
+  });
+});
+
+describe('§CREDITO-TIENDA · 409 PAYOUT_METHOD_LOCKED', () => {
+  it('esconde el cambio y lo explica', async () => {
+    vi.spyOn(api, 'getSellRequest').mockResolvedValue(detail({ status: 'aceptada' }));
+    vi.spyOn(creditApi, 'setSellPayoutMethod').mockRejectedValue(new ApiClientError(409, { code: 'PAYOUT_METHOD_LOCKED', message: 'x' }));
+    const user = userEvent.setup();
+    view();
+    await user.click(await screen.findByRole('radio', { name: /Crédito en tienda/ }));
+    expect(await screen.findByTestId('payout-locked')).toHaveTextContent('Ya estamos haciendo tu transferencia; ya no se puede cambiar.');
+    expect(screen.queryByTestId('payout-choice')).toBeNull();
+    expect(screen.queryByTestId('cards-credit-line-a')).toBeNull();
   });
 });

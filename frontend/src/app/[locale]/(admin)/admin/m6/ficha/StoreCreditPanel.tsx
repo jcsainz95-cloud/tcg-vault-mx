@@ -82,7 +82,7 @@ export function StoreCreditPanel({ userId, isSuperAdmin }: { userId: string; isS
               {data.data.map((e) => (
                 <li key={e.id} className="flex items-baseline justify-between gap-4 py-2">
                   <span className="min-w-0 text-sm text-text">
-                    {tKind(e.kind)}
+                    {e.kind === 'abono' ? t('kindAbono') : tKind(e.kind)}
                     <span className="block text-xs text-muted">
                       {formatDate(e.createdAt, locale)} · {e.actor ? t('by', { name: e.actor.name ?? e.actor.userId }) : t('system')}
                       {e.orderNumber ? ` · ${e.orderNumber}` : ''}

@@ -23,10 +23,13 @@ const DECIDED: SellItemStatus[] = ['aprobada', 'convertida_inventario', 'pagada'
 export function SellerVersionOutcome({
   line,
   showBreakdown = true,
+  creditView = false,
 }: {
   line: SellItemDTO;
   /** §NETO-VENDEDOR (L4-Q2): `false` cuando el depósito de la línea ya no es lo ofrecido. */
   showBreakdown?: boolean;
+  /** §CREDITO-TIENDA CT-4: con crédito no se dice «te pagamos {efectivo}». */
+  creditView?: boolean;
 }) {
   const t = useTranslations('sellerFlujo.version');
   const locale = useLocale() as AppLocale;
@@ -52,7 +55,7 @@ export function SellerVersionOutcome({
   const rejected = line.itemStatus === 'rechazada' && figure != null;
   const outOfDeposit =
     DECIDED.includes(line.itemStatus) && figure != null && typeof line.depositCents === 'number' && line.depositCents !== figure;
-  const silent = resolved || rejected || outOfDeposit;
+  const silent = resolved || rejected || outOfDeposit || (creditView && !rev && paid != null);
   let outcome: string;
   let kind: 'lower' | 'higher' | 'unavailable';
   if (rev) {

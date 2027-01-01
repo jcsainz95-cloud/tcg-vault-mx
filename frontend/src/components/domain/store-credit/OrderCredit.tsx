@@ -68,3 +68,22 @@ function Manual({ credit, transfer }: { credit: number; transfer: number }) {
     </span>
   );
 }
+
+/**
+ * Panel · C1: el importe que acompaña a un reembolso es el TOTAL, crédito incluido. Esta línea dice qué parte es crédito
+ * (`creditCents`) para que nadie lea el total como dinero a tarjeta o SPEI. Solo compara; ⛔ no resta.
+ */
+export function CreditOfTotal({ cents, total }: { cents: number | null | undefined; total: number }) {
+  if (!cents) return null;
+  return <OfTotal cents={cents} all={cents >= total} />;
+}
+
+function OfTotal({ cents, all }: { cents: number; all: boolean }) {
+  const t = useTranslations('storeCredit.admin.refund');
+  const locale = useLocale() as AppLocale;
+  return (
+    <span className="tabular block w-full text-[13px] text-text" data-testid="credit-of-total">
+      {t(all ? 'allCreditOfTotal' : 'creditOfTotal', { credit: formatMoneyCents(cents, locale) })}
+    </span>
+  );
+}

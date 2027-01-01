@@ -13328,7 +13328,9 @@
       "STORE_CREDIT_CHANGED": "Your credit changed. Check the total and pay again.",
       "STORE_CREDIT_NOT_COMBINABLE": "Store credit can't be combined with that payment method or code.",
       "STORE_CREDIT_INSUFFICIENT": "The balance is too low to subtract that amount.",
-      "STORE_CREDIT_BALANCE_PRESENT": "The account has store credit."
+      "STORE_CREDIT_BALANCE_PRESENT": "The account has store credit.",
+      "STORE_CREDIT_ACCOUNT_NOT_ACTIVE": "The seller’s account is blocked or closed, so store credit can’t be added. Nothing was paid.",
+      "PAYOUT_METHOD_LOCKED": "We are already making your transfer, so this can no longer be changed."
     },
     "choose": {
       "title": "How do you want to be paid?",
@@ -13349,7 +13351,8 @@
       "netCreditPaid": "Added to your store credit",
       "lineCredit": "{amount} in store credit",
       "revisionCredit": "If you accept, your store credit would be {amount}.",
-      "confirmAccept": "You agree to sell {count, plural, one {# card} other {# cards}} and receive {amount} in store credit. Store credit never expires and can't be exchanged for cash. The condition is the same for every card: {condition}."
+      "confirmAccept": "You agree to sell {count, plural, one {# card} other {# cards}} and receive {amount} in store credit. Store credit never expires and can't be exchanged for cash. The condition is the same for every card: {condition}.",
+      "bringCredit": "Bring your original ID and the cards in your request. Place and time are the ones we agreed by message; after verifying, the payment is added to your store credit."
     },
     "quote": {
       "credit": "Or {amount} in store credit",
@@ -13400,7 +13403,8 @@
         "liberacion": "Released",
         "devolucion": "Refund",
         "ajuste": "Adjustment"
-      }
+      },
+      "alreadyHeld": "Deducted when held"
     },
     "order": {
       "split": "{card} by card and {credit} with store credit",
@@ -13463,7 +13467,8 @@
         "reasonHelp": "3 to 500 characters. It is kept in the audit log.",
         "confirmAdd": "Add {amount}",
         "confirmSubtract": "Subtract {amount}",
-        "done": "Adjustment saved."
+        "done": "Adjustment saved.",
+        "kindAbono": "Paid for their cards"
       },
       "summary": {
         "detail": "Available {available} · held {reserved} · {accounts, plural, one {# account} other {# accounts}}",
@@ -13482,14 +13487,51 @@
         "toTransfer": "By bank transfer: {amount}",
         "toCredit": "Back to their store credit: {amount}",
         "done": "Refund recorded.",
-        "allCredit": "{amount} went back to {customer}''s store credit. There is no transfer to make."
+        "allCredit": "{amount} went back to {customer}''s store credit. There is no transfer to make.",
+        "returnedTotal": "Returned: {amount} (includes store credit)",
+        "manualTotal": "Manual refunds: {amount} (includes store credit)",
+        "purchaseRefund": "Purchase refund",
+        "creditOfTotal": "Of that total, {credit} is store credit: it does not go to the card or by bank transfer.",
+        "allCreditOfTotal": "All of it ({credit}) is store credit: no money goes to the card or by bank transfer.",
+        "status": {
+          "requested": "in progress",
+          "submitted": "recorded",
+          "succeeded": "added as store credit",
+          "failed": "not completed"
+        },
+        "toManualTitle": "Move to bank transfer?",
+        "toManualBody": "Stripe declined the card part of the refund. The total refund is {amount}; a pending bank transfer is created only for what is not store credit, and the customer gets the “we will send you a deposit” email. The Stripe row stays declined.",
+        "prepared": "Order {folio} prepared. Refund of {amount} recorded, including the part returned as store credit: {count, plural, one {# card not shipping} other {# cards not shipping}}.",
+        "preparedFailed": "A refund of {amount} (includes store credit) was not completed. The order is prepared; the super admin resolves the money in Sales.",
+        "itemRequested": "Refund of {amount} requested by {name} · {date}. In progress.",
+        "itemFailed": "The refund of {amount} (includes store credit) was not completed. The super admin handles it in Sales.",
+        "deliveredDone": "Refund of {amount} recorded.",
+        "confirmCreditOnly": "Return as store credit",
+        "paidWith": "Paid {card} by card and {credit} with store credit. What is left to refund goes back the way it came in; the system works out the exact split.",
+        "cancelWarning": "Cancelling takes back the store credit given to the customer for this refund ({credit}). If they have already spent it, it cannot be cancelled.",
+        "alreadySpent": "This can’t be cancelled: the customer has already spent part of that credit. Credit from this refund: {credit}; balance available today: {balance}. Nothing was changed."
       },
       "delete": {
         "title": "This customer has store credit",
         "body": "Balance {balance}, held {reserved}. If you delete the account, the balance is lost.",
         "reserved": "There is {reserved} held in an unfinished order. Wait a few hours and try again.",
-        "confirm": "Delete and forfeit the balance"
+        "confirm": "Delete and forfeit the balance",
+        "pendingSells": "This account can’t be deleted yet: it has {count, plural, one {# store-credit sale waiting to be paid} other {# store-credit sales waiting to be paid}}. Pay or close them and try again."
+      },
+      "reveal": {
+        "title": "Viewing the CLABE locks in a cash payment",
+        "body": "Once you view the CLABE, this sale is set to be paid by bank transfer: the seller will no longer be able to switch to store credit.",
+        "confirm": "View CLABE and pay by transfer",
+        "cancel": "Cancel"
       }
+    },
+    "sell": {
+      "subtitle": "We quote your list at today’s market value. You ship, we verify Near Mint condition and pay you by bank transfer or in store credit.",
+      "metaDescription": "We quote your list at today’s market value. You ship, we verify Near Mint condition and you get paid by bank transfer or store credit.",
+      "homeSellBody": "We quote your list using today’s market value as a reference. You ship, we verify Near Mint condition and pay you by bank transfer or in store credit.",
+      "homeTrustPayout": "We pay you by bank transfer or store credit after receiving and verifying",
+      "clabeHint": "If you are paid by bank transfer, the SPEI payment goes to this CLABE, which must be in your name. You can choose store credit when you accept the offer.",
+      "clabeStoredSelected": "If you are paid by bank transfer, the payment goes to your registered CLABE ({masked})."
     }
   }
 }

@@ -13328,7 +13328,9 @@
       "STORE_CREDIT_CHANGED": "Tu crédito cambió. Revisa el total y vuelve a pagar.",
       "STORE_CREDIT_NOT_COMBINABLE": "El crédito no se combina con esa forma de pago o código.",
       "STORE_CREDIT_INSUFFICIENT": "El saldo no alcanza para restar ese monto.",
-      "STORE_CREDIT_BALANCE_PRESENT": "La cuenta tiene crédito en tienda."
+      "STORE_CREDIT_BALANCE_PRESENT": "La cuenta tiene crédito en tienda.",
+      "STORE_CREDIT_ACCOUNT_NOT_ACTIVE": "La cuenta del vendedor está bloqueada o dada de baja: no se le puede abonar crédito. No se pagó nada.",
+      "PAYOUT_METHOD_LOCKED": "Ya estamos haciendo tu transferencia; ya no se puede cambiar."
     },
     "choose": {
       "title": "¿Cómo quieres tu pago?",
@@ -13349,7 +13351,8 @@
       "netCreditPaid": "Abonado a tu crédito",
       "lineCredit": "{amount} en crédito",
       "revisionCredit": "Si aceptas, tu crédito quedaría en {amount}.",
-      "confirmAccept": "Aceptas vender {count, plural, one {# carta} other {# cartas}} y recibir {amount} en crédito en tienda. El crédito no vence y no se cambia por dinero. La condición es la misma para cada carta: {condition}."
+      "confirmAccept": "Aceptas vender {count, plural, one {# carta} other {# cartas}} y recibir {amount} en crédito en tienda. El crédito no vence y no se cambia por dinero. La condición es la misma para cada carta: {condition}.",
+      "bringCredit": "Lleva tu INE original y las cartas de tu solicitud. El lugar y la hora son los que acordamos por mensaje; después de verificar, el pago se abona a tu crédito en tienda."
     },
     "quote": {
       "credit": "O {amount} en crédito",
@@ -13400,7 +13403,8 @@
         "liberacion": "Liberado",
         "devolucion": "Devolución",
         "ajuste": "Ajuste"
-      }
+      },
+      "alreadyHeld": "Descontado al apartar"
     },
     "order": {
       "split": "{card} a tarjeta y {credit} con crédito",
@@ -13463,7 +13467,8 @@
         "reasonHelp": "De 3 a 500 caracteres. Queda en la bitácora.",
         "confirmAdd": "Sumar {amount}",
         "confirmSubtract": "Restar {amount}",
-        "done": "Ajuste registrado."
+        "done": "Ajuste registrado.",
+        "kindAbono": "Abono por sus cartas"
       },
       "summary": {
         "detail": "Disponible {available} · apartado {reserved} · {accounts, plural, one {# cuenta} other {# cuentas}}",
@@ -13482,14 +13487,51 @@
         "toTransfer": "Va por transferencia: {amount}",
         "toCredit": "Vuelve a su crédito en tienda: {amount}",
         "done": "Reembolso registrado.",
-        "allCredit": "Se devolvieron {amount} al crédito en tienda de {customer}. No hay transferencia que hacer."
+        "allCredit": "Se devolvieron {amount} al crédito en tienda de {customer}. No hay transferencia que hacer.",
+        "returnedTotal": "Devuelto: {amount} (incluye crédito)",
+        "manualTotal": "Reembolsos manuales: {amount} (incluye crédito)",
+        "purchaseRefund": "Reembolso de la compra",
+        "creditOfTotal": "De ese total, {credit} es crédito en tienda: no sale por tarjeta ni por transferencia.",
+        "allCreditOfTotal": "Todo ({credit}) es crédito en tienda: no sale dinero por tarjeta ni por transferencia.",
+        "status": {
+          "requested": "en proceso",
+          "submitted": "registrado",
+          "succeeded": "abonado como crédito",
+          "failed": "no se completó"
+        },
+        "toManualTitle": "¿Pasar a transferencia?",
+        "toManualBody": "Stripe rechazó devolver la parte de tarjeta. El reembolso total es de {amount}; se crea una transferencia pendiente solo por lo que no es crédito y el cliente recibe el correo de «te vamos a depositar». La fila de Stripe se queda como rechazada.",
+        "prepared": "Pedido {folio} preparado. Reembolso de {amount} registrado, incluida la parte que vuelve como crédito: {count, plural, one {# carta no sale} other {# cartas no salen}}.",
+        "preparedFailed": "No se completó un reembolso de {amount} (incluye crédito). El pedido quedó preparado; el dinero lo resuelve el súper-admin en Ventas.",
+        "itemRequested": "Reembolso de {amount} pedido por {name} · {date}. En proceso.",
+        "itemFailed": "No se completó el reembolso de {amount} (incluye crédito). Lo atiende el súper-admin en Ventas.",
+        "deliveredDone": "Reembolso de {amount} registrado.",
+        "confirmCreditOnly": "Devolver como crédito",
+        "paidWith": "Se pagó {card} con tarjeta y {credit} con crédito. Lo que queda por devolver regresa por donde entró; el reparto exacto lo calcula el sistema.",
+        "cancelWarning": "Al cancelar se retira el crédito que se abonó al cliente por esta devolución ({credit}). Si ya lo gastó, no se podrá cancelar.",
+        "alreadySpent": "No se puede cancelar: el cliente ya gastó parte de ese crédito. Crédito de esta devolución: {credit}; saldo disponible hoy: {balance}. No se hizo nada."
       },
       "delete": {
         "title": "Este cliente tiene crédito",
         "body": "Saldo {balance}, apartado {reserved}. Si eliminas la cuenta, el saldo se pierde.",
         "reserved": "Tiene {reserved} apartado en un pedido sin terminar. Espera unas horas y vuelve a intentarlo.",
-        "confirm": "Eliminar y perder el saldo"
+        "confirm": "Eliminar y perder el saldo",
+        "pendingSells": "No se puede eliminar todavía: tiene {count, plural, one {# venta en crédito por pagar} other {# ventas en crédito por pagar}}. Págalas o ciérralas y vuelve a intentarlo."
+      },
+      "reveal": {
+        "title": "Ver la CLABE fija el pago en efectivo",
+        "body": "Al ver la CLABE queda fijado que esta venta se paga por transferencia: el vendedor ya no podrá cambiar a crédito en tienda.",
+        "confirm": "Ver CLABE y pagar por transferencia",
+        "cancel": "Cancelar"
       }
+    },
+    "sell": {
+      "subtitle": "Cotizamos tu lista con el valor de mercado del día. Tú envías, nosotros verificamos la condición NM y te pagamos por transferencia o en crédito en tienda.",
+      "metaDescription": "Cotizamos tu lista con el valor de mercado del día. Tú envías, verificamos la condición NM y cobras por transferencia o en crédito en tienda.",
+      "homeSellBody": "Cotizamos tu lista con el valor de mercado del día como referencia. Tú envías, nosotros verificamos la condición NM y te pagamos por transferencia o en crédito en tienda.",
+      "homeTrustPayout": "Te pagamos por transferencia o en crédito en tienda tras recibir y verificar",
+      "clabeHint": "Si cobras por transferencia, el pago SPEI se hace a esta CLABE, que debe estar a tu nombre. Al aceptar la oferta puedes elegir crédito en tienda.",
+      "clabeStoredSelected": "Si cobras por transferencia, el pago irá a tu CLABE registrada ({masked})."
     }
   }
 }

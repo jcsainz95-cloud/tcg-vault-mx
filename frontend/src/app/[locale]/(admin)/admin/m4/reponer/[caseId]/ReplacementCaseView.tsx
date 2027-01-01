@@ -6,7 +6,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { PICKING_SUMMARY_KEY } from '@/hooks/usePickingSummary';
 import { getCaseRefundPreview, getLocations, getReplacementCase, refundCase, replaceCase, voidCase } from '@/lib/api';
-import { RefundSplitList } from '@/components/domain/store-credit/OrderCredit';
+import { CreditOfTotal, ManualCreditSplit, RefundSplitList } from '@/components/domain/store-credit/OrderCredit';
 import { asApiError } from '@/lib/api-client';
 import { useRole } from '@/lib/role';
 import { QueryState, useErrorMessage } from '@/components/ui/QueryState';
@@ -55,6 +55,7 @@ export function ReplacementCaseView({ caseId }: { caseId: string }) {
   const tOrder = useTranslations('status.order');
   const tRefund = useTranslations('status.paymentRefund');
   const tManual = useTranslations('admin.manualRefunds');
+  const tCredit = useTranslations('storeCredit.admin.refund');
   const locale = useLocale() as AppLocale;
   const { isSuperAdmin } = useRole();
   const zoned = useZonedLabel();
@@ -257,10 +258,14 @@ export function ReplacementCaseView({ caseId }: { caseId: string }) {
             {/* §37.8e — un caso `refunded`: sus filas por tarjeta y por transferencia (solo súper-admin las ve). */}
             {kase.status === 'refunded' && (
               <div className="flex flex-col gap-1 text-sm text-text" data-testid="case-refund-rows">
-                <span className={LABEL}>{t('captured.byCard')}</span>
+                {/* §CREDITO-TIENDA C1: con crédito, el total no es «por tarjeta». */}
+                <span className={LABEL}>{kase.refund?.creditCents ? tCredit('purchaseRefund') : t('captured.byCard')}</span>
                 <p className="tabular">
-                  {kase.refund ? `${formatMoneyCents(kase.refund.amountCents, locale)} · ${tRefund(kase.refund.status)}` : t('captured.none')}
+                  {kase.refund
+                    ? `${formatMoneyCents(kase.refund.amountCents, locale)} · ${kase.refund.creditCents && kase.refund.creditCents >= kase.refund.amountCents ? tCredit(`status.${kase.refund.status}`) : tRefund(kase.refund.status)}`
+                    : t('captured.none')}
                 </p>
+                {kase.refund && <CreditOfTotal cents={kase.refund.creditCents} total={kase.refund.amountCents} />}
                 {kase.manualRefunds !== null && (
                   <>
                     <span className={LABEL}>{t('captured.byTransfer')}</span>
@@ -269,11 +274,12 @@ export function ReplacementCaseView({ caseId }: { caseId: string }) {
                     ) : (
                       kase.manualRefunds.map((m) => (
                         <p key={m.id} className="tabular">
-                          {formatMoneyCents(m.amountCents, locale)} ·{' '}
+                          {formatMoneyCents(m.transferCents ?? m.amountCents, locale)} ·{' '}
                           {m.status === 'pending' ? t('captured.pending') : m.status === 'paid' ? t('captured.paidBy', { name: m.paidBy?.name?.trim() || DASH, date: formatDateTimeMx(m.paidAt, locale) }) : t('captured.cancelled')}{' '}
                           <Link href={`/admin/manual-refunds/${m.id}`} className="underline underline-offset-4 hover:text-accent">
                             {t('captured.viewBucket')}
                           </Link>
+                          <ManualCreditSplit m={m} />
                         </p>
                       ))
                     )}

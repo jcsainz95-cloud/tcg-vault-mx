@@ -29,7 +29,7 @@ import type { AppLocale } from '@/i18n/routing';
 import type { AdminBuylistDTO, BuylistRejectReasonCode, SellItemDTO, SellRequestStatus } from '@/types/contract';
 import { formatMoneyCents, formatDate } from '@/lib/format';
 import { Badge } from '@/components/ui/Badge';
-import { CreditPayModal, PayoutMethodTag, paysInCredit } from './StoreCreditPay';
+import { CreditPayModal, PayoutMethodTag, paysInCredit, revealLocksCash } from './StoreCreditPay';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { PipelineStepper } from '@/components/ui/PipelineStepper';
 import { BuylistDecisionDesk } from './BuylistDecisionDesk';
@@ -326,6 +326,8 @@ export function M5View() {
   /** §M5-VIVAS regla 8: la ÚNICA ficha `aceptada` con «Opciones de guía» abiertas (su detalle es el único que se pide). */
   const [guideOptionsFor, setGuideOptionsFor] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<{ requestId: string; clabe: string } | null>(null);
+  // §CREDITO-TIENDA SC-1: solicitud cuya revelación está esperando el «sí» al aviso.
+  const [revealWarn, setRevealWarn] = useState<string | null>(null);
 
   function refresh() {
     void qc.invalidateQueries({ queryKey: ['admin-buylist'] });
@@ -2311,7 +2313,7 @@ export function M5View() {
                           disabled={!isSuperAdmin}
                           title={!isSuperAdmin ? tm('masked') : undefined}
                           loading={revealMutation.isPending && revealMutation.variables === req.id}
-                          onClick={() => revealMutation.mutate(req.id)}
+                          onClick={() => (revealLocksCash(req) ? setRevealWarn(req.id) : revealMutation.mutate(req.id))}
                         >
                           {t('revealClabe')}
                         </Button>
@@ -2667,6 +2669,30 @@ export function M5View() {
       </Modal>
 
       {/* §BUYLIST-FLUJO F1a · Modal SPEI en un paso. Manda SIEMPRE `expectedNetCents`; 409 ⇒ recarga y monto nuevo. */}
+      <Modal
+        open={revealWarn !== null}
+        onClose={() => setRevealWarn(null)}
+        title={tCredit('reveal.title')}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setRevealWarn(null)}>
+              {tCredit('reveal.cancel')}
+            </Button>
+            <Button
+              variant="accent"
+              onClick={() => {
+                if (revealWarn) revealMutation.mutate(revealWarn, { onSuccess: () => refresh() });
+                setRevealWarn(null);
+              }}
+              data-testid="reveal-warn-confirm"
+            >
+              {tCredit('reveal.confirm')}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-text">{tCredit('reveal.body')}</p>
+      </Modal>
       <SpeiPayModal
         req={payTarget ? (all.find((r) => r.id === payTarget) ?? null) : null}
         onClose={closePay}

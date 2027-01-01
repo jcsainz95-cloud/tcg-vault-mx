@@ -58,6 +58,7 @@ export function ManualRefundDetailView({ id }: { id: string }) {
 
 function ManualRefundDetail({ id }: { id: string }) {
   const t = useTranslations('admin.manualRefunds');
+  const tcr = useTranslations('storeCredit.admin.refund');
   const tStatus = useTranslations('status.manualRefund');
   const tOrder = useTranslations('status.order');
   const tc = useTranslations('common');
@@ -191,6 +192,14 @@ function ManualRefundDetail({ id }: { id: string }) {
       if (err?.status === 409 && err.code === 'MANUAL_REFUND_NOT_PENDING') {
         setError(t('error.notPending', { status: statusLabel(err.details?.status) }));
         refresh();
+      } else if (err?.status === 409 && err.code === 'STORE_CREDIT_ALREADY_SPENT') {
+        setError(
+          tcr('alreadySpent', {
+            credit: formatMoneyCents(Number(err.details?.creditCents ?? 0), locale),
+            balance: formatMoneyCents(Number(err.details?.balanceCents ?? 0), locale),
+          }),
+        );
+        refresh();
       } else setError(getMessage(e));
     },
   });
@@ -238,7 +247,7 @@ function ManualRefundDetail({ id }: { id: string }) {
           <div className="flex flex-col gap-6">
             <header className="flex flex-col gap-2">
               <h1 className="text-h1 font-bold">{t('detailTitle', { id: m.id })}</h1>
-              <p className="tabular font-serif text-2xl text-text">{formatMoneyCents(m.amountCents, locale)}</p>
+              <p className="tabular font-serif text-2xl text-text">{formatMoneyCents(m.transferCents ?? m.amountCents, locale)}</p>
               <ManualCreditSplit m={m} />
               <div className="flex flex-wrap items-center gap-2 text-sm text-text">
                 <span className={cn(TAG, m.status === 'paid' ? 'text-success' : 'text-text')}>{tStatus(m.status)}</span>
@@ -470,6 +479,11 @@ function ManualRefundDetail({ id }: { id: string }) {
           >
             <div className="flex flex-col gap-3">
               <p className="text-sm text-text">{t('cancel.body')}</p>
+              {!!m.creditCents && (
+                <div data-testid="mr-cancel-credit">
+                  <Banner variant="warning">{tcr('cancelWarning', { credit: formatMoneyCents(m.creditCents, locale) })}</Banner>
+                </div>
+              )}
               <Textarea label={t('cancel.reason')} value={cancelNote} maxLength={500} counter={{ max: 500 }} onChange={(e) => setCancelNote(e.target.value)} />
             </div>
           </Modal>
@@ -489,7 +503,7 @@ function ManualRefundDetail({ id }: { id: string }) {
             }
           >
             <div className="flex flex-col gap-3">
-              <p className="text-sm text-text">{t('reissue.body', { amount: formatMoneyCents(m.amountCents, locale) })}</p>
+              <p className="text-sm text-text">{t('reissue.body', { amount: formatMoneyCents(m.transferCents ?? m.amountCents, locale) })}</p>
               <Textarea label={t('reissue.reason')} value={reissueNote} maxLength={500} counter={{ max: 500 }} onChange={(e) => setReissueNote(e.target.value)} />
             </div>
           </Modal>

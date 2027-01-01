@@ -14,6 +14,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Textarea } from '@/components/ui/Textarea';
 import { formatMoneyCents } from '@/lib/format';
+import { RefundSplitList } from '@/components/domain/store-credit/OrderCredit';
 import { Link } from '@/i18n/navigation';
 import type { AppLocale } from '@/i18n/routing';
 import type {
@@ -95,6 +96,7 @@ export function RefundOrderDialog({
   const ts = useTranslations('admin.m3.shippedRefund');
   const tShip = useTranslations('status.shipment');
   const tm = useTranslations('admin');
+  const tcr = useTranslations('storeCredit.admin.refund');
   const tc = useTranslations('common');
   const locale = useLocale() as AppLocale;
   const getError = useErrorMessage('operator');
@@ -237,6 +239,21 @@ export function RefundOrderDialog({
         ) : (
           <>
             <p className="tabular text-sm text-text">{tv('remaining', { amount: formatMoneyCents(remaining, locale) })}</p>
+            {/* §CREDITO-TIENDA CT-2: a dónde va cada parte, antes de confirmar. Cifras del pedido; aquí no se resta. */}
+            {!!detail.data?.storeCredit?.appliedCents && (
+              <div className="flex flex-col gap-1 text-sm text-text" data-testid="m3-refund-credit-split">
+                {detail.data.refundedCents ? (
+                  <p className="tabular">
+                    {tcr('paidWith', {
+                      card: formatMoneyCents(detail.data.storeCredit.cardCents, locale),
+                      credit: formatMoneyCents(detail.data.storeCredit.appliedCents, locale),
+                    })}
+                  </p>
+                ) : (
+                  <RefundSplitList card={detail.data.storeCredit.cardCents} credit={detail.data.storeCredit.appliedCents} />
+                )}
+              </div>
+            )}
             <p className="text-sm text-text">{shipped ? ts(shippedRefundKey('body', contents)) : isVault ? tv('body') : tv('directBody')}</p>
             {isVault && piecesExceptUnassigned(detail.data?.vaultPieces ?? [], detail.data?.items).length > 0 && (
               <div className="flex flex-col gap-1">

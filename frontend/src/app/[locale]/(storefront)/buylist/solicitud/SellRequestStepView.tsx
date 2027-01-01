@@ -169,6 +169,7 @@ export function SellRequestStepView() {
         </div>
 
         <BuylistKycForm
+          storeCreditOn={!!storeCredit}
           items={requestItems}
           onCardCap={(cards) => setCardCaps(Object.fromEntries(cards.map((c) => [c.cardId, c.maxAcceptable])))}
           minimumRequestCents={minimumRequestCents}

@@ -1,5 +1,6 @@
 'use client';
 
+import { CreditOfTotal } from '@/components/domain/store-credit/OrderCredit';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
@@ -122,6 +123,7 @@ export function ShipPreparationCard({
   const t = useTranslations('admin.m4.prep');
   const tv = useTranslations('admin.m4.prep.vault');
   const ts = useTranslations('admin.m4.prep.ship');
+  const tcr = useTranslations('storeCredit.admin.refund');
   const tm4 = useTranslations('admin.m4');
   const tc = useTranslations('common');
   const tInv = useTranslations('status.inventory');
@@ -447,13 +449,12 @@ export function ShipPreparationCard({
         } else if (res.refunds.length > 0) {
           const amount = res.refunds.reduce((s, r) => s + r.amountCents, 0);
           const stripeState = res.refunds.some((r) => r.status === 'requested') ? 'requested' : 'submitted';
+          const count = res.refunds.filter((r) => r.kind === 'item_missing').length;
+          // §CREDITO-TIENDA C1: con una parte en crédito, el total no se «pide a Stripe».
           lines.push(
-            ts('result.preparedRefund', {
-              folio: ref,
-              amount: formatMoneyCents(amount, locale),
-              stripeState,
-              count: res.refunds.filter((r) => r.kind === 'item_missing').length,
-            }),
+            res.refunds.some((r) => r.creditCents)
+              ? tcr('prepared', { folio: ref, amount: formatMoneyCents(amount, locale), count })
+              : ts('result.preparedRefund', { folio: ref, amount: formatMoneyCents(amount, locale), stripeState, count }),
           );
         } else {
           lines.push(ts('result.prepared', { folio: ref }));
@@ -461,14 +462,11 @@ export function ShipPreparationCard({
         const failed = res.refunds.filter((r) => r.status === 'failed');
         if (failed.length > 0) {
           role = 'alert';
-          lines.push(
-            ts('result.refundFailed', {
-              amount: formatMoneyCents(
-                failed.reduce((s, r) => s + r.amountCents, 0),
-                locale,
-              ),
-            }),
+          const amount = formatMoneyCents(
+            failed.reduce((s, r) => s + r.amountCents, 0),
+            locale,
           );
+          lines.push(failed.some((r) => r.creditCents) ? tcr('preparedFailed', { amount }) : ts('result.refundFailed', { amount }));
         }
         patchShip(qc, shipmentId, (o) => ({
           ...o,
@@ -1344,6 +1342,7 @@ function RefundLine({
   tRefund: Translator;
   tCase: Translator;
 }) {
+  const tcr = useTranslations('storeCredit.admin.refund');
   const r = item.refund;
   if (r.kind === 'refundable') {
     if (item.prepStatus !== 'missing' || item.availability.kind === 'blocked') return null;
@@ -1375,11 +1374,9 @@ function RefundLine({
         {f.status === 'requested' && (
           <>
             <p className="tabular text-sm text-text">
-              {ts('item.refundRequested', {
-                amount,
-                name,
-                date: formatDateTimeMx(f.requestedAt, locale),
-              })}
+              {f.creditCents
+                ? tcr('itemRequested', { amount, name, date: formatDateTimeMx(f.requestedAt, locale) })
+                : ts('item.refundRequested', { amount, name, date: formatDateTimeMx(f.requestedAt, locale) })}
             </p>
             <Button
               size="sm"
@@ -1400,8 +1397,9 @@ function RefundLine({
             })}
           </p>
         )}
-        {f.status === 'failed' && <p className="tabular text-sm text-accent">{ts('item.refundFailed', { amount })}</p>}
-        <p className="text-sm text-text">{ts('item.refundedLocked', { status: tRefund(f.status) })}</p>
+        {f.status === 'failed' && <p className="tabular text-sm text-accent">{f.creditCents ? tcr('itemFailed', { amount }) : ts('item.refundFailed', { amount })}</p>}
+        <CreditOfTotal cents={f.creditCents} total={f.amountCents} />
+        <p className="text-sm text-text">{ts('item.refundedLocked', { status: f.creditCents && f.creditCents >= f.amountCents ? tcr(`status.${f.status}`) : tRefund(f.status) })}</p>
       </div>
     );
   }

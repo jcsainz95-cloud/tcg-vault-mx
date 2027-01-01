@@ -375,6 +375,7 @@ export function BuylistView() {
   const sellReq = useSellRequirements(totalEstimatedCents);
   // `minimumRequestCents` queda undefined mientras carga Y si la llamada falla: la degradación es
   // fail-OPEN (sin faltante y con el CTA vivo), porque la puerta real es el 422 del servidor.
+  const tSell = useTranslations('storeCredit.sell');
   const { minimumRequestCents, spanishEnabled, spanishPenaltyPct, leagueEnabled, storeCredit } = useQuotePolicy();
 
   return (
@@ -390,7 +391,7 @@ export function BuylistView() {
       <div className="min-w-0">
         <div className="gutter border-b border-border pb-7 pt-10 lg:pt-[46px]">
           <h1 className="font-serif text-[30px] leading-[1.1] text-text lg:text-[40px]">{t('title')}</h1>
-          <p className="mt-3 max-w-[560px] text-[15px] leading-[1.65] text-muted">{t('subtitle')}</p>
+          <p className="mt-3 max-w-[560px] text-[15px] leading-[1.65] text-muted">{storeCredit ? tSell('subtitle') : t('subtitle')}</p>
           {/* §BUYLIST-ES-VISIBLE (dueño 2026-11-29): el cliente ve desde el inicio que compramos en español y de liga. Dial apagado ⇒ nada. */}
           {spanishEnabled && (
             <p className="mt-3 max-w-[560px] text-[15px] leading-[1.65] text-text" data-testid="buylist-spanish-line">

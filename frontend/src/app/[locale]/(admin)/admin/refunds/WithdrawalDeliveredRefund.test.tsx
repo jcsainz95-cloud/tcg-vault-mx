@@ -184,3 +184,20 @@ describe('WDR-UI-3 · la cubeta SPEI con `case: null`', () => {
     expect(screen.queryByText('Ver caso')).not.toBeInTheDocument();
   });
 });
+
+describe('§CREDITO-TIENDA C1 · el botón dice lo que sale por transferencia', () => {
+  it.each([
+    [12_300, 'Crear transferencia de MX$123.00'],
+    [0, 'Devolver como crédito'],
+  ])('transferCents=%i', async (transferCents, label) => {
+    const real = api.previewWithdrawalDeliveredRefund;
+    vi.spyOn(api, 'previewWithdrawalDeliveredRefund').mockImplementation(async (a, b) => {
+      const p = await real(a, b);
+      return { ...p, creditCents: 40_000, transferCents };
+    });
+    const dialog = await toStep3();
+    fireEvent.change(within(dialog).getByTestId('wd-refund-amount'), { target: { value: '500' } });
+    await within(dialog).findByTestId('refund-split', {}, { timeout: 3000 });
+    expect(within(dialog).getByTestId('wd-refund-submit')).toHaveTextContent(label);
+  });
+});

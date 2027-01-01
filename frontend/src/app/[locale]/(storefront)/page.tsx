@@ -36,6 +36,16 @@ export async function generateMetadata({
   });
 }
 
+/** Sin traductor de servidor (un fallo, o un render de prueba) ⇒ sin textos de crédito: la portada de siempre. */
+async function homeCreditCopy(locale: AppLocale) {
+  try {
+    const t = await getTranslations({ locale, namespace: 'storeCredit.sell' });
+    return { sellBody: t('homeSellBody'), trustPayout: t('homeTrustPayout') };
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * v1.113⟨portada⟩ (API_CONTRACT §DYN.6.2, DYN-F2) — la portada pide en el SERVIDOR Destacadas (`GET /catalog/featured`)
  * y la vitrina «Joyas para gradear», con la caché de datos de Next (30 s) y un tope de 400 ms (`lib/home-ssr.ts`).
@@ -62,12 +72,14 @@ export default async function HomePage({ params }: { params: Promise<{ locale: A
   const client = new QueryClient();
   if (featured) client.setQueryData(FEATURED_QUERY_KEY, featured, { updatedAt: 0 });
   if (gems) client.setQueryData(GEMS_QUERY_KEY, gems, { updatedAt: 0 });
+  // §CREDITO-TIENDA C2: los dos textos de venta con crédito viajan como props (traducidos aquí), no en el catálogo `home`.
+  const creditCopy = await homeCreditCopy(locale);
   // §DYN.6.7 (c1): la portada añade SOLO el ámbito `home` a lo que manda la raíz (`SHELL`); el único `home` del árbol.
   return (
     <RouteMessages scope="home">
       <JsonLd data={jsonLd} nonce={nonce} />
       <HydrationBoundary state={dehydrate(client)}>
-        <HomeView />
+        <HomeView creditCopy={creditCopy} />
       </HydrationBoundary>
     </RouteMessages>
   );

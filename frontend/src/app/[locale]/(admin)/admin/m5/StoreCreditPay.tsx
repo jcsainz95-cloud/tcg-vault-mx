@@ -38,6 +38,13 @@ function Tag({ method }: { method: string }) {
   );
 }
 
+/**
+ * SC-1: revelar la CLABE fija el pago por transferencia. Solo hay algo que avisar mientras el vendedor aún puede elegir
+ * crédito (`canChoose` del servidor) y no lo ha elegido.
+ */
+export const revealLocksCash = (r: Pick<AdminBuylistDTO, 'payoutMethod' | 'storeCredit'>) =>
+  !paysInCredit(r) && r.storeCredit?.canChoose === true;
+
 export function CreditPaidReceipt({ req }: { req: AdminBuylistDTO }) {
   const t = useTranslations('storeCredit.admin');
   const locale = useLocale() as AppLocale;

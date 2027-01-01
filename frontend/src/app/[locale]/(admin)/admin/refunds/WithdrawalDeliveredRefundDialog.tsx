@@ -66,6 +66,7 @@ export function WithdrawalDeliveredRefundDialog({
   const tc = useTranslations('common');
   const tShip = useTranslations('status.shipment');
   const locale = useLocale() as AppLocale;
+  const tcr = useTranslations('storeCredit.admin.refund');
   const getMessage = useErrorMessage('operator');
 
   const [step, setStep] = useState<Step>('search');
@@ -236,6 +237,12 @@ export function WithdrawalDeliveredRefundDialog({
   }
 
   const amountLabel = formatMoneyCents(validAmount ? amountCents! : 0, locale);
+  // §CREDITO-TIENDA C1: con crédito, lo que sale por transferencia es `transferCents` del servidor, no el total escrito.
+  const confirmText = !p?.creditCents
+    ? t('step3.confirm', { amount: amountLabel })
+    : p.transferCents
+      ? t('step3.confirm', { amount: formatMoneyCents(p.transferCents, locale) })
+      : tcr('confirmCreditOnly');
   const blocked = p?.confirmation === 'blocked';
   const retypeCents = pesosToCents(retypeText);
   const retypeMatches = retypeCents !== null && retypeCents === amountCents;
@@ -266,7 +273,7 @@ export function WithdrawalDeliveredRefundDialog({
                 onClick={submit}
                 data-testid="wd-refund-submit"
               >
-                {t('step3.confirm', { amount: amountLabel })}
+                {confirmText}
               </Button>
             </>
           ) : (
@@ -470,7 +477,7 @@ export function WithdrawalDeliveredRefundDialog({
               {tc('cancel')}
             </Button>
             <Button variant="primary" disabled={!retypeMatches} loading={create.isPending} onClick={() => create.mutate(true)} data-testid="wd-refund-retype-submit">
-              {t('step3.confirm', { amount: amountLabel })}
+              {confirmText}
             </Button>
           </>
         }

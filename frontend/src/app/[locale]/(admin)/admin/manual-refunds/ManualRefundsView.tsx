@@ -151,7 +151,7 @@ function ManualRefundRow({ m, locale, t, tStatus }: { m: ManualRefundDTO; locale
       </div>
       <div className="flex flex-col md:text-right">
         <span className={LABEL}>{t('col.amount')}</span>
-        <span className="tabular font-medium">{formatMoneyCents(m.amountCents, locale)}</span>
+        <span className="tabular font-medium">{formatMoneyCents(m.transferCents ?? m.amountCents, locale)}</span>
         <ManualCreditSplit m={m} />
       </div>
       <div className="flex min-w-0 flex-col">

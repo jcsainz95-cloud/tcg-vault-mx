@@ -322,7 +322,7 @@ export function M6View() {
   const [deleteResult, setDeleteResult] = useState<DeleteUserResponse | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   // §CREDITO-TIENDA §7: con saldo el servidor responde 409; solo entonces se ofrece perderlo (súper-admin).
-  const [creditBlock, setCreditBlock] = useState<{ balanceCents: number; reservedCents: number } | null>(null);
+  const [creditBlock, setCreditBlock] = useState<{ balanceCents: number; reservedCents: number; pendingSells: number } | null>(null);
   const tCreditDelete = useTranslations('storeCredit.admin.delete');
   const deleteMutation = useMutation({
     mutationFn: (forfeit: boolean) => (forfeit ? deleteUser(selectedId!, { forfeitStoreCredit: true }) : deleteUser(selectedId!)),
@@ -335,7 +335,12 @@ export function M6View() {
       const code = err instanceof ApiClientError ? err.code : undefined;
       if (err instanceof ApiClientError && code === 'STORE_CREDIT_BALANCE_PRESENT') {
         setDeleteError(null);
-        setCreditBlock({ balanceCents: Number(err.details?.balanceCents ?? 0), reservedCents: Number(err.details?.reservedCents ?? 0) });
+        const pending = err.details?.pendingSellRequests;
+        setCreditBlock({
+          balanceCents: Number(err.details?.balanceCents ?? 0),
+          reservedCents: Number(err.details?.reservedCents ?? 0),
+          pendingSells: Array.isArray(pending) ? pending.length : Number(pending ?? 0),
+        });
         return;
       }
       setDeleteError(code === 'CANNOT_DELETE_SELF' ? t('deleteSelfError') : code === 'OWNER_ACCOUNT_PROTECTED' ? t('ownerProtected') : t('deleteError'));
@@ -864,7 +869,7 @@ export function M6View() {
             <>
               <Button variant="secondary" onClick={() => setDeleteOpen(false)}>{tc('cancel')}</Button>
               {creditBlock ? (
-                creditBlock.reservedCents === 0 && (
+                creditBlock.reservedCents === 0 && creditBlock.pendingSells === 0 && (
                   <Button variant="destructive" loading={deleteMutation.isPending} onClick={() => deleteMutation.mutate(true)}>
                     {tCreditDelete('confirm')}
                   </Button>
@@ -889,7 +894,9 @@ export function M6View() {
             {deleteError && <Banner variant="danger" role="alert">{deleteError}</Banner>}
             {creditBlock && (
               <Banner variant="danger" role="alert" title={tCreditDelete('title')}>
-                {creditBlock.reservedCents > 0
+                {creditBlock.pendingSells > 0 ? (
+                  <span data-testid="delete-pending-sells">{tCreditDelete('pendingSells', { count: creditBlock.pendingSells })}</span>
+                ) : creditBlock.reservedCents > 0
                   ? tCreditDelete('reserved', { reserved: formatMoneyCents(creditBlock.reservedCents, locale) })
                   : tCreditDelete('body', {
                       balance: formatMoneyCents(creditBlock.balanceCents, locale),

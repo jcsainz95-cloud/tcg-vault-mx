@@ -5,7 +5,7 @@
  * Regla de oro: el front MUESTRA lo que manda el servidor (`payout`, `offerNet`, `statusClock`, `agreedPriceCents`) y no
  * multiplica ni suma dinero. El único cálculo de pantalla es el % del chip de mercado (proporción, no monto).
  */
-import { CreditPaidReceipt } from './StoreCreditPay';
+import { CreditPaidReceipt, revealLocksCash } from './StoreCreditPay';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
@@ -81,6 +81,8 @@ export function SpeiPayModal({ req, onClose, onPaid, onStale, getError }: SpeiPa
   const [clabe, setClabe] = useState<{ clabe: string; holder: string } | null>(null);
   const [clabeMissing, setClabeMissing] = useState(false);
   const [clabeError, setClabeError] = useState<string | null>(null);
+  const [awaitingReveal, setAwaitingReveal] = useState(false);
+  const tReveal = useTranslations('storeCredit.admin.reveal');
   const [payError, setPayError] = useState<string | null>(null);
   /** Neto nuevo que mandó el 409; manda sobre `payout` hasta que la recarga lo alcance. */
   const [changed, setChanged] = useState<{ previous: number; current: number } | null>(null);
@@ -101,7 +103,10 @@ export function SpeiPayModal({ req, onClose, onPaid, onStale, getError }: SpeiPa
     setClabeError(null);
     setPayError(null);
     setChanged(null);
-    if (id) reveal.mutate(id);
+    // SC-1: si revelar quita la opción de crédito, no se revela solo: primero se avisa.
+    const warn = !!req && revealLocksCash(req);
+    setAwaitingReveal(warn);
+    if (id && !warn) reveal.mutate(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- una consulta por solicitud abierta
   }, [id]);
 
@@ -217,6 +222,20 @@ export function SpeiPayModal({ req, onClose, onPaid, onStale, getError }: SpeiPa
               <div data-testid="spei-clabe-missing"><Banner variant="danger" role="alert">
                 {t('clabeMissing')}
               </Banner></div>
+            ) : awaitingReveal && !clabe ? (
+              <div className="mt-2 flex flex-col items-start gap-3" data-testid="spei-reveal-warn">
+                <p className="text-sm text-text">{tReveal('body')}</p>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setAwaitingReveal(false);
+                    if (id) reveal.mutate(id, { onSuccess: () => onStale() });
+                  }}
+                >
+                  {tReveal('confirm')}
+                </Button>
+              </div>
             ) : clabeError ? (
               <Banner variant="danger" role="alert">
                 {clabeError}

@@ -4,6 +4,7 @@ import { useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type { AppLocale } from '@/i18n/routing';
 import type { MissingReason, PreparationItemStatus, ShipAccessoryLineDTO, ShipmentBoxDTO, SetShipPrepAccessoryLineRequest } from '@/types/contract';
+import { CreditOfTotal } from '@/components/domain/store-credit/OrderCredit';
 import { formatMoneyCents } from '@/lib/format';
 import { sortByEnergyType } from '@/lib/accessories';
 import { cn } from '@/lib/cn';
@@ -208,7 +209,10 @@ export function ShipAccessoryRow({
         {locked && (
           <div className="flex flex-col gap-0.5 print:hidden">
             {line.refund.kind === 'refunded' && (
-              <p className="tabular text-sm text-text">{t('refundDone', { amount: formatMoneyCents(line.refund.refund.amountCents, locale) })}</p>
+              <>
+                <p className="tabular text-sm text-text">{t('refundDone', { amount: formatMoneyCents(line.refund.refund.amountCents, locale) })}</p>
+                <CreditOfTotal cents={line.refund.refund.creditCents} total={line.refund.refund.amountCents} />
+              </>
             )}
             <p className="text-sm text-text">{t('refundedLocked')}</p>
           </div>

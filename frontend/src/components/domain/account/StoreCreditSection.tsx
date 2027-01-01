@@ -34,7 +34,9 @@ export function hasStoreCredit(data: StoreCreditPageDTO | undefined): boolean {
 /** Importe con signo escrito (no solo color); el consumo vale 0 y no lleva cifra. */
 export function EntryAmount({ cents }: { cents: number }) {
   const locale = useLocale() as AppLocale;
-  if (cents === 0) return <span className="font-mono text-sm text-muted">—</span>;
+  const t = useTranslations('storeCredit.account');
+  // El consumo vale 0 (el saldo ya bajó al apartar): se dice con palabras, no con «—».
+  if (cents === 0) return <span className="text-right text-[12px] text-muted">{t('alreadyHeld')}</span>;
   return (
     <span className="tabular whitespace-nowrap font-mono text-sm text-text">
       {cents > 0 ? '+' : '−'} {formatMoneyCents(Math.abs(cents), locale)}

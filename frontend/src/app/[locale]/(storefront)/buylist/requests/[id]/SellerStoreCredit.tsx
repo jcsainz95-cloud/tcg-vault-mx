@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { setSellPayoutMethod } from '@/lib/api/store-credit';
+import { ApiClientError } from '@/lib/api-client';
 import { useStoreCreditError } from '@/components/domain/store-credit/useStoreCreditError';
 import type { AppLocale } from '@/i18n/routing';
 import { formatMoneyCents } from '@/lib/format';
@@ -28,7 +29,10 @@ export function useStoreCreditChoice(sellRequestId: string, data: SellRequestDet
     // Ya pagada o apagado entre medias: se relee lo que de verdad quedó.
     onError: () => void queryClient.invalidateQueries({ queryKey: ['sell-request', sellRequestId] }),
   });
+  // SC-1: la tienda ya abrió los datos para transferir ⇒ el cambio se esconde aunque la relectura aún no llegue.
+  const locked = change.error instanceof ApiClientError && change.error.code === 'PAYOUT_METHOD_LOCKED';
   return {
+    locked,
     choice: picked ?? data?.payoutMethod ?? 'spei',
     setChoice: setPicked,
     change: (method: SellPayoutMethod) => change.mutate(method),
@@ -66,12 +70,32 @@ export function CreditAmounts({ data, offeredBoughtCount }: { data: SellRequestD
   );
 }
 
-export function LineCredit({ id, cents }: { id: string; cents: number | undefined }) {
+/** CT-4: el total en crédito que manda el servidor (`netCents`), bajo «Tus cartas». */
+export function CreditCardsTotal({ data }: { data: SellRequestDetailDTO }) {
+  const t = useTranslations('storeCredit.detail');
+  const locale = useLocale() as AppLocale;
+  const credit = data.storeCredit;
+  if (!credit) return null;
+  const label =
+    data.status === 'pagada'
+      ? t('netCreditPaid')
+      : data.status === 'ofertada' || data.status === 'aceptada' || data.status === 'en_transito'
+        ? t('netCredit')
+        : t('netCreditEstimated');
+  return (
+    <p className="flex items-baseline justify-between gap-4 border-t border-border-strong pt-3" data-testid="credit-cards-total">
+      <span className="text-sm text-text">{label}</span>
+      <span className="tabular font-mono text-[15px] text-text">{formatMoneyCents(credit.netCents, locale)}</span>
+    </p>
+  );
+}
+
+export function LineCredit({ id, cents, testId = 'credit-line' }: { id: string; cents: number | undefined; testId?: string }) {
   const t = useTranslations('storeCredit.detail');
   const td = useTranslations('sellerFlujo.deposit');
   const locale = useLocale() as AppLocale;
   return (
-    <span className="tabular font-mono text-[15px] text-text" data-testid={`credit-line-${id}`}>
+    <span className="tabular font-mono text-[15px] text-text" data-testid={`${testId}-${id}`}>
       {cents == null ? td('notInDeposit') : t('lineCredit', { amount: formatMoneyCents(cents, locale) })}
     </span>
   );
