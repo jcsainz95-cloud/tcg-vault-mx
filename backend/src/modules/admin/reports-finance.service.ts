@@ -179,6 +179,7 @@ export class ReportsFinanceService {
     const own = this.ownOf(cur, fixedCur);
     const memo = {
       iva: { collectedCents: iva.ivaCollectedCents, refundedCents: iva.ivaRefundedCents, netCents: iva.ivaNetCents },
+      // §CREDITO-TIENDA §8: solo CAJA. Lo pagado en crédito lleva `payoutNetCents = 0` y no es salida de efectivo.
       inventoryPurchasesCents: purchases.reduce((s, r) => s + (r.payoutNetCents ?? 0), 0),
       chargebacks: { orders: chargebacks.length, cents: chargebacks.reduce((s, o) => s + o.totalCents, 0) },
       shrinkageCents: shrink.reduce((s, m) => s + (m.item.acquisitionCostCents ?? 0), 0),

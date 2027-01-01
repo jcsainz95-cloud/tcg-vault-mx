@@ -33,6 +33,9 @@ export interface SellRequestGuideRow {
   offerGrossCents: number | null;
   quotedTotalCents: number | null;
   payoutNetCents: number | null;
+  /** §CREDITO-TIENDA: pagada en crédito (`payoutNetCents = 0`), lo abonado. */
+  payoutCreditGrossCents?: number | null;
+  payoutCreditNetCents?: number | null;
   guideSentAt: Date | null;
   guideActualCostCents: number | null;
   inboundShipment: InboundGuideCostRow | null;
@@ -44,9 +47,18 @@ export interface SellRequestGuideRow {
  * poblado es exactamente `approvedTotalCents − payoutNetCents` (§BSD.16); con él nulo, la resta del contrato no está
  * definida y se usa el bruto que de verdad se pagó. `payoutNetCents = null` (fila pre-M-46) ⇒ no se le descontó nada ⇒ 0.
  */
-export function retainedShippingFeeCents(sr: Pick<SellRequestGuideRow, 'approvedTotalCents' | 'offerGrossCents' | 'quotedTotalCents' | 'payoutNetCents'>): number {
+export function retainedShippingFeeCents(
+  sr: Pick<SellRequestGuideRow, 'approvedTotalCents' | 'offerGrossCents' | 'quotedTotalCents' | 'payoutNetCents' | 'payoutCreditGrossCents' | 'payoutCreditNetCents'>,
+): number {
+  // §CREDITO-TIENDA §3: en crédito, el envío retenido es bruto en crédito − neto en crédito.
+  if (sr.payoutCreditGrossCents != null && sr.payoutCreditNetCents != null) return sr.payoutCreditGrossCents - sr.payoutCreditNetCents;
   if (sr.payoutNetCents == null) return 0;
   return brutoConsumado(sr) - sr.payoutNetCents;
+}
+
+/** §CREDITO-TIENDA §3: lo ENTREGADO al vendedor = efectivo + crédito (`payoutNetCents = 0` no es «no se le pagó»). */
+export function deliveredToSellerCents(sr: { payoutNetCents: number | null; payoutCreditNetCents?: number | null }): number {
+  return (sr.payoutNetCents ?? 0) + (sr.payoutCreditNetCents ?? 0);
 }
 
 /** ¿La fila de entrada es una guía de Skydropx? (la solicitud cuenta por (a), nunca por (b)). */

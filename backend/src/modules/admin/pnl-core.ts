@@ -547,6 +547,8 @@ export async function buylistRowsInPeriod(db: Db, period?: Prisma.DateTimeFilter
         offerGrossCents: true,
         quotedTotalCents: true,
         payoutNetCents: true,
+        payoutCreditGrossCents: true,
+        payoutCreditNetCents: true,
         guideSentAt: true,
         guideActualCostCents: true,
         inboundShipment: inboundRow,

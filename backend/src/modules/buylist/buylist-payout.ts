@@ -49,7 +49,13 @@ export interface PayoutDTO extends PayoutAmounts {
  * `clabeOnFile` es un booleano (nunca la CLABE).
  */
 export function payoutDTOOf(
-  r: PayoutMoneyRow & { status: string; payoutNetCents?: number | null },
+  r: PayoutMoneyRow & {
+    status: string;
+    payoutNetCents?: number | null;
+    payoutMethod?: string | null;
+    payoutCreditGrossCents?: number | null;
+    payoutCreditNetCents?: number | null;
+  },
   o: { lines: readonly ProjectionLine[]; clabeOnFile: boolean },
 ): PayoutDTO | null {
   if (r.status === 'verificacion' || r.status === 'aprobada') {
@@ -58,6 +64,16 @@ export function payoutDTOOf(
   }
   if (r.status === 'pagada') {
     const base = computePayoutNetCents(r);
+    // §CREDITO-TIENDA §3: pagada en crédito, `payoutNetCents = 0` (no salió efectivo) ⇒ se muestra lo ABONADO.
+    if (r.payoutMethod === 'store_credit' && r.payoutCreditNetCents != null) {
+      return {
+        grossCents: r.payoutCreditGrossCents ?? 0,
+        shippingFeeCents: base.shippingFeeCents,
+        netCents: r.payoutCreditNetCents,
+        isFinal: true,
+        clabeOnFile: o.clabeOnFile,
+      };
+    }
     return { ...base, netCents: r.payoutNetCents ?? base.netCents, isFinal: true, clabeOnFile: o.clabeOnFile };
   }
   return null;
@@ -246,10 +262,21 @@ export function sellerDepositOf(
     offerState?: string | null;
     closedAt?: Date | null;
     payoutNetCents?: number | null;
+    payoutMethod?: string | null;
     lines: readonly SellerDepositLine[];
   },
   now: Date,
 ): SellerDeposit {
+  const seller = cashSellerDepositOf(r, now);
+  // §CREDITO-TIENDA §6: con elección `store_credit` no hay depósito que anunciar (ni antes ni después de pagar).
+  return r.payoutMethod === 'store_credit' ? { ...seller, deposit: null } : seller;
+}
+
+/** Las líneas como quedarán al pagar (baja vencida y carta ya devuelta, fuera) y cuáles vencieron. */
+export function sellerViewLines<L extends SellerDepositLine>(
+  r: { status: SellRequestStatus; closedAt?: Date | null; lines: readonly L[] },
+  now: Date,
+): { lines: L[]; expiredItemIds: Set<string> } {
   const cutoff = revisionCutoff(now).getTime();
   const live = !isTerminalSellRequestStatus(r.status) && r.closedAt == null;
   const expiredItemIds = new Set(
@@ -257,6 +284,25 @@ export function sellerDepositOf(
       .filter((l) => live && hasLivePendingRevision(l) && l.revisionProposedAt != null && l.revisionProposedAt.getTime() <= cutoff)
       .map((l) => l.id),
   );
+  // La vencida cuenta como la sella el barrido. NV-11: la que ya se le devolvió (fila vieja) tampoco se le deposita.
+  const lines = r.lines.map((l) =>
+    expiredItemIds.has(l.id) || isReturnedStillCounted(l) ? { ...l, itemStatus: 'rechazada' as const } : l,
+  );
+  return { lines, expiredItemIds };
+}
+
+function cashSellerDepositOf(
+  r: PayoutMoneyRow & {
+    status: SellRequestStatus;
+    offerState?: string | null;
+    closedAt?: Date | null;
+    payoutNetCents?: number | null;
+    lines: readonly SellerDepositLine[];
+  },
+  now: Date,
+): SellerDeposit {
+  const view = sellerViewLines(r, now);
+  const { expiredItemIds } = view;
   const none: SellerDeposit = { deposit: null, depositCentsByItemId: new Map(), expiredItemIds };
 
   if (r.status === 'pagada') {
@@ -281,10 +327,7 @@ export function sellerDepositOf(
   }
 
   if (r.offerState !== 'sent' || !SELLER_DEPOSIT_STATUSES.includes(r.status)) return none;
-  // La vencida cuenta como la sella el barrido. NV-11: la que ya se le devolvió (fila vieja) tampoco se le deposita.
-  const lines = r.lines.map((l) =>
-    expiredItemIds.has(l.id) || isReturnedStillCounted(l) ? { ...l, itemStatus: 'rechazada' as const } : l,
-  );
+  const { lines } = view;
   const p = projectPayoutNetCents({ lines, offerShippingFeeCents: r.offerShippingFeeCents, legacy: r });
   return {
     deposit: {

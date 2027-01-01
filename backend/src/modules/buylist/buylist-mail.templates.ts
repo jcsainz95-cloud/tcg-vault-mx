@@ -465,6 +465,8 @@ export interface SellOfferParams {
   grossCents: number;
   shippingFeeCents: number;
   netCents: number;
+  /** §CREDITO-TIENDA §8: el neto si elige crédito; `null`/ausente ⇒ la oferta no tiene crédito. */
+  creditNetCents?: number | null;
   acceptDeadlineAt: Date;
   /** URL del portal; vacío ⇒ el CTA se degrada a instrucción de texto (nunca un botón muerto). */
   portalUrl?: string;
@@ -603,6 +605,22 @@ export function sellOfferTemplate(
     ? 'This offer is conditional, and this is how it works: we buy each card at the price below AS LONG AS IT ARRIVES NEAR MINT.'
     : 'Esta oferta es condicional y así funciona: compramos cada carta al precio de abajo SIEMPRE QUE LLEGUE EN NEAR MINT.';
 
+  // §CREDITO-TIENDA §8/§9: las dos cantidades, juntas y bajo el desglose en efectivo.
+  const creditProse =
+    params.creditNetCents == null
+      ? []
+      : en
+        ? [
+            'How do you want to be paid? You choose when you accept.',
+            `Bank transfer: ${money(params.netCents, l)}`,
+            `Store credit: ${money(params.creditNetCents, l)}`,
+          ]
+        : [
+            '¿Cómo quieres tu pago? Lo eliges al aceptar.',
+            `Transferencia: ${money(params.netCents, l)}`,
+            `Crédito en tienda: ${money(params.creditNetCents, l)}`,
+          ];
+
   // §31.6a — **el preheader lleva el NETO, jamás el bruto** (R1 de §25.4). Es lo primero que se lee
   // en la bandeja, y la primera cifra que este vendedor ve en su vida sobre esta venta tiene que ser
   // **la que va a recibir**.
@@ -652,6 +670,7 @@ export function sellOfferTemplate(
         amount: money(params.netCents, l),
       },
     ),
+    ...creditProse.flatMap((x) => [spacerRow(16), proseRow(x)]),
     spacerRow(24),
     proseRow(shippingProse),
     spacerRow(24),
@@ -684,6 +703,7 @@ export function sellOfferTemplate(
     `${en ? 'Value of the cards' : 'Valor de las cartas'}: ${money(params.grossCents, l)}\n` +
     `${en ? 'Shipping we cover' : 'Envío que ponemos nosotros'}: -${money(params.shippingFeeCents, l)}\n` +
     `${en ? 'DEPOSITED TO YOU' : 'SE TE DEPOSITAN'}: ${money(params.netCents, l)}\n\n` +
+    (creditProse.length ? `${creditProse.join('\n')}\n\n` : '') +
     `${shippingProse}\n\n${deadlineProse}\n` +
     // ML-5/ML-7: la URL **completa**, también aquí. El botón puede quedar ilegible bajo inversión
     // forzada (§31.8 regla 4) y hay clientes que solo enseñan esta mitad: si la URL vive únicamente
