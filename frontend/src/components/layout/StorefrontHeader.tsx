@@ -122,7 +122,7 @@ export function StorefrontHeader() {
     retry: false,
     refetchOnWindowFocus: false,
   }).data?.count;
-  const links: { href: string; label: string; match?: string[]; exclude?: string[]; raw?: boolean; badge?: number; desktopClass?: string }[] = [
+  const links: { href: string; label: string; match?: string[]; exclude?: string[]; raw?: boolean; badge?: number; desktopClass?: string; prefetch?: boolean }[] = [
     // "Comprar" agrupa Cartas sueltas (/catalog) y Producto sellado (/sellado): activa en ambas.
     { href: '/catalog', label: t('buy'), match: ['/catalog', '/sellado', '/compra'] },
     // Vender: activa en /buylist EXCEPTO el portal de una solicitud (/buylist/requests/*), que es «ventas».
@@ -136,7 +136,7 @@ export function StorefrontHeader() {
           { href: '/orders', label: t('ordersAndSales'), match: ['/orders', '/buylist/requests'] },
           { href: '/account', label: t('myAccount'), exclude: ['/account/wishlist'] },
         ]
-      : [{ href: '/login', label: t('myAccount') }]), { href: '/como-funciona', label: t('howItWorks'), desktopClass: authed ? 'hidden' : 'hidden xl:block' },
+      : [{ href: '/login', label: t('myAccount') }]), { href: '/como-funciona', label: t('howItWorks'), desktopClass: authed ? 'hidden' : 'hidden xl:block', prefetch: false },
   ];
 
   return (
@@ -164,6 +164,7 @@ export function StorefrontHeader() {
               <NavLink
                 key={l.href}
                 href={l.href}
+                prefetch={l.prefetch}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
                   'pb-1.5 text-[11px] font-medium uppercase leading-none tracking-label transition-colors',
@@ -252,6 +253,7 @@ export function StorefrontHeader() {
                 <NavLink
                   key={l.href}
                   href={l.href}
+                  prefetch={l.prefetch}
                   onClick={() => setOpen(false)}
                   className="flex items-center justify-between border-b border-border py-4 text-sm font-medium uppercase tracking-label text-text"
                 >

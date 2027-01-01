@@ -10,6 +10,7 @@
  * - Lo que depende de un interruptor o de que haya datos se redacta condicionado («Si…», «Cuando…»).
  */
 import { PUBLIC_CONTACT_EMAIL } from '@/lib/about';
+import { brandEmail } from '@/lib/brand';
 
 /** Fecha de la última revisión de la guía (sitemap y `dateModified`). */
 export const FUNCTIONS_GUIDE_UPDATED = '2027-01-01';
@@ -60,6 +61,7 @@ const feature = (id: string, name: [string, string], body: [string, string], to:
   link: to,
 });
 
+const INVOICE_EMAIL = brandEmail('facturacion');
 const CATALOG = link('/catalog', 'Ir al catálogo', 'Go to the catalog');
 const CHECKOUT = link('/checkout', 'Ir al carrito', 'Go to the cart');
 const VAULT = link('/vault', 'Ir a mi bóveda', 'Go to my vault');
@@ -144,10 +146,10 @@ export const GUIDE_GROUPS: readonly GuideGroup[] = [
       ),
       feature(
         'entrega',
-        ['Recibe en casa o recoge en persona', 'Home delivery or pick up'],
+        ['Recibe tu compra', 'Get your order'],
         [
-          'Si compras como invitado, te lo mandamos a tu domicilio en México o eliges «Recoger en persona (con cita)» en Lak Rincón Deli (Tlalpan, CDMX). La cita se agenda por WhatsApp.',
-          'If you buy as a guest, we ship to your address in Mexico or you choose “Pick up in person (by appointment)” at Lak Rincón Deli (Tlalpan, Mexico City). You book the appointment on WhatsApp.',
+          'Si compras como invitado, te la mandamos a tu domicilio en México. Cuando esté disponible, también puedes elegir «Recoger en persona (con cita)» en Lak Rincón Deli (Tlalpan, CDMX) y agendar por WhatsApp.',
+          'If you buy as a guest, we ship to your address in Mexico. When available, you can also choose “Pick up in person (by appointment)” at Lak Rincón Deli (Tlalpan, Mexico City) and book on WhatsApp.',
         ],
         CHECKOUT,
       ),
@@ -194,8 +196,8 @@ export const GUIDE_GROUPS: readonly GuideGroup[] = [
         'guardar',
         ['Guarda lo que compras', 'Keep what you buy'],
         [
-          'Compra con tu cuenta y tus cartas se guardan en tu bóveda hasta que las pidas.',
-          'Buy with your account and your cards are kept in your vault until you ask for them.',
+          'Compra con tu cuenta y tus cartas se guardan en tu bóveda.',
+          'Buy with your account and your cards are kept in your vault.',
         ],
         VAULT,
       ),
@@ -219,10 +221,10 @@ export const GUIDE_GROUPS: readonly GuideGroup[] = [
       ),
       feature(
         'retiro',
-        ['Pide tu envío o recoge', 'Ship or pick up'],
+        ['Pide tus cartas', 'Get your cards'],
         [
-          'Junta tus cartas y pídelas en un solo envío con «Solicitar retiro», o recógelas en persona con cita.',
-          'Gather your cards and get them in one parcel with “Request a withdrawal”, or pick them up in person by appointment.',
+          'Junta tus cartas y pídelas en un solo envío con «Solicitar retiro». Cuando esté disponible, también puedes recogerlas en persona con cita.',
+          'Gather your cards and get them in one parcel with “Request a withdrawal”. When available, you can also pick them up in person by appointment.',
         ],
         link('/shipments', 'Solicitar retiro', 'Request a withdrawal'),
       ),
@@ -263,8 +265,8 @@ export const GUIDE_GROUPS: readonly GuideGroup[] = [
         'guia-envio',
         ['Mándalas con nuestra guía', 'Send them with our label'],
         [
-          'Si aceptas la oferta, te mandamos la guía de envío. No envíes nada antes de tenerla.',
-          'If you accept the offer, we send you the shipping label. Do not ship anything before you have it.',
+          'Si aceptas la oferta, te mandamos la guía de envío. Su costo se descuenta de lo que te pagamos y el monto va en la oferta, antes de que aceptes. No envíes nada antes de tener la guía.',
+          'If you accept the offer, we send you the shipping label. Its cost is deducted from what we pay you, and the amount is in the offer before you accept. Do not ship anything before you have the label.',
         ],
         QUOTER,
       ),
@@ -323,8 +325,8 @@ export const GUIDE_GROUPS: readonly GuideGroup[] = [
         'factura',
         ['Factura y contacto', 'Invoices and contact'],
         [
-          'Para tu factura (CFDI), manda tus datos fiscales a facturacion@tcghunt.mx después de pagar, citando tu pedido. En contacto ves cómo escribirnos.',
-          'For a CFDI invoice, email your tax details to facturacion@tcghunt.mx after paying, quoting your order. The contact page shows how to reach us.',
+          `Para tu factura (CFDI), manda tus datos fiscales a ${INVOICE_EMAIL} después de pagar, citando tu pedido. En contacto ves cómo escribirnos.`,
+          `For a CFDI invoice, email your tax details to ${INVOICE_EMAIL} after paying, quoting your order. The contact page shows how to reach us.`,
         ],
         link('/nosotros', 'Quiénes somos y contacto', 'About us & contact'),
       ),

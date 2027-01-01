@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import es from '../../messages/es.json';
@@ -510,6 +510,22 @@ describe('§E1 rutas de contenido para el sitemap', () => {
       '/guias/que-es-una-sir',
     ]);
     for (const p of paths) expect(p.lastModified).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('GF-T3: el lastmod de `/como-funciona` sigue a la revisión de FAQ cuando es más nueva que la guía', async () => {
+    vi.resetModules();
+    vi.doMock('@/content/seo/faq.es', async (orig) => ({
+      ...(await orig<typeof import('@/content/seo/faq.es')>()),
+      FAQ_LAST_REVIEW: '2099-01-01',
+    }));
+    try {
+      const fresh = await import('./seo-content');
+      const entry = fresh.contentSitemapPaths(NOW).find((p) => p.path === '/como-funciona');
+      expect(entry?.lastModified).toBe('2099-01-01');
+    } finally {
+      vi.doUnmock('@/content/seo/faq.es');
+      vi.resetModules();
+    }
   });
 
   it('una página sin FAQ vigentes sale del sitemap; `/como-funciona` no, por la guía de funciones (fixture)', () => {

@@ -7,8 +7,8 @@ import { renderWithProviders } from '@/test/render';
 vi.mock('@/i18n/navigation', () => ({
   usePathname: () => '/',
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  Link: ({ href, children, ...props }: { href: string; children: React.ReactNode }) => (
-    <a href={href} {...props}>
+  Link: ({ href, children, prefetch, ...props }: { href: string; children: React.ReactNode; prefetch?: boolean }) => (
+    <a href={href} data-prefetch={String(prefetch)} {...props}>
       {children}
     </a>
   ),
@@ -113,6 +113,8 @@ describe('HomePage · makeover 1a (hero + cotizador + estantes)', () => {
     renderWithProviders(<HomeView />, locale);
     const link = screen.getByRole('link', { name: label });
     expect(link).toHaveAttribute('href', '/como-funciona');
+    // GF-T1: sin precarga, la portada no gana una petición.
+    expect(link).toHaveAttribute('data-prefetch', 'false');
     expect(link.parentElement!.querySelector('h2')).not.toBeNull();
     expect(link.querySelector('img')).toBeNull();
   });

@@ -26,7 +26,15 @@ vi.mock('@/components/i18n/RouteMessages', () => ({
 }));
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ href, children, ...props }: { href: string; children: React.ReactNode }) => (
-    <a href={href} {...props}>
+    <a href={href} data-client-link="" {...props}>
+      {children}
+    </a>
+  ),
+}));
+// GF-T2: cualquier `Link` de cliente queda marcado, venga de next-intl o de Next.
+vi.mock('next/link', () => ({
+  default: ({ href, children, ...props }: { href: string; children: React.ReactNode }) => (
+    <a href={href} data-client-link="" {...props}>
       {children}
     </a>
   ),
@@ -154,6 +162,8 @@ describe('/como-funciona (§E4)', () => {
     expect(hrefs).toHaveLength(26);
     for (const h of hrefs) expect(h === '/card-show' || h === `/${locale}` || h.startsWith(`/${locale}/`), h).toBe(true);
     expect(hrefs).toContain('/card-show');
+    // GF-T2: la guía son `<a>` normales: 0 JavaScript de cliente y nada que precargar.
+    expect(container.querySelector('[data-guide-feature] [data-client-link]')).toBeNull();
   });
 
   it.each(['es', 'en'])('%s: con todas las FAQ vencidas la guía sigue y el bloque de preguntas no se pinta', async (locale) => {

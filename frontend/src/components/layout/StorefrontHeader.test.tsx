@@ -20,8 +20,8 @@ vi.mock('@/i18n/navigation', () => ({
   usePathname: () => mockPathname,
   // El header ya no navega (sin logout), pero `LocaleToggle` sí usa el router.
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  Link: ({ href, children, ...props }: { href: string; children: React.ReactNode }) => (
-    <a href={href} {...props}>
+  Link: ({ href, children, prefetch, ...props }: { href: string; children: React.ReactNode; prefetch?: boolean }) => (
+    <a href={href} data-prefetch={String(prefetch)} {...props}>
       {children}
     </a>
   ),
@@ -136,6 +136,9 @@ describe('StorefrontHeader — sesión', () => {
     const desktop = links[0].className.split(/\s+/);
     expect(desktop).toContain('hidden');
     expect(desktop.includes('xl:block')).toBe(session === 'sin');
+    // GF-Q3/T1: esta entrada, y solo esta, va sin precarga (en escritorio y en celular).
+    for (const a of links) expect(a).toHaveAttribute('data-prefetch', 'false');
+    expect(document.querySelectorAll('nav a[data-prefetch="false"]')).toHaveLength(2);
     // En el menú de celular va siempre: sin clase que la esconda.
     expect(links[1].className).not.toMatch(/(^|\s)hidden(\s|$)/);
   });
