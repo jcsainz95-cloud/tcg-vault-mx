@@ -3,7 +3,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
-import { useQuotePolicy } from '../buylist/useQuotePolicy';
 import { searchBuylistCards, getBuylistQuote } from '@/lib/api';
 import { CARD_SEARCH_MAX } from '@/lib/card-search';
 
@@ -172,7 +171,7 @@ export function HomeQuoterPanel({
   /** Cuál de los dos montajes del diseño es éste. Obligatorio: sin él, no es distinguible. */
   surface: 'hero' | 'mobile';
   withTrust?: boolean;
-  /** §CREDITO-TIENDA C2: texto (del servidor) para cuando `quote-policy` ofrece crédito. */
+  /** §CREDITO-TIENDA C2: texto (del servidor) presente solo cuando `quote-policy` ofrece crédito. */
   trustPayoutCredit?: string;
   className?: string;
 }) {
@@ -181,7 +180,6 @@ export function HomeQuoterPanel({
   const tcs = useTranslations('common.cardSearch');
   // Rótulo del total y nota del envío viven en `buylist`: son del cotizador, no del home.
   const tb = useTranslations('buylist');
-  const { storeCredit } = useQuotePolicy();
   const locale = useLocale() as AppLocale;
   const {
     term, setTerm, searching, results, showResults, lines, add, addFirst, remove, totalCents, pendingCount,
@@ -352,7 +350,7 @@ export function HomeQuoterPanel({
           <p className="border-b border-border px-5 py-[15px] text-sm leading-normal text-text lg:px-6">
             {t('trustCustody')}
           </p>
-          <p className="px-5 py-[15px] text-sm leading-normal text-text lg:px-6">{storeCredit && trustPayoutCredit ? trustPayoutCredit : t('trustPayout')}</p>
+          <p className="px-5 py-[15px] text-sm leading-normal text-text lg:px-6">{trustPayoutCredit ?? t('trustPayout')}</p>
         </div>
       )}
     </div>

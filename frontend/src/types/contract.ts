@@ -1679,6 +1679,9 @@ export interface CustomerOrderVaultPieceDTO {
 }
 export interface CustomerOrderManualRefundDTO {
   amountCents: number;
+  /** §CREDITO-TIENDA §6: parte en crédito y parte que se transfiere. */
+  creditCents?: number;
+  transferCents?: number;
   /** `_4` §4.1: solo se mandan devoluciones ya pagadas (`paid`); pendientes y canceladas no existen para el cliente. */
   state: 'paid';
 }
@@ -2791,6 +2794,8 @@ export type CustomerOrderAccessoryLineDTO = Omit<OrderAccessoryLineDTO, 'deliver
 };
 /** §BOVEDA-WA-ACC_4 §4.2: reembolso del pedido visto por el cliente (monto y estado; ⛔ nota, actor, ids de Stripe). */
 export interface CustomerOrderRefundDTO {
+  /** §CREDITO-TIENDA §6: la parte que NO es crédito (tarjeta o transferencia). */
+  cardCents?: number;
   /** §CREDITO-TIENDA §6: la parte de `amountCents` que volvió como crédito. */
   creditCents?: number;
   amountCents: number;
@@ -2935,6 +2940,8 @@ export interface CustomerRefDTO {
 
 /** Una fila del libro de reembolsos (§M4-SHIP.3). ⛔ Sin componentes ni CLABE: es la proyección admin. */
 export interface PaymentRefundDTO {
+  /** §CREDITO-TIENDA §6: la parte que NO es crédito (tarjeta o transferencia). */
+  cardCents?: number;
   /** §CREDITO-TIENDA §4: la parte de `amountCents` que volvió como crédito. */
   creditCents?: number;
   id: string;
@@ -3594,6 +3601,10 @@ export interface AdminOrderDetailDTO {
   customer?: CustomerRefDTO | null;
   refundedCents?: number; // Σ Stripe `submitted|succeeded`
   manualRefundedCents?: number; // Σ SPEI `paid` (solo super_admin)
+  /** §CREDITO-TIENDA §6: reparto de lo ya devuelto. `null` sin crédito. */
+  refundTotals?: { cardCents: number; creditCents: number } | null;
+  /** §CREDITO-TIENDA §6: reparto de lo que devolvería «Reembolsar» ahora. Informativo. */
+  refundPreview?: { cardCents: number; creditCents: number } | null;
   refunds?: PaymentRefundDTO[];
   manualRefunds?: ManualRefundDTO[]; // solo super_admin
   items?: (Omit<OrderItemDTO, 'refund'> & {
@@ -8533,7 +8544,7 @@ export interface SalesRefundsDTO {
   count: number;
   amountCents: number;
   netCents: number;
-  byChannel: { card: { count: number; amountCents: number }; spei: { count: number; amountCents: number } };
+  byChannel: { card: { count: number; amountCents: number }; spei: { count: number; amountCents: number }; credit?: { count: number; amountCents: number } };
 }
 
 /** §15.4 · P2 `shipping` — `buylistRevenueCents`/`buylistCostCents` SOLO con #78 en production (ausentes, no `0`). */
@@ -10542,6 +10553,8 @@ export interface SellStoreCreditDTO {
   shippingFeeCents: number;
   netCents: number;
   canChoose: boolean;
+  /** §CREDITO-TIENDA §6: `null` ⇔ `canChoose`. */
+  cannotChooseReason?: 'locked' | 'settled' | null;
   lines: { itemId: string; creditCents: number }[];
   /** Neto equivalente en efectivo (lo que se transferiría hoy), también con elección `store_credit`. */
   cashNetCents: number;

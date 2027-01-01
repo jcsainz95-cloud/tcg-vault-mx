@@ -2,7 +2,6 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import { useQuotePolicy } from './buylist/useQuotePolicy';
 import { getCatalogFacets, getHoldings } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { Link } from '@/i18n/navigation';
@@ -74,8 +73,6 @@ export const HOME_CHIPS_MEDIA = minWidthQuery('sm');
  */
 export function HomeView({ creditCopy }: { creditCopy?: { sellBody: string; trustPayout: string } } = {}) {
   const t = useTranslations('home');
-  // §CREDITO-TIENDA C2: los textos de venta de la portada solo cambian con `storeCredit` en `quote-policy`.
-  const { storeCredit } = useQuotePolicy();
   const { isAuthenticated, ready } = useSession();
   const authed = ready && isAuthenticated;
 
@@ -239,7 +236,7 @@ export function HomeView({ creditCopy }: { creditCopy?: { sellBody: string; trus
             {t('sellTitle')}
           </h2>
           <p className="mt-3.5 max-w-[470px] text-[15px] leading-[1.7] text-on-ink-nav">
-            {storeCredit && creditCopy ? creditCopy.sellBody : t('sellBody')}
+            {creditCopy?.sellBody ?? t('sellBody')}
           </p>
         </div>
         <div className="gutter pb-10 lg:px-12 lg:py-[52px]">

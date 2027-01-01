@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { CreditOfTotal } from '@/components/domain/store-credit/OrderCredit';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
@@ -523,7 +524,10 @@ export function CustomerFicha({ d, isSuperAdmin, badges, identity, vault, activi
                       <td className={td}><Badge tone={REFUND_TONE[r.status]} shape="outline">{t(`refund.status.${r.status}`)}</Badge></td>
                       <td className={cn(td, 'tabular font-mono')}>{r.orderId ?? '—'}</td>
                       <td className={td}>{formatDate(r.createdAt, locale)}</td>
-                      <td className={cn(td, 'tabular text-right')}>{money(r.amountCents)}</td>
+                      <td className={cn(td, 'tabular text-right')}>
+                        {money(r.amountCents)}
+                        <CreditOfTotal cents={r.creditCents} total={r.amountCents} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>

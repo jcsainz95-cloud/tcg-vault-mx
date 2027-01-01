@@ -211,7 +211,7 @@ export function ShipAccessoryRow({
             {line.refund.kind === 'refunded' && (
               <>
                 <p className="tabular text-sm text-text">{t('refundDone', { amount: formatMoneyCents(line.refund.refund.amountCents, locale) })}</p>
-                <CreditOfTotal cents={line.refund.refund.creditCents} total={line.refund.refund.amountCents} />
+                <CreditOfTotal cents={line.refund.refund.creditCents} total={line.refund.refund.amountCents} card={line.refund.refund.cardCents} />
               </>
             )}
             <p className="text-sm text-text">{t('refundedLocked')}</p>

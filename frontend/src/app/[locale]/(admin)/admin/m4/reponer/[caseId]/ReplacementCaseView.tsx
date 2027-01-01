@@ -265,7 +265,7 @@ export function ReplacementCaseView({ caseId }: { caseId: string }) {
                     ? `${formatMoneyCents(kase.refund.amountCents, locale)} · ${kase.refund.creditCents && kase.refund.creditCents >= kase.refund.amountCents ? tCredit(`status.${kase.refund.status}`) : tRefund(kase.refund.status)}`
                     : t('captured.none')}
                 </p>
-                {kase.refund && <CreditOfTotal cents={kase.refund.creditCents} total={kase.refund.amountCents} />}
+                {kase.refund && <CreditOfTotal cents={kase.refund.creditCents} total={kase.refund.amountCents} card={kase.refund.cardCents} />}
                 {kase.manualRefunds !== null && (
                   <>
                     <span className={LABEL}>{t('captured.byTransfer')}</span>

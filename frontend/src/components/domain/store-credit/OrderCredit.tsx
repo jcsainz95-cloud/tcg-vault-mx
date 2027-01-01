@@ -20,18 +20,36 @@ function Split({ split }: { split: { appliedCents: number; cardCents: number } }
   );
 }
 
-/** La parte de un reembolso que volvió como crédito (`creditCents`); ⛔ no se resta aquí la parte de tarjeta. */
-export function RefundCredit({ cents }: { cents: number | undefined }) {
+/** La parte de un reembolso que volvió como crédito; con `card` (del servidor) dice las dos. ⛔ Aquí no se resta. */
+export function RefundCredit({ cents, card }: { cents: number | undefined; card?: number }) {
   if (!cents) return null;
-  return <Back cents={cents} />;
+  return <Back cents={cents} card={card} />;
 }
 
-function Back({ cents }: { cents: number }) {
+function Back({ cents, card }: { cents: number; card?: number }) {
   const t = useTranslations('storeCredit.order');
   const locale = useLocale() as AppLocale;
+  const credit = formatMoneyCents(cents, locale);
   return (
     <span className="block w-full text-[13px] text-muted" data-testid="refund-credit">
-      {t('refundCredit', { credit: formatMoneyCents(cents, locale) })}
+      {card ? t('refundSplit', { card: formatMoneyCents(card, locale), credit }) : t('refundCredit', { credit })}
+    </span>
+  );
+}
+
+/** Lo mismo para una devolución por transferencia (`transferCents` del servidor). */
+export function ManualRefundCredit({ cents, transfer }: { cents: number | undefined; transfer?: number }) {
+  if (!cents) return null;
+  return <ManualBack cents={cents} transfer={transfer} />;
+}
+
+function ManualBack({ cents, transfer }: { cents: number; transfer?: number }) {
+  const t = useTranslations('storeCredit.order');
+  const locale = useLocale() as AppLocale;
+  const credit = formatMoneyCents(cents, locale);
+  return (
+    <span className="block w-full text-[13px] text-muted" data-testid="manual-refund-credit">
+      {transfer ? t('refundSplitTransfer', { transfer: formatMoneyCents(transfer, locale), credit }) : t('refundCredit', { credit })}
     </span>
   );
 }
@@ -71,19 +89,24 @@ function Manual({ credit, transfer }: { credit: number; transfer: number }) {
 
 /**
  * Panel · C1: el importe que acompaña a un reembolso es el TOTAL, crédito incluido. Esta línea dice qué parte es crédito
- * (`creditCents`) para que nadie lea el total como dinero a tarjeta o SPEI. Solo compara; ⛔ no resta.
+ * para que nadie lea el total como dinero a tarjeta o SPEI; con `card` (del servidor) da las dos cifras. ⛔ No resta.
  */
-export function CreditOfTotal({ cents, total }: { cents: number | null | undefined; total: number }) {
+export function CreditOfTotal({ cents, total, card }: { cents: number | null | undefined; total: number; card?: number }) {
   if (!cents) return null;
-  return <OfTotal cents={cents} all={cents >= total} />;
+  return <OfTotal cents={cents} all={cents >= total} card={card} />;
 }
 
-function OfTotal({ cents, all }: { cents: number; all: boolean }) {
+function OfTotal({ cents, all, card }: { cents: number; all: boolean; card?: number }) {
   const t = useTranslations('storeCredit.admin.refund');
   const locale = useLocale() as AppLocale;
+  const credit = formatMoneyCents(cents, locale);
   return (
     <span className="tabular block w-full text-[13px] text-text" data-testid="credit-of-total">
-      {t(all ? 'allCreditOfTotal' : 'creditOfTotal', { credit: formatMoneyCents(cents, locale) })}
+      {all
+        ? t('allCreditOfTotal', { credit })
+        : card
+          ? t('split', { card: formatMoneyCents(card, locale), credit })
+          : t('creditOfTotal', { credit })}
     </span>
   );
 }

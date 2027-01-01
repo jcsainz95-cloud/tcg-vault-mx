@@ -76,6 +76,17 @@ describe('C1 · detalle del pedido en el panel', () => {
     expect(screen.queryByTestId('credit-of-total')).toBeNull();
   });
 
+  it('con `refundTotals` y `cardCents`: las dos cifras del servidor, sin «incluye crédito»', async () => {
+    vi.spyOn(api, 'getAdminOrder').mockResolvedValue({
+      ...structuredClone(DETAIL),
+      refunds: [{ ...FAILED, cardCents: 17_800 }],
+      refundTotals: { cardCents: 1_100, creditCents: 2_200 },
+    });
+    renderWithProviders(<M3OrderDetailView orderId="ord-7101" />, 'es');
+    expect(await screen.findByTestId('m3-refund-totals')).toHaveTextContent('MX$11.00 por tarjeta o transferencia · MX$22.00 a crédito');
+    expect(screen.getByTestId('m3-refund-pr-x1')).toHaveTextContent('MX$178.00 a tarjeta · MX$222.00 a crédito');
+  });
+
   it('«Pasar a transferencia» no propone transferir el total', async () => {
     vi.spyOn(api, 'getAdminOrder').mockResolvedValue(structuredClone(DETAIL));
     renderWithProviders(<M3OrderDetailView orderId="ord-7101" />, 'es');
@@ -95,6 +106,14 @@ describe('CT-2 · el diálogo «Reembolsar» dice el reparto antes de confirmar'
     const split = await screen.findByTestId('m3-refund-credit-split');
     expect(split).toHaveTextContent('Regresa a su tarjeta: MX$48.00');
     expect(split).toHaveTextContent('Vuelve a su crédito en tienda: MX$352.00');
+  });
+
+  it('con `refundPreview`: pinta el reparto del servidor aunque ya haya devoluciones', async () => {
+    vi.spyOn(api, 'getAdminOrder').mockResolvedValue({ ...structuredClone(DETAIL), refundedCents: 1_000, refundPreview: { cardCents: 1_100, creditCents: 2_200 } });
+    renderWithProviders(<RefundOrderDialog order={order} open onClose={() => {}} onDone={() => {}} />, 'es');
+    const split = await screen.findByTestId('m3-refund-credit-split');
+    expect(split).toHaveTextContent('Regresa a su tarjeta: MX$11.00');
+    expect(split).toHaveTextContent('Vuelve a su crédito en tienda: MX$22.00');
   });
 
   it('con algo ya devuelto: dice con qué se pagó y no inventa el reparto de lo que queda', async () => {

@@ -242,7 +242,9 @@ export function RefundOrderDialog({
             {/* §CREDITO-TIENDA CT-2: a dónde va cada parte, antes de confirmar. Cifras del pedido; aquí no se resta. */}
             {!!detail.data?.storeCredit?.appliedCents && (
               <div className="flex flex-col gap-1 text-sm text-text" data-testid="m3-refund-credit-split">
-                {detail.data.refundedCents ? (
+                {detail.data.refundPreview ? (
+                  <RefundSplitList card={detail.data.refundPreview.cardCents} credit={detail.data.refundPreview.creditCents} />
+                ) : detail.data.refundedCents ? (
                   <p className="tabular">
                     {tcr('paidWith', {
                       card: formatMoneyCents(detail.data.storeCredit.cardCents, locale),

@@ -744,10 +744,22 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
                   <h2 className="text-h2 font-semibold">{tr('title')}</h2>
                   <p className="tabular text-sm text-text">
                     {/* §CREDITO-TIENDA C1: con crédito en las filas, los totales ya no son «por Stripe» ni «transferido». */}
-                    {hasCreditRefund(o)
-                      ? tcr('returnedTotal', { amount: formatMoneyCents(o.refundedCents ?? 0, locale) })
-                      : tr('byStripe', { amount: formatMoneyCents(o.refundedCents ?? 0, locale) })}
-                    {isSuperAdmin && typeof o.manualRefundedCents === 'number' && <> · {hasCreditRefund(o) ? tcr('manualTotal', { amount: formatMoneyCents(o.manualRefundedCents, locale) }) : tr('byTransfer', { amount: formatMoneyCents(o.manualRefundedCents, locale) })}</>}
+                    {/* Con `refundTotals` del servidor, una sola línea con el reparto (ya incluye las manuales). */}
+                    {o.refundTotals?.creditCents ? (
+                      <span data-testid="m3-refund-totals">
+                        {tcr('totals', {
+                          card: formatMoneyCents(o.refundTotals.cardCents, locale),
+                          credit: formatMoneyCents(o.refundTotals.creditCents, locale),
+                        })}
+                      </span>
+                    ) : (
+                      <>
+                        {hasCreditRefund(o)
+                          ? tcr('returnedTotal', { amount: formatMoneyCents(o.refundedCents ?? 0, locale) })
+                          : tr('byStripe', { amount: formatMoneyCents(o.refundedCents ?? 0, locale) })}
+                        {isSuperAdmin && typeof o.manualRefundedCents === 'number' && <> · {hasCreditRefund(o) ? tcr('manualTotal', { amount: formatMoneyCents(o.manualRefundedCents, locale) }) : tr('byTransfer', { amount: formatMoneyCents(o.manualRefundedCents, locale) })}</>}
+                      </>
+                    )}
                   </p>
                   {!o.refunds || o.refunds.length === 0 ? (
                     <p className="text-sm text-muted">{tr('none')}</p>
@@ -775,7 +787,7 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
                               {tManual('toManual.cta')}
                             </Button>
                           )}
-                          <CreditOfTotal cents={r.creditCents} total={r.amountCents} />
+                          <CreditOfTotal cents={r.creditCents} total={r.amountCents} card={r.cardCents} />
                         </li>
                       ))}
                     </ul>
@@ -949,7 +961,13 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
       <Modal
         open={toManualTarget !== null}
         onClose={() => setToManualTarget(null)}
-        title={toManualTarget?.creditCents ? tcr('toManualTitle') : tManual('toManual.title', { amount: formatMoneyCents(toManualTarget?.amountCents ?? 0, locale) })}
+        title={
+          toManualTarget?.creditCents && !toManualTarget.cardCents
+            ? tcr('toManualTitle')
+            : tManual('toManual.title', {
+                amount: formatMoneyCents((toManualTarget?.creditCents ? toManualTarget.cardCents : toManualTarget?.amountCents) ?? 0, locale),
+              })
+        }
         footer={
           <>
             <Button ref={cancelRef} variant="secondary" onClick={() => setToManualTarget(null)}>
@@ -962,7 +980,7 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
         }
       >
         <p className="text-sm text-text">{toManualTarget?.creditCents ? tcr('toManualBody', { amount: formatMoneyCents(toManualTarget.amountCents, locale) }) : tManual('toManual.body')}</p>
-        {toManualTarget && <CreditOfTotal cents={toManualTarget.creditCents} total={toManualTarget.amountCents} />}
+        {toManualTarget && <CreditOfTotal cents={toManualTarget.creditCents} total={toManualTarget.amountCents} card={toManualTarget.cardCents} />}
       </Modal>
     </div>
   );

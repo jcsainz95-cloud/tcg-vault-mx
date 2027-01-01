@@ -150,3 +150,16 @@ describe('§CREDITO-TIENDA · 409 PAYOUT_METHOD_LOCKED', () => {
     expect(screen.queryByTestId('cards-credit-line-a')).toBeNull();
   });
 });
+
+describe('§CREDITO-TIENDA · cannotChooseReason', () => {
+  it('`locked`: el aviso sale sin esperar el 409 y no se ofrece cambiar', async () => {
+    const base = detail({ status: 'aceptada' });
+    vi.spyOn(api, 'getSellRequest').mockResolvedValue({
+      ...base,
+      storeCredit: { ...base.storeCredit!, canChoose: false, cannotChooseReason: 'locked' },
+    });
+    view();
+    expect(await screen.findByTestId('payout-locked')).toHaveTextContent('Ya estamos haciendo tu transferencia; ya no se puede cambiar.');
+    expect(screen.queryByRole('group', { name: '¿Cómo quieres tu pago?' })).toBeNull();
+  });
+});

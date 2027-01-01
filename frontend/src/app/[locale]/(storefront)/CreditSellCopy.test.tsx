@@ -40,19 +40,17 @@ afterEach(() => {
 });
 
 describe('C2 · portada', () => {
-  it('apagado: los textos de siempre', async () => {
-    const policy = vi.spyOn(api, 'getBuylistQuotePolicy').mockResolvedValue(OFF);
-    renderWithProviders(<HomeView creditCopy={copy} />, 'es');
-    await waitFor(() => expect(policy).toHaveBeenCalled());
+  it('sin creditCopy: los textos de siempre, y la portada no pide quote-policy', () => {
+    const policy = vi.spyOn(api, 'getBuylistQuotePolicy');
+    renderWithProviders(<HomeView />, 'es');
     expect(screen.getByText(es.home.sellBody)).toBeInTheDocument();
     expect(screen.getByText(es.home.trustPayout)).toBeInTheDocument();
-    expect(screen.queryByText(copy.sellBody)).toBeNull();
+    expect(policy).not.toHaveBeenCalled();
   });
 
-  it('encendido: transferencia o crédito', async () => {
-    vi.spyOn(api, 'getBuylistQuotePolicy').mockResolvedValue(CREDIT);
+  it('con creditCopy: transferencia o crédito', () => {
     renderWithProviders(<HomeView creditCopy={copy} />, 'es');
-    expect(await screen.findByText(copy.sellBody)).toBeInTheDocument();
+    expect(screen.getByText(copy.sellBody)).toBeInTheDocument();
     expect(screen.getByText(copy.trustPayout)).toBeInTheDocument();
     expect(screen.queryByText(es.home.sellBody)).toBeNull();
   });

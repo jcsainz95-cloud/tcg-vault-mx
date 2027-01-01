@@ -8703,6 +8703,7 @@
           "netSalesHelp": "La misma cifra de ingresos que Finanzas.",
           "refunds": "Reembolsos",
           "refundsDetail": "{count, plural, one {# reembolso} other {# reembolsos}} · {card} con tarjeta · {spei} por SPEI",
+          "refundsCredit": "Aparte, {amount} a crédito en tienda",
           "refundsNet": "Se restan {amount} sin IVA",
           "refundsNone": "Sin reembolsos.",
           "netAfterRefunds": "Venta neta de reembolsos",
@@ -13408,6 +13409,8 @@
     },
     "order": {
       "split": "{card} a tarjeta y {credit} con crédito",
+      "refundSplit": "De esto, {card} volvió a tu tarjeta y {credit} a tu crédito.",
+      "refundSplitTransfer": "De esto, {transfer} va por transferencia y {credit} volvió a tu crédito.",
       "refundCredit": "De esto, {credit} volvió a tu crédito."
     },
     "mail": {
@@ -13488,6 +13491,7 @@
         "toCredit": "Vuelve a su crédito en tienda: {amount}",
         "done": "Reembolso registrado.",
         "allCredit": "Se devolvieron {amount} al crédito en tienda de {customer}. No hay transferencia que hacer.",
+        "totals": "Devuelto: {card} por tarjeta o transferencia · {credit} a crédito",
         "returnedTotal": "Devuelto: {amount} (incluye crédito)",
         "manualTotal": "Reembolsos manuales: {amount} (incluye crédito)",
         "purchaseRefund": "Reembolso de la compra",

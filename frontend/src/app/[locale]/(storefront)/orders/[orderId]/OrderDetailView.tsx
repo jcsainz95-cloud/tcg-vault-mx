@@ -14,7 +14,7 @@ import { QueryState } from '@/components/ui/QueryState';
 import { Link } from '@/i18n/navigation';
 import { historicalCardMeta, historicalCardName } from '@/lib/historical-card';
 import { OrderItemStatusLine } from '@/components/domain/OrderItemStatusLine';
-import { OrderCreditSplit, RefundCredit } from '@/components/domain/store-credit/OrderCredit';
+import { OrderCreditSplit, RefundCredit, ManualRefundCredit } from '@/components/domain/store-credit/OrderCredit';
 import { VersionChips } from '@/components/domain/VersionChip';
 import { useVersionText } from '@/components/domain/VersionText';
 import { OrderShipmentBlock } from '@/components/domain/OrderShipmentBlock';
@@ -271,7 +271,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                       <li key={i} data-refund-state={r.state} data-cents={r.amountCents} className="flex flex-wrap items-center justify-between py-1 text-sm text-text">
                         <span className="text-muted">{tm(`refundState.${r.state}`)}</span>
                         <span className="tabular">{formatMoneyCents(r.amountCents, locale)}</span>
-                        <RefundCredit cents={r.creditCents} />
+                        <RefundCredit cents={r.creditCents} card={r.cardCents} />
                       </li>
                     ))}
                   </ul>
@@ -282,9 +282,10 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                   <h2 className="eyebrow">{tm('manualRefundsTitle')}</h2>
                   <ul className="mt-2">
                     {query.data.manualRefunds!.map((r, i) => (
-                      <li key={i} data-refund-state={r.state} data-cents={r.amountCents} className="flex items-center justify-between py-1 text-sm text-text">
+                      <li key={i} data-refund-state={r.state} data-cents={r.amountCents} className="flex flex-wrap items-center justify-between py-1 text-sm text-text">
                         <span className="text-muted">{tm(`manualRefundState.${r.state}`)}</span>
                         <span className="tabular">{formatMoneyCents(r.amountCents, locale)}</span>
+                        <ManualRefundCredit cents={r.creditCents} transfer={r.transferCents} />
                       </li>
                     ))}
                   </ul>

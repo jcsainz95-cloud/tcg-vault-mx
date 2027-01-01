@@ -16,7 +16,7 @@ import { formatDate, formatDateTimeMx, formatMoneyCents } from '@/lib/format';
 import { Link } from '@/i18n/navigation';
 import type { AppLocale } from '@/i18n/routing';
 import type { AdminRefundRowDTO, OperatorRefundSummaryDTO, PaymentRefundKind, PaymentRefundStatus, Role } from '@/types/contract';
-import { RefundCredit } from '@/components/domain/store-credit/OrderCredit';
+import { CreditOfTotal } from '@/components/domain/store-credit/OrderCredit';
 
 const DASH = '—';
 const KINDS: PaymentRefundKind[] = ['item_missing', 'order_remaining', 'shipment_fee', 'order_full', 'case_refund', 'item_delivered'];
@@ -127,7 +127,7 @@ function OperatorRefunds({ customerUserId }: { customerUserId?: string }) {
       render: (r) => (
         <>
           {formatMoneyCents(r.amountCents, locale)}
-          <RefundCredit cents={r.creditCents} />
+          <CreditOfTotal cents={r.creditCents} total={r.amountCents} card={r.cardCents} />
         </>
       ),
     },

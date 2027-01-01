@@ -1398,7 +1398,7 @@ function RefundLine({
           </p>
         )}
         {f.status === 'failed' && <p className="tabular text-sm text-accent">{f.creditCents ? tcr('itemFailed', { amount }) : ts('item.refundFailed', { amount })}</p>}
-        <CreditOfTotal cents={f.creditCents} total={f.amountCents} />
+        <CreditOfTotal cents={f.creditCents} total={f.amountCents} card={f.cardCents} />
         <p className="text-sm text-text">{ts('item.refundedLocked', { status: f.creditCents && f.creditCents >= f.amountCents ? tcr(`status.${f.status}`) : tRefund(f.status) })}</p>
       </div>
     );

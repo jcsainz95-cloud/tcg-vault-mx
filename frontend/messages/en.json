@@ -8703,6 +8703,7 @@
           "netSalesHelp": "The same income figure as Finance.",
           "refunds": "Refunds",
           "refundsDetail": "{count, plural, one {# refund} other {# refunds}} · {card} by card · {spei} by SPEI",
+          "refundsCredit": "Plus {amount} to store credit",
           "refundsNet": "{amount} excl. VAT is subtracted",
           "refundsNone": "No refunds.",
           "netAfterRefunds": "Sales net of refunds",
@@ -13408,6 +13409,8 @@
     },
     "order": {
       "split": "{card} by card and {credit} with store credit",
+      "refundSplit": "Of this, {card} went back to your card and {credit} to your store credit.",
+      "refundSplitTransfer": "Of this, {transfer} goes by bank transfer and {credit} went back to your store credit.",
       "refundCredit": "Of this, {credit} went back to your store credit."
     },
     "mail": {
@@ -13488,6 +13491,7 @@
         "toCredit": "Back to their store credit: {amount}",
         "done": "Refund recorded.",
         "allCredit": "{amount} went back to {customer}''s store credit. There is no transfer to make.",
+        "totals": "Returned: {card} by card or bank transfer · {credit} to store credit",
         "returnedTotal": "Returned: {amount} (includes store credit)",
         "manualTotal": "Manual refunds: {amount} (includes store credit)",
         "purchaseRefund": "Purchase refund",

@@ -6,10 +6,12 @@ import type { AppLocale } from '@/i18n/routing';
 import { NONCE_HEADER } from '@/security/csp';
 import { JsonLd } from '@/components/seo/JsonLd';
 import { organizationJsonLd, routeMetadata, webSiteJsonLd } from '@/lib/seo';
-import { FEATURED_QUERY_KEY, GEMS_QUERY_KEY } from '@/lib/home-queries';
+import { FEATURED_QUERY_KEY, GEMS_QUERY_KEY, HOME_SSR_BUDGET_MS } from '@/lib/home-queries';
 import { loadHomeForSSR } from '@/lib/home-ssr';
 import { RouteMessages } from '@/components/i18n/RouteMessages';
 import { HomeView } from './HomeView';
+import { fetchStoreCreditOnForServer } from '@/lib/api/store-credit-server';
+import { withBudget } from '@/lib/ssr-budget';
 
 /**
  * §E1/§E3 — la portada es un envoltorio de servidor para poder emitir el `canonical` absoluto en el
@@ -38,6 +40,9 @@ export async function generateMetadata({
 
 /** Sin traductor de servidor (un fallo, o un render de prueba) ⇒ sin textos de crédito: la portada de siempre. */
 async function homeCreditCopy(locale: AppLocale) {
+  // `quote-policy` se lee AQUÍ (caché de 300 s, mismo tope que las otras lecturas, en paralelo): la portada no hace
+  // petición ni carga JS por el crédito. Tarde, fallo o apagado ⇒ los textos de siempre.
+  if (!(await withBudget(fetchStoreCreditOnForServer(), HOME_SSR_BUDGET_MS))) return undefined;
   try {
     const t = await getTranslations({ locale, namespace: 'storeCredit.sell' });
     return { sellBody: t('homeSellBody'), trustPayout: t('homeTrustPayout') };
@@ -57,10 +62,12 @@ async function homeCreditCopy(locale: AppLocale) {
  * El HTML se sigue renderizando por petición (nonce de la CSP, §DYN.6.3): solo se cachean datos.
  */
 export default async function HomePage({ params }: { params: Promise<{ locale: AppLocale }> }) {
-  const [{ featured, gems }, locale, nonce] = await Promise.all([
+  const localeP = params.then((p) => p.locale);
+  const [{ featured, gems }, locale, nonce, creditCopy] = await Promise.all([
     loadHomeForSSR(),
-    params.then((p) => p.locale),
+    localeP,
     headers().then((h) => h.get(NONCE_HEADER) ?? undefined),
+    localeP.then(homeCreditCopy),
   ]);
   // C6 (BRIEF_MKT Ola 2): la portada lleva JSON-LD `WebSite` + `SearchAction` y la `Organization` con su logo.
   const jsonLd = { '@context': 'https://schema.org', '@graph': [webSiteJsonLd(locale), organizationJsonLd()] };
@@ -72,8 +79,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: A
   const client = new QueryClient();
   if (featured) client.setQueryData(FEATURED_QUERY_KEY, featured, { updatedAt: 0 });
   if (gems) client.setQueryData(GEMS_QUERY_KEY, gems, { updatedAt: 0 });
-  // §CREDITO-TIENDA C2: los dos textos de venta con crédito viajan como props (traducidos aquí), no en el catálogo `home`.
-  const creditCopy = await homeCreditCopy(locale);
+  // §CREDITO-TIENDA C2: los textos con crédito (`creditCopy`) viajan como props solo encendido, no en el catálogo `home`.
   // §DYN.6.7 (c1): la portada añade SOLO el ámbito `home` a lo que manda la raíz (`SHELL`); el único `home` del árbol.
   return (
     <RouteMessages scope="home">

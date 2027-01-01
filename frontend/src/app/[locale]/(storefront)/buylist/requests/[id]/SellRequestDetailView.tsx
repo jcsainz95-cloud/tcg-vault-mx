@@ -237,6 +237,7 @@ function Detail({
   onLabelUnavailable?: () => void;
   credit: ReturnType<typeof useStoreCreditChoice>;
 }) {
+  const tCreditError = useTranslations('storeCredit.errors');
   const t = useTranslations('buylist.offer');
   const tb = useTranslations('buylist');
   const tc = useTranslations('common');
@@ -416,9 +417,10 @@ function Detail({
             </div>
           )}
 
-          {credit.locked && (
+          {/* El 409 de esta visita o, sin esperarlo, el motivo que ya manda el servidor. */}
+          {(credit.locked || storeCredit?.cannotChooseReason === 'locked') && (
             <div className="mt-8 max-w-[560px] text-[13px] text-text" data-testid="payout-locked">
-              {credit.status}
+              {credit.locked ? credit.status : <p role="status">{tCreditError('PAYOUT_METHOD_LOCKED')}</p>}
             </div>
           )}
 
