@@ -54,7 +54,7 @@ function detail(over: Partial<SellRequestDetailDTO> = {}): SellRequestDetailDTO 
       lines: [LINE],
     },
     payoutMethod: 'spei',
-    storeCredit: { bonusPct: 17, grossCents: 81234, shippingFeeCents: 18000, netCents: 63234, canChoose: true, lines: [{ itemId: 'a', creditCents: 81234 }] },
+    storeCredit: { bonusPct: 17, grossCents: 81234, shippingFeeCents: 18000, netCents: 63234, cashNetCents: 52000, canChoose: true, lines: [{ itemId: 'a', creditCents: 81234 }] },
     ...over,
   };
 }
@@ -127,9 +127,10 @@ describe('§CREDITO-TIENDA · detalle de la solicitud', () => {
     expect(screen.getByRole('radio', { name: /Transferencia/ })).toBeChecked();
   });
 
-  it('crédito elegido y cartas ya recibidas sin cifra de transferencia del servidor: no se inventa la de la oferta', async () => {
-    vi.spyOn(api, 'getSellRequest').mockResolvedValue(detail({ status: 'verificacion', payoutMethod: 'store_credit', deposit: null }));
+  it('crédito elegido y cartas ya recibidas: «Transferencia» pinta `cashNetCents`, no la cifra de la oferta', async () => {
+    const storeCredit = { bonusPct: 17, grossCents: 70000, shippingFeeCents: 18000, netCents: 52000, cashNetCents: 41_234, canChoose: true, lines: [] };
+    vi.spyOn(api, 'getSellRequest').mockResolvedValue(detail({ status: 'verificacion', payoutMethod: 'store_credit', deposit: null, storeCredit }));
     view();
-    expect(await screen.findByRole('radio', { name: /Transferencia.*Te la confirmamos al revisar/ })).not.toBeChecked();
+    expect(await screen.findByRole('radio', { name: /Transferencia.*MX\$412\.34/ })).not.toBeChecked();
   });
 });

@@ -62,6 +62,7 @@ function creditBlock(
     netCents: Math.max(0, grossCents - shippingFeeCents),
     canChoose,
     lines: credited,
+    cashNetCents: Math.max(0, lines.reduce((s, l) => s + l.cash, 0) - shippingFeeCents),
   };
 }
 

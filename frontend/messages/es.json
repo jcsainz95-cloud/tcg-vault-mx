@@ -13338,7 +13338,6 @@
       "creditLabel": "Crédito en tienda",
       "badge": "{pct} % más",
       "note": "El crédito no vence y no se cambia por dinero. Puedes cambiar tu elección hasta que te paguemos.",
-      "cashPending": "Te la confirmamos al revisar",
       "saving": "Guardando tu elección…",
       "saved": "Guardamos tu elección.",
       "chosenCash": "Te pagaremos por transferencia.",
@@ -13364,7 +13363,6 @@
       "card": "Pagas con tarjeta",
       "paidAll": "Pagar con mi crédito",
       "scope": "El crédito aplica a {types}; no cubre envío.",
-      "scopeGeneric": "El crédito no cubre envío y solo aplica a algunos productos.",
       "type": {
         "raw": "cartas sueltas",
         "graded": "cartas gradeadas",
@@ -13479,7 +13477,12 @@
       },
       "refund": {
         "split": "{card} a tarjeta · {credit} a crédito",
-        "manualSplit": "Transferir {transfer} · {credit} vuelve como crédito"
+        "manualSplit": "Transferir {transfer} · {credit} vuelve como crédito",
+        "toCard": "Regresa a su tarjeta: {amount}",
+        "toTransfer": "Va por transferencia: {amount}",
+        "toCredit": "Vuelve a su crédito en tienda: {amount}",
+        "done": "Reembolso registrado.",
+        "allCredit": "Se devolvieron {amount} al crédito en tienda de {customer}. No hay transferencia que hacer."
       },
       "delete": {
         "title": "Este cliente tiene crédito",

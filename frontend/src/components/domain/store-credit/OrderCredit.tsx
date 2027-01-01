@@ -36,6 +36,23 @@ function Back({ cents }: { cents: number }) {
   );
 }
 
+/**
+ * Panel · vista previa (o resultado) de un reembolso de una compra pagada con crédito: cada parte regresa por donde
+ * entró. Las cifras son las del servidor; las partes en cero no se listan.
+ */
+export function RefundSplitList({ card, transfer, credit }: { card?: number; transfer?: number; credit: number }) {
+  const t = useTranslations('storeCredit.admin.refund');
+  const locale = useLocale() as AppLocale;
+  const rows = ([['toCard', card], ['toTransfer', transfer], ['toCredit', credit]] as const).filter(([, cents]) => !!cents);
+  return (
+    <ul className="tabular flex flex-col gap-1" data-testid="refund-split">
+      {rows.map(([key, cents]) => (
+        <li key={key}>{t(key, { amount: formatMoneyCents(cents!, locale) })}</li>
+      ))}
+    </ul>
+  );
+}
+
 /** Panel · reembolso manual: cuánto se transfiere y cuánto vuelve como crédito (las dos cifras del servidor). */
 export function ManualCreditSplit({ m }: { m: { creditCents?: number; transferCents?: number } }) {
   if (!m.creditCents || m.transferCents == null) return null;

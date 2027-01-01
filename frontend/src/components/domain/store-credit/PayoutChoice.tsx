@@ -10,8 +10,8 @@ import type { SellPayoutMethod } from '@/types/contract';
 export interface PayoutChoiceProps {
   value: SellPayoutMethod;
   onChange: (next: SellPayoutMethod) => void;
-  /** Lo que se transferiría; `null` ⇒ el servidor no manda la cifra vigente y se dice en palabras. */
-  cashCents: number | null;
+  /** Lo que se transferiría (`storeCredit.cashNetCents`). */
+  cashCents: number;
   creditCents: number;
   bonusPct: number;
   disabled?: boolean;
@@ -28,7 +28,7 @@ export function PayoutChoice({ value, onChange, cashCents, creditCents, bonusPct
   const name = useId();
   const noteId = useId();
 
-  const option = (kind: SellPayoutMethod, label: string, cents: number | null, badge?: string) => (
+  const option = (kind: SellPayoutMethod, label: string, cents: number, badge?: string) => (
     <label
       className={cn(
         'flex min-h-[72px] cursor-pointer items-start gap-3 border p-4 has-[:focus-visible]:shadow-focus',
@@ -52,11 +52,7 @@ export function PayoutChoice({ value, onChange, cashCents, creditCents, bonusPct
           {label}
           {badge && <span className="border border-accent px-1.5 font-mono text-[11px] uppercase text-accent">{badge}</span>}
         </span>
-        {cents == null ? (
-          <span className="text-[13px] text-muted">{t('cashPending')}</span>
-        ) : (
-          <span className="tabular font-mono text-[24px] font-medium leading-tight text-text">{formatMoneyCents(cents, locale)}</span>
-        )}
+        <span className="tabular font-mono text-[24px] font-medium leading-tight text-text">{formatMoneyCents(cents, locale)}</span>
       </span>
     </label>
   );

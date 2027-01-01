@@ -3240,6 +3240,8 @@ export interface CaseRefundPreviewDTO {
   shipmentFeeCents: number;
   stripeCents: number | null;
   manualCents: number | null;
+  /** §CREDITO-TIENDA §4: lo que vuelve como crédito (`stripeCents`/`manualCents` ya lo excluyen). */
+  creditCents?: number | null;
   closesShipment: boolean;
   customerHasClabe: boolean;
 }
@@ -3327,6 +3329,9 @@ export interface WithdrawalDeliveredPreviewDTO {
   confirmAboveCents: number;
   limitCents: number;
   confirmation: 'none' | 'reinforced' | 'blocked' | null;
+  /** §CREDITO-TIENDA §4: de `amountCents`, lo que vuelve como crédito y lo que se transfiere (solo con monto). */
+  creditCents?: number;
+  transferCents?: number;
 }
 /** v1.82 (§PNL.3) — `POST /admin/manual-refunds/withdrawal-delivered`. El monto LO CAPTURA el dueño. */
 export interface CreateWithdrawalDeliveredRefundRequest {
@@ -10538,11 +10543,8 @@ export interface SellStoreCreditDTO {
   netCents: number;
   canChoose: boolean;
   lines: { itemId: string; creditCents: number }[];
-  /**
-   * ⚠️ PEDIDO al arquitecto/backend (no está en §6): lo que se transferiría HOY. Con elección `store_credit`
-   * `deposit` viaja `null`, así que sin este campo la opción «Transferencia» no tiene cifra tras recibir las cartas.
-   */
-  cashNetCents?: number | null;
+  /** Neto equivalente en efectivo (lo que se transferiría hoy), también con elección `store_credit`. */
+  cashNetCents: number;
 }
 export interface StoreCreditQuoteDTO {
   balanceCents: number;
@@ -10550,8 +10552,8 @@ export interface StoreCreditQuoteDTO {
   appliedCents: number;
   cardCents: number;
   unavailableReason: 'nothing_eligible' | 'below_card_minimum' | 'frozen' | null;
-  /** ⚠️ PEDIDO (no está en §6): el alcance del dial, para el texto `checkout.scope`. Ausente ⇒ texto genérico. */
-  scope?: StoreCreditScope[];
+  /** El dial `store_credit_scope`: en qué se puede gastar (texto `checkout.scope`). */
+  scope: StoreCreditScope[];
 }
 export interface StoreCreditSplitDTO {
   appliedCents: number;

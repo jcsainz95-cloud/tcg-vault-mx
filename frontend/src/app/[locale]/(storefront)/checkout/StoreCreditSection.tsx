@@ -9,10 +9,12 @@ import { useId } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import type { AppLocale } from '@/i18n/routing';
 import { formatMoneyCents } from '@/lib/format';
-import type { StoreCreditQuoteDTO } from '@/types/contract';
+import type { StoreCreditQuoteDTO, StoreCreditSplitDTO } from '@/types/contract';
 
 export interface StoreCreditSectionProps {
   credit: StoreCreditQuoteDTO;
+  /** El reparto vigente (sesión si la hay, si no la cotización): lo decide el checkout. */
+  split: StoreCreditSplitDTO | null;
   checked: boolean;
   onChange: (next: boolean) => void;
   /** Con un código de descuento aplicado no se puede marcar (§2: no se combinan). */
@@ -23,13 +25,13 @@ export interface StoreCreditSectionProps {
   updating: boolean;
 }
 
-export function StoreCreditSection({ credit, checked, onChange, codeApplied, speiOn, updating }: StoreCreditSectionProps) {
+export function StoreCreditSection({ credit, split, checked, onChange, codeApplied, speiOn, updating }: StoreCreditSectionProps) {
   const t = useTranslations('storeCredit.checkout');
   const locale = useLocale() as AppLocale;
   const id = useId();
   const noteId = useId();
 
-  const types = credit.scope?.length
+  const types = credit.scope.length
     ? new Intl.ListFormat(locale, { type: 'conjunction' }).format(credit.scope.map((s) => t(`type.${s}`)))
     : null;
   // El servidor bajó lo aplicado para dejar el cobro mínimo a la tarjeta (§2): solo se compara, no se calcula.
@@ -59,7 +61,7 @@ export function StoreCreditSection({ credit, checked, onChange, codeApplied, spe
         <span>{t('use', { balance: formatMoneyCents(credit.balanceCents, locale) })}</span>
       </label>
       <div id={noteId} className="pl-8 text-[13px] leading-[1.6] text-muted">
-        <p>{types ? t('scope', { types }) : t('scopeGeneric')}</p>
+        {types && <p>{t('scope', { types })}</p>}
         {codeApplied && <p className="text-text">{t('noCode')}</p>}
         {checked && !codeApplied && <p>{t('noCode')}</p>}
         {checked && speiOn && <p>{t('noSpei')}</p>}
@@ -67,9 +69,9 @@ export function StoreCreditSection({ credit, checked, onChange, codeApplied, spe
       </div>
       <div aria-live="polite">
         {checked && updating && <p className="mt-2 pl-8 font-mono text-[11px] text-muted">{t('updating')}</p>}
-        {checked && !updating && credit.appliedCents > 0 && (
+        {checked && !updating && split && (
           <>
-            <StoreCreditSummary credit={credit} />
+            <StoreCreditSummary credit={split} />
             {leftMinimum && <p className="mt-2 text-[13px] leading-[1.6] text-text">{t('minimum')}</p>}
           </>
         )}

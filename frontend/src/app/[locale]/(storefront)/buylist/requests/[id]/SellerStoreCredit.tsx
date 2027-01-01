@@ -43,17 +43,6 @@ export function useStoreCreditChoice(sellRequestId: string, data: SellRequestDet
   };
 }
 
-/**
- * La cifra de «Transferencia». `deposit` viaja `null` cuando ya se eligió crédito (§6) y `offer.netCents` deja de
- * valer en cuanto revisamos las cartas: entonces no se inventa (`null` ⇒ «te la confirmamos al revisar»).
- */
-export function cashFigure(data: SellRequestDetailDTO): number | null {
-  const server = data.storeCredit?.cashNetCents ?? data.deposit?.netCents;
-  if (server != null) return server;
-  const untouched = data.status === 'ofertada' || data.status === 'aceptada' || data.status === 'en_transito';
-  return untouched ? (data.offer?.netCents ?? null) : null;
-}
-
 export function CreditAmounts({ data, offeredBoughtCount }: { data: SellRequestDetailDTO; offeredBoughtCount: number }) {
   const t = useTranslations('storeCredit.detail');
   const credit = data.storeCredit;

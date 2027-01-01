@@ -13338,7 +13338,6 @@
       "creditLabel": "Store credit",
       "badge": "{pct}% more",
       "note": "Store credit never expires and can't be exchanged for cash. You can change your choice until we pay you.",
-      "cashPending": "Confirmed after review",
       "saving": "Saving your choice…",
       "saved": "Your choice was saved.",
       "chosenCash": "We will pay you by bank transfer.",
@@ -13364,7 +13363,6 @@
       "card": "You pay by card",
       "paidAll": "Pay with store credit",
       "scope": "Store credit applies to {types}; it doesn't cover shipping.",
-      "scopeGeneric": "Store credit doesn't cover shipping and only applies to some products.",
       "type": {
         "raw": "single cards",
         "graded": "graded cards",
@@ -13479,7 +13477,12 @@
       },
       "refund": {
         "split": "{card} to card · {credit} to store credit",
-        "manualSplit": "Transfer {transfer} · {credit} goes back as store credit"
+        "manualSplit": "Transfer {transfer} · {credit} goes back as store credit",
+        "toCard": "Back to their card: {amount}",
+        "toTransfer": "By bank transfer: {amount}",
+        "toCredit": "Back to their store credit: {amount}",
+        "done": "Refund recorded.",
+        "allCredit": "{amount} went back to {customer}''s store credit. There is no transfer to make."
       },
       "delete": {
         "title": "This customer has store credit",

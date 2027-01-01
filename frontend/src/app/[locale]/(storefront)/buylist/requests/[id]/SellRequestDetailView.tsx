@@ -25,7 +25,7 @@ import { BuylistShippingNote } from '@/components/domain/BuylistShippingNote';
 import { FinishLabel } from '../../../_shared/FinishLabel';
 import { SUPPORT_CONTACT_FALLBACK } from '../../../checkout/support-contact';
 import { changedDeposit, LineDeposit, SellerAmounts } from './SellerDeposit';
-import { ConfirmAcceptCredit, CreditAmounts, cashFigure, LineCredit, useStoreCreditChoice } from './SellerStoreCredit';
+import { ConfirmAcceptCredit, CreditAmounts, LineCredit, useStoreCreditChoice } from './SellerStoreCredit';
 import { PayoutChoice } from '@/components/domain/store-credit/PayoutChoice';
 import { readOffer } from './offer-readiness';
 import { SellerLabelBlock } from './SellerLabelBlock';
@@ -404,7 +404,7 @@ function Detail({
               <PayoutChoice
                 value={awaitingAnswer ? credit.choice : (data.payoutMethod ?? 'spei')}
                 onChange={awaitingAnswer ? credit.setChoice : credit.change}
-                cashCents={cashFigure(data)}
+                cashCents={storeCredit.cashNetCents}
                 creditCents={storeCredit.netCents}
                 bonusPct={storeCredit.bonusPct}
                 disabled={isResponding || credit.saving}

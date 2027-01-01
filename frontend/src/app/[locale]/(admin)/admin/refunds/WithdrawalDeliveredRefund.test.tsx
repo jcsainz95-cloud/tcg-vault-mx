@@ -131,6 +131,23 @@ describe('§60.4 · SPEI de UNA carta de un retiro ENTREGADO', () => {
   });
 });
 
+describe('§CREDITO-TIENDA · retiro entregado de una compra pagada con crédito', () => {
+  it('la vista previa dice cuánto se transfiere y cuánto vuelve al crédito', async () => {
+    const base = { paidReferenceCents: 52_000, market: null, referenceCents: 52_000, confirmAboveCents: 104_000, limitCents: 500_000 };
+    vi.spyOn(api, 'previewWithdrawalDeliveredRefund').mockImplementation(async (_id, amountCents) =>
+      amountCents == null
+        ? { ...base, amountCents: null, confirmation: null }
+        : { ...base, amountCents, confirmation: 'none', creditCents: 30_011, transferCents: 21_989 },
+    );
+    const dialog = await toStep3();
+    fireEvent.change(within(dialog).getByTestId('wd-refund-amount'), { target: { value: '520' } });
+    const split = await within(dialog).findByTestId('refund-split', {}, { timeout: 3000 });
+    expect(split).toHaveTextContent(`Va por transferencia: ${money(21_989)}`);
+    expect(split).toHaveTextContent(`Vuelve a su crédito en tienda: ${money(30_011)}`);
+    expect(within(dialog).queryByText(/Todo va por transferencia/)).not.toBeInTheDocument();
+  });
+});
+
 /** WDR-UI-3: una fila `case: null, source: 'withdrawal_delivered'` ⇒ la lista y el detalle pintan sin error. */
 describe('WDR-UI-3 · la cubeta SPEI con `case: null`', () => {
   const row: ManualRefundDTO = {

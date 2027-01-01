@@ -1,5 +1,6 @@
 'use client';
 
+import { RefundSplitList } from '@/components/domain/store-credit/OrderCredit';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
@@ -436,7 +437,7 @@ export function WithdrawalDeliveredRefundDialog({
             />
             <div role="status" aria-live="polite" className="flex flex-col gap-1" data-testid="wd-refund-preview">
               {validAmount && preview.isFetching && !p && <p className="text-muted">{tr('previewLoading')}</p>}
-              {p && <p>{t('step3.allTransfer')}</p>}
+              {p && (p.creditCents ? <RefundSplitList transfer={p.transferCents} credit={p.creditCents} /> : <p>{t('step3.allTransfer')}</p>)}
               {p?.confirmation === 'reinforced' && <p>{tr('reinforcedHint', { amount: formatMoneyCents(p.referenceCents, locale) })}</p>}
               {blocked && p && (
                 <p className="text-accent" role="alert">

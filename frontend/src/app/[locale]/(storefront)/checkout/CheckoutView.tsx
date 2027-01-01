@@ -12,7 +12,7 @@ import { ApiClientError } from '@/lib/api-client';
 import { config } from '@/lib/config';
 import { useCart, type CartV3 } from '@/lib/cart';
 import type { AppLocale } from '@/i18n/routing';
-import type { CheckoutSessionResponse, PaymentMethodKind } from '@/types/contract';
+import type { CheckoutSessionResponse, StoreCreditSplitDTO, PaymentMethodKind } from '@/types/contract';
 import { formatMoneyCents } from '@/lib/format';
 import { Link } from '@/i18n/navigation';
 import { AmountBreakdown } from '@/components/ui/AmountBreakdown';
@@ -133,6 +133,8 @@ export function CheckoutView() {
   // §CREDITO-TIENDA: «Usar mi crédito». No se combina con código ni con SPEI (§2).
   const [useCredit, setUseCredit] = useState(false);
   const [paidWithCredit, setPaidWithCredit] = useState(false);
+  /** El reparto que se mandó en la sesión en vuelo: la pantalla no cambia aunque la cotización se relea. */
+  const [sentSplit, setSentSplit] = useState<StoreCreditSplitDTO | null>(null);
   const tCredit = useTranslations('storeCredit.checkout');
   const useSpei = speiOn && paymentMethod === 'spei' && !useCredit;
   // §SPEI (QA F1): si el servidor deja de ofrecer SPEI tras elegirlo, el método vuelve a tarjeta y se avisa en una línea.
@@ -328,8 +330,9 @@ export function CheckoutView() {
   }
 
   async function pay() {
-    // 💰 SUR-5: mientras se re-cotiza, lo que está en pantalla es el total viejo: no se crea sesión.
-    if (payInFlight.current || query.isPlaceholderData) return;
+    // 💰 SUR-5: mientras se re-cotiza, lo que está en pantalla es el total viejo: no se crea sesión. Con la casilla
+    // marcada tampoco mientras se relee el crédito: saldría una sesión SIN crédito (p. ej. por «Reintentar»).
+    if (payInFlight.current || query.isPlaceholderData || creditUpdating) return;
     payInFlight.current = true;
     setCreating(true);
     setPayError(null);
@@ -349,6 +352,7 @@ export function CheckoutView() {
     }
     const bought: CartV3 = { ids: cart.ids, accessories: cart.accessories, deckPulls: cart.deckPulls };
     boughtRef.current = bought;
+    setSentSplit(applyingCredit ? { appliedCents: credit.appliedCents, cardCents: credit.cardCents } : null);
     try {
       // 💰 §DSC.6: el código confirmado (sin él, el cuerpo de hoy).
       // §LAK/§SPEI: sin elegir nada nuevo, la MISMA llamada de hoy (ni un argumento de más).
@@ -378,7 +382,7 @@ export function CheckoutView() {
       if (res.storeCredit && res.storeCredit.cardCents === 0 && !res.stripe) {
         // §CREDITO-TIENDA: todo con crédito ⇒ el servidor ya lo liquida; sin Stripe.
         setOutcome(null);
-        cart.clear();
+        cart.removePurchased(bought);
         setPaidWithCredit(true);
         setPaid(true);
         trackPurchase(res.orderId, res.breakdown, quote?.items, quote?.accessoryLines);
@@ -475,17 +479,30 @@ export function CheckoutView() {
   const requoting = query.isPlaceholderData;
   // 💰 SUR-QA-2: mientras se crea la sesión o está abierto el pago, el carrito no se toca.
   const cartLocked = creating || !!session;
+  // 💰 §CREDITO-TIENDA: lo que se pinta es lo de la SESIÓN (abierta o en vuelo); sin sesión, lo de la cotización.
+  const split: StoreCreditSplitDTO | null = session
+    ? session.storeCredit && session.storeCredit.appliedCents > 0
+      ? session.storeCredit
+      : null
+    : creating
+      ? sentSplit
+      : applyingCredit
+        ? credit
+        : null;
+  const shownBreakdown = session?.breakdown ?? data?.breakdown;
+  const stale = requoting && !session;
+  const dueCents = split ? split.cardCents : (shownBreakdown?.totalCents ?? 0);
   const payLabel = creating
     ? t('preparing')
-    : applyingCredit && credit.cardCents === 0
-    ? tCredit('paidAll')
-    : applyingCredit && !requoting
-    ? t('pay', { amount: formatMoneyCents(credit.cardCents, locale) })
-    : useSpei
-      ? t('paymentMethod.speiPay')
-      : data && !requoting
-        ? t('pay', { amount: formatMoneyCents(data.breakdown.totalCents, locale) })
-        : t('payNoAmount');
+    : split && split.cardCents === 0
+      ? tCredit('paidAll')
+      : split && !stale
+        ? t('pay', { amount: formatMoneyCents(split.cardCents, locale) })
+        : useSpei
+          ? t('paymentMethod.speiPay')
+          : data && !stale
+            ? t('pay', { amount: formatMoneyCents(dueCents, locale) })
+            : t('payNoAmount');
 
   // §15.9: «Pagar» apagado hasta tener dirección, y nunca mudo (mientras se lee la libreta, lo dice).
   const addressBlocked = vaultAddress.status !== 'ready';
@@ -594,17 +611,20 @@ export function CheckoutView() {
               )}
 
               {credit && (
-                <StoreCreditSection
-                  credit={credit}
-                  checked={useCredit}
-                  onChange={(on) => {
-                    setUseCredit(on);
-                    setPayError(null);
-                  }}
-                  codeApplied={!!dsc.code}
-                  speiOn={speiOn}
-                  updating={creditUpdating}
-                />
+                <CartLock locked={cartLocked}>
+                  <StoreCreditSection
+                    credit={credit}
+                    split={split}
+                    checked={useCredit}
+                    onChange={(on) => {
+                      setUseCredit(on);
+                      setPayError(null);
+                    }}
+                    codeApplied={!!dsc.code}
+                    speiOn={speiOn}
+                    updating={creditUpdating && !cartLocked}
+                  />
+                </CartLock>
               )}
 
               {speiOn && !useCredit && (
@@ -678,8 +698,8 @@ export function CheckoutView() {
                 {/* Artboard: cabecera «Resumen» con regla fuerte de cierre. */}
                 <h2 className="eyebrow border-b border-border-strong pb-4 text-text">{t('summary')}</h2>
                 <div className="mt-5">
-                  <AmountBreakdown breakdown={data.breakdown} variant="purchase" discount={dsc.applied} updating={requoting} />
-                  {applyingCredit && <StoreCreditSummary credit={credit} />}
+                  <AmountBreakdown breakdown={shownBreakdown!} variant="purchase" discount={dsc.applied} updating={stale} />
+                  {split && <StoreCreditSummary credit={split} />}
                 </div>
 
                 {/* ⛔ Sin segunda copia de `afterPayment` aquí (B-3b, gate de release s5): DESIGN_SYSTEM §15.3
@@ -733,14 +753,14 @@ export function CheckoutView() {
               ? t('discount.barVault', { amount: formatMoneyCents(dsc.applied.discountCents, locale) })
               : ''
           }
-          totalLabel={requoting ? t('updatingTotal') : formatMoneyCents(applyingCredit ? credit.cardCents : data.breakdown.totalCents, locale)}
-          totalCaption={applyingCredit ? tCredit('card') : undefined}
+          totalLabel={stale ? t('updatingTotal') : formatMoneyCents(dueCents, locale)}
+          totalCaption={split ? tCredit('card') : undefined}
           payLabel={
             creating
               ? t('preparing')
               : useSpei
                 ? t('paymentMethod.speiPay')
-                : applyingCredit && credit.cardCents === 0
+                : split && split.cardCents === 0
                   ? tCredit('paidAll')
                   : t('payNoAmount')
           }
@@ -756,8 +776,8 @@ export function CheckoutView() {
           onPay={pay}
           breakdown={
             <>
-              <AmountBreakdown breakdown={data.breakdown} variant="purchase" discount={dsc.applied} updating={requoting} />
-              {applyingCredit && <StoreCreditSummary credit={credit} />}
+              <AmountBreakdown breakdown={shownBreakdown!} variant="purchase" discount={dsc.applied} updating={stale} />
+              {split && <StoreCreditSummary credit={split} />}
             </>
           }
         />

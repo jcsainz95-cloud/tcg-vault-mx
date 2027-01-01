@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { PICKING_SUMMARY_KEY } from '@/hooks/usePickingSummary';
 import { getCaseRefundPreview, getLocations, getReplacementCase, refundCase, replaceCase, voidCase } from '@/lib/api';
+import { RefundSplitList } from '@/components/domain/store-credit/OrderCredit';
 import { asApiError } from '@/lib/api-client';
 import { useRole } from '@/lib/role';
 import { QueryState, useErrorMessage } from '@/components/ui/QueryState';
@@ -516,6 +517,7 @@ function RefundCaptureDialog({
   const retypeRef = useRef<HTMLInputElement>(null);
   const getMessage = useErrorMessage('operator');
 
+  const tCredit = useTranslations('storeCredit.admin.refund');
   const amountCents = pesosToCents(amountText);
   const validAmount = amountCents !== null && Number.isInteger(amountCents) && amountCents >= 1;
   const debouncedAmount = useDebouncedValue(validAmount ? amountCents : null, 400);
@@ -564,6 +566,20 @@ function RefundCaptureDialog({
       const stripeRows = res.refunds.filter((r) => r.kind === 'case_refund');
       const stripe = stripeRows.reduce((s, r) => s + r.amountCents, 0);
       const manual = res.manualRefunds.reduce((s, m) => s + m.amountCents, 0);
+      const link = manual > 0 && res.manualRefunds[0] ? { href: `/admin/manual-refunds/${res.manualRefunds[0].id}`, label: t('refund.resultLink') } : undefined;
+      // §CREDITO-TIENDA §4: las filas traen el total (crédito incluido); el reparto que se dice es el de la vista previa.
+      if (p?.creditCents) {
+        const parts = [
+          [p.stripeCents, 'toCard'],
+          [p.manualCents, 'toTransfer'],
+          [p.creditCents, 'toCredit'],
+        ] as const;
+        onDone(
+          [tCredit('done'), ...parts.filter(([c]) => !!c).map(([c, key]) => tCredit(key, { amount: formatMoneyCents(c!, locale) }))],
+          p.manualCents ? link : undefined,
+        );
+        return;
+      }
       const stripeState = stripeRows.length === 0 ? 'none' : stripeRows.some((r) => r.status === 'requested') ? 'requested' : 'submitted';
       const line = t('refund.result', {
         amount: formatMoneyCents(res.case.refundCapture?.amountCents ?? amountCents ?? 0, locale),
@@ -573,7 +589,7 @@ function RefundCaptureDialog({
         manualAmount: formatMoneyCents(manual, locale),
         closed: res.shipment?.closed ? 'yes' : 'no',
       });
-      onDone([line], manual > 0 && res.manualRefunds[0] ? { href: `/admin/manual-refunds/${res.manualRefunds[0].id}`, label: t('refund.resultLink') } : undefined);
+      onDone([line], link);
     },
     onError: (e) => {
       const err = asApiError(e);
@@ -713,7 +729,10 @@ function RefundCaptureDialog({
           />
           <div role="status" aria-live="polite" data-testid="case-refund-preview" className="flex flex-col gap-1">
             {validAmount && preview.isFetching && !p && <p className="text-muted">{t('refund.previewLoading')}</p>}
-            {p && stripeShown !== null && manualShown !== null && (
+            {p && stripeShown !== null && manualShown !== null && !!p.creditCents && (
+              <RefundSplitList card={stripeShown} transfer={manualShown} credit={p.creditCents} />
+            )}
+            {p && stripeShown !== null && manualShown !== null && !p.creditCents && (
               <p className="tabular">
                 {manualShown === 0
                   ? t('refund.previewAllCard', { stripe: formatMoneyCents(stripeShown, locale) })

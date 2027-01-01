@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
 import { setStoredUser } from '@/lib/session';
 import * as api from '@/lib/api';
 import { ApiClientError } from '@/lib/api-client';
 import { resetMockDiscounts } from '@/lib/mock/discounts';
-import type { UserDTO } from '@/types/contract';
+import { breakdownOf } from '@/test/accessories.testkit';
+import type { CheckoutSessionResponse, UserDTO } from '@/types/contract';
 
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ href, children, ...props }: { href: string; children: React.ReactNode }) => (
@@ -104,5 +106,75 @@ describe('§CREDITO-TIENDA · checkout con cuenta', () => {
     await within(aside()).findByTestId('amount-breakdown-discount');
     await waitFor(() => expect(screen.getByRole('checkbox', { name: /Usar mi crédito/ })).toBeDisabled());
     expect(screen.getByTestId('store-credit-section')).toHaveTextContent('no se combina con códigos');
+  });
+});
+
+/** La casilla y las cifras mientras se crea la sesión y con el pago abierto: manda la SESIÓN. */
+describe('§CREDITO-TIENDA · sesión en vuelo y pago abierto', () => {
+  const refocus = () =>
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+
+  async function checked(balance: string) {
+    window.localStorage.setItem('tcg.mock.storeCredit', 'on');
+    window.localStorage.setItem('tcg.mock.storeCredit.balance', balance);
+    const user = userEvent.setup();
+    await ready();
+    await user.click(screen.getByRole('checkbox', { name: /Usar mi crédito/ }));
+    await within(aside()).findByTestId('store-credit-summary');
+    return user;
+  }
+
+  it('casilla apagada en vuelo y con el pago abierto; el total no cambia aunque se relea la cotización', async () => {
+    let resolve!: (v: CheckoutSessionResponse) => void;
+    vi.spyOn(api, 'createCheckoutSession').mockReturnValue(new Promise((r) => (resolve = r)));
+    const quote = vi.spyOn(api, 'getCheckoutQuote');
+    const user = await checked('5000');
+    const shown = within(aside()).getByTestId('store-credit-summary').textContent;
+    const box = screen.getByRole('checkbox', { name: /Usar mi crédito/ });
+    await user.click(within(aside()).getByRole('button', { name: /Pagar/ }));
+    expect(box).toBeDisabled();
+
+    // Otra pestaña gasta saldo: la cotización releída ya no dice lo mismo, la pantalla sí.
+    window.localStorage.setItem('tcg.mock.storeCredit.balance', '100');
+    const before = quote.mock.calls.length;
+    refocus();
+    await waitFor(() => expect(quote.mock.calls.length).toBeGreaterThan(before));
+    await act(() => new Promise((r) => setTimeout(r, 400)));
+    expect(within(aside()).getByTestId('store-credit-summary').textContent).toBe(shown);
+
+    await act(async () =>
+      resolve({
+        orderId: 'ord-1',
+        orderNumber: 'TCG-000300',
+        breakdown: breakdownOf(55_000, 0, 55_555),
+        storeCredit: { appliedCents: 4_444, cardCents: 51_111 },
+        stripe: { paymentIntentId: 'pi_cr', clientSecret: 'cs_cr' },
+      } as unknown as CheckoutSessionResponse),
+    );
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(money(51_111));
+    const side = screen.getByRole('complementary', { hidden: true });
+    const summary = within(side).getByTestId('store-credit-summary');
+    expect(summary).toHaveTextContent(money(4_444));
+    expect(summary).toHaveTextContent(money(51_111));
+    expect(within(side).getByTestId('amount-breakdown')).toHaveTextContent(money(55_555));
+    expect(screen.getByRole('checkbox', { name: /Usar mi crédito/, hidden: true })).toBeDisabled();
+  });
+
+  it('con la casilla marcada y el crédito releyéndose, «Reintentar» no crea una sesión sin crédito', async () => {
+    const session = vi
+      .spyOn(api, 'createCheckoutSession')
+      .mockRejectedValue(new ApiClientError(409, { code: 'PAYMENT_IN_PROGRESS', message: 'x' }));
+    const user = await checked('5000');
+    await user.click(within(aside()).getByRole('button', { name: /Pagar/ }));
+    const retry = await within(aside()).findByRole('button', { name: /intentar|reintentar/i });
+    const quote = vi.spyOn(api, 'getCheckoutQuote').mockReturnValue(new Promise(() => {}));
+    refocus();
+    await waitFor(() => expect(quote).toHaveBeenCalled());
+    await user.click(retry);
+    expect(session).toHaveBeenCalledTimes(1);
   });
 });
