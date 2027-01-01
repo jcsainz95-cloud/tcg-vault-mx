@@ -28,7 +28,7 @@
  *
  * El dinero que se calcula (línea, neto, reparto, mínimo de tarjeta) vive en `common/store-credit.ts`, no aquí.
  */
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Prisma, Role, StoreCreditEntry, StoreCreditEntryKind } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
@@ -86,6 +86,8 @@ interface EntryData {
 
 @Injectable()
 export class StoreCreditService {
+  private readonly logger = new Logger(StoreCreditService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
@@ -261,6 +263,36 @@ export class StoreCreditService {
       actorUserId: input.actorUserId,
     });
     return { applied: true, entry };
+  }
+
+  /**
+   * §2.2 (a)/(c) — cuadra cada saldo con el libro. Manda el libro; si su suma fuera negativa la cuenta se congela (no gasta).
+   * Deja bitácora y `logger.error` por cada descuadre.
+   */
+  async reconcileAccounts(now = new Date()): Promise<{ corrected: number; frozen: number }> {
+    const off = await this.prisma.$queryRaw<{ userId: string }[]>`
+      SELECT a."userId" FROM "StoreCreditAccount" a
+      LEFT JOIN (SELECT "userId", SUM("amountCents") AS s FROM "StoreCreditEntry" GROUP BY "userId") e ON e."userId" = a."userId"
+      WHERE a."balanceCents" <> COALESCE(e.s, 0)`;
+    let corrected = 0;
+    let frozen = 0;
+    for (const { userId } of off) {
+      await this.prisma.$transaction(async (tx) => {
+        const account = await this.lockAccount(tx, userId);
+        const sum = (await tx.storeCreditEntry.aggregate({ where: { userId }, _sum: { amountCents: true } }))._sum.amountCents ?? 0;
+        if (sum === account.balanceCents || (sum < 0 && account.frozenAt && account.balanceCents === 0)) return;
+        const data = sum < 0 ? { balanceCents: 0, frozenAt: account.frozenAt ?? now } : { balanceCents: sum };
+        await tx.storeCreditAccount.update({ where: { userId }, data });
+        if (sum < 0) frozen += 1;
+        else corrected += 1;
+        this.logger.error(`store-credit: descuadre de la cuenta ${userId} (saldo ${account.balanceCents}, libro ${sum})${sum < 0 ? '; CONGELADA' : '; corregido al libro'}`);
+        await this.audit.log(
+          { actorUserId: null, actorRole: null, action: 'store_credit.reconcile_mismatch', entityType: 'User', entityId: userId, after: { balanceCents: account.balanceCents, ledgerCents: sum } },
+          tx,
+        );
+      });
+    }
+    return { corrected, frozen };
   }
 
   // ── Lecturas y endpoints (§6) ───────────────────────────────────────────────────────────────────────
@@ -470,4 +502,17 @@ export class StoreCreditService {
     // PROJECTION-EXEMPT: fila interna para el llamador (B1-B3); los endpoints la proyectan (`myStatement`, `adminRows`).
     return tx.storeCreditEntry.create({ data: { ...data, userId: account.userId, balanceAfterCents: after } });
   }
+}
+
+/** Los movimientos solo usan la `tx` del llamador: esta instancia sirve a las funciones puras de transacción (sin DI). */
+const txOnly = new StoreCreditService(undefined as unknown as PrismaService, undefined as unknown as SettingsService, undefined as unknown as AuditService);
+
+/**
+ * §2.1 «Liberar» — para quien no tiene DI (`failPendingOrder`, el único escritor de `pending → failed`). Mismo patrón que
+ * `releaseOrderRedemption`: los dobles unitarios sin el delegado no tienen apartado que soltar.
+ */
+export async function releaseOrderStoreCredit(tx: unknown, orderId: string): Promise<void> {
+  const db = tx as Partial<Tx>;
+  if (!db.storeCreditHold) return;
+  await txOnly.release(db as Tx, { orderId });
 }

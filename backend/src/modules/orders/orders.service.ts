@@ -65,6 +65,10 @@ import {
 import { reserveAccessories } from './accessory-stock';
 import { accountAccessoryResponse, hasAccessoryCart, ownAccessoryOrderIds, ownAccessoryReservations, sameAccessoryCartOf } from './account-accessory-cart';
 import { frozenPieceDiscountsOf, orderDiscountOf, sameCodeAsOrder } from '../discounts/redemption';
+import { releaseOrderStoreCredit, StoreCreditService } from '../store-credit/store-credit.service';
+import { PaymentsService } from '../payments/payments.service';
+import { cardChargeCents, isCreditCoveredPending, storeCreditSplitOf } from '../../common/store-credit';
+import { planCheckoutCredit, storeCreditChanged } from './checkout-store-credit';
 import { representableOrThrow as representableOrThrowPure } from './representable';
 import { normalizeEmail } from './guest-privacy';
 import { assertVaultPurchaseAddress } from './vault-address';
@@ -120,6 +124,16 @@ export interface UnavailableCartItemDTO {
  * quotes (`null` si no hay). Con más de una orden propia solapada describe la MÁS RECIENTE y
  * `coversCart:false`. `expired` = `reservedUntil <= now` (aún no barrida): sigue siendo propia.
  */
+/** §CREDITO-TIENDA §6 — `storeCredit` de la cotización (`scope` = dial, para el texto del front). */
+export interface StoreCreditQuoteView {
+  balanceCents: number;
+  eligibleCents: number;
+  appliedCents: number;
+  cardCents: number;
+  unavailableReason: 'nothing_eligible' | 'below_card_minimum' | 'frozen' | null;
+  scope: string[];
+}
+
 export interface OwnReservationDTO {
   orderId: string;
   orderNumber: string | null;
@@ -163,7 +177,9 @@ export interface CheckoutSessionResult {
   /** Tarjeta: siempre. Con `paymentMethod:'spei'` NO viene (§SPEI B.3: sin `clientSecret`; las instrucciones van en `payment`). */
   stripe?: { paymentIntentId: string; clientSecret: string };
   /** §SPEI B.3: con `spei`, las instrucciones de transferencia (CLABE, banco, referencia, monto exacto, plazo, enlace de Stripe). */
-  payment?: SpeiPaymentBlock | null;
+  payment?: SpeiPaymentBlock | { method: 'store_credit'; status: 'paid' } | null;
+  /** 💰 §CREDITO-TIENDA §6: solo si la petición usó crédito. Con `cardCents = 0` NO viaja `stripe`. */
+  storeCredit?: { appliedCents: number; cardCents: number };
   /** `true` SOLO en el `200` de reuso (misma orden, mismo PaymentIntent, TTL renovado). */
   reused: boolean;
   /** Hasta cuándo es tuya la reserva. */
@@ -188,6 +204,7 @@ export interface OwnReservation {
 
 /** v1.68 — qué decidió la transacción de checkout bajo la puerta (§4-R.2). */
 type SessionOutcome =
+  | { kind: 'credit_paid'; order: Order }
   | { kind: 'reused'; order: Order; reservedUntil: Date; part: SessionAccessoryPart | null }
   | {
       kind: 'created';
@@ -293,6 +310,10 @@ export class OrdersService {
     // §SPEI (API_CONTRACT_LAK_SPEI §B): capacidad, plazo y correos de la transferencia. `@Optional()`: los unitarios construyen el servicio a mano;
     // sin él, un checkout con `paymentMethod:'spei'` responde `409 SPEI_UNAVAILABLE` (nunca cobra por un método que no se puede conciliar).
     @Optional() private readonly spei?: SpeiService,
+    // 💰 §CREDITO-TIENDA: apartar el crédito y liquidar la compra 100 % con crédito (el MISMO cuerpo del webhook). `@Optional()`
+    // por los unitarios; sin ellos, un checkout CON crédito falla en voz alta.
+    @Optional() private readonly storeCredit?: StoreCreditService,
+    @Optional() private readonly payments?: PaymentsService,
     // 💰 §BOVEDA-WA-ACC (2.1): el validador de `deckPulls` (paquete de energías a bóveda). `@Optional()` por los unitarios a mano;
     // sin él, un carrito CON `deckPulls` lanza (⛔ nunca se cobra un paquete sin validar).
     @Optional() private readonly decksMeta?: DecksMetaService,
@@ -814,6 +835,81 @@ export class OrdersService {
     return { items: previews, breakdown, unavailableItems, ownReservation, ...(withAcc ? this.accessoryQuoteFields(acc, acc.accessoryLines) : {}) };
   }
 
+  /**
+   * 💰 §CREDITO-TIENDA §6 — añade `storeCredit` a una cotización ya armada: `null` sin saldo; con saldo siempre viaja (sin
+   * `useStoreCredit`, `appliedCents 0`). El crédito apartado por una reserva PROPIA de este carrito cuenta como disponible, y
+   * si la cotización es la congelada de esa orden, se muestra lo apartado (lo que el reuso conserva).
+   */
+  async withStoreCredit<
+    T extends {
+      items: { inventoryItemId: string; unitPriceCents: number }[];
+      breakdown: BreakdownDTO;
+      ownReservation: OwnReservationDTO | null;
+      accessoryLines?: { lineTotalCents: number }[];
+      energyBundles?: { priceCents: number }[];
+    },
+  >(res: T, userId: string, opts: { useStoreCredit: boolean; withCode: boolean }): Promise<T & { storeCredit?: StoreCreditQuoteView | null }> {
+    const credit = this.storeCredit;
+    if (!credit) return res;
+    const db = this.prisma as unknown as Prisma.TransactionClient;
+    const ids = res.items.map((i) => i.inventoryItemId);
+    const own = await db.inventoryItem.findMany({
+      where: { id: { in: ids }, status: 'reserved', reservedByOrder: { userId, status: 'pending' } },
+      select: { reservedByOrderId: true },
+    });
+    const accOrderIds = (res.accessoryLines?.length ?? 0) + (res.energyBundles?.length ?? 0) > 0 ? await ownAccessoryOrderIds(db, userId) : [];
+    const orderIds = [...new Set([...own.map((o) => o.reservedByOrderId as string), ...accOrderIds])];
+    const holds = orderIds.length
+      ? await db.storeCreditHold.findMany({
+          where: { orderId: { in: orderIds }, userId, status: 'reserved' },
+          select: { orderId: true, amountCents: true, order: { select: { totalCents: true } } },
+        })
+      : [];
+    // Una orden 100 % con crédito ya está pagada: su apartado no vuelve.
+    const returnable = holds.filter((h) => h.amountCents < h.order.totalCents);
+    const types = await db.inventoryItem.findMany({ where: { id: { in: ids } }, select: { id: true, productType: true } });
+    const typeOf = new Map(types.map((t) => [t.id, t.productType as string]));
+    const plan = await planCheckoutCredit(db, credit, {
+      userId,
+      lines: res.items.map((i) => ({ productType: typeOf.get(i.inventoryItemId) ?? '', unitPriceCents: i.unitPriceCents })),
+      accessoryCents:
+        (res.accessoryLines ?? []).reduce((a, l) => a + l.lineTotalCents, 0) + (res.energyBundles ?? []).reduce((a, b) => a + b.priceCents, 0),
+      totalCents: res.breakdown.totalCents,
+      ownHeldCents: returnable.reduce((a, h) => a + h.amountCents, 0),
+    });
+    if (plan.balanceCents <= 0) return { ...res, storeCredit: null };
+    const frozen = returnable.find((h) => h.orderId === res.ownReservation?.orderId && h.order.totalCents === res.breakdown.totalCents);
+    const applied = !opts.useStoreCredit || opts.withCode ? 0 : (frozen?.amountCents ?? plan.appliedCents);
+    return {
+      ...res,
+      storeCredit: {
+        balanceCents: plan.balanceCents,
+        eligibleCents: plan.eligibleCents,
+        appliedCents: applied,
+        cardCents: res.breakdown.totalCents - applied,
+        unavailableReason: frozen && applied > 0 ? null : plan.unavailableReason,
+        scope: plan.scope,
+      },
+    };
+  }
+
+  private requireStoreCredit(): { credit: StoreCreditService; payments: PaymentsService } {
+    if (!this.storeCredit || !this.payments) throw new Error('StoreCreditService/PaymentsService no inyectados en OrdersService');
+    return { credit: this.storeCredit, payments: this.payments };
+  }
+
+  /**
+   * 💰 §CREDITO-TIENDA §2.1 — liquida una compra pagada 100 % con crédito (cuerpo único de `PaymentsService`). ⛔ Nunca
+   * lanza: el crédito ya salió del saldo, así que un fallo lo reintenta `store-credit-sweep`.
+   */
+  async settleStoreCreditOrder(orderId: string): Promise<void> {
+    try {
+      await this.requireStoreCredit().payments.settleCreditCoveredOrder(orderId);
+    } catch (e) {
+      this.logger.error(`store-credit: no se pudo liquidar el pedido ${orderId} (lo reintenta el barrido): ${(e as Error).message}`);
+    }
+  }
+
   /** §BOVEDA-WA-ACC: la parte aditiva del quote con accesorios (la misma forma que el del invitado, sin caja ni envío). */
   private accessoryQuoteFields(acc: QuoteAccessoryPart, accessoryLines: QuoteAccessoryPart['accessoryLines']) {
     return {
@@ -1322,7 +1418,7 @@ export class OrdersService {
     if (!order.stripePaymentIntentId) {
       const created = await this.attachPaymentIntent({
         orderId: order.id,
-        amountCents: order.totalCents,
+        amountCents: cardChargeCents(order),
         metadata,
         inventoryItemIds,
       });
@@ -1398,9 +1494,14 @@ export class OrdersService {
     for (const [orderId, itemIds] of byOrder) {
       const order = await this.prisma.order.findUnique({
         where: { id: orderId },
-        select: { id: true, orderNumber: true, status: true, stripePaymentIntentId: true, settledAt: true, createdAt: true, paymentMethod: true, paymentExpiresAt: true },
+        select: { id: true, orderNumber: true, status: true, stripePaymentIntentId: true, settledAt: true, createdAt: true, paymentMethod: true, paymentExpiresAt: true, totalCents: true, creditAppliedCents: true },
       });
       if (!order) continue;
+      // 💰 §CREDITO-TIENDA §2.1: pagada 100 % con crédito ⇒ el barrido NO la vence: la liquida.
+      if (isCreditCoveredPending(order)) {
+        await this.settleStoreCreditOrder(orderId);
+        continue;
+      }
       // 💰 v1.80.8.6 (§M4-SHIP.18.12 (5)) — cierra el ruido de `SSL-R1`: orden `refunded` NUNCA liquidada. ⛔ Sin
       // `closePaymentIntent` (el PI de un cargo reembolsado está `succeeded`: cancelar lanza — era el `error` perpetuo) y
       // ⛔ sin `log error`. Mismo cuerpo de liberación que el reembolso total (`refund_release`).
@@ -1549,6 +1650,7 @@ export class OrdersService {
         SELECT status::text AS status, "settledAt", "orderNumber" FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
       if (!row || row.status !== 'refunded' || row.settledAt !== null) return 0;
       const released = await releaseReservedOfUnsettledRefund(tx, orderId, 'sweep', null, { lockedReservedIds, orderNumber: row.orderNumber });
+      await releaseOrderStoreCredit(tx, orderId); // §CREDITO-TIENDA §2.1: la orden nunca liquidada suelta su apartado
       return released.length;
     });
   }
@@ -1872,11 +1974,24 @@ export class OrdersService {
       /** 💰 §BOVEDA-WA-ACC (2.1, BWA-5): accesorios y paquete de energías a bóveda. */
       accessoryLines?: readonly AccessoryLineInput[];
       deckPulls?: readonly DeckPullInput[];
+      /** 💰 §CREDITO-TIENDA §2: pagar con crédito, y el importe que la pantalla mostró. */
+      useStoreCredit?: boolean;
+      expectedCreditCents?: number;
     } = {},
   ): Promise<CheckoutSessionResult & { discount?: DiscountQuoteDTO }> {
     // §LAK A.2: «Recoger en persona» solo existe para compra a domicilio; con destino bóveda ⇒ 400 (la carta no sale, no hay nada que recoger).
     if (opts.fulfillment === 'pickup_lak') {
       throw BusinessException.validation('VALIDATION_ERROR', 'In-person pickup is only available for home purchases, not for the vault', { field: 'fulfillment' });
+    }
+    // 💰 §CREDITO-TIENDA §2/§6: antes de cualquier efecto. El crédito no se combina con código ni con SPEI.
+    const useCredit = opts.useStoreCredit === true;
+    const expectedCredit = opts.expectedCreditCents ?? 0;
+    if (useCredit) {
+      if (opts.expectedCreditCents === undefined) {
+        throw BusinessException.badRequest('VALIDATION_ERROR', 'expectedCreditCents is required with useStoreCredit', { field: 'expectedCreditCents' });
+      }
+      const other = normalizeDiscountCode(opts.discountCode) !== null ? 'discount_code' : opts.paymentMethod === 'spei' ? 'spei' : null;
+      if (other) throw BusinessException.validation('STORE_CREDIT_NOT_COMBINABLE', 'Store credit cannot be combined', { with: other });
     }
     // 💰 §BOVEDA-DIRECCION (§2): antes de CUALQUIER efecto (intento de código, reserva, sustitución, `nextval`, PaymentIntent).
     await assertVaultPurchaseAddress(this.prisma, userId);
@@ -1910,6 +2025,9 @@ export class OrdersService {
       // Un carrito de SOLO accesorios no tiene piezas que lo delaten: las órdenes propias que apartan accesorios entran también
       // (se reusan si son el MISMO carrito, o se sustituyen). Sin accesorios en la petición, solo las de por piezas (hoy).
       const own = withAccessories ? [...ownByItems, ...(await ownAccessoryReservations(tx, userId, now, new Set(ownByItems.map((o) => o.order.id))))] : ownByItems;
+      // 💰 §CREDITO-TIENDA §2.1: una propia pagada 100 % con crédito ⛔ no se sustituye ni se reusa: se liquida y 409.
+      const paid = own.find((o) => isCreditCoveredPending(o.order));
+      if (paid) return { kind: 'credit_paid', order: paid.order };
       // 💰 §AC.19.4 pasos 2–3 — accesorio inexistente/inactivo ⇒ 409; paquete inválido ⇒ 422, ANTES de crear nada.
       const part = withAccessories
         ? await sessionAccessoryPart(tx, this.decksMeta, {
@@ -1924,7 +2042,9 @@ export class OrdersService {
         this.isReusable(own[0], inventoryItemIds) &&
         (await sameAccessoryCartOf(tx, own[0].order.id, part)) &&
         (await sameCodeAsOrder(tx, own[0].order.id, code)) &&
-        own[0].order.paymentMethod === (speiPrep ? 'spei' : 'card')
+        own[0].order.paymentMethod === (speiPrep ? 'spei' : 'card') &&
+        // §CREDITO-TIENDA §2.1: el reuso conserva lo apartado; si no es lo que la pantalla mostró, se sustituye.
+        own[0].order.creditAppliedCents === (useCredit ? expectedCredit : 0)
       ) {
         const reservedUntil = await this.renewReservation(tx, own[0].order.id, now);
         return { kind: 'reused', order: own[0].order, reservedUntil, part };
@@ -1969,6 +2089,21 @@ export class OrdersService {
         const unit = applied.priced.unitDiscountCents;
         breakdown = applied.priced.breakdown;
         lines = orderItemsData.map((l) => chargedPieceLine(l, unit));
+      }
+      // 💰 §CREDITO-TIENDA §2: el crédito es FORMA DE PAGO (el desglose no cambia). Se calcula tras sustituir las propias.
+      const typeOf = new Map(items.map((i) => [i.id, i.productType as string]));
+      const planCredit = () =>
+        planCheckoutCredit(tx, this.requireStoreCredit().credit, {
+          userId,
+          lines: orderItemsData.map((l) => ({ productType: typeOf.get(l.inventoryItemId) ?? '', unitPriceCents: l.unitPriceCents })),
+          accessoryCents: part?.subtotalCents ?? 0,
+          totalCents: breakdown.totalCents,
+        });
+      let creditCents = 0;
+      if (useCredit) {
+        const plan = await planCredit();
+        if (plan.appliedCents !== expectedCredit) throw storeCreditChanged(plan.appliedCents, plan.cardCents);
+        creditCents = plan.appliedCents;
       }
       // v1.21 (M-25): el número legible sale de la secuencia (nextval es no transaccional; un hueco
       // en la secuencia es inocuo, un número duplicado no). Solo se consume si se crea orden, y se pide
@@ -2020,6 +2155,16 @@ export class OrdersService {
         },
       });
       if (applied) await applied.reserve({ orderId: created.id });
+      // 💰 §CREDITO-TIENDA §2.1: apartar (CAS sobre el saldo), tras insertar la orden y ANTES de reservar piezas.
+      if (creditCents > 0) {
+        try {
+          await this.requireStoreCredit().credit.hold(tx, { userId, orderId: created.id, amountCents: creditCents });
+        } catch (e) {
+          if (!(e instanceof BusinessException) || !['STORE_CREDIT_INSUFFICIENT', 'STORE_CREDIT_UNAVAILABLE'].includes(e.code)) throw e;
+          const now2 = await planCredit();
+          throw storeCreditChanged(now2.appliedCents, now2.cardCents);
+        }
+      }
       // Bóveda: la pieza pasa a la bóveda del comprador con titularidad `pending`.
       await this.reserveItems(
         tx,
@@ -2036,7 +2181,7 @@ export class OrdersService {
       }
       return {
         kind: 'created',
-        order: created,
+        order: { ...created, creditAppliedCents: creditCents },
         breakdown,
         itemIds: orderItemsData.map((oi) => oi.inventoryItemId),
         supersededOrderIds,
@@ -2047,7 +2192,18 @@ export class OrdersService {
     }, RESERVATION_TX_OPTIONS);
     // §DSC.6: el genérico y el `not_applicable` cuentan como intento; se anotan FUERA de la tx deshecha.
     const outcome = code !== null ? await this.requireDiscounts().countingAttempts(code, throttleKeys, runTx) : await runTx();
+    if (outcome.kind === 'credit_paid') {
+      await this.settleStoreCreditOrder(outcome.order.id);
+      throw BusinessException.conflict(
+        'PAYMENT_IN_PROGRESS',
+        `The payment of order ${outcome.order.orderNumber ?? outcome.order.id} is in progress; nothing was changed.`,
+        { orderId: outcome.order.id, orderNumber: outcome.order.orderNumber },
+      );
+    }
     const discount = code !== null ? await this.requireDiscounts().appliedOfOrder(this.prisma, outcome.order) : null;
+    const creditSplit = useCredit
+      ? { storeCredit: { appliedCents: outcome.order.creditAppliedCents, cardCents: cardChargeCents(outcome.order) } }
+      : {};
     // 💰 §BOVEDA-WA-ACC (2.1): la parte aditiva (renglones y paquetes CONGELADOS) solo cuando la petición lleva accesorios.
     const accFields = withAccessories
       ? await accountAccessoryResponse(this.prisma as unknown as Prisma.TransactionClient, outcome.order.id, outcome.part, outcome.kind === 'created' ? { unitDiscount: outcome.unitDiscount } : null)
@@ -2081,6 +2237,7 @@ export class OrdersService {
         reused: true,
         reservedUntil: outcome.reservedUntil,
         supersededOrderIds: [],
+        ...creditSplit,
         ...(discount ? { discount } : {}),
         ...accFields,
       };
@@ -2109,11 +2266,26 @@ export class OrdersService {
         ...accFields,
       };
     }
+    // 💰 §CREDITO-TIENDA §2.1: `card = 0` ⇒ sin PaymentIntent. La liquidación va tras el commit (`settleStoreCreditOrder`).
+    if (useCredit && cardChargeCents(outcome.order) === 0 && outcome.order.creditAppliedCents > 0) {
+      return {
+        orderId: outcome.order.id,
+        orderNumber: outcome.order.orderNumber,
+        breakdown: outcome.breakdown,
+        payment: { method: 'store_credit', status: 'paid' },
+        reused: false,
+        reservedUntil: outcome.reservedUntil,
+        supersededOrderIds: outcome.supersededOrderIds,
+        ...creditSplit,
+        ...accFields,
+      };
+    }
     // A2 (cierra BE-7): crear PI + compensar si falla + persistir el id (helper compartido, T2).
     // R-4: el PI NUEVO se crea DESPUÉS de haber cancelado y confirmado el viejo (dentro del tx).
     const pi = await this.attachPaymentIntent({
       orderId: outcome.order.id,
-      amountCents: outcome.breakdown.totalCents,
+      // §CREDITO-TIENDA §2: Stripe cobra `total − crédito aplicado`.
+      amountCents: outcome.breakdown.totalCents - (outcome.order.creditAppliedCents ?? 0),
       metadata: { orderId: outcome.order.id, userId, kind: 'order' },
       inventoryItemIds: outcome.itemIds,
     });
@@ -2126,6 +2298,7 @@ export class OrdersService {
       reused: false,
       reservedUntil: outcome.reservedUntil,
       supersededOrderIds: outcome.supersededOrderIds,
+      ...creditSplit,
       ...(discount ? { discount } : {}),
       ...accFields,
     };
@@ -2636,6 +2809,8 @@ export class OrdersService {
         ...orderLineVersionOf(order.items[idx], order.items[idx].inventoryItem?.cardProductId),
       })).map((p, idx) => projectLineDiscount(p, order.items[idx].unitDiscountCents)),
       ...(accessoryLines.length > 0 ? { accessoryLines } : {}),
+      // 💰 §CREDITO-TIENDA §6: cómo se pagó; `null` sin crédito (o devuelto el apartado).
+      storeCredit: storeCreditSplitOf(order),
       // §BOVEDA-WA-ACC_4 §4.2: envío cobrado y su tarjeta (ya la ve en el recibo de Stripe).
       shippingFeeCents: order.shippingFeeCents,
       paymentMethodBrand: order.paymentMethodBrand,

@@ -176,6 +176,27 @@ export function splitRefundCents(input: {
   return { creditCents, cardCents: A - creditCents };
 }
 
+/** §2 — lo que Stripe cobra: `total − crédito aplicado`. */
+export function cardChargeCents(order: { totalCents: number; creditAppliedCents?: number | null }): number {
+  return order.totalCents - (order.creditAppliedCents ?? 0);
+}
+
+/** §2.1 — orden `pending` pagada 100 % con crédito: ya está pagada. ⛔ No se sustituye ni la vence el barrido: se liquida. */
+export function isCreditCoveredPending(order: { status: string; totalCents: number; creditAppliedCents?: number | null }): boolean {
+  return order.status === 'pending' && order.totalCents > 0 && (order.creditAppliedCents ?? 0) === order.totalCents;
+}
+
+/** §6 — `storeCredit` del detalle del pedido. Orden `failed` (apartado devuelto) o sin crédito ⇒ `null`. */
+export function storeCreditSplitOf(order: {
+  status: string;
+  totalCents: number;
+  creditAppliedCents?: number | null;
+}): { appliedCents: number; cardCents: number } | null {
+  const appliedCents = order.creditAppliedCents ?? 0;
+  if (appliedCents <= 0 || order.status === 'failed') return null;
+  return { appliedCents, cardCents: order.totalCents - appliedCents };
+}
+
 export interface StoreCreditConfig {
   enabled: boolean;
   bonusPct: number;
