@@ -32,6 +32,8 @@ import { assertValidPhone, isValidMxPhone, maskPhone } from '../users/phone-mx';
 import { toAddressDTO } from '../users/address-dto';
 import { UsersService } from '../users/users.service';
 import { netRevenueCents, netShippingRevenueCents } from '../../common/money';
+import { storeCreditPnl } from './pnl-store-credit';
+import { StoreCreditService } from '../store-credit/store-credit.service';
 import { buildStatement, deltaOf, pnlBuckets, refundsInPeriod, zeroPnl, type PnlStatement } from './pnl-core';
 import { cardShowFinance } from './card-show-finance';
 // v1.74 (§R.3) — `AV-1`: el correo del rechazo de identidad, con su motivo. Puerto global
@@ -703,6 +705,8 @@ export class AdminService {
     // El `?` de TypeScript es solo por posición (detrás de los opcionales) y por los unitarios que construyen a mano; sin ella,
     // `patrimonyGate()` revienta en vez de valuar por otro camino (no hay «camino de siempre», techlead R1).
     private readonly patrimony?: PatrimonyValuationService,
+    // §CREDITO-TIENDA §7: saldo a la baja de cuenta. `@Optional()` por los unitarios que construyen a mano.
+    @Optional() private readonly storeCredit?: StoreCreditService,
   ) {}
 
   /** La puerta de patrimonio; ausente (solo posible construyendo a mano) ⇒ error, nunca un valor por otro camino. */
@@ -1679,7 +1683,11 @@ export class AdminService {
    *  - verdadero → SOFT delete (status=deleted, anonimiza PII, conserva filas económicas, revoca login).
    * 409 CANNOT_DELETE_SELF si el actor es el propio usuario. Idempotente sobre cuentas ya soft-deleted.
    */
-  async deleteUser(id: string, actorUserId: string): Promise<{ userId: string; mode: 'hard' | 'soft' }> {
+  async deleteUser(
+    id: string,
+    actorUserId: string,
+    opts: { forfeitStoreCredit?: boolean } = {},
+  ): Promise<{ userId: string; mode: 'hard' | 'soft' }> {
     if (id === actorUserId) {
       throw new BusinessException('CANNOT_DELETE_SELF', 409, 'A super_admin cannot delete itself');
     }
@@ -1698,6 +1706,12 @@ export class AdminService {
       return { userId: id, mode: 'soft' };
     }
 
+    // §CREDITO-TIENDA §7: con saldo o apartado no se da de baja (salvo renuncia explícita del saldo). Se mira ANTES de
+    // purgar la INE (irreversible) y se vuelve a mirar, con la cuenta candada, dentro de la tx.
+    const forfeit = opts.forfeitStoreCredit === true;
+    const creditAccounts = (await this.prisma.storeCreditAccount?.count?.({ where: { userId: id } })) ?? 0;
+    if (creditAccounts > 0) this.creditService().assertClosable(await this.creditService().getBalance(id), forfeit);
+
     const [orders, sellRequests, shipments, disputes, ownedItems] = await Promise.all([
       this.prisma.order.count({ where: { userId: id } }),
       this.prisma.sellRequest.count({ where: { userId: id } }),
@@ -1705,7 +1719,8 @@ export class AdminService {
       this.prisma.dispute.count({ where: { userId: id } }),
       this.prisma.inventoryItem.count({ where: { ownerUserId: id } }),
     ]);
-    const hasTransactions = orders + sellRequests + shipments + disputes + ownedItems > 0;
+    // Con movimientos en el libro de crédito la baja es siempre suave (§CREDITO-TIENDA §7).
+    const hasTransactions = orders + sellRequests + shipments + disputes + ownedItems + creditAccounts > 0;
 
     // La imagen de INE se purga en AMBOS modos (dato de máxima sensibilidad).
     const purga = await this.purgeIne(user.kycProfile);
@@ -1733,6 +1748,9 @@ export class AdminService {
     // SOFT delete: conserva filas económicas; anonimiza PII y revoca login.
     if (!this.users) throw new Error('UsersService no disponible: el borrado suave anonimiza la CLABE por `eraseClabe`');
     await this.prisma.$transaction(async (tx) => {
+      if (creditAccounts > 0) {
+        await this.creditService().closeForDeletion(tx, { userId: id, actorUserId, forfeit });
+      }
       if (user.kycProfile) {
         // 🔒 v1.80.7 (`C-CLABE-1`): la CLABE la anula su módulo dueño (solo nulos, sin `clabeUpdatedAt`, sin `AV-16`).
         await this.users!.eraseClabe(tx, id);
@@ -1800,6 +1818,11 @@ export class AdminService {
     return { userId: id, mode: 'soft' };
   }
 
+  private creditService(): StoreCreditService {
+    if (!this.storeCredit) throw new Error('StoreCreditService no disponible: no se puede dar de baja una cuenta con crédito');
+    return this.storeCredit;
+  }
+
   // ---------------- M7 Finance ----------------
 
   /**
@@ -1850,6 +1873,7 @@ export class AdminService {
     const statement = buildStatement(p, iva);
     return {
       ...p,
+      ...(await storeCreditPnl(this.prisma, range(from, to))),
       stripeFeeEstimatedOrders: est.orders,
       stripeFeeEstimatedCents: est.cents,
       feeIncludedSince: first._min.createdAt ? first._min.createdAt.toISOString() : null,

@@ -33,6 +33,8 @@ import { CLABE_RECENT_CHANGE_MS, REFUND_FAILURE_DISPUTE_CODES } from '../../vaul
 import { manualRefundAnnouncedTemplate, manualRefundPaidTemplate } from './mail/refund-notice.templates';
 import type { CustomerRefDTO } from '../../shipments/shipment-prep.service';
 import { StripeService } from '../stripe.service';
+import { StoreCreditService, storeCreditKeys } from '../../store-credit/store-credit.service';
+import { refundCreditContext, splitSequence } from './refund-credit';
 
 type Tx = Prisma.TransactionClient;
 
@@ -46,6 +48,9 @@ export interface ManualRefundDTO {
   source: ManualRefundSource;
   status: ManualRefundStatus;
   amountCents: number;
+  /** §CREDITO-TIENDA §6: la parte de `amountCents` que volvió como crédito y la que se transfiere. */
+  creditCents: number;
+  transferCents: number;
   components: { merchandiseCents: number; merchandiseIvaCents: number; processingFeeCents: number; compensationCents: number };
   customer: CustomerRefDTO;
   beneficiaryName: string | null;
@@ -98,6 +103,8 @@ export interface NewManualRefund {
   components: RefundComponents;
   reissuedFromId?: string | null;
   announcedNotifiedAt?: Date | null;
+  /** §CREDITO-TIENDA §4: la re-emisión y `to-manual` de una fila ya abonada HEREDAN su parte en crédito. */
+  inheritCreditCents?: number;
 }
 
 export interface ManualRefundActor {
@@ -148,7 +155,32 @@ export class ManualRefundService {
     // 💰 v1.84 LIVE-5: el estado del cobro de origen se pregunta a Stripe (`chargeState`), ⛔ siempre fuera de tx.
     private readonly stripe: StripeService,
     @Optional() @Inject(MAIL_PORT) private readonly mail?: MailPort,
+    // §CREDITO-TIENDA: `@Optional()` solo por los unitarios legacy; abonar sin él LANZA (`grantCredit`).
+    @Optional() private readonly storeCredit?: StoreCreditService,
   ) {}
+
+  /**
+   * 💰 §CREDITO-TIENDA §4 — la parte en crédito de una manual se abona al CREARLA. Llave: la de la fila Stripe que
+   * sustituye (`refund:<id>`) o, de origen propio, `mrefund:<id de la primera>`: la re-emisión no re-abona.
+   */
+  private async grantCredit(tx: Tx, row: ManualRefund, actorUserId: string): Promise<void> {
+    if (!row.creditCents) return;
+    if (!this.storeCredit) throw new Error('StoreCreditService no disponible: no se puede abonar el reembolso');
+    let rootId = row.id;
+    for (let from = row.reissuedFromId; from; ) {
+      rootId = from;
+      from = (await tx.manualRefund.findUniqueOrThrow({ where: { id: from }, select: { reissuedFromId: true } })).reissuedFromId;
+    }
+    await this.storeCredit.refund(tx, {
+      userId: row.customerUserId,
+      amountCents: row.creditCents,
+      idempotencyKey: row.paymentRefundId ? storeCreditKeys.paymentRefund(row.paymentRefundId) : storeCreditKeys.manualRefund(rootId),
+      orderId: row.orderId,
+      paymentRefundId: row.paymentRefundId,
+      manualRefundId: row.id,
+      actorUserId,
+    });
+  }
 
   /**
    * 💰 v1.84 LIVE-5 · C2 (API_CONTRACT §14.5) — el cobro de Stripe de la orden de origen, leído FRESCO y ⛔ FUERA de
@@ -200,8 +232,17 @@ export class ManualRefundService {
     if (!Number.isInteger(data.components.amountCents) || data.components.amountCents <= 0) {
       throw new Error(`createRow: amountCents must be a positive integer (${data.idempotencyKey})`);
     }
+    // 💰 §CREDITO-TIENDA §4: reparto bajo el candado de `Order`. Sin parte SPEI, la fila nace `paid` (no hay que transferir).
+    let creditCents = data.inheritCreditCents;
+    if (creditCents === undefined) {
+      const ctx = data.orderId ? await refundCreditContext(tx, data.orderId, { lock: true }) : null;
+      creditCents = splitSequence(ctx, [data.components.amountCents])[0].creditCents;
+    }
+    const noTransfer = creditCents === data.components.amountCents;
     const row = await tx.manualRefund.create({
       data: {
+        creditCents,
+        ...(noTransfer ? { status: 'paid' as const, paidAt: new Date(), paidByUserId: actor.id } : {}),
         ...(data.id ? { id: data.id } : {}),
         idempotencyKey: data.idempotencyKey,
         source: data.source,
@@ -229,9 +270,17 @@ export class ManualRefundService {
         action: auditAction,
         entityType: 'ManualRefund',
         entityId: row.id,
-        after: { amountCents: row.amountCents, source: row.source, caseId: row.replacementCaseId, orderId: row.orderId, ...extraAudit },
+        after: {
+          amountCents: row.amountCents,
+          source: row.source,
+          caseId: row.replacementCaseId,
+          orderId: row.orderId,
+          ...(row.creditCents > 0 ? { creditCents: row.creditCents } : {}),
+          ...extraAudit,
+        },
       },
     });
+    await this.grantCredit(tx, row, actor.id);
     return row;
   }
 
@@ -272,6 +321,8 @@ export class ManualRefundService {
         source: r.source,
         status: r.status,
         amountCents: r.amountCents,
+        creditCents: r.creditCents ?? 0,
+        transferCents: r.amountCents - (r.creditCents ?? 0),
         components: {
           merchandiseCents: r.merchandiseCents,
           merchandiseIvaCents: r.merchandiseIvaCents,
@@ -313,7 +364,8 @@ export class ManualRefundService {
         paidBy: by(r.paidByUserId),
         speiReference: r.speiReference,
         paidNote: r.paidNote,
-        paidToCurrentClabe: r.status === 'paid' ? this.pii.blindIndexEquals(r.paidClabeHmac, kyc?.clabeHmac) : null,
+        // Toda en crédito ⇒ nunca hubo transferencia ni CLABE con la que comparar.
+        paidToCurrentClabe: r.status === 'paid' && r.amountCents > (r.creditCents ?? 0) ? this.pii.blindIndexEquals(r.paidClabeHmac, kyc?.clabeHmac) : null,
         cancelledAt: r.cancelledAt ? r.cancelledAt.toISOString() : null,
         cancelledBy: by(r.cancelledByUserId),
         cancelNote: r.cancelNote,
@@ -349,7 +401,7 @@ export class ManualRefundService {
     if (caseIds.length === 0) return out;
     const rows = await db.manualRefund.findMany({
       where: { replacementCaseId: { in: caseIds } },
-      select: { replacementCaseId: true, status: true, amountCents: true, createdAt: true },
+      select: { replacementCaseId: true, status: true, amountCents: true, creditCents: true, createdAt: true },
       orderBy: { createdAt: 'asc' },
     });
     for (const r of rows) {
@@ -357,7 +409,7 @@ export class ManualRefundService {
       const cur = out.get(caseId);
       // La última por `createdAt` gana; una viva manda sobre las canceladas anteriores.
       if (!cur || cur.transferStatus === 'cancelled' || r.status !== 'cancelled') {
-        out.set(caseId, { byTransferCents: r.amountCents, transferStatus: r.status });
+        out.set(caseId, { byTransferCents: r.amountCents - (r.creditCents ?? 0), transferStatus: r.status });
       }
     }
     return out;
@@ -389,9 +441,9 @@ export class ManualRefundService {
     const [rows, total, pending] = await Promise.all([
       this.prisma.manualRefund.findMany({ where, include: MR_INCLUDE, orderBy, skip: (f.page - 1) * f.pageSize, take: f.pageSize }),
       this.prisma.manualRefund.count({ where }),
-      this.prisma.manualRefund.aggregate({ where: { status: 'pending', ...(raw.userId ? { customerUserId: raw.userId } : {}) }, _sum: { amountCents: true } }),
+      this.prisma.manualRefund.aggregate({ where: { status: 'pending', ...(raw.userId ? { customerUserId: raw.userId } : {}) }, _sum: { amountCents: true, creditCents: true } }),
     ]);
-    return { data: await this.toDtos(rows), page: f.page, pageSize: f.pageSize, total, pendingCents: pending._sum.amountCents ?? 0 };
+    return { data: await this.toDtos(rows), page: f.page, pageSize: f.pageSize, total, pendingCents: (pending._sum.amountCents ?? 0) - (pending._sum.creditCents ?? 0) };
   }
 
   async get(id: string): Promise<ManualRefundDTO> {
@@ -403,10 +455,10 @@ export class ManualRefundService {
   /** `workQueue.manualRefunds` (§M4-SHIP.11): solo súper-admin. */
   async pendingSummary(): Promise<{ pending: number; pendingCents: number; oldestCreatedAt: string | null }> {
     const [agg, oldest] = await Promise.all([
-      this.prisma.manualRefund.aggregate({ where: { status: 'pending' }, _count: { _all: true }, _sum: { amountCents: true } }),
+      this.prisma.manualRefund.aggregate({ where: { status: 'pending' }, _count: { _all: true }, _sum: { amountCents: true, creditCents: true } }),
       this.prisma.manualRefund.findFirst({ where: { status: 'pending' }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } }),
     ]);
-    return { pending: agg._count._all, pendingCents: agg._sum.amountCents ?? 0, oldestCreatedAt: oldest ? oldest.createdAt.toISOString() : null };
+    return { pending: agg._count._all, pendingCents: (agg._sum.amountCents ?? 0) - (agg._sum.creditCents ?? 0), oldestCreatedAt: oldest ? oldest.createdAt.toISOString() : null };
   }
 
   // ================================================================ reveal-clabe (§M4-SHIP.17.3 (3))
@@ -653,6 +705,7 @@ export class ManualRefundService {
             },
             reissuedFromId: row.id,
             announcedNotifiedAt: row.announcedNotifiedAt,
+            inheritCreditCents: row.creditCents,
           },
           actor,
           { reissuedFromId: row.id },
@@ -735,9 +788,14 @@ export class ManualRefundService {
       if (row.failureCode && REFUND_FAILURE_DISPUTE_CODES.includes(row.failureCode)) {
         throw BusinessException.conflict('CASE_ORIGIN_NOT_SETTLED', 'The charge is disputed', { originStatus: 'settled', reason: 'charge_disputed' });
       }
+      // 💰 §CREDITO-TIENDA §4: si la fila fallida ya había abonado, la manual hereda esa parte (misma llave, no re-abona).
+      const credited = row.creditCents
+        ? await tx.storeCreditEntry.findUnique({ where: { idempotencyKey: storeCreditKeys.paymentRefund(row.id) }, select: { id: true } })
+        : null;
       const mr = await this.createRow(
         tx,
         {
+          ...(credited ? { inheritCreditCents: row.creditCents } : {}),
           source: 'stripe_failed',
           idempotencyKey: `refund-spei:${refundId}`,
           customerUserId: row.replacementCase!.customerUserId,
@@ -786,12 +844,18 @@ export class ManualRefundService {
       for (const r of rows) {
         // §BOVEDA-WA-ACC_4 §4.5f (BWA-95): el aviso de un caso de reposición («no pudimos reponer tu carta») NO sale al cliente;
         // solo la entrega de un retiro (`withdrawal_delivered`, la pidió el cliente). El dinero se avisa con el AV-12 neutro.
-        if (r.source !== 'withdrawal_delivered') continue;
+        // §CREDITO-TIENDA: la que nació `paid` (toda en crédito) avisa el abono, sea cual sea su origen: no habrá AV-15.
+        const allCredit = (r.creditCents ?? 0) === r.amountCents;
+        if (r.source !== 'withdrawal_delivered' && !allCredit) continue;
         const user = await this.prisma.user.findUnique({ where: { id: r.customerUserId }, select: { email: true, locale: true, anonymizedAt: true } });
         if (!user || user.anonymizedAt) continue;
         // v1.80.9 (D-STF-2, §M6-U.8 (a) E-4): cuenta sin correo ⇒ se omite con aviso, sin error ni reintento.
         if (!user.email) {
           this.logger.warn(`AV-14 omitido para ${r.id}: la cuenta no tiene correo`);
+          continue;
+        }
+        if (allCredit) {
+          await this.mail.send({ ...manualRefundAnnouncedTemplate({ transferCents: 0, cardCents: 0, clabeMasked: null, creditCents: r.amountCents }, user.locale), to: user.email });
           continue;
         }
         const kyc = await this.prisma.kycProfile.findUnique({ where: { userId: r.customerUserId }, select: { clabeEnc: true } });
@@ -801,7 +865,8 @@ export class ManualRefundService {
         await this.mail.send({
           ...manualRefundAnnouncedTemplate(
             {
-              transferCents: r.amountCents,
+              transferCents: r.amountCents - (r.creditCents ?? 0),
+              creditCents: r.creditCents ?? 0,
               cardCents,
               clabeMasked: maskClabe(clabe) ?? null,
               ...(r.source === 'withdrawal_delivered' && r.shipmentItem
@@ -833,7 +898,7 @@ export class ManualRefundService {
         this.logger.warn(`AV-15 omitido para ${id}: la cuenta no tiene correo`);
         return;
       }
-      await this.mail.send({ ...manualRefundPaidTemplate({ transferCents: r.amountCents, speiReference: r.speiReference }, user.locale), to: user.email });
+      await this.mail.send({ ...manualRefundPaidTemplate({ transferCents: r.amountCents - (r.creditCents ?? 0), creditCents: r.creditCents ?? 0, speiReference: r.speiReference }, user.locale), to: user.email });
     } catch (e) {
       this.logger.error(`AV-15 falló para ${id}: ${(e as Error).message}`);
     }

@@ -536,10 +536,20 @@ export class AdminUsersController {
    */
   @Delete(':id')
   @Roles(Role.super_admin)
-  async deleteUser(@Param('id') id: string, @CurrentUser() user: { id: string; role: Role }) {
+  async deleteUser(
+    @Param('id') id: string,
+    @CurrentUser() user: { id: string; role: Role },
+    @Query('forfeitStoreCredit') forfeit?: string,
+  ) {
+    // §CREDITO-TIENDA §7: bandera estricta (un valor raro no se adivina: es la renuncia a un saldo).
+    if (forfeit !== undefined && forfeit !== 'true' && forfeit !== 'false') {
+      throw BusinessException.badRequest('VALIDATION_ERROR', 'forfeitStoreCredit must be true or false', { field: 'forfeitStoreCredit' });
+    }
     const target = await this.admin.staffTargetOf(id);
     // 🔒 D2g (§19.30.2 (2)): `409 CANNOT_DELETE_SELF` primero (sin cambio); luego la cuenta del dueño ⇒ `403`.
-    const res = await this.ownerGuarded('delete', id, user, target, () => this.admin.deleteUser(id, user.id));
+    const res = await this.ownerGuarded('delete', id, user, target, () =>
+      this.admin.deleteUser(id, user.id, { forfeitStoreCredit: forfeit === 'true' }),
+    );
     await this.audit.log({
       actorUserId: user.id,
       actorRole: user.role,
