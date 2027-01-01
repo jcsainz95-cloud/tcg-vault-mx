@@ -16,7 +16,6 @@ import { StoreCreditModule } from '../store-credit/store-credit.module';
 import { SettleReconciliationService } from './settle-reconciliation.service';
 import { AdminVaultOrphansController } from './admin-vault-orphans.controller';
 import { SpeiService } from './spei/spei.service';
-import { StoreCreditModule } from '../store-credit/store-credit.module';
 import { SpeiMailService } from './spei/spei-mail.service';
 import { SpeiJobsService } from './spei/spei-jobs.service';
 import { PickupService } from './spei/pickup.service';

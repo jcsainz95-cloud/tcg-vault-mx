@@ -479,7 +479,7 @@ export function CheckoutView() {
     ? t('preparing')
     : applyingCredit && credit.cardCents === 0
     ? tCredit('paidAll')
-    : applyingCredit
+    : applyingCredit && !requoting
     ? t('pay', { amount: formatMoneyCents(credit.cardCents, locale) })
     : useSpei
       ? t('paymentMethod.speiPay')
@@ -678,12 +678,8 @@ export function CheckoutView() {
                 {/* Artboard: cabecera «Resumen» con regla fuerte de cierre. */}
                 <h2 className="eyebrow border-b border-border-strong pb-4 text-text">{t('summary')}</h2>
                 <div className="mt-5">
-<<<<<<< HEAD
-                  <AmountBreakdown breakdown={data.breakdown} variant="purchase" discount={dsc.applied} />
-                  {applyingCredit && <StoreCreditSummary credit={credit} />}
-=======
                   <AmountBreakdown breakdown={data.breakdown} variant="purchase" discount={dsc.applied} updating={requoting} />
->>>>>>> origin/production
+                  {applyingCredit && <StoreCreditSummary credit={credit} />}
                 </div>
 
                 {/* ⛔ Sin segunda copia de `afterPayment` aquí (B-3b, gate de release s5): DESIGN_SYSTEM §15.3
@@ -712,11 +708,7 @@ export function CheckoutView() {
                 <Button
                   variant="accent"
                   loading={creating}
-<<<<<<< HEAD
-                  disabled={!!paymentInProgress || addressBlocked || creditUpdating}
-=======
-                  disabled={!!paymentInProgress || addressBlocked || requoting}
->>>>>>> origin/production
+                  disabled={!!paymentInProgress || addressBlocked || creditUpdating || requoting}
                   aria-describedby={addressReason ? addressReasonId : undefined}
                   onClick={pay}
                   className="mt-7 min-h-[54px] w-full tracking-eyebrow"
@@ -741,8 +733,7 @@ export function CheckoutView() {
               ? t('discount.barVault', { amount: formatMoneyCents(dsc.applied.discountCents, locale) })
               : ''
           }
-<<<<<<< HEAD
-          totalLabel={formatMoneyCents(applyingCredit ? credit.cardCents : data.breakdown.totalCents, locale)}
+          totalLabel={requoting ? t('updatingTotal') : formatMoneyCents(applyingCredit ? credit.cardCents : data.breakdown.totalCents, locale)}
           totalCaption={applyingCredit ? tCredit('card') : undefined}
           payLabel={
             creating
@@ -754,13 +745,7 @@ export function CheckoutView() {
                   : t('payNoAmount')
           }
           loading={creating}
-          disabled={!!paymentInProgress || addressBlocked || creditUpdating}
-=======
-          totalLabel={requoting ? t('updatingTotal') : formatMoneyCents(data.breakdown.totalCents, locale)}
-          payLabel={creating ? t('preparing') : useSpei ? t('paymentMethod.speiPay') : t('payNoAmount')}
-          loading={creating}
-          disabled={!!paymentInProgress || addressBlocked || requoting}
->>>>>>> origin/production
+          disabled={!!paymentInProgress || addressBlocked || creditUpdating || requoting}
           // La lectura de la libreta no cambia la barra: solo un bloqueo que el cliente puede resolver.
           blockedReason={vaultAddress.status === 'loading' ? null : addressReason}
           blockedAction={
@@ -769,16 +754,12 @@ export function CheckoutView() {
               : undefined
           }
           onPay={pay}
-<<<<<<< HEAD
           breakdown={
             <>
-              <AmountBreakdown breakdown={data.breakdown} variant="purchase" discount={dsc.applied} />
+              <AmountBreakdown breakdown={data.breakdown} variant="purchase" discount={dsc.applied} updating={requoting} />
               {applyingCredit && <StoreCreditSummary credit={credit} />}
             </>
           }
-=======
-          breakdown={<AmountBreakdown breakdown={data.breakdown} variant="purchase" discount={dsc.applied} updating={requoting} />}
->>>>>>> origin/production
         />
       )}
 
@@ -788,14 +769,8 @@ export function CheckoutView() {
         clientSecret={session?.stripe?.clientSecret ?? null}
         returnUrl={`${typeof window !== 'undefined' ? window.location.origin : ''}/${locale}/orders`}
         title={t('payTitle')}
-<<<<<<< HEAD
-        amountLabel={
-          data ? formatMoneyCents(session?.storeCredit?.cardCents ?? data.breakdown.totalCents, locale) : undefined
-        }
-=======
-        // 💰 SUR-QA-2: el total de la SESIÓN (lo que Stripe cobra), ⛔ nunca el de la cotización viva.
-        amountLabel={session ? formatMoneyCents(session.breakdown.totalCents, locale) : undefined}
->>>>>>> origin/production
+        // 💰 SUR-QA-2: lo que Stripe cobra según la SESIÓN (con crédito, su parte de tarjeta), ⛔ nunca la cotización viva.
+        amountLabel={session ? formatMoneyCents(session.storeCredit?.cardCents ?? session.breakdown.totalCents, locale) : undefined}
         // Paquete A (5): correo de la cuenta y nombre solo si lo escribió el cliente (`nameSource`, v1.67).
         billingDetails={{ email: user?.email, name: user && user.nameSource !== 'derived' ? user.name : undefined }}
         onConfirmed={onConfirmed}
