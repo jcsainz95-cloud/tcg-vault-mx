@@ -167,6 +167,8 @@ export const ORDER_FIELD_CLASS: Record<string, OrderFieldClass> = {
   feeConvention: 'client', // §D9: lo usa el front hoy; ⛔ `stripeFeeCents` no sale
   shippingFeeCents: 'client',
   storeCredit: 'client', // §CREDITO-TIENDA §6: cómo pagó (crédito / tarjeta)
+  refundTotals: 'excluded', // §CREDITO-TIENDA §6: solo panel (agregado de lo devuelto; el cliente lee `refunds[]`)
+  refundPreview: 'excluded', // §CREDITO-TIENDA §6: solo panel (lo que devolvería «Reembolsar»)
   paymentMethod: 'client',
   payment: 'client',
   speiReceivedCents: 'client',

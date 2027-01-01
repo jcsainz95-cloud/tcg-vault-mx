@@ -8,6 +8,7 @@ import { E2E_CARDS, E2E_FOLIOS, E2E_USERS } from '../../prisma/e2e-fixtures';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { itemMissingRefundComponents } from '../../src/common/money';
 import { MAIL_PORT } from '../../src/modules/mail/mail.port';
+import { unclassifiedOrderKeys } from '../../src/modules/orders/order-customer-mirror';
 import { StoreCreditService } from '../../src/modules/store-credit/store-credit.service';
 import { BovedaAccDb } from './helpers/boveda-acc-db';
 import { pinBuylistEsDialsOff } from './helpers/buylist-es-dials';
@@ -210,6 +211,11 @@ describe('§CREDITO-TIENDA — de punta a punta (Postgres real)', () => {
     expect(afterPartial.refundTotals).toEqual({ cardCents: A - part, creditCents: part });
     const preview = { cardCents: T - K - (A - part), creditCents: K - part };
     expect(afterPartial.refundPreview).toEqual(preview);
+    // BWA-79 sobre un pedido CON crédito y reembolso: nada sin clasificar, y los agregados del panel no llegan al cliente.
+    expect(unclassifiedOrderKeys(afterPartial)).toEqual([]);
+    const asClient = await ok('GET', `/orders/${s.orderId}`, p.token);
+    expect(asClient.storeCredit).toEqual({ appliedCents: K, cardCents: T - K });
+    expect(Object.keys(asClient).filter((k) => k === 'refundTotals' || k === 'refundPreview')).toEqual([]);
     const overview = await ok('GET', `/admin/users/${p.id}/overview`, db.adminToken);
     expect(overview.refunds.items).toMatchObject([{ channel: 'card', amountCents: A, creditCents: part }]);
     const channelsAfter = await byChannel();
