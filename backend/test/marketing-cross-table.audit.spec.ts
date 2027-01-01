@@ -17,7 +17,8 @@
  */
 import * as registry from '../src/modules/marketing/marketing-populations';
 import { MarketingAnalyticsService } from '../src/modules/marketing/marketing-analytics.service';
-import type { MarketingPeriod, MarketingScreen } from '../src/modules/marketing/marketing-period';
+import { resolvePaidOrdersPeriod, type MarketingPeriod, type MarketingScreen } from '../src/modules/marketing/marketing-period';
+import { MarketingPaidOrdersService } from '../src/modules/marketing/marketing-paid-orders.service';
 import type { Ga4ReportSpec } from '../src/modules/marketing/marketing-external-sources';
 import {
   auditDetermined,
@@ -37,7 +38,7 @@ import {
 const at = (table: string, key: string, column: string): AuditTerm => ({ table, row: { key }, column });
 const all = (table: string, column: string): AuditTerm => ({ table, row: 'all', column });
 const B_COLS = ['pedidos', 'mxnPedidos', 'solicitudes', 'mxnOfertado'];
-const G1 = 'Pedidos con primer origen utm_medium=paid';
+const G1 = 'Pedidos de anuncio pagado (utm_medium=paid)';
 const EQUATIONS: AuditEquation[] = [
   // E1 a1[actual].pedidos = a5[Compras (BD)] = f3[Pedidos pagados] = Σ c7
   { id: 'E1', kind: 'identity', left: at('a1', 'Periodo actual', 'pedidos'), right: [at('a5', 'Compras (BD)', 'n')] },
@@ -436,6 +437,22 @@ describe('MKT-PAGADOS · lo que publica paid-orders es una constante (§MKT.G «
     expect(p.tables.find((x) => x.id === 'b3')!.rows.map((r) => [r.pieza, r.pedidos])).toEqual([['(oculto)', 7]]);
   });
 
+  it.each([1, 2, 3, 4])('«por día»: pagados en los 7 días + %i de bio con la misma pieza ⇒ Σ días = g1 = b2 «Promoción» y limpio', async (rest) => {
+    const w = world();
+    W41_DAYS.forEach((d, i) => orders(w, i < 2 ? 2 : 1, d, ['instagram', 'paid', 'pieza-x'], 10000 + i));
+    orders(w, rest, '2026-10-07', ['instagram', 'bio', 'pieza-x']);
+    orders(w, 9, '2026-10-07', ['instagram', 'bio', 'pieza-y']);
+    const paid = new MarketingPaidOrdersService(prismaOf(w) as never, serviceOf(w));
+    const days = await Promise.all(W41_DAYS.map((day) => paid.report(resolvePaidOrdersPeriod({ day }, NOW))));
+    const sum = days.reduce((s, r) => ({ n: s.n + r.totals.paidOrders, cents: s.cents + r.totals.collectedCents }), { n: 0, cents: 0 });
+    expect(sum).toEqual({ n: 9, cents: 90022 });
+    const p = await published(w, W41);
+    expectClean(auditDisclosure(w, [p], EQUATIONS));
+    expect(p.tables.find((x) => x.id === 'g1')!.rows[0]).toMatchObject({ pedidos: sum.n, mxn: sum.cents / 100 });
+    expect(b(p, 'b2', 'Promoción')).toMatchObject({ pedidos: sum.n, mxnPedidos: sum.cents / 100 });
+    expect(b(p, 'b3', 'pieza-x').pedidos).toBe('oculta');
+  });
+
   it('«b3 mixta con resto 5» y «solo-paid» siguen a la vista', async () => {
     const w = world();
     orders(w, 6, '2026-10-07', ['instagram', 'paid', 'pieza-x']);
@@ -572,7 +589,28 @@ function seeded(seed: number, days: readonly string[] = W41_DAYS): AuditWorld {
       for (let k = 0; k < rows; k++) cs(w, kind, 1, pick(days), pick(CS_UTMS), box, r() < 0.1 ? 'pending' : 'new');
     }
   }
+  visits(w, seed, days);
   return w;
+}
+
+/**
+ * §MKT.G «Atribución»: pone `visit*` sobre el mundo ya generado (PRNG aparte) y suma pedidos/solicitudes que solo tienen visita:
+ * anuncio que gana al primer origen (con y sin pieza), visita orgánica que no gana, solo referente y tráfico propio en cada lado.
+ */
+function visits(w: AuditWorld, seed: number, days: readonly string[]): void {
+  const r = rng(seed ^ 0x5eed);
+  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)];
+  orders(w, Math.floor(r() * 6), pick(days), null);
+  requests(w, Math.floor(r() * 4), pick(days), null);
+  for (const x of [...w.orders, ...w.requests]) {
+    const k = r();
+    const set = (s: string | null, m: string | null, c: string | null) => Object.assign(x, { visitUtmSource: s, visitUtmMedium: m, visitUtmContent: c });
+    if (k < 0.2) set(pick(SOURCES.slice(0, 3)), 'paid', pick(PIECES));
+    else if (k < 0.3) set(pick(SOURCES.slice(0, 3)), pick(['organic', 'bio']), pick(PIECES));
+    else if (k < 0.35) x.visitReferrer = pick(['google', 'directo']);
+    else if (k < 0.38) set('test-ads', 'paid', 'pieza-1');
+    else if (k < 0.4 && x.firstUtmSource) x.firstUtmSource = 'diag-1';
+  }
 }
 
 describe('MKT-TL2 · 200 semillas fijas (2026-W41)', () => {

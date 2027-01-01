@@ -23,11 +23,11 @@ export const MARKETING_POPULATIONS = {
   PI_START: { subject: 'pedido', source: 'BD' },
   /** v1.116 (a6): `PI_START` ∧ `settledAt IS NOT NULL` ∧ `status ∈ {settled, refunded, chargeback}`, pagado cuando sea (cohorte). */
   PI_START_PAID: { subject: 'pedido', source: 'BD' },
-  /** `PAID` ∧ origen efectivo (`firstUtmSource` o, si no, `visit*`; §ORIGEN-VISITA) — base de b1, b2, b3 y g1. Sujeto: pedido. */
+  /** `PAID` ∧ origen efectivo (`effectiveOrigin`; §MKT.G «Atribución») — base de b1, b2, b3 y g1. Sujeto: pedido. */
   PAID_ORIGIN: { subject: 'pedido', source: 'BD' },
   /** `SellRequest` creada en el periodo. Sujeto: solicitud. */
   REQ: { subject: 'solicitud', source: 'BD' },
-  /** `REQ` ∧ origen efectivo (`firstUtm*` o `visit*`). Sujeto: solicitud. */
+  /** `REQ` ∧ origen efectivo (`effectiveOrigin`). Sujeto: solicitud. */
   REQ_ORIGIN: { subject: 'solicitud', source: 'BD' },
   /** `SellRequest.status = 'pagada'` ∧ `paidAt` en el periodo. Sujeto: solicitud. */
   REQ_PAID: { subject: 'solicitud', source: 'BD' },
@@ -63,7 +63,7 @@ export interface PopulationComponent {
   population: PopulationId;
   /** Fila a la que se limita (tablas cuyas filas son poblaciones distintas: a3, a5, f3). Sin ella, todas. */
   row?: string;
-  /** Filtro adicional sobre la población, en palabras (g1: `firstUtmMedium='paid'`; d1: carta suelta). */
+  /** Filtro adicional sobre la población, en palabras (g1: origen efectivo `paid`; d1: carta suelta). */
   filter?: string;
 }
 
@@ -162,7 +162,7 @@ export const MARKETING_TABLES: Readonly<Record<string, TableRegistration>> = {
     ],
     exact: ['pct'],
   },
-  g1: { class: 'single_row', components: [c('pedidos', ['mxn'], 'PAID_ORIGIN', { filter: "firstUtmMedium = 'paid'" })], exact: [] },
+  g1: { class: 'single_row', components: [c('pedidos', ['mxn'], 'PAID_ORIGIN', { filter: "origen efectivo con utm_medium = 'paid'" })], exact: [] },
   h1: { class: 'text', components: [], exact: [] },
 };
 
@@ -213,7 +213,7 @@ const allOf = (table: string, column: string): EquationTerm => ({ table, row: 'a
 export const B2_DOORS: Readonly<Record<string, string>> = { bio: 'Bio', story: 'Story', paid: 'Promoción', dm: 'Mensaje directo' };
 const B_COLUMNS = ['pedidos', 'mxnPedidos', 'solicitudes', 'mxnOfertado'] as const;
 /** Fila única de g1 (también su clave de coherencia mes↔semanas). */
-export const G1_ROW = 'Pedidos con primer origen utm_medium=paid';
+export const G1_ROW = 'Pedidos de anuncio pagado (utm_medium=paid)';
 /** Fila de dm de b3 (un mensaje directo no tiene pieza). */
 export const B3_DM_ROW = 'Mensaje directo (dm)';
 

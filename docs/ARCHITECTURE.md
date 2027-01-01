@@ -92,7 +92,7 @@ Zonas compartidas (un stream a la vez): `backend/src/common/`, `backend/src/conf
 ## 14.4 Medición y marketing (detalle: `DECISIONES.md` §MKT-MEDIR-ACC, §MKT-PAGADOS)
 - **Lista blanca** única (`frontend/src/lib/measurement/routes.ts`); ruta nueva nace excluida. Medidas: portada, catálogo/compra y ficha, sellado y ficha, **`/accesorios[/:id]`, `/decks-meta[/:slug]` (incluye `pegar`)**, checkout, guías, preguntas, cómo funciona, `/buylist`; `/card-show` solo `page_view` a GA4. Excluidas: cuenta, bóveda, admin, login, pedidos, envíos, lista de deseos, legales, rutas con token. Ir de medida a excluida recarga el documento.
 - **Nada sale sin consentimiento.** URL saliente solo con `utm_*` (píxel: `fbclid` y, en `/accesorios`, `category`/`page` válidos). Ampliar lo medido obliga a actualizar el aviso y su versión.
-- **Panel:** `small_cells` fuera de la pantalla del dueño; excepción única `paid-orders` (pagados por `utm_content`, exactos). Sin job: lectura al pedir, crece sola con cada anuncio.
+- **Panel:** `small_cells` fuera de la pantalla del dueño; excepción única `paid-orders` (pagados por `utm_content`, exactos; semana, mes o día). Sin job: lectura al pedir, crece sola con cada anuncio.
 ## 6. Seguridad (arquitectura)
 JWT con forma y llave por tipo (access sin `typ`, refresh `typ:refresh`, device HKDF); `JWT_ACCESS_SECRET ≠ JWT_REFRESH_SECRET` o no arranca. Helmet + CSP (hoy `report-only`). Throttle global y por actor (login, cotizador). Presign solo de prefijos permitidos y bucket privado. `$queryRawUnsafe`: 2 usos, ambos constantes o parametrizados (`prisma/prisma.service.ts`, folios; medido 2026-11-06). Repo público: secretos solo en Railway/Vercel/GitHub.
 ## 7. Riesgos técnicos vigentes
