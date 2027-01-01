@@ -301,7 +301,7 @@ done
 { echo
   echo "**Optimizador (DYN-D3):** ${OPTIMIZADOR:-no se comprobó}."
   case "$MODO_CEL" in
-    trinquete*) echo "**Meta de 936 en celular (solo reporte, caduca 2026-12-31, candado \`home-perf-mobile-goal-expiry\`):** ${META_CEL:-sin d1 en esta tanda}." ;;
+    trinquete*) echo "**Meta de 936 en celular (solo reporte, caduca 2027-03-31, candado \`home-perf-mobile-goal-expiry\`):** ${META_CEL:-sin d1 en esta tanda}." ;;
     *)          echo "**Celular:** trinquete SIN FIJAR ⇒ bloquea la meta de 936 (${META_CEL:-sin d1 en esta tanda}). Se fija con \`fix-ratchet.mjs\` tras medir A + c1." ;;
   esac
   echo; echo "Proxies: \`$OUT/proxy-*.log\` (qué se retrasó o tumbó). Optimizador → origen: \`$OUT/optimizador-origen.log\`. Informes Lighthouse: \`$OUT/<modo>-<perfil>/.lighthouseci/lhr-*.json\` (el artefacto los incluye: \`include-hidden-files\`)."; } >> "$RESUMEN"
