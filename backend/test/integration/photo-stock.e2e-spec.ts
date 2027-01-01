@@ -409,8 +409,9 @@ describe('§FOTO-STOCK — existencias por carta y tope (servidor)', () => {
     // Huella congelada de f88b7af6 (commit base del anexo): sha256 de schema.prisma y de la lista
     // «ruta + sha256 del contenido» de cada archivo bajo prisma/migrations. Sirve cuando el checkout
     // es superficial (CI) y no hay historial. Una feature futura que sí migre debe actualizarla.
-    const FROZEN_SCHEMA_SHA = '33a57fdbdb637e57fba850fcc42199bb05ef741a95da3345134395d605b468d5';
-    const FROZEN_MIGRATIONS_SHA = '9c255c8232ee84fe25f34b878bfad071769fadaad802fccd77eef1e9fa44e884';
+    // Actualizada con `20270130000000_store_credit` (§CREDITO-TIENDA).
+    const FROZEN_SCHEMA_SHA = '2fd7cddcf1e969c280117326985e8a1c514b7e948560481a70afe1bc53add8dc';
+    const FROZEN_MIGRATIONS_SHA = '7b7bebf0576db1a4338af802ce2227c82edec57841232fe74028049c9020e64b';
     const root = `${__dirname}/../..`;
     const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
     const walk = (d: string): string[] =>

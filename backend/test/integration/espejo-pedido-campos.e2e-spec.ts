@@ -65,7 +65,7 @@ describe('§BOVEDA-WA-ACC_4 §4.2 — espejo de campos del pedido (Postgres real
     void adminRow;
     expect(Object.keys(c.body.shipments[0]).sort()).toEqual(['carrier', 'id', 'kind', 'requestedAt', 'status', 'trackingNumber']);
     // reembolso parcial: monto y estado idénticos; el ledger del panel mapeado al vocabulario del cliente
-    expect(c.body.refunds).toEqual(a.refunds.map((r: any) => ({ amountCents: r.amountCents, state: REFUND_STATE[r.status], kind: MISSING_KINDS.has(r.kind) ? 'refund' : r.kind, createdAt: r.requestedAt })));
+    expect(c.body.refunds).toEqual(a.refunds.map((r: any) => ({ amountCents: r.amountCents, creditCents: 0, state: REFUND_STATE[r.status], kind: MISSING_KINDS.has(r.kind) ? 'refund' : r.kind, createdAt: r.requestedAt })));
     expect(c.body.refunds).toEqual([expect.objectContaining({ amountCents: 25000, state: 'succeeded', kind: 'refund' })]);
     expect(c.body.refundedCents).toBe(a.refunds.filter((r: any) => r.status === 'succeeded').reduce((t: number, r: any) => t + r.amountCents, 0)); // solo `succeeded` (`_4` §4.1)
     expect(c.body.items.find((i: any) => i.inventoryItemId === d.pieces[0].id).refund).toMatchObject({ amountCents: 25000 });
@@ -185,7 +185,7 @@ describe('§BOVEDA-WA-ACC_4 §4.2 — espejo de campos del pedido (Postgres real
     expect(c.refunds).toEqual(
       a.refunds
         .filter((r: any) => !MISSING_KINDS.has(r.kind) || r.status === 'succeeded') // un reembolso de faltante sin dinero movido no se ve
-        .map((r: any) => ({ amountCents: r.amountCents, state: REFUND_STATE[r.status], kind: MISSING_KINDS.has(r.kind) ? 'refund' : r.kind, createdAt: r.requestedAt })),
+        .map((r: any) => ({ amountCents: r.amountCents, creditCents: 0, state: REFUND_STATE[r.status], kind: MISSING_KINDS.has(r.kind) ? 'refund' : r.kind, createdAt: r.requestedAt })),
     );
     expect(c.manualRefunds.map((m: any) => m.amountCents)).toEqual((a.manualRefunds ?? []).filter((m: any) => m.status === 'paid').map((m: any) => m.amountCents));
     // `shipments[]` = solo envíos directos del pedido, mismas filas que el panel salvo `preparedAt` y `kind` (cliente: 'ship')
