@@ -1470,3 +1470,6 @@ Fixtures: «Shrouded Fable», «Ascended Heroes», «151», «30th Celebration»
 10. `GET /catalog/cards?q=`, `/catalog/sealed?q=` y `/buylist/cards?q=` devuelven por colección; `%`, `_`, `\` y el tope `page × pageSize` ≤ 1000 siguen igual.
 11. El mock cumple 1, 3, 4 y 6 sobre sus fixtures.
 12. Tras publicar (solo lectura): en cada colección con existencias, `total(q=nombre)` ≥ `total(setId)`; se reporta `k/N` en `docs/STATUS.md`.
+
+## §PEGAR-LISTA · Ninguna carta se pierde sin aviso (2027-01-01; contrato `API_CONTRACT_DECKS_META.md` §4; `decks-meta` toca el piso de precio ⇒ qa + seguridad-lead)
+El código de set admite dígitos y guion (`30C`, `PR-SV`). Clave compartida: desempata solo el nombre exacto; si no, `ambiguous`. Pegar lista devuelve las líneas que no pudo leer.
