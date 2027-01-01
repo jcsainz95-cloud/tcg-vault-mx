@@ -9341,6 +9341,12 @@ export interface DeckMetaDetailResponse {
  */
 export interface DeckMetaPasteResponse {
   groups: MetaDeckGroupsDTO;
+  /**
+   * §PEGAR-LISTA 4.3: líneas que no produjeron carta ni energía (las primeras 50; `text` ≤ 120) y su
+   * total real. El back las manda siempre; opcionales porque el front puede publicarse antes (4.4).
+   */
+  skippedLines?: { line: number; text: string }[];
+  skippedCount?: number;
 }
 
 /* ──────────────────────────────────────────────────────────────────────────────────────────
