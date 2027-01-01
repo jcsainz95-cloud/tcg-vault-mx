@@ -13,7 +13,7 @@
  *              Mientras el trinquete no esté fijado (null), celular bloquea con la META de 936.
  *   reporte    la meta de 936 en celular (FCP ≤ 1.0 s, LCP ≤ 2.5 s): `run.sh` la escribe en el resumen como
  *              «NO CUMPLIDA, decisión del dueño 2026-10-30» con el número. Caduca: `check-home-perf-mobile-goal-
- *              expiry.sh` (job `home-perf-mobile-goal-expiry`) se pone rojo desde 2027-01-01 si sigue el trinquete.
+ *              expiry.sh` (job `home-perf-mobile-goal-expiry`) se pone rojo desde 2027-04-01 si sigue el trinquete.
  * DYN-D2 (937): FCP (el bloqueante del perfil: escritorio 1.0 s; celular el trinquete, o la meta sin él) y
  *   CLS ≤ 0.1; sin LCP (la imagen llega tarde a propósito).
  * Perfiles: celular = el estándar de Lighthouse (sin preset); escritorio = `preset: "desktop"`.

@@ -50,8 +50,9 @@ import { toMexicoCityDateKey } from '../../common/business-days';
 /** b1-b3 (§MKT.H.9): clave de fila desde `first_utm_*`; `null` ⇒ el pedido/solicitud no entra en esa tabla. */
 type BKey = (source: string | null, medium: string | null, content: string | null, kind?: OriginKind) => string | null;
 /**
- * §ORIGEN-VISITA: origen EFECTIVO de un pedido/solicitud = `firstUtm*` si hay `firstUtmSource`; si no, `visit*` (utm de la visita o,
- * sin utm, el referente de la lista cerrada). `kind` rotula la fuente (b1 prefija «visita · » a la clave; g1 suma la columna `source`).
+ * §MKT.G «Atribución» (y §ORIGEN-VISITA): origen EFECTIVO de un pedido/solicitud, en orden: (1) la visita ENTERA (utm) si es
+ * `medium=paid` y ni ella ni el primer origen son tráfico propio; (2) el primer origen (`firstUtm*`); (3) la visita (utm o, sin utm,
+ * el referente de la lista cerrada). Nunca se mezclan campos. El tráfico propio lo excluye quien llama, por la fuente ganadora. `kind` rotula la fuente (b1 prefija «visita · » a la clave; g1 suma la columna `source`).
  */
 export type OriginKind = 'first' | 'visit';
 export const VISIT_KEY_PREFIX = 'visita · ';
@@ -76,6 +77,9 @@ export const ORIGIN_SELECT = {
 /** Filtro Prisma «tiene algún origen» (primer toque o visita). */
 export const HAS_ORIGIN_WHERE = { OR: [{ firstUtmSource: { not: null } }, { visitUtmSource: { not: null } }, { visitReferrer: { not: null } }] };
 export function effectiveOrigin(o: OriginCols): { source: string; medium: string | null; content: string | null; kind: OriginKind } | null {
+  const paidVisit =
+    o.visitUtmSource && o.visitUtmMedium === 'paid' && !isInternalUtm(o.visitUtmSource) && !isInternalUtm(o.firstUtmSource);
+  if (paidVisit) return { source: o.visitUtmSource as string, medium: 'paid', content: o.visitUtmContent, kind: 'visit' };
   if (o.firstUtmSource) return { source: o.firstUtmSource, medium: o.firstUtmMedium, content: o.firstUtmContent, kind: 'first' };
   const vs = o.visitUtmSource ?? o.visitReferrer;
   if (vs) return { source: vs, medium: o.visitUtmSource ? o.visitUtmMedium : null, content: o.visitUtmSource ? o.visitUtmContent : null, kind: 'visit' };
@@ -163,7 +167,7 @@ const BANNER_LABEL: Record<(typeof BANNER_RESPONSES)[number], string> = {
   no_response: 'Sin respuesta',
 };
 /** Clave de la fila de g1 (clave de cruce mes↔semanas). */
-const G1_KEY = 'Pedidos con primer origen utm_medium=paid';
+const G1_KEY = 'Pedidos de anuncio pagado (utm_medium=paid)';
 /** Lunes de la semana del día dado (f1 cuenta semanas por su `weekStart`). */
 const mondayOf = (day: Ymd): Ymd => addDays(day, 1 - isoWeekday(day));
 const SEARCH_LOG_OFF = 'NO MEDIDO — el registro de búsquedas sin resultado está apagado';
@@ -396,19 +400,26 @@ const SOURCE_LEGEND: Record<string, string> = {
   Srv: 'Conteo anónimo del servidor de la tienda',
 };
 
+/** `mxRange` con un tope exclusivo opcional antes del fin del periodo. */
+function cappedRange(p: DayRange, before?: Date): { gte: Date; lt: Date } {
+  const r = mxRange(p.from, p.to);
+  return before && before < r.lt ? { gte: r.gte, lt: before } : r;
+}
+
 /**
  * LA consulta de «pedidos pagados por anuncio» (g1 y `GET …/paid-orders`, §MKT.G): `settledAt` en el rango, estado vendido, origen
- * EFECTIVO (primer origen si hay; si no, el de la visita, §ORIGEN-VISITA) con medium `paid`, sin tráfico propio (MKT-V2 §4; por eso
- * `findMany` y no `aggregate`: el patrón no se expresa en SQL).
+ * EFECTIVO (`effectiveOrigin`, §MKT.G «Atribución») con medium `paid`, sin tráfico propio (MKT-V2 §4). El `where` solo preselecciona
+ * candidatos (primer origen o visita `paid`); decide el filtro en código (`findMany` y no `aggregate`: ni la regla ni el patrón se
+ * expresan en SQL). `before`: tope exclusivo del día en curso (`paid-orders?day=`).
  */
-export async function paidAdOrders(prisma: Pick<PrismaService, 'order'>, p: DayRange): Promise<{ totalCents: number; content: string | null }[]> {
+export async function paidAdOrders(prisma: Pick<PrismaService, 'order'>, p: DayRange, before?: Date): Promise<{ totalCents: number; content: string | null }[]> {
   const rows = await prisma.order.findMany({
     where: {
-      settledAt: mxRange(p.from, p.to),
+      settledAt: cappedRange(p, before),
       status: { in: SOLD_STATUSES },
       OR: [
         { firstUtmSource: { not: null }, firstUtmMedium: 'paid' },
-        { firstUtmSource: null, visitUtmSource: { not: null }, visitUtmMedium: 'paid' },
+        { visitUtmSource: { not: null }, visitUtmMedium: 'paid' },
       ],
     },
     select: { ...ORIGIN_SELECT, totalCents: true },
@@ -516,15 +527,16 @@ export class MarketingAnalyticsService {
    * f3/g1 y las columnas BD de b1-b3 (§MKT.H.9): con `on`, **o** con `off` si el periodo ya tiene algún pedido pagado con
    * `measurementConsentAnalytics IS NOT NULL` (la medición estuvo encendida y se apagó). Si no, Fase 0.
    */
-  async originMeasured(p: DayRange): Promise<boolean> {
+  async originMeasured(p: DayRange, before?: Date): Promise<boolean> {
     if (this.measurement?.mode === 'on') return true;
+    const settledAt = cappedRange(p, before);
     const n = await this.prisma.order.count({
-      where: { settledAt: mxRange(p.from, p.to), status: { in: SOLD_STATUSES }, measurementConsentAnalytics: { not: null } },
+      where: { settledAt, status: { in: SOLD_STATUSES }, measurementConsentAnalytics: { not: null } },
     });
     if (n > 0) return true;
     // §ORIGEN-VISITA: el origen de visita no depende de la medición; con él también hay origen que mostrar.
     const v = await this.prisma.order.count({
-      where: { settledAt: mxRange(p.from, p.to), status: { in: SOLD_STATUSES }, OR: [{ visitUtmSource: { not: null } }, { visitReferrer: { not: null } }] },
+      where: { settledAt, status: { in: SOLD_STATUSES }, OR: [{ visitUtmSource: { not: null } }, { visitReferrer: { not: null } }] },
     });
     return v > 0;
   }
@@ -1804,14 +1816,14 @@ export class MarketingAnalyticsService {
         rows: [{ concepto: G1_KEY, pedidos: row.count as Cell, mxn: (row.money.mxn ?? null) as Cell }],
         measured: true,
         notes: [
-          'Origen guardado con el pedido (primer origen de quien aceptó analítica, o el de la visita sin cookies): cuenta lo que se puede atribuir, no todo lo que trajo la promoción.',
+          'Cuenta si la visita que compró llegó por anuncio pagado o si ese fue su primer origen; solo lo que se puede atribuir.',
           cellsNote(privacy, `Menos de ${SMALL_CELL_THRESHOLD} pedidos ⇒ «< 5» sin MX$.`),
         ],
       },
     ];
   }
 
-  /** g1 (dimensión única): pedidos cobrados en el rango con primer origen `paid`, y su MX$ con IVA. */
+  /** g1 (dimensión única): pedidos cobrados en el rango con origen efectivo `paid` (§MKT.G «Atribución»), y su MX$ con IVA. */
   private async g1Dims(p: DayRange): Promise<DimensionRow[]> {
     // Base de b1-b3 (`PAID_ORIGIN`, §MKT.H.14), para que g1 ≡ b2[Promoción] sea identidad exacta.
     const own = await paidAdOrders(this.prisma, p);

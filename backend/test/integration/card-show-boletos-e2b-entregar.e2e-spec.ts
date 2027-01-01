@@ -518,7 +518,10 @@ describe('§CARDSHOW-BOLETOS E2b — entregar: correo con QR, avisos, consulta d
       expect((await check(code)).body.status).toBe('void');
       await h.prisma.cardShowEvent.update({ where: { id: ev.id }, data: { cancelledAt: null } });
       expect((await check(code)).body.status).toBe('pending');
-      await h.prisma.cardShowEventDay.update({ where: { id: ev.days[0].id }, data: { date: new Date(`${new Date().getUTCFullYear() - 1}-04-17T00:00:00Z`) } });
+      // «Año pasado» se cuenta en la zona del evento, no en UTC: el 31-dic a las 20:58 CDMX en UTC ya es el año siguiente.
+      // Último día del año anterior, la frontera más apretada.
+      const localYear = Number(new Intl.DateTimeFormat('en-US', { timeZone: ev.timezone, year: 'numeric' }).format(new Date()));
+      await h.prisma.cardShowEventDay.update({ where: { id: ev.days[0].id }, data: { date: new Date(`${localYear - 1}-12-31T00:00:00Z`) } });
       expect(await run()).toEqual(all.map(([t, s]) => `${t}+${s}=void`));
       await h.prisma.cardShowTicket.update({ where: { id: o.tickets[0].id }, data: { status: 'valid', dayId: null } });
       await h.prisma.cardShowTicketOrder.update({ where: { id: o.id }, data: { status: 'paid' } });
