@@ -99,7 +99,8 @@
         }
       }
     },
-    "decksMeta": "Meta Battle Decks"
+    "decksMeta": "Meta Battle Decks",
+    "howItWorks": "Cómo funciona"
   },
   "account": {
     "eyebrow": "CUENTA",
@@ -271,13 +272,11 @@
     "heroSubtitle": "Singles (cartas sueltas) y gradeadas, verificadas y con condición garantizada. Tienda en línea desde Ciudad de México con envíos a todo México. Viven resguardadas en tu bóveda y salen en un solo envío, cuando tú digas.",
     "ctaShop": "Explorar el catálogo",
     "ctaSealed": "Ver producto sellado",
-    "ctaBuylist": "Vender mis cartas",
     "setsWanted": "Sets en cacería",
     "trustCustody": "Bóveda bajo resguardo: un solo envío para todo",
     "trustPayout": "Te pagamos por transferencia tras recibir y verificar",
     "yourVault": "Tu bóveda",
     "vaultLink": "Ver mi bóveda",
-    "vaultLabel": "Bóveda",
     "buylistLabel": "Buylist",
     "quoter": {
       "label": "Cotizador",
@@ -333,7 +332,8 @@
       "step2Title": "Se quedan en tu bóveda",
       "step2Body": "Guardadas bajo resguardo, con el valor de tu colección actualizado carta por carta.",
       "step3Title": "Pides el envío cuando quieras",
-      "step3Body": "Todo lo que acumulaste sale junto, en un solo envío."
+      "step3Body": "Todo lo que acumulaste sale junto, en un solo envío.",
+      "guide": "Todo lo que puedes hacer en la tienda"
     },
     "sellTitle": "Convierte tus repetidas en dinero",
     "sellBody": "Cotizamos tu lista con el valor de mercado del día como referencia. Tú envías, nosotros verificamos la condición NM y te transferimos.",
@@ -11854,8 +11854,7 @@
     },
     "howItWorks": {
       "title": "Cómo funciona",
-      "description": "Cómo se compra, se guarda en la bóveda, se envía y se vende en TCG HUNT.",
-      "empty": "Estamos revisando esta página. Vuelve pronto."
+      "description": "Cómo se compra, se guarda en la bóveda, se envía y se vende en TCG HUNT."
     },
     "guides": {
       "title": "Guías",

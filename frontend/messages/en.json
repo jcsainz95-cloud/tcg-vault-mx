@@ -99,7 +99,8 @@
         }
       }
     },
-    "decksMeta": "Meta Battle Decks"
+    "decksMeta": "Meta Battle Decks",
+    "howItWorks": "How it works"
   },
   "account": {
     "eyebrow": "ACCOUNT",
@@ -271,13 +272,11 @@
     "heroSubtitle": "Singles (raw cards) and graded, verified with guaranteed condition. Online store from Mexico City, shipping all over Mexico. They stay safe in your vault and ship together in one parcel, whenever you say.",
     "ctaShop": "Explore the catalog",
     "ctaSealed": "Browse sealed product",
-    "ctaBuylist": "Sell my cards",
     "setsWanted": "Sets to hunt",
     "trustCustody": "Vault storage: one shipment for everything",
     "trustPayout": "We pay by bank transfer after we receive and verify",
     "yourVault": "Your vault",
     "vaultLink": "Open my vault",
-    "vaultLabel": "Vault",
     "buylistLabel": "Buylist",
     "quoter": {
       "label": "Quoter",
@@ -333,7 +332,8 @@
       "step2Title": "They stay in your vault",
       "step2Body": "Kept safe, with your collection's value updated card by card.",
       "step3Title": "Request shipping whenever you want",
-      "step3Body": "Everything you've stacked up ships together, in a single shipment."
+      "step3Body": "Everything you've stacked up ships together, in a single shipment.",
+      "guide": "Everything you can do in the store"
     },
     "sellTitle": "Turn your doubles into cash",
     "sellBody": "We quote your list using the day's market value as the reference. You ship, we verify the NM condition and transfer.",
@@ -11854,8 +11854,7 @@
     },
     "howItWorks": {
       "title": "How it works",
-      "description": "How buying, vault storage, shipping and selling work at TCG HUNT.",
-      "empty": "We are reviewing this page. Check back soon."
+      "description": "How buying, vault storage, shipping and selling work at TCG HUNT."
     },
     "guides": {
       "title": "Guides",

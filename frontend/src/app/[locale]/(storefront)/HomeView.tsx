@@ -208,6 +208,10 @@ export function HomeView() {
             {t('how.title')}
           </h2>
           <span className="eyebrow">{t('how.tag')}</span>
+          {/* §GUIA-FUNCIONES: enlace de texto a la guía. `prefetch={false}`: no añade peticiones a la portada. */}
+          <Link href="/como-funciona" prefetch={false} className="border-b border-accent pb-0.5 text-[13px] leading-snug text-text hover:border-text">
+            {t('how.guide')}
+          </Link>
         </div>
         <div className="mt-7 grid gap-7 sm:grid-cols-3 sm:gap-8 lg:mt-8 lg:gap-10">
           {([1, 2, 3] as const).map((n) => (

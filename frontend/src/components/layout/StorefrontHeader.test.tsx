@@ -59,7 +59,7 @@ describe('StorefrontHeader — sesión', () => {
    * es el nombre; «Cerrar sesión» sale del header (vive en «Mi cuenta», regla 8) y «Mi cuenta»
    * ocupa el mismo hueco con el mismo rótulo (→ /account).
    */
-  it('CA-1: con sesión el nav tiene exactamente siete entradas, sin nombre ni «Cerrar sesión»', async () => {
+  it('CA-1: con sesión el nav tiene las siete entradas más «Cómo funciona» al final, sin nombre ni «Cerrar sesión»', async () => {
     setStoredUser(user);
     renderWithProviders(<StorefrontHeader />, 'es');
 
@@ -67,7 +67,7 @@ describe('StorefrontHeader — sesión', () => {
     expect(account).toHaveAttribute('href', '/account');
     const nav = account.closest('nav') as HTMLElement;
     const labels = Array.from(nav.querySelectorAll('a')).map((a) => a.textContent?.trim());
-    expect(labels).toEqual(['Comprar', 'Vende tus cartas', 'Meta Battle Decks', 'Mi bóveda', 'Lista de deseos', 'Compras y ventas', 'Mi cuenta']);
+    expect(labels).toEqual(['Comprar', 'Vende tus cartas', 'Meta Battle Decks', 'Mi bóveda', 'Lista de deseos', 'Compras y ventas', 'Mi cuenta', 'Cómo funciona']);
     expect(screen.getByRole('link', { name: 'Meta Battle Decks' })).toHaveAttribute('href', '/decks-meta');
     expect(screen.queryByText('Ash Ketchum')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Cerrar sesión/ })).not.toBeInTheDocument();
@@ -112,6 +112,32 @@ describe('StorefrontHeader — sesión', () => {
     expect(screen.getAllByRole('link', { name: 'Mi cuenta' })).toHaveLength(2);
     expect(screen.queryByText('Cerrar sesión')).not.toBeInTheDocument();
     expect(screen.queryByText('Ash Ketchum')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['es', 'sin', 'Cómo funciona', 'Menú'],
+    ['es', 'con', 'Cómo funciona', 'Menú'],
+    ['en', 'sin', 'How it works', 'Menu'],
+    ['en', 'con', 'How it works', 'Menu'],
+  ] as const)('§GUIA-FUNCIONES %s, %s sesión: «cómo funciona» es la última entrada en escritorio y en celular', async (locale, session, label, menu) => {
+    if (session === 'con') setStoredUser(user);
+    renderWithProviders(<StorefrontHeader />, locale);
+    if (session === 'con') await screen.findByRole('link', { name: locale === 'es' ? 'Mi bóveda' : 'My vault' });
+    fireEvent.click(screen.getByRole('button', { name: menu }));
+    const links = screen.getAllByRole('link', { name: label });
+    expect(links).toHaveLength(2);
+    for (const a of links) {
+      expect(a).toHaveAttribute('href', '/como-funciona');
+      // Última entrada del menú (en el de celular, después solo va la fila del carrito, que no es entrada).
+      const entries = [...a.closest('nav')!.querySelectorAll('a')].filter((x) => x.getAttribute('href') !== '/checkout');
+      expect(entries.at(-1)).toBe(a);
+    }
+    // Escritorio: sin sesión desde `xl` (1280); con sesión no cabe a ningún ancho.
+    const desktop = links[0].className.split(/\s+/);
+    expect(desktop).toContain('hidden');
+    expect(desktop.includes('xl:block')).toBe(session === 'sin');
+    // En el menú de celular va siempre: sin clase que la esconda.
+    expect(links[1].className).not.toMatch(/(^|\s)hidden(\s|$)/);
   });
 
   it('en inglés el nav de venta se etiqueta "Sell your cards" (ruta interna /buylist)', () => {

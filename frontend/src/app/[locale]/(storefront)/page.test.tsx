@@ -106,6 +106,17 @@ describe('HomePage · makeover 1a (hero + cotizador + estantes)', () => {
     );
   });
 
+  it.each([
+    ['es', 'Todo lo que puedes hacer en la tienda'],
+    ['en', 'Everything you can do in the store'],
+  ] as const)('§GUIA-FUNCIONES %s: junto al título de la bóveda hay un enlace de texto a la guía', (locale, label) => {
+    renderWithProviders(<HomeView />, locale);
+    const link = screen.getByRole('link', { name: label });
+    expect(link).toHaveAttribute('href', '/como-funciona');
+    expect(link.parentElement!.querySelector('h2')).not.toBeNull();
+    expect(link.querySelector('img')).toBeNull();
+  });
+
   /**
    * §23.3g fila 0 · §23.14.6-6 — la regla del envío en el teaser, en LAS DOS instancias.
    *

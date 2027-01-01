@@ -97,7 +97,7 @@ export function StorefrontHeader() {
    * Nav por sesión (P-13), tabla de DESIGN_SYSTEM §33.1 (v1.67, supersede §7.15/§20.1):
    * - Sin sesión: Comprar · Vende tus cartas · Meta Battle Decks · Mi cuenta (→ /login).
    * - Con sesión: Comprar · Vende tus cartas · Meta Battle Decks · Mi bóveda · Compras y ventas · Mi cuenta (→ /account).
-   *   **Siete entradas con «Lista de deseos» (dueño 2026-12-14), ni una más**: salen el nombre (vitrina del nombre inventado, regla 2) y
+   *   **Siete entradas y, al final, «Cómo funciona»** (dueño 2027-01-01; celular: siempre; escritorio: solo sin sesión desde `xl`, donde cabe): salen el nombre (vitrina del nombre inventado, regla 2) y
    *   «Cerrar sesión» (vive en «Mi cuenta», regla 8). «Envíos» sale del menú: los retiros viven en
    *   la pestaña «Retiros» de la bóveda (§33.4) y `nav.vault` se activa también en `/shipments*`.
    * ⭐ «Mi cuenta» ocupa el MISMO hueco con el MISMO rótulo en los dos estados; solo cambia el destino.
@@ -122,7 +122,7 @@ export function StorefrontHeader() {
     retry: false,
     refetchOnWindowFocus: false,
   }).data?.count;
-  const links: { href: string; label: string; match?: string[]; exclude?: string[]; raw?: boolean; badge?: number }[] = [
+  const links: { href: string; label: string; match?: string[]; exclude?: string[]; raw?: boolean; badge?: number; desktopClass?: string }[] = [
     // "Comprar" agrupa Cartas sueltas (/catalog) y Producto sellado (/sellado): activa en ambas.
     { href: '/catalog', label: t('buy'), match: ['/catalog', '/sellado', '/compra'] },
     // Vender: activa en /buylist EXCEPTO el portal de una solicitud (/buylist/requests/*), que es «ventas».
@@ -136,7 +136,7 @@ export function StorefrontHeader() {
           { href: '/orders', label: t('ordersAndSales'), match: ['/orders', '/buylist/requests'] },
           { href: '/account', label: t('myAccount'), exclude: ['/account/wishlist'] },
         ]
-      : [{ href: '/login', label: t('myAccount') }]),
+      : [{ href: '/login', label: t('myAccount') }]), { href: '/como-funciona', label: t('howItWorks'), desktopClass: authed ? 'hidden' : 'hidden xl:block' },
   ];
 
   return (
@@ -171,6 +171,7 @@ export function StorefrontHeader() {
                   active
                     ? 'border-b border-accent text-text'
                     : 'border-b border-transparent text-muted hover:text-text',
+                  l.desktopClass,
                 )}
               >
                 {l.label}
