@@ -145,19 +145,20 @@ describe('resolvePaidOrdersPeriod (§MKT.G, `day` solo en paid-orders)', () => {
     ['11:59:59.999', '06'],
     ['12:00:00.000', '12'],
     ['23:59:59.999', '18'],
-  ])('hoy a las %s CDMX ⇒ corte %s:00 CDMX, incompleto', (hora, corte) => {
-    const p = day('2026-10-16', new Date(`2026-10-16T${hora}-06:00`));
+  ])('hoy a las %s CDMX, encendido ⇒ corte %s:00 CDMX, incompleto', (hora, corte) => {
+    const p = day('2026-10-16', new Date(`2026-10-16T${hora}-06:00`), true);
     expect(p).toMatchObject({ kind: 'day', complete: false, before: new Date(`2026-10-16T${corte}:00:00.000-06:00`) });
   });
 
   it('«hoy» es el de CDMX, no el de UTC', () => {
     const noche = new Date('2026-10-17T03:00:00.000Z'); // viernes 16, 21:00 CDMX
-    expect(day('2026-10-16', noche)).toMatchObject({ complete: false });
-    expect(status(() => day('2026-10-17', noche))).toBe(400);
+    expect(day('2026-10-16', noche, true)).toMatchObject({ complete: false });
+    expect(status(() => day('2026-10-17', noche, true))).toBe(400);
   });
 
-  it('día en curso: la constante está encendida; apagado ⇒ hoy 400 y ayer igual', () => {
-    expect(PAID_ORDERS_OPEN_DAY).toBe(true);
+  it('día en curso: la constante está apagada (MKTD-C1) ⇒ hoy 400 y ayer igual; encendido ⇒ 200', () => {
+    expect(PAID_ORDERS_OPEN_DAY).toBe(false);
+    expect(status(() => day('2026-10-16'))).toBe(400);
     expect(status(() => day('2026-10-16', NOW, true))).toBe(200);
     expect(status(() => day('2026-10-16', NOW, false))).toBe(400);
     expect(day('2026-10-15', NOW, false)).toMatchObject({ complete: true });

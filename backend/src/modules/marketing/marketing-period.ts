@@ -163,7 +163,8 @@ export function resolveMarketingPeriod(q: MarketingPeriodQuery, now: Date): Mark
  * ¿`paid-orders?day=` acepta el día EN CURSO (cifras hasta el último corte)? §MKT-PAGADOS: pide el sí del dueño.
  * `false` ⇒ `day` = hoy responde 400 hasta que el día cierre. Único punto donde se decide.
  */
-export const PAID_ORDERS_OPEN_DAY: boolean = true;
+// MKTD-C1: se enciende con el sí del dueño en HECHOS.md.
+export const PAID_ORDERS_OPEN_DAY: boolean = false;
 
 /** Franja de los cortes del día en curso: 00:00, 06:00, 12:00 y 18:00 CDMX (México sin horario de verano). */
 const OPEN_DAY_CUT_MS = 6 * 60 * 60 * 1000;

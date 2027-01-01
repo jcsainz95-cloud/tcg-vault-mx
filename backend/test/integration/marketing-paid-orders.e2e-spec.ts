@@ -7,6 +7,7 @@
  */
 import { randomBytes } from 'crypto';
 import { E2EHarness } from './helpers/e2e-app';
+import * as periodo from '../../src/modules/marketing/marketing-period';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
 
 jest.setTimeout(60_000);
@@ -222,21 +223,30 @@ describe('E2E — §MKT.G pedidos pagados por anuncio, exactos', () => {
     expect(r.body).toMatchObject({ measured: true, rows: [], totals: { paidOrders: 0, collectedCents: 0 } });
   });
 
-  it('day · hoy: complete:false, corte−1 ms dentro y corte fuera; a las 05:59 CDMX no hay nada', async () => {
+  it('day · hoy con la constante apagada (MKTD-C1) ⇒ 400; ayer 200', async () => {
+    expect((await get('day=2034-03-15')).status).toBe(400);
+    expect((await get('day=2034-03-14')).status).toBe(200);
+  });
+
+  it('day · hoy encendido: complete:false, corte−1 ms dentro y corte fuera; a las 05:59 CDMX no hay nada', async () => {
     await paidAt('2034-03-15T00:00:00.000-06:00', 10, 'hoy');
     await paidAt('2034-03-15T11:59:59.999-06:00', 200, 'hoy');
     await paidAt('2034-03-15T12:00:00.000-06:00', 3000, 'hoy'); // el corte (NOW = 12:00 CDMX)
-    let r = await get('day=2034-03-15');
-    expect(r.status).toBe(200);
-    expect(r.body.period).toEqual({ kind: 'day', from: '2034-03-15', to: '2034-03-15', complete: false });
-    expect(r.body.totals).toEqual({ paidOrders: 2, collectedCents: 210 });
+    // Solo cambia el parámetro `openDay`; ruta, corte y consulta son los reales.
+    const real = periodo.resolvePaidOrdersPeriod;
+    const spy = jest.spyOn(periodo, 'resolvePaidOrdersPeriod').mockImplementation((q, now) => real(q, now, true));
     try {
+      let r = await get('day=2034-03-15');
+      expect(r.status).toBe(200);
+      expect(r.body.period).toEqual({ kind: 'day', from: '2034-03-15', to: '2034-03-15', complete: false });
+      expect(r.body.totals).toEqual({ paidOrders: 2, collectedCents: 210 });
       jest.setSystemTime(new Date('2034-03-15T05:59:00.000-06:00'));
       r = await get('day=2034-03-15');
       expect(r.status).toBe(200);
       expect(r.body).toMatchObject({ period: { complete: false }, rows: [], totals: { paidOrders: 0, collectedCents: 0 } });
     } finally {
       jest.setSystemTime(NOW);
+      spy.mockRestore();
     }
   });
 
