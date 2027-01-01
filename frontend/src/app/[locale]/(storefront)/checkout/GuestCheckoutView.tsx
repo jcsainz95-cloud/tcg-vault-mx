@@ -11,17 +11,18 @@ import { newQuoteFromStale, SHIPPING_QUOTE_STALE, type ShippingQuoteItemInput } 
 import { ShippingQuoteLine } from './ShippingQuoteLine';
 import { useShippingQuote } from './use-shipping-quote';
 import { config } from '@/lib/config';
-import { useCart } from '@/lib/cart';
+import { useCart, type CartV3 } from '@/lib/cart';
 import { formatMoneyCents } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import type { AppLocale } from '@/i18n/routing';
-import type { GuestAddressInput, GuestCheckoutQuoteResponse, GuestCheckoutSessionResponse, PaymentMethodKind, UnavailableBundleDTO } from '@/types/contract';
+import type { GuestAddressInput, GuestCheckoutQuoteResponse, GuestCheckoutSessionResponse, PaymentMethodKind } from '@/types/contract';
 import { Banner } from '@/components/ui/Banner';
 import { AccessoryCartLines } from './AccessoryCartLines';
 import { AccessoryCartNotices } from './AccessoryCartNotices';
-import { AccessorySuggestions } from './AccessorySuggestions';
+import { AccessorySuggestions, useSuggestionVisit } from './AccessorySuggestions';
 import { BundleOffers } from './BundleOffers';
-import { pushAccessoryNotices, type AccessoryNotice } from './accessory-notice';
+import { isAccessoryPayError, useAccessoryCorrections } from './use-accessory-corrections';
+import { CartLock } from './CartLock';
 import type { NeighborhoodMode } from '@/hooks/useNeighborhoodMode';
 import { AmountBreakdown } from '@/components/ui/AmountBreakdown';
 import { Button } from '@/components/ui/Button';
@@ -66,6 +67,8 @@ export interface GuestCheckoutViewProps {
    * localStorage y el desglose se re-cotiza, no se reinicia (criterio 46/48).
    */
   onAccountReady: (options: { fromVaultUpsell: boolean }) => void;
+  /** §SURTIDO SUR-3: la visita la tiene `CheckoutView` (sobrevive al iniciar sesión). Sin ella, la propia. */
+  suggestionVisit?: ReturnType<typeof useSuggestionVisit>;
 }
 
 /**
@@ -83,11 +86,14 @@ export interface GuestCheckoutViewProps {
  * con explicación. Sin él (otra pestaña, token vencido) la reserva propia cuenta como ajena y la
  * respuesta es la de hoy (`ITEM_UNAVAILABLE` ⇒ poda), a propósito: un correo no es identidad.
  */
-export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewProps) {
+export function GuestCheckoutView({ onPaid, onAccountReady, suggestionVisit: parentVisit }: GuestCheckoutViewProps) {
   const t = useTranslations('checkout');
   const locale = useLocale() as AppLocale;
   const getMessage = useErrorMessage();
   const cart = useCart();
+  /** §SURTIDO: una `seed` por visita; arriba del bloque de destino para que cambiar de destino no la regenere. */
+  const ownVisit = useSuggestionVisit();
+  const suggestionVisit = parentVisit ?? ownVisit;
 
   /**
    * CHK-MOVIL.2.1 (opción A): sin pantalla de tres vías. El invitado ve su formulario en el primer pintado y la
@@ -131,7 +137,6 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   const [paymentInProgress, setPaymentInProgress] = useState(false);
   /** §AC-UX.5: error de pago por accesorios/paquete (Banner danger junto al botón). */
   const [accessoryPayError, setAccessoryPayError] = useState<string | null>(null);
-  const tp = useTranslations('checkout.accessoryPayError');
   const tacc = useTranslations('checkout.accessories');
   const tsq = useTranslations('checkout.shippingQuote');
   const [paid, setPaid] = useState<GuestCheckoutSessionResponse | null>(null);
@@ -283,48 +288,10 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
     prune(dead.map((u) => u.inventoryItemId));
   }, [unavailable, quoteItems, prune]);
 
-  /**
-   * §AC-UX.5 / AC-F18 — el carrito SE CORRIGE SOLO con lo que dice el servidor, y el aviso lo cuenta. Efecto
-   * idempotente (como la poda de piezas): tras corregir, la clave cambia, se re-cotiza y la respuesta nueva ya no
-   * trae nada que corregir. Un `deckPull` sin paquete que se invalida se quita en silencio (no se perdió nada).
-   */
   const quoteData = query.data;
-  const { removeAccessory, setAccessoryQty, removeDeckPull, deckPulls: localPulls } = cart;
-  const quoteIsPlaceholder = query.isPlaceholderData;
-  useEffect(() => {
-    // Una respuesta de una clave anterior (`keepPreviousData`) no describe el carrito de ahora: sus `index` no casan.
-    if (!quoteData || quoteIsPlaceholder) return;
-    const out: AccessoryNotice[] = [];
-    for (const u of quoteData.unavailableAccessories ?? []) {
-      if (u.reason === 'insufficient' && (u.availableQty ?? 0) > 0) {
-        setAccessoryQty(u.accessoryId, u.availableQty!);
-        out.push({ kind: 'insufficient', accessoryId: u.accessoryId, name: u.name, availableQty: u.availableQty! });
-      } else {
-        removeAccessory(u.accessoryId);
-        out.push({ kind: 'removed', reason: u.reason === 'insufficient' ? 'sold_out' : u.reason, accessoryId: u.accessoryId, name: u.name });
-      }
-    }
-    // v1.86.3 (§AC.19.4, AC-F21): cada `unavailableBundles[i].index` es la posición en los `deckPulls` que se
-    // mandaron, y esos salen de `cart.deckPulls` en el mismo orden (`quotePulls`). ⛔ Sin emparejar por `deckSlug`
-    // (un `invalid_token` no lo trae) ni por «el que la respuesta no nombra». El aviso lo decide el
-    // `withEnergyBundle` de la respuesta: un `deckPull` sin paquete sale en silencio (no se perdió nada).
-    const targets = new Map<string, { pull: (typeof localPulls)[number]; bad: UnavailableBundleDTO }>();
-    for (const b of quoteData.unavailableBundles ?? []) {
-      if (b.reason === 'duplicate') continue; // el carrito ya es único por deck; quitar por slug borraría el bueno
-      const local = localPulls[b.index];
-      if (!local || targets.has(local.slug)) continue;
-      targets.set(local.slug, { pull: local, bad: b });
-    }
-    for (const { pull, bad: b } of targets.values()) {
-      removeDeckPull(pull.slug);
-      if (b.withEnergyBundle && b.reason !== 'duplicate') {
-        out.push({ kind: 'bundle', reason: b.reason, slug: pull.slug, deckName: pull.deckName ?? null });
-      }
-    }
-    pushAccessoryNotices(out);
-    // `localPulls` se lee al llegar la respuesta; no debe re-disparar la corrección por sí solo.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quoteData, quoteIsPlaceholder, removeAccessory, setAccessoryQty, removeDeckPull]);
+  const accessoryPayErrorOf = useAccessoryCorrections(cart, quoteData, query.isPlaceholderData);
+  /** 💰 SUR-QA-2: el carrito tal como se mandó en la última sesión: al confirmar solo se retira ESO. */
+  const boughtRef = useRef<CartV3 | null>(null);
 
   // §AC-UX.7: «El envío cambió a {amount}…» entre dos cotizaciones; se borra en la siguiente sin cambio.
   const prevShipping = useRef<number | undefined>(undefined);
@@ -543,6 +510,8 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
       // llevan paquete), no en el carrito: se guarda para traducirlo.
       sentBundlePulls = cart.deckPulls.filter((p) => p.withEnergyBundle);
       const sessionPulls = sentBundlePulls.map((p) => ({ pullToken: p.token, withEnergyBundle: true }));
+      const bought: CartV3 = { ids: cart.ids, accessories: cart.accessories, deckPulls: cart.deckPulls };
+      boughtRef.current = bought;
       const res = await createGuestCheckoutSession({
         inventoryItemIds: cart.ids,
         email: form.email.trim(),
@@ -572,7 +541,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
         clearGuestRetryToken();
         setRetry(null);
         onPaid();
-        cart.clear();
+        cart.removePurchased(bought);
         setSpeiOrder(res);
         return;
       }
@@ -648,10 +617,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
         // §4-R.2/.3: el PI del intento anterior ya está en curso o cobrado ⇒ no se abre otro. El
         // invitado no tiene `/orders/:id`: el bloqueo explica y ofrece reintentar en un momento.
         setPaymentInProgress(true);
-      } else if (
-        e instanceof ApiClientError &&
-        (e.code === 'ACCESSORY_UNAVAILABLE' || e.code === 'ACCESSORY_INSUFFICIENT_STOCK' || e.code === 'ENERGY_BUNDLE_INVALID')
-      ) {
+      } else if (isAccessoryPayError(e)) {
         // 💰 §AC.4 / §AC-UX.5: la sesión valida ANTES de crear nada ⇒ «No se cobró nada» es verdad. El carrito se
         // corrige y la clave nueva re-cotiza sola.
         setAccessoryPayError(accessoryPayErrorOf(e, sentBundlePulls));
@@ -700,43 +666,6 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
     );
   }
 
-  /** §AC-UX.5 «Errores al pagar»: corrige el carrito y devuelve el texto (⛔ sin cifras propias). */
-  function accessoryPayErrorOf(e: ApiClientError, sentBundlePulls: typeof cart.deckPulls): string {
-    const d = e.details ?? {};
-    const accessoryId = typeof d.accessoryId === 'string' ? d.accessoryId : null;
-    // v1.86.3 (§AC.19.4): `index` manda (con `invalid_token` el `deckSlug` es null); `deckSlug` es el respaldo de un
-    // servidor anterior sin `index`.
-    const byIndex = typeof d.index === 'number' ? sentBundlePulls[d.index] : undefined;
-    const deckSlug = byIndex?.slug ?? (typeof d.deckSlug === 'string' ? d.deckSlug : null);
-    const lines = query.data?.accessoryLines ?? [];
-    const bundles = query.data?.energyBundles ?? [];
-    const bundleError = (slug: string | null) => {
-      const pull = slug ? cart.deckPulls.find((p) => p.slug === slug) : undefined;
-      const deck = pull?.deckName ?? bundles.find((b) => b.deckSlug === slug)?.deckName ?? null;
-      if (slug) cart.removeDeckPull(slug);
-      return deck ? tp('bundle', { deck }) : tp('bundleNoName');
-    };
-    if (e.code === 'ENERGY_BUNDLE_INVALID') return bundleError(deckSlug);
-    if (e.code === 'ACCESSORY_UNAVAILABLE') {
-      if (accessoryId) cart.removeAccessory(accessoryId);
-      return tp('unavailable');
-    }
-    // ACCESSORY_INSUFFICIENT_STOCK: ¿renglón suelto o componente de un paquete?
-    const line = accessoryId ? lines.find((l) => l.accessoryId === accessoryId) : undefined;
-    if (!line && accessoryId) {
-      const owner = bundles.find((b) => b.energies.some((x) => x.accessoryId === accessoryId));
-      if (owner) return bundleError(owner.deckSlug);
-    }
-    const n = typeof d.availableQty === 'number' ? d.availableQty : 0;
-    const name = line?.name ?? null;
-    if (n > 0) {
-      if (accessoryId) cart.setAccessoryQty(accessoryId, n);
-      return name ? tp('insufficient', { name, n }) : tp('insufficientNoName', { n });
-    }
-    if (accessoryId) cart.removeAccessory(accessoryId);
-    return name ? tp('soldOut', { name }) : tp('soldOutNoName');
-  }
-
   function onConfirmed(status?: 'succeeded' | 'processing') {
     // El pago quedó autorizado; el backend lo asienta por webhook (payment_intent.succeeded)
     // y ahí manda el correo con el enlace de seguimiento (criterio 49).
@@ -747,7 +676,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
     clearGuestRetryToken();
     setRetry(null);
     onPaid();
-    cart.clear();
+    if (boughtRef.current) cart.removePurchased(boughtRef.current);
     setPaid(created);
     // §MKT.H.4: `purchase` del navegador solo con `succeeded` sin redirección (id `p_<Order.id>`).
     // ⛔ AL FINAL, después de todo el estado de dinero (TL R1): la medición nunca va delante del cobro.
@@ -755,11 +684,19 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   }
 
   const data = query.data;
+  // 💰 SUR-QA-2: mientras se crea la sesión o está abierto el pago, el carrito no se toca.
+  const cartLocked = creating || !!session;
+  // SUR-QA-5: el importe de una sesión anterior deja de valer en cuanto cambia el carrito.
+  const bought = boughtRef.current;
+  const outcomeOfThisCart =
+    outcome && bought && JSON.stringify([bought.ids, bought.accessories, bought.deckPulls]) === JSON.stringify([cart.ids, cart.accessories, cart.deckPulls])
+      ? outcome
+      : null;
   // 💰 F-SP-5 (AC-F9): el importe del botón es el de la SESIÓN; sin sesión, sin importe.
   const payLabel = creating
     ? t('preparing')
-    : outcome
-      ? t('pay', { amount: formatMoneyCents(outcome.breakdown.totalCents, locale) })
+    : outcomeOfThisCart
+      ? t('pay', { amount: formatMoneyCents(outcomeOfThisCart.breakdown.totalCents, locale) })
       : useSpei
         ? t('paymentMethod.speiPay')
         : t('payNoAmount');
@@ -813,6 +750,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
         shippingNote={data.shippingBox && !isPickup ? tacc('boxHint') : undefined}
         shippingLabel={isPickup ? t('pickupLak.breakdownLabel') : undefined}
         discount={shownDiscount}
+        updating={query.isPlaceholderData}
       />
     </>
   ) : null;
@@ -906,6 +844,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
           <div className="grid grid-cols-[minmax(0,1fr)] border-t border-border lg:grid-cols-[minmax(0,1fr)_420px]">
             <div className="gutter min-w-0 border-b border-border pb-14 pt-4 lg:border-b-0 lg:border-r">
               {/* Líneas (2 + «Ver {n} más») y lo ya añadido: el motivo de la compra no desaparece. */}
+              <CartLock locked={cartLocked}>
               <CheckoutLines items={data.items} onRemove={(id) => cart.remove(id)} />
 
               {/* 💰 §AC-UX.5: accesorios y paquetes después de cartas y sellado; cifras de la cotización. */}
@@ -917,6 +856,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
                 onRemove={(id) => cart.removeAccessory(id)}
                 onRemoveBundle={(slug) => cart.setBundle(slug, false)}
               />
+              </CartLock>
 
               {/* T4 (CHK-MOVIL.2.1): las otras dos vías del criterio 46, a un toque, inline y sin perder nada. */}
               <div className="mt-2 border-t border-border pt-1">
@@ -1088,14 +1028,16 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
               {/* CHK-MOVIL.2.5: paquetes y sugerencias DESPUÉS del último campo y de la casilla de términos.
                   §AC-UX.8b y §AC-UX.6: solo con envío a domicilio; ⛔ nunca modales, nunca en el resumen. */}
               {destination === 'ship' && (
-                <>
+                <CartLock locked={cartLocked}>
                   <BundleOffers offers={data.energyBundleOffers ?? []} onAdd={(slug) => cart.setBundle(slug, true)} />
                   <AccessorySuggestions
+                    visit={suggestionVisit}
+                    busy={query.isPlaceholderData}
                     exclude={cart.accessories.map((a) => a.id)}
                     // §MKT.H: se mide lo que DE VERDAD entró (0 ⇒ nada).
                     onAdd={(item) => trackAddAccessory(item, cart.addAccessory(item.id, 1))}
                   />
-                </>
+                </CartLock>
               )}
 
               {/* <lg: los desenlaces de pago van en flujo, sobre las notas legales (CHK-MOVIL.2.4). */}
@@ -1161,7 +1103,11 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
           summaryLine={barLine}
           blockedReason={payBlockedReason}
           blockedAction={payBlockedAction}
-          totalLabel={formatMoneyCents((outcome?.breakdown ?? activeBreakdown ?? data.breakdown).totalCents, locale)}
+          totalLabel={
+            query.isPlaceholderData && !outcomeOfThisCart
+              ? t('updatingTotal')
+              : formatMoneyCents((outcomeOfThisCart?.breakdown ?? activeBreakdown ?? data.breakdown).totalCents, locale)
+          }
           payLabel={creating ? t('preparing') : useSpei ? t('paymentMethod.speiPay') : t('payNoAmount')}
           loading={creating}
           disabled={payDisabled}

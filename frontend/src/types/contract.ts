@@ -9573,7 +9573,7 @@ export interface AccessoryListResponse {
   total: number;
 }
 
-/** `GET /accessories/suggestions?exclude=` (§AC.3). `[]` ⇔ dial en 0 o sin candidatos. */
+/** `GET /accessories/suggestions?exclude=&seed=` (§SURTIDO). `[]` ⇔ dial en 0 o sin candidatos. */
 export interface AccessorySuggestionsResponse {
   items: AccessoryCardDTO[];
 }

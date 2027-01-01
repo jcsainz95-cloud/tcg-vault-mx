@@ -52,6 +52,12 @@ describe('api (rama REAL) · accesorios', () => {
     const { url } = call();
     expect(url.pathname).toMatch(/\/accessories\/suggestions$/);
     expect(url.searchParams.get('exclude')).toBe('a,b');
+    expect(url.searchParams.has('seed')).toBe(false);
+  });
+
+  it('§SURTIDO · seed viaja como parámetro de consulta (también 0)', async () => {
+    await getAccessorySuggestions([], 0);
+    expect(call().url.searchParams.get('seed')).toBe('0');
   });
 
   it('quote de invitado: accessoryLines y deckPulls en el CUERPO; el pullToken nunca en la URL', async () => {

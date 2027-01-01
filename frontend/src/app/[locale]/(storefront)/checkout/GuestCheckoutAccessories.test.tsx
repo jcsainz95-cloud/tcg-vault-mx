@@ -232,7 +232,7 @@ describe('AC-UX-5 (AC-F4) · «¿Te falta algo?»', () => {
     });
     render();
     const section = await screen.findByRole('region', { name: '¿Te falta algo?' });
-    expect(sugg).toHaveBeenCalledWith(['acc-1']);
+    expect(sugg).toHaveBeenCalledWith(['acc-1'], expect.any(Number));
     expect(section.closest('[role="dialog"]')).toBeNull();
     expect(screen.getByRole('complementary').contains(section)).toBe(false);
     await user.click(within(section).getByRole('button', { name: 'Agregar Deck box negra al carrito' }));
@@ -240,7 +240,7 @@ describe('AC-UX-5 (AC-F4) · «¿Te falta algo?»', () => {
       { id: 'acc-1', qty: 1 },
       { id: 'acc-9', qty: 1 },
     ]);
-    expect(within(section).getByRole('button', { name: /En el carrito/ })).toBeDisabled();
+    expect(within(section).getByRole('button', { name: /En el carrito/ })).toHaveAttribute('aria-disabled', 'true');
     await user.click(within(section).getByRole('button', { name: 'No, gracias' }));
     expect(screen.queryByRole('region', { name: '¿Te falta algo?' })).toBeNull();
   });
@@ -288,6 +288,45 @@ describe('AC-UX-5 (AC-F4) · «¿Te falta algo?»', () => {
       delete w.fbq;
       window.history.replaceState(null, '', '/');
     }
+  });
+
+  it('§SURTIDO · una seed por visita: viaja en la petición y ni cambiar de destino ni agregar la regeneran; otra visita, otra', async () => {
+    const user = userEvent.setup();
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.25);
+    seedCart({ ids: ['inv-1002'] });
+    vi.spyOn(api, 'getGuestCheckoutQuote').mockResolvedValue(guestQuote());
+    vi.spyOn(api, 'getPublicShippingRule').mockResolvedValue({
+      cardsOnlyFeeCents: 8900,
+      sealedFeeCents: 12900,
+      freeFromCents: 400_000,
+      currency: 'MXN',
+      ivaIncluded: true,
+      v3Enabled: false,
+      pickupLak: { enabled: true, name: 'Lugar de prueba', address: 'Calle de prueba 1' },
+    });
+    const sugg = vi.spyOn(api, 'getAccessorySuggestions').mockResolvedValue({
+      items: [accCard({ id: 'acc-9', name: 'Deck box negra', priceCents: 15000 })],
+    });
+    const first = render();
+    const section = await screen.findByRole('region', { name: '¿Te falta algo?' });
+    expect(sugg).toHaveBeenLastCalledWith([], 536_870_912);
+    // Si la seed se regenerara a partir de aquí, sería otra.
+    random.mockReturnValue(0.75);
+    await user.click(within(section).getByRole('button', { name: 'Agregar Deck box negra al carrito' }));
+    await user.click(await screen.findByTestId('destination-pickup'));
+    expect(screen.queryByRole('region', { name: '¿Te falta algo?' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Envío a mi domicilio/ }));
+    const back = await screen.findByRole('region', { name: '¿Te falta algo?' });
+    // Misma lista: lo agregado sigue en su fila y, si se vuelve a pedir (la caché de prueba no guarda), es LA MISMA petición.
+    expect(await within(back).findByRole('button', { name: /En el carrito/ })).toHaveAttribute('aria-disabled', 'true');
+    for (const call of sugg.mock.calls) expect(call).toEqual([[], 536_870_912]);
+
+    first.unmount();
+    window.localStorage.clear();
+    seedCart({ ids: ['inv-1002'] });
+    render();
+    await screen.findByRole('region', { name: '¿Te falta algo?' });
+    expect(sugg).toHaveBeenLastCalledWith([], 1_610_612_736);
   });
 
   it('con items: [] no hay sección (nunca recuadro vacío)', async () => {

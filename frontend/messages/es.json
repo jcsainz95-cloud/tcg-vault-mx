@@ -495,6 +495,7 @@
     "capturedOn": "actualizado {date}"
   },
   "checkout": {
+    "updatingTotal": "Actualizando…",
     "address": {
       "required": "Agrega tu dirección para continuar; no se cobró nada.",
       "title": "Tu dirección",
@@ -714,6 +715,7 @@
     "suggestions": {
       "title": "¿Te falta algo?",
       "subtitle": "Accesorios que se van en el mismo envío.",
+      "subtitleVault": "Accesorios que se guardan en tu bóveda.",
       "add": "Agregar",
       "addAria": "Agregar {name} al carrito",
       "inCart": "En el carrito",
@@ -11096,7 +11098,7 @@
         "energyTaken": "Ya hay otra «Energía {type}» publicada. Quítala de la tienda primero; solo puede haber una por tipo.",
         "seeOther": "Ver la otra",
         "suggested": "Sugerido en el carrito",
-        "suggestedHelp": "Aparece primero en «¿Te falta algo?».",
+        "suggestedHelp": "Opcional. Si marcas alguno, en «¿Te falta algo?» su categoría rota solo entre los marcados.",
         "suggestedEnergy": "Las energías no se sugieren en el carrito: se ofrecen en los decks.",
         "missingItem": {
           "price": "precio",

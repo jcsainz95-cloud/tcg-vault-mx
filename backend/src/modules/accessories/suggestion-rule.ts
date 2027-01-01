@@ -1,41 +1,47 @@
 /**
- * suggestion-rule.ts — «¿Te falta algo?» (API_CONTRACT §AC.3 `suggestions`, AC.5; criterios 718/719). PURA.
+ * suggestion-rule.ts — «¿Te falta algo?» (API_CONTRACT §SURTIDO; PROJECT §6 punto 28; criterios SUR-1/SUR-2). PURA.
  *
  * Candidatos = `active ∧ disponible > 0 ∧ category ≠ energy ∧ id ∉ exclude` (la consulta filtra `active` y `exclude`;
  * aquí se vuelve a exigir disponible > 0 y no energía, para que la regla no dependa de que la consulta lo haga bien).
- * Orden:
- *   1. los `suggested`, por `lower(name)`;
- *   2. los más vendidos en 30 días (Σ quantity de renglones `accessory` en pedidos `settled` con `settledAt ≥ now − 30 d`),
- *      descendente, desempate por `lower(name)`;
- *   3. el resto, por `lower(name)`.
- * Se corta en N (dial `accessory_suggestion_count`). ⛔ Las energías NUNCA entran (P-EN-2, F3; `D-AC-3`).
- * Desempate final por `id` para que el orden sea total (dos nombres iguales no bailan entre peticiones).
+ * Orden (función de `seed`, candidatos y N; el orden de entrada no influye):
+ *   - categorías por `SHA-256("seed:category")`;
+ *   - dentro de cada una, los `suggested` y luego el resto, cada grupo por `SHA-256("seed:id")`;
+ *   - se reparte por vueltas: uno por categoría; otra vuelta solo si faltan para N.
+ * ⛔ Las energías NUNCA entran (P-EN-2, F3; `D-AC-3`). Las ventas no influyen.
  */
+import { createHash } from 'node:crypto';
 import { AccessoryCategory } from '@prisma/client';
 
 export interface SuggestionCandidate {
   id: string;
-  name: string;
   category: AccessoryCategory;
   suggested: boolean;
   availableQty: number;
-  soldLast30d: number;
 }
 
-const byName = (a: SuggestionCandidate, b: SuggestionCandidate): number => {
-  const x = a.name.toLowerCase();
-  const y = b.name.toLowerCase();
-  if (x !== y) return x < y ? -1 : 1;
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-};
+const hashOf = (seed: number, key: string): string => createHash('sha256').update(`${seed}:${key}`).digest('hex');
 
-export function rankSuggestions<T extends SuggestionCandidate>(candidates: readonly T[], n: number): T[] {
+const sortByHash = <T>(items: readonly T[], seed: number, keyOf: (item: T) => string): T[] =>
+  items
+    .map((item) => ({ item, hash: hashOf(seed, keyOf(item)) }))
+    .sort((a, b) => (a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0))
+    .map((x) => x.item);
+
+export function rankSuggestions<T extends SuggestionCandidate>(candidates: readonly T[], n: number, seed: number): T[] {
   if (!Number.isInteger(n) || n <= 0) return [];
   const pool = candidates.filter((c) => c.category !== 'energy' && c.availableQty > 0);
-  const suggested = pool.filter((c) => c.suggested).sort(byName);
-  const sold = pool
-    .filter((c) => !c.suggested && c.soldLast30d > 0)
-    .sort((a, b) => (b.soldLast30d !== a.soldLast30d ? b.soldLast30d - a.soldLast30d : byName(a, b)));
-  const rest = pool.filter((c) => !c.suggested && c.soldLast30d <= 0).sort(byName);
-  return [...suggested, ...sold, ...rest].slice(0, n);
+  const queues = sortByHash([...new Set(pool.map((c) => c.category))], seed, (category) => category).map((category) => {
+    const own = pool.filter((c) => c.category === category);
+    return [
+      ...sortByHash(own.filter((c) => c.suggested), seed, (c) => c.id),
+      ...sortByHash(own.filter((c) => !c.suggested), seed, (c) => c.id),
+    ];
+  });
+  const out: T[] = [];
+  for (let round = 0; out.length < n && out.length < pool.length; round++) {
+    for (const queue of queues) {
+      if (round < queue.length && out.length < n) out.push(queue[round]);
+    }
+  }
+  return out;
 }

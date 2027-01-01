@@ -2,7 +2,7 @@
  * accessories.controller.ts — tienda pública de accesorios (API_CONTRACT §AC.3). Todas `@Public()`, sin sesión.
  *
  *  - `GET /accessories?category=&q=&page=&pageSize=`
- *  - `GET /accessories/suggestions?exclude=` — `Cache-Control: public, max-age=60` (declarada ANTES de `:id`).
+ *  - `GET /accessories/suggestions?exclude=&seed=` — `Cache-Control: public, max-age=60` (declarada ANTES de `:id`).
  *  - `GET /accessories/:id`
  *  - `GET /accessories/:id/photo/:version/:variant` — `image/webp`, `Cache-Control: public, max-age=31536000, immutable`,
  *    `X-Content-Type-Options: nosniff` y `Cross-Origin-Resource-Policy: cross-origin` (la tienda vive en OTRO origen y
@@ -28,8 +28,8 @@ export class AccessoriesController {
 
   @Get('suggestions')
   @Header('Cache-Control', 'public, max-age=60')
-  suggestions(@Query('exclude') exclude: unknown) {
-    return this.svc.suggestions(exclude);
+  suggestions(@Query('exclude') exclude: unknown, @Query('seed') seed: unknown) {
+    return this.svc.suggestions(exclude, seed);
   }
 
   @Get(':id')

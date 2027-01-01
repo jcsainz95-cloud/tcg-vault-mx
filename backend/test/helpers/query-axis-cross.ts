@@ -325,6 +325,8 @@ export const NO_ENUM_POR_RUTA: readonly string[] = [
   // sin `allowed` (`parseExclude`, `accessories/accessory-input.ts`). ⛔ `?active=`/`?soldOut=` del panel ya NO van aquí:
   // v1.86.5 los hace clase L `true|false` ⇒ `REGISTRO`.
   'GET /accessories/suggestions::exclude',
+  // §SURTIDO: `?seed=` es un entero 0..2147483647 (400 `{field:'seed'}` sin `allowed`, `parseSeed`), no un conjunto de tokens.
+  'GET /accessories/suggestions::seed',
 
   // ⭐ C-EQ-1 v1.93⟨cardshow⟩ (API_CONTRACT §CARDSHOW.15, contrato en `cb83a81`): los ejes del panel SIN
   // dominio de tokens. `?from=`/`?to=` son días/fechas sobre `createdAt` (fuera de forma ⇒ `400 {field}`

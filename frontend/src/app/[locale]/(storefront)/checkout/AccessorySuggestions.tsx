@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { Check } from 'lucide-react';
@@ -14,29 +14,74 @@ import { AccessoryPhoto } from '@/components/domain/accessories/AccessoryPhoto';
  * «¿Te falta algo?» (`API_CONTRACT §AC.3`, `DESIGN_SYSTEM §AC-UX.6`, AC-UX-5). ⛔ No es modal ni hoja; vive en la
  * columna de renglones, nunca en el resumen. Sin sugerencias, cargando o con error: nada (⛔ nunca recuadro vacío).
  * «Agregar» suma 1; la fila se queda con «En el carrito» para que la lista no salte bajo el dedo. «No, gracias»
- * oculta el recuadro en ESTA visita (estado del componente).
+ * oculta el recuadro en ESTA visita.
+ * §SURTIDO: el surtido lo arma el servidor según la `seed` de la visita; el estado de la visita vive en
+ * `useSuggestionVisit`, arriba del bloque de destino, para que cambiar de destino no cambie la lista.
  */
 /** CHK-MOVIL.2.5: tope de tarjetas de sugerencia. */
 export const MAX_SUGGESTIONS = 3;
 
+/** §SURTIDO: tope de `seed` (entero 0..2147483647). */
+const SEED_SPAN = 2_147_483_648;
+
+/**
+ * Estado de UNA visita al checkout (lo llama `CheckoutView`, fuera de la condición que monta el bloque). La `seed` no
+ * se pinta y el bloque no se monta en el servidor: no hay hidratación que romper.
+ */
+export function useSuggestionVisit() {
+  const [seed] = useState(() => Math.floor(Math.random() * SEED_SPAN));
+  const [hidden, setHidden] = useState(false);
+  const [addedHere, setAddedHere] = useState<string[]>([]);
+  return {
+    seed,
+    hidden,
+    hide: () => setHidden(true),
+    addedHere,
+    markAdded: (id: string) => setAddedHere((a) => [...a, id]),
+  };
+}
+
 export function AccessorySuggestions({
+  visit,
   exclude,
   onAdd,
+  toVault = false,
+  busy = false,
 }: {
+  visit: ReturnType<typeof useSuggestionVisit>;
   exclude: string[];
   /** La sugerencia tal como la da el servidor: la medición necesita nombre y precio (§MKT.H). */
   onAdd: (item: { id: string; name: string; priceCents: number }) => void;
+  /** SUR-5: con sesión lo agregado se guarda en la bóveda (sin envío): cambia el subtítulo. */
+  toVault?: boolean;
+  /** Se está re-cotizando: el renglón nuevo del carrito (que empuja el bloque) aún no está. */
+  busy?: boolean;
 }) {
   const t = useTranslations('checkout.suggestions');
   const locale = useLocale() as AppLocale;
-  const [hidden, setHidden] = useState(false);
-  const [addedHere, setAddedHere] = useState<string[]>([]);
+  const { seed, hidden, addedHere } = visit;
   const sectionRef = useRef<HTMLElement>(null);
+  // SUR-QA-4: al agregar, el renglón nuevo entra ARRIBA y empuja el bloque; se compensa con scroll para que el botón
+  // pulsado no se mueva de la pantalla. Si el cliente desplaza mientras tanto, no se le corrige.
+  const anchor = useRef<{ el: HTMLElement; top: number } | null>(null);
+  const holdInPlace = (el: HTMLElement) => {
+    anchor.current = { el, top: el.getBoundingClientRect().top };
+    const release = () => (anchor.current = null);
+    window.addEventListener('wheel', release, { once: true, passive: true });
+    window.addEventListener('touchmove', release, { once: true, passive: true });
+  };
+  useLayoutEffect(() => {
+    const a = anchor.current;
+    if (!a || busy) return;
+    anchor.current = null;
+    const delta = a.el.getBoundingClientRect().top - a.top;
+    if (delta !== 0) window.scrollBy({ top: delta, behavior: 'instant' });
+  });
   // Lo agregado AQUÍ no entra en `exclude` durante la visita: así la lista no se recarga ni salta.
   const ex = exclude.filter((id) => !addedHere.includes(id));
   const query = useQuery({
-    queryKey: ['accessory-suggestions', [...ex].sort()],
-    queryFn: () => getAccessorySuggestions(ex),
+    queryKey: ['accessory-suggestions', seed, [...ex].sort()],
+    queryFn: () => getAccessorySuggestions(ex, seed),
     staleTime: 60_000,
   });
   // CHK-MOVIL.2.5: máximo 3 tarjetas, una columna.
@@ -48,10 +93,11 @@ export function AccessorySuggestions({
       <h2 id="accessory-suggestions-title" className="font-serif text-h3 text-text">
         {t('title')}
       </h2>
-      <p className="mt-1 text-sm text-muted">{t('subtitle')}</p>
+      <p className="mt-1 text-sm text-muted">{toVault ? t('subtitleVault') : t('subtitle')}</p>
       <ul className="mt-4">
         {items.map((it) => {
-          const added = addedHere.includes(it.id);
+          // Si lo quitó del carrito, el botón vuelve a «Agregar».
+          const added = addedHere.includes(it.id) && exclude.includes(it.id);
           return (
             // CHK-MOVIL.1 (causa medida de los 439 px a 390, mocks): foto + nombre + precio + «Agregar» en UNA fila
             // fijaban un mínimo de 359 px que ensanchaba la pista implícita de la rejilla raíz. Nombre y precio van
@@ -65,11 +111,15 @@ export function AccessorySuggestions({
               <Button
                 variant="secondary"
                 size="sm"
-                disabled={added}
+                // SUR-QA-4: `aria-disabled` (no `disabled`) para que el foco se quede en el botón pulsado.
+                aria-disabled={added || undefined}
+                className="aria-disabled:cursor-not-allowed aria-disabled:border-border-strong aria-disabled:bg-transparent aria-disabled:text-muted aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted"
                 aria-label={added ? undefined : t('addAria', { name: it.name })}
-                onClick={() => {
+                onClick={(e) => {
+                  if (added) return;
+                  holdInPlace(e.currentTarget);
                   onAdd({ id: it.id, name: it.name, priceCents: it.priceCents });
-                  setAddedHere((a) => [...a, it.id]);
+                  visit.markAdded(it.id);
                 }}
               >
                 {added && <Check size={14} aria-hidden />}
@@ -86,7 +136,7 @@ export function AccessorySuggestions({
           // El foco va al primer control siguiente en el orden de tabulación (§AC-UX.6).
           const all = Array.from(document.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input, select, textarea'));
           const next = all.find((el) => sectionRef.current && !sectionRef.current.contains(el) && sectionRef.current.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
-          setHidden(true);
+          visit.hide();
           next?.focus();
         }}
       >

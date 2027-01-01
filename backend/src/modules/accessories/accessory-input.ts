@@ -9,6 +9,7 @@
  *  - Existencias: `{kind:'receive', quantity: 1..10000, note?}` o `{kind:'adjust', newStockQty ≥ 0, expectedStockQty ≥ 0,
  *    reason: 3..200 tras trim}`.
  */
+import { randomInt } from 'node:crypto';
 import { AccessoryCategory, EnergyType } from '@prisma/client';
 import { BusinessException } from '../../common/business.exception';
 import { ACCESSORY_CATEGORY_VALUES, ENERGY_TYPE_VALUES } from '../../common/enum-values';
@@ -249,6 +250,15 @@ export function parseExclude(raw: unknown): string[] {
     .filter((s) => s.length > 0);
   if (ids.length > EXCLUDE_MAX || !ids.every(isUuid)) throw bad('exclude');
   return [...new Set(ids.map((s) => s.toLowerCase()))];
+}
+
+export const SEED_MAX = 2_147_483_647;
+
+/** `seed=<entero 0..2147483647>` (§SURTIDO); ausente o vacío ⇒ al azar; otra cosa (o repetido) ⇒ 400. */
+export function parseSeed(raw: unknown): number {
+  if (raw === undefined || raw === '') return randomInt(SEED_MAX + 1);
+  if (typeof raw !== 'string' || !/^\d+$/.test(raw) || Number(raw) > SEED_MAX) throw bad('seed');
+  return Number(raw);
 }
 
 /** `ILIKE` con `%` y `_` literales (escape `\`). */

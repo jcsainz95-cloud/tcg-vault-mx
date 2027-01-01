@@ -8972,15 +8972,15 @@ export async function getAccessory(id: string): Promise<AccessoryDetailDTO> {
   return mockAccCall(() => mockAcc.mockGetAccessory(id));
 }
 
-/** `GET /accessories/suggestions?exclude=<id>,<id>` (§AC.3). ⛔ Nunca energías (las filtra el servidor). */
-export async function getAccessorySuggestions(exclude: string[]): Promise<AccessorySuggestionsResponse> {
+/** `GET /accessories/suggestions?exclude=<id>,<id>&seed=` (§SURTIDO). ⛔ Nunca energías (las filtra el servidor). */
+export async function getAccessorySuggestions(exclude: string[], seed?: number): Promise<AccessorySuggestionsResponse> {
   const ids = exclude.slice(0, 50);
   if (!(MOCKS_BUILD && config.useMocks)) {
     return apiRequest<AccessorySuggestionsResponse>('/accessories/suggestions', {
-      query: { exclude: ids.length ? ids.join(',') : undefined },
+      query: { exclude: ids.length ? ids.join(',') : undefined, seed },
     });
   }
-  return mockAccCall(() => ({ items: mockAcc.mockSuggestions(ids, fx.mockSettings.accessorySuggestionCount ?? 3) }));
+  return mockAccCall(() => ({ items: mockAcc.mockSuggestions(ids, fx.mockSettings.accessorySuggestionCount ?? 3, seed) }));
 }
 
 /** `GET /admin/accessories` (§AC.11, operador+). */
