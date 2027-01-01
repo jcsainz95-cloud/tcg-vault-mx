@@ -38,7 +38,7 @@ import {
 const at = (table: string, key: string, column: string): AuditTerm => ({ table, row: { key }, column });
 const all = (table: string, column: string): AuditTerm => ({ table, row: 'all', column });
 const B_COLS = ['pedidos', 'mxnPedidos', 'solicitudes', 'mxnOfertado'];
-const G1 = 'Pedidos con primer origen utm_medium=paid';
+const G1 = 'Pedidos de anuncio pagado (utm_medium=paid)';
 const EQUATIONS: AuditEquation[] = [
   // E1 a1[actual].pedidos = a5[Compras (BD)] = f3[Pedidos pagados] = Σ c7
   { id: 'E1', kind: 'identity', left: at('a1', 'Periodo actual', 'pedidos'), right: [at('a5', 'Compras (BD)', 'n')] },
@@ -589,7 +589,28 @@ function seeded(seed: number, days: readonly string[] = W41_DAYS): AuditWorld {
       for (let k = 0; k < rows; k++) cs(w, kind, 1, pick(days), pick(CS_UTMS), box, r() < 0.1 ? 'pending' : 'new');
     }
   }
+  visits(w, seed, days);
   return w;
+}
+
+/**
+ * §MKT.G «Atribución»: pone `visit*` sobre el mundo ya generado (PRNG aparte) y suma pedidos/solicitudes que solo tienen visita:
+ * anuncio que gana al primer origen (con y sin pieza), visita orgánica que no gana, solo referente y tráfico propio en cada lado.
+ */
+function visits(w: AuditWorld, seed: number, days: readonly string[]): void {
+  const r = rng(seed ^ 0x5eed);
+  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)];
+  orders(w, Math.floor(r() * 6), pick(days), null);
+  requests(w, Math.floor(r() * 4), pick(days), null);
+  for (const x of [...w.orders, ...w.requests]) {
+    const k = r();
+    const set = (s: string | null, m: string | null, c: string | null) => Object.assign(x, { visitUtmSource: s, visitUtmMedium: m, visitUtmContent: c });
+    if (k < 0.2) set(pick(SOURCES.slice(0, 3)), 'paid', pick(PIECES));
+    else if (k < 0.3) set(pick(SOURCES.slice(0, 3)), pick(['organic', 'bio']), pick(PIECES));
+    else if (k < 0.35) x.visitReferrer = pick(['google', 'directo']);
+    else if (k < 0.38) set('test-ads', 'paid', 'pieza-1');
+    else if (k < 0.4 && x.firstUtmSource) x.firstUtmSource = 'diag-1';
+  }
 }
 
 describe('MKT-TL2 · 200 semillas fijas (2026-W41)', () => {

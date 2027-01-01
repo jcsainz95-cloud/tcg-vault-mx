@@ -160,7 +160,7 @@ export function resolveMarketingPeriod(q: MarketingPeriodQuery, now: Date): Mark
 }
 
 /**
- * ¿`paid-orders?day=` acepta el día EN CURSO (cifras hasta el último corte)? §MKT-PAGADOS: pide el sí del dueño.
+ * ¿`paid-orders?day=` acepta el día EN CURSO (cifras hasta el último corte)? §MKT-PAGADOS (aprobado, HECHOS 2027-01-01).
  * `false` ⇒ `day` = hoy responde 400 hasta que el día cierre. Único punto donde se decide.
  */
 export const PAID_ORDERS_OPEN_DAY: boolean = true;

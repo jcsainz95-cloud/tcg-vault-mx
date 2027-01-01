@@ -23,6 +23,10 @@ export interface AuditOrder {
   firstUtmSource: string | null;
   firstUtmMedium: string | null;
   firstUtmContent: string | null;
+  visitUtmSource?: string | null;
+  visitUtmMedium?: string | null;
+  visitUtmContent?: string | null;
+  visitReferrer?: string | null;
   measurementConsentAnalytics: boolean | null;
   totalCents: number;
   /** c7 (prueba 3): `vault` ⇒ «Recogida en persona»; si no, el estado de la dirección. */
@@ -40,6 +44,10 @@ export interface AuditRequest {
   firstUtmSource: string | null;
   firstUtmMedium: string | null;
   firstUtmContent: string | null;
+  visitUtmSource?: string | null;
+  visitUtmMedium?: string | null;
+  visitUtmContent?: string | null;
+  visitReferrer?: string | null;
   quotedTotalCents?: number;
   payoutNetCents?: number;
 }
@@ -105,6 +113,20 @@ const within = (d: Date | null, r: AuditRange): boolean => d !== null && mxDay(d
 
 const paid = (w: AuditWorld, r: AuditRange) => w.orders.filter((o) => SOLD.has(o.status) && within(o.settledAt, r));
 const piStart = (w: AuditWorld, r: AuditRange) => w.orders.filter((o) => o.stripePaymentIntentId != null && within(o.createdAt ?? null, r));
+/**
+ * §MKT.G «Atribución»: SEGUNDA implementación, escrita desde el contrato (no importa la de producción, ni su patrón de tráfico propio).
+ * `null` ⇒ sin origen que cuente (no hay, o la fuente ganadora es tráfico propio).
+ */
+const OWN_TRAFFIC = /^(diag|qa|e2e|smoke|test|probe|internal)-./i;
+function attributed(x: AuditOrder | AuditRequest): { s: string; m: string | null; c: string | null; byVisit: boolean } | null {
+  const own = (v: string | null | undefined) => !!v && OWN_TRAFFIC.test(v.trim());
+  const visit = x.visitUtmSource ? { s: x.visitUtmSource, m: x.visitUtmMedium ?? null, c: x.visitUtmContent ?? null, byVisit: true } : null;
+  const first = x.firstUtmSource ? { s: x.firstUtmSource, m: x.firstUtmMedium, c: x.firstUtmContent, byVisit: false } : null;
+  const referred = x.visitReferrer ? { s: x.visitReferrer, m: null, c: null, byVisit: true } : null;
+  const adWins = visit !== null && visit.m === 'paid' && !own(visit.s) && !own(first?.s);
+  const winner = adWins ? visit : (first ?? visit ?? referred);
+  return winner && !own(winner.s) ? winner : null;
+}
 const req = (w: AuditWorld, r: AuditRange) => w.requests.filter((s) => within(s.createdAt, r));
 const one = (id: string): AuditSubject => ({ id, units: 1 });
 const ext = (rows: AuditExternalRow[] | undefined): AuditSubject[] => (rows ?? []).map((x) => ({ id: x.key, units: x.units }));
@@ -124,12 +146,12 @@ const boxes = (xs: AuditCsRow[]): AuditSubject[] => {
  */
 export const POPULATION_ORACLES: Record<PopulationId | 'CS_LEAD' | 'CS_SIGNUP', (w: AuditWorld, r: AuditRange) => AuditSubject[]> = {
   PAID: (w, r) => paid(w, r).map((o) => one(o.id)),
-  PAID_ORIGIN: (w, r) => paid(w, r).filter((o) => o.firstUtmSource !== null).map((o) => one(o.id)),
+  PAID_ORIGIN: (w, r) => paid(w, r).filter((o) => attributed(o) !== null).map((o) => one(o.id)),
   // v1.116 (a6): cohorte por `createdAt`; «pagados» = los MISMOS pedidos con `settledAt` (sea cuando sea) y estado vendido.
   PI_START: (w, r) => piStart(w, r).map((o) => one(o.id)),
   PI_START_PAID: (w, r) => piStart(w, r).filter((o) => o.settledAt !== null && SOLD.has(o.status)).map((o) => one(o.id)),
   REQ: (w, r) => req(w, r).map((s) => one(s.id)),
-  REQ_ORIGIN: (w, r) => req(w, r).filter((s) => s.firstUtmSource !== null).map((s) => one(s.id)),
+  REQ_ORIGIN: (w, r) => req(w, r).filter((s) => attributed(s) !== null).map((s) => one(s.id)),
   REQ_PAID: (w, r) => w.requests.filter((s) => s.status === 'pagada' && within(s.paidAt, r)).map((s) => one(s.id)),
   // Sujeto = USUARIO (no alta): un usuario con 4 acabados de la misma carta es una persona.
   WISH: (w, r) => {
@@ -220,7 +242,7 @@ export const AUDIT_ACCEPTED_TABLES: ReadonlySet<string> = new Set(['a1', 'a2', '
 const DOORS: Record<string, string> = { bio: 'Bio', story: 'Story', paid: 'Promoción', dm: 'Mensaje directo' };
 const B_PARTS = { pedidos: ['pedidos', 'mxnPedidos'], solicitudes: ['solicitudes', 'mxnOfertado'] } as const;
 
-function bOracle(keyOf: (s: string, m: string | null, c: string | null) => string | null) {
+function bOracle(keyOf: (s: string, m: string | null, c: string | null, byVisit: boolean) => string | null) {
   return (w: AuditWorld, r: AuditRange): Map<string, PartsN> => {
     const out = new Map<string, PartsN>();
     const bump = (k: string | null, part: 'pedidos' | 'solicitudes') => {
@@ -229,8 +251,8 @@ function bOracle(keyOf: (s: string, m: string | null, c: string | null) => strin
       e[part] += 1;
       out.set(k, e);
     };
-    for (const o of paid(w, r)) if (o.firstUtmSource !== null) bump(keyOf(o.firstUtmSource, o.firstUtmMedium, o.firstUtmContent), 'pedidos');
-    for (const s of req(w, r)) if (s.firstUtmSource !== null) bump(keyOf(s.firstUtmSource, s.firstUtmMedium, s.firstUtmContent), 'solicitudes');
+    for (const a of paid(w, r).map(attributed)) if (a) bump(keyOf(a.s, a.m, a.c, a.byVisit), 'pedidos');
+    for (const a of req(w, r).map(attributed)) if (a) bump(keyOf(a.s, a.m, a.c, a.byVisit), 'solicitudes');
     return out;
   };
 }
@@ -279,14 +301,14 @@ export const AUDIT_DAY_TABLES: ReadonlySet<string> = new Set(['b5']);
 
 /** Las tablas con dimensión que la prueba 3 audita, con su oráculo (segunda implementación de «qué cuenta cada fila»). */
 export const AUDIT_TABLES: Readonly<Record<string, AuditTableSpec>> = {
-  b1: { keyCol: 'origen', parts: B_PARTS, oracle: bOracle((s, m) => `${s} / ${m ?? '—'}`) },
+  b1: { keyCol: 'origen', parts: B_PARTS, oracle: bOracle((s, m, _c, byVisit) => `${byVisit ? 'visita · ' : ''}${s} / ${m ?? '—'}`) },
   b2: { keyCol: 'puerta', parts: B_PARTS, oracle: bOracle((_s, m) => (m !== null && DOORS[m] ? DOORS[m] : null)) },
   b3: { keyCol: 'pieza', parts: B_PARTS, oracle: bOracle((_s, m, c) => (m === 'dm' ? 'Mensaje directo (dm)' : maskUtmContent(c))) },
   g1: {
     keyCol: 'concepto',
     parts: { pedidos: ['pedidos', 'mxn'] },
     oracle: (w, r) =>
-      new Map([['Pedidos con primer origen utm_medium=paid', { pedidos: paid(w, r).filter((o) => o.firstUtmSource !== null && o.firstUtmMedium === 'paid').length }]]),
+      new Map([['Pedidos de anuncio pagado (utm_medium=paid)', { pedidos: paid(w, r).filter((o) => attributed(o)?.m === 'paid').length }]]),
   },
   c7: {
     keyCol: 'estado',
@@ -408,7 +430,7 @@ export function auditDisclosure(
   /** Incógnitas de UNA celda (vacío ⇒ constante: publicada como número, o fila inexistente ⇒ 0). */
   const isKnown = (t: string, col: string) => (opts.known ?? []).some((k) => k.table === t && k.column === col);
   /** Pedidos `utm_medium=paid` por `utm_content` en el rango (segunda implementación de lo que publica `paid-orders`). */
-  const paidByContent = (c: Ctx, content: string) => paid(world, c.p.range).filter((o) => o.firstUtmMedium === 'paid' && maskUtmContent(o.firstUtmContent) === content).length;
+  const paidByContent = (c: Ctx, content: string) => paid(world, c.p.range).filter((o) => attributed(o)?.m === 'paid' && maskUtmContent(attributed(o)!.c) === content).length;
   const isPaidPublished = (c: Ctx, t: string, key: string, col: string) => {
     if (col !== 'pedidos' && col !== 'mxnPedidos' && col !== 'mxn') return false;
     if (t === 'g1') return true;
