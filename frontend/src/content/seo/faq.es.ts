@@ -22,6 +22,7 @@
  * ⛔ Nada del Card Show, sin precios, sin «disponible», sin emojis (§12.0 regla 4): lo vigila
  * `seo-content.test.ts`.
  * ⚠️ P7 difiere del manual v9 por decisión del dueño (HECHOS 2026-10-04/05: sin disputas ni plazo); marketing debe copiarla.
+ * ⚠️ P24 también (sin «los términos reservan cobrar custodia»: `legal` no lo dice; falta confirmar con el dueño).
  */
 
 import { PUBLIC_CONTACT_EMAIL } from '@/lib/about';
@@ -142,7 +143,7 @@ export const PUBLIC_FAQS: readonly PublicFaq[] = [
     group: "Bóveda",
     question: "¿Cuánto cuesta guardar las cartas en la bóveda? ¿Hay límite?",
     answer:
-      "Hoy guardar tus cartas en la bóveda no tiene costo, ni límite de tiempo ni de cantidad. Los términos de tcghunt.mx reservan el derecho de la plataforma a cobrar custodia en el futuro.",
+      "Hoy guardar tus cartas en la bóveda no tiene costo, ni límite de tiempo ni de cantidad.",
     validThrough: '2027-01-22',
   },
   {

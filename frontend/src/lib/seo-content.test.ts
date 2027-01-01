@@ -162,6 +162,20 @@ describe('FAQ: sin disputas ni plazo para reclamar tras la entrega', () => {
     expect(claimsDeadline('Si llegó dañada, escríbenos. Tienes siete días.')).toBe(true);
     expect(claimsDeadline('Hay un plazo para reclamar.')).toBe(true);
   });
+
+  // Un derecho «de los términos» a cobrar custodia solo se puede afirmar si `legal` (lo que ve /terminos) lo dice.
+  const custodyFeeRight = (t: string) =>
+    t.split(/(?<=\.)\s+/).some((s) => /t[ée]rminos|derecho|reserv/i.test(s) && /cobr|cargo|cuota/i.test(s) && /custodia|b[óo]veda|guardar/i.test(s));
+
+  it('ninguna FAQ atribuye a los términos un cobro de custodia que `legal` no contiene', () => {
+    const inLegal = Object.values(es.legal).some(custodyFeeRight);
+    expect(inLegal ? [] : texts.filter(custodyFeeRight)).toEqual([]);
+  });
+
+  it('canario: la frase retirada de P24 se detecta', () => {
+    expect(custodyFeeRight('Los términos reservan el derecho de la plataforma a cobrar custodia en el futuro.')).toBe(true);
+    expect(custodyFeeRight('Hoy guardar tus cartas en la bóveda no tiene costo.')).toBe(false);
+  });
 });
 
 describe('§E4 /como-funciona compone FAQ públicas por id', () => {
