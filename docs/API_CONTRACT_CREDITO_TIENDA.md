@@ -191,6 +191,8 @@ model StoreCreditHold {
   (`20260929120000_m61…/migration.sql:269`) se recrea más amplio: `… OR "creditCents" = "amountCents"`.
 - Trigger que rechaza `UPDATE`/`DELETE` en `StoreCreditEntry`. Saldo solo por `StoreCreditService` (`modules/store-credit/`),
   con `updateMany` condicionado; llave repetida ⇒ sin efecto.
+- Limpieza PDB (`20261006_pdblimpieza_2_limpieza.sql`): las tres tablas son `conservar`; G-12 detiene la corrida si hay
+  cualquier cuenta, movimiento o apartado, sin escribir nada.
 - `creditCapMarketCents`: el **mismo mercado que entró a la curva** para la versión que se paga (tras castigo de idioma;
   el de la recibida si difiere). Se escribe donde se escribe `offeredPriceCents`/`receivedBreakdown`.
 - Dinero puro en `common/store-credit.ts` (línea, neto, reparto, mínimo de tarjeta). La proyección reusa
@@ -203,20 +205,23 @@ model StoreCreditHold {
 
 **Público** (`storeCredit`/`creditPriceCents` son `null` apagado)
 - `GET /buylist/quote-policy` +`storeCredit: {bonusPct} | null`.
-- `POST /buylist/quote`, `/quote/batch`, `GET /buylist/bounties`: por línea +`creditPriceCents: number|null`; donde hoy
-  viaja un total en efectivo viaja también `creditTotalCents`.
+- `POST /buylist/quote`, `/quote/batch`, `GET /buylist/bounties`: por línea +`creditPriceCents: number|null`, **hermano de
+  `quote`** (no dentro); donde hoy viaja un total en efectivo viaja también `creditTotalCents`.
 
 **Cuenta**
 - `GET /users/me/store-credit?page&pageSize` → `{balanceCents, reservedCents, frozen, data:[{id, kind, amountCents,
   createdAt, orderNumber|null, sellRequestId|null}], page, pageSize, total}`.
 - `GET /buylist/requests[/:id]` +`payoutMethod`, `storeCredit: {bonusPct, grossCents, shippingFeeCents, netCents,
-  canChoose, lines:[{itemId, creditCents}]} | null`; en `revision` +`creditNetIfAcceptedCents`. Con elección
-  `store_credit`, `deposit = null`.
+  cashNetCents, canChoose, lines:[{itemId, creditCents}]} | null`; dentro de la `revision` de cada carta
+  +`creditNetIfAcceptedCents`. `netCents` = neto en crédito; `cashNetCents` = neto equivalente en efectivo (lo que se
+  transferiría hoy), **también con elección `store_credit`**, que es cuando `deposit = null`.
 - `POST /buylist/requests/:id/offer-response` `{decision, payoutMethod?='spei'}` (hoy `buylist.controller.ts:236`).
 - `POST /buylist/requests/:id/payout-method` `{payoutMethod}` → detalle. Solo dueño de la solicitud (ajena ⇒ 404), oferta
   aceptada, `paidAt` y `closedAt` nulos (CAS). `409 PAYOUT_ALREADY_SETTLED`; `422 STORE_CREDIT_UNAVAILABLE`.
 - `POST /checkout/quote` +`useStoreCredit?` → +`storeCredit: {balanceCents, eligibleCents, appliedCents, cardCents,
-  unavailableReason: 'nothing_eligible'|'below_card_minimum'|'frozen'|null} | null` (`null` = sin saldo).
+  scope: ('raw'|'graded'|'sealed'|'accessory')[], unavailableReason: 'nothing_eligible'|'below_card_minimum'|'frozen'|null}
+  | null`. `scope` = dial `store_credit_scope`. Con saldo > 0 `storeCredit` viaja **siempre**, aun sin `useStoreCredit`
+  (entonces `appliedCents: 0`, `cardCents` = total); `null` = sin saldo.
 - `POST /checkout/session` +`useStoreCredit?`, `expectedCreditCents?` (obligatorio si `useStoreCredit`). Distinto ⇒
   `409 STORE_CREDIT_CHANGED {appliedCents, cardCents}`. `422 STORE_CREDIT_NOT_COMBINABLE {with:'discount_code'|'spei'}`.
   Respuesta +`storeCredit: {appliedCents, cardCents}`; con `cardCents = 0` **sin** `stripe` y con
@@ -225,14 +230,20 @@ model StoreCreditHold {
 
 **Admin**
 - `GET /admin/buylist[/:id]` +`payoutMethod`, `storeCredit` (montos con la misma redacción por rol que el efectivo).
+  Antes de pagar, `storeCredit` trae las cifras **en crédito** y `payout` sigue **en efectivo**; `payout` muestra lo
+  abonado solo tras pagar (§3). `expectedNetCents` de `pay-credit` = `storeCredit.netCents`.
 - `POST /admin/buylist/:id/pay-credit` · **admin 💰** `{expectedNetCents}` (obligatorio) → DTO admin. Errores de `pay-spei`
   más `PAYOUT_METHOD_MISMATCH`. Auditoría `sellrequest.pay_credit`. `reveal-clabe` de una `store_credit` ⇒ `409` igual.
-- `GET /admin/users/:id/store-credit` · admin (saldo y movimientos, con motivo y actor).
-- `POST /admin/users/:id/store-credit/adjust` · **admin 💰** `{amountCents≠0, reason (3..500), clientRequestId (uuid)}`.
-  `422 STORE_CREDIT_INSUFFICIENT`. Auditado.
+- `GET /admin/users/:id/store-credit?page&pageSize` · admin → `{balanceCents, reservedCents, frozen, data: Row[], page,
+  pageSize, total}`; `Row = {id, kind, amountCents, balanceAfterCents, createdAt, orderNumber|null, sellRequestId|null,
+  reason|null, actor: {userId, name|null}|null}`. Usuario inexistente o proveedor ⇒ `404`.
+- `POST /admin/users/:id/store-credit/adjust` · **admin 💰** `{amountCents≠0, reason (3..500), clientRequestId (uuid)}` →
+  `200 {balanceCents, reservedCents, frozen, applied, entry: Row}` (repetido ⇒ `applied: false`). Cuenta dada de baja:
+  solo importes negativos (positivo ⇒ `404`). `422 STORE_CREDIT_INSUFFICIENT`. Auditado (`user.store_credit.adjust`).
 - `GET /admin/store-credit/summary` · admin → `{outstandingCents, availableCents, reservedCents, accounts, frozenAccounts}`
   (`outstanding` = disponible + apartado).
-- Reembolsos manuales: +`creditCents`, `transferCents`.
+- En las tres y en `/users/me/store-credit`: `page` ≥ 1, `pageSize` 20 por defecto, máx. 100; orden `createdAt` descendente.
+- Reembolsos manuales: +`creditCents`, `transferCents` (`= amountCents − creditCents`; es lo que va por SPEI).
 - `DELETE /admin/users/:id?forfeitStoreCredit=true` (§7). El operador no ve saldos ni movimientos.
 
 ## 7. Baja y fusión de cuentas
@@ -324,6 +335,8 @@ pagada con crédito y comprobación de la compra a particular; registro del cré
 saldo perdido al dar de baja; términos (sin vencimiento, sin canje por efectivo) frente a PROFECO y aviso de privacidad.
 
 ## 12. Reparto y contacto con la rama de sugerencias del carrito
+
+**Lotes:** el job `store-credit-sweep` (§2.2) es del lote **B2**; la baja de cuenta (§7) es del lote **B3**.
 
 **Backend:** §1-§8 (`modules/store-credit/`, `buylist`, `orders`, `payments`, `admin`, `settings`, `scheduler`, plantillas,
 schema y migración). **Frontend:** §6 y §9 (cotizador, carrito de venta, detalle de solicitud, checkout con cuenta, «Mi
