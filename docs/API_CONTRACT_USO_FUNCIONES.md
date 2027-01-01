@@ -17,13 +17,14 @@ Siempre cuatro filas, en este orden (sin reordenar por valor):
 | `funcion` | `personas` | `veces` |
 |---|---|---|
 | «Pegaron una lista de cartas» | siempre «No se mide» | listas respondidas |
-| «Pidieron aviso de una carta (lista de deseos)» | cuentas distintas | altas |
+| «Pidieron aviso de una carta (lista de deseos)» | cuentas distintas | altas en `exact`; en `small_cells`, **siempre** «Solo panel del dueño» |
 | «Pidieron aviso de un producto sellado» | correos distintos | suscripciones |
 | «Recogieron en persona» | personas distintas | entregas |
 
 **«No medido»** (texto en la celda, nunca `0`): si la fila no tiene ningún dato en la base, o el periodo terminó antes de su primer dato (§3), `veces` dice
 «No medido», y `personas` también (la fila de pegar conserva «No se mide»). Si el periodo contiene el primer dato, sale la
 cifra. Sin nada en el periodo pero ya iniciada la fila ⇒ `0`.
+«Solo panel del dueño» no depende de la cifra (sale con `0`, `< 5`, mes oculto o ≥ 5); solo «No medido» tiene prioridad.
 
 Notas de la tabla, literales y en este orden:
 1. «Cada renglón se cuenta aparte: una misma persona puede estar en varios; no se suman.»
@@ -32,7 +33,7 @@ Notas de la tabla, literales y en este orden:
 4. «En persona: envíos y retiros de bóveda marcados «entregado en persona», por fecha de entrega. No es «Recogida en persona» de la tabla por estado.»
 5. «Listas pegadas: veces que la página dio resultado, sin saber quién; incluye repeticiones y pruebas del equipo; robots fuera.»
 6. Solo si el periodo contiene el primer día del contador: «Listas pegadas: se cuentan desde el DD/MM/AAAA; este periodo está incompleto.»
-7. Siempre al final: en `small_cells`, «Con menos de 5 personas el renglón sale «< 5» y sus veces se ocultan (§5.2).»; en `exact`, `EXACT_CELLS_NOTE`.
+7. Siempre al final: en `small_cells`, «Con menos de 5 personas el renglón sale «< 5» y sus veces se ocultan (§5.2). Las veces de lista de deseos solo se ven en el panel del dueño.»; en `exact`, `EXACT_CELLS_NOTE`.
 
 ## 3. Poblaciones (periodo = día civil CDMX, `mxRange`)
 | Fila | Fuente y filtro | Persona | Primer dato |
@@ -60,7 +61,10 @@ dejar de escribir; la tabla puede quedarse.
 - Suma 1 a `(día CDMX)` solo después de que `POST /decks-meta/paste` calculó la respuesta `200`. `422`, `429`, DTO
   inválido o error ⇒ no suma. El `paste` del admin no cuenta.
 - `isBotUserAgent(user-agent)` (incluye vacío) ⇒ no suma. El `User-Agent` se lee y se descarta.
-- Best-effort (patrón d4): un fallo solo deja `warn`, no cambia ni retrasa la respuesta. Sin reintento: esa cuenta se pierde.
+- Best-effort: la respuesta no espera a la escritura. **Una sola escritura en curso por proceso** (una conexión como
+  máximo): lo que llega mientras tanto se acumula en memoria por día CDMX (el de la lista, no el de la escritura) y se
+  suma después de una vez. Si una escritura falla, ese lote se pierde con un `warn`, sin reintento; un reinicio pierde lo
+  pendiente.
 - ⛔ Sin usuario, sesión, IP, hash, cookie, texto de la lista, cartas ni hora. La respuesta del endpoint no cambia.
 
 **Aviso de privacidad: no se toca.** Lo nuevo es un total diario que no identifica a nadie. Las otras filas solo cuentan
@@ -72,15 +76,17 @@ fila se retira; el aviso no se cambia sin sí de JC.
 - Carta, sellado y en persona: umbral sobre **personas distintas** de la fila. `1-4` ⇒ `personas:'< 5'`, `veces:'oculta'`.
   `0` ⇒ `0`/`0`. Sin «Otros» ni supresión complementaria (no hay total publicado que sume filas).
 - Mes: fila oculta en **alguna** semana que lo toca ⇒ `'oculta'` en ambas columnas (§MKT.G.10). «No medido» no oculta.
+- En las dos reglas anteriores, `veces` de la fila de deseos en `small_cells` es el texto fijo de §2.
 - `exact` solo en `panel` del dueño. La fila de pegar es anónima: exacta en los dos regímenes.
 - Registro `marketing-populations.ts`: `c10` con cuatro poblaciones nuevas, una por fila (`WISH_ALL` distinta de `WISH`;
   la de pegar, anónima). Sin ecuación nueva ni familia:
   - `c7` «Recogida en persona» cuenta pedidos cobrados con `fulfillmentMode='vault'` por `settledAt`
     (`marketing-analytics.service.ts:1369`): otra población y otra fecha.
   - `a1`, `a5`, `f3`: pedidos cobrados; ninguno determina entregas ni avisos.
-  - `d3` es un subconjunto (cartas agotadas hoy) de las altas de `c10`: `c10 − filas visibles de d3` es una **cota
-    superior** de las ocultas, no una igualdad (quien lee no sabe cuántas altas son de cartas con existencias). Se acepta
-    como X1 (solo conteos, sin identidad). seguridad-lead lo revisa.
+  - `d3` (altas por carta agotada): las altas totales menos sus filas visibles despejaban celdas «< 5» (USO-S1) ⇒ en
+    `small_cells` las altas totales no se publican. Con solo **personas** no se despeja: publicadas son ≥ 5 (no bajan el
+    tope de ninguna celda oculta) y solo dan un mínimo a la suma de cartas ocultas **y con existencias**, cuyo reparto no
+    se publica. ⛔ Ninguna otra salida fuera del panel del dueño puede llevar ese total.
 
 ## 6. Regla AUTO
 (a) Sin job: se calcula al leer; el contador lo dispara cada lista pegada. (b) Sin proveedor. (c) Robots se descartan solos.
@@ -90,14 +96,16 @@ fila se retira; el aviso no se cambia sin sí de JC.
 1. La pantalla `c` lista `c1…c10`; `c10` trae las columnas, filas y orden de §2, y aparece igual en `aggregates` y export.
 2. Pegar una lista válida con navegador normal suma 1 al día CDMX; a las 23:59 CDMX cae en ese día, no en el UTC.
 3. No suman: `422`, `429`, cuerpo inválido, robot, `User-Agent` vacío, `paste` del admin.
-4. Con el contador fallando, la respuesta de `paste` es idéntica en código y cuerpo.
+4. Con el contador fallando o atorado, `paste` responde igual en código y cuerpo, sin esperarlo; con N listas durante una
+   escritura atorada hay **una** escritura en curso, y al soltarse se suman las N a su día.
 5. La tabla nueva tiene solo `day` y `count`; tras migrar existe la fila marca con `0`.
 6. Periodo anterior al primer dato de una fila ⇒ «No medido»; periodo posterior sin actividad ⇒ `0`.
 7. Fila de pegar: `personas` = «No se mide» siempre.
-8. Dos altas de deseos de una cuenta ⇒ `personas 1`, `veces 2`. Dos sellados del mismo correo ⇒ igual.
+8. En `exact`, dos altas de deseos de una cuenta ⇒ `personas 1`, `veces 2`. Dos sellados del mismo correo ⇒ igual.
 9. Un cliente con un pedido y un retiro entregados en persona ⇒ `personas 1`, `veces 2`. Invitado con el mismo correo que
    su cuenta ⇒ la misma persona. Un envío por paquetería entregado no cuenta.
-10. Con 4 personas: `small_cells` da «< 5»/`'oculta'` y `exact` da 4 y sus veces; con 5 se publican ambas.
+10. Sellado y en persona con 4 personas: `small_cells` da «< 5»/`'oculta'` y `exact` da 4 y sus veces; con 5 se publican
+    ambas. Deseos: `small_cells`, `aggregates` y exports nunca llevan las altas (ni semana ni mes), solo el texto de §2.
 11. Una semana oculta ⇒ su mes sale `'oculta'` en esa fila, aunque el mes tenga 5 o más.
 12. Ninguna respuesta, export ni log contiene correo, `userId` ni texto pegado.
 13. Registro, auditor de cruces y catálogo de pruebas incluyen `c10`; las notas son las de §2.

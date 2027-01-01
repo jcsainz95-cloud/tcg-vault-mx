@@ -1478,4 +1478,4 @@ Fixtures: «Shrouded Fable», «Ascended Heroes», «151», «30th Celebration»
 - Carta, sellado y en persona se leen de lo ya guardado. Pegar lista: total diario anónimo nuevo, sin personas.
 - Sin relajar privacidad ni tocar el aviso. Costo aceptado: las bajas y compras de deseos reducen semanas pasadas.
 - **Descartado:** contar quién pega (identificador o hash); contadores aparte para deseos y sellado (no dan personas).
-- X1 aceptado: `c10` deja una cota superior (no igualdad) sobre las celdas ocultas de `d3`.
+- USO-S1 sin X1 (el sí de JC no cubre privacidad): fuera del panel del dueño, deseos publica solo personas. USO-S3: el contador usa una conexión y acumula en memoria.
