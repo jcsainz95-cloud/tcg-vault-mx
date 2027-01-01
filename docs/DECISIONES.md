@@ -1473,3 +1473,9 @@ Fixtures: «Shrouded Fable», «Ascended Heroes», «151», «30th Celebration»
 10. `GET /catalog/cards?q=`, `/catalog/sealed?q=` y `/buylist/cards?q=` devuelven por colección; `%`, `_`, `\` y el tope `page × pageSize` ≤ 1000 siguen igual.
 11. El mock cumple 1, 3, 4 y 6 sobre sus fixtures.
 12. Tras publicar (solo lectura): en cada colección con existencias, `total(q=nombre)` ≥ `total(setId)`; se reporta `k/N` en `docs/STATUS.md`.
+
+## §USO-FUNCIONES · Tabla `c10` del panel (JC 2027-01-01; contrato `API_CONTRACT_USO_FUNCIONES.md`; gates qa + seguridad-lead)
+- Carta, sellado y en persona se leen de lo ya guardado. Pegar lista: total diario anónimo nuevo, sin personas.
+- Sin relajar privacidad ni tocar el aviso. Costo aceptado: las bajas y compras de deseos reducen semanas pasadas.
+- **Descartado:** contar quién pega (identificador o hash); contadores aparte para deseos y sellado (no dan personas).
+- X1 aceptado: `c10` deja una cota superior (no igualdad) sobre las celdas ocultas de `d3`.

@@ -235,7 +235,7 @@
 - GET `/admin/marketing/export` · cuenta
 - GET `/admin/marketing/export/todo` · cuenta
 - GET `/admin/marketing/weekly-excel` · cuenta
-- **§MKT-V2** (`docs/specs/MKT_PANEL_V2.md`): `pantalla` pasa a `r|a|b|c|d|e|f|g|h` (`r` = Resumen; detalle spec §1). `r2` suma AV7 (§GSHOP).
+- **§MKT-V2** (`docs/specs/MKT_PANEL_V2.md`): `pantalla` pasa a `r|a|b|c|d|e|f|g|h` (`r` = Resumen; detalle spec §1). `r2` suma AV7 (§GSHOP). `c10` «Uso de funciones»: `API_CONTRACT_USO_FUNCIONES.md`.
 - POST `/marketing/search-miss` · público · `{term≤80, kind:'card'|'sealed'}` ⇒ `204`; `413` si cuerpo >1 KB; `429` por throttle; sin eco, sin identificador (c6).
 - Sin endpoint para el correo del lunes (job interno `marketing-weekly-digest`, idempotente por semana).
 - GET `/admin/marketing/paid-orders` · token `marketing-reader` (§MKT.G)
