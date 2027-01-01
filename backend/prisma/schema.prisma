@@ -748,6 +748,11 @@ model User {
   customerNotes              CustomerNote[]              @relation("CustomerNoteSubject")
   authoredCustomerNotes      CustomerNote[]              @relation("CustomerNoteAuthor")
 
+
+  // §CREDITO-TIENDA: cuenta y libro del crédito en tienda.
+  storeCreditAccount         StoreCreditAccount?
+  storeCreditEntries         StoreCreditEntry[]
+
   @@index([role])
   @@index([status])
 }
@@ -1874,6 +1879,12 @@ model Order {
   accessoryLines     OrderAccessoryLine[]
   discountRedemption DiscountRedemption?
 
+
+  // §CREDITO-TIENDA §5: parte del total pagada con crédito. CHECK 0 <= x <= totalCents (migración).
+  creditAppliedCents Int                @default(0)
+  storeCreditHold    StoreCreditHold?
+  storeCreditEntries StoreCreditEntry[]
+
   @@index([userId])
   @@index([status])
   // v1.21 (M-25): sirve GET /orders/claimable y el reenvío por (email, orderNumber).
@@ -2541,6 +2552,10 @@ model PaymentRefund {
   // (su dinero sigue debido si falla después). Una asignación con fila `failed` + esta marca es una OBLIGACIÓN pendiente.
   owedAfterTotal                Boolean                      @default(false)
 
+
+  // §CREDITO-TIENDA §4: parte de `amountCents` que vuelve como crédito. CHECK 0 <= x <= amountCents.
+  creditCents Int @default(0)
+
   @@index([orderId])
   @@index([orderAccessoryLineId])
   @@index([accBundleId])
@@ -2641,6 +2656,10 @@ model ManualRefund {
   // SELLOS de aviso (§M4-SHIP.15.7).
   announcedNotifiedAt DateTime? // AV-14
   paidNotifiedAt      DateTime? // AV-15
+
+
+  // §CREDITO-TIENDA §4: ídem. A SPEI va `amountCents - creditCents`.
+  creditCents Int @default(0)
 
   @@index([status, createdAt])
   @@index([customerUserId])
@@ -2832,6 +2851,16 @@ model SellRequest {
 
   items SellRequestItem[]
 
+
+  // §CREDITO-TIENDA §5: cómo cobra el vendedor y lo sellado al pagar en crédito.
+  payoutMethod                 SellPayoutMethod   @default(spei)
+  storeCreditBonusPct          Int?
+  payoutCreditGrossCents       Int?
+  payoutCreditNetCents         Int?
+  payoutCashEquivalentNetCents Int?
+  creditNoticeSentAt           DateTime?
+  storeCreditEntries           StoreCreditEntry[]
+
   @@index([userId])
   // §REPORTES-A: cohorte de `buylist/profit` y `buylist/series` por `paidAt`.
   @@index([paidAt])
@@ -2955,6 +2984,10 @@ model SellRequestItem {
   // instantes, y la del quote ya está congelada.
   offerMarketMxnCents    Int?
   offerMarketBracket     MarketBracket?
+
+
+  // §CREDITO-TIENDA §5: mercado que entró a la curva para la versión que se paga (tope del crédito).
+  creditCapMarketCents Int?
 
   @@index([sellRequestId])
   // M-22: sirve GET /admin/buylist/rejected-items (filtro transversal itemStatus='rechazada').
@@ -5416,4 +5449,73 @@ model OrderNotice {
 
   @@unique([orderId, kind, ref])
   @@index([kind, createdAt])
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// §CREDITO-TIENDA (API_CONTRACT_CREDITO_TIENDA §5). El saldo SOLO lo mueve `modules/store-credit/StoreCreditService`.
+// ──────────────────────────────────────────────────────────────────────────────
+
+enum StoreCreditEntryKind {
+  abono
+  apartado
+  consumo
+  liberacion
+  devolucion
+  ajuste
+}
+
+enum StoreCreditHoldStatus {
+  reserved
+  consumed
+  released
+}
+
+enum SellPayoutMethod {
+  spei
+  store_credit
+}
+
+model StoreCreditAccount {
+  userId       String    @id
+  user         User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  balanceCents Int       @default(0) // disponible; CHECK >= 0
+  frozenAt     DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+/// Libro que solo se agrega: un trigger rechaza UPDATE y DELETE.
+model StoreCreditEntry {
+  id                String               @id @default(uuid())
+  userId            String
+  user              User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  kind              StoreCreditEntryKind
+  amountCents       Int // con signo: apartado < 0; consumo = 0
+  balanceAfterCents Int
+  idempotencyKey    String               @unique
+  orderId           String?
+  order             Order?               @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  sellRequestId     String?
+  sellRequest       SellRequest?         @relation(fields: [sellRequestId], references: [id], onDelete: Restrict)
+  paymentRefundId   String?
+  manualRefundId    String?
+  reason            String?
+  actorUserId       String? // null = sistema
+  createdAt         DateTime             @default(now())
+
+  @@index([userId, createdAt])
+  @@index([orderId])
+}
+
+model StoreCreditHold {
+  orderId     String                @id
+  order       Order                 @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  userId      String
+  amountCents Int // CHECK > 0
+  status      StoreCreditHoldStatus @default(reserved)
+  createdAt   DateTime              @default(now())
+  consumedAt  DateTime?
+  releasedAt  DateTime?
+
+  @@index([userId, status])
 }
