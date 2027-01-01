@@ -133,7 +133,7 @@
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
 ## Backend (backend) — 2027-01-01 · §MKT.G `paid-orders?day=` (contrato `53562a6`) · rama `claude/project-thread-ltqwty`, sin push · pendiente qa + seguridad-lead
-- Hecho: día CDMX; hoy solo hasta el corte de 6 h (`complete:false`); `PAID_ORDERS_OPEN_DAY=false` en `marketing-period.ts` (MKTD-C1: hoy ⇒ 400 hasta el sí del dueño). Sin migración; atribución igual.
+- Hecho: día CDMX; hoy solo hasta el corte de 6 h (`complete:false`); `PAID_ORDERS_OPEN_DAY=true` en `marketing-period.ts` (`false` ⇒ hoy 400; **sí del dueño pendiente**). Sin migración; atribución igual.
 - Medido (Postgres propio, Node 22): `npm test` 12363/12363; integración `marketing|enum-query|lectura` 1375/1375; tsc y lint 0; rojas: día en UTC, sin corte, sin 400 futuro, día siguiente, sin lunes. NO MEDIDO: integración completa, CI, Node 24.
 - ABIERTO previos: §SURTIDO (`ee67eb6`; `::seed`, tope 188 por ratificar); `ivaReport` de la tienda, pedido devuelto entero ⇒ neto −1600; NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` liga/patrón sin ancla; `GET …/master-sets` cuenta patrón/español en `totalPieces`.
 
