@@ -7,6 +7,7 @@
 
 | Fecha | Pregunta | Respuesta del dueño | Sección de `PROJECT.md` |
 |---|---|---|---|
+| 2027-01-01 | ¿Das más plazo a la meta de velocidad de la portada en celular? | «Sí, prórroga al 31 de marzo» (`HECHOS.md`) ⇒ solo reporte hasta 2027-03-31, rojo desde 2027-04-01; trinquete igual; volver a preguntar antes con medición nueva | `API_CONTRACT` §DYN.7 DYN-D1 (`PROJECT.md` sin cambio) |
 | 2026-12-30 | (Encargo del dueño vía marketing) medir accesorios y mazos; pedidos y MX$ exactos por anuncio pagado | Detalle en §MKT-MEDIR-ACC y §MKT-PAGADOS; aviso aprobado en `HECHOS.md` | §6, criterios 26-27 |
 | 2026-11-08 | (Pedido del dueño, sin pregunta) ¿La lista de deseos se queda con interruptor (sembrado en `off`) o siempre activa? | «Quita el interruptor déjala prendida siempre» (`HECHOS.md`, fila «Lista de deseos siempre encendida…») ⇒ se elimina `wishlist_enabled`, el campo `wishlistEnabled` de la ficha y el `FEATURE_DISABLED`; se borra la fila del dial con migración idempotente (*decisión técnica del arquitecto, no del dueño*) | §3 «§WSH», criterio 9; `API_CONTRACT` §wishlist; `ARCHITECTURE` §5.14 |
 | 2026-11-03 | P-CTA-3 · correo ya con cuenta en el carrito; P-CTA-5(a) · ¿se va la línea «IVA 16 % incluido: MX$…» del checkout?; P-CTA-6 · ¿OXXO activo? | «debe decir ingresar a cuenta si ya tiene, si dejalo en resumen como desagregado, no lo tengo y no pondre oxxo por el momento» (`HECHOS.md`, fila «Respuestas a P-CTA-3, P-CTA-5(a) y P-CTA-6») ⇒ «Ingresar a cuenta»; la línea se queda en el resumen; franja solo tarjeta | §B; criterios 195, 945, 970, 977 |

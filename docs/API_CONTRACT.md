@@ -413,6 +413,11 @@
 - Front: una `seed` al azar por visita al checkout (ni cambiar destino ni iniciar sesión la regeneran), parte de la clave de caché.
 - Con sesión también se muestra; lo agregado va en `accessoryLines` (bóveda, `_BOVEDA_WA_ACC` §2.1).
 
+## §DYN.7 DYN-D1 · Meta de velocidad de la portada en celular (prórroga: pase del arquitecto 2027-01-01)
+- Dueño 2027-01-01 (`HECHOS.md`, «Sí, prórroga al 31 de marzo»). La meta 936 en celular (LCP ≤ 2.5 s) sigue en **solo reporte hasta el 2027-03-31 inclusive**; `home-perf-mobile-goal-expiry` es **rojo desde el 2027-04-01** (`FECHA_LIMITE="2027-04-01"`) si celular sigue en trinquete.
+- Trinquete, umbrales y portada (opción A) **sin cambio**; `mobile-ratchet.json` no se toca y este pase **no** autoriza subirlo.
+- Antes de caducar, el orquestador vuelve a preguntar al dueño con una medición nueva (opción B con su número). Otra prórroga exige otro sí en `HECHOS.md` y otro pase. Detalle original (v1.114.2): `docs/archive/API_CONTRACT.md` §DYN.7.
+
 ## 2. Alta rápida y cajón del binder ⇒ `DECISIONES.md` §MOVIDOS-CONTRATO
 
 ## 3-6. D9, PSA-ACABADO, PROMOS-MASTERSET y AUTO ⇒ `DECISIONES.md` §MOVIDOS-CONTRATO
