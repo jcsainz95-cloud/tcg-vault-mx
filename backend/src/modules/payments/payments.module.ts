@@ -12,6 +12,7 @@ import { ManualRefundService } from './refunds/manual-refund.service';
 import { AdminManualRefundsController } from './refunds/admin-manual-refunds.controller';
 import { WithdrawalDeliveredRefundService } from './refunds/withdrawal-delivered-refund.service';
 import { VaultModule } from '../vault/vault.module';
+import { StoreCreditModule } from '../store-credit/store-credit.module';
 import { SettleReconciliationService } from './settle-reconciliation.service';
 import { AdminVaultOrphansController } from './admin-vault-orphans.controller';
 import { SpeiService } from './spei/spei.service';

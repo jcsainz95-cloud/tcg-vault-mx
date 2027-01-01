@@ -341,14 +341,16 @@ export async function refundsInPeriod(db: Db, period?: Prisma.DateTimeFilter) {
 export function makeStripeCostOf(
   db: Pick<PrismaService, 'configSetting'>,
   estimate?: { orders: number; cents: number },
-): (r: { feeConvention?: string; stripeFeeCents?: number | null; processingFeeCents: number; totalCents: number; stripePaymentIntentId?: string | null }) => Promise<number> {
+): (r: { feeConvention?: string; stripeFeeCents?: number | null; processingFeeCents: number; totalCents: number; creditAppliedCents?: number; stripePaymentIntentId?: string | null }) => Promise<number> {
   let feeCfg: StripeFeeConfig | null = null;
   return async (r) => {
     if (r.feeConvention !== 'FEE_INCLUDED') return r.processingFeeCents;
     if (r.stripeFeeCents != null) return r.stripeFeeCents;
     // §D9 B1 — SIN COBRO de Stripe (sin PaymentIntent, o total 0) el gasto de Stripe es 0: ni real ni estimado.
     // (Antes `estimateStripeFeeCents(0)` daba la fija 300 + IVA = 348 y se sumaba en retiros gratis y pedidos de total 0.)
-    if (!r.stripePaymentIntentId || r.totalCents <= 0) return 0;
+    // §CREDITO-TIENDA §8: Stripe solo cobra `total − crédito`.
+    const chargedCents = r.totalCents - (r.creditAppliedCents ?? 0);
+    if (!r.stripePaymentIntentId || chargedCents <= 0) return 0;
     // Estimado SOLO aquí: FEE_INCLUDED ∧ stripeFeeCents NULL ∧ hubo cobro (PaymentIntent ∧ total > 0).
     const markEstimated = (cents: number) => {
       if (estimate) {
@@ -362,7 +364,7 @@ export function makeStripeCostOf(
       const v = (k: string, d: number) => Number(rows.find((x) => x.key === k)?.valueJson ?? d);
       feeCfg = { stripePct: v('stripe_fee_pct', 0.036), stripeFixedCents: v('stripe_fee_fixed_cents', 300), stripeFeeIvaPct: v('iva_pct', 16) / 100 };
     }
-    return markEstimated(estimateStripeFeeCents(r.totalCents, feeCfg));
+    return markEstimated(estimateStripeFeeCents(chargedCents, feeCfg));
   };
 }
 

@@ -128,6 +128,9 @@ describe('F2a — AdminService.pnlReport con comparación', () => {
       },
       shipmentRequest: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
       sellRequest: { count: jest.fn().mockResolvedValue(0), aggregate: jest.fn().mockResolvedValue({ _sum: { approvedTotalCents: 0 } }) },
+      // §CREDITO-TIENDA §8: sin crédito.
+      storeCreditAccount: { aggregate: jest.fn().mockResolvedValue({ _sum: {} }) },
+      storeCreditHold: { aggregate: jest.fn().mockResolvedValue({ _sum: {} }) },
       dispute: { count: jest.fn().mockResolvedValue(0) },
       pendingPriceEntry: { count: jest.fn().mockResolvedValue(0) },
       priceReference: { findFirst: jest.fn().mockResolvedValue(null) },

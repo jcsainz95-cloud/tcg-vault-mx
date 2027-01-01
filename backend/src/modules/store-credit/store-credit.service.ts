@@ -295,6 +295,43 @@ export class StoreCreditService {
     return { corrected, frozen };
   }
 
+  // ── Baja de cuenta (§7) ─────────────────────────────────────────────────────────────────────────────
+
+  /** `409 STORE_CREDIT_BALANCE_PRESENT` si hay apartado vivo, o saldo sin renuncia. */
+  assertClosable(balance: { balanceCents: number; reservedCents: number }, forfeit: boolean): void {
+    const { balanceCents, reservedCents } = balance;
+    if (reservedCents > 0 || (balanceCents > 0 && !forfeit)) {
+      throw BusinessException.conflict('STORE_CREDIT_BALANCE_PRESENT', 'The account still has store credit', { balanceCents, reservedCents });
+    }
+  }
+
+  /** En la tx de la baja: candado de la cuenta, relectura y, con renuncia, `ajuste` a 0 (auditado). */
+  async closeForDeletion(tx: Tx, input: { userId: string; actorUserId: string; forfeit: boolean }): Promise<void> {
+    this.assertAmount(tx, 0, { allowZero: true });
+    const account = await this.lockAccount(tx, input.userId);
+    const { reservedCents } = await this.getBalance(input.userId, tx);
+    this.assertClosable({ balanceCents: account.balanceCents, reservedCents }, input.forfeit);
+    if (account.balanceCents === 0) return;
+    await this.move(tx, account, {
+      kind: 'ajuste',
+      amountCents: -account.balanceCents,
+      idempotencyKey: `adjust:account-deletion:${input.userId}`,
+      reason: 'baja de cuenta',
+      actorUserId: input.actorUserId,
+    });
+    await this.audit.log(
+      {
+        actorUserId: input.actorUserId,
+        actorRole: Role.super_admin,
+        action: 'user.store_credit.adjust',
+        entityType: 'User',
+        entityId: input.userId,
+        after: { amountCents: -account.balanceCents, balanceCents: 0, reason: 'baja de cuenta' },
+      },
+      tx,
+    );
+  }
+
   // ── Lecturas y endpoints (§6) ───────────────────────────────────────────────────────────────────────
 
   async getBalance(userId: string, db: Tx = this.prisma): Promise<StoreCreditBalance> {

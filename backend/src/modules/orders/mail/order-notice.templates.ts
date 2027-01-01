@@ -1,6 +1,7 @@
 import { CardLanguage, Finish, ProductType, StampType } from '@prisma/client';
 import { FinishLabel, finishLabelOf } from '../../../common/card-version';
 import { MailMessage } from '../../mail/mail.port';
+import { creditSplitNote } from '../../payments/refunds/mail/refund-notice.templates';
 import { AccessoryMailLine, accessoryMailTextLines } from './accessory-mail-lines';
 
 /**
@@ -330,6 +331,8 @@ export interface OrderRefundedParams {
   orderId: string | null;
   /** ⭐ `Order.totalCents` persistido: `AV-3` sale **solo con reembolso TOTAL** (§R.3). */
   totalCents: number;
+  /** §CREDITO-TIENDA §8: la parte de `totalCents` que volvió como crédito (ausente ⇒ correo de siempre). */
+  creditCents?: number;
   /** ⭐ v1.80.4 (§M4-SHIP.18.6, §R.3) — variante `vault`: la compra se deshace y sus cartas salen de «Mi bóveda». */
   vault?: boolean;
   /** §SPEI regla 12: pedido pagado por transferencia ⇒ texto de la cuenta de origen (hasta 5 días hábiles). */
@@ -365,7 +368,10 @@ export function orderRefundedTemplate(
     : en
       ? `We refunded order ${params.orderNumber} in full.`
       : `Reembolsamos completo tu pedido ${params.orderNumber}.`;
-  const bankNote = params.viaSpei
+  // §CREDITO-TIENDA §8: con parte en crédito, el desglose sustituye a la nota del banco.
+  const bankNote = params.creditCents
+    ? creditSplitNote(params.totalCents, params.creditCents, en)
+    : params.viaSpei
     ? en
       ? 'It will reach the bank account you paid from, by SPEI. It can take up to 5 business days.'
       : 'Te llegará a la cuenta desde la que pagaste por SPEI; puede tardar hasta 5 días hábiles.'
