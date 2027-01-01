@@ -211,11 +211,33 @@ export function mockGetAccessory(id: string): AccessoryDetailDTO {
   return { ...toCard(a), description: a.description, maxQty: Math.min(a.availableQty, 99) };
 }
 
-/** `GET /accessories/suggestions` — Sugeridos, luego el resto; ⛔ nunca energías ni agotados. MOCK: sin «más vendidos». */
-export function mockSuggestions(exclude: string[], count = 3): AccessoryCardDTO[] {
+/** FNV-1a: MOCK del orden por `SHA-256` del servidor (mismo papel, otros valores). */
+function mockHash(text: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  // Mezcla final: sin ella, textos que solo cambian al principio quedan casi en el mismo orden.
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
+  return (h ^ (h >>> 13)) >>> 0;
+}
+
+/**
+ * `GET /accessories/suggestions` (§SURTIDO) — uno por categoría antes de repetir; categorías y piezas ordenadas según
+ * `seed` (sin `seed`, al azar); dentro de cada categoría, los Sugeridos primero. ⛔ Nunca energías ni agotados.
+ */
+export function mockSuggestions(exclude: string[], count = 3, seed = Math.floor(Math.random() * 2_147_483_648)): AccessoryCardDTO[] {
   const cands = store.filter((a) => isPublic(a) && a.availableQty > 0 && a.category !== 'energy' && !exclude.includes(a.id));
-  const byName = (a: AdminAccessoryDTO, b: AdminAccessoryDTO) => a.name.toLowerCase().localeCompare(b.name.toLowerCase());
-  return [...cands.filter((a) => a.suggested).sort(byName), ...cands.filter((a) => !a.suggested).sort(byName)].slice(0, count).map(toCard);
+  const groups = Array.from(new Set(cands.map((a) => a.category)))
+    .sort((a, b) => mockHash(`${seed}:${a}`) - mockHash(`${seed}:${b}`))
+    .map((category) =>
+      cands
+        .filter((a) => a.category === category)
+        .sort((a, b) => Number(b.suggested) - Number(a.suggested) || mockHash(`${seed}:${a.id}`) - mockHash(`${seed}:${b.id}`)),
+    );
+  const out: AdminAccessoryDTO[] = [];
+  for (let round = 0; out.length < count && groups.some((g) => g.length > round); round++) {
+    for (const g of groups) if (g[round] && out.length < count) out.push(g[round]);
+  }
+  return out.map(toCard);
 }
 
 // ---------- decks-meta: energías ligadas y paquete (§AC.8) ----------

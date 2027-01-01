@@ -9,7 +9,7 @@ import { PaymentMethodChoice } from './PaymentMethodChoice';
 import { GuestSpeiScreen } from './GuestSpeiScreen';
 import { ApiClientError } from '@/lib/api-client';
 import { config } from '@/lib/config';
-import { useCart } from '@/lib/cart';
+import { useCart, type CartV3 } from '@/lib/cart';
 import type { AppLocale } from '@/i18n/routing';
 import type { CheckoutSessionResponse, PaymentMethodKind } from '@/types/contract';
 import { formatMoneyCents } from '@/lib/format';
@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { QueryState, useErrorMessage } from '@/components/ui/QueryState';
 import { StripePaymentModal } from '@/components/domain/StripePaymentModal';
-import { trackAddPaymentInfo, trackBeginCheckout, trackPurchase } from '@/lib/measurement/ecommerce';
+import { trackAddAccessory, trackAddPaymentInfo, trackBeginCheckout, trackPurchase } from '@/lib/measurement/ecommerce';
 import { EmailNotVerifiedNotice } from '@/components/domain/EmailNotVerifiedNotice';
 import { useSession } from '@/lib/session';
 import { GuestCheckoutView } from './GuestCheckoutView';
@@ -30,11 +30,15 @@ import { pricePendingIds, rememberQuotedNames } from './price-pending';
 import { clearUnavailableNotice, pruneCandidates, pushUnavailableNotice } from './unavailable-notice';
 import { clearAccessoryNotices } from './accessory-notice';
 import { AccessoryCartNotices } from './AccessoryCartNotices';
+import { isAccessoryPayError, useAccessoryCorrections } from './use-accessory-corrections';
+import { CartLock } from './CartLock';
+import { Banner } from '@/components/ui/Banner';
 import { AccessoryCartLines } from './AccessoryCartLines';
 import { CheckoutRetryNotice, PaymentInProgressNotice, type CheckoutRetryOutcome } from './CheckoutRetryNotice';
 import { PrivacySiteNote } from '@/components/legal/PrivacyNoticeLink';
 import { CheckoutLines } from './CheckoutLines';
 import { CheckoutPayBar } from './CheckoutPayBar';
+import { AccessorySuggestions, useSuggestionVisit } from './AccessorySuggestions';
 import { useIsDesktop } from './use-is-desktop';
 import { VaultAddressSection, isVaultAddressError, revealAndFocus, useVaultAddress } from './VaultAddressSection';
 import { CodeRow } from '@/components/domain/CodeRow';
@@ -92,6 +96,8 @@ export function CheckoutView() {
   const getMessage = useErrorMessage();
   const cart = useCart();
   const { isAuthenticated, ready, user } = useSession();
+  /** §SURTIDO SUR-3: UNA visita (seed, «No, gracias», «En el carrito») para invitado y cuenta; sobrevive al iniciar sesión. */
+  const suggestionVisit = useSuggestionVisit();
   // §BOVEDA-DIRECCION §4: con cuenta se compra a bóveda y eso pide una dirección utilizable en la libreta.
   const vaultAddress = useVaultAddress(ready && isAuthenticated);
   const addressHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -114,6 +120,9 @@ export function CheckoutView() {
   const [paymentInProgress, setPaymentInProgress] = useState<{ orderId?: string; orderNumber?: string } | null>(null);
   const [emailNotVerified, setEmailNotVerified] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
+  const [accessoryPayError, setAccessoryPayError] = useState<string | null>(null);
+  /** 💰 SUR-QA-2: el carrito tal como se mandó en la última sesión: al confirmar solo se retira ESO. */
+  const boughtRef = useRef<CartV3 | null>(null);
   // §LAK / §SPEI: opciones nuevas, solo con lo que diga la sesión pública (misma consulta y clave que el invitado).
   const ruleQuery = useQuery({ queryKey: PUBLIC_SHIPPING_RULE_KEY, queryFn: getPublicShippingRule, staleTime: 60_000, retryOnMount: false });
   const speiOn = ruleQuery.data?.speiAvailable === true;
@@ -199,6 +208,9 @@ export function CheckoutView() {
     prune(dead.map((u) => u.inventoryItemId));
   }, [unavailable, quoteItems, prune]);
 
+  // SUR-QA-3: accesorio agotado o paquete inválido ⇒ el carrito se corrige solo, igual que sin cuenta.
+  const accessoryPayErrorOf = useAccessoryCorrections(cart, query.data, query.isPlaceholderData);
+
   // v1.68.1: la reserva propia que el quote reporta, pintada antes de pagar (si aún no hay desenlace).
   const own = query.data?.ownReservation ?? null;
   const notice: CheckoutRetryOutcome | null =
@@ -254,6 +266,7 @@ export function CheckoutView() {
   if (guestPaid || !isAuthenticated) {
     return (
       <GuestCheckoutView
+        suggestionVisit={suggestionVisit}
         onPaid={() => setGuestPaid(true)}
         onAccountReady={({ fromVaultUpsell }) => setVaultUpsellDone(fromVaultUpsell)}
       />
@@ -295,10 +308,12 @@ export function CheckoutView() {
   }
 
   async function pay() {
-    if (payInFlight.current) return;
+    // 💰 SUR-5: mientras se re-cotiza, lo que está en pantalla es el total viejo: no se crea sesión.
+    if (payInFlight.current || query.isPlaceholderData) return;
     payInFlight.current = true;
     setCreating(true);
     setPayError(null);
+    setAccessoryPayError(null);
     setSpeiFailed(false);
     setEmailNotVerified(false);
     setPaymentInProgress(null);
@@ -312,6 +327,8 @@ export function CheckoutView() {
         trackBeginCheckout(quote.breakdown, quote.items, quote.accessoryLines);
       }
     }
+    const bought: CartV3 = { ids: cart.ids, accessories: cart.accessories, deckPulls: cart.deckPulls };
+    boughtRef.current = bought;
     try {
       // 💰 §DSC.6: el código confirmado (sin él, el cuerpo de hoy).
       // §LAK/§SPEI: sin elegir nada nuevo, la MISMA llamada de hoy (ni un argumento de más).
@@ -325,7 +342,7 @@ export function CheckoutView() {
       setOutcome(res);
       if (res.payment?.kind === 'spei') {
         // §SPEI: sin `clientSecret` ⇒ pantalla de instrucciones; el pedido queda reservado esperando la transferencia.
-        cart.clear();
+        cart.removePurchased(bought);
         setSpeiOrder(res);
         return;
       }
@@ -345,6 +362,9 @@ export function CheckoutView() {
     } catch (e) {
       if (dsc.handleSessionError(e)) {
         // C12 (§DSC-UX.4): no se cobró; el código se quita y la cotización nueva pinta el total sin él.
+      } else if (isAccessoryPayError(e)) {
+        // SUR-QA-3: sin cobro. Se corrige el carrito (la clave nueva re-cotiza) y se dice en el idioma del cliente.
+        setAccessoryPayError(accessoryPayErrorOf(e, bought.deckPulls));
       } else if (isVaultAddressError(e)) {
         // §BOVEDA-DIRECCION §2: sin cobro ni reserva; se pinta en «Tu dirección» y se relee la libreta.
         await vaultAddress.reject(e);
@@ -407,7 +427,7 @@ export function CheckoutView() {
     // mostramos "procesando" (la titularidad pasa a settled cuando el webhook liquida).
     setSession(null);
     setOutcome(null);
-    cart.clear();
+    if (boughtRef.current) cart.removePurchased(boughtRef.current);
     setPaid(true);
     // §MKT.H.4: `purchase` del navegador solo con `succeeded` sin redirección; mismo id que CAPI
     // (`p_<Order.id>`). Con el modo `off` no hace nada. El servidor lo manda siempre (§14.6).
@@ -416,11 +436,15 @@ export function CheckoutView() {
   }
 
   const data = query.data;
+  // 💰 SUR-5: `keepPreviousData` deja el desglose anterior mientras llega el nuevo; «Pagar» se apaga y no lo anuncia.
+  const requoting = query.isPlaceholderData;
+  // 💰 SUR-QA-2: mientras se crea la sesión o está abierto el pago, el carrito no se toca.
+  const cartLocked = creating || !!session;
   const payLabel = creating
     ? t('preparing')
     : useSpei
       ? t('paymentMethod.speiPay')
-      : data
+      : data && !requoting
         ? t('pay', { amount: formatMoneyCents(data.breakdown.totalCents, locale) })
         : t('payNoAmount');
 
@@ -470,6 +494,11 @@ export function CheckoutView() {
           {t('paymentMethod.switchToCard')}
         </button>
       )}
+      {accessoryPayError && (
+        <Banner variant="danger" role="alert" className="mt-6">
+          {accessoryPayError}
+        </Banner>
+      )}
       {/* v1.68: reuso / sustitución / cuenta atrás de la reserva (§4-R). */}
       <CheckoutRetryNotice outcome={notice} className="mt-6" />
       {paymentInProgress && (
@@ -499,6 +528,7 @@ export function CheckoutView() {
       {/* Aviso informativo de poda (v1.21.3), FUERA de QueryState: sobrevive al estado
           de carga de la re-cotización que la propia poda dispara. */}
       <UnavailableItemsNotice className="gutter mb-6 max-w-[680px]" />
+      <AccessoryCartNotices className="gutter mb-6 max-w-[680px]" />
 
       {/* §AC-UX.4 (AC-F7): carrito SOLO de accesorios con sesión ⇒ sin cotización ni botón de pago; queda el bloque. */}
       {pendingIds.length > 0 && <PricePendingNotice ids={pendingIds} onRemove={(id) => { armPendingFocus(); cart.remove(id); }} className="gutter mb-6 max-w-[680px]" />}
@@ -513,7 +543,9 @@ export function CheckoutView() {
           <div className="grid grid-cols-[minmax(0,1fr)] border-t border-border lg:grid-cols-[minmax(0,1fr)_420px]">
             <div className="gutter min-w-0 border-b border-border pb-14 pt-4 lg:border-b-0 lg:border-r">
               {/* CHK-MOVIL.2.6 (con cuenta, sin formulario): líneas → sugerencias → notas legales → barra. */}
-              <CheckoutLines items={data.items} onRemove={(id) => cart.remove(id)} />
+              <CartLock locked={cartLocked}>
+                <CheckoutLines items={data.items} onRemove={(id) => cart.remove(id)} />
+              </CartLock>
 
               {/* §DSC-UX.1 (con cuenta, sin formulario): tras las líneas. Compra a bóveda: un código de envío gratis da C13a. */}
               <div className="mt-4 max-w-[620px]">
@@ -527,14 +559,16 @@ export function CheckoutView() {
               )}
 
               {/* §AC-UX.4 (AC-F7): los accesorios del carrito local van APARTE, no suman y ⛔ nunca se mandan. */}
-              <AccessoryCartLines
-                lines={data.accessoryLines ?? []}
-                bundles={data.energyBundles ?? []}
-                qtyOf={(id) => cart.accessories.find((a) => a.id === id)?.qty}
-                onQty={(id, q) => cart.setAccessoryQty(id, q)}
-                onRemove={(id) => cart.removeAccessory(id)}
-                onRemoveBundle={(slug) => cart.setBundle(slug, false)}
-              />
+              <CartLock locked={cartLocked}>
+                <AccessoryCartLines
+                  lines={data.accessoryLines ?? []}
+                  bundles={data.energyBundles ?? []}
+                  qtyOf={(id) => cart.accessories.find((a) => a.id === id)?.qty}
+                  onQty={(id, q) => cart.setAccessoryQty(id, q)}
+                  onRemove={(id) => cart.removeAccessory(id)}
+                  onRemoveBundle={(slug) => cart.setBundle(slug, false)}
+                />
+              </CartLock>
               {(data.accessoryLines?.length ?? 0) + (data.energyBundles?.length ?? 0) > 0 && (
                 <p data-testid="accessories-to-vault" role="note" className="mt-3 max-w-[620px] text-sm leading-relaxed text-muted">
                   {t('accessories.toVaultNote')}
@@ -542,6 +576,20 @@ export function CheckoutView() {
               )}
 
               <VaultAddressSection state={vaultAddress} user={user} headingRef={addressHeadingRef} />
+
+              {/* §SURTIDO SUR-4: tras lo obligatorio («Tu dirección»), antes de los avisos de pago y las notas legales. */}
+              <div className="max-w-[620px]">
+                <CartLock locked={cartLocked}>
+                  <AccessorySuggestions
+                    toVault
+                    busy={requoting}
+                    visit={suggestionVisit}
+                    exclude={cart.accessories.map((a) => a.id)}
+                    // §MKT.H: se mide lo que DE VERDAD entró (0 ⇒ nada).
+                    onAdd={(item) => trackAddAccessory(item, cart.addAccessory(item.id, 1))}
+                  />
+                </CartLock>
+              </div>
 
               {!isDesktop && <div className="mt-6">{notices}</div>}
 
@@ -575,7 +623,7 @@ export function CheckoutView() {
                 {/* Artboard: cabecera «Resumen» con regla fuerte de cierre. */}
                 <h2 className="eyebrow border-b border-border-strong pb-4 text-text">{t('summary')}</h2>
                 <div className="mt-5">
-                  <AmountBreakdown breakdown={data.breakdown} variant="purchase" discount={dsc.applied} />
+                  <AmountBreakdown breakdown={data.breakdown} variant="purchase" discount={dsc.applied} updating={requoting} />
                 </div>
 
                 {/* ⛔ Sin segunda copia de `afterPayment` aquí (B-3b, gate de release s5): DESIGN_SYSTEM §15.3
@@ -604,7 +652,7 @@ export function CheckoutView() {
                 <Button
                   variant="accent"
                   loading={creating}
-                  disabled={!!paymentInProgress || addressBlocked}
+                  disabled={!!paymentInProgress || addressBlocked || requoting}
                   aria-describedby={addressReason ? addressReasonId : undefined}
                   onClick={pay}
                   className="mt-7 min-h-[54px] w-full tracking-eyebrow"
@@ -629,10 +677,10 @@ export function CheckoutView() {
               ? t('discount.barVault', { amount: formatMoneyCents(dsc.applied.discountCents, locale) })
               : ''
           }
-          totalLabel={formatMoneyCents(data.breakdown.totalCents, locale)}
+          totalLabel={requoting ? t('updatingTotal') : formatMoneyCents(data.breakdown.totalCents, locale)}
           payLabel={creating ? t('preparing') : useSpei ? t('paymentMethod.speiPay') : t('payNoAmount')}
           loading={creating}
-          disabled={!!paymentInProgress || addressBlocked}
+          disabled={!!paymentInProgress || addressBlocked || requoting}
           // La lectura de la libreta no cambia la barra: solo un bloqueo que el cliente puede resolver.
           blockedReason={vaultAddress.status === 'loading' ? null : addressReason}
           blockedAction={
@@ -641,7 +689,7 @@ export function CheckoutView() {
               : undefined
           }
           onPay={pay}
-          breakdown={<AmountBreakdown breakdown={data.breakdown} variant="purchase" discount={dsc.applied} />}
+          breakdown={<AmountBreakdown breakdown={data.breakdown} variant="purchase" discount={dsc.applied} updating={requoting} />}
         />
       )}
 
@@ -651,7 +699,8 @@ export function CheckoutView() {
         clientSecret={session?.stripe?.clientSecret ?? null}
         returnUrl={`${typeof window !== 'undefined' ? window.location.origin : ''}/${locale}/orders`}
         title={t('payTitle')}
-        amountLabel={data ? formatMoneyCents(data.breakdown.totalCents, locale) : undefined}
+        // 💰 SUR-QA-2: el total de la SESIÓN (lo que Stripe cobra), ⛔ nunca el de la cotización viva.
+        amountLabel={session ? formatMoneyCents(session.breakdown.totalCents, locale) : undefined}
         // Paquete A (5): correo de la cuenta y nombre solo si lo escribió el cliente (`nameSource`, v1.67).
         billingDetails={{ email: user?.email, name: user && user.nameSource !== 'derived' ? user.name : undefined }}
         onConfirmed={onConfirmed}

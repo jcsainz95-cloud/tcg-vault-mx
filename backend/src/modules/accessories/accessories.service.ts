@@ -4,7 +4,7 @@
  *  - Lista: solo `active`; orden «disponibles primero» → categoría (orden del enum: Postgres ordena un enum por su orden de
  *    declaración, que es el de la tienda) → `lower(name)` → `id`.
  *  - Ficha: activo ⇒ `AccessoryDetailDTO`; inexistente o inactivo ⇒ `404 ACCESSORY_NOT_FOUND` (sin distinguir).
- *  - Sugerencias: candidatos de la BD + regla pura `rankSuggestions` + dial `accessory_suggestion_count`.
+ *  - Sugerencias: candidatos de la BD + regla pura `rankSuggestions` (§SURTIDO, `seed`) + dial `accessory_suggestion_count`.
  *  - Foto: bytes de `AccessoryPhoto` por versión y variante; se sirve aunque el accesorio esté inactivo.
  * ⛔ Toda respuesta pasa por `accessory-dto.ts` (lista blanca campo por campo).
  */
@@ -15,10 +15,8 @@ import { BusinessException } from '../../common/business.exception';
 import { SettingsService } from '../settings/settings.service';
 import { SettingKey } from '../settings/settings.constants';
 import { AccessoryCardDTO, AccessoryDetailDTO, AccessoryRow, ACCESSORY_ROW_SELECT, availableOf, toCardDTO, toDetailDTO } from './accessory-dto';
-import { ilikeContains, isUuid, parseExclude, parsePublicQuery } from './accessory-input';
+import { ilikeContains, isUuid, parseExclude, parsePublicQuery, parseSeed } from './accessory-input';
 import { rankSuggestions } from './suggestion-rule';
-
-export const SUGGESTION_WINDOW_DAYS = 30;
 
 /** Columnas de `AccessoryRow` para SQL crudo (mismo conjunto que `ACCESSORY_ROW_SELECT`). */
 const ROW_COLUMNS = Prisma.raw(
@@ -57,8 +55,9 @@ export class AccessoriesService {
     return toDetailDTO(row);
   }
 
-  async suggestions(rawExclude: unknown, now: Date = new Date()): Promise<{ items: AccessoryCardDTO[] }> {
+  async suggestions(rawExclude: unknown, rawSeed?: unknown): Promise<{ items: AccessoryCardDTO[] }> {
     const exclude = parseExclude(rawExclude);
+    const seed = parseSeed(rawSeed);
     const n = await this.settings.getNumber(SettingKey.ACCESSORY_SUGGESTION_COUNT);
     if (!Number.isInteger(n) || n <= 0) return { items: [] };
     const rows: AccessoryRow[] = await this.prisma.accessory.findMany({
@@ -70,21 +69,10 @@ export class AccessoriesService {
       },
       select: ACCESSORY_ROW_SELECT,
     });
-    if (rows.length === 0) return { items: [] };
-    const since = new Date(now.getTime() - SUGGESTION_WINDOW_DAYS * 86_400_000);
-    const sold = await this.prisma.orderAccessoryLine.groupBy({
-      by: ['accessoryId'],
-      where: {
-        kind: 'accessory',
-        accessoryId: { in: rows.map((r) => r.id) },
-        order: { status: 'settled', settledAt: { gte: since } },
-      },
-      _sum: { quantity: true },
-    });
-    const soldBy = new Map(sold.map((s) => [s.accessoryId as string, s._sum.quantity ?? 0]));
     const ranked = rankSuggestions(
-      rows.map((r) => ({ ...r, availableQty: availableOf(r), soldLast30d: soldBy.get(r.id) ?? 0 })),
+      rows.map((r) => ({ ...r, availableQty: availableOf(r) })),
       n,
+      seed,
     );
     return { items: ranked.map((r) => toCardDTO(r)) };
   }

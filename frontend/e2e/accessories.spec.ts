@@ -1,7 +1,7 @@
 import { test, expect, type Browser, type Page, type Response } from '@playwright/test';
 import { t, LOCALES, type Locale } from './utils/i18n';
 import { loginAs, realOnly } from './utils/auth';
-import { apiAs, apiAsOk } from './utils/env';
+import { apiAsOk } from './utils/env';
 import { withFileLock } from './utils/state';
 import {
   DECK_ENERGIES,
@@ -26,7 +26,7 @@ import {
  *
  *  1. Los dos smokes de pantalla son AGNÓSTICOS y `@real`: en mock usan los ids del simulador; en real siembran sus
  *     accesorios y el deck por la API del contrato (`utils/accessories-scenario.ts`).
- *  2. **AC-F14** — los recorridos de punta a punta de los criterios **724** y **748** y el del **749**, contra el stack
+ *  2. **AC-F14** — los recorridos de punta a punta de los criterios **724** y **748** y el de **SUR-6** (sustituye al 749), contra el stack
  *     (solo-real: lo que miden es que la pantalla y el servidor concuerdan; el simulador no aparta existencias).
  *
  * ⛔ **Dónde se detienen 724 y 748, y por qué.** Ningún E2E del arnés paga con tarjeta de prueba: los smokes de dinero
@@ -62,6 +62,19 @@ interface GuestQuote {
 
 const isGuestQuote = (r: Response) => r.request().method() === 'POST' && r.url().includes('/checkout/guest/quote');
 const isGuestSession = (r: Response) => r.request().method() === 'POST' && r.url().includes('/checkout/guest/session');
+
+/** §SURTIDO: el surtido rota al azar y puede no traer ESTE; la petición (al servidor real) excluye a los demás. */
+async function onlySuggest(page: Page, accessoryId: string): Promise<void> {
+  const others = (await apiAsOk<{ items: AdminAccessory[] }>('admin', 'GET', '/admin/accessories?active=true&pageSize=100')).items
+    .filter((a) => a.id !== accessoryId && a.category !== 'energy')
+    .map((a) => a.id);
+  expect(others.length, '`exclude` admite 50 ids: hay accesorios de pruebas sin retirar').toBeLessThanOrEqual(50);
+  await page.route(/\/accessories\/suggestions(\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    if (others.length) url.searchParams.set('exclude', others.join(','));
+    return route.continue({ url: url.toString() });
+  });
+}
 
 /** Llena el formulario del invitado con un CP del catálogo del arnés (`E2E_POSTAL_CODES`). */
 async function fillGuestForm(page: Page, locale: Locale): Promise<void> {
@@ -206,7 +219,7 @@ for (const locale of LOCALES) {
           await admin.getByRole('dialog').getByLabel(A('stock.receiveQty'), { exact: true }).fill('20');
           await admin.getByRole('button', { name: A('stock.receiveConfirm', { n: 20 }) }).click();
           await expect(admin.getByText(A('stock.receiveDone', { n: 20, stock: 20 }))).toBeVisible();
-          // «Sugerido» (★): así «¿Te falta algo?» lo pone primero aunque la tienda tenga otros (§AC.3, regla de orden).
+          // «Sugerido» (★): se marca por pantalla y se comprueba abajo que el servidor lo guardó.
           const suggested = admin.getByRole('switch', { name: A('publish.suggested') });
           await suggested.click();
           await expect(suggested).toHaveAttribute('aria-checked', 'true');
@@ -240,6 +253,7 @@ for (const locale of LOCALES) {
               window.localStorage.setItem(key, JSON.stringify({ ids: [id], accessories: [], deckPulls: [], updatedAt: Date.now() })),
             ['tcg.cart', piece.inventoryItemId] as const,
           );
+          await onlySuggest(page, id);
           await page.goto(`/${locale}/checkout`);
           // CHK-MOVIL.2.1: sin pantalla de tres vías; el formulario de invitado está desde el primer pintado.
           await expect(page.getByLabel(t(locale, 'checkout.guest.email.label'), { exact: true })).toBeVisible();
@@ -331,48 +345,51 @@ for (const locale of LOCALES) {
       });
 
       /**
-       * AC-F14 · criterio 749 — con sesión no se pagan accesorios: la pantalla (P-AC-1) y el servidor (`quote` y `session`
-       * con `422 ACCESSORIES_REQUIRE_DIRECT_SHIP`, sin pedido nuevo y sin nada apartado).
+       * AC-F14 · §SURTIDO SUR-6 (sustituye el criterio 749) — con sesión sí se venden accesorios, a bóveda: la ficha tiene
+       * «Agregar» y el aviso; una cuenta con una carta agrega desde «¿Te falta algo?», la cotización lo lleva, sale la nota
+       * de bóveda y la sesión de pago aparta 1.
        */
-      test(`@real AC-F14 · 749 con sesión: la ficha avisa, el checkout no manda el accesorio y el servidor lo rechaza (${locale})`, async ({
+      test(`@real AC-F14 · SUR-6 con sesión: «¿Te falta algo?» → cotización a bóveda → sesión de pago (${locale})`, async ({
         page,
       }) => {
-        const acc = await createReadyAccessory({ name: runTag(`749 ${locale}`), category: 'deck_boxes', priceCents: 15000, stock: 5 });
+        const acc = await createReadyAccessory({ name: runTag(`SUR6 ${locale}`), category: 'deck_boxes', priceCents: 15000, stock: 5 });
         try {
-          // ── 1. Invitado lo deja en el carrito; luego entra con su cuenta ──
-          await page.goto(`/${locale}/accesorios/${acc.id}`);
-          await page.getByRole('button', { name: t(locale, 'accessories.addToCart') }).click();
+          // ── 1. Con sesión, la ficha ofrece «Agregar» y avisa que se guarda en la bóveda ──
           await loginAs(page, 'customer');
           await page.goto(`/${locale}/accesorios/${acc.id}`);
-          // P-AC-1: con sesión, sin «Agregar» y con el aviso.
           await expect(page.getByRole('note').filter({ hasText: t(locale, 'accessories.signedInNotice') })).toBeVisible();
-          await expect(page.getByRole('button', { name: t(locale, 'accessories.addToCart') })).toHaveCount(0);
+          await expect(page.getByRole('button', { name: t(locale, 'accessories.addToCart') })).toBeVisible();
 
-          // ── 2. Checkout con cuenta: la cotización NO lleva el accesorio; el bloque «NO VAN EN ESTE PAGO» sí ──
-          await page.goto(`/${locale}/catalog`);
-          await page.getByRole('button', { name: t(locale, 'catalog.addToCart') }).first().click();
-          const quoteReq = page.waitForRequest((r) => r.method() === 'POST' && /\/checkout\/quote$/.test(r.url()));
+          // ── 2. Carrito con una carta propia; la sugerencia es ESTE accesorio (se excluye a los demás) ──
+          const piece = await ownCatalogPiece();
+          await page.evaluate(
+            ([key, id]) =>
+              window.localStorage.setItem(key, JSON.stringify({ ids: [id], accessories: [], deckPulls: [], updatedAt: Date.now() })),
+            ['tcg.cart', piece.inventoryItemId] as const,
+          );
+          await onlySuggest(page, acc.id);
           await page.goto(`/${locale}/checkout`);
-          const body = (await quoteReq).postDataJSON() as { inventoryItemIds: string[]; accessoryLines?: unknown[] };
-          expect(body.accessoryLines ?? []).toEqual([]);
-          const block = page.getByTestId('accessories-not-in-payment');
-          await expect(block).toContainText(t(locale, 'checkout.accessories.notInThisPayment'));
-          await expect(block).toContainText(acc.name);
+          const suggestions = page.getByRole('region', { name: t(locale, 'checkout.suggestions.title') });
+          await expect(suggestions).toContainText(t(locale, 'checkout.suggestions.subtitleVault'));
+          const quoted = page.waitForResponse(
+            async (r) =>
+              r.request().method() === 'POST' &&
+              /\/checkout\/quote$/.test(r.url()) &&
+              ((await r.json().catch(() => null)) as GuestQuote | null)?.accessoryLines?.some((l) => l.accessoryId === acc.id) === true,
+          );
+          await suggestions.getByRole('button', { name: t(locale, 'checkout.suggestions.addAria', { name: acc.name }) }).click();
+          const quote = (await (await quoted).json()) as GuestQuote;
+          expect(quote.accessoryLines.find((l) => l.accessoryId === acc.id)).toMatchObject({ quantity: 1, lineTotalCents: 15000 });
+          await expect(page.getByTestId(`cart-accessory-${acc.id}`)).toBeVisible();
+          await expect(page.getByTestId('accessories-to-vault')).toContainText(t(locale, 'checkout.accessories.toVaultNote'));
 
-          // ── 3. Llamando a la API directamente: se rechaza en cotizar y en pagar ──
-          const itemIds = body.inventoryItemIds;
-          expect(itemIds.length).toBeGreaterThan(0);
-          const ordersBefore = await apiAsOk<{ data: { id: string }[] }>('customer', 'GET', '/orders?pageSize=50');
-          const accessoryLines = [{ accessoryId: acc.id, quantity: 1 }];
-          for (const path of ['/checkout/quote', '/checkout/session'] as const) {
-            const res = await apiAs<{ error: { code: string } }>('customer', 'POST', path, { inventoryItemIds: itemIds, accessoryLines });
-            expect(res.status, `${path}: ${JSON.stringify(res.body)}`).toBe(422);
-            expect(res.body.error.code).toBe('ACCESSORIES_REQUIRE_DIRECT_SHIP');
-          }
-          const ordersAfter = await apiAsOk<{ data: { id: string }[] }>('customer', 'GET', '/orders?pageSize=50');
-          expect(ordersAfter.data.map((o) => o.id).sort()).toEqual(ordersBefore.data.map((o) => o.id).sort());
-          const after = await getAdminAccessory(acc.id);
-          expect(after).toMatchObject({ stockQty: 5, reservedQty: 0 });
+          // ── 3. La sesión de pago se crea y el servidor aparta 1 (sin vender todavía) ──
+          const session = page.waitForResponse((r) => r.request().method() === 'POST' && /\/checkout\/session$/.test(r.url()));
+          await page.getByRole('complementary').getByRole('button', { name: /Pagar|Pay/ }).click();
+          const res = await session;
+          expect(res.status(), `sesión de la cuenta: ${await res.text()}`).toBe(201);
+          await expect(page.getByRole('dialog', { name: t(locale, 'checkout.payTitle') })).toBeVisible();
+          expect(await getAdminAccessory(acc.id)).toMatchObject({ stockQty: 5, reservedQty: 1, availableQty: 4 });
         } finally {
           await retireAccessory(acc.id);
         }

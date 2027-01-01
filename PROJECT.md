@@ -40,7 +40,7 @@ Cartas y sellado de Pokémon en México con **precio derivado del mercado** y **
 - **§SEGURO-DIN** (`…_SEGURO_DINAMICO.md`): pasos de MX$500, mín. MX$500, tope MX$10,000; costo cotizado.
 - Guías con **Skydropx** desde «Capturar guía»: operador elige paquetería y corrige dirección (auditado). Correos «Entregado» y «en sucursal» automáticos.
 - **§PERSONA (HECHOS 2026-11-18; DECISIONES; qa + seg.):** «Entregado en persona» solo con envío preparado y sin guía: `entregado`, paquetería 0, un correo. **No reembolsa envío** (AG-25).
-- Accesorios y energías: solo con envío a domicilio (cross-sell), precio final del dueño con IVA. Descuentos (§DSC, alcance B).
+- Accesorios y energías: con cuenta, a bóveda; invitado, solo domicilio. Precio final del dueño con IVA. Descuentos (§DSC, alcance B).
 
 **Buylist (compramos cartas)**
 - Cotizador público: carta + acabado, NM fija; muestra **valor de mercado junto a «Te pagamos»**.
@@ -74,9 +74,9 @@ Repo **público**: ningún secreto en el árbol. Solo producción (no hay stagin
 Publica **solo la rama `production`** (Vercel + Railway despliegan al recibir push). ES por defecto, EN a un clic.
 ## 6. Criterios de aceptación vigentes (resumen por área)
 1-3. **Tienda** (filtros, ficha con IVA incluido, sellado, accesorios) · **Checkout** (invitado o cuenta, bóveda/domicilio, Stripe real, correo) · **Bóveda/portafolio** (custodia, Sellado, valuación, gráfica).
-4. **Retiro/envío**: solicitud, cobro, guía Skydropx, rastreo y correos. **§ENV3**: solo con CP; cotización caducada ⇒ 409; ≥ MX$4,000 o código gratis ⇒ 0.
-5. **Buylist**: cotizador público; ciclo completo hasta SPEI y publicación; KYC con INE.
-6. **Back-office M1–M11**: inventario, precios, ventas, pedidos, buylist, usuarios, finanzas, analítica, configuración.
+4. **Retiro/envío** (§3). **§ENV3**: solo con CP; cotización caducada ⇒ 409; ≥ MX$4,000 o código gratis ⇒ 0.
+5. **Buylist** (§3): ciclo completo hasta SPEI y publicación.
+6. **Back-office M1–M11**.
 7. **Cuentas**: verificación de correo, recuperación, Google, cuenta solo con correo.
 8. **Seguridad**: sin críticos/altos abiertos; dinero idempotente sin carreras; authz por rol sin IDOR.
 Del 9 en adelante: fecha en HECHOS, anexo `docs/API_CONTRACT_*.md` y gates qa + seg.
@@ -92,9 +92,10 @@ Del 9 en adelante: fecha en HECHOS, anexo `docs/API_CONTRACT_*.md` y gates qa + 
 21. **§LECTURA** (LEC-1..18, LMCP-1..16): API y MCP solo lectura; agregados, 0 PII.
 22. **§PPT-MEMORIA-TECHO**: PPT no cuenta como mercado aparte. **§PRECIO-EVIDENCIA**: precio automático solo con evidencia; sin ella, referencia = lo listado; nada se libera solo por tiempo.
 23. **§BUSCAR-CARTA** (BC-1..13, BCA-1..7): el buscador de Compra busca sets y cartas, con precio.
-24. **§PRECIOS-RETENCION** (`DECISIONES.md`): 14 días; empate: gana tcgdex. 25. **§BALL-ASC** (dueño 2026-12-29; `…_BALL.md` 1..9; qa + seg.): M1: patrón sin reverse normal, alta y visible; baja rápida pregunta versión, nunca otra.
-26. **§MKT-MEDIR-ACC** (dueño 2026-12-30; `DECISIONES.md`): en `/accesorios`, `/decks-meta` y lo que abren: aviso de cookies al entrar directo; sin aceptar no sale nada; aceptando, ver y agregar mandan `PageView`, `ViewContent`, `AddToCart` (Meta) y `page_view`, `view_item`, `add_to_cart` (GA4), también desde un mazo o «¿Te falta algo?»; el aviso de privacidad nombra accesorios y mazos, con fecha nueva.
-27. **§MKT-PAGADOS** (dueño 2026-12-30; qa + seg.): por semana o mes cerrado y `utm_content`, solo `utm_medium=paid`: pedidos y MX$ EXACTOS (aun 1), sin datos de personas ni productos (teléfono/CURP ⇒ «(oculto)»); lo demás igual. Pedido de prueba (`utm_source=instagram&utm_medium=paid&utm_content=prueba`) ⇒ «1» con su monto al cerrar la semana.
+24. **§PRECIOS-RETENCION** (`DECISIONES.md`): 14 días; empate: gana tcgdex. 25. **§BALL-ASC** (dueño 2026-12-29; `…_BALL.md` 1..9): M1: patrón sin reverse normal, alta y visible; baja rápida pregunta versión, nunca otra.
+26. **§MKT-MEDIR-ACC** (dueño 2026-12-30; `DECISIONES.md`): en `/accesorios`, `/decks-meta` y lo que abren: aviso de cookies al entrar directo; sin aceptar no sale nada; aceptando, ver y agregar se miden en Meta y GA4, también desde un mazo o «¿Te falta algo?»; el aviso de privacidad nombra accesorios y mazos.
+27. **§MKT-PAGADOS** (dueño 2026-12-30): por semana o mes cerrado y `utm_content`, solo `utm_medium=paid`: pedidos y MX$ EXACTOS (aun 1), sin datos de personas ni productos (teléfono/CURP ⇒ «(oculto)»); lo demás igual. Prueba: `utm_medium=paid&utm_content=prueba` ⇒ «1» y su monto al cerrar la semana.
+28. **§SURTIDO** (dueño 2026-12-30/31; `DECISIONES.md`; cambia 718 y 749): «¿Te falta algo?» surte solo: uno por categoría antes de repetir; «Sugerido» es opcional; ventas no influyen. SUR-1: sleeves, toploaders y binders, N=3 ⇒ uno de cada. SUR-2: rota entre visitas; dentro de una no salta. SUR-3: también con sesión, y lo agregado va a bóveda.
 ## 7. Métrica de «lanzado»
 Tienda en vivo cobrando en real, con compra, bóveda, retiro, buylist y reembolso recorridos de punta a punta en producción.
 ## 8. Preguntas abiertas
