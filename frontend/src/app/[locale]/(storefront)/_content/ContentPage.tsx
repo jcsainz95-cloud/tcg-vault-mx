@@ -2,8 +2,8 @@ import type { ReactNode } from 'react';
 import type { PublicFaq } from '@/content/seo/faq.es';
 
 /**
- * ⭐ §MKT tienda §E4/§E6 — armazón de las páginas de contenido (`/preguntas`, `/como-funciona`,
- * `/guias`). Mismo patrón que `/privacidad` (`PrivacyNoticeView`): `article lang="es"` porque el
+ * ⭐ §MKT tienda §E4/§E6 — armazón de las páginas de contenido solo en español (`/preguntas`,
+ * `/guias`; `/como-funciona` trae su propio armazón, §GUIA-FUNCIONES). Mismo patrón que `/privacidad` (`PrivacyNoticeView`): `article lang="es"` porque el
  * texto solo existe en español; en `/en/…` se añade la línea «available in Spanish only» en inglés.
  * Componente de servidor sin hooks: recibe las cadenas ya resueltas.
  */
@@ -45,19 +45,24 @@ export function ContentPage({
  */
 export function FaqGroups({
   groups,
+  headingLevel = 2,
 }: {
   groups: readonly { group: string; faqs: readonly PublicFaq[] }[];
+  /** Nivel del encabezado de grupo (la pregunta va uno abajo). `3` cuando hay un `h2` encima. */
+  headingLevel?: 2 | 3;
 }) {
+  const Group = headingLevel === 2 ? 'h2' : 'h3';
+  const Question = headingLevel === 2 ? 'h3' : 'h4';
   return (
     <>
       {groups.map((g) => (
         <section key={g.group} className="flex flex-col gap-5 border-t border-border pt-5">
-          <h2 className="text-h3 font-semibold">{g.group}</h2>
+          <Group className="text-h3 font-semibold">{g.group}</Group>
           {g.faqs.map((f) => (
             <div key={f.id} id={f.id.toLowerCase()} className="flex flex-col gap-2">
-              <h3 data-faq-question className="font-semibold text-text">
+              <Question data-faq-question className="font-semibold text-text">
                 {f.question}
-              </h3>
+              </Question>
               <p data-faq-answer className="text-sm leading-relaxed text-text/90">
                 {f.answer}
               </p>

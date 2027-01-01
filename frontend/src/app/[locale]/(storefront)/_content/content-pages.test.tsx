@@ -130,6 +130,42 @@ describe('/como-funciona (§E4)', () => {
     expect(node(graph, 'WebPage')).toMatchObject({ url: 'https://tcghunt.mx/es/como-funciona' });
     expect(node(graph, 'FAQPage')).toBeUndefined();
   });
+
+  it.each([
+    ['es', 'Todo lo que puedes hacer en TCG HUNT', 'En esta guía', 'Busca tu carta'],
+    ['en', 'Everything you can do at TCG HUNT', 'In this guide', 'Find your card'],
+  ])('%s: la guía va arriba, en su idioma, con índice de anclas que existen', async (locale, title, index, first) => {
+    const { container, getByRole } = render(await ComoFuncionaPage({ params: params(locale) }));
+    expect(getByRole('heading', { level: 2, name: title })).toBeVisible();
+    expect(getByRole('heading', { level: 4, name: first })).toBeVisible();
+    const anchors = [...getByRole('navigation', { name: index }).querySelectorAll('a')].map((a) => a.getAttribute('href')!);
+    expect(anchors).toHaveLength(5);
+    for (const a of anchors) expect(container.querySelector(a)).not.toBeNull();
+    // La guía va antes de la primera pregunta, y `lang="es"` queda SOLO en las preguntas.
+    const feature = container.querySelector('[data-guide-feature]')!;
+    const question = container.querySelector('[data-faq-question]')!;
+    expect(feature.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(feature.closest('[lang]')).toBeNull();
+    expect(question.closest('[lang]')).toHaveAttribute('lang', 'es');
+    expect(container.textContent).toContain(locale === 'en' ? 'Last reviewed: 2026-10-23' : 'Última revisión: 2026-10-23');
+    expect(container.textContent?.includes('This content is available in Spanish only.')).toBe(locale === 'en');
+    // Enlaces con el idioma de la página; `/card-show`, sin prefijo.
+    const hrefs = [...container.querySelectorAll('[data-guide-feature] a')].map((e) => e.getAttribute('href')!);
+    expect(hrefs).toHaveLength(26);
+    for (const h of hrefs) expect(h === '/card-show' || h === `/${locale}` || h.startsWith(`/${locale}/`), h).toBe(true);
+    expect(hrefs).toContain('/card-show');
+  });
+
+  it.each(['es', 'en'])('%s: con todas las FAQ vencidas la guía sigue y el bloque de preguntas no se pinta', async (locale) => {
+    vi.setSystemTime(ALL_FAQS_GONE);
+    const { container, queryByRole } = render(await ComoFuncionaPage({ params: params(locale) }));
+    expect(container.querySelectorAll('[data-guide-feature]').length).toBeGreaterThan(20);
+    expect(container.querySelector('[data-faq-question]')).toBeNull();
+    expect(container.querySelector('[data-content-date]')).toBeNull();
+    expect(queryByRole('status')).toBeNull();
+    expect(container.textContent).not.toContain('Spanish only');
+    expect(node(jsonLdOf(container), 'WebPage')).toMatchObject({ dateModified: '2027-01-01' });
+  });
 });
 
 describe('/guias (§E6)', () => {

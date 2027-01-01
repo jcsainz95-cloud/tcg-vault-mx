@@ -512,10 +512,12 @@ describe('§E1 rutas de contenido para el sitemap', () => {
     for (const p of paths) expect(p.lastModified).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
-  it('una página sin FAQ vigentes sale del sitemap (fixture)', () => {
-    const paths = contentSitemapPaths(new Date('2030-01-21T07:00:00Z'), FIX).map((p) => p.path);
+  it('una página sin FAQ vigentes sale del sitemap; `/como-funciona` no, por la guía de funciones (fixture)', () => {
+    const now = new Date('2030-01-21T07:00:00Z');
+    const paths = contentSitemapPaths(now, FIX).map((p) => p.path);
     expect(paths).not.toContain('/preguntas');
-    expect(paths).not.toContain('/como-funciona');
+    expect(paths).toContain('/como-funciona');
     expect(paths).toContain('/guias/fx-sola');
+    expect(buildLlmsTxt({ supportContact: 'x@example.com', now, src: FIX })).toContain('/es/como-funciona)');
   });
 });

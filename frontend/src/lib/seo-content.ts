@@ -12,6 +12,7 @@ import {
 } from '@/content/seo/faq.es';
 import { HOW_IT_WORKS_SECTIONS } from '@/content/seo/como-funciona.es';
 import { GUIDES, type Guide } from '@/content/seo/guides.es';
+import { FUNCTIONS_GUIDE_UPDATED } from '@/content/seo/guia-funciones';
 import { organizationJsonLd, siteAbsoluteUrl } from '@/lib/seo';
 
 /**
@@ -73,6 +74,11 @@ export function howItWorksSections(
     group: s.group,
     faqs: s.faqIds.map((id) => live.get(id)).filter((f): f is PublicFaq => !!f),
   })).filter((s) => s.faqs.length > 0);
+}
+
+/** `lastmod` de `/como-funciona`: la revisión más reciente entre la guía de funciones y las FAQ. */
+export function howItWorksLastModified(): string {
+  return FUNCTIONS_GUIDE_UPDATED > FAQ_LAST_REVIEW ? FUNCTIONS_GUIDE_UPDATED : FAQ_LAST_REVIEW;
 }
 
 /** Texto de una FAQ pública por id (para guías que la citan); `undefined` si no está vigente. */
@@ -212,7 +218,7 @@ export function faqsExpiringSoon(
 
 /**
  * Rutas de contenido para el sitemap (sin locale), con su `lastmod`. Una página sin contenido
- * vigente NO se lista (p. ej. `/preguntas` si todas las FAQ vencieran).
+ * vigente NO se lista (p. ej. `/preguntas` si todas las FAQ vencieran); `/como-funciona` siempre.
  */
 export function contentSitemapPaths(
   now: Date = new Date(),
@@ -221,9 +227,8 @@ export function contentSitemapPaths(
   const out: { path: string; lastModified: string }[] = [];
   const faqs = publishedFaqs(now, src.faqs);
   if (faqs.length > 0) out.push({ path: '/preguntas', lastModified: FAQ_LAST_REVIEW });
-  if (howItWorksSections(now, src).length > 0) {
-    out.push({ path: '/como-funciona', lastModified: FAQ_LAST_REVIEW });
-  }
+  // §GUIA-FUNCIONES: la guía de funciones no vence, así que la página se lista siempre.
+  out.push({ path: '/como-funciona', lastModified: howItWorksLastModified() });
   const guides = publishedGuides(now, src);
   if (guides.length > 0) {
     const latest = guides.map((g) => g.datePublished).sort().at(-1)!;
