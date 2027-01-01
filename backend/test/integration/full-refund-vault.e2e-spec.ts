@@ -10,6 +10,7 @@ import { E2EHarness } from './helpers/e2e-app';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { R, ShipPrepDb } from './helpers/ship-prep-db';
 import { SettingKey } from '../../src/modules/settings/settings.constants';
+import { toMexicoCityDateKey } from '../../src/common/business-days';
 
 const RUN = Date.now().toString(36);
 const N = 10;
@@ -1062,8 +1063,10 @@ describe('§M4-SHIP.18 — reembolso total de bóveda, guardas de inventario, vi
     const pv = await db.casePreview(caseId, A);
     expect((await db.caseRefund(caseId, { amountCents: A, reason: 'mercado', expectedStripeCents: pv.body.stripeCents, expectedManualCents: pv.body.manualCents })).status).toBe(200);
     const mr = (await db.manualRows({ replacementCaseId: caseId }))[0];
-    const from = '2026-09-01';
-    const to = '2026-12-31';
+    // Rango relativo a HOY en día de México (`paidAt` es ahora): ayer..mañana, así cruzar la medianoche no lo saca del periodo.
+    const mxDay = (offset: number) => toMexicoCityDateKey(new Date(Date.now() + offset * 86_400_000));
+    const from = mxDay(-1);
+    const to = mxDay(1);
     const p0 = (await db.pnl(`?from=${from}&to=${to}`)).body;
     const tk = (await db.mrReveal(mr.id)).body.revealToken;
     expect((await db.mrPaid(mr.id, { revealToken: tk, speiReference: 'M7' })).status).toBe(200);
