@@ -131,9 +131,10 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-30 · §BUSCADOR-COLECCION · rama `claude/project-thread-9gl9qf` · pendiente qa + seguridad-lead · §BALL-ASC fusionado `1c9d0dd`
-- Hecho: cada palabra de `q` casa también con `CardSet.name` (`common/card-search.ts`); en `searchCardsPage` lo que entra solo por colección va al final. Sin schema, endpoint ni forma nuevos. Ojo: un set cuyo nombre contenga la palabra buscada ya la suma, aunque su clave sea ambigua.
-- Medido: `npm test` 12304/12304; integración de buscadores y vecinos 22 suites 1573/1573 + `card-search` y `buylist-buscar-carta` 36/36; typecheck y lint 0; rojo→verde visto. Una palabra que casa colección usa el camino de varias consultas (p95 12.4 vs 3.4 ms, catálogo de prueba). NO MEDIDO: integración completa, CI, latencia con catálogo real, BCOL-12 (tras publicar).
+## Backend (backend) — 2027-01-01 · §CREDITO-TIENDA lote B1 (compra) · rama `local/credito-b1` · pendiente qa + seguridad-lead · apagado de fábrica
+- Hecho: anexo §1, §3 y la parte buylist de §6/§8 (cotizador, porcentaje congelado, elección, `pay-credit`, costo de piezas, lectores de `payoutNetCents`, correos). Medido: `npm test` 12365/12365; integración `store-credit*`+`buylist*` y 39 suites de bsd/finanzas/reportes/mesa/avisos 874/874; lint y tsc 0. NO MEDIDO: integración completa, CI.
+- ABIERTO B1: (B2) el barrido debe llamar `BuylistService.retryPendingCreditNotices()`; (§8) los 4 campos de `/admin/finance/pnl` no se hicieron aquí; (arquitecto) `storeCredit.cashNetCents` no está en §6; `seed-e2e` truena al re-sembrar si un usuario fijo tiene abonos (el libro no se borra).
+- §BUSCADOR-COLECCION (2026-12-30): pendiente qa + seguridad-lead; NO MEDIDO latencia con catálogo real ni BCOL-12.
 - Hallazgo (previo, sin tocar): el índice `GET …/master-sets` cuenta cualquier pieza (patrón, español) en `totalPieces`, `distinctCardsOwned` y `completionPct` (orden `completion_asc`); el «x de y» y % que pinta la pantalla (variantes) no cambian.
 - ABIERTO previos: `ivaReport` de la tienda, pedido devuelto entero ⇒ neto −1600 (esperado 0); NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` liga/patrón sin ancla.
 

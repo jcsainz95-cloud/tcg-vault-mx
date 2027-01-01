@@ -105,6 +105,8 @@ describe('SRF-13 — por ausencia (criterio 253)', () => {
       'pickupReadyTemplate',
       'refundNoticeTemplate',
       'replacementPendingTemplate',
+      // §CREDITO-TIENDA §8: abono de crédito (buylist; no es aviso de reembolso).
+      'sellCreditGrantedTemplate',
       'sellGuideTemplate',
       // §BUYLIST-FLUJO F2: C2 «no llegó» y C1 «tus cartas te esperan» (buylist; no son aviso de reembolso).
       'sellItemNotReceivedTemplate',

@@ -37,6 +37,7 @@ import {
   OfferCancelDto,
   OfferDto,
   PaySpeiDto,
+  PayCreditDto,
   RejectedItemsQueryDto,
   RejectRequestDto,
 } from './dto/buylist.dto';
@@ -836,6 +837,24 @@ export class AdminBuylistController {
         speiReference: res.speiReference,
         ...(applied ? {} : { applied: false, attemptedSpeiReference: dto.speiReference }),
       },
+    });
+    return res;
+  }
+
+  /** §CREDITO-TIENDA §6 — **super_admin** (dinero): abona el crédito de quien eligió `store_credit`. */
+  @Post(':id/pay-credit')
+  @HttpCode(HttpStatus.OK)
+  @MoneyOut()
+  async payCredit(@Param('id') id: string, @Body() dto: PayCreditDto, @CurrentUser() user: { id: string; role: Role }) {
+    const { dto: res, applied } = await this.buylist.payCredit(id, user.id, dto.expectedNetCents);
+    await this.audit.log({
+      actorUserId: user.id,
+      actorRole: user.role,
+      action: 'sellrequest.pay_credit',
+      entityType: 'SellRequest',
+      entityId: id,
+      // Un replay no abonó nada: la bitácora lo dice.
+      after: { creditCents: res.payout?.netCents ?? null, ...(applied ? {} : { applied: false }) },
     });
     return res;
   }

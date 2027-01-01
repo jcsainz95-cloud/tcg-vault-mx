@@ -73,6 +73,7 @@ function baseRow(over: Row = {}): Row {
     paidAt: null,
     receivedAt: RECIBIDA,
     verifiedAt: VERIFICADA,
+    payoutMethod: 'spei', // §CREDITO-TIENDA: default de la columna
     speiReference: null,
     paidBy: null,
     quotedTotalCents: 50_000,

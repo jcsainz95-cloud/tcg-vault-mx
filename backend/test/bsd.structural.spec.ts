@@ -59,7 +59,7 @@ const WRITERS: Record<string, readonly [Clase, string]> = {
   'src/modules/buylist/buylist.service.ts verify#updateMany#1': [N, 'stepWhere(verify) = recibida|verificacion'],
   'src/modules/buylist/buylist.service.ts autoRejectIfAllRejectedTx#updateMany#1': [E, 'liveRequestWhere() ∧ NOT aceptada ⇒ rechazada (BSD-1.3 punto 1)'],
   'src/modules/buylist/buylist.service.ts rejectRequest#updateMany#1': [E, 'liveRequestWhere() ∧ NOT aceptada ⇒ rechazada (BSD-1.3 punto 1)'],
-  'src/modules/buylist/buylist.service.ts paySpei#updateMany#1': [N, "where status='aprobada'"],
+  'src/modules/buylist/buylist.service.ts settleSellRequestPayout#updateMany#1': [N, "where status='aprobada'"],
   'src/modules/buylist/buylist.service.ts respond#updateMany#1': [N, 'data opaco (rechazada|aprobada); where = ajuste vivo (verificacion|aprobada)'],
   'src/modules/buylist/sell-request-guide.ts writeSellRequestGuide#updateMany#1': [S, 'data = par/guideSentAt/plazo (+ sello): sin status'],
   'src/modules/buylist/sell-request-guide.ts writeSellRequestGuide#updateMany#2': [S, 'data = par/guideSentAt/plazo: sin status'],

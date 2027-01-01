@@ -100,14 +100,15 @@ describe('§6 — la ruta feliz: un entero, y el que dice el dial', () => {
 
 // ============================================================================================
 describe('§6 — ⚠️ EL DTO TIENE EXACTAMENTE LAS CLAVES DECLARADAS (la lista de exclusiones es CERRADA)', () => {
-  it('exactamente CUATRO claves: `minimumRequestCents` y, desde §BUYLIST-ES F1, `spanishEnabled`/`leagueEnabled`/`spanishPenaltyPct`', async () => {
+  it('exactamente CINCO claves: las de §BUYLIST-ES F1 y `storeCredit` (§CREDITO-TIENDA, `null` apagado)', async () => {
     // ⚠️ ESTE es el guard que importa. Un test que solo asertara `minimumRequestCents` pasaría igual
     // el día que alguien añada la tarifa de envío «porque el front la necesitaba»: el DTO es tan
     // importante por lo que NO lleva como por lo que lleva.
     const body = await buildService(50000).quotePolicy();
-    // §BUYLIST-ES F1 (API_CONTRACT_BUYLIST_ES §1): tres campos de LECTURA (interruptores y castigo de idioma). Un quinto rompe aquí a propósito.
-    expect(Object.keys(body).sort()).toEqual(['leagueEnabled', 'minimumRequestCents', 'spanishEnabled', 'spanishPenaltyPct']);
-    expect(Object.keys(body)).toHaveLength(4);
+    // §BUYLIST-ES F1 (interruptores y castigo) y §CREDITO-TIENDA §6 (`storeCredit`). Un sexto rompe aquí a propósito.
+    expect(Object.keys(body).sort()).toEqual(['leagueEnabled', 'minimumRequestCents', 'spanishEnabled', 'spanishPenaltyPct', 'storeCredit']);
+    expect(Object.keys(body)).toHaveLength(5);
+    expect(body.storeCredit).toBeNull();
     expect(typeof body.minimumRequestCents).toBe('number');
     expect(Number.isInteger(body.minimumRequestCents)).toBe(true);
   });
