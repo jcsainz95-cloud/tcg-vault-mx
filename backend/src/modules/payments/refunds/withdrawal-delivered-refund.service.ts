@@ -34,7 +34,7 @@ import { SettingKey } from '../../settings/settings.constants';
 import { VaultService } from '../../vault/vault.service';
 import { ManualRefundDTO, ManualRefundService } from './manual-refund.service';
 import { resolveOrigin } from './origin';
-import { refundCreditContext, splitSequence } from './refund-credit';
+import { refundCreditContext, splitSequence, withdrawalChain } from './refund-credit';
 import { RefundConfirmation, RefundReference, assertCapturedAmountWithinLimits, refundConfirmationOf, refundReferenceOf } from './refund-reference';
 
 type Tx = Prisma.TransactionClient;
@@ -194,7 +194,13 @@ export class WithdrawalDeliveredRefundService {
     const customerUserId = await this.assertEligible(this.prisma, line);
     const { ref, originOrderId } = await this.planOf(this.prisma, line, customerUserId);
     const split =
-      amountCents === null ? null : splitSequence(originOrderId ? await refundCreditContext(this.prisma, originOrderId) : null, [amountCents])[0];
+      amountCents === null
+        ? null
+        : splitSequence(
+            originOrderId ? await refundCreditContext(this.prisma, originOrderId, { reclaim: [withdrawalChain(line.id)] }) : null,
+            [amountCents],
+            [withdrawalChain(line.id)],
+          )[0];
     return {
       // Solo con monto capturado (sin él no hay nada que repartir).
       ...(split ? { creditCents: split.creditCents, transferCents: split.cardCents } : {}),

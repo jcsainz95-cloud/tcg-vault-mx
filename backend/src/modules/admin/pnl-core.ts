@@ -32,6 +32,7 @@
  * periodo cuenta su ingreso aunque luego se reembolse, y el reembolso resta una sola vez en su fecha. Esto cambia a propósito
  * la instantánea de paridad AN-B-13 (§W 277/278): se regenera EN EL MISMO commit del cambio (ver ese spec).
  */
+import { creditOnlyRefunds, partOfRefund } from './pnl-credit-refunds';
 import { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import {
@@ -197,7 +198,7 @@ export function buildStatement(
   };
 }
 
-type Db = Pick<PrismaService, 'order' | 'configSetting' | 'shipmentRequest' | 'shipmentCostAdjustment' | 'paymentRefund' | 'manualRefund' | 'sellRequest'>;
+type Db = Pick<PrismaService, 'order' | 'configSetting' | 'shipmentRequest' | 'shipmentCostAdjustment' | 'paymentRefund' | 'manualRefund' | 'sellRequest'> & Partial<Pick<PrismaService, 'storeCreditEntry'>>;
 
 /**
  * 💰 v1.86⟨accesorios⟩ (§AC.12) — costo de venta de los renglones `sold` de una orden: `Σ unitCostCents × (quantity −
@@ -229,7 +230,8 @@ export function accessoryCogsCents(
 
 /** Una fila de dinero devuelto, con la fecha que la pone en su periodo. */
 export interface RefundRow {
-  channel: 'card' | 'spei';
+  /** `credit`: abonado en crédito sin fila aceptada que lo cuente (§CREDITO-TIENDA, `pnl-credit-refunds.ts`). */
+  channel: 'card' | 'spei' | 'credit';
   at: Date | null;
   amountCents: number;
   /** Lo que M7 llama `refundsCents` de esta fila: mercancía + envío NETOS (SPEI: sin envío). = `merchNetCents + shippingNetCents`. */
@@ -261,7 +263,7 @@ export async function refundRowsInPeriod(db: Db, period?: Prisma.DateTimeFilter)
       where: { status: { in: ['submitted', 'succeeded'] }, ...(period ? { submittedAt: period } : {}) },
       select: {
         amountCents: true, merchandiseCents: true, merchandiseIvaCents: true, shippingCents: true, shippingIvaCents: true,
-        processingFeeCents: true, compensationCents: true, submittedAt: true,
+        processingFeeCents: true, compensationCents: true, submittedAt: true, id: true, creditCents: true,
         orderId: true, orderItemId: true, orderAccessoryLineId: true, shipmentRequestId: true,
       },
     }),
@@ -269,14 +271,54 @@ export async function refundRowsInPeriod(db: Db, period?: Prisma.DateTimeFilter)
       where: { status: 'paid', ...(period ? { paidAt: period } : {}) },
       select: {
         amountCents: true, merchandiseCents: true, merchandiseIvaCents: true, processingFeeCents: true, compensationCents: true, paidAt: true,
-        orderId: true,
+        id: true, creditCents: true, orderId: true,
         // La sustituta SPEI de una fila `failed` de Stripe hereda la línea que esa fila causó.
         paymentRefund: { select: { orderId: true, orderItemId: true, orderAccessoryLineId: true, shipmentRequestId: true } },
       },
     }),
   ]);
+  // §CREDITO-TIENDA: el crédito abonado por filas que no cuentan entra aparte, y la sucesora no lo cuenta otra vez.
+  const credit = await creditOnlyRefunds(db, period, [
+    ...stripeRows.map((r) => ({ table: 'stripe' as const, id: r.id, creditCents: r.creditCents, orderId: r.orderId })),
+    ...speiRows.map((r) => ({ table: 'spei' as const, id: r.id, creditCents: r.creditCents, orderId: r.orderId })),
+  ]);
+  const less = <T extends { amountCents: number; merchandiseCents: number; merchandiseIvaCents: number; shippingCents?: number; shippingIvaCents?: number; processingFeeCents: number; compensationCents: number }>(r: T, cents: number): T => {
+    if (!cents) return r;
+    const full = { ...r, shippingCents: r.shippingCents ?? 0, shippingIvaCents: r.shippingIvaCents ?? 0 };
+    const part = partOfRefund(full, cents);
+    return {
+      ...full,
+      amountCents: full.amountCents - part.amountCents,
+      merchandiseCents: full.merchandiseCents - part.merchandiseCents,
+      merchandiseIvaCents: full.merchandiseIvaCents - part.merchandiseIvaCents,
+      shippingCents: full.shippingCents - part.shippingCents,
+      shippingIvaCents: full.shippingIvaCents - part.shippingIvaCents,
+      processingFeeCents: full.processingFeeCents - part.processingFeeCents,
+      compensationCents: full.compensationCents - part.compensationCents,
+    };
+  };
   const rows: RefundRow[] = [];
-  for (const r of stripeRows) {
+  for (const e of credit.extra) {
+    const merchNetCents = e.merchandiseCents - e.merchandiseIvaCents;
+    const shippingNetCents = e.shippingCents - e.shippingIvaCents;
+    rows.push({
+      channel: 'credit',
+      at: e.at,
+      amountCents: e.amountCents,
+      netCents: merchNetCents + shippingNetCents,
+      processingFeeCents: e.processingFeeCents,
+      compensationCents: e.compensationCents,
+      ivaCents: e.merchandiseIvaCents + e.shippingIvaCents,
+      merchNetCents,
+      shippingNetCents,
+      orderId: e.orderId,
+      orderItemId: e.orderItemId,
+      orderAccessoryLineId: e.orderAccessoryLineId,
+      shipmentRequestId: e.shipmentRequestId,
+    });
+  }
+  for (const [i, raw] of stripeRows.entries()) {
+    const r = less(raw, credit.inherited[i]);
     const merchNetCents = r.merchandiseCents - r.merchandiseIvaCents;
     const shippingNetCents = r.shippingCents - r.shippingIvaCents;
     rows.push({
@@ -295,7 +337,8 @@ export async function refundRowsInPeriod(db: Db, period?: Prisma.DateTimeFilter)
       shipmentRequestId: r.shipmentRequestId ?? null,
     });
   }
-  for (const r of speiRows) {
+  for (const [i, raw] of speiRows.entries()) {
+    const r = less(raw, credit.inherited[stripeRows.length + i]);
     const merchNetCents = r.merchandiseCents - r.merchandiseIvaCents;
     rows.push({
       channel: 'spei',

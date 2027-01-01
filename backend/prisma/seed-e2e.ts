@@ -163,6 +163,18 @@ export async function seedE2E(prisma: PrismaClient): Promise<void> {
     await prisma.order.deleteMany({ where: { id: { in: guestOrderIds } } });
   }
 
+  // §CREDITO-TIENDA: el libro y los apartados cuelgan de órdenes y solicitudes con FK `Restrict` ⇒ van ANTES. El libro es
+  // solo-agregar (trigger): en ESTA base desechable se apaga dentro de la misma transacción que borra.
+  const creditOfFixtures = { userId: { in: ids } };
+  if ((await prisma.storeCreditEntry.count({ where: creditOfFixtures })) > 0) {
+    await prisma.$transaction([
+      prisma.$executeRawUnsafe('ALTER TABLE "StoreCreditEntry" DISABLE TRIGGER "StoreCreditEntry_append_only"'),
+      prisma.storeCreditEntry.deleteMany({ where: creditOfFixtures }),
+      prisma.$executeRawUnsafe('ALTER TABLE "StoreCreditEntry" ENABLE TRIGGER "StoreCreditEntry_append_only"'),
+    ]);
+  }
+  await prisma.storeCreditHold.deleteMany({ where: creditOfFixtures });
+  await prisma.storeCreditAccount.deleteMany({ where: creditOfFixtures });
   await prisma.dispute.deleteMany({ where: { userId: { in: ids } } });
   // M-92: usos de códigos sobre órdenes y retiros de los usuarios del fixture (FK `Restrict` a ambos padres), y su
   // bloqueo por usuario del límite de intentos (`user:<id>`, sin FK): si no, el cliente E2E nace bloqueado. Las claves
@@ -171,7 +183,8 @@ export async function seedE2E(prisma: PrismaClient): Promise<void> {
     where: { OR: [{ order: { userId: { in: ids } } }, { shipmentRequest: { userId: { in: ids } } }] },
   });
   await prisma.discountCodeThrottle.deleteMany({ where: { key: { in: ids.map((id) => `user:${id}`) } } });
-  await prisma.shipmentRequest.deleteMany({ where: { userId: { in: ids } } }); // cascada a ShipmentItem
+  // Incluye los envíos que cuelgan de una orden del fixture sin `userId` propio (FK `Restrict` a la orden).
+  await prisma.shipmentRequest.deleteMany({ where: { OR: [{ userId: { in: ids } }, { order: { userId: { in: ids } } }] } }); // cascada a ShipmentItem
   await prisma.sellRequest.deleteMany({ where: { userId: { in: ids } } }); // cascada a SellRequestItem
   // v1.79 (M-59): la colocación en bóveda cuelga de la orden con FK `Restrict` (y sus filas por carta
   // de `OrderItem`, también `Restrict`) ⇒ se borran ANTES que las órdenes de los usuarios del fixture.

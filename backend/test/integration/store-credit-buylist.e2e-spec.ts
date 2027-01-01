@@ -3,10 +3,10 @@
  * porcentaje congelado, elección del vendedor, `pay-credit` (una sola vez, nunca además de SPEI), costo de las piezas, topes
  * sobre el efectivo y correos.
  */
+import { StoreCreditSweepJobService } from '../../src/jobs/store-credit-sweep.service';
 import { randomUUID } from 'crypto';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { E2E_CARDS, E2E_USERS } from '../../prisma/e2e-fixtures';
-import { BuylistService } from '../../src/modules/buylist/buylist.service';
 import { MAIL_PORT, MailMessage } from '../../src/modules/mail/mail.port';
 import { E2EHarness } from './helpers/e2e-app';
 import { pinBuylistEsDialsOff } from './helpers/buylist-es-dials';
@@ -19,7 +19,6 @@ const FEE = 18_000;
 describe('crédito en tienda (B1, compra)', () => {
   let h: E2EHarness;
   let restoreEsDials: (() => Promise<void>) | undefined;
-  let buylist: BuylistService;
   let customer: string;
   let customer2: string;
   let operator: string;
@@ -101,7 +100,6 @@ describe('crédito en tienda (B1, compra)', () => {
     h = await E2EHarness.create((b) => b.overrideProvider(MAIL_PORT).useValue(mail));
     restoreEsDials = await pinBuylistEsDialsOff(h.prisma);
     await seedE2E(h.prisma);
-    buylist = h.app.get(BuylistService);
     // Vendedores PROPIOS: el libro de crédito no se puede borrar y `seedE2E` borra las solicitudes de sus usuarios fijos.
     const seeded = await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.customer.email } });
     const address = await h.prisma.address.findFirstOrThrow({ where: { userId: seeded.id } });
@@ -358,8 +356,10 @@ describe('crédito en tienda (B1, compra)', () => {
     expect((await payCredit(srId, CREDIT_LINE - FEE)).status).toBe(200);
     expect((await row(srId)).creditNoticeSentAt).toBeNull();
     mailDown = false;
-    await buylist.retryPendingCreditNotices(1000);
-    await buylist.retryPendingCreditNotices(1000);
+    // El barrido llega al correo por `STORE_CREDIT_NOTICE_PORT`.
+    const sweep = h.app.get(StoreCreditSweepJobService);
+    await sweep.run();
+    await sweep.run();
     expect((await row(srId)).creditNoticeSentAt).not.toBeNull();
     expect(mailsOf(srId).filter((m) => /Abonamos|We added/.test(m.subject))).toHaveLength(1);
   });

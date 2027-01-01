@@ -77,8 +77,7 @@ export class StoreCreditSweepJobService {
       });
       for (const s of due) {
         await attempt(`correo de abono ${s.id}`, async () => {
-          await notice.sendCreditGrantedNotice(s.id);
-          report.notices += 1;
+          if ((await notice.sendCreditGrantedNotice(s.id)) !== false) report.notices += 1;
         });
       }
     }

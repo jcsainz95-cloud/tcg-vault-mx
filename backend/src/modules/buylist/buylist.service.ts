@@ -12950,7 +12950,7 @@ export class BuylistService implements OnModuleInit {
 
   /**
    * §CREDITO-TIENDA §3/§8 — correo «crédito abonado», post-commit. Se sella `creditNoticeSentAt` ANTES de enviar; si el envío
-   * falla se suelta el sello para que `retryPendingCreditNotices` (barrido) lo reintente. Nunca propaga.
+   * falla se suelta el sello para que `store-credit-sweep` lo reintente. Nunca propaga.
    */
   private async sendCreditNotice(sellRequestId: string): Promise<boolean> {
     try {
@@ -12990,17 +12990,9 @@ export class BuylistService implements OnModuleInit {
     }
   }
 
-  /** §CREDITO-TIENDA §2.2 (a) — para el job `store-credit-sweep`: reenvía los avisos de abono pendientes. Idempotente. */
-  async retryPendingCreditNotices(limit = 50): Promise<number> {
-    const pending = await this.prisma.sellRequest.findMany({
-      where: { payoutMethod: 'store_credit', paidAt: { not: null }, creditNoticeSentAt: null },
-      orderBy: { paidAt: 'asc' },
-      take: limit,
-      select: { id: true },
-    });
-    let sent = 0;
-    for (const p of pending) if (await this.sendCreditNotice(p.id)) sent += 1;
-    return sent;
+  /** §CREDITO-TIENDA §2.2 (a) — `StoreCreditNoticePort`: el aviso de UNA solicitud (idempotente). `true` ⇔ salió. */
+  sendCreditGrantedNotice(sellRequestId: string): Promise<boolean> {
+    return this.sendCreditNotice(sellRequestId);
   }
 
   /**

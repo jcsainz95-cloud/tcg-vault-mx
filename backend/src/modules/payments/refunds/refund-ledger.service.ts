@@ -34,7 +34,7 @@ import { readFrozenCardFacts } from '../../orders/order-item-card';
 import { orderRefundedTemplate } from '../../orders/mail/order-notice.templates';
 import { FullRefundService } from './full-refund.service';
 import { StoreCreditService, storeCreditKeys } from '../../store-credit/store-credit.service';
-import { refundCreditContext, splitSequence } from './refund-credit';
+import { paymentRefundChain, refundCreditContext, splitSequence, ungrantedCreditCents } from './refund-credit';
 import { Av12Params, refundNoticeTemplate } from './mail/refund-notice.templates';
 import { OrderAccessTokenService } from '../../orders/order-access-token.service';
 import { orderMailLinkOf, safeErrorTag } from '../../shipments/guest-mail-link';
@@ -222,7 +222,8 @@ export class RefundLedgerService {
     const order = await tx.order.findUniqueOrThrow({ where: { id: row.orderId }, select: { userId: true } });
     await this.storeCredit.refund(tx, {
       userId: order.userId as string,
-      amountCents: row.creditCents,
+      // Lo que su cadena ya abonó (faltante re-ofrecido) no se abona otra vez.
+      amountCents: await ungrantedCreditCents(tx, row.orderId, row),
       idempotencyKey: storeCreditKeys.paymentRefund(row.id),
       orderId: row.orderId,
       paymentRefundId: row.id,
@@ -248,8 +249,9 @@ export class RefundLedgerService {
     const credit = new Map<string, number>();
     for (const orderId of new Set(rows.map((r) => r.orderId).filter((x): x is string => !!x))) {
       const own = rows.filter((r) => r.orderId === orderId);
-      const ctx = await refundCreditContext(tx, orderId, { lock: true });
-      splitSequence(ctx, own.map((r) => r.components.amountCents)).forEach((s, i) => credit.set(own[i].idempotencyKey, s.creditCents));
+      const chains = own.map((r) => paymentRefundChain({ id: r.idempotencyKey, idempotencyKey: r.idempotencyKey }));
+      const ctx = await refundCreditContext(tx, orderId, { lock: true, reclaim: chains });
+      splitSequence(ctx, own.map((r) => r.components.amountCents), chains).forEach((s, i) => credit.set(own[i].idempotencyKey, s.creditCents));
     }
     await tx.paymentRefund.createMany({
       data: rows.map((r) => ({
@@ -303,9 +305,10 @@ export class RefundLedgerService {
    * Lo ya devuelto o comprometido de una orden (el remanente reembolsable es `total − esto`): Σ filas NO fallidas y, en
    * una orden pagada con crédito (§CREDITO-TIENDA §4), además las manuales vivas y el crédito ya abonado sin fila viva.
    */
-  async refundedNonFailedCents(db: Tx | PrismaService, orderId: string): Promise<number> {
+  async refundedNonFailedCents(db: Tx | PrismaService, orderId: string, reclaim: readonly string[] = []): Promise<number> {
     const agg = await db.paymentRefund.aggregate({ where: { orderId, ...NON_FAILED }, _sum: { amountCents: true } });
-    const ctx = await refundCreditContext(db as Tx, orderId);
+    // `reclaim`: el crédito ya abonado de la obligación que se va a reintentar no le resta remanente a ella misma.
+    const ctx = await refundCreditContext(db as Tx, orderId, { reclaim });
     return (agg._sum.amountCents ?? 0) + (ctx?.extraRows.reduce((a, r) => a + r.amountCents, 0) ?? 0);
   }
 

@@ -34,7 +34,7 @@ import { manualRefundAnnouncedTemplate, manualRefundPaidTemplate } from './mail/
 import type { CustomerRefDTO } from '../../shipments/shipment-prep.service';
 import { StripeService } from '../stripe.service';
 import { StoreCreditService, storeCreditKeys } from '../../store-credit/store-credit.service';
-import { refundCreditContext, splitSequence } from './refund-credit';
+import { refundCreditContext, splitSequence, ungrantedCreditCents, withdrawalChain } from './refund-credit';
 
 type Tx = Prisma.TransactionClient;
 
@@ -173,7 +173,8 @@ export class ManualRefundService {
     }
     await this.storeCredit.refund(tx, {
       userId: row.customerUserId,
-      amountCents: row.creditCents,
+      // Lo que la cadena ya abonó (re-emisión o captura nueva tras cancelar) no se abona otra vez.
+      amountCents: row.orderId ? await ungrantedCreditCents(tx, row.orderId, row) : row.creditCents,
       idempotencyKey: row.paymentRefundId ? storeCreditKeys.paymentRefund(row.paymentRefundId) : storeCreditKeys.manualRefund(rootId),
       orderId: row.orderId,
       paymentRefundId: row.paymentRefundId,
@@ -235,8 +236,9 @@ export class ManualRefundService {
     // 💰 §CREDITO-TIENDA §4: reparto bajo el candado de `Order`. Sin parte SPEI, la fila nace `paid` (no hay que transferir).
     let creditCents = data.inheritCreditCents;
     if (creditCents === undefined) {
-      const ctx = data.orderId ? await refundCreditContext(tx, data.orderId, { lock: true }) : null;
-      creditCents = splitSequence(ctx, [data.components.amountCents])[0].creditCents;
+      const chain = data.source === 'withdrawal_delivered' && data.shipmentItemId ? withdrawalChain(data.shipmentItemId) : null;
+      const ctx = data.orderId ? await refundCreditContext(tx, data.orderId, { lock: true, reclaim: chain ? [chain] : [] }) : null;
+      creditCents = splitSequence(ctx, [data.components.amountCents], [chain])[0].creditCents;
     }
     const noTransfer = creditCents === data.components.amountCents;
     const row = await tx.manualRefund.create({

@@ -36,6 +36,7 @@ import { MeasurementService } from '../measurement/measurement.service';
 import { BusinessException } from '../../common/business.exception';
 import { cardChargeCents, isCreditCoveredPending, storeCreditSplitOf } from '../../common/store-credit';
 import { StoreCreditService, storeCreditKeys } from '../store-credit/store-credit.service';
+import { refundCreditContext } from './refunds/refund-credit';
 
 /** §CREDITO-TIENDA §2.1: el pago tardío no encontró saldo para reapartar ⇒ rollback del settle. */
 class LateCreditShortfall extends Error {}
@@ -507,16 +508,9 @@ export class PaymentsService {
       return;
     }
     if (hold.status !== 'consumed') return;
-    const granted = await tx.storeCreditEntry.findMany({
-      where: { orderId, kind: 'devolucion' },
-      select: { amountCents: true, paymentRefundId: true, idempotencyKey: true },
-    });
-    const grantedRows = new Set(granted.flatMap((g) => [g.paymentRefundId ? storeCreditKeys.paymentRefund(g.paymentRefundId) : null, g.idempotencyKey]));
-    const live = await tx.paymentRefund.findMany({ where: { orderId, status: { not: 'failed' }, creditCents: { gt: 0 } }, select: { id: true, creditCents: true } });
-    const returned =
-      granted.reduce((a, g) => a + g.amountCents, 0) +
-      live.filter((r) => !grantedRows.has(storeCreditKeys.paymentRefund(r.id))).reduce((a, r) => a + r.creditCents, 0);
-    const remaining = hold.amountCents - returned;
+    // `C` (`priorCreditCents`) ya cuenta lo abonado (incluida la llave `order-refunded:`) y lo de las filas vivas.
+    const ctx = await refundCreditContext(tx, orderId);
+    const remaining = ctx ? ctx.creditConsumedCents - ctx.priorCreditCents : 0;
     if (remaining <= 0) return;
     await credit.refund(tx, { userId: row.userId, orderId, amountCents: remaining, idempotencyKey: storeCreditKeys.orderRefunded(orderId) });
   }

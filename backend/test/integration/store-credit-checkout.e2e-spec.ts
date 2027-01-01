@@ -231,6 +231,15 @@ describe('crédito en tienda — checkout (B2)', () => {
       await setScope(['sealed']);
       expect((await quote(b.token, [raw], { useStoreCredit: true })).body.storeCredit).toMatchObject({ appliedCents: 0, unavailableReason: 'nothing_eligible' });
     });
+
+    it('reintentar un pago: lo apartado en un pedido PROPIO pendiente sigue disponible (la casilla no desaparece)', async () => {
+      const o = await partialOrder(); // el saldo entero quedó apartado
+      expect(await balance(o.id)).toBe(0);
+      for (const ids of [[o.item], [o.item, await piece()]]) {
+        const res = await quote(o.token, ids, { useStoreCredit: true });
+        expect(res.body.storeCredit).toMatchObject({ balanceCents: 3000, appliedCents: 3000, cardCents: res.body.breakdown.totalCents - 3000 });
+      }
+    });
   });
 
   describe('concurrencia e idempotencia', () => {

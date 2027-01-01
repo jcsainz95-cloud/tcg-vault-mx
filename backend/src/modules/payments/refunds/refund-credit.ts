@@ -8,10 +8,15 @@
  *  - `K` = crédito CONSUMIDO (apartado liberado o sin apartado ⇒ 0).
  *  - `R`/`C` = filas Stripe no fallidas + manuales vivas + crédito YA ABONADO que ninguna fila viva representa (fila
  *    fallida después de abonar, cadena manual cancelada, devolución total desde el panel de Stripe).
+ *
+ * ## Cadenas (una misma obligación)
+ * Varias filas pueden responder a UNA obligación: la sustituta SPEI de una fila Stripe fallida, la re-emisión o la nueva
+ * captura de una manual cancelada y el re-ofrecimiento de un faltante de accesorio que falló. Lo ya abonado a la cadena
+ * ⛔ no se abona otra vez: la fila nueva lo HEREDA en su `creditCents` y solo se abona la diferencia
+ * (`ungrantedCreditCents`). La cadena sale de columnas que ya existen ({@link paymentRefundChain}, {@link manualRefundChain}).
  */
 import { Prisma } from '@prisma/client';
 import { splitRefundCents } from '../../../common/store-credit';
-import { storeCreditKeys } from '../../store-credit/store-credit.service';
 
 type Db = Prisma.TransactionClient;
 
@@ -23,12 +28,37 @@ export interface RefundCreditContext {
   priorCreditCents: number;
   /** Lo ya comprometido que NO está en las filas Stripe no fallidas (manuales vivas y crédito huérfano). */
   extraRows: { amountCents: number; shippingCents: number; processingFeeCents: number }[];
+  /** Por cadena pedida en `reclaim`: el crédito ya abonado que la fila nueva hereda (no cuenta en `R`/`C`). */
+  inherited: Map<string, number>;
 }
 
 export interface RefundSplit {
   creditCents: number;
   /** Lo que NO es crédito: tarjeta (Stripe) o transferencia (SPEI). */
   cardCents: number;
+}
+
+/** Faltante de accesorio de un retiro: todas las filas de UNA asignación (cualquier intento) son la misma obligación. */
+export function paymentRefundChain(row: { id: string; idempotencyKey?: string | null }): string {
+  const m = /^vacc-wmissing:([^:]+):/.exec(row.idempotencyKey ?? '');
+  return m ? `vacc:${m[1]}` : `pr:${row.id}`;
+}
+
+export interface ChainManualRow {
+  id: string;
+  source?: string | null;
+  shipmentItemId?: string | null;
+  paymentRefundId?: string | null;
+  reissuedFromId?: string | null;
+}
+
+/** La línea de retiro de un `withdrawal_delivered` (capturar de nuevo tras cancelar es la misma obligación). */
+export const withdrawalChain = (shipmentItemId: string): string => `wd:${shipmentItemId}`;
+
+export function manualRefundChain(m: ChainManualRow, paymentRefunds: Map<string, string>, parent: Map<string, string | null>): string {
+  if (m.paymentRefundId) return paymentRefunds.get(m.paymentRefundId) ?? `pr:${m.paymentRefundId}`;
+  if (m.source === 'withdrawal_delivered' && m.shipmentItemId) return withdrawalChain(m.shipmentItemId);
+  return `mr:${rootOf(m.id, parent)}`;
 }
 
 /** La raíz de una cadena de re-emisiones (`mrefund:<id de la primera>`). */
@@ -42,33 +72,80 @@ function rootOf(id: string, parent: Map<string, string | null>): string {
   return cur;
 }
 
+/** Todo lo de una orden con crédito, agrupado por cadena. */
+async function chainLedger(db: Db, orderId: string) {
+  const [stripeRows, manualRows, entries] = await Promise.all([
+    db.paymentRefund.findMany({ where: { orderId }, select: { id: true, idempotencyKey: true, status: true, amountCents: true, creditCents: true } }),
+    db.manualRefund.findMany({
+      where: { orderId },
+      select: {
+        id: true, status: true, source: true, shipmentItemId: true, amountCents: true, creditCents: true,
+        paymentRefundId: true, reissuedFromId: true,
+      },
+    }),
+    db.storeCreditEntry.findMany({
+      where: { orderId, kind: 'devolucion' },
+      select: { idempotencyKey: true, amountCents: true, paymentRefundId: true, manualRefundId: true },
+    }),
+  ]);
+  const parent = new Map(manualRows.map((m) => [m.id, m.reissuedFromId]));
+  const prChain = new Map(stripeRows.map((r) => [r.id, paymentRefundChain(r)]));
+  const mrChain = new Map(manualRows.map((m) => [m.id, manualRefundChain(m, prChain, parent)]));
+  const liveStripe = stripeRows.filter((r) => r.status !== 'failed').map((r) => ({ ...r, chain: prChain.get(r.id) as string }));
+  const liveManual = manualRows.filter((m) => m.status !== 'cancelled').map((m) => ({ ...m, chain: mrChain.get(m.id) as string }));
+  const granted = new Map<string, number>();
+  for (const e of entries) {
+    const chain =
+      (e.paymentRefundId ? prChain.get(e.paymentRefundId) : undefined) ??
+      (e.manualRefundId ? mrChain.get(e.manualRefundId) : undefined) ??
+      `entry:${e.idempotencyKey}`;
+    granted.set(chain, (granted.get(chain) ?? 0) + e.amountCents);
+  }
+  return { liveStripe, liveManual, granted };
+}
+
+/**
+ * Lo que falta por abonar de una fila YA escrita: su `creditCents` menos lo que su cadena abonó y ninguna OTRA fila viva
+ * representa. Fila normal sin abonar ⇒ todo; repetida o heredera ⇒ 0 (o solo la diferencia).
+ */
+export async function ungrantedCreditCents(db: Db, orderId: string, row: { id: string; creditCents: number }): Promise<number> {
+  const { liveStripe, liveManual, granted } = await chainLedger(db, orderId);
+  const live = [...liveStripe, ...liveManual];
+  const chain = live.find((r) => r.id === row.id)?.chain;
+  if (chain === undefined) return row.creditCents;
+  const others = live.filter((r) => r.chain === chain && r.id !== row.id).reduce((a, r) => a + r.creditCents, 0);
+  return Math.max(0, row.creditCents - Math.max(0, (granted.get(chain) ?? 0) - others));
+}
+
 /**
  * Con `lock`, toma `Order FOR UPDATE` (solo si la orden lleva crédito): quien crea una fila reparte bajo el mismo candado.
+ * `reclaim`: cadenas para las que se va a crear la fila sucesora (ver `inherited`).
  */
-export async function refundCreditContext(db: Db, orderId: string, opts: { lock?: boolean } = {}): Promise<RefundCreditContext | null> {
+export async function refundCreditContext(
+  db: Db,
+  orderId: string,
+  opts: { lock?: boolean; reclaim?: readonly string[] } = {},
+): Promise<RefundCreditContext | null> {
   // `?.`: los dobles de las suites unitarias no modelan `Order`; en producción siempre existe.
   const head = await db.order?.findUnique?.({ where: { id: orderId }, select: { creditAppliedCents: true } });
   if (!head?.creditAppliedCents) return null;
   if (opts.lock) await db.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
   const order = await db.order.findUniqueOrThrow({ where: { id: orderId }, select: { userId: true, totalCents: true } });
-  const [hold, stripeRows, manualRows, entries] = await Promise.all([
+  const [hold, { liveStripe, liveManual, granted }] = await Promise.all([
     db.storeCreditHold.findUnique({ where: { orderId }, select: { status: true, amountCents: true } }),
-    db.paymentRefund.findMany({ where: { orderId, status: { not: 'failed' } }, select: { id: true, amountCents: true, creditCents: true } }),
-    db.manualRefund.findMany({
-      where: { orderId },
-      select: { id: true, status: true, amountCents: true, creditCents: true, paymentRefundId: true, reissuedFromId: true },
-    }),
-    db.storeCreditEntry.findMany({ where: { orderId, kind: 'devolucion' }, select: { idempotencyKey: true, amountCents: true } }),
+    chainLedger(db, orderId),
   ]);
-  const parent = new Map(manualRows.map((m) => [m.id, m.reissuedFromId]));
-  const live = manualRows.filter((m) => m.status !== 'cancelled');
-  const represented = new Set<string>([
-    ...stripeRows.map((r) => storeCreditKeys.paymentRefund(r.id)),
-    ...live.map((m) => (m.paymentRefundId ? storeCreditKeys.paymentRefund(m.paymentRefundId) : storeCreditKeys.manualRefund(rootOf(m.id, parent)))),
-  ]);
-  const orphanCents = entries.filter((e) => !represented.has(e.idempotencyKey)).reduce((a, e) => a + e.amountCents, 0);
+  const liveCredit = new Map<string, number>();
+  for (const r of [...liveStripe, ...liveManual]) liveCredit.set(r.chain, (liveCredit.get(r.chain) ?? 0) + r.creditCents);
+  const inherited = new Map<string, number>();
+  let orphanCents = 0;
+  for (const [chain, cents] of granted) {
+    const orphan = Math.max(0, cents - (liveCredit.get(chain) ?? 0));
+    if (opts.reclaim?.includes(chain)) inherited.set(chain, orphan);
+    else orphanCents += orphan;
+  }
   const extraRows = [
-    ...live.map((m) => ({ amountCents: m.amountCents, shippingCents: 0, processingFeeCents: 0 })),
+    ...liveManual.map((m) => ({ amountCents: m.amountCents, shippingCents: 0, processingFeeCents: 0 })),
     ...(orphanCents > 0 ? [{ amountCents: orphanCents, shippingCents: 0, processingFeeCents: 0 }] : []),
   ];
   const sum = (rows: { amountCents: number }[]) => rows.reduce((a, r) => a + r.amountCents, 0);
@@ -77,20 +154,26 @@ export async function refundCreditContext(db: Db, orderId: string, opts: { lock?
     userId: order.userId as string,
     totalCents: order.totalCents,
     creditConsumedCents: hold?.status === 'consumed' ? hold.amountCents : 0,
-    priorCents: sum(stripeRows) + sum(extraRows),
-    priorCreditCents: credit(stripeRows) + credit(live) + orphanCents,
+    priorCents: sum(liveStripe) + sum(extraRows),
+    priorCreditCents: credit(liveStripe) + credit(liveManual) + orphanCents,
     extraRows,
+    inherited,
   };
 }
 
 /**
  * Reparte varios montos SEGUIDOS de la misma orden (p. ej. fila Stripe + excedente SPEI de un caso): cada uno cuenta como
- * «ya comprometido» para el siguiente. `null` (orden sin crédito) ⇒ todo tarjeta/SPEI.
+ * «ya comprometido» para el siguiente. `null` (orden sin crédito) ⇒ todo tarjeta/SPEI. `chains[i]` (si la fila sucede a
+ * otra): su parte en crédito es al menos lo heredado, que ya está en el saldo.
  */
-export function splitSequence(ctx: RefundCreditContext | null, amounts: readonly number[]): RefundSplit[] {
+export function splitSequence(
+  ctx: RefundCreditContext | null,
+  amounts: readonly number[],
+  chains: readonly (string | null)[] = [],
+): RefundSplit[] {
   let R = ctx?.priorCents ?? 0;
   let C = ctx?.priorCreditCents ?? 0;
-  return amounts.map((amountCents) => {
+  return amounts.map((amountCents, i) => {
     if (!ctx || amountCents <= 0) return { creditCents: 0, cardCents: amountCents };
     const s = splitRefundCents({
       totalCents: ctx.totalCents,
@@ -99,8 +182,11 @@ export function splitSequence(ctx: RefundCreditContext | null, amounts: readonly
       priorCreditCents: C,
       amountCents,
     });
+    const chain = chains[i];
+    const inherited = chain ? (ctx.inherited.get(chain) ?? 0) : 0;
+    const creditCents = Math.max(s.creditCents, Math.min(inherited, amountCents));
     R += amountCents;
-    C += s.creditCents;
-    return s;
+    C += creditCents;
+    return { creditCents, cardCents: amountCents - creditCents };
   });
 }

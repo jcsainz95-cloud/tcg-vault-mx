@@ -10,6 +10,7 @@ import { StoreCreditService } from '../../src/modules/store-credit/store-credit.
 import { E2EHarness } from './helpers/e2e-app';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { R, ShipPrepDb } from './helpers/ship-prep-db';
+import { refundRowsInPeriod } from '../../src/modules/admin/pnl-core';
 
 const RUN = `scr${Date.now().toString(36)}`;
 const CLABE = '012345678901234567';
@@ -397,6 +398,77 @@ describe('§CREDITO-TIENDA §4/§7/§8 — reembolsos, baja y finanzas (Postgres
     const card = (h.stripe.refundsByIntent.get(vo.pi) ?? []).reduce((a, r) => a + r.amountCents, 0);
     expect(await balanceOf(u.id)).toBe(K);
     expect(card + (A - part)).toBe(T - K);
+  });
+
+  // ================================================================ una obligación, un solo abono
+
+  /** Lo que M7 cuenta como devuelto de una orden. */
+  const pnlRefunded = async (orderId: string) =>
+    (await refundRowsInPeriod(h.prisma)).filter((r) => r.orderId === orderId).reduce((a, r) => a + r.amountCents, 0);
+
+  /** Compra a bóveda con crédito cuyo retiro ya se ENTREGÓ, y la captura SPEI de su primera carta. */
+  async function mkDeliveredWithdrawal() {
+    const u = await db.mkUser('Recaptura Crédito');
+    await db.mkKyc(u.id, CLABE);
+    const drawer = await db.mkDrawer();
+    const vo = await db.mkVaultOrder(u.id, { prices: [50000, 30000], placement: 'placed', locationId: drawer.id });
+    const { T, K } = await payWithCredit(vo.order.id, u.id, 40000);
+    const w = await db.mkWithdrawal(u.id, vo.pieces.map((p) => p.id), 'picking', { picked: true });
+    await h.prisma.shipmentRequest.update({ where: { id: w.shipment.id }, data: { status: 'entregado', deliveredAt: new Date() } });
+    await h.prisma.inventoryItem.updateMany({ where: { id: { in: vo.pieces.map((p) => p.id) } }, data: { status: 'withdrawn' } });
+    const url = '/admin/manual-refunds/withdrawal-delivered';
+    const line = w.lines[0].id;
+    const capture = (amountCents: number) =>
+      h.api('POST', url, { token: db.adminToken, json: { shipmentItemId: line, reason: 'arrived_damaged', note: 'llegó mal', amountCents } });
+    const preview = (amountCents: number) => h.api('GET', `${url}/preview?shipmentItemId=${line}&amountCents=${amountCents}`, { token: db.adminToken });
+    return { u, vo, T, K, capture, preview };
+  }
+
+  it('💰 cancelar y VOLVER A CAPTURAR un reembolso manual no abona otra vez; con un monto mayor solo la diferencia', async () => {
+    const s = await mkDeliveredWithdrawal();
+    const A = 30000;
+    const part = Math.floor((A * s.K) / s.T);
+    const first = await s.capture(A);
+    expect(first.status).toBe(201);
+    expect(await balanceOf(s.u.id)).toBe(part);
+    expect((await db.mrCancel((first.body as any).manualRefund.id, { note: 'cuenta equivocada' })).status).toBe(200);
+    expect(await pnlRefunded(s.vo.order.id)).toBe(part); // cancelada, pero su crédito SÍ salió
+    expect((await s.preview(A)).body).toMatchObject({ creditCents: part, transferCents: A - part });
+    const again = await s.capture(A);
+    expect(again.status).toBe(201);
+    expect((again.body as any).manualRefund).toMatchObject({ creditCents: part, transferCents: A - part });
+    expect(await balanceOf(s.u.id)).toBe(part);
+
+    expect((await db.mrCancel((again.body as any).manualRefund.id, { note: 'monto equivocado' })).status).toBe(200);
+    const B = 45000;
+    const partB = Math.floor((B * s.K) / s.T);
+    const bigger = await s.capture(B);
+    expect((bigger.body as any).manualRefund).toMatchObject({ creditCents: partB, transferCents: B - partB });
+    expect(await balanceOf(s.u.id)).toBe(partB);
+    const id = (bigger.body as any).manualRefund.id;
+    expect(await pnlRefunded(s.vo.order.id)).toBe(part); // pendiente: aún no cuenta más que lo ya abonado
+    const reveal = await db.mrReveal(id);
+    expect((await db.mrPaid(id, { revealToken: (reveal.body as any).revealToken })).status).toBe(200);
+    expect(await pnlRefunded(s.vo.order.id)).toBe(B); // la sucesora no cuenta dos veces lo heredado
+  });
+
+  it('💰 total desde el panel de Stripe tras un abono huérfano y con una fila sin abonar: nunca dos veces, en cualquier orden', async () => {
+    const s = await mkDelivered(40000);
+    const chargeRefunded = () =>
+      h.sendStripeWebhook({ type: 'charge.refunded', data: { object: { object: 'charge', payment_intent: s.pi, amount: s.T - s.K, amount_refunded: s.T - s.K } } });
+    expect((await refundCard(s.order.id, s.orderItems[0].id)).status).toBe(201);
+    const [row] = await rowsOf(s.order.id);
+    const failedEvent = () =>
+      h.sendStripeWebhook({ type: 'refund.updated', data: { object: { id: row.stripeRefundId as string, object: 'refund', status: 'failed', metadata: { paymentRefundId: row.id }, payment_intent: null } } });
+    await failedEvent();
+    expect(await balanceOf(s.u.id)).toBe(row.creditCents);
+    await chargeRefunded();
+    await chargeRefunded();
+    await failedEvent();
+    expect(await balanceOf(s.u.id)).toBe(s.K);
+    expect(await pnlRefunded(s.order.id)).toBeGreaterThanOrEqual(s.K);
+    const keys = await h.prisma.storeCreditEntry.findMany({ where: { orderId: s.order.id, kind: 'devolucion' }, select: { idempotencyKey: true } });
+    expect(keys.map((k) => k.idempotencyKey).sort()).toEqual([`order-refunded:${s.order.id}`, `refund:${row.id}`]);
   });
 
   // ================================================================ 26 y §8 — deuda y finanzas

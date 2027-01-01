@@ -10,12 +10,14 @@ import { CatalogModule } from '../catalog/catalog.module';
 // servicio de conteo (no toca la lógica de dinero); Prisma es @Global ⇒ sin ciclo.
 import { MarketingModule } from '../marketing/marketing.module';
 import { StoreCreditModule } from '../store-credit/store-credit.module';
+import { STORE_CREDIT_NOTICE_PORT } from '../store-credit/store-credit-notice.port';
 
 @Module({
   // CatalogModule (exporta CatalogService) sirve la búsqueda pública del cotizador
   // (`/buylist/cards` y `/buylist/sets`) sobre TODO el catálogo (v1.3, §6).
   imports: [PricingModule, UsersModule, CatalogModule, MarketingModule, StoreCreditModule],
-  providers: [BuylistService],
+  // §CREDITO-TIENDA §2.2: el barrido `store-credit-sweep` reintenta el correo de abono por este puerto.
+  providers: [BuylistService, { provide: STORE_CREDIT_NOTICE_PORT, useExisting: BuylistService }],
   controllers: [BuylistController, BuylistCatalogController, AdminBuylistController],
   exports: [BuylistService],
 })
