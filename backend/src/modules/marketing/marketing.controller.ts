@@ -32,6 +32,7 @@ import {
   parseExportFormat,
   parseScreen,
   resolveMarketingPeriod,
+  resolvePaidOrdersPeriod,
   resolvePanelPeriod,
   type MarketingPeriodQuery,
   type MarketingPeriodsResponse,
@@ -106,7 +107,8 @@ export class MarketingController {
 
   /**
    * `GET /admin/marketing/paid-orders` (§MKT.G; dueño 2026-12-30) — pedidos pagados y centavos cobrados EXACTOS por anuncio
-   * (`utm_medium=paid`, por `utm_content`), solo periodo cerrado. Misma puerta que `aggregates`.
+   * (`utm_medium=paid`, por `utm_content`): semana o mes cerrados, o un día CDMX (`day`, solo aquí). Misma puerta que
+   * `aggregates`.
    */
   @Public()
   @UseGuards(MarketingApiTokenGuard)
@@ -122,13 +124,13 @@ export class MarketingController {
     @Query('day') day?: string,
     @Query('preset') preset?: string,
   ): Promise<PaidOrdersResponse> {
-    const period = resolveMarketingPeriod(this.periodQuery(week, weekStart, month, from, to, day, preset), new Date());
+    const period = resolvePaidOrdersPeriod(this.periodQuery(week, weekStart, month, from, to, day, preset), new Date());
     const body = await this.paid.report(period);
     await this.accessLog.record({
       tokenId: req.marketingToken?.id ?? null,
       screen: 'paid-orders',
       format: 'json',
-      filters: { period: period.label, kind: period.kind },
+      filters: { period: period.kind === 'day' ? period.from : period.label, kind: period.kind },
       rowCount: body.rows.length,
     });
     return body;

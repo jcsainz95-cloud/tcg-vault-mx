@@ -242,8 +242,10 @@
 
 #### §MKT.G · Pedidos pagados por anuncio, EXACTOS (única excepción a «< 5»; `DECISIONES.md` §MKT-PAGADOS)
 - **Auth** igual que `aggregates` (`@Public` + `MarketingApiTokenGuard`; 401/429; nunca 403); `no-store`; `MarketingAccessLog` `screen:'paid-orders'`.
-- **Query** `week`|`weekStart`|`month`, solo cerrados, misma validación (400 sin periodo, rango o día). Sin `pantalla`.
-- **200** `{period:{kind,from,to,label}, timezone:'America/Mexico_City', utmMedium:'paid', measured, rows:[{utmContent:string|null, paidOrders:int, collectedCents:int}], totals:{paidOrders,collectedCents}}`. Sin más campos.
+- **Query:** exactamente uno de `week`|`weekStart`|`month` (solo cerrados, como `aggregates`) o `day=YYYY-MM-DD` (día CDMX 00:00-23:59, hoy o anterior). 400: ninguno, dos, formato o fecha inexistente, `day` futuro, `from`/`to`/`preset`. Sin `pantalla`. `day` solo aquí: `aggregates`, panel y exports lo siguen rechazando.
+- **200** `{period:{kind,from,to,label}, timezone:'America/Mexico_City', utmMedium:'paid', measured, rows:[{utmContent:string|null, paidOrders:int, collectedCents:int}], totals:{paidOrders,collectedCents}}`. Sin más campos. Con `day`: `period:{kind:'day', from:day, to:day, complete}` (sin `label`); `measured` se evalúa del lunes de esa semana al `day`.
+- **Hoy** (`complete:false`): solo pedidos con `settledAt` anterior al último corte CDMX 00:00, 06:00, 12:00 o 18:00 (antes de las 06:00 ⇒ `rows:[]`). Día anterior: completo, `complete:true`. La suma de los 7 días cerrados = `weekStart` de esa semana, total y por `utmContent`.
+- **Límite:** los 60/h del token, compartidos con `aggregates`. `MarketingAccessLog.filters` `{period:day, kind:'day'}`.
 - **Población** = g1: `settledAt` en el periodo, estado `settled|refunded|chargeback`, origen efectivo (`firstUtm*` si hay `firstUtmSource`; si no `visit*`) con medium `paid`, sin tráfico propio. `collectedCents` = Σ`totalCents` (envío y comisión incluidos; no resta reembolsos). `totals` = g1 exacto.
 - `utmContent`: revalidado con `parseFirstUtm` (`[a-z0-9._-]{1,64}`); ausente o inválido ⇒ `null`. Orden: pedidos desc, clave asc, `null` al final. Sin filas ⇒ `[]`.
 - **Dato personal en `utm_content`:** quitando `._-`, racha de 10-14 dígitos (teléfono) o CURP completa ⇒ clave fija `(oculto)` (suma pedidos y MX$; `totals` igual). Mismo helper en la clave de b3 y en `paidByPiece`.
