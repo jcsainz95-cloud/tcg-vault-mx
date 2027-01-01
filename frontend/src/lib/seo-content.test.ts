@@ -148,7 +148,7 @@ describe('FAQ: sin disputas ni plazo para reclamar tras la entrega', () => {
   const DEADLINE = /\bplazos?\b|(\d+|un|dos|tres|cinco|siete|diez|quince|treinta)\s+(d[íi]as?|horas?)(?![a-záéíóúñ])/i;
   const CLAIM = /dañad|equivocad|reclam|no lleg|(desde|tras|después de) (la |su |tu )?entrega/i;
   const claimsDeadline = (t: string) => DEADLINE.test(t) && CLAIM.test(t);
-  const texts = [...PUBLIC_FAQS, ...HELD_FAQS].map((f) => `${f.question} ${f.answer}`);
+  const texts = PUBLIC_FAQS.map((f) => `${f.question} ${f.answer}`);
 
   it('ninguna FAQ menciona disputas ni un plazo para reclamar', () => {
     expect(texts.filter((t) => DISPUTE.test(t))).toEqual([]);

@@ -206,7 +206,7 @@ export const PUBLIC_FAQS: readonly PublicFaq[] = [
     group: "Cartas y condición",
     question: "¿Qué es NM? ¿Las cartas están en Near Mint aunque no haya foto?",
     answer:
-      "NM es Near Mint: una carta casi perfecta, sin rayones, dobleces ni desgaste visible en bordes y esquinas. Es la única condición de las cartas sueltas que vendemos y compramos. Cada carta se revisa en mano al entrar a la bóveda, por eso la ficha usa la imagen de catálogo y no fotos sueltas. Si una carta te llegara dañada o equivocada, escríbenos con tu número de pedido y, si puedes, fotos: revisamos el caso y, si procede, te devolvemos el dinero de esa carta.",
+      "NM es Near Mint: una carta casi perfecta, sin rayones, dobleces ni desgaste visible en bordes y esquinas. Es la única condición de las cartas sueltas que vendemos y compramos. Cada carta se revisa en mano al entrar a la bóveda, por eso la ficha usa la imagen de catálogo y no fotos sueltas. Si una carta te llegara dañada o equivocada, escríbenos con tu número de pedido o de retiro y, si puedes, fotos: revisamos el caso y, si procede, te devolvemos el dinero de esa carta.",
     validThrough: '2027-01-22',
   },
   {
