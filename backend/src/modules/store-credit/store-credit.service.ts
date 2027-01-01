@@ -382,8 +382,7 @@ export class StoreCreditService {
       orderNumber: r.order?.orderNumber ?? null,
       sellRequestId: r.sellRequestId,
       reason: r.reason,
-      actorUserId: r.actorUserId,
-      actorName: r.actorUserId ? (names.get(r.actorUserId) ?? null) : null,
+      actor: r.actorUserId ? { userId: r.actorUserId, name: names.get(r.actorUserId) ?? null } : null,
     }));
   }
 

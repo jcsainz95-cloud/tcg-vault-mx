@@ -198,7 +198,7 @@ describe('crédito en tienda (B0)', () => {
 
       const get = await h.api('GET', `/admin/users/${userId}/store-credit`, { token: admin });
       expect(get.body).toMatchObject({ balanceCents: 900, reservedCents: 0, total: 1 });
-      expect(get.body.data[0]).toMatchObject({ kind: 'ajuste', reason: 'compensación', actorUserId: adminId, actorName: expect.any(String) });
+      expect(get.body.data[0]).toMatchObject({ kind: 'ajuste', reason: 'compensación', actor: { userId: adminId, name: expect.any(String) } });
     });
 
     it('nunca deja saldo negativo y valida el cuerpo', async () => {
