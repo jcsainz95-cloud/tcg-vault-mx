@@ -78,6 +78,10 @@ export interface AuditWorld {
   /** v1.109: preregistros del Card Show (b5/b6). `leads` = «Avísame» (todo `type`); `signups` = «Torneo» (todo `game`). */
   leads?: AuditCsRow[];
   signups?: AuditCsRow[];
+  /** §USO-FUNCIONES (c10): avisos de sellado, entregas en persona (`person` = quién recoge) y listas pegadas por día. */
+  sealedSubs?: { email: string; createdAt: Date }[];
+  pickups?: { person: string; deliveredAt: Date }[];
+  pastes?: { day: string; count: number }[];
 }
 export interface AuditSession {
   day: string;
@@ -117,6 +121,13 @@ const boxes = (xs: AuditCsRow[]): AuditSubject[] => {
   return [...n].map(([id, units]) => ({ id, units }));
 };
 
+/** Filas por sujeto. */
+const tally = (ids: string[]): AuditSubject[] => {
+  const n = new Map<string, number>();
+  for (const id of ids) n.set(id, (n.get(id) ?? 0) + 1);
+  return [...n].map(([id, units]) => ({ id, units }));
+};
+
 /**
  * Un oráculo por población del registro (`MARKETING_POPULATIONS`). La prueba 1 exige que no falte ninguno ni sobre ninguno (las
  * claves, iguales). `| 'CS_LEAD' | 'CS_SIGNUP'`: para que el fichero compile también sobre `5c7e652b` (sin esas poblaciones) y la
@@ -147,6 +158,11 @@ export const POPULATION_ORACLES: Record<PopulationId | 'CS_LEAD' | 'CS_SIGNUP', 
   SC: (w) => ext(w.sc),
   CS_LEAD: (w, r) => boxes(csIn(w.leads, r)),
   CS_SIGNUP: (w, r) => boxes(csIn(w.signups, r)),
+  // §USO-FUNCIONES (c10): sujeto = persona/correo distinto; `units` = sus altas o entregas.
+  WISH_ALL: (w, r) => tally(w.wishes.filter((x) => within(x.createdAt, r)).map((x) => x.userId)),
+  PASTE: (w, r) => (w.pastes ?? []).filter((x) => x.day >= r.from && x.day <= r.to).map((x) => ({ id: x.day, units: x.count })),
+  SEALED_SUB: (w, r) => tally((w.sealedSubs ?? []).filter((x) => within(x.createdAt, r)).map((x) => x.email)),
+  IN_PERSON: (w, r) => tally((w.pickups ?? []).filter((x) => within(x.deliveredAt, r)).map((x) => x.person)),
 };
 
 // ═════════════════════════════ Auditor de cruces (prueba 3, §MKT.H.14; MKT-TL2 b/c) ═════════════════════════════
@@ -210,6 +226,8 @@ interface AuditTableSpec {
   parts: Record<string, readonly string[]>;
   /** Filas que son totales aceptados (no se auditan como dimensión). */
   acceptedRows?: readonly string[];
+  /** Columnas que SÍ suman mes = Σ semanas (T). Sin ella, todas; c10: las personas distintas no son aditivas. */
+  additive?: readonly string[];
   /** Sujetos por (fila, componente), desde el mundo. */
   oracle: (w: AuditWorld, r: AuditRange) => Map<string, PartsN>;
 }
@@ -319,6 +337,18 @@ export const AUDIT_TABLES: Readonly<Record<string, AuditTableSpec>> = {
   // v1.109 (MKT-MEDIR-CS): sin MX$; cada componente es solo su conteo.
   b5: { keyCol: 'dia', parts: { avisame: ['avisame'], torneo: ['torneo'] }, oracle: csOracle((x) => mxDay(x.confirmedAt!)) },
   b6: { keyCol: 'utm', parts: { avisame: ['avisame'], torneo: ['torneo'] }, oracle: csOracle(auditCsUtmKey) },
+  // §USO-FUNCIONES: tres filas con persona (la de pegar es anónima); `veces` se oculta con `personas`.
+  c10: {
+    keyCol: 'funcion',
+    parts: { personas: ['personas', 'veces'] },
+    additive: ['veces'],
+    oracle: (w, r) =>
+      new Map([
+        ['Pidieron aviso de una carta (lista de deseos)', { personas: POPULATION_ORACLES.WISH_ALL(w, r).length }],
+        ['Pidieron aviso de un producto sellado', { personas: POPULATION_ORACLES.SEALED_SUB(w, r).length }],
+        ['Recogieron en persona', { personas: POPULATION_ORACLES.IN_PERSON(w, r).length }],
+      ]),
+  },
 };
 
 // ── álgebra: rango con enteros `bigint` (eliminación sin fracciones) ──
@@ -479,7 +509,7 @@ export function auditDisclosure(
       for (const [t, spec] of Object.entries(AUDIT_TABLES)) {
         if (![month, ...weeks].every((c) => measured(c, t))) continue;
         for (const k of month.oracle.get(t)!.keys()) {
-          for (const col of Object.values(spec.parts).flat()) push(cell(month, t, k, col, allUnknown), weeks.flatMap((w) => cell(w, t, k, col, allUnknown)));
+          for (const col of spec.additive ?? Object.values(spec.parts).flat()) push(cell(month, t, k, col, allUnknown), weeks.flatMap((w) => cell(w, t, k, col, allUnknown)));
         }
       }
     }

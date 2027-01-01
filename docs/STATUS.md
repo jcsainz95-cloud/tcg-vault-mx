@@ -132,9 +132,9 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2027-01-01 · §MKT.G `paid-orders?day=` (contrato `53562a6`) · rama `claude/project-thread-ltqwty`, sin push · pendiente qa + seguridad-lead
-- Hecho: día CDMX; hoy solo hasta el corte de 6 h (`complete:false`); `PAID_ORDERS_OPEN_DAY=true` en `marketing-period.ts` (`false` ⇒ hoy 400; **sí del dueño pendiente**). Sin migración; atribución igual.
-- Medido (Postgres propio, Node 22): `npm test` 12363/12363; integración `marketing|enum-query|lectura` 1375/1375; tsc y lint 0; rojas: día en UTC, sin corte, sin 400 futuro, día siguiente, sin lunes. NO MEDIDO: integración completa, CI, Node 24.
+## Backend (backend) — 2027-01-01 · §USO-FUNCIONES `c10` (contrato `d10fddb6`) · rama `claude/project-thread-hhm484`, sin push · pendiente qa + seguridad-lead
+- Hecho: tabla `c10` en la pantalla `c`, contador diario anónimo de `POST /decks-meta/paste`, migración aditiva `20270122000000`. Medido (Postgres 16 y Redis propios, Node 22): unitarias 12378/12378, integración `marketing|decks-meta|pdb-limpieza` 166/166, tsc 0, lint 0. NO MEDIDO: integración completa, CI, Node 24, pantalla real. POR RATIFICAR (arquitecto): `ListPasteDailyCount` se CONSERVA en la limpieza PDB (`LIMPIEZA_DB §14.2` sin actualizar); fila sin ningún dato en la base ⇒ «No medido».
+- Previo §MKT.G `paid-orders?day=` (`53562a6`): `PAID_ORDERS_OPEN_DAY=true`, con sí del dueño (`aa1ca297`).
 - ABIERTO previos: §SURTIDO (`ee67eb6`; `::seed`, tope 188 por ratificar); `ivaReport` de la tienda, pedido devuelto entero ⇒ neto −1600; NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` liga/patrón sin ancla; `GET …/master-sets` cuenta patrón/español en `totalPieces`.
 
 ## Frontend (frontend) — 2026-12-31 · **§SURTIDO** en rama `claude/project-thread-r26iyf`, unida con production `7f05e75` · **§FOTOS-TIENDA** publicada (PR 247)

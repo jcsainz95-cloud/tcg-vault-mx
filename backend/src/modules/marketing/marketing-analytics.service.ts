@@ -25,6 +25,7 @@ import type { Av7Summary } from './index-inspection';
 import { IndexInspectionService } from './index-inspection.service';
 import { AV3_MAX_CARTS, AV3_MIN_VIEWS, AV5_MIN_QUOTES, alertsWithSources, evaluateAlerts, type Alert } from './marketing-alerts';
 import { deltaCells, nvrCells, sumIfVisible } from './marketing-summary';
+import { c10FeatureUsage } from './marketing-feature-usage';
 import {
   AI_ASSISTANT_SOURCES,
   D2_MIN_VIEWS,
@@ -1247,6 +1248,7 @@ export class MarketingAnalyticsService {
       await this.c7ByState(period, privacy, fam),
       await this.scoped(() => this.landingTable('c8', 'Página de aterrizaje de Instagram', GA4_SPECS.landingInstagram, period, now, privacy)),
       await this.c9Regions(period, now, privacy),
+      await c10FeatureUsage(this.prisma, period, privacy, EXACT_CELLS_NOTE),
     ];
   }
 

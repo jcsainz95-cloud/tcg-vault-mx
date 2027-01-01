@@ -33,6 +33,14 @@ export const MARKETING_POPULATIONS = {
   REQ_PAID: { subject: 'solicitud', source: 'BD' },
   /** Altas de `WishlistItem` en el periodo de cartas con 0 piezas `listed` de plataforma hoy. Sujeto: usuario. */
   WISH: { subject: 'usuario', source: 'BD' },
+  /** §USO-FUNCIONES (c10): TODA alta de `WishlistItem` con `createdAt` en el periodo (también cartas con existencias). */
+  WISH_ALL: { subject: 'usuario', source: 'BD' },
+  /** c10: `ListPasteDailyCount` — conteo diario ANÓNIMO; no hay persona. Sujeto: lista respondida. */
+  PASTE: { subject: 'lista', source: 'Srv' },
+  /** c10: `SealedRestockSubscription.createdAt` en el periodo, avisada o no. Sujeto: correo. */
+  SEALED_SUB: { subject: 'correo', source: 'BD' },
+  /** c10: envío saliente `entregado` con `labelSource='in_person'` y `deliveredAt` en el periodo. Sujeto: persona. */
+  IN_PERSON: { subject: 'persona', source: 'BD' },
   'GA4:sources': { subject: 'sesión', source: 'GA4' },
   'GA4:funnel': { subject: 'evento', source: 'GA4' },
   'GA4:pages': { subject: 'usuario', source: 'GA4' },
@@ -131,6 +139,17 @@ export const MARKETING_TABLES: Readonly<Record<string, TableRegistration>> = {
   c7: { class: 'dimension', components: [c('pedidos', [], 'PAID')], exact: [] },
   c8: { class: 'dimension', components: [c('sesiones', ['abandono'], 'GA4:landing')], exact: [] },
   c9: { class: 'dimension', components: [c('usuarios', [], 'GA4:region')], exact: [] },
+  // §USO-FUNCIONES: cada fila es otra población; no se suman, sin «Otros» ni ecuaciones. La de pegar es anónima (`personas` = texto).
+  c10: {
+    class: 'mixed',
+    components: [
+      c('veces', [], 'PASTE', { row: 'Pegaron una lista de cartas' }),
+      c('personas', ['veces'], 'WISH_ALL', { row: 'Pidieron aviso de una carta (lista de deseos)' }),
+      c('personas', ['veces'], 'SEALED_SUB', { row: 'Pidieron aviso de un producto sellado' }),
+      c('personas', ['veces'], 'IN_PERSON', { row: 'Recogieron en persona' }),
+    ],
+    exact: [],
+  },
   d1: {
     class: 'dimension',
     components: [c('unidadesVendidas', ['mxn', 'vistas'], 'PAID', { filter: 'carta suelta; sujeto = pedido distinto' })],

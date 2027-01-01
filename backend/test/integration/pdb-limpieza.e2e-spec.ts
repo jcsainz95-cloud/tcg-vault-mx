@@ -64,6 +64,7 @@ import {
   revertLakSpei,
   revertCostFloor,
   revertPriceEvidence,
+  revertListPasteCount,
   revertM118,
   revertPromoLink,
   cloneSchema,
@@ -119,7 +120,8 @@ const KEY_KEPT = [
  * CONSERVAN (permisos, token del analista, registro de accesos y anotaciones del dueño); los dos contadores van en
  * `EMPTIED`. Se siembran filas en el fixture para que «contenido IDÉNTICO tras la limpieza» pruebe algo (ver `seedMarketing`).
  */
-const MKT_KEPT = ['UserPermission', 'MarketingApiToken', 'MarketingAccessLog', 'MarketingDateAnnotation'];
+// `ListPasteDailyCount`: trae su fila marca desde la migración.
+const MKT_KEPT = ['UserPermission', 'MarketingApiToken', 'MarketingAccessLog', 'MarketingDateAnnotation', 'ListPasteDailyCount'];
 
 /** Una fila en cada una de las seis tablas de M-82/M-83 (`MKT_KEPT` + `MKT_EMPTIED`) (dueño: el `staff` del fixture; la carta A del fixture para el contador). */
 async function seedMarketing(e: Env): Promise<void> {
@@ -1289,6 +1291,7 @@ describe('💰 §14.13 v2.2 · accesorios (M-73) y lista de deseos (M-74)', () =
     // en su G-8. Ambos gemelos se revierten a esa era (M-75/M-76 fuera) para comparar como iguales.
     const a = await fresh({ m73: false, m74: false, m75: false });
     // v1.114.5⟨portada⟩: M-94 y luego M-93 (orden inverso de despliegue) — el B congelado no conoce sus seis tablas.
+    revertListPasteCount(a.schema); // §USO-FUNCIONES: el B congelado no clasifica `ListPasteDailyCount` (G-8 abortaría).
     revertLakSpei(a.schema); // §LAK/§SPEI: ídem (antes que §FOTO).
     revertFoto(a.schema); // §FOTO: el B congelado no clasifica `PhotoRecognition`/`PhotoCounter`/`SealedBarcode` (G-8 abortaría). Antes que §REPORTES-A.
     revertReportsAFixedCosts(a.schema); // §REPORTES-A: el B congelado no clasifica `FixedCostConcept`/`FixedCostAmount` (G-8 abortaría).
@@ -1321,6 +1324,7 @@ describe('💰 §14.13 v2.2 · accesorios (M-73) y lista de deseos (M-74)', () =
     n += 1;
     const twin = `${RUN}_${n}`;
     migrateSchema(twin);
+    revertListPasteCount(twin); // §USO-FUNCIONES (ídem).
     revertLakSpei(twin); // §LAK/§SPEI (ídem).
     revertFoto(twin); // §FOTO (ídem).
     revertReportsAFixedCosts(twin); // §REPORTES-A (ídem).

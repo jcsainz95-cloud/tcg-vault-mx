@@ -19,6 +19,7 @@ import type { MarketingPeriod } from '../src/modules/marketing/marketing-period'
 import type { AggTable } from '../src/modules/marketing/marketing-aggregates.types';
 import type { SalesFigures, Delta } from '../src/modules/sales-analytics/sales-figures';
 import type { SalesReportDTO } from '../src/modules/sales-analytics/sales-analytics.dto';
+import { c10Doubles, noWish } from './helpers/c10-doubles';
 
 // ──────────────────────────────── Fixtures ────────────────────────────────
 
@@ -133,8 +134,9 @@ function build(extra: { external?: unknown; indexInspection?: unknown } = {}): {
     sellRequestItem: { findMany: jest.fn().mockResolvedValue([]) },
     orderItem: { findMany: m.orderItemFindMany },
     inventoryItem: { groupBy: m.inventoryItemGroupBy },
-    wishlistItem: { groupBy: m.wishlistItemGroupBy },
+    wishlistItem: { aggregate: noWish(), groupBy: m.wishlistItemGroupBy },
     card: { findMany: m.cardFindMany },
+    ...c10Doubles(),
     buylistQuoteDailyCount: { groupBy: m.quoteGroupBy },
     // v1.109 (MKT-MEDIR-CS): b5/b6 leen los preregistros confirmados del Card Show; sin filas ⇒ ceros.
     cardShowLead: { findMany: jest.fn(async () => []) },

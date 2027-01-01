@@ -15,6 +15,7 @@ import { SMALL_CELL_SENTINEL } from '../src/modules/marketing/small-cells';
 import type { MarketingPeriod } from '../src/modules/marketing/marketing-period';
 import type { AggTable } from '../src/modules/marketing/marketing-aggregates.types';
 import { fakeConfig, fullEnv } from './helpers/measurement-fixtures';
+import { c10Doubles, noWish } from './helpers/c10-doubles';
 
 const week: MarketingPeriod = { kind: 'week', from: '2026-10-05', to: '2026-10-11', prev: { from: '2026-09-28', to: '2026-10-04' }, label: '2026-W41' };
 const NOW = new Date('2026-10-14T12:00:00.000Z');
@@ -41,6 +42,8 @@ function build(opts: { mode?: string; sc?: boolean; ga4?: boolean; port?: Google
   });
   const prisma = {
     marketingBannerConsentCounter: { groupBy: jest.fn(async () => counters), count: jest.fn(async () => 0) },
+    ...c10Doubles(),
+    wishlistItem: { aggregate: noWish() },
     // `findMany`: g1 se calcula con su familia (b1-b3, §MKT.H.14), también en la pantalla (g).
     order: { count: orderCount, aggregate: jest.fn(async () => ({ _count: { _all: 3 }, _sum: { totalCents: 300000 } })), findMany: jest.fn(async ({ where, select }: { where: Record<string, unknown>; select: Record<string, unknown> }) => {
       // MKT-V2 §4: g1 y f3 leen filas (para excluir tráfico propio) en vez de `aggregate`/`count`.

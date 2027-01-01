@@ -106,6 +106,13 @@ const matches = (o: Record<string, unknown>, where: Where = {}): boolean =>
     return v === cond;
   });
 
+const minOf = (ds: Date[]): Date | null => (ds.length ? new Date(Math.min(...ds.map((d) => d.getTime()))) : null);
+const groups = (rows: Record<string, unknown>[], key: string, where: Where) => {
+  const n = new Map<unknown, number>();
+  for (const r of rows.filter((x) => matches(x, where))) n.set(r[key], (n.get(r[key]) ?? 0) + 1);
+  return [...n].map(([k, c]) => ({ [key]: k, _count: { _all: c } }));
+};
+
 function prismaOf(w: AuditWorld) {
   const orders = () => w.orders.map((o) => ({ ...o, shippingAddressSnapshot: { state: o.state ?? null } }) as unknown as Record<string, unknown>);
   const requests = () => w.requests as unknown as Record<string, unknown>[];
@@ -131,7 +138,29 @@ function prismaOf(w: AuditWorld) {
     inventoryItem: { groupBy: jest.fn(async () => []), findMany: jest.fn(async () => []) },
     card: { findMany: jest.fn(async () => []) },
     sealedProduct: { findMany: jest.fn(async () => []) },
-    wishlistItem: { groupBy: jest.fn(async () => []) },
+    // §USO-FUNCIONES (c10): d3 agrupa por (carta, usuario) y aquí no tiene filas; c10 agrupa por usuario.
+    wishlistItem: {
+      aggregate: jest.fn(async () => ({ _min: { createdAt: minOf(w.wishes.map((x) => x.createdAt)) } })),
+      groupBy: jest.fn(async ({ by, where }: { by: string[]; where: Where }) => (by.length === 1 ? groups(w.wishes as never, 'userId', where) : [])),
+    },
+    sealedRestockSubscription: {
+      aggregate: jest.fn(async () => ({ _min: { createdAt: minOf((w.sealedSubs ?? []).map((x) => x.createdAt)) } })),
+      groupBy: jest.fn(async ({ where }: { where: Where }) => groups((w.sealedSubs ?? []) as never, 'email', where)),
+    },
+    shipmentRequest: {
+      aggregate: jest.fn(async () => ({ _min: { deliveredAt: minOf((w.pickups ?? []).map((x) => x.deliveredAt)) } })),
+      findMany: jest.fn(async ({ where }: { where: Where }) =>
+        ((w.pickups ?? []) as unknown as Record<string, unknown>[])
+          .filter((x) => matches(x, { deliveredAt: where.deliveredAt }))
+          .map((x, i) => ({ id: `s${i}`, userId: x.person, orderId: null, user: { email: `${x.person as string}@example.com` }, order: null })),
+      ),
+    },
+    listPasteDailyCount: {
+      aggregate: jest.fn(async ({ where }: { where?: Where }) => {
+        const xs = (w.pastes ?? []).map((x) => ({ day: new Date(`${x.day}T00:00:00.000Z`), count: x.count }));
+        return where ? { _sum: { count: xs.filter((x) => matches(x, where)).reduce((n, x) => n + x.count, 0) } } : { _min: { day: minOf(xs.map((x) => x.day)) } };
+      }),
+    },
     buylistQuoteDailyCount: { groupBy: jest.fn(async () => []) },
     marketingBannerConsentCounter: { count: jest.fn(async () => 0), groupBy: jest.fn(async () => []) },
     cardShowLead: { findMany: jest.fn(async ({ where }: { where: Where }) => ((w.leads ?? []) as unknown as Record<string, unknown>[]).filter((x) => matches(x, where))) },
@@ -623,4 +652,37 @@ describe('MKT-TL2 · 40 semillas fijas en febrero 2027 (mes + sus cuatro semanas
     }
     expect(bad).toEqual([]);
   }, 300_000);
+});
+
+// ──────────────────────────────── c10 «Uso de funciones» (§USO-FUNCIONES §5) ────────────────────────────────
+
+describe('§USO-FUNCIONES · c10 bajo el auditor de cruces', () => {
+  /** `n` personas distintas (prefijo `tag`) con un deseo, un aviso de sellado y una entrega en persona el `day`. */
+  const use = (w: AuditWorld, n: number, day: string, tag: string) => {
+    for (let i = 0; i < n; i++) {
+      w.wishes.push({ cardId: 'X', userId: `${tag}${i}`, createdAt: at18(day) });
+      (w.sealedSubs ??= []).push({ email: `${tag}${i}@example.com`, createdAt: at18(day) });
+      (w.pickups ??= []).push({ person: `${tag}${i}`, deliveredAt: at18(day) });
+    }
+  };
+  const c10 = (p: AuditPeriod) => p.tables.find((t) => t.id === 'c10')!.rows.slice(1).map((r) => [r.personas, r.veces]);
+
+  it.each([1, 2, 3, 4])('semana con %i persona(s): «< 5»/«oculta» y limpio', async (n) => {
+    const w = world();
+    use(w, n, '2026-10-07', 'a');
+    const p = await published(w, W41);
+    expect(c10(p)).toEqual([['< 5', 'oculta'], ['< 5', 'oculta'], ['< 5', 'oculta']]);
+    expect(auditBoth(w, [p]).findings).toEqual([]);
+  });
+
+  it('mes con una semana chica: «oculta» en el mes y limpio junto a sus semanas (T solo sobre `veces`)', async () => {
+    const w = world();
+    use(w, 6, '2027-02-03', 'a');
+    use(w, 2, '2027-02-10', 'b');
+    const periods = [await published(w, FEB27)];
+    for (const week of FEB_WEEKS) periods.push(await published(w, week));
+    expect(c10(periods[0])).toEqual([['oculta', 'oculta'], ['oculta', 'oculta'], ['oculta', 'oculta']]);
+    const out = auditBoth(w, periods, { monthOfWeeks: { month: FEB27.label, weeks: FEB_WEEKS.map((x) => x.label) } });
+    expect(out.findings).toEqual([]);
+  });
 });

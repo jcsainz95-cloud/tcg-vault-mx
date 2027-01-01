@@ -20,6 +20,7 @@ import { marketingPeriodOptions, resolveMarketingPeriod, type MarketingPeriod } 
 import { REGION_REST_LABEL, foldRegionRest, type CellPrivacy } from '../src/modules/marketing/small-cells';
 import type { AggTable } from '../src/modules/marketing/marketing-aggregates.types';
 import { fakeConfig, fullEnv } from './helpers/measurement-fixtures';
+import { c10Doubles, noWish } from './helpers/c10-doubles';
 
 const ownerExact = (): CellPrivacy => 'exact' as CellPrivacy;
 const WEEK: MarketingPeriod = { kind: 'week', from: '2027-02-08', to: '2027-02-14', prev: { from: '2027-02-01', to: '2027-02-07' }, label: '2027-W06' };
@@ -185,8 +186,9 @@ function build(opts: { tz?: string; nvrNew?: number } = {}) {
     card: { findMany: jest.fn(async () => [{ id: 'card-1', name: 'Charizard', number: '4', set: { name: '151' } }]) },
     sealedProduct: { findMany: jest.fn(async () => []) },
     inventoryItem: { groupBy: jest.fn(async () => []), findMany: jest.fn(async () => []) },
+    ...c10Doubles(),
     buylistQuoteDailyCount: { groupBy: jest.fn(async () => [{ cardId: 'card-1', _sum: { count: 6 } }]) },
-    wishlistItem: { groupBy: jest.fn(async () => []) },
+    wishlistItem: { aggregate: noWish(), groupBy: jest.fn(async () => []) },
     sellRequestItem: { findMany: jest.fn(async () => []), groupBy: jest.fn(async () => []) },
     configSetting: { findUnique: jest.fn(async () => null) },
     searchNoResultDaily: { findMany: jest.fn(async () => [{ termNormalized: 'umbreon vmax', people: 3 }, { termNormalized: 'umbreon vmax', people: 2 }, { termNormalized: 'umbreon vmax', people: 2 }, { termNormalized: 'raro', people: 2 }, { termNormalized: 'raro', people: 2 }, { termNormalized: 'maria lopez', people: 4 }, { termNormalized: 'maria lopez', people: 4 }]) },
@@ -252,7 +254,7 @@ describe("screen('r')", () => {
     expect((port.postJson as jest.Mock).mock.calls.length).toBeLessThanOrEqual(30);
   });
   it('sin GA4 ni Search Console: las filas GA4 llevan el motivo NO MEDIDO y r2 dice «No se evaluó»', async () => {
-    const prisma = { marketingBannerConsentCounter: { count: jest.fn(async () => 0), groupBy: jest.fn(async () => []) }, order: { count: jest.fn(async () => 0), findMany: jest.fn(async () => []) }, buylistQuoteDailyCount: { groupBy: jest.fn(async () => []) }, configSetting: { findUnique: jest.fn(async () => null) }, searchNoResultDaily: { findMany: jest.fn(async () => []) } };
+    const prisma = { ...c10Doubles(), marketingBannerConsentCounter: { count: jest.fn(async () => 0), groupBy: jest.fn(async () => []) }, order: { count: jest.fn(async () => 0), findMany: jest.fn(async () => []) }, buylistQuoteDailyCount: { groupBy: jest.fn(async () => []) }, configSetting: { findUnique: jest.fn(async () => null) }, searchNoResultDaily: { findMany: jest.fn(async () => []) } };
     const sales = { report: jest.fn(async () => ({ totals: { orders: 0, chargedCents: 0 }, previousTotals: { orders: 0, chargedCents: 0 } })) };
     const svc = new MarketingAnalyticsService(prisma as never, sales as never, { forPeriod: jest.fn(async () => []) } as never);
     const p = await svc.screen('r', WEEK, NOW, 'small_cells');

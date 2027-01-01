@@ -25,6 +25,7 @@ import { MarketingAnalyticsService } from '../src/modules/marketing/marketing-an
 import { OTROS_LABEL, SMALL_CELL_HIDDEN, SMALL_CELL_SENTINEL, type CellPrivacy } from '../src/modules/marketing/small-cells';
 import type { MarketingPeriod, MarketingScreen } from '../src/modules/marketing/marketing-period';
 import type { AggTable, Cell, ScreenPayload } from '../src/modules/marketing/marketing-aggregates.types';
+import { c10Doubles, noWish } from './helpers/c10-doubles';
 
 // ──────────────────────────────── Datos y doble de Prisma ────────────────────────────────
 
@@ -115,7 +116,7 @@ function prismaOf(world: World) {
     inventoryItem: { groupBy: jest.fn(async () => []), findMany: jest.fn(async () => []) },
     card: { findMany: jest.fn(async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.map((id) => ({ id, ...cardOf(id) }))) },
     // groupBy genérico por las llaves que pida la consulta (`by`), con `_count._all`.
-    wishlistItem: {
+    wishlistItem: { aggregate: noWish(),
       groupBy: jest.fn(async ({ by, where }: { by: (keyof Wish)[]; where: { createdAt?: Range } }) => {
         const acc = new Map<string, Record<string, unknown> & { _count: { _all: number } }>();
         for (const w of world.wishes.filter((x) => inRange(x.createdAt, where.createdAt))) {
@@ -127,6 +128,7 @@ function prismaOf(world: World) {
         return [...acc.values()];
       }),
     },
+    ...c10Doubles(),
     buylistQuoteDailyCount: { groupBy: jest.fn(async () => []) },
     marketingBannerConsentCounter: { count: jest.fn(async () => 0), groupBy: jest.fn(async () => []) },
     cardShowLead: { findMany: jest.fn(csFindMany(() => world.leads ?? [])) },

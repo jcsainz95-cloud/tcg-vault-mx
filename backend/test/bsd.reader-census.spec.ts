@@ -66,6 +66,9 @@ const CENSUS: Record<string, readonly [Clase, string]> = {
   'src/modules/buylist/buylist.service.ts adminUpdatePickupAddress#sql#1': [K, 'FOR UPDATE por sellRequestId (I-BSD-4: el admin corrige el origen)'],
   'src/modules/buylist/inbound-address-sync.ts resyncInboundAddress#updateMany#1': [K, 'CAS por id + versión (la fila de entrada de la solicitud, §BSD.4.5)'],
   'src/modules/buylist/inbound-view.ts inboundLabelAlertSellRequestIds#findMany#1': [I, 'M5 `?inboundLabelAlert=true` y `workQueue.buylistInboundLabelAlert` (BSD-1.3 punto 4)'],
+  // §USO-FUNCIONES (c10 «Recogieron en persona»): solo envíos salientes entregados en mano; las compras del buylist en persona no cuentan.
+  'src/modules/marketing/marketing-feature-usage.ts pickupUsage#findMany#1': [O, 'c10: entregas en persona a clientes en el periodo (⛔ una fila de entrada no es una recogida)'],
+  'src/modules/marketing/marketing-feature-usage.ts firstDays#aggregate#1': [O, 'c10: primer dato de «Recogieron en persona» (`min(deliveredAt)` con el mismo filtro)'],
   // ---------------------------------------------------------------- orders / payments
   'src/modules/orders/order-refund.service.ts requestFullRefund#sql#1': [K, 'FOR UPDATE por id de los retiros de la orden'],
   'src/modules/orders/orders.service.ts resolveChargebackInventory#findFirst#1': [K, 'orderId (la fila de entrada no tiene orden)'],

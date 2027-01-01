@@ -403,7 +403,10 @@ SELECT t, 'conservar' FROM unnest(ARRAY[
   -- §FICHA-CLIENTE (m118, G-8; a ratificar por el arquitecto): `CustomerNote` = anotaciones HUMANAS del equipo sobre cada cliente (texto con PII,
   -- escrito a mano; no es dato de prueba). La limpieza CONSERVA las cuentas (`User`), y la FK solo apunta a `User` (conservada) ⇒ las notas siguen
   -- a su cuenta y nada cuelga de una tabla que se borre. Si el dueño pide vaciarlas, es por cohorte (tipo G-9), nunca a ciegas.
-  'CustomerNote']) AS t;
+  'CustomerNote',
+  -- §USO-FUNCIONES (20270122000000, G-8; clasificación de backend a ratificar por el arquitecto): `ListPasteDailyCount` = total
+  -- diario anónimo de listas pegadas (día, total; sin PII). Su fila más vieja dice desde cuándo se mide (c10) ⇒ conservar.
+  'ListPasteDailyCount']) AS t;
 
 -- G-8 (C-3) · Toda tabla de la base tiene que estar clasificada arriba (borrar / ajustar / conservar). Una tabla que
 -- el diseño no conoce (una migración posterior a este fichero) PARA todo: no se adivina si es de prueba o real.

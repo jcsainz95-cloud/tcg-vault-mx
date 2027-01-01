@@ -3788,6 +3788,12 @@ model MeasurementOutbox {
 
 // §13.4.3 (d4) — conteo anónimo de cálculos del cotizador por `(día × cardId)` desde
 // `POST /buylist/quote`. ⛔ SIN usuario, SIN IP. Sin plazo (no personal).
+// §USO-FUNCIONES §4: listas pegadas por día CDMX. Conteo ANÓNIMO (solo día y total).
+model ListPasteDailyCount {
+  day   DateTime @id @db.Date
+  count Int      @default(0)
+}
+
 model BuylistQuoteDailyCount {
   id     String   @id @default(uuid())
   // Día CDMX (solo fecha).

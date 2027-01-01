@@ -19,6 +19,7 @@ import type { MarketingPeriod, MarketingScreen } from '../src/modules/marketing/
 import type { AggTable } from '../src/modules/marketing/marketing-aggregates.types';
 import { ga4InternalExclusion } from '../src/modules/marketing/internal-traffic';
 import { fakeConfig, fullEnv } from './helpers/measurement-fixtures';
+import { c10Doubles, noWish } from './helpers/c10-doubles';
 
 const week: MarketingPeriod = { kind: 'week', from: '2026-10-05', to: '2026-10-11', prev: { from: '2026-09-28', to: '2026-10-04' }, label: '2026-W41' };
 const NOW = new Date('2026-10-14T12:00:00.000Z');
@@ -138,7 +139,8 @@ function build(opts: { mode?: string; ga4?: boolean; failDims?: string; consentR
       ]),
     },
     sealedProduct: { findMany: jest.fn(async () => [{ id: 'sp-9', name: 'ETB Prismatic' }]) },
-    wishlistItem: { groupBy: jest.fn(async () => []) },
+    wishlistItem: { aggregate: noWish(), groupBy: jest.fn(async () => []) },
+    ...c10Doubles(),
     buylistQuoteDailyCount: { groupBy: jest.fn(async () => []) },
     // v1.109 (MKT-MEDIR-CS): b5/b6 leen los preregistros confirmados del Card Show; sin filas ⇒ ceros.
     cardShowLead: { findMany: jest.fn(async () => []) },

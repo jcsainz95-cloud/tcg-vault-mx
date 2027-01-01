@@ -10,6 +10,7 @@ import { LimitlessFetchClient } from './limitless-fetch.client';
 import { DecksMetaRefreshService } from './decks-meta-refresh.service';
 import { PricingModule } from '../pricing/pricing.module';
 import { DecksFloorSyncService } from './decks-floor-sync.service';
+import { ListPasteCounterService } from './list-paste-counter.service';
 
 /**
  * DECKS-META §12.2 (Fase 1) — módulo NUEVO y disjunto del mapa de streams. LEE `catalog` (precio/
@@ -22,7 +23,7 @@ import { DecksFloorSyncService } from './decks-floor-sync.service';
  */
 @Module({
   imports: [CatalogModule, PricingModule], // exporta CatalogService (precio + disponibilidad reusados, §3.4)
-  providers: [DecksMetaService, DeckMatcherService, LimitlessFetchClient, DecksMetaRefreshService, DecksFloorSyncService],
+  providers: [DecksMetaService, DeckMatcherService, LimitlessFetchClient, DecksMetaRefreshService, DecksFloorSyncService, ListPasteCounterService],
   controllers: [DecksMetaController, AdminDecksMetaController],
   // §AC.8: `DecksMetaService.evaluateDeckPulls` es el validador de `deckPulls` que llama el checkout de invitado (B).
   exports: [DecksMetaRefreshService, DecksMetaService, DecksFloorSyncService],

@@ -9,6 +9,7 @@ import { MeasurementService } from '../src/modules/measurement/measurement.servi
 import type { MarketingPeriod } from '../src/modules/marketing/marketing-period';
 import type { AggTable } from '../src/modules/marketing/marketing-aggregates.types';
 import { fakeConfig, fullEnv } from './helpers/measurement-fixtures';
+import { c10Doubles, noWish } from './helpers/c10-doubles';
 
 const week: MarketingPeriod = { kind: 'week', from: '2027-02-08', to: '2027-02-14', prev: { from: '2027-02-01', to: '2027-02-07' }, label: '2027-W06' };
 const NOW = new Date('2027-03-10T12:00:00.000Z');
@@ -47,7 +48,8 @@ function build(withOwn: boolean) {
     inventoryItem: { groupBy: jest.fn(async () => []), findMany: jest.fn(async () => []) },
     card: { findMany: jest.fn(async () => []) },
     sealedProduct: { findMany: jest.fn(async () => []) },
-    wishlistItem: { groupBy: jest.fn(async () => []) },
+    wishlistItem: { aggregate: noWish(), groupBy: jest.fn(async () => []) },
+    ...c10Doubles(),
     buylistQuoteDailyCount: { groupBy: jest.fn(async () => []) },
     cardShowLead: { findMany: jest.fn(async () => [...Array.from({ length: 6 }, (_, i) => lead(i, 'instagram')), ...own(6, (i) => lead(i, OWN))]) },
     cardShowPlayerSignup: { findMany: jest.fn(async () => [...Array.from({ length: 6 }, (_, i) => lead(i + 10, 'instagram')), ...own(6, (i) => lead(i + 10, OWN))]) },

@@ -760,6 +760,19 @@ export function toCommit(sql: string): string {
   return lines.join('\n') + '\n';
 }
 
+/** §USO-FUNCIONES (20270122): el B congelado de a7232d7a no conoce `ListPasteDailyCount` (G-8 abortaría). */
+export function revertListPasteCount(schema: string): void {
+  psqlOk(
+    schema,
+    `BEGIN;
+DROP TABLE IF EXISTS "ListPasteDailyCount";
+DELETE FROM "_prisma_migrations" WHERE migration_name = '20270122000000_mkt_list_paste_daily_count';
+COMMIT;
+`,
+    'revertListPasteCount',
+  );
+}
+
 /** §PRECIO-EVIDENCIA (20270114 + 20270115): el B congelado de a7232d7a no conoce `PriceEvidence` ni `PriceEvidenceBudget` (G-8 abortaría). */
 export function revertPriceEvidence(schema: string): void {
   psqlOk(

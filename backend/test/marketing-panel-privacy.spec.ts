@@ -21,6 +21,7 @@ import { MARKETING_SCREENS, marketingPeriodOptions, resolveMarketingPeriod } fro
 import { OTROS_LABEL, SMALL_CELL_HIDDEN, SMALL_CELL_SENTINEL } from '../src/modules/marketing/small-cells';
 import type { AggTable, ScreenPayload } from '../src/modules/marketing/marketing-aggregates.types';
 import { exportArgs, periodArgs, screenArgs } from './helpers/marketing-query';
+import { c10Doubles, noWish } from './helpers/c10-doubles';
 
 const card = (name: string, number: string) => ({ name, number, set: { name: 'Set MX' } });
 
@@ -61,8 +62,9 @@ function build(sales: Sale[], opts: { paid?: { n: number; cents: number } } = {}
     sellRequestItem: { findMany: jest.fn().mockResolvedValue([]) },
     orderItem: { findMany: m.orderItemFindMany },
     inventoryItem: { groupBy: jest.fn().mockResolvedValue([]) },
-    wishlistItem: { groupBy: jest.fn().mockResolvedValue([]) },
+    wishlistItem: { aggregate: noWish(), groupBy: jest.fn().mockResolvedValue([]) },
     card: { findMany: jest.fn().mockResolvedValue([]) },
+    ...c10Doubles(),
     buylistQuoteDailyCount: { groupBy: jest.fn().mockResolvedValue([]) },
     // v1.109 (MKT-MEDIR-CS): b5/b6 leen los preregistros confirmados del Card Show; sin filas ⇒ ceros.
     cardShowLead: { findMany: jest.fn(async () => []) },

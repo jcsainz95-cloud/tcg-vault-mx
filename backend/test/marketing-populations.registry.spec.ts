@@ -22,6 +22,7 @@ import type { MarketingPeriod, MarketingScreen } from '../src/modules/marketing/
 import type { ScreenPayload } from '../src/modules/marketing/marketing-aggregates.types';
 import { POPULATION_ORACLES, type AuditWorld } from './support/disclosure-audit';
 import { fakeConfig, fullEnv } from './helpers/measurement-fixtures';
+import { c10Doubles, noWish } from './helpers/c10-doubles';
 
 const SCREENS: MarketingScreen[] = ['r', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 const WEEK: MarketingPeriod = { kind: 'week', from: '2027-02-08', to: '2027-02-14', prev: { from: '2027-02-01', to: '2027-02-07' }, label: '2027-W06' };
@@ -98,7 +99,8 @@ function build(mode: 'on' | 'off') {
       ]),
     },
     sealedProduct: { findMany: jest.fn(async () => []) },
-    wishlistItem: { groupBy: jest.fn(async () => [{ cardId: 'card-2', userId: 'u1', _count: { _all: 2 } }]) },
+    wishlistItem: { aggregate: noWish(), groupBy: jest.fn(async () => [{ cardId: 'card-2', userId: 'u1', _count: { _all: 2 } }]) },
+    ...c10Doubles(),
     buylistQuoteDailyCount: { groupBy: jest.fn(async () => [{ cardId: 'card-1', _sum: { count: 12 } }]) },
     // v1.109: b5/b6 (los dobles no filtran; la prueba 1 mira columnas y registro, no cifras).
     cardShowLead: { findMany: jest.fn(async () => Array.from({ length: 6 }, (_, i) => ({ ...cs(i), utmSource: 'instagram', utmMedium: 'bio' }))) },
@@ -145,14 +147,14 @@ async function allPayloads(svc: MarketingAnalyticsService): Promise<ScreenPayloa
 
 /**
  * Los `id` de la tabla de §MKT.G.4, en orden, leídos del contrato (la fuente; no una copia) + las tablas de MKT-V2
- * (docs/specs/MKT_PANEL_V2.md §1, §5, §6: r1-r3 al frente, c9 tras c8, e2 tras e1). `r3` solo se emite con `privacy='exact'`.
+ * (docs/specs/MKT_PANEL_V2.md §1, §5, §6: r1-r3 al frente, c9 tras c8, e2 tras e1) + c10 tras c9 (`docs/API_CONTRACT_USO_FUNCIONES.md` §1). `r3` solo se emite con `privacy='exact'`.
  */
 function catalogIds(): string[] {
   const legacy = legacyCatalogIds();
   const out: string[] = ['r1', 'r2', 'r3'];
   for (const id of legacy) {
     out.push(id);
-    if (id === 'c8') out.push('c9');
+    if (id === 'c8') out.push('c9', 'c10');
     if (id === 'e1') out.push('e2');
   }
   return out;
@@ -175,8 +177,8 @@ describe('MKT-TL2 (a) · registro de poblaciones (§MKT.H.14, prueba 1)', () => 
     const measured = new Set(payloads.flatMap((p) => p.tables.filter((t) => t.measured).map((t) => t.id)));
     const mustMeasure =
       mode === 'on'
-        ? ['r1', 'r2', 'a1', 'a3', 'a4', 'a5', 'a6', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'c1', 'c2', 'c3', 'c5', 'c7', 'c8', 'c9', 'd1', 'd2', 'd3', 'd4b', 'e1', 'e2', 'e3', 'f3', 'g1']
-        : ['r1', 'r2', 'a1', 'a3', 'a6', 'b5', 'b6', 'c7', 'd1', 'd3', 'd4', 'd4b', 'e1'];
+        ? ['r1', 'r2', 'a1', 'a3', 'a4', 'a5', 'a6', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'c1', 'c2', 'c3', 'c5', 'c7', 'c8', 'c9', 'c10', 'd1', 'd2', 'd3', 'd4b', 'e1', 'e2', 'e3', 'f3', 'g1']
+        : ['r1', 'r2', 'a1', 'a3', 'a6', 'b5', 'b6', 'c7', 'c10', 'd1', 'd3', 'd4', 'd4b', 'e1'];
     expect(mustMeasure.filter((id) => !measured.has(id))).toEqual([]);
   });
 
