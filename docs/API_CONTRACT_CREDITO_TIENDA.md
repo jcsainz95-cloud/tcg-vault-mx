@@ -2,7 +2,8 @@
 
 > Anexo de `API_CONTRACT.md`. `PROJECT.md` > este anexo > código. Módulos `buylist`/`orders`/`payments`/finanzas ⇒ gates
 > qa + seguridad-lead. Dueño (JC), 2026-12-31: «Quisiera que solo fuera 10% más que el dinero». Lo demás aquí es
-> recomendación del plan, no objetada (`DECISIONES.md`). Citas `fichero:línea` medidas sobre `7f05e75`.
+> recomendación del plan, no objetada (`DECISIONES.md`). Construido en `3051d48d`, salvo lo marcado **** (se construye
+> ahora). Las citas `fichero:línea` de §1-§3 son de la base previa `7f05e75`.
 > ⚠️ **No se enciende sin el visto bueno del contador (§11).** Nace apagado.
 
 ## 1. Reglas de negocio
@@ -22,7 +23,9 @@
    `offerSentAt`; una re-emisión lo vuelve a congelar). `null` ⇒ esa oferta no tiene crédito (ofertas enviadas antes de
    encender, flujo legado sin oferta, o apagado). Ajustes de precio, bajas y rechazos recalculan **las dos** cantidades:
    el crédito se deriva siempre, nunca se guarda por línea hasta pagar.
-7. El cliente elige al aceptar y puede cambiar mientras no esté pagada ni cerrada. El admin ve la elección, no la cambia.
+7. El cliente elige al aceptar y puede cambiar mientras no esté pagada, cerrada ni **fijada**. Revelar la CLABE fija
+   efectivo (la transferencia puede estar saliendo): `SellRequest.payoutLockedAt`, que no se borra. El admin ve la
+   elección, no la cambia.
 8. Se abona **solo** cuando el súper-admin aprueba el pago. Exactamente una vez; nunca SPEI y crédito para la misma solicitud.
 9. **Topes e INE: se miden sobre el efectivo, igual que hoy**, elija lo que elija el cliente (miden el valor de las cartas
    que se compran). Encender el crédito no mueve ningún tope a quien cobra en efectivo. Una solicitud pagada en crédito
@@ -82,6 +85,10 @@ y sale aviso. (d) Sin tablas mantenidas a mano.
 
 - El CAS del `updateMany` (`:12581-12598`) suma `payoutMethod` al `where`: un cambio de método concurrente ⇒ no se paga.
 - `pay-spei` sobre `store_credit` y `pay-credit` sobre `spei` ⇒ `409 PAYOUT_METHOD_MISMATCH {payoutMethod}`.
+- **`GET …/reveal-clabe` escribe:** antes de devolver la CLABE sella `payoutLockedAt` (conserva la primera fecha) con CAS
+  sobre `payoutMethod = spei`; si el vendedor cambió a crédito en medio ⇒ `409 PAYOUT_METHOD_MISMATCH` y no revela.
+- `pay-credit` con la cuenta no activa (bloqueada o dada de baja) ⇒ `409 STORE_CREDIT_ACCOUNT_NOT_ACTIVE {userStatus}`
+  (`User FOR SHARE` al inicio de la tx, contra la baja).
 - En crédito, en la misma tx: `payoutNetCents = 0` (no salió efectivo), `payoutCreditGrossCents`, `payoutCreditNetCents`,
   `payoutCashEquivalentNetCents`, entrada `abono` con llave `buylist:<sellRequestId>` (neto 0 ⇒ sin entrada) y
   `acquisitionCostCents` de las piezas ya convertidas = `creditLine` de su línea. `convertToInventory`
@@ -106,9 +113,19 @@ depositamos» en una pagada con crédito).
   Lo que exceda `T − R` (compensación de «Por reponer») va **entero en crédito** si `K > 0`, en efectivo si `K = 0`.
 - Invariantes: parte en crédito de lo cobrado ≤ `K`; parte por tarjeta ≤ `T − K`; reembolsando todo, suman exacto.
 - El crédito se abona (entrada `devolucion`, llave `refund:<paymentRefundId>`) al pasar la fila a `submitted|succeeded`
-  (`refund-ledger.service.ts:393`, `:495`). Fila `failed`: no abona; si la sustituye una manual, abona ahí con **la misma
-  llave** y SPEI transfiere solo `amountCents − creditCents`. Manual de origen propio: `mrefund:<id de la primera>` (la
-  re-emisión hereda, no re-abona); se abona al crearla; si no queda parte SPEI nace `paid`.
+  (`refund-ledger.service.ts` `grantCredit`). Fila `failed`: no abona; si la sustituye una manual, abona ahí con **la
+  misma llave** y SPEI transfiere solo `amountCents − creditCents`. Manual de origen propio: `mrefund:<id de la primera>`;
+  se abona al crearla; si no queda parte SPEI nace `paid`. Una re-emisión o sucesora hereda la parte y no re-abona.
+- **Fila que falla después del total del panel de Stripe** (ese total la contó como comprometida; queda marcado en
+  bitácora `store_credit.charge_fully_refunded`): abona su parte ahí mismo con `refund:<id>`.
+- **Cancelar una manual** retira en la misma tx el crédito que ella (o su cadena) abonó y ninguna fila viva representa:
+  entrada `devolucion` **negativa**, llave `mrefund-reversal:<id cancelada>`. Saldo disponible insuficiente ⇒
+  `409 STORE_CREDIT_ALREADY_SPENT {creditCents, balanceCents}` y no se cancela. La re-emisión vuelve a abonar; como la
+  llave base ya está usada, usa `<base>#<id de la fila nueva>`. Si entre tanto otra devolución usó el crédito de la
+  orden, hereda solo lo que quede (`K − C`, más la compensación).
+- **Un solo orden de candados: `Order` → cuenta de crédito** (cancelar: `ManualRefund` → `Order` → cuenta).
+- `stripe.createRefund` tiene dos llamadores, ratificados: `executeRefund` y el pago tardío sin saldo
+  (`payments.service.ts`, llave `late-nocredit:<orderId>`). Lo fija `test/refunds.candados.spec.ts`.
 - El remanente de la orden (`refundedNonFailedCents`, `:265`; `orderFullRefundComponents`) resta también el crédito ya
   abonado por filas fallidas.
 - Parte Stripe `= 0` ⇒ sin llamada a Stripe: la fila va `requested → succeeded` por la **misma** tx de confirmación.
@@ -181,7 +198,7 @@ model StoreCreditHold {
 // Order:           creditAppliedCents Int @default(0)          // CHECK 0 <= x <= totalCents
 // SellRequest:     payoutMethod SellPayoutMethod @default(spei)
 //                  storeCreditBonusPct Int?  payoutCreditGrossCents Int?  payoutCreditNetCents Int?
-//                  payoutCashEquivalentNetCents Int?  creditNoticeSentAt DateTime?
+//                  payoutCashEquivalentNetCents Int?  creditNoticeSentAt DateTime?  payoutLockedAt DateTime?
 // SellRequestItem: creditCapMarketCents Int?
 // PaymentRefund:   creditCents Int @default(0)                 // CHECK 0 <= x <= amountCents
 // ManualRefund:    creditCents Int @default(0)                 // CHECK 0 <= x <= amountCents
@@ -206,7 +223,7 @@ model StoreCreditHold {
 **Público** (`storeCredit`/`creditPriceCents` son `null` apagado)
 - `GET /buylist/quote-policy` +`storeCredit: {bonusPct} | null`.
 - `POST /buylist/quote`, `/quote/batch`, `GET /buylist/bounties`: por línea +`creditPriceCents: number|null`, **hermano de
-  `quote`** (no dentro); donde hoy viaja un total en efectivo viaja también `creditTotalCents`.
+  `quote`** (no dentro). No hay total en crédito en el cotizador.
 
 **Cuenta**
 - `GET /users/me/store-credit?page&pageSize` → `{balanceCents, reservedCents, frozen, data:[{id, kind, amountCents,
@@ -215,9 +232,13 @@ model StoreCreditHold {
   cashNetCents, canChoose, lines:[{itemId, creditCents}]} | null`; dentro de la `revision` de cada carta
   +`creditNetIfAcceptedCents`. `netCents` = neto en crédito; `cashNetCents` = neto equivalente en efectivo (lo que se
   transferiría hoy), **también con elección `store_credit`**, que es cuando `deposit = null`.
+  **** `storeCredit.cannotChooseReason: 'locked'|'settled'|null`: `null` ⇔ `canChoose = true`; `settled` = pagada o
+  cerrada (manda sobre `locked`); `locked` = `payoutLockedAt` sellado (`canChoose = false`).
 - `POST /buylist/requests/:id/offer-response` `{decision, payoutMethod?='spei'}` (hoy `buylist.controller.ts:236`).
+  Aceptar con `store_credit` una solicitud fijada ⇒ `409 PAYOUT_METHOD_LOCKED`.
 - `POST /buylist/requests/:id/payout-method` `{payoutMethod}` → detalle. Solo dueño de la solicitud (ajena ⇒ 404), oferta
-  aceptada, `paidAt` y `closedAt` nulos (CAS). `409 PAYOUT_ALREADY_SETTLED`; `422 STORE_CREDIT_UNAVAILABLE`.
+  aceptada, `paidAt`, `closedAt` y `payoutLockedAt` nulos (CAS). `409 PAYOUT_ALREADY_SETTLED`;
+  `409 PAYOUT_METHOD_LOCKED` (fijada, pida el método que pida); `422 STORE_CREDIT_UNAVAILABLE`.
 - `POST /checkout/quote` +`useStoreCredit?` → +`storeCredit: {balanceCents, eligibleCents, appliedCents, cardCents,
   scope: ('raw'|'graded'|'sealed'|'accessory')[], unavailableReason: 'nothing_eligible'|'below_card_minimum'|'frozen'|null}
   | null`. `scope` = dial `store_credit_scope`. Con saldo > 0 `storeCredit` viaja **siempre**, aun sin `useStoreCredit`
@@ -226,9 +247,21 @@ model StoreCreditHold {
   `409 STORE_CREDIT_CHANGED {appliedCents, cardCents}`. `422 STORE_CREDIT_NOT_COMBINABLE {with:'discount_code'|'spei'}`.
   Respuesta +`storeCredit: {appliedCents, cardCents}`; con `cardCents = 0` **sin** `stripe` y con
   `payment: {method:'store_credit', status:'paid'}`.
-- `GET /orders/:id` (y detalle admin) +`storeCredit: {appliedCents, cardCents} | null`; en `refunds[]` +`creditCents`.
+- `GET /orders/:id` (y detalle admin) +`storeCredit: {appliedCents, cardCents} | null`; en `refunds[]` +`creditCents`,
+  **** `cardCents` (`= amountCents − creditCents`, en cada fila; es lo que no es crédito: tarjeta o transferencia); en
+  `manualRefunds[]` +`creditCents`, **** `transferCents`. Cliente y panel.
+- **** `GET /admin/orders/:id` (solo con `storeCredit`; si no, `null`; mismo valor para todo rol del panel, son agregados):
+  - `refundTotals: {cardCents, creditCents} | null`: reparto de lo ya devuelto o comprometido, con los `R`/`C` de §4
+    (`creditCents = C`, `cardCents = R − C`).
+  - `refundPreview: {cardCents, creditCents} | null`: reparto de lo que devolvería «Reembolsar» ahora (el remanente del
+    reembolso total, con la función de §4, sin candado). `null` si no queda nada por devolver. Es informativo: el reparto
+    que manda es el que se calcula al crear la fila. El diálogo pinta esto; no resta ni reparte.
 
 **Admin**
+- **** Ficha 360 del cliente: cada fila de `refunds.items[]` +`creditCents` (`amountCents` sigue siendo el total).
+- **** Reporte de ventas: `refunds.byChannel` = `{card, spei, credit}`, cada uno `{count, amountCents}`. `card`/`spei`
+  llevan `amountCents − creditCents`; `credit` lleva `creditCents`. Cada `count` cuenta filas con importe > 0 en esa vía
+  (una fila mixta cuenta en dos). Σ `amountCents` de las tres vías = `refunds.amountCents`.
 - `GET /admin/buylist[/:id]` +`payoutMethod`, `storeCredit` (montos con la misma redacción por rol que el efectivo).
   Antes de pagar, `storeCredit` trae las cifras **en crédito** y `payout` sigue **en efectivo**; `payout` muestra lo
   abonado solo tras pagar (§3). `expectedNetCents` de `pay-credit` = `storeCredit.netCents`.
@@ -244,13 +277,16 @@ model StoreCreditHold {
   (`outstanding` = disponible + apartado).
 - En las tres y en `/users/me/store-credit`: `page` ≥ 1, `pageSize` 20 por defecto, máx. 100; orden `createdAt` descendente.
 - Reembolsos manuales: +`creditCents`, `transferCents` (`= amountCents − creditCents`; es lo que va por SPEI).
-- `DELETE /admin/users/:id?forfeitStoreCredit=true` (§7). El operador no ve saldos ni movimientos.
+- `DELETE /admin/users/:id?forfeitStoreCredit=true` (§7; `true|false`, otro valor ⇒ `400 VALIDATION_ERROR`). Ratificado
+  en el censo de `@Query` (`test/integration/enum-query-axes.e2e-spec.ts`). El operador no ve saldos ni movimientos.
 
 ## 7. Baja y fusión de cuentas
 
 - Con apartado `reserved` ⇒ `409 STORE_CREDIT_BALANCE_PRESENT {balanceCents, reservedCents}` (se resuelve solo en horas).
 - Con saldo > 0 ⇒ mismo `409`, salvo `forfeitStoreCredit=true` del súper-admin: entrada `ajuste` (−saldo, motivo «baja de
-  cuenta») y baja. Con movimientos en el libro la baja es siempre **suave** (`admin.service.ts:1701-1708` los cuenta).
+  cuenta») y baja. Con movimientos en el libro la baja es siempre **suave** (`admin.service.ts` `deleteUser`).
+- Con una solicitud de venta en crédito sin pagar ni cerrar ⇒ mismo `409` con
+  `{balanceCents, reservedCents, pendingSellRequests: number}`; la renuncia no lo cubre.
 - No existe fusión de cuentas en el código; el reclamo de pedidos de invitado no mueve crédito. Cuenta bloqueada: saldo
   congelado de hecho (no puede entrar), no se pierde.
 
@@ -347,7 +383,21 @@ Puntos de contacto a mantener mínimos: `checkout/CheckoutView.tsx` (un solo com
 `opts`), `orders/dto/orders.dto.ts`, `lib/api.ts`, `messages/{es,en}.json` (namespace propio), `schema.prisma` (bloque
 nuevo al final; nombre de migración distinto). `AccessoryPhoto` no se toca. Checkout de invitado no cambia.
 
-## Preguntas para JC (ya resueltas con lo más prudente; cambiarlas es barato antes de construir)
+## 13. Reversa
+
+- **Antes de encender:** se puede redesplegar la versión anterior sin tocar la base (la migración es aditiva; NO MEDIDO en
+  producción).
+- **Después de encender y con pedidos cobrados con crédito: no se revierte, se corrige hacia delante.**
+- Pasos para dejarlo quieto (y requisito previo de cualquier reversa ya encendido y aún sin pedidos cobrados con crédito):
+  1. Interruptor `store_credit_enabled = off` (no se ofrece a nadie nuevo).
+  2. `store_credit_scope = []` (nadie puede gastar saldo; excepción deliberada a la regla 5).
+  3. Esperar a que los pedidos `pending` con crédito y los apartados `reserved` queden en 0.
+  4. Cerrar las devoluciones mixtas (tarjeta/SPEI + crédito) y las solicitudes de venta en crédito.
+- **Qué haría mal el servidor anterior** con datos de crédito: no liquida pagos mixtos (cobrado ≠ total); deja apartados
+  atrapados (no sabe liberarlos); reembolsa a tarjeta lo que se pagó con crédito; paga por SPEI ventas elegidas en crédito.
+  Además los saldos quedan sin poder gastarse.
+
+## Preguntas para JC (ya resueltas con lo más prudente; cambiarlas es barato antes de encender)
 
 1. (Resuelta por el orquestador, 2026-12-31: topes e INE sobre el efectivo, sin cambio para nadie.)
 2. El extra es solo para cartas, no para sellado que nos vendan. ¿De acuerdo?
