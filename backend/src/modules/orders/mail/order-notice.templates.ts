@@ -215,6 +215,18 @@ export interface OrderSettledParams {
   accessoryLines?: AccessoryMailLine[];
   /** 💰 v1.110.1 (§DSC.6, 914): solo si la orden lleva código. */
   discount?: OrderMailDiscount | null;
+  /** §CREDITO-TIENDA §8: desglose de la forma de pago, solo si se usó crédito. */
+  storeCredit?: { appliedCents: number; cardCents: number } | null;
+}
+
+/** §CREDITO-TIENDA §8 — las líneas «con qué pagaste» de la confirmación. Sin crédito ⇒ `[]` (el correo de siempre). */
+function paidWithLines(split: OrderSettledParams['storeCredit'], l: 'es' | 'en'): string[] {
+  if (!split) return [];
+  const en = l === 'en';
+  return [
+    `${en ? 'Store credit' : 'Crédito en tienda'}: ${money(split.appliedCents, l)}`,
+    ...(split.cardCents > 0 ? [`${en ? 'Paid by card' : 'Pagado con tarjeta'}: ${money(split.cardCents, l)}`] : []),
+  ];
 }
 
 /**
@@ -256,6 +268,7 @@ export function orderSettledTemplate(
     ...accessoryMailTextLines(params.accessoryLines, l, (c) => money(c, l)),
   ];
   const discountRows = discountMailRows(params.discount, l, (c) => money(c, l));
+  const paidWith = paidWithLines(params.storeCredit, l);
   const blocks = [
     eyebrowRow(en ? 'YOUR ORDER' : 'TU PEDIDO', params.orderNumber),
     headingRow(title, 22),
@@ -270,6 +283,7 @@ export function orderSettledTemplate(
     spacerRow(24),
     // La resta con sustraendos vacíos: **solo el total pagado**, que es la columna persistida.
     totalsRows(discountRows, { label: totalLabel, amount: total }),
+    ...(paidWith.length > 0 ? [spacerRow(8), ...paidWith.map((t) => proseRow(t))] : []),
     spacerRow(24),
     smallPrintRow(finalSale),
     spacerRow(32),
@@ -296,6 +310,7 @@ export function orderSettledTemplate(
       '',
       ...discountMailTextLines(discountRows),
       `${totalLabel}: ${total}`,
+      ...paidWith,
       '',
       finalSale,
       ...(url ? ['', url] : []),
@@ -319,6 +334,8 @@ export interface OrderRefundedParams {
   vault?: boolean;
   /** §SPEI regla 12: pedido pagado por transferencia ⇒ texto de la cuenta de origen (hasta 5 días hábiles). */
   viaSpei?: boolean;
+  /** §CREDITO-TIENDA §4/§9 (`mail.split`): cuánto volvió a la tarjeta y cuánto a crédito; solo si hubo crédito. */
+  storeCredit?: { cardCents: number; creditCents: number } | null;
 }
 
 /**
@@ -359,6 +376,12 @@ export function orderRefundedTemplate(
   const total = money(params.totalCents, l);
   const url = orderDetailUrl(params.orderId, l);
   const ctaLabel = en ? 'SEE MY ORDER' : 'VER MI PEDIDO';
+  const sc = params.storeCredit;
+  const split = !sc
+    ? null
+    : en
+      ? `${money(sc.cardCents, l)} to your card and ${money(sc.creditCents, l)} to your store credit.`
+      : `${money(sc.cardCents, l)} a tu tarjeta y ${money(sc.creditCents, l)} a tu crédito.`;
   const blocks = [
     eyebrowRow(en ? 'YOUR ORDER' : 'TU PEDIDO', params.orderNumber),
     headingRow(title, 22),
@@ -366,6 +389,7 @@ export function orderRefundedTemplate(
     proseRow(intro),
     spacerRow(24),
     totalsRows([], { label: totalLabel, amount: total }),
+    ...(split ? [spacerRow(8), proseRow(split)] : []),
     spacerRow(24),
     smallPrintRow(bankNote),
     spacerRow(32),
@@ -389,6 +413,7 @@ export function orderRefundedTemplate(
       '',
       `${totalLabel}: ${total}`,
       '',
+      ...(split ? [split, ''] : []),
       bankNote,
       ...(url ? ['', url] : []),
       '',

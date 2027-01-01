@@ -15,6 +15,7 @@ import { VaultModule } from '../vault/vault.module';
 import { SettleReconciliationService } from './settle-reconciliation.service';
 import { AdminVaultOrphansController } from './admin-vault-orphans.controller';
 import { SpeiService } from './spei/spei.service';
+import { StoreCreditModule } from '../store-credit/store-credit.module';
 import { SpeiMailService } from './spei/spei-mail.service';
 import { SpeiJobsService } from './spei/spei-jobs.service';
 import { PickupService } from './spei/pickup.service';
@@ -31,7 +32,7 @@ import { AdminSpeiExcessController } from './spei/admin-spei-excess.controller';
   // valuación de «Mi bóveda» (un cuerpo con «Por reponer»). Sin ciclo de proveedores: vault consume de aquí
   // `ManualRefundService`/`RefundLedgerService` y aquí solo se consume `VaultService` (que no depende de payments).
   // rev v1.87⟨wishlist⟩ (816): `WishlistService.consumeForSettledOrder` tras las dos liquidaciones (sin ciclo: Wishlist no importa Payments).
-  imports: [GuestOrderTokensModule, VaultModule, WishlistModule],
+  imports: [GuestOrderTokensModule, VaultModule, WishlistModule, StoreCreditModule],
   providers: [StripeService, PaymentsService, FullRefundService, RefundLedgerService, RefundReportsService, ManualRefundService, WithdrawalDeliveredRefundService, SettleReconciliationService, SpeiService, SpeiMailService, SpeiJobsService, PickupService, speiCacheProvider],
   controllers: [WebhooksController, AdminVaultOrphansController, AdminRefundsController, AdminManualRefundsController, AdminSpeiController, AdminSpeiExcessController],
   exports: [StripeService, PaymentsService, FullRefundService, RefundLedgerService, RefundReportsService, ManualRefundService, SettleReconciliationService, SpeiService, SpeiMailService, SpeiJobsService, PickupService],

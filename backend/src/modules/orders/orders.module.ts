@@ -17,6 +17,7 @@ import { CatalogModule } from '../catalog/catalog.module';
 import { GeoModule } from '../shipping-provider/geo/geo.module';
 import { DecksMetaModule } from '../decks-meta/decks-meta.module';
 import { DiscountsModule } from '../discounts/discounts.module';
+import { StoreCreditModule } from '../store-credit/store-credit.module';
 import { UsersModule } from '../users/users.module';
 import { OrderRetryTokenService } from './order-retry-token.service';
 import { OrderRetryService } from './order-retry.service';
@@ -31,7 +32,7 @@ import { OrderRecoveryMailJob } from './order-recovery-mail.job';
   // 💰 v1.86⟨accesorios⟩ (§AC.19.4): `DecksMetaModule` exporta el validador de `deckPulls` que llama el checkout de invitado.
   // 💰 v1.110⟨descuentos⟩ (§DSC): `DiscountsModule` — validez, límite de intentos y uso del código en quote y sesión.
   // ⭐ v1.116 (§4-G.9c): `UsersModule` — el reclamo pasa la dirección a la libreta por `UsersService.createAddressFromClaim`.
-  imports: [PricingModule, CatalogModule, GuestOrderTokensModule, JwtModule.register({}), GeoModule, DecksMetaModule, DiscountsModule, UsersModule, ShippingQuoteModule],
+  imports: [PricingModule, CatalogModule, GuestOrderTokensModule, JwtModule.register({}), GeoModule, DecksMetaModule, DiscountsModule, UsersModule, ShippingQuoteModule, StoreCreditModule],
   providers: [OrdersService, GuestCheckoutService, OrderClaimService, OrderRefundService, OrderMirrorService, RejectAuthenticatedGuard, OrderRetryTokenService, OrderRetryService, OrderRecoveryMailJob],
   // v1.82 PNL-1: `GET /support/contact` (público, un resolutor del buzón — `mail/support-contact.ts`).
   controllers: [OrdersController, AdminOrdersController, GuestOrdersController, SupportContactController, OrderRetryController],

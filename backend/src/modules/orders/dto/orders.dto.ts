@@ -4,14 +4,18 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
+  IsInt,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
   MinLength,
 } from 'class-validator';
 import { applyDecorators } from '@nestjs/common';
 import { Expose, Transform } from 'class-transformer';
 import { BusinessException } from '../../../common/business.exception';
+import { MAX_CENTS } from '../../../common/money';
 import { AccessoryLineInput, AccessoryLinesField, CartNotEmpty, DeckPullInput, DeckPullsField } from './accessory-cart.dto';
 
 /** v1.82 · PNL-6 (`R69-1`): tope del motivo del reembolso total — el de toda nota de este módulo. */
@@ -77,6 +81,9 @@ export class QuoteDto {
    * compra con cuenta es a bóveda y no cobra envío (el retiro de bóveda con motor propio es ENV3-b).
    */
   @IsOptional() @IsString() @MaxLength(2048) shippingQuoteId?: string;
+
+  /** 💰 §CREDITO-TIENDA §6: «Usar mi crédito». */
+  @IsOptional() @IsBoolean() useStoreCredit?: boolean;
 }
 
 export class SessionDto {
@@ -100,6 +107,9 @@ export class SessionDto {
   @IsOptional() @IsString() @MaxLength(DISCOUNT_CODE_MAX) discountCode?: string;
   /** 💰 §ENV3: ver `QuoteDto.shippingQuoteId` (aceptado e ignorado: la compra con cuenta es a bóveda, sin envío). */
   @IsOptional() @IsString() @MaxLength(2048) shippingQuoteId?: string;
+  /** 💰 §CREDITO-TIENDA §6: «Usar mi crédito», y el crédito que la pantalla MOSTRÓ (obligatorio con `useStoreCredit`). */
+  @IsOptional() @IsBoolean() useStoreCredit?: boolean;
+  @IsOptional() @IsInt() @Min(0) @Max(MAX_CENTS) expectedCreditCents?: number;
 }
 
 export class RefundDto {

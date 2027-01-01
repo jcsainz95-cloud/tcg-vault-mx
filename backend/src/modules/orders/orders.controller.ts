@@ -44,7 +44,15 @@ export class OrdersController {
   @RequireName()
   @Post('checkout/quote')
   @HttpCode(200)
-  quote(@CurrentUser('id') userId: string, @Body() dto: QuoteDto, @Ip() ip?: string) {
+  async quote(@CurrentUser('id') userId: string, @Body() dto: QuoteDto, @Ip() ip?: string) {
+    const res = await this.quoteCart(userId, dto, ip);
+    // 💰 §CREDITO-TIENDA §6: `storeCredit` sobre la cotización ya armada (⛔ no cambia ningún importe suyo).
+    // (La guarda es por los dobles de las pruebas que construyen el controller con un servicio a medias.)
+    if (!this.orders.withStoreCredit) return res;
+    return this.orders.withStoreCredit(res, userId, { useStoreCredit: dto.useStoreCredit === true, withCode: !!dto.discountCode?.trim() });
+  }
+
+  private quoteCart(userId: string, dto: QuoteDto, ip?: string) {
     // v1.68.1 (§4-R.5): el quote conoce la reserva PROPIA del cliente (por `userId`).
     // 💰 v1.110 (§DSC.6): `discountCode` opcional; sin él (y sin accesorios), la llamada de hoy (I-1).
     const acc = accessoriesOf(dto);
@@ -74,9 +82,10 @@ export class OrdersController {
     const cols = mergeOriginColumns(m?.columns, dto.visitOrigin);
     // 💰 v1.110 (§DSC.6): `discountCode` opcional; sin él, la llamada de hoy (I-1). `429` ⇒ cabecera `Retry-After`.
     const acc = accessoriesOf(dto);
-    const result = await (dto.discountCode === undefined && dto.paymentMethod === undefined && dto.fulfillment === undefined && Object.keys(acc).length === 0
+    const credit = dto.useStoreCredit ? { useStoreCredit: true, expectedCreditCents: dto.expectedCreditCents } : {};
+    const result = await (dto.discountCode === undefined && dto.paymentMethod === undefined && dto.fulfillment === undefined && Object.keys(acc).length === 0 && !dto.useStoreCredit
       ? this.orders.createSession(userId, dto.inventoryItemIds, dto.billingProfileId, cols)
-      : this.orders.createSession(userId, dto.inventoryItemIds, dto.billingProfileId, cols, { discountCode: dto.discountCode, ip, paymentMethod: dto.paymentMethod, fulfillment: dto.fulfillment, ...acc })
+      : this.orders.createSession(userId, dto.inventoryItemIds, dto.billingProfileId, cols, { discountCode: dto.discountCode, ip, paymentMethod: dto.paymentMethod, fulfillment: dto.fulfillment, ...acc, ...credit })
     ).catch((e: unknown) => {
       const retryAfter = retryAfterOf(e);
       if (retryAfter !== null) res.setHeader('Retry-After', String(retryAfter));
@@ -84,6 +93,9 @@ export class OrdersController {
     });
     // Post-commit; `afterCreate` nunca lanza. En el REUSO se conserva lo que la orden ya tenía.
     if (!result.reused) await this.measurement?.afterCreate({ orderId: result.orderId }, m);
+    // 💰 §CREDITO-TIENDA §2.1: 100 % crédito ⇒ se liquida tras el commit (y DESPUÉS del contexto de medición). Si falla, lo
+    // liquida el barrido `store-credit-sweep`.
+    if (result.storeCredit?.cardCents === 0) await this.orders.settleStoreCreditOrder(result.orderId);
     res.status(result.reused ? 200 : 201);
     return result;
   }

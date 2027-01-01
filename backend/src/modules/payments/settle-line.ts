@@ -1,4 +1,5 @@
 import { InventoryItem, MovementReason, Prisma } from '@prisma/client';
+import { isCreditCoveredPending } from '../../common/store-credit';
 import { clearReservation, failPendingOrder, releaseReservationData, reservationGuard } from '../orders/reservation';
 import { releaseAccessoryReservations } from '../orders/accessory-stock';
 
@@ -339,9 +340,10 @@ export async function settleLineOrReplace(ctx: SettleLineContext, oiIn: SettleLi
   if (cur.status === 'reserved' && cur.reservedByOrderId && cur.reservedByOrderId !== order.id && order.userId) {
     const other = await tx.order.findUnique({
       where: { id: cur.reservedByOrderId },
-      select: { id: true, userId: true, status: true, orderNumber: true },
+      select: { id: true, userId: true, status: true, orderNumber: true, totalCents: true, creditAppliedCents: true },
     });
-    if (other && other.userId === order.userId) {
+    // §CREDITO-TIENDA §2.1: una `pending` pagada 100 % con crédito YA está pagada: ⛔ no se sustituye (esta línea busca copia).
+    if (other && other.userId === order.userId && !isCreditCoveredPending(other)) {
       if (other.status === 'settled') {
         const line = await tx.orderItem.findFirst({ where: { orderId: other.id, inventoryItemId: cur.id }, select: { id: true, orderId: true } });
         if (line) await flagOther(ctx, line, cur.id);

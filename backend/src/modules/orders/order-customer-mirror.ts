@@ -166,6 +166,7 @@ export const ORDER_FIELD_CLASS: Record<string, OrderFieldClass> = {
   discount: 'client',
   feeConvention: 'client', // §D9: lo usa el front hoy; ⛔ `stripeFeeCents` no sale
   shippingFeeCents: 'client',
+  storeCredit: 'client', // §CREDITO-TIENDA §6: cómo pagó (crédito / tarjeta)
   paymentMethod: 'client',
   payment: 'client',
   speiReceivedCents: 'client',
@@ -281,6 +282,7 @@ export const ORDER_CLASS_BY_PATH: Record<string, Record<string, OrderFieldClass>
   },
   'items[].replacement': { status: 'excluded', reason: 'excluded', refund: 'excluded' },
   'items[].replacement.refund': { amountCents: 'excluded', byTransferCents: 'excluded', transferStatus: 'excluded' },
+  storeCredit: allClient('appliedCents', 'cardCents'),
   payment: allClient('kind', 'clabe', 'bankName', 'reference', 'amountCents', 'amountRemainingCents', 'expiresAt', 'hostedInstructionsUrl'),
   pickup: allClient('address', 'whatsappUrl'),
   vaultStatus: allClient('status', 'label', 'cancelReason'),

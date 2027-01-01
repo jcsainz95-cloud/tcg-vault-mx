@@ -82,7 +82,7 @@ export interface CustomerOrderMirror {
   }[];
   vaultStatus?: { status: string; label: string; cancelReason?: string };
   vaultPieces?: { inventoryItemId: string; cardName: string; physical: { state: string }; withdrawal?: PieceWithdrawal }[];
-  refunds: { amountCents: number; state: 'pending' | 'succeeded' | 'failed'; kind: string; createdAt: string }[];
+  refunds: { amountCents: number; creditCents?: number; state: 'pending' | 'succeeded' | 'failed'; kind: string; createdAt: string }[];
   manualRefunds: { amountCents: number; state: 'pending' | 'paid' | 'cancelled' }[];
   manualRefundedCents: number;
   /** Solo reembolsos `succeeded` (dinero movido); `submitted` revelaría un faltante en curso. */
@@ -164,7 +164,7 @@ export class OrderMirrorService {
         userId: true,
         vaultPlacement: { select: { status: true, cancelReason: true } },
         items: { select: { inventoryItemId: true, replacedInventoryItemId: true, fulfillmentFailedAt: true, refund: { select: { status: true, amountCents: true, submittedAt: true, succeededAt: true } } } },
-        refunds: { orderBy: { createdAt: 'asc' }, select: { amountCents: true, status: true, kind: true, createdAt: true } },
+        refunds: { orderBy: { createdAt: 'asc' }, select: { amountCents: true, creditCents: true, status: true, kind: true, createdAt: true } },
       },
     });
     if (!order) throw new Error(`order ${orderId} not found`);
@@ -208,6 +208,8 @@ export class OrderMirrorService {
         .filter((r) => !MISSING_KINDS.has(r.kind) || r.status === 'succeeded')
         .map((r) => ({
           amountCents: r.amountCents,
+          // §CREDITO-TIENDA §6: la parte devuelta en crédito (ausente ⇒ todo por donde se pagó).
+          ...(r.creditCents > 0 ? { creditCents: r.creditCents } : {}),
           state: r.status === 'succeeded' ? 'succeeded' : r.status === 'failed' ? 'failed' : 'pending',
           kind: MISSING_KINDS.has(r.kind) ? 'refund' : r.kind,
           createdAt: r.createdAt.toISOString(),

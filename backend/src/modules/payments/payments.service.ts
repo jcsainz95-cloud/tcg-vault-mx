@@ -33,6 +33,13 @@ import { WishlistService } from '../wishlist/wishlist.service';
 import { currentPiecesOf, resolveOriginsBatch } from './refunds/origin';
 // v1.102⟨mkt-fase2⟩ (API_CONTRACT §MKT.H.6): encolado de la compra para GA4 MP / Meta CAPI, POST-COMMIT y best-effort.
 import { MeasurementService } from '../measurement/measurement.service';
+import { BusinessException } from '../../common/business.exception';
+import { cardChargeCents, isCreditCoveredPending, storeCreditSplitOf } from '../../common/store-credit';
+import { StoreCreditService, storeCreditKeys } from '../store-credit/store-credit.service';
+
+/** §CREDITO-TIENDA §2.1: el pago tardío no encontró saldo para reapartar ⇒ rollback del settle. */
+class LateCreditShortfall extends Error {}
+const LATE_NO_CREDIT_ACTION = 'order.late_nocredit_refunded';
 
 /**
  * PaymentsService — Manejo idempotente de webhooks Stripe. ARCHITECTURE §3.3, §4.3.
@@ -66,6 +73,9 @@ export class PaymentsService {
     // v1.102⟨mkt-fase2⟩ (§MKT.H.6): `@Optional()` por los tests que construyen este servicio a mano. Se llama POST-COMMIT,
     // después de `notifyOrderSettled`, y ⛔ jamás tumba ni cambia el webhook (C-B2).
     @Optional() private readonly measurement?: MeasurementService,
+    // §CREDITO-TIENDA: consumir / reapartar / devolver el apartado. `@Optional()` por los unitarios; sin él, una orden con
+    // crédito falla en voz alta (`requireCredit`).
+    @Optional() private readonly storeCredit?: StoreCreditService,
     // §BOVEDA-COBRADA-SIN-PIEZAS: lo que va POST-COMMIT de la liquidación con anomalías (cancelar el PI de la orden sustituida,
     // aviso al operador/dueño). `@Optional()` por los tests unitarios que construyen este servicio a mano.
     @Optional() private readonly reconcile?: SettleReconciliationService,
@@ -175,6 +185,7 @@ export class PaymentsService {
               };
             }),
             totalCents: order.totalCents,
+            storeCredit: storeCreditSplitOf(order),
             // 💰 v1.110.1 (§DSC.6, 914): best-effort — un fallo al leer el código deja el correo sin la línea, ⛔ sin correo no.
             discount: await this.mailDiscountOf(order).catch(() => null),
           },
@@ -349,11 +360,13 @@ export class PaymentsService {
       // menos dinero. El fallback es `??` a propósito: un `amount_received` de 0 NO cae a `amount`.
       // Stripe manda `currency` en minúsculas. NO se liquida si discrepa; se AUDITA y se retorna
       // 200 (el marcador de idempotencia queda: un evento que siempre discrepará no debe reintentar).
+      // §CREDITO-TIENDA §2: Stripe cobra `total − crédito aplicado`.
+      const expectedCents = cardChargeCents(order);
       const receivedCents = pi.amount_received ?? pi.amount;
-      if (receivedCents !== order.totalCents || pi.currency !== 'mxn') {
+      if (receivedCents !== expectedCents || pi.currency !== 'mxn') {
         this.logger.error(
           `H1: descuadre monto/moneda al liquidar el pedido ${order.orderNumber ?? order.id} ` +
-            `(${order.id}): esperado ${order.totalCents} mxn, recibido ${receivedCents} ${pi.currency}. ` +
+            `(${order.id}): esperado ${expectedCents} mxn, recibido ${receivedCents} ${pi.currency}. ` +
             'NO se liquida.',
         );
         await this.audit
@@ -364,7 +377,7 @@ export class PaymentsService {
             entityType: 'Order',
             entityId: order.id,
             after: {
-              expectedCents: order.totalCents,
+              expectedCents,
               receivedCents,
               expectedCurrency: 'mxn',
               receivedCurrency: pi.currency,
@@ -375,95 +388,7 @@ export class PaymentsService {
           );
         return;
       }
-      // v1.21-guest-checkout: SEGUNDA RUTA DE FULFILLMENT. Un pedido `direct_ship` NO deposita en
-      // bóveda (el invitado no tiene): sus piezas siguen siendo de la plataforma y avanzan por
-      // `status` hasta salir por la puerta. ARCHITECTURE §4.21c.
-      if (order.fulfillmentMode === 'direct_ship') {
-        await this.settleDirectShipOrder(order);
-        return;
-      }
-      // §BOVEDA-COBRADA-SIN-PIEZAS: cada línea pasa por `settleLineOrReplace` (misma función que `direct_ship`): reservada por esta
-      // orden ⇒ como siempre; libre ⇒ se asigna; reservada por otra orden del mismo usuario ⇒ se transfiere; no disponible ⇒ copia
-      // equivalente; sin copia ⇒ «requiere atención». ⛔ Nunca «liquidada normal» sin pieza.
-      const records: SettleRecord[] = [];
-      const supersededOrderIds: string[] = [];
-      // 💰 §BOVEDA-WA-ACC (2.2/2.9): anomalías de los renglones de accesorio de una compra a bóveda (se auditan FUERA de la tx).
-      const vaultAccessoryAnomalies: AccessorySettleAnomaly[] = [];
-      // v1.79 (M-59, §M4-VAULT.2-bis): UN instante para UN hecho — `Order.settledAt` y
-      // `VaultPlacement.createdAt` son el mismo valor, escrito explícitamente en las dos filas.
-      const now = new Date();
-      let lateDiscount = false;
-      const settled = await this.settleTx(async (tx) => {
-        records.length = 0;
-        supersededOrderIds.length = 0;
-        vaultAccessoryAnomalies.length = 0;
-        // ⭐⭐ v1.79.4 (§M4-VAULT.2-bis.1) — el settle es un CAS: el estado va en el `WHERE` (`REL-B`) y
-        // es la PRIMERA escritura de la tx. El early-return de arriba lee FUERA de la tx: dos entregas
-        // `succeeded` concurrentes (event.id distintos) lo pasan las dos; la segunda espera aquí el
-        // candado de fila de la primera y, bajo READ COMMITTED, Postgres RE-EVALÚA el `WHERE` sobre la
-        // versión confirmada ⇒ `settled` ⇒ 0 filas. `updateMany` y no `update`: sin fila, `update` lanza
-        // `P2025` ⇒ 500 ⇒ Stripe reintentaría un settle ya aplicado. El predicado es la negación
-        // EXACTA del early-return. ⭐⭐ v1.80 (§M4-VAULT.2-bis.2): el predicado es la lista CERRADA
-        // `SETTLEABLE_ORDER_STATUSES` (`pending`/`failed`) — un contracargo o reembolso confirmado mientras
-        // esta entrega esperaba el candado ⇒ 0 filas ⇒ perdedor (prueba SL-4).
-        const won = await tx.order.updateMany({
-          where: { id: order.id, status: { in: [...SETTLEABLE_ORDER_STATUSES] } },
-          data: { status: 'settled', settledAt: now },
-        });
-        if (won.count === 0) return false; // perdedor: ⛔ nada más en esta tx
-        // 💰 v1.110⟨descuentos⟩ (§DSC.5 «Consumir»): el uso del código se consume en ESTA tx, tras ganar el CAS.
-        lateDiscount = (await consumeOrderRedemption(tx, order.id, now)).late;
-        const ctx: SettleLineContext = {
-          tx,
-          order: { id: order.id, userId: order.userId, orderNumber: order.orderNumber },
-          mode: 'vault',
-          now,
-          allowReplace: true,
-          source: 'settle',
-          failedHere: new Set<string>(),
-        };
-        const lines: { orderItemId: string; inventoryItemId: string }[] = [];
-        for (const oi of order.items) {
-          const res = await settleLineOrReplace(ctx, oi);
-          records.push({ orderItemId: oi.id, inventoryItemId: res.inventoryItemId, outcome: res.outcome, changed: res.changed });
-          if (res.outcome.kind !== 'attention') lines.push({ orderItemId: oi.id, inventoryItemId: res.inventoryItemId });
-        }
-        await releaseSupersededLeftovers(tx, ctx.failedHere);
-        supersededOrderIds.push(...ctx.failedHere);
-        const anomalies = anomaliesOf(records);
-        if (anomalies.length > 0) {
-          await tx.auditLog.create({
-            data: { actorUserId: null, actorRole: null, action: 'order.settle_item_not_reserved', entityType: 'Order', entityId: order.id, after: { anomalies, needsHumanReview: anomalies.some((a) => a.outcome === 'attention') } },
-          });
-        }
-        // v1.79 (M-59) — nace la colocación, en ESTA transacción y DESPUÉS del bucle de piezas. Una línea «requiere atención» no
-        // crea fila de preparación.
-        const hasAccessories = (order.accessoryLines?.length ?? 0) > 0;
-        const placementId = await this.createVaultPlacement(tx, order, now, lines, hasAccessories);
-        // 💰 §BOVEDA-WA-ACC (2.2): en la MISMA tx — `reserved → sold` + existencias (§AC.6 (4)) y UNA fila de custodia por renglón
-        // (`skipDuplicates` ⇒ el reintento del webhook no duplica). Sin envío: `shipmentRequestId = null`.
-        if (hasAccessories && placementId) {
-          const acc = await settleAccessories(tx, order, null, now);
-          vaultAccessoryAnomalies.push(...acc.anomalies);
-          await createVaultAccessoryItems(tx, placementId, order.id, now);
-        }
-        return true;
-      });
-      // v1.79.4 — el perdedor de la carrera ⛔ no avisa: ni AV-2 ni auditoría de anomalías (su bucle no
-      // corrió). Su marcador `ProcessedStripeEvent` queda: el 200 es correcto (el settle ya está hecho).
-      if (!settled) return;
-      await this.captureStripeFee('order', order.id, order.stripePaymentIntentId);
-      if (lateDiscount) await this.auditLateDiscount(order.id);
-      await this.auditAccessoryAnomalies(order, vaultAccessoryAnomalies);
-      await this.reconcile?.afterSettle({ orderId: order.id, orderNumber: order.orderNumber, records, supersededOrderIds });
-      // v1.74 (§R) — `AV-2`, POST-COMMIT y best-effort. Las DOS ramas del settle lo mandan (bóveda
-      // aquí, `direct_ship` en `settleDirectShipOrder`): el criterio 200 no distingue por ruta de
-      // fulfillment, distingue por **quién recibe**.
-      await this.notifyOrderSettled(order);
-      // v1.102⟨mkt-fase2⟩ (§MKT.H.6): rama BÓVEDA, post-commit y best-effort.
-      await this.enqueuePurchaseMeasurement(order.id);
-      // rev v1.87⟨wishlist⟩ (816): rama BÓVEDA.
-      await this.consumeWishlist(order.id);
+      await this.settlePaidOrder(order);
       return;
     }
     // ¿Es el pago de un envío? Avanza a picking.
@@ -492,6 +417,195 @@ export class PaymentsService {
       }
       await this.captureStripeFee('shipment', shipment.id, shipment.stripePaymentIntentId);
     }
+  }
+
+  /**
+   * §CREDITO-TIENDA §2.1 — EL cuerpo de liquidación de una orden pagada, único para el webhook y para la compra 100 % con
+   * crédito (sesión, barrido): bóveda, envío directo, correos, medición y lista de deseos. Idempotente por el CAS del settle.
+   * Si el pago llegó tarde y el crédito ya no alcanza, nada se liquida y la parte de tarjeta se devuelve sola.
+   */
+  async settlePaidOrder(order: Order & { items: OrderItem[]; accessoryLines: { id: string }[] }): Promise<void> {
+    try {
+      // v1.21-guest-checkout: SEGUNDA RUTA DE FULFILLMENT. Un pedido `direct_ship` NO deposita en
+      // bóveda (el invitado no tiene): sus piezas siguen siendo de la plataforma y avanzan por
+      // `status` hasta salir por la puerta. ARCHITECTURE §4.21c.
+      if (order.fulfillmentMode === 'direct_ship') await this.settleDirectShipOrder(order);
+      else await this.settleVaultOrder(order);
+    } catch (e) {
+      if (!(e instanceof LateCreditShortfall)) throw e;
+      await this.refundLateWithoutCredit(order);
+    }
+  }
+
+  /** §CREDITO-TIENDA §2.1/§2.2 — liquida por id una orden `pending` pagada 100 % con crédito (sin PaymentIntent). */
+  async settleCreditCoveredOrder(orderId: string): Promise<void> {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: { items: true, accessoryLines: { select: { id: true } } },
+    });
+    if (!order || !isCreditCoveredPending(order)) return;
+    await this.settlePaidOrder(order);
+  }
+
+  private requireCredit(): StoreCreditService {
+    if (!this.storeCredit) throw new Error('StoreCreditService no inyectado: una orden con crédito no se puede liquidar sin él');
+    return this.storeCredit;
+  }
+
+  /** §2.1 «Consumir»: `released` ⇒ pago tardío: reaparta (CAS) y consume; sin saldo ⇒ `LateCreditShortfall` (rollback). */
+  private async consumeStoreCredit(tx: Prisma.TransactionClient, order: Order): Promise<void> {
+    if (!(order.creditAppliedCents > 0)) return;
+    const credit = this.requireCredit();
+    const res = await credit.consume(tx, { orderId: order.id });
+    if (res.status === 'no_hold') throw new Error(`store-credit: la orden ${order.id} lleva crédito y no tiene apartado`);
+    if (res.status !== 'released') return;
+    // Si ya se devolvió la tarjeta por falta de saldo, esta orden no se liquida nunca (aunque luego haya saldo).
+    const refunded = await tx.auditLog.findFirst({ where: { action: LATE_NO_CREDIT_ACTION, entityId: order.id }, select: { id: true } });
+    if (refunded) throw new LateCreditShortfall();
+    try {
+      await credit.rehold(tx, { orderId: order.id });
+    } catch (e) {
+      if (e instanceof BusinessException) throw new LateCreditShortfall();
+      throw e;
+    }
+    await credit.consume(tx, { orderId: order.id });
+  }
+
+  /** §2.1 — pago tardío sin saldo: la orden sigue `failed` y TODA la parte de tarjeta se devuelve (llave `late-nocredit:`). */
+  private async refundLateWithoutCredit(order: Order): Promise<void> {
+    const cardCents = cardChargeCents(order);
+    this.logger.error(`store-credit: pago tardío sin crédito en ${order.orderNumber ?? order.id}; NO se liquida y se devuelven ${cardCents}c a la tarjeta`);
+    if (cardCents <= 0 || !order.stripePaymentIntentId) return;
+    try {
+      await this.stripe.createRefund({
+        paymentIntentId: order.stripePaymentIntentId,
+        amountCents: cardCents,
+        idempotencyKey: `late-nocredit:${order.id}`,
+        metadata: { orderId: order.id, kind: 'late_nocredit' },
+      });
+    } catch (e) {
+      // Ya devuelto (la memoria de idempotencia de Stripe caducó): es el estado que se buscaba. Lo demás se reintenta.
+      if ((e as { code?: string }).code !== 'charge_already_refunded') throw e;
+    }
+    await this.audit.log({ actorUserId: null, actorRole: null, action: LATE_NO_CREDIT_ACTION, entityType: 'Order', entityId: order.id, after: { cardCents } });
+  }
+
+  /**
+   * §CREDITO-TIENDA §2.1/§4 — `charge.refunded` TOTAL, en su tx: orden sin liquidar ⇒ libera el apartado; consumido ⇒ vuelve
+   * `K − C` (llave `order-refunded:`). `C` = lo ya abonado más lo comprometido en filas vivas aún sin abonar.
+   * ⛔ Un contracargo no devuelve crédito.
+   */
+  private async returnCreditOnFullRefund(tx: Prisma.TransactionClient, orderId: string): Promise<void> {
+    const [row] = await tx.$queryRaw<{ userId: string | null; status: string; creditAppliedCents: number }[]>`
+      SELECT "userId", status::text AS status, "creditAppliedCents" FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
+    if (!row?.userId || !(row.creditAppliedCents > 0) || row.status === 'chargeback') return;
+    const hold = await tx.storeCreditHold.findUnique({ where: { orderId } });
+    if (!hold) return;
+    const credit = this.requireCredit();
+    if (hold.status === 'reserved') {
+      await credit.release(tx, { orderId });
+      return;
+    }
+    if (hold.status !== 'consumed') return;
+    const granted = await tx.storeCreditEntry.findMany({
+      where: { orderId, kind: 'devolucion' },
+      select: { amountCents: true, paymentRefundId: true, idempotencyKey: true },
+    });
+    const grantedRows = new Set(granted.flatMap((g) => [g.paymentRefundId ? storeCreditKeys.paymentRefund(g.paymentRefundId) : null, g.idempotencyKey]));
+    const live = await tx.paymentRefund.findMany({ where: { orderId, status: { not: 'failed' }, creditCents: { gt: 0 } }, select: { id: true, creditCents: true } });
+    const returned =
+      granted.reduce((a, g) => a + g.amountCents, 0) +
+      live.filter((r) => !grantedRows.has(storeCreditKeys.paymentRefund(r.id))).reduce((a, r) => a + r.creditCents, 0);
+    const remaining = hold.amountCents - returned;
+    if (remaining <= 0) return;
+    await credit.refund(tx, { userId: row.userId, orderId, amountCents: remaining, idempotencyKey: storeCreditKeys.orderRefunded(orderId) });
+  }
+
+  private async settleVaultOrder(order: Order & { items: OrderItem[]; accessoryLines: { id: string }[] }): Promise<void> {
+    // §BOVEDA-COBRADA-SIN-PIEZAS: cada línea pasa por `settleLineOrReplace` (misma función que `direct_ship`): reservada por esta
+    // orden ⇒ como siempre; libre ⇒ se asigna; reservada por otra orden del mismo usuario ⇒ se transfiere; no disponible ⇒ copia
+    // equivalente; sin copia ⇒ «requiere atención». ⛔ Nunca «liquidada normal» sin pieza.
+    const records: SettleRecord[] = [];
+    const supersededOrderIds: string[] = [];
+    // 💰 §BOVEDA-WA-ACC (2.2/2.9): anomalías de los renglones de accesorio de una compra a bóveda (se auditan FUERA de la tx).
+    const vaultAccessoryAnomalies: AccessorySettleAnomaly[] = [];
+    // v1.79 (M-59, §M4-VAULT.2-bis): UN instante para UN hecho — `Order.settledAt` y
+    // `VaultPlacement.createdAt` son el mismo valor, escrito explícitamente en las dos filas.
+    const now = new Date();
+    let lateDiscount = false;
+    const settled = await this.settleTx(async (tx) => {
+      records.length = 0;
+      supersededOrderIds.length = 0;
+      vaultAccessoryAnomalies.length = 0;
+      // ⭐⭐ v1.79.4 (§M4-VAULT.2-bis.1) — el settle es un CAS: el estado va en el `WHERE` (`REL-B`) y
+      // es la PRIMERA escritura de la tx. El early-return de arriba lee FUERA de la tx: dos entregas
+      // `succeeded` concurrentes (event.id distintos) lo pasan las dos; la segunda espera aquí el
+      // candado de fila de la primera y, bajo READ COMMITTED, Postgres RE-EVALÚA el `WHERE` sobre la
+      // versión confirmada ⇒ `settled` ⇒ 0 filas. `updateMany` y no `update`: sin fila, `update` lanza
+      // `P2025` ⇒ 500 ⇒ Stripe reintentaría un settle ya aplicado. El predicado es la negación
+      // EXACTA del early-return. ⭐⭐ v1.80 (§M4-VAULT.2-bis.2): el predicado es la lista CERRADA
+      // `SETTLEABLE_ORDER_STATUSES` (`pending`/`failed`) — un contracargo o reembolso confirmado mientras
+      // esta entrega esperaba el candado ⇒ 0 filas ⇒ perdedor (prueba SL-4).
+      const won = await tx.order.updateMany({
+        where: { id: order.id, status: { in: [...SETTLEABLE_ORDER_STATUSES] } },
+        data: { status: 'settled', settledAt: now, ...(isCreditCoveredPending(order) ? { stripeFeeCents: 0 } : {}) },
+      });
+      if (won.count === 0) return false; // perdedor: ⛔ nada más en esta tx
+      // §CREDITO-TIENDA §2.1: el apartado se consume en ESTA tx (un pago tardío lo reaparta, o revierte todo).
+      await this.consumeStoreCredit(tx, order);
+      // 💰 v1.110⟨descuentos⟩ (§DSC.5 «Consumir»): el uso del código se consume en ESTA tx, tras ganar el CAS.
+      lateDiscount = (await consumeOrderRedemption(tx, order.id, now)).late;
+      const ctx: SettleLineContext = {
+        tx,
+        order: { id: order.id, userId: order.userId, orderNumber: order.orderNumber },
+        mode: 'vault',
+        now,
+        allowReplace: true,
+        source: 'settle',
+        failedHere: new Set<string>(),
+      };
+      const lines: { orderItemId: string; inventoryItemId: string }[] = [];
+      for (const oi of order.items) {
+        const res = await settleLineOrReplace(ctx, oi);
+        records.push({ orderItemId: oi.id, inventoryItemId: res.inventoryItemId, outcome: res.outcome, changed: res.changed });
+        if (res.outcome.kind !== 'attention') lines.push({ orderItemId: oi.id, inventoryItemId: res.inventoryItemId });
+      }
+      await releaseSupersededLeftovers(tx, ctx.failedHere);
+      supersededOrderIds.push(...ctx.failedHere);
+      const anomalies = anomaliesOf(records);
+      if (anomalies.length > 0) {
+        await tx.auditLog.create({
+          data: { actorUserId: null, actorRole: null, action: 'order.settle_item_not_reserved', entityType: 'Order', entityId: order.id, after: { anomalies, needsHumanReview: anomalies.some((a) => a.outcome === 'attention') } },
+        });
+      }
+      // v1.79 (M-59) — nace la colocación, en ESTA transacción y DESPUÉS del bucle de piezas. Una línea «requiere atención» no
+      // crea fila de preparación.
+      const hasAccessories = (order.accessoryLines?.length ?? 0) > 0;
+      const placementId = await this.createVaultPlacement(tx, order, now, lines, hasAccessories);
+      // 💰 §BOVEDA-WA-ACC (2.2): en la MISMA tx — `reserved → sold` + existencias (§AC.6 (4)) y UNA fila de custodia por renglón
+      // (`skipDuplicates` ⇒ el reintento del webhook no duplica). Sin envío: `shipmentRequestId = null`.
+      if (hasAccessories && placementId) {
+        const acc = await settleAccessories(tx, order, null, now);
+        vaultAccessoryAnomalies.push(...acc.anomalies);
+        await createVaultAccessoryItems(tx, placementId, order.id, now);
+      }
+      return true;
+    });
+    // v1.79.4 — el perdedor de la carrera ⛔ no avisa: ni AV-2 ni auditoría de anomalías (su bucle no
+    // corrió). Su marcador `ProcessedStripeEvent` queda: el 200 es correcto (el settle ya está hecho).
+    if (!settled) return;
+    await this.captureStripeFee('order', order.id, order.stripePaymentIntentId);
+    if (lateDiscount) await this.auditLateDiscount(order.id);
+    await this.auditAccessoryAnomalies(order, vaultAccessoryAnomalies);
+    await this.reconcile?.afterSettle({ orderId: order.id, orderNumber: order.orderNumber, records, supersededOrderIds });
+    // v1.74 (§R) — `AV-2`, POST-COMMIT y best-effort. Las DOS ramas del settle lo mandan (bóveda
+    // aquí, `direct_ship` en `settleDirectShipOrder`): el criterio 200 no distingue por ruta de
+    // fulfillment, distingue por **quién recibe**.
+    await this.notifyOrderSettled(order);
+    // v1.102⟨mkt-fase2⟩ (§MKT.H.6): rama BÓVEDA, post-commit y best-effort.
+    await this.enqueuePurchaseMeasurement(order.id);
+    // rev v1.87⟨wishlist⟩ (816): rama BÓVEDA.
+    await this.consumeWishlist(order.id);
   }
 
   /**
@@ -700,10 +814,13 @@ export class PaymentsService {
         data: {
           status: 'settled',
           settledAt: now,
+          ...(isCreditCoveredPending(order) ? { stripeFeeCents: 0 } : {}),
           ...(card ? { paymentMethodBrand: card.brand, paymentMethodLast4: card.last4 } : {}),
         },
       });
       if (won.count === 0) return false;
+      // §CREDITO-TIENDA §2.1 (rama envío directo): consume el apartado, igual que la de bóveda.
+      await this.consumeStoreCredit(tx, order);
       // 💰 v1.110⟨descuentos⟩ (§DSC.5 «Consumir»): rama directo, misma regla que la de bóveda.
       lateDiscount = (await consumeOrderRedemption(tx, order.id, now)).late;
       // §BOVEDA-COBRADA-SIN-PIEZAS: la MISMA función que la bóveda (⛔ no dos cuerpos). Reservada por esta orden ⇒ `picking`;
@@ -1062,6 +1179,7 @@ export class PaymentsService {
           where: { id: order.id, status: { in: [...CHARGE_REFUNDED_SOURCE_STATUSES] } },
           data: { status: 'refunded', refundedAt: new Date() },
         });
+        if (order.creditAppliedCents > 0) await this.returnCreditOnFullRefund(tx, order.id);
         return { transitioned: moved.count === 1, statusUnderLock: pass.orderStatusUnderLock, closed: pass.closedShipmentIds ?? [] };
       },
       { maxWait: 10_000, timeout: 30_000 },
@@ -1100,13 +1218,18 @@ export class PaymentsService {
         this.logger.warn(`order notice mail skipped for ${order.id}: no recipient email`);
         return null;
       }
+      // §CREDITO-TIENDA: lo devuelto = tarjeta + crédito consumido (un apartado liberado no se «devuelve» aquí).
+      const hold = order.creditAppliedCents > 0 ? await this.prisma.storeCreditHold.findUnique({ where: { orderId: order.id }, select: { status: true } }) : null;
+      const creditCents = hold?.status === 'consumed' ? order.creditAppliedCents : 0;
+      const cardCents = order.creditAppliedCents > 0 ? cardChargeCents(order) : order.totalCents;
       return {
         ...orderRefundedTemplate(
           {
             orderNumber: order.orderNumber ?? '',
             // Invitado ⇒ `null` ⇒ sin CTA: el detalle del pedido exige sesión.
             orderId: order.guestEmail ? null : order.id,
-            totalCents: order.totalCents,
+            totalCents: cardCents + creditCents,
+            ...(creditCents > 0 ? { storeCredit: { cardCents, creditCents } } : {}),
             // ⭐ v1.80.4 (§M4-SHIP.18.6): variante `vault` de `AV-3`.
             vault: vaultVariant,
             viaSpei: order.paymentMethod === 'spei',
@@ -1135,6 +1258,10 @@ export class PaymentsService {
       include: { items: true, accessoryLines: { select: { id: true } } },
     });
     if (!order) return;
+    // §CREDITO-TIENDA §2.1: en un contracargo el apartado vivo pasa a consumido; ⛔ nada se devuelve solo.
+    if (order.creditAppliedCents > 0) {
+      await this.prisma.$transaction((tx) => this.requireCredit().consume(tx, { orderId: order.id }));
+    }
     switch (order.fulfillmentMode) {
       case 'direct_ship':
         return this.onChargeDisputeDirectShip(order);
