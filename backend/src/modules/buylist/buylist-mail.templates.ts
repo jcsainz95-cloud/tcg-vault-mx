@@ -921,6 +921,8 @@ export interface SellOfferReminderParams {
   buyLineCount: number;
   /** ⚠️ SOLO el neto: es el único monto vinculante, y repetir la resta lo volvería una oferta nueva. */
   netCents: number;
+  /** §CREDITO-TIENDA: el neto en crédito; `null`/ausente ⇒ la oferta no trae crédito. */
+  creditNetCents?: number | null;
   deadlineAt: Date;
   /** Solo en `ship`: paquetería y número de guía, para que pueda usarlos. */
   carrier?: string | null;
@@ -979,11 +981,14 @@ export function sellOfferReminderTemplate(
   const frozenCount = en
     ? `${params.buyLineCount} card(s), only if they arrive Near Mint`
     : `${params.buyLineCount} carta(s), siempre que lleguen en Near Mint`;
-  const netLabel = en ? 'DEPOSITED TO YOU' : 'SE TE DEPOSITAN';
+  // §CREDITO-TIENDA: con crédito no se afirma solo un depósito; van las dos cantidades.
+  const withCredit = params.creditNetCents != null;
+  const netLabel = withCredit ? (en ? 'BY BANK TRANSFER' : 'POR TRANSFERENCIA') : en ? 'DEPOSITED TO YOU' : 'SE TE DEPOSITAN';
   const netAmount = money(params.netCents, l);
+  const creditLine = withCredit ? `${en ? 'STORE CREDIT' : 'CRÉDITO EN TIENDA'}: ${money(params.creditNetCents as number, l)}` : '';
   // §31.6f — la frase del plazo, partida en tres para pintar el token en bermellón **sin reescribirla**.
   const expiresPre = en ? 'Expires ' : 'Vence el ';
-  const frozen = `${frozenHead}\n${frozenCount}\n${netLabel}: ${netAmount}\n${expiresPre}${deadline}`;
+  const frozen = `${frozenHead}\n${frozenCount}\n${netLabel}: ${netAmount}\n${creditLine ? `${creditLine}\n` : ''}${expiresPre}${deadline}`;
 
   const ask = accept
     ? en
@@ -1050,6 +1055,7 @@ export function sellOfferReminderTemplate(
     // edita. Es el mismo patrón de la resta con la lista de sustraendos vacía: el neto conserva su
     // regla de tinta, que es la única del correo.
     totalsRows([], { label: netLabel, amount: netAmount }),
+    ...(creditLine ? [spacerRow(8), proseRow(creditLine)] : []),
     spacerRow(24),
     deadlineRow(expiresPre, deadline, ''),
     // §25.4.3 — «2b lleva el número de guía en mono seleccionable»: el dato que se copia.

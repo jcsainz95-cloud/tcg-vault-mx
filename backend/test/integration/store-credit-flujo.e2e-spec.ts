@@ -34,7 +34,7 @@ describe('§CREDITO-TIENDA — de punta a punta (Postgres real)', () => {
   const setDial = (key: string, value: string | number) =>
     h.prisma.configSetting.upsert({ where: { key }, create: { key, valueJson: value }, update: { valueJson: value } });
 
-  const ok = async (method: 'GET' | 'POST' | 'PATCH', path: string, token?: string, json?: unknown) => {
+  const ok = async (method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string, token?: string, json?: unknown) => {
     const res = await h.api(method, path, { token, json });
     if (res.status >= 300) throw new Error(`${method} ${path} → ${res.status} ${res.text}`);
     return res.body as any;
@@ -176,6 +176,15 @@ describe('§CREDITO-TIENDA — de punta a punta (Postgres real)', () => {
     expect((await orderOf(s.orderId)).status).toBe('settled');
     await cuadre(p.id, 0);
 
+    // Panel y reporte antes de devolver nada.
+    const adminOrder = (id: string) => ok('GET', `/admin/orders/${id}`, db.adminToken);
+    expect(await adminOrder(s.orderId)).toMatchObject({
+      refundTotals: { cardCents: 0, creditCents: 0 },
+      refundPreview: { cardCents: T - K, creditCents: K },
+    });
+    const byChannel = async () => (await ok('GET', '/admin/reports/sales', db.adminToken)).totals.refunds.byChannel;
+    const channelsBefore = await byChannel();
+
     // 3. Reembolso parcial: una carta falta al guardar en bóveda ⇒ «Por reponer» ⇒ se devuelve su dinero.
     const drawer = await db.mkDrawer();
     const placement = await h.prisma.vaultPlacement.findUniqueOrThrow({ where: { orderId: s.orderId }, include: { items: { orderBy: { id: 'asc' } } } });
@@ -194,6 +203,21 @@ describe('§CREDITO-TIENDA — de punta a punta (Postgres real)', () => {
     expect(refunded.status).toBe(200);
     expect((h.stripe.refundsByIntent.get(pi) ?? []).map((r) => r.amountCents)).toEqual([A - part]);
     await cuadre(p.id, part);
+
+    // Cada vía por separado: filas, totales del pedido, lo que queda y la ficha 360.
+    const afterPartial = await adminOrder(s.orderId);
+    expect(afterPartial.refunds).toMatchObject([{ amountCents: A, creditCents: part, cardCents: A - part }]);
+    expect(afterPartial.refundTotals).toEqual({ cardCents: A - part, creditCents: part });
+    const preview = { cardCents: T - K - (A - part), creditCents: K - part };
+    expect(afterPartial.refundPreview).toEqual(preview);
+    const overview = await ok('GET', `/admin/users/${p.id}/overview`, db.adminToken);
+    expect(overview.refunds.items).toMatchObject([{ channel: 'card', amountCents: A, creditCents: part }]);
+    const channelsAfter = await byChannel();
+    expect({
+      card: channelsAfter.card.amountCents - channelsBefore.card.amountCents,
+      spei: channelsAfter.spei.amountCents - channelsBefore.spei.amountCents,
+      credit: channelsAfter.credit.amountCents - channelsBefore.credit.amountCents,
+    }).toEqual({ card: A - part, spei: 0, credit: part });
 
     // 4. Otra venta y compra de una sola pieza pagada 100 % con crédito.
     const second = await vende(p, 4);
@@ -220,6 +244,14 @@ describe('§CREDITO-TIENDA — de punta a punta (Postgres real)', () => {
     // 6. Y el total de la compra mixta: cada vía recupera exactamente lo que puso.
     const rest1 = await db.m3Refund(s.orderId, { reason: 'reembolso total', confirmPiecesWithCustomer: true });
     expect(rest1.status).toBe(201);
+    // La fila escrita es la que anunció la vista previa.
+    expect(rest1.body.refund).toMatchObject({ amountCents: T - A, ...preview });
+    const closed = await adminOrder(s.orderId);
+    expect(closed.refundPreview).toBeNull();
+    expect(closed.refundTotals).toEqual({ cardCents: T - K, creditCents: K });
+    const mine = (await ok('GET', `/orders/${s.orderId}`, p.token)).refunds as { amountCents: number; creditCents: number; cardCents: number }[];
+    expect(mine.length).toBeGreaterThan(0);
+    for (const r of mine) expect(r.cardCents).toBe(r.amountCents - r.creditCents);
     await cuadre(p.id, before + (K - part));
     const card = (h.stripe.refundsByIntent.get(pi) ?? []).reduce((a, r) => a + r.amountCents, 0);
     expect(card + K).toBe(T);
@@ -267,6 +299,28 @@ describe('§CREDITO-TIENDA — de punta a punta (Postgres real)', () => {
     const live = await h.prisma.paymentRefund.findFirstOrThrow({ where: { orderId: order.id, status: 'submitted' } });
     expect(live).toMatchObject({ amountCents: A, creditCents: row.creditCents });
     await cuadre(c.user.id, row.creditCents);
+  });
+
+  it('💰 `store_credit_scope = []` frena el gasto nuevo sin romper la cotización ni la compra con tarjeta', async () => {
+    const p = await persona();
+    await h.prisma.$transaction((tx) => credit.adjust(tx, { userId: p.id, amountCents: 5000, reason: 'siembra', clientRequestId: randomUUID(), actorUserId: db.adminId }));
+    const before = await h.prisma.configSetting.findUnique({ where: { key: 'store_credit_scope' } });
+    const ids = [await pieza()];
+    try {
+      await ok('PUT', '/admin/settings', db.adminToken, { storeCreditScope: [] });
+      const q = await quote(p, ids);
+      const total = q.breakdown.totalCents as number;
+      expect(q.storeCredit).toMatchObject({ balanceCents: 5000, eligibleCents: 0, appliedCents: 0, cardCents: total, scope: [], unavailableReason: 'nothing_eligible' });
+      const stale = await h.api('POST', '/checkout/session', { token: p.token, json: { inventoryItemIds: ids, useStoreCredit: true, expectedCreditCents: 5000 } });
+      expect([stale.status, (stale.body as any).error.code, (stale.body as any).error.details]).toEqual([409, 'STORE_CREDIT_CHANGED', { appliedCents: 0, cardCents: total }]);
+      const s = await session(p, ids, 0);
+      expect(s.stripe.paymentIntentId).toBeDefined();
+      expect((await orderOf(s.orderId)).creditAppliedCents).toBe(0);
+      await cuadre(p.id, 5000);
+    } finally {
+      if (before) await setDial('store_credit_scope', before.valueJson as string);
+      else await h.prisma.configSetting.deleteMany({ where: { key: 'store_credit_scope' } });
+    }
   });
 
   it('`seedE2E` no truena si un usuario fijo ya tiene abonos', async () => {

@@ -37,7 +37,7 @@ export interface SalesFigures {
     count: number;
     amountCents: number;
     netCents: number;
-    byChannel: { card: { count: number; amountCents: number }; spei: { count: number; amountCents: number } };
+    byChannel: { card: { count: number; amountCents: number }; spei: { count: number; amountCents: number }; credit: { count: number; amountCents: number } };
   };
   netSalesAfterRefundsCents: number;
   pieces: number;
@@ -61,6 +61,8 @@ export interface FiguresAcc {
   cardAmountCents: number;
   speiCount: number;
   speiAmountCents: number;
+  creditCount: number;
+  creditAmountCents: number;
   pnl: PnlComponents | null;
   buylistPaidCount: number;
   buylistPaidNetCents: number;
@@ -80,6 +82,8 @@ export function emptyAcc(): FiguresAcc {
     cardAmountCents: 0,
     speiCount: 0,
     speiAmountCents: 0,
+    creditCount: 0,
+    creditAmountCents: 0,
     pnl: null,
     buylistPaidCount: 0,
     buylistPaidNetCents: 0,
@@ -100,12 +104,17 @@ export function addRefund(acc: FiguresAcc, r: RefundRow): void {
   acc.refundCount += 1;
   acc.refundAmountCents += r.amountCents;
   acc.refundNetCents += r.netCents;
+  // §CREDITO-TIENDA §6: cada parte en su vía; `count` de una vía = filas con importe > 0 en ella (una mixta cuenta en dos).
+  const credit = r.creditCents ?? 0;
+  acc.creditAmountCents += credit;
+  if (credit > 0) acc.creditCount += 1;
+  const rest = r.amountCents - credit;
   if (r.channel === 'card') {
-    acc.cardCount += 1;
-    acc.cardAmountCents += r.amountCents;
-  } else {
-    acc.speiCount += 1;
-    acc.speiAmountCents += r.amountCents;
+    acc.cardAmountCents += rest;
+    if (rest > 0) acc.cardCount += 1;
+  } else if (r.channel === 'spei') {
+    acc.speiAmountCents += rest;
+    if (rest > 0) acc.speiCount += 1;
   }
 }
 
@@ -135,6 +144,7 @@ export function finish(acc: FiguresAcc): SalesFigures {
       byChannel: {
         card: { count: acc.cardCount, amountCents: acc.cardAmountCents },
         spei: { count: acc.speiCount, amountCents: acc.speiAmountCents },
+        credit: { count: acc.creditCount, amountCents: acc.creditAmountCents },
       },
     },
     netSalesAfterRefundsCents: acc.netSalesCents - acc.refundNetCents,

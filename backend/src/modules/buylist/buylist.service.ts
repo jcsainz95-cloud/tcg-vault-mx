@@ -3571,7 +3571,7 @@ export class BuylistService implements OnModuleInit {
       // oferta que espera autorización **no existe para él** (D13/D24), y una cancelada se limpió.
       // ⚠️ NUNCA lleva `offerState` ni ninguna cifra interna de la mesa.
       // ⭐ BSD-1.4 punto 8: en un cierre redactado la oferta NO viaja (sus cifras y su `terms.rule`, que las lleva en prosa).
-      offer: redactMoney ? null : this.offerPublicDTO({ ...req, locale: req.user?.locale ?? null }, req.items),
+      offer: redactMoney ? null : this.offerPublicDTO({ ...req, locale: req.user?.locale ?? null }, req.items, storeCredit != null),
     };
   }
 
@@ -6251,12 +6251,13 @@ export class BuylistService implements OnModuleInit {
       });
     });
     if (!row) throw BusinessException.notFound();
+    const withCredit = sellStoreCreditOf(row, row.items, (await this.storeCreditConfig()).enabled) != null;
     return {
       sellRequestId: row.id,
       status: row.status as 'aceptada' | 'rechazada',
       ...(row.acceptedAt ? { acceptedAt: row.acceptedAt } : {}),
       isTerminal: isTerminalSellRequestStatus(row.status),
-      offer: this.offerPublicDTO({ ...row, locale: row.user?.locale ?? null }, row.items),
+      offer: this.offerPublicDTO({ ...row, locale: row.user?.locale ?? null }, row.items, withCredit),
     };
   }
 
@@ -6318,6 +6319,8 @@ export class BuylistService implements OnModuleInit {
       locale?: string | null;
     },
     items: Parameters<BuylistService['itemDTO']>[0][],
+    /** §CREDITO-TIENDA: la oferta trae crédito ⇒ la regla no afirma un depósito (la MISMA frase que el correo). */
+    withCredit = false,
   ) {
     if (req.offerState !== 'sent' || req.offerSentAt == null) return null;
     // ⚠️ v1.51.15 — **UNA sola llamada, para el bloque legal Y para cada línea.** No son dos renders
@@ -6331,7 +6334,7 @@ export class BuylistService implements OnModuleInit {
     // emiten en el desglose, no una segunda lectura de la fila. La prosa dice *«se te depositan X»*
     // y el `AmountBreakdown` dice `netCents`: si salieran de dos expresiones distintas, un cambio en
     // una **haría que la pantalla se contradijera a sí misma** sobre una cifra vinculante.
-    const terms = offerTermsCopy(req.locale, { shippingFeeCents, netCents });
+    const terms = offerTermsCopy(req.locale, { shippingFeeCents, netCents }, withCredit);
     return {
       sentAt: req.offerSentAt,
       grossCents: req.offerGrossCents ?? 0,

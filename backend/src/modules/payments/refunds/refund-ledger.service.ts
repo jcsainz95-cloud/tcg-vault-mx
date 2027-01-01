@@ -158,6 +158,8 @@ export interface PaymentRefundDTO {
   amountCents: number;
   /** §CREDITO-TIENDA §6: la parte de `amountCents` que vuelve como crédito (a Stripe va el resto). */
   creditCents: number;
+  /** §CREDITO-TIENDA: `amountCents − creditCents`, lo que va a la tarjeta. */
+  cardCents: number;
   missingReason: MissingReason | null;
   /** v1.82 (§PNL.2, aditivo): por qué se reembolsó una carta YA ENTREGADA (`item_delivered`); `null` en los demás. */
   deliveredReason: ShippedRefundReason | null;
@@ -963,6 +965,7 @@ export class RefundLedgerService {
       status: r.status,
       amountCents: r.amountCents,
       creditCents: r.creditCents ?? 0,
+      cardCents: r.amountCents - (r.creditCents ?? 0),
       missingReason: r.missingReason,
       deliveredReason: r.deliveredReason ?? null,
       requestedAt: r.createdAt.toISOString(),

@@ -373,6 +373,11 @@ describe('§CREDITO-TIENDA §4/§7/§8 — reembolsos, baja y finanzas (Postgres
     const av15 = bandeja.find((m) => /ya fue depositado/.test(m.subject))!;
     expect(av15.text).toContain(`TE DEPOSITAMOS: $${(transfer / 100).toFixed(2)}`);
     expect(av15.text).toContain('A TU CRÉDITO');
+    // §CREDITO-TIENDA: el cliente y el panel leen la parte transferida sin restar.
+    const mine = await h.api('GET', `/orders/${s.vo.order.id}`, { token: await db.loginCustomer(s.u.email as string) });
+    expect((mine.body as any).manualRefunds).toEqual([{ amountCents: 52885, creditCents: creditPart, transferCents: transfer, state: 'paid' }]);
+    const panel = (await db.adminOrder(s.vo.order.id)).body as any;
+    expect(panel.refundTotals).toEqual({ cardCents: transfer, creditCents: creditPart });
   });
 
   it('C24 💰 — retiro ENTREGADO de una compra con crédito: SPEI solo el resto; el total posterior no pasa ninguna vía', async () => {

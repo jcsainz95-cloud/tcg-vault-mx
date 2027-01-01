@@ -125,7 +125,7 @@ describe('§AN fase A — cifras por día (Postgres real)', () => {
     // Lunes: O1 + O3 (hoy `refunded`) + O2 — O3 sigue ahí con su cobrado y su venta.
     expect(row('2021-03-01')).toMatchObject({ orders: 3, chargedCents: 12100 + 12201 + 36300, netSalesCents: 10000 + 10001 + 20000, refunds: { count: 0 } });
     // Miércoles: 1 reembolso, sin pedidos; la venta neta baja EXACTAMENTE su parte sin IVA.
-    expect(row('2021-03-03').refunds).toEqual({ count: 1, amountCents: 12201, netCents: 10001, byChannel: { card: { count: 1, amountCents: 12201 }, spei: { count: 0, amountCents: 0 } } });
+    expect(row('2021-03-03').refunds).toEqual({ count: 1, amountCents: 12201, netCents: 10001, byChannel: { card: { count: 1, amountCents: 12201 }, spei: { count: 0, amountCents: 0 }, credit: { count: 0, amountCents: 0 } } });
     expect(row('2021-03-03').netSalesAfterRefundsCents).toBe(-10001);
     // Jueves: el de una carta de O4; O4 sigue contado el martes.
     expect(row('2021-03-04').refunds).toMatchObject({ count: 1, amountCents: 9670, netCents: 6720 });

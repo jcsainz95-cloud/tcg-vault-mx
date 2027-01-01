@@ -27,7 +27,7 @@ import { applyVaultAccessoryRefund, guardVaultAccessoryRefund, lockBundleLines, 
 import { FullRefundService, VaultPieceState } from '../payments/refunds/full-refund.service';
 import { NON_FAILED, PaymentRefundDTO, RefundLedgerService } from '../payments/refunds/refund-ledger.service';
 import { ACCEPTED_SHIPPED_REFUND_REASONS } from '../../common/business-rules';
-import { refundCreditContext } from '../payments/refunds/refund-credit';
+import { refundCreditContext, paymentRefundChain, splitSequence } from '../payments/refunds/refund-credit';
 import { DeliveredRefundView, deliveredLinesOf, deliveredRefundDecision, deliveredRefundViewOf, parseItemDeliveredBody } from './item-delivered-refund';
 import { OrderAccessoryLineDTO, accessoryDeliveredRefundOf } from './accessory-lines-view';
 import { AccessoryLineMirrorDTO, accessoryLinesMirror } from './order-customer-mirror';
@@ -98,6 +98,29 @@ export class OrderRefundService {
       state: p.state,
       pendingConfirmation: p.pendingConfirmation,
     }));
+  }
+
+  /**
+   * 💰 §CREDITO-TIENDA §6 — `refundTotals` y `refundPreview` del panel (`null` en un pedido sin crédito). Solo lectura.
+   * `refundTotals`: lo ya devuelto O comprometido, con los `R`/`C` de §4. `refundPreview`: el reparto de lo que devolvería
+   * «Reembolsar» ahora, con la misma cuenta que `requestFullRefund` y `createRows`; `null` si no queda nada.
+   */
+  async creditRefundView(orderId: string): Promise<{
+    refundTotals: { cardCents: number; creditCents: number } | null;
+    refundPreview: { cardCents: number; creditCents: number } | null;
+  }> {
+    const order = await this.prisma.order.findUnique({ where: { id: orderId } });
+    const db = this.prisma as unknown as Prisma.TransactionClient;
+    const key = `order-full:${orderId}`;
+    const chain = paymentRefundChain({ id: key, idempotencyKey: key });
+    const ctx = order?.creditAppliedCents ? await refundCreditContext(db, orderId, { reclaim: [chain] }) : null;
+    if (!order || !ctx) return { refundTotals: null, refundPreview: null };
+    const refundTotals = { cardCents: ctx.priorCents - ctx.priorCreditCents, creditCents: ctx.priorCreditCents };
+    const nonFailed = await this.prisma.paymentRefund.findMany({ where: { orderId, ...NON_FAILED } });
+    const { amountCents } = orderFullRefundComponents(order, [...nonFailed, ...ctx.extraRows]);
+    if (amountCents <= 0) return { refundTotals, refundPreview: null };
+    const [split] = splitSequence(ctx, [amountCents], [chain]);
+    return { refundTotals, refundPreview: { cardCents: split.cardCents, creditCents: split.creditCents } };
   }
 
   async requestFullRefund(

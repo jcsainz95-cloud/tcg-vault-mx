@@ -18,6 +18,8 @@ export interface SellStoreCreditDTO {
   shippingFeeCents: number;
   netCents: number;
   canChoose: boolean;
+  /** Por qué `canChoose=false`: `settled` (pagada o cerrada), `locked` (CLABE revelada); `null` si puede elegir. */
+  cannotChooseReason: 'locked' | 'settled' | null;
   lines: { itemId: string; creditCents: number }[];
   /** Neto en EFECTIVO equivalente, aunque la elección sea crédito. */
   cashNetCents: number;
@@ -101,6 +103,7 @@ export function sellStoreCreditOf(r: StoreCreditRow, lines: readonly CreditSourc
       shippingFeeCents,
       netCents: r.payoutCreditNetCents,
       canChoose: false,
+      cannotChooseReason: 'settled',
       lines: dtoLines,
       cashNetCents: r.payoutCashEquivalentNetCents ?? 0,
     };
@@ -114,6 +117,7 @@ export function sellStoreCreditOf(r: StoreCreditRow, lines: readonly CreditSourc
     shippingFeeCents: credit.shippingFeeCents,
     netCents: credit.netCents,
     canChoose: r.paidAt == null && r.payoutLockedAt == null,
+    cannotChooseReason: r.paidAt != null ? 'settled' : r.payoutLockedAt != null ? 'locked' : null,
     lines: dtoLines,
     cashNetCents: cash.netCents,
   };

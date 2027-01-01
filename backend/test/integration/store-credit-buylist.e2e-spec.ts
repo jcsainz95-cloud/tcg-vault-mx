@@ -3,6 +3,7 @@
  * porcentaje congelado, elección del vendedor, `pay-credit` (una sola vez, nunca además de SPEI), costo de las piezas, topes
  * sobre el efectivo y correos.
  */
+import { BuylistSweepJobService } from '../../src/jobs/buylist-sweep.service';
 import { StoreCreditSweepJobService } from '../../src/jobs/store-credit-sweep.service';
 import { randomUUID } from 'crypto';
 import { seedE2E } from '../../prisma/seed-e2e';
@@ -195,11 +196,22 @@ describe('crédito en tienda (B1, compra)', () => {
       netCents: CREDIT_LINE - FEE,
       cashNetCents: LINE - FEE,
       canChoose: true,
+      cannotChooseReason: null,
       lines: [{ itemId: ids[0], creditCents: CREDIT_LINE }],
     });
+    // La regla del portal no afirma un depósito: la oferta trae crédito.
+    expect(before.offer.terms.rule).not.toMatch(/se te deposita|deposited to you/);
     const offerMail = mailsOf(srId).find((m) => m.text.includes('Crédito en tienda') || m.text.includes('Store credit'))!;
     expect(offerMail.text).toContain('$370.00');
     expect(offerMail.text).toContain('$320.00');
+
+    // El recordatorio tampoco: las dos cantidades.
+    const deadline = (await row(srId)).offerAcceptDeadlineAt as Date;
+    await h.app.get(BuylistSweepJobService).run(new Date(deadline.getTime() - 3_600_000));
+    const reminder = mailsOf(srId).find((m) => /vence mañana|expires tomorrow/.test(m.subject))!;
+    expect(reminder.text).not.toMatch(/SE TE DEPOSITAN|DEPOSITED TO YOU/);
+    expect(reminder.text).toContain('$320.00');
+    expect(reminder.text).toContain('$370.00');
 
     // Antes de aceptar no hay nada que cambiar.
     expect((await api('POST', `/buylist/requests/${srId}/payout-method`, customer, { payoutMethod: 'store_credit' })).status).toBe(409);
@@ -398,7 +410,8 @@ describe('crédito en tienda (B1, compra)', () => {
     await enable(true);
     expect(codeOf(await payoutMethod(a.srId, 'store_credit'))).toEqual(LOCKED);
     const detail = await ok('GET', `/buylist/requests/${a.srId}`, customer);
-    expect(detail).toMatchObject({ payoutMethod: 'spei', storeCredit: { canChoose: false } });
+    expect(detail).toMatchObject({ payoutMethod: 'spei', storeCredit: { canChoose: false, cannotChooseReason: 'locked' } });
+    expect(detail.offer.terms.rule).not.toMatch(/se te deposita|deposited to you/);
     expect((await payCredit(a.srId, CREDIT_LINE - FEE)).status).toBe(409);
     expect(await entries(a.srId)).toHaveLength(0);
     expect((await paySpei(a.srId, LINE - FEE)).status).toBe(200);

@@ -82,8 +82,8 @@ export interface CustomerOrderMirror {
   }[];
   vaultStatus?: { status: string; label: string; cancelReason?: string };
   vaultPieces?: { inventoryItemId: string; cardName: string; physical: { state: string }; withdrawal?: PieceWithdrawal }[];
-  refunds: { amountCents: number; creditCents: number; state: 'pending' | 'succeeded' | 'failed'; kind: string; createdAt: string }[];
-  manualRefunds: { amountCents: number; creditCents: number; state: 'pending' | 'paid' | 'cancelled' }[];
+  refunds: { amountCents: number; creditCents: number; cardCents: number; state: 'pending' | 'succeeded' | 'failed'; kind: string; createdAt: string }[];
+  manualRefunds: { amountCents: number; creditCents: number; transferCents: number; state: 'pending' | 'paid' | 'cancelled' }[];
   manualRefundedCents: number;
   /** Solo reembolsos `succeeded` (dinero movido); `submitted` revelaría un faltante en curso. */
   refundedCents: number;
@@ -209,12 +209,13 @@ export class OrderMirrorService {
         .map((r) => ({
           amountCents: r.amountCents,
           creditCents: r.creditCents ?? 0,
+          cardCents: r.amountCents - (r.creditCents ?? 0),
           state: r.status === 'succeeded' ? 'succeeded' : r.status === 'failed' ? 'failed' : 'pending',
           kind: MISSING_KINDS.has(r.kind) ? 'refund' : r.kind,
           createdAt: r.createdAt.toISOString(),
         })),
       // EXCEPCIÓN `_4` §4.1: solo las transferencias `paid`; `pending|cancelled` delatarían un faltante en curso.
-      manualRefunds: manual.filter((m) => m.status === 'paid').map((m) => ({ amountCents: m.amountCents, creditCents: m.creditCents ?? 0, state: m.status })),
+      manualRefunds: manual.filter((m) => m.status === 'paid').map((m) => ({ amountCents: m.amountCents, creditCents: m.creditCents ?? 0, transferCents: m.amountCents - (m.creditCents ?? 0), state: m.status })),
       refundedCents: order.refunds.filter((r) => r.status === 'succeeded').reduce((t, r) => t + r.amountCents, 0),
       manualRefundedCents: manual.filter((m) => m.status === 'paid').reduce((a, m) => a + m.amountCents, 0),
     };

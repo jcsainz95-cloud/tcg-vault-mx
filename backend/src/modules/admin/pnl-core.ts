@@ -234,6 +234,8 @@ export interface RefundRow {
   channel: 'card' | 'spei' | 'credit';
   at: Date | null;
   amountCents: number;
+  /** §CREDITO-TIENDA: la parte de `amountCents` que volvió como crédito (fila `credit`: toda). */
+  creditCents: number;
   /** Lo que M7 llama `refundsCents` de esta fila: mercancía + envío NETOS (SPEI: sin envío). = `merchNetCents + shippingNetCents`. */
   netCents: number;
   processingFeeCents: number;
@@ -251,6 +253,10 @@ export interface RefundRow {
   /** Solo `shipment_fee` de Stripe (el cobro propio de un retiro). */
   shipmentRequestId: string | null;
 }
+
+/** El crédito que ESTA fila cuenta: el suyo menos lo heredado (que ya cuenta la fila `credit`). */
+const ownCreditCents = (creditCents: number | null | undefined, inheritedCents: number, amountCents: number | null | undefined): number =>
+  Math.max(0, Math.min((creditCents ?? 0) - inheritedCents, amountCents ?? 0));
 
 /**
  * ⭐ v1.80.2 — lo devuelto en el periodo, fila por fila: las filas del libro aceptadas por Stripe (`submitted|succeeded`,
@@ -305,6 +311,7 @@ export async function refundRowsInPeriod(db: Db, period?: Prisma.DateTimeFilter)
       channel: 'credit',
       at: e.at,
       amountCents: e.amountCents,
+      creditCents: e.amountCents,
       netCents: merchNetCents + shippingNetCents,
       processingFeeCents: e.processingFeeCents,
       compensationCents: e.compensationCents,
@@ -325,6 +332,7 @@ export async function refundRowsInPeriod(db: Db, period?: Prisma.DateTimeFilter)
       channel: 'card',
       at: r.submittedAt ?? null,
       amountCents: r.amountCents ?? 0,
+      creditCents: ownCreditCents(raw.creditCents, credit.inherited[i], r.amountCents),
       netCents: merchNetCents + shippingNetCents,
       processingFeeCents: r.processingFeeCents,
       compensationCents: r.compensationCents,
@@ -344,6 +352,7 @@ export async function refundRowsInPeriod(db: Db, period?: Prisma.DateTimeFilter)
       channel: 'spei',
       at: r.paidAt ?? null,
       amountCents: r.amountCents ?? 0,
+      creditCents: ownCreditCents(raw.creditCents, credit.inherited[stripeRows.length + i], r.amountCents),
       netCents: merchNetCents,
       processingFeeCents: r.processingFeeCents,
       compensationCents: r.compensationCents,
