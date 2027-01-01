@@ -1435,7 +1435,7 @@ export async function getCheckoutQuote(
   // 💰 §DSC.4 (bóveda): `computeCartBreakdown(S')`; sin envío ⇒ un código de envío gratis da `NO_SHIPPING`.
   const dsc = mockVaultDiscount(items, discountCode, `user:${caller.kind === 'customer' ? caller.userId : 'anon'}`);
   const applied = dsc?.applied ?? null;
-  return delay({
+  return delay(mockCredit.checkoutQuote({
     // v1.51-b: `card` es un `OrderItemCardDTO` (§4) — snapshot congelado + `imageSmallUrl`
     // resuelta en lectura. Ya NO hace falta ningún `as unknown as`: el tipo del front y lo
     // que el backend sirve dicen por fin lo mismo.
@@ -1457,7 +1457,7 @@ export async function getCheckoutQuote(
     ownReservation: mockReservation.mockOwnReservation(inventoryItemIds, caller),
     // §DSC.6 / I-1: la llave solo existe si el request trajo código.
     ...(dsc ? { discount: dsc.dto } : {}),
-  });
+  }, !!useStoreCredit));
 }
 
 /** 💰 §DSC.6 / I-1 — el campo del request: ausente (ni `null` ni `''`) cuando no hay código. */
