@@ -13349,7 +13349,7 @@
       "netCreditPaid": "Abonado a tu crédito",
       "lineCredit": "{amount} en crédito",
       "revisionCredit": "Si aceptas, tu crédito quedaría en {amount}.",
-      "confirmAccept": "Aceptas vender {count, plural, one {# carta} other {# cartas}} y recibir {amount} en crédito en tienda. El crédito no vence y no se cambia por dinero. {condition}"
+      "confirmAccept": "Aceptas vender {count, plural, one {# carta} other {# cartas}} y recibir {amount} en crédito en tienda. El crédito no vence y no se cambia por dinero. La condición es la misma para cada carta: {condition}."
     },
     "quote": {
       "credit": "O {amount} en crédito",

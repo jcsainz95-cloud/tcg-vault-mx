@@ -13349,7 +13349,7 @@
       "netCreditPaid": "Added to your store credit",
       "lineCredit": "{amount} in store credit",
       "revisionCredit": "If you accept, your store credit would be {amount}.",
-      "confirmAccept": "You agree to sell {count, plural, one {# card} other {# cards}} and receive {amount} in store credit. Store credit never expires and can't be exchanged for cash. {condition}"
+      "confirmAccept": "You agree to sell {count, plural, one {# card} other {# cards}} and receive {amount} in store credit. Store credit never expires and can't be exchanged for cash. The condition is the same for every card: {condition}."
     },
     "quote": {
       "credit": "Or {amount} in store credit",
