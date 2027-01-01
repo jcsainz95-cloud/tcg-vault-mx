@@ -24,6 +24,7 @@ ALTER TABLE "SellRequest" ADD COLUMN     "creditNoticeSentAt" TIMESTAMP(3),
 ADD COLUMN     "payoutCashEquivalentNetCents" INTEGER,
 ADD COLUMN     "payoutCreditGrossCents" INTEGER,
 ADD COLUMN     "payoutCreditNetCents" INTEGER,
+ADD COLUMN     "payoutLockedAt" TIMESTAMP(3),
 ADD COLUMN     "payoutMethod" "SellPayoutMethod" NOT NULL DEFAULT 'spei',
 ADD COLUMN     "storeCreditBonusPct" INTEGER;
 

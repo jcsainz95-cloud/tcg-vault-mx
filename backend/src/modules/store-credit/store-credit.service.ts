@@ -45,6 +45,7 @@ type Tx = Prisma.TransactionClient;
 export const storeCreditKeys = {
   paymentRefund: (paymentRefundId: string): string => `refund:${paymentRefundId}`,
   manualRefund: (firstManualRefundId: string): string => `mrefund:${firstManualRefundId}`,
+  manualRefundReversal: (cancelledManualRefundId: string): string => `mrefund-reversal:${cancelledManualRefundId}`,
   orderRefunded: (orderId: string): string => `order-refunded:${orderId}`,
 };
 
@@ -240,6 +241,38 @@ export class StoreCreditService {
       paymentRefundId: input.paymentRefundId ?? null,
       manualRefundId: input.manualRefundId ?? null,
       actorUserId: input.actorUserId ?? null,
+    });
+    return { applied: true, entry };
+  }
+
+  /**
+   * SC-4 — retira el crédito que abonó una devolución manual que se cancela: entrada `devolucion` NEGATIVA. Si el saldo
+   * disponible no alcanza ⇒ `409 STORE_CREDIT_ALREADY_SPENT` (revierte la cancelación entera).
+   */
+  async reverseRefund(
+    tx: Tx,
+    input: { userId: string; amountCents: number; manualRefundId: string; orderId: string; paymentRefundId?: string | null; actorUserId: string },
+  ): Promise<StoreCreditMovement> {
+    this.assertAmount(tx, input.amountCents, { allowZero: true });
+    if (input.amountCents === 0) return { applied: false, entry: null };
+    const account = await this.lockAccount(tx, input.userId);
+    const key = storeCreditKeys.manualRefundReversal(input.manualRefundId);
+    const prior = await this.priorEntry(tx, key, input.userId, 'devolucion');
+    if (prior) return { applied: false, entry: prior };
+    if (account.balanceCents < input.amountCents) {
+      throw BusinessException.conflict('STORE_CREDIT_ALREADY_SPENT', 'The store credit of this refund was already used', {
+        creditCents: input.amountCents,
+        balanceCents: account.balanceCents,
+      });
+    }
+    const entry = await this.move(tx, account, {
+      kind: 'devolucion',
+      amountCents: -input.amountCents,
+      idempotencyKey: key,
+      orderId: input.orderId,
+      paymentRefundId: input.paymentRefundId ?? null,
+      manualRefundId: input.manualRefundId,
+      actorUserId: input.actorUserId,
     });
     return { applied: true, entry };
   }

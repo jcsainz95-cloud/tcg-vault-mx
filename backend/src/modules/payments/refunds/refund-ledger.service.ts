@@ -34,7 +34,7 @@ import { readFrozenCardFacts } from '../../orders/order-item-card';
 import { orderRefundedTemplate } from '../../orders/mail/order-notice.templates';
 import { FullRefundService } from './full-refund.service';
 import { StoreCreditService, storeCreditKeys } from '../../store-credit/store-credit.service';
-import { paymentRefundChain, refundCreditContext, splitSequence, ungrantedCreditCents } from './refund-credit';
+import { CHARGE_FULLY_REFUNDED_ACTION, paymentRefundChain, refundCreditContext, splitSequence, ungrantedCreditCents } from './refund-credit';
 import { Av12Params, refundNoticeTemplate } from './mail/refund-notice.templates';
 import { OrderAccessTokenService } from '../../orders/order-access-token.service';
 import { orderMailLinkOf, safeErrorTag } from '../../shipments/guest-mail-link';
@@ -228,6 +228,17 @@ export class RefundLedgerService {
       orderId: row.orderId,
       paymentRefundId: row.id,
     });
+  }
+
+  /**
+   * (b) — una fila que falla DESPUÉS de que Stripe devolvió todo el cargo: el total no le devolvió su parte en crédito (la contaba
+   * como comprometida) ⇒ se abona aquí, con su llave `refund:<id>` (una sola vez; la manual que la sustituya la hereda).
+   */
+  private async grantCreditOfRowFailedAfterFullRefund(tx: Tx, row: PaymentRefund): Promise<void> {
+    if (!row.creditCents || !row.orderId) return;
+    await this.lockOrderForCredit(tx, row);
+    const full = await tx.auditLog.findFirst({ where: { action: CHARGE_FULLY_REFUNDED_ACTION, entityId: row.orderId }, select: { id: true } });
+    if (full) await this.grantCredit(tx, row);
   }
 
   // ================================================================ el libro
@@ -543,6 +554,7 @@ export class RefundLedgerService {
       await reopenMissingOfferAfterFailure(tx, row.idempotencyKey);
       // §2.6j: un total M3 que falla no dejó obligaciones tras el total.
       if (row.kind === 'order_full' && row.orderId) await unmarkOwedAfterFailedTotal(tx, row.orderId);
+      await this.grantCreditOfRowFailedAfterFullRefund(tx, row);
     });
     // PROJECTION-EXEMPT: fila INTERNA del libro; todo caller proyecta con `toDtos` antes de responder.
     return this.prisma.paymentRefund.findUniqueOrThrow({ where: { id: refundId } });
@@ -599,6 +611,7 @@ export class RefundLedgerService {
         });
         await reopenMissingOfferAfterFailure(tx, row.idempotencyKey);
         if (row.kind === 'order_full' && row.orderId) await unmarkOwedAfterFailedTotal(tx, row.orderId);
+        await this.grantCreditOfRowFailedAfterFullRefund(tx, row);
       });
     }
   }

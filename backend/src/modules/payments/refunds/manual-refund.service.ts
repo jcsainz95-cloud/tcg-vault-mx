@@ -34,7 +34,7 @@ import { manualRefundAnnouncedTemplate, manualRefundPaidTemplate } from './mail/
 import type { CustomerRefDTO } from '../../shipments/shipment-prep.service';
 import { StripeService } from '../stripe.service';
 import { StoreCreditService, storeCreditKeys } from '../../store-credit/store-credit.service';
-import { refundCreditContext, splitSequence, ungrantedCreditCents, withdrawalChain } from './refund-credit';
+import { manualChainCredit, refundCreditContext, splitSequence, ungrantedCreditCents, withdrawalChain } from './refund-credit';
 
 type Tx = Prisma.TransactionClient;
 
@@ -171,11 +171,15 @@ export class ManualRefundService {
       rootId = from;
       from = (await tx.manualRefund.findUniqueOrThrow({ where: { id: from }, select: { reissuedFromId: true } })).reissuedFromId;
     }
+    // Lo que la cadena ya abonó (y no se retiró) no se abona otra vez.
+    const amountCents = row.orderId ? await ungrantedCreditCents(tx, row.orderId, row) : row.creditCents;
+    const base = row.paymentRefundId ? storeCreditKeys.paymentRefund(row.paymentRefundId) : storeCreditKeys.manualRefund(rootId);
+    // SC-4: la llave base ya usada y aun así falta por abonar ⇒ se retiró al cancelar; la re-emisión abona con llave propia.
+    const used = amountCents > 0 ? await tx.storeCreditEntry.findUnique({ where: { idempotencyKey: base }, select: { id: true } }) : null;
     await this.storeCredit.refund(tx, {
       userId: row.customerUserId,
-      // Lo que la cadena ya abonó (re-emisión o captura nueva tras cancelar) no se abona otra vez.
-      amountCents: row.orderId ? await ungrantedCreditCents(tx, row.orderId, row) : row.creditCents,
-      idempotencyKey: row.paymentRefundId ? storeCreditKeys.paymentRefund(row.paymentRefundId) : storeCreditKeys.manualRefund(rootId),
+      amountCents,
+      idempotencyKey: used ? `${base}#${row.id}` : base,
       orderId: row.orderId,
       paymentRefundId: row.paymentRefundId,
       manualRefundId: row.id,
@@ -214,6 +218,22 @@ export class ManualRefundService {
       e.code === 'PAYMENT_PROVIDER_UNAVAILABLE' &&
       e.getStatus() === HttpStatus.SERVICE_UNAVAILABLE
     );
+  }
+
+  /** SC-4 — cancelar retira en la misma tx el crédito que abonó; candados `ManualRefund` → `Order` → cuenta de crédito. */
+  private async reverseCredit(tx: Tx, row: ManualRefund, actorUserId: string): Promise<void> {
+    if (!row.creditCents || !row.orderId) return;
+    if (!this.storeCredit) throw new Error('StoreCreditService no disponible: no se puede retirar el crédito del reembolso');
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${row.orderId} FOR UPDATE`;
+    const { reverseCents } = await manualChainCredit(tx, row.orderId, row.id);
+    await this.storeCredit.reverseRefund(tx, {
+      userId: row.customerUserId,
+      amountCents: reverseCents,
+      manualRefundId: row.id,
+      orderId: row.orderId,
+      paymentRefundId: row.paymentRefundId,
+      actorUserId,
+    });
   }
 
   // ================================================================ creación (C-MREF-1: tres llamadores)
@@ -639,6 +659,7 @@ export class ManualRefundService {
         data: { status: 'cancelled', cancelledAt: now, cancelledByUserId: actor.id, cancelNote: body.note.trim() },
       });
       if (res.count !== 1) throw BusinessException.conflict('CONFLICT', 'Manual refund changed concurrently');
+      await this.reverseCredit(tx, row, actor.id);
       await tx.auditLog.create({
         data: {
           actorUserId: actor.id,
@@ -682,6 +703,16 @@ export class ManualRefundService {
           activeManualRefundId: alive.id,
         });
       }
+      // SC-4: se hereda el mismo reparto (lo retirado al cancelar se vuelve a abonar). Solo si entre tanto otra devolución ya usó
+      // el crédito de la orden, se hereda lo que quede (`K − C`, más la compensación): nunca crédito automático por encima.
+      let inherit = row.creditCents;
+      if (row.creditCents && row.orderId) {
+        await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${row.orderId} FOR UPDATE`;
+        if ((await manualChainCredit(tx, row.orderId, row.id)).grantedCents <= 0) {
+          const ctx = await refundCreditContext(tx, row.orderId);
+          if (ctx) inherit = Math.min(inherit, Math.max(0, ctx.creditConsumedCents - ctx.priorCreditCents) + row.compensationCents);
+        }
+      }
       let created: ManualRefund;
       try {
         created = await this.createRow(
@@ -707,7 +738,7 @@ export class ManualRefundService {
             },
             reissuedFromId: row.id,
             announcedNotifiedAt: row.announcedNotifiedAt,
-            inheritCreditCents: row.creditCents,
+            inheritCreditCents: inherit,
           },
           actor,
           { reissuedFromId: row.id },

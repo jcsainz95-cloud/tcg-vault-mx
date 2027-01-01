@@ -511,10 +511,12 @@ export function sellOfferTemplate(
   // dos literales** — se garantiza con una sola fuente. *La copia se cura eliminando la copia.*
   // El texto renderizado NO cambia: los literales eran idénticos. Lo que cambia es que ahora **no
   // pueden divergir** en el próximo cambio de copy.
-  const terms = offerTermsCopy(locale, {
-    shippingFeeCents: params.shippingFeeCents,
-    netCents: params.netCents,
-  });
+  const withCredit = params.creditNetCents != null;
+  const terms = offerTermsCopy(
+    locale,
+    { shippingFeeCents: params.shippingFeeCents, netCents: params.netCents },
+    withCredit,
+  );
   const condition = terms.perLineConditionLabel;
   const deadline = formatDateTime(params.acceptDeadlineAt, l);
   const idOf = (x: OfferMailLine) =>
@@ -624,9 +626,15 @@ export function sellOfferTemplate(
   // §31.6a — **el preheader lleva el NETO, jamás el bruto** (R1 de §25.4). Es lo primero que se lee
   // en la bandeja, y la primera cifra que este vendedor ve en su vida sobre esta venta tiene que ser
   // **la que va a recibir**.
-  const preheader = en
-    ? `We deposit ${money(params.netCents, l)} to you. This offer has a deadline.`
-    : `Se te depositan ${money(params.netCents, l)}. Esta oferta tiene fecha límite.`;
+  // CT-1: con crédito no se afirma un depósito; van las dos cantidades y que se elige al aceptar.
+  const preheader = withCredit
+    ? en
+      ? `You choose when you accept: ${money(params.netCents, l)} by bank transfer or ${money(params.creditNetCents as number, l)} in store credit. This offer has a deadline.`
+      : `Eliges al aceptar: ${money(params.netCents, l)} por transferencia o ${money(params.creditNetCents as number, l)} en crédito. Esta oferta tiene fecha límite.`
+    : en
+      ? `We deposit ${money(params.netCents, l)} to you. This offer has a deadline.`
+      : `Se te depositan ${money(params.netCents, l)}. Esta oferta tiene fecha límite.`;
+  const netLabel = withCredit ? (en ? 'BY BANK TRANSFER' : 'POR TRANSFERENCIA') : en ? 'DEPOSITED TO YOU' : 'SE TE DEPOSITAN';
 
   const blocks = [
     // ⭐ R3 — el bloque de marca ya NO lo pone la plantilla: lo emite `mailShell`, igual que el pie.
@@ -666,7 +674,7 @@ export function sellOfferTemplate(
         },
       ],
       {
-        label: en ? 'DEPOSITED TO YOU' : 'SE TE DEPOSITAN',
+        label: netLabel,
         amount: money(params.netCents, l),
       },
     ),
@@ -702,7 +710,7 @@ export function sellOfferTemplate(
     `\n\n${consequenceLabel}\n${consequence}\n\n` +
     `${en ? 'Value of the cards' : 'Valor de las cartas'}: ${money(params.grossCents, l)}\n` +
     `${en ? 'Shipping we cover' : 'Envío que ponemos nosotros'}: -${money(params.shippingFeeCents, l)}\n` +
-    `${en ? 'DEPOSITED TO YOU' : 'SE TE DEPOSITAN'}: ${money(params.netCents, l)}\n\n` +
+    `${netLabel}: ${money(params.netCents, l)}\n\n` +
     (creditProse.length ? `${creditProse.join('\n')}\n\n` : '') +
     `${shippingProse}\n\n${deadlineProse}\n` +
     // ML-5/ML-7: la URL **completa**, también aquí. El botón puede quedar ilegible bajo inversión
@@ -850,6 +858,8 @@ export function sellOfferCancelledTemplate(
 export function offerTermsCopy(
   locale?: string | null,
   amounts?: { shippingFeeCents: number; netCents: number },
+  /** CT-1: con crédito el vendedor aún no eligió ⇒ la regla no afirma que se le deposite (solo el correo de oferta). */
+  withCredit = false,
 ): {
   perLineConditionLabel: string;
   consequence: string;
@@ -873,9 +883,11 @@ export function offerTermsCopy(
     // ⚠️ **Y lo que de verdad cierra: sin el campo, el front interpolaría ÉL los tres montos de una
     // oferta VINCULANTE.** No es copy duplicado, es **la presentación del dinero fabricándose en dos
     // sitios que pueden divergir** — justo lo que §23.5a existe para impedir.
-    rule: en
-      ? `We provide the shipping label. Its cost, ${shipping}, is a flat fee and is ALWAYS deducted from what we pay you: you pay nothing out of pocket. The amount deposited to you is ${net}.`
-      : `Nosotros ponemos la guía de envío. Su costo, ${shipping}, es una tarifa fija y SIEMPRE se descuenta de lo que te pagamos: tú no pagas nada de tu bolsillo. La cifra que se te deposita es ${net}.`,
+    rule:
+      (en
+        ? `We provide the shipping label. Its cost, ${shipping}, is a flat fee and is ALWAYS deducted from what we pay you: you pay nothing out of pocket.`
+        : `Nosotros ponemos la guía de envío. Su costo, ${shipping}, es una tarifa fija y SIEMPRE se descuenta de lo que te pagamos: tú no pagas nada de tu bolsillo.`) +
+      (withCredit ? '' : en ? ` The amount deposited to you is ${net}.` : ` La cifra que se te deposita es ${net}.`),
   };
 }
 

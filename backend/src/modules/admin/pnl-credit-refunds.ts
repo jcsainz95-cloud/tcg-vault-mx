@@ -38,7 +38,8 @@ export interface CountedRefund {
 
 /** La parte `cents` de un desglose, en proporción; el centavo suelto queda en mercancía. */
 export function partOfRefund(row: RefundParts, cents: number): RefundParts {
-  const f = (v: number) => (row.amountCents > 0 ? Math.floor((v * cents) / row.amountCents) : 0);
+  // Simétrico en el signo: la reversa de un abono (SC-4) resta exactamente lo que el abono sumó.
+  const f = (v: number) => (row.amountCents > 0 ? Math.sign(cents) * Math.floor((v * Math.abs(cents)) / row.amountCents) || 0 : 0);
   const shippingCents = f(row.shippingCents);
   const processingFeeCents = f(row.processingFeeCents);
   const compensationCents = f(row.compensationCents);

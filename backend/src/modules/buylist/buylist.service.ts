@@ -6201,7 +6201,8 @@ export class BuylistService implements OnModuleInit {
         where: {
           id,
           userId,
-          ...(wantsCredit ? { storeCreditBonusPct: { not: null } } : {}),
+          // SC-1: CLABE ya revelada ⇒ tampoco al aceptar se puede elegir crédito.
+          ...(wantsCredit ? { storeCreditBonusPct: { not: null }, payoutLockedAt: null } : {}),
           status: 'ofertada',
           offerState: 'sent',
           closedAt: null,
@@ -6218,8 +6219,9 @@ export class BuylistService implements OnModuleInit {
       if (guard.count !== 1) {
         const current = await tx.sellRequest.findUnique({
           where: { id },
-          select: { status: true, offerAcceptDeadlineAt: true },
+          select: { status: true, offerAcceptDeadlineAt: true, payoutLockedAt: true },
         });
+        if (wantsCredit && current?.status === 'ofertada' && current.payoutLockedAt != null) throw BuylistService.payoutMethodLocked();
         if (
           current?.status === 'ofertada' &&
           current.offerAcceptDeadlineAt != null &&
@@ -8399,6 +8401,13 @@ export class BuylistService implements OnModuleInit {
         remedy: 'ask_seller_clabe',
       });
     }
+    // SC-1: con la CLABE en pantalla la transferencia ya puede estar saliendo ⇒ el método queda FIJADO antes de devolverla.
+    // CAS sobre `spei`: si el vendedor cambió a crédito entre la lectura y aquí, no se revela nada.
+    const { count } = await this.prisma.sellRequest.updateMany({
+      where: { id, payoutMethod: 'spei' },
+      data: { payoutLockedAt: req.payoutLockedAt ?? new Date() },
+    });
+    if (count !== 1) throw BuylistService.payoutMethodMismatch('store_credit');
     return { sellRequestId: id, clabe, holderName: this.holderNameOf(kyc?.legalName, req.user?.name, req.user?.email) };
   }
 
@@ -12455,6 +12464,10 @@ export class BuylistService implements OnModuleInit {
     return this.settleSellRequestPayout(id, { method: 'store_credit' }, paidBy, expectedNetCents);
   }
 
+  private static payoutMethodLocked(): BusinessException {
+    return BusinessException.conflict('PAYOUT_METHOD_LOCKED', 'The payout method can no longer be changed: the transfer is being prepared');
+  }
+
   private static payoutMethodMismatch(payoutMethod: SellPayoutMethod): BusinessException {
     return BusinessException.conflict('PAYOUT_METHOD_MISMATCH', 'The seller chose a different payout method', { payoutMethod });
   }
@@ -12621,6 +12634,9 @@ export class BuylistService implements OnModuleInit {
         //
         // Se relee con `select` de **solo las columnas de dinero**: además de ser lo único que hace
         // falta, evita traerse otra vez el snapshot cifrado de la CLABE (S49-M1).
+        // SC-2: nunca se abona a una cuenta no activa (bloqueada o dada de baja). `FOR SHARE` sobre `User` y ANTES que
+        // cualquier otra fila: la baja toma `FOR NO KEY UPDATE`, así que una de las dos ve lo que hizo la otra.
+        if (toCredit) await this.assertCreditAccountActiveTx(tx, req.userId);
         const fresh = await tx.sellRequest.findUnique({
           where: { id },
           select: {
@@ -12911,6 +12927,16 @@ export class BuylistService implements OnModuleInit {
     return { dto: paid, applied: true };
   }
 
+  /** SC-2 — `409 STORE_CREDIT_ACCOUNT_NOT_ACTIVE` si la cuenta a abonar está bloqueada o dada de baja. */
+  private async assertCreditAccountActiveTx(tx: Prisma.TransactionClient, userId: string): Promise<void> {
+    if (!tx.$queryRaw) return; // dobles unitarios sin SQL crudo
+    const rows = await tx.$queryRaw<{ status: string }[]>`SELECT status::text AS status FROM "User" WHERE id = ${userId} FOR SHARE`;
+    const status = rows?.[0]?.status;
+    if (status && status !== 'active') {
+      throw BusinessException.conflict('STORE_CREDIT_ACCOUNT_NOT_ACTIVE', 'Store credit cannot be added to an account that is not active', { userStatus: status });
+    }
+  }
+
   /** §CREDITO-TIENDA §3 — bruto y neto en crédito de lo que CUENTA, con el porcentaje congelado (dentro de la tx del pago). */
   private async creditSettlementTx(
     tx: Prisma.TransactionClient,
@@ -13002,11 +13028,12 @@ export class BuylistService implements OnModuleInit {
   async setPayoutMethod(userId: string, id: string, payoutMethod: SellPayoutMethod) {
     const req = await this.prisma.sellRequest.findUnique({
       where: { id },
-      select: { userId: true, status: true, acceptedAt: true, paidAt: true, closedAt: true, payoutMethod: true, storeCreditBonusPct: true, offerState: true },
+      select: { userId: true, status: true, acceptedAt: true, paidAt: true, closedAt: true, payoutMethod: true, payoutLockedAt: true, storeCreditBonusPct: true, offerState: true },
     });
     if (!req || req.userId !== userId) throw BusinessException.notFound();
     const settled = () => BusinessException.conflict('PAYOUT_ALREADY_SETTLED', 'This sell request is already paid or closed');
     if (req.paidAt != null || req.closedAt != null) throw settled();
+    if (req.payoutLockedAt != null) throw BuylistService.payoutMethodLocked();
     if (req.offerState !== 'sent' || req.acceptedAt == null) {
       throw BusinessException.conflict('CONFLICT', 'The offer has not been accepted', { status: req.status });
     }
@@ -13018,10 +13045,15 @@ export class BuylistService implements OnModuleInit {
       throw BusinessException.validation('STORE_CREDIT_UNAVAILABLE', 'Store credit is not available for this offer');
     }
     const { count } = await this.prisma.sellRequest.updateMany({
-      where: { id, userId, offerState: 'sent', acceptedAt: { not: null }, paidAt: null, closedAt: null },
+      // `payoutLockedAt: null` en el `WHERE`: la carrera contra `reveal-clabe` la decide el motor.
+      where: { id, userId, offerState: 'sent', acceptedAt: { not: null }, paidAt: null, closedAt: null, payoutLockedAt: null },
       data: { payoutMethod },
     });
-    if (count !== 1) throw settled();
+    if (count !== 1) {
+      const now = await this.prisma.sellRequest.findUnique({ where: { id }, select: { payoutLockedAt: true, paidAt: true, closedAt: true } });
+      if (now?.payoutLockedAt != null && now.paidAt == null && now.closedAt == null) throw BuylistService.payoutMethodLocked();
+      throw settled();
+    }
     return this.getMine(userId, id);
   }
 

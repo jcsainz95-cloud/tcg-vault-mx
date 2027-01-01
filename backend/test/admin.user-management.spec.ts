@@ -112,6 +112,8 @@ describe('AdminService.deleteUser — híbrido hard/soft', () => {
       shipmentAddressRevision: { deleteMany: jest.fn(async () => ({})) },
       // rev BSD-1 (BSD-B27): el borrado suave vacía el domicilio de las guías de ENTRADA del vendedor (`scrubInboundShipmentPii`).
       shipmentRequest: { updateMany: jest.fn(async () => ({ count: 0 })) },
+      // SC-2: la baja relee dentro de la tx las solicitudes en crédito por pagar.
+      sellRequest: { count: jest.fn(async () => 0) },
       // rev v1.87⟨wishlist⟩ (§WSH.5, 817; D-WSH-5): la lista de deseos, sus correos y las suscripciones «avísame».
       wishlistItem: { deleteMany: jest.fn(async () => ({ count: 0 })) },
       wishlistMail: { deleteMany: jest.fn(async () => ({ count: 0 })) },

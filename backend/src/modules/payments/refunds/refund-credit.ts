@@ -38,6 +38,9 @@ export interface RefundSplit {
   cardCents: number;
 }
 
+/** (b) — bitácora de la orden: Stripe ya devolvió TODO el cargo de una compra con crédito (la escribe `charge.refunded`). */
+export const CHARGE_FULLY_REFUNDED_ACTION = 'store_credit.charge_fully_refunded';
+
 /** Faltante de accesorio de un retiro: todas las filas de UNA asignación (cualquier intento) son la misma obligación. */
 export function paymentRefundChain(row: { id: string; idempotencyKey?: string | null }): string {
   const m = /^vacc-wmissing:([^:]+):/.exec(row.idempotencyKey ?? '');
@@ -101,7 +104,26 @@ async function chainLedger(db: Db, orderId: string) {
       `entry:${e.idempotencyKey}`;
     granted.set(chain, (granted.get(chain) ?? 0) + e.amountCents);
   }
-  return { liveStripe, liveManual, granted };
+  /** Lo que de cada cadena abonaron (neto de reversas) filas MANUALES. */
+  const grantedByManual = new Map<string, number>();
+  for (const e of entries) {
+    const chain = e.manualRefundId ? mrChain.get(e.manualRefundId) : undefined;
+    if (chain) grantedByManual.set(chain, (grantedByManual.get(chain) ?? 0) + e.amountCents);
+  }
+  return { liveStripe, liveManual, granted, grantedByManual, mrChain };
+}
+
+/**
+ * SC-4 — al cancelar una manual (ya `cancelled` en esta tx): lo que hay que retirar (`reverseCents`) = lo que las manuales de
+ * su cadena abonaron y ninguna fila viva representa. Lo que abonó la fila Stripe fallida que sustituía no se toca.
+ */
+export async function manualChainCredit(db: Db, orderId: string, manualRefundId: string): Promise<{ grantedCents: number; reverseCents: number }> {
+  const { liveStripe, liveManual, granted, grantedByManual, mrChain } = await chainLedger(db, orderId);
+  const chain = mrChain.get(manualRefundId);
+  if (chain === undefined) return { grantedCents: 0, reverseCents: 0 };
+  const grantedCents = granted.get(chain) ?? 0;
+  const others = [...liveStripe, ...liveManual].filter((r) => r.chain === chain && r.id !== manualRefundId).reduce((a, r) => a + r.creditCents, 0);
+  return { grantedCents, reverseCents: Math.max(0, Math.min(grantedByManual.get(chain) ?? 0, grantedCents - others)) };
 }
 
 /**

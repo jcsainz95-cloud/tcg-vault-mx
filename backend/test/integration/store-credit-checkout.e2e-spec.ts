@@ -420,6 +420,24 @@ describe('crédito en tienda — checkout (B2)', () => {
     });
   });
 
+  describe('SC-6: `charge.refunded` a la vez que el pago, con crédito', () => {
+    it('ningún 503 por interbloqueo y el saldo vuelve una sola vez (30 rondas)', async () => {
+      const codes: string[] = [];
+      for (let n = 0; n < 30; n += 1) {
+        const s = await partialOrder();
+        const [pay, ref] = await Promise.all([succeeded(s.pi, s.card), chargeRefunded(s.pi, s.card, s.card)]);
+        codes.push(`${pay.status}/${ref.status}`);
+        await succeeded(s.pi, s.card);
+        await chargeRefunded(s.pi, s.card, s.card);
+        expect(await balance(s.id)).toBe(3000);
+        expect((await order(s.orderId)).status).toBe('refunded');
+      }
+      // eslint-disable-next-line no-console
+      console.log(`[SC-6 pago‖reembolso] sin error: ${codes.filter((c) => c === '200/200').length}/30`);
+      expect(codes.filter((c) => c !== '200/200')).toEqual([]);
+    }, 120_000);
+  });
+
   describe('23: panel de Stripe y contracargo', () => {
     it('total desde el panel ⇒ el crédito consumido vuelve una sola vez; parcial ⇒ no', async () => {
       const o = await partialOrder();

@@ -360,6 +360,7 @@ describe('§CREDITO-TIENDA §4/§7/§8 — reembolsos, baja y finanzas (Postgres
     expect(await balanceOf(s.u.id)).toBe(creditPart);
     expect((await db.toManual(failed.id)).body.id).toBe(tm.body.id);
     expect((await db.mrCancel(tm.body.id, { note: 'cuenta equivocada' })).status).toBe(200);
+    expect(await balanceOf(s.u.id)).toBe(0); // SC-4: cancelar retira lo que abonó
     const re = await db.mrReissue(tm.body.id, { note: 'de nuevo' });
     expect(re.status).toBe(200);
     expect(re.body).toMatchObject({ creditCents: creditPart, transferCents: transfer });
@@ -424,7 +425,7 @@ describe('§CREDITO-TIENDA §4/§7/§8 — reembolsos, baja y finanzas (Postgres
     return { u, vo, T, K, capture, preview };
   }
 
-  it('💰 cancelar y VOLVER A CAPTURAR un reembolso manual no abona otra vez; con un monto mayor solo la diferencia', async () => {
+  it('💰 SC-4 — cancelar retira el crédito; VOLVER A CAPTURAR parte de cero (igual, mayor o menor) y nunca queda de más', async () => {
     const s = await mkDeliveredWithdrawal();
     const A = 30000;
     const part = Math.floor((A * s.K) / s.T);
@@ -432,7 +433,8 @@ describe('§CREDITO-TIENDA §4/§7/§8 — reembolsos, baja y finanzas (Postgres
     expect(first.status).toBe(201);
     expect(await balanceOf(s.u.id)).toBe(part);
     expect((await db.mrCancel((first.body as any).manualRefund.id, { note: 'cuenta equivocada' })).status).toBe(200);
-    expect(await pnlRefunded(s.vo.order.id)).toBe(part); // cancelada, pero su crédito SÍ salió
+    expect(await balanceOf(s.u.id)).toBe(0);
+    expect(await pnlRefunded(s.vo.order.id)).toBe(0); // abono y reversa se cancelan en M7
     expect((await s.preview(A)).body).toMatchObject({ creditCents: part, transferCents: A - part });
     const again = await s.capture(A);
     expect(again.status).toBe(201);
@@ -446,10 +448,78 @@ describe('§CREDITO-TIENDA §4/§7/§8 — reembolsos, baja y finanzas (Postgres
     expect((bigger.body as any).manualRefund).toMatchObject({ creditCents: partB, transferCents: B - partB });
     expect(await balanceOf(s.u.id)).toBe(partB);
     const id = (bigger.body as any).manualRefund.id;
-    expect(await pnlRefunded(s.vo.order.id)).toBe(part); // pendiente: aún no cuenta más que lo ya abonado
-    const reveal = await db.mrReveal(id);
-    expect((await db.mrPaid(id, { revealToken: (reveal.body as any).revealToken })).status).toBe(200);
-    expect(await pnlRefunded(s.vo.order.id)).toBe(B); // la sucesora no cuenta dos veces lo heredado
+    expect(await pnlRefunded(s.vo.order.id)).toBe(0); // pendiente: M7 aún no la cuenta
+    // Por MENOS: el caso que dejaba saldo de más.
+    expect((await db.mrCancel(id, { note: 'era menos' })).status).toBe(200);
+    const C = 1000;
+    const partC = Math.floor((C * s.K) / s.T);
+    const smaller = await s.capture(C);
+    expect((smaller.body as any).manualRefund).toMatchObject({ creditCents: partC, transferCents: C - partC });
+    expect(await balanceOf(s.u.id)).toBe(partC);
+    const sid = (smaller.body as any).manualRefund.id;
+    const reveal = await db.mrReveal(sid);
+    expect((await db.mrPaid(sid, { revealToken: (reveal.body as any).revealToken })).status).toBe(200);
+    expect(await pnlRefunded(s.vo.order.id)).toBe(C);
+    const reversals = await h.prisma.storeCreditEntry.findMany({ where: { orderId: s.vo.order.id, amountCents: { lt: 0 }, kind: 'devolucion' } });
+    expect(reversals.map((e) => e.idempotencyKey.startsWith('mrefund-reversal:'))).toEqual([true, true, true]);
+  });
+
+  it('💰 SC-4 — con el crédito ya gastado NO se cancela (409 STORE_CREDIT_ALREADY_SPENT) y no se mueve nada', async () => {
+    const s = await mkDeliveredWithdrawal();
+    const part = Math.floor((30000 * s.K) / s.T);
+    const id = ((await s.capture(30000)).body as any).manualRefund.id;
+    await grant(s.u.id, -(part - 100));
+    const r = await db.mrCancel(id, { note: 'cuenta equivocada' });
+    expect(r.status).toBe(409);
+    expect((r.body as any).error).toMatchObject({ code: 'STORE_CREDIT_ALREADY_SPENT', details: { creditCents: part, balanceCents: 100 } });
+    expect((await h.prisma.manualRefund.findUniqueOrThrow({ where: { id } })).status).toBe('pending');
+    expect(await balanceOf(s.u.id)).toBe(100);
+    await grant(s.u.id, part - 100);
+    const [a, b] = await Promise.all([db.mrCancel(id, { note: 'doble clic' }), db.mrCancel(id, { note: 'doble clic' })]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect(await balanceOf(s.u.id)).toBe(0);
+  });
+
+  it('💰 SC-4 — re-emitir tras la reversa: hereda el mismo reparto; si el total ya usó ese crédito, no abona de más', async () => {
+    const plain = await mkDeliveredWithdrawal();
+    const part = Math.floor((30000 * plain.K) / plain.T);
+    const first = ((await plain.capture(30000)).body as any).manualRefund.id;
+    expect((await db.mrCancel(first, { note: 'cuenta equivocada' })).status).toBe(200);
+    expect((await db.mrReissue(first, { note: 'de nuevo' })).body).toMatchObject({ creditCents: part, transferCents: 30000 - part });
+    expect(await balanceOf(plain.u.id)).toBe(part);
+
+    const s = await mkDeliveredWithdrawal();
+    const id = ((await s.capture(30000)).body as any).manualRefund.id;
+    expect((await db.mrCancel(id, { note: 'cuenta equivocada' })).status).toBe(200);
+    expect((await db.m3Refund(s.vo.order.id, { reason: 'todo', confirmPiecesWithCustomer: true })).status).toBe(201);
+    expect(await balanceOf(s.u.id)).toBe(s.K);
+    const re = await db.mrReissue(id, { note: 'de nuevo' });
+    expect(re.body).toMatchObject({ creditCents: 0, transferCents: 30000 });
+    expect(await balanceOf(s.u.id)).toBe(s.K);
+  });
+
+  it('💰 (b) — fila `requested` que FALLA después del total del panel de Stripe: su parte se abona exactamente una vez', async () => {
+    for (const via of ['retry', 'webhook'] as const) {
+      const s = await mkDelivered(40000);
+      h.stripe.refundOutcome = 'transient';
+      expect((await refundCard(s.order.id, s.orderItems[0].id)).status).toBe(201);
+      const [row] = await rowsOf(s.order.id);
+      expect(row.status).toBe('requested');
+      expect(row.creditCents).toBeGreaterThan(0);
+      await db.chargeRefunded(s.pi, s.T - s.K);
+      expect(await balanceOf(s.u.id)).toBe(s.K - row.creditCents);
+      const failed = { id: `re_${row.id}`, status: 'failed', metadata: { paymentRefundId: row.id } };
+      if (via === 'retry') {
+        h.stripe.refundOutcome = 'definitive';
+        await db.retry(row.id, db.adminToken);
+      } else await db.refundUpdated(failed);
+      expect((await rowsOf(s.order.id)).find((r) => r.id === row.id)!.status).toBe('failed');
+      expect(await balanceOf(s.u.id)).toBe(s.K);
+      await db.refundUpdated(failed);
+      await db.chargeRefunded(s.pi, s.T - s.K);
+      expect(await balanceOf(s.u.id)).toBe(s.K);
+      h.stripe.refundOutcome = 'ok';
+    }
   });
 
   it('💰 total desde el panel de Stripe tras un abono huérfano y con una fila sin abonar: nunca dos veces, en cualquier orden', async () => {

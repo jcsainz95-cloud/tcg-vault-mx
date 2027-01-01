@@ -36,7 +36,7 @@ import { MeasurementService } from '../measurement/measurement.service';
 import { BusinessException } from '../../common/business.exception';
 import { cardChargeCents, isCreditCoveredPending, storeCreditSplitOf } from '../../common/store-credit';
 import { StoreCreditService, storeCreditKeys } from '../store-credit/store-credit.service';
-import { refundCreditContext } from './refunds/refund-credit';
+import { CHARGE_FULLY_REFUNDED_ACTION, refundCreditContext } from './refunds/refund-credit';
 
 /** §CREDITO-TIENDA §2.1: el pago tardío no encontró saldo para reapartar ⇒ rollback del settle. */
 class LateCreditShortfall extends Error {}
@@ -508,6 +508,11 @@ export class PaymentsService {
       return;
     }
     if (hold.status !== 'consumed') return;
+    // (b): deja dicho que Stripe ya devolvió todo el cargo (bajo el candado de `Order`): una fila que falle DESPUÉS abona su parte.
+    const marked = await tx.auditLog.findFirst({ where: { action: CHARGE_FULLY_REFUNDED_ACTION, entityId: orderId }, select: { id: true } });
+    if (!marked) {
+      await tx.auditLog.create({ data: { actorUserId: null, actorRole: null, action: CHARGE_FULLY_REFUNDED_ACTION, entityType: 'Order', entityId: orderId } });
+    }
     // `C` (`priorCreditCents`) ya cuenta lo abonado (incluida la llave `order-refunded:`) y lo de las filas vivas.
     const ctx = await refundCreditContext(tx, orderId);
     const remaining = ctx ? ctx.creditConsumedCents - ctx.priorCreditCents : 0;
@@ -1161,7 +1166,8 @@ export class PaymentsService {
       if (legacy.count === 1) await this.notifyOrderRefunded(order, order.fulfillmentMode === 'vault' && order.status === 'settled');
       return;
     }
-    const outcome = await this.prisma.$transaction(
+    // SC-6: puede interbloquearse con la liquidación de un pedido pagado en parte con crédito ⇒ reintento acotado (solo BD).
+    const outcome = await this.settleTx(
       async (tx) => {
         // El cierre toma sus candados (envíos → piezas → Order) y sella; `Order → refunded` va después, bajo
         // el mismo candado de fila que la pasada ya tomó. Independiente del orden de llegada (SEC-SHIP-M5).
@@ -1176,7 +1182,6 @@ export class PaymentsService {
         if (order.creditAppliedCents > 0) await this.returnCreditOnFullRefund(tx, order.id);
         return { transitioned: moved.count === 1, statusUnderLock: pass.orderStatusUnderLock, closed: pass.closedShipmentIds ?? [] };
       },
-      { maxWait: 10_000, timeout: 30_000 },
     );
     // 💰 §19.8: la guía de los envíos cerrados se cancela en Skydropx DESPUÉS del commit (best-effort).
     await afterAutoCloseVia(this.moduleRef, outcome.closed);

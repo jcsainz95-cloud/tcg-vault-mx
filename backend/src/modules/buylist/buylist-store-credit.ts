@@ -71,6 +71,8 @@ export interface StoreCreditRow {
   closedAt?: Date | null;
   paidAt?: Date | null;
   payoutMethod?: SellPayoutMethod | null;
+  /** SC-1: CLABE ya revelada ⇒ la elección está fijada. */
+  payoutLockedAt?: Date | null;
   storeCreditBonusPct?: number | null;
   offerShippingFeeCents?: number | null;
   payoutCreditGrossCents?: number | null;
@@ -111,7 +113,7 @@ export function sellStoreCreditOf(r: StoreCreditRow, lines: readonly CreditSourc
     grossCents: credit.grossCents,
     shippingFeeCents: credit.shippingFeeCents,
     netCents: credit.netCents,
-    canChoose: r.paidAt == null,
+    canChoose: r.paidAt == null && r.payoutLockedAt == null,
     lines: dtoLines,
     cashNetCents: cash.netCents,
   };

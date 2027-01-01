@@ -1710,6 +1710,7 @@ export class AdminService {
     // purgar la INE (irreversible) y se vuelve a mirar, con la cuenta candada, dentro de la tx.
     const forfeit = opts.forfeitStoreCredit === true;
     const creditAccounts = (await this.prisma.storeCreditAccount?.count?.({ where: { userId: id } })) ?? 0;
+    await this.assertNoPendingCreditRequests(this.prisma, id, creditAccounts);
     if (creditAccounts > 0) this.creditService().assertClosable(await this.creditService().getBalance(id), forfeit);
 
     const [orders, sellRequests, shipments, disputes, ownedItems] = await Promise.all([
@@ -1748,7 +1749,12 @@ export class AdminService {
     // SOFT delete: conserva filas económicas; anonimiza PII y revoca login.
     if (!this.users) throw new Error('UsersService no disponible: el borrado suave anonimiza la CLABE por `eraseClabe`');
     await this.prisma.$transaction(async (tx) => {
-      if (creditAccounts > 0) {
+      // SC-2: contra `pay-credit` (que toma `User FOR SHARE`) y releyendo con el candado: un abono que acaba de caer puede haber
+      // creado la cuenta de crédito. `NO KEY` no choca con las FK que insertan los movimientos.
+      if (tx.$queryRaw) await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${id} FOR NO KEY UPDATE`;
+      const accountsNow = (await tx.storeCreditAccount?.count?.({ where: { userId: id } })) ?? creditAccounts;
+      await this.assertNoPendingCreditRequests(tx, id, accountsNow);
+      if (accountsNow > 0) {
         await this.creditService().closeForDeletion(tx, { userId: id, actorUserId, forfeit });
       }
       if (user.kycProfile) {
@@ -1816,6 +1822,18 @@ export class AdminService {
       });
     });
     return { userId: id, mode: 'soft' };
+  }
+
+  /** SC-2 — una solicitud de venta en crédito por pagar impide la baja (la renuncia de saldo no la cubre). */
+  private async assertNoPendingCreditRequests(db: Prisma.TransactionClient, userId: string, creditAccounts: number): Promise<void> {
+    const pendingSellRequests = await db.sellRequest.count({ where: { userId, payoutMethod: 'store_credit', paidAt: null, closedAt: null } });
+    if (!pendingSellRequests) return;
+    const balance = creditAccounts > 0 ? await this.creditService().getBalance(userId, db) : { balanceCents: 0, reservedCents: 0 };
+    throw BusinessException.conflict('STORE_CREDIT_BALANCE_PRESENT', 'The account has a sell request waiting to be paid in store credit', {
+      balanceCents: balance.balanceCents,
+      reservedCents: balance.reservedCents,
+      pendingSellRequests,
+    });
   }
 
   private creditService(): StoreCreditService {

@@ -37,6 +37,8 @@ describe('crédito en tienda (B1, compra)', () => {
 
   const KEYS = ['store_credit_enabled', 'store_credit_bonus_pct', 'buylist_cap_per_month_cents', 'buylist_max_open_requests'];
   let settingsBefore: { key: string; valueJson: unknown }[] = [];
+  const sellers: string[] = [];
+  let seller: () => Promise<{ userId: string; addressId: string; token: string }>;
   const setDial = (key: string, value: string | number) =>
     h.prisma.configSetting.upsert({ where: { key }, create: { key, valueJson: value }, update: { valueJson: value } });
   const enable = (on: boolean) => setDial('store_credit_enabled', on ? 'on' : 'off');
@@ -104,12 +106,13 @@ describe('crédito en tienda (B1, compra)', () => {
     const seeded = await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.customer.email } });
     const address = await h.prisma.address.findFirstOrThrow({ where: { userId: seeded.id } });
     const { id: _id, userId: _userId, createdAt: _c, updatedAt: _u, ...addressData } = address as typeof address & { updatedAt?: Date };
-    const seller = async () => {
+    seller = async () => {
       const email = `sc-b1-${randomUUID()}@e2e.local`;
       const u = await h.prisma.user.create({
         data: { email, name: 'Vende Crédito', firstName: seeded.firstName, lastName: seeded.lastName, role: 'customer', passwordHash: seeded.passwordHash, phone: seeded.phone, emailVerified: true },
       });
       const a = await h.prisma.address.create({ data: { ...(addressData as any), userId: u.id } });
+      sellers.push(u.id);
       return { userId: u.id, addressId: a.id, token: await h.login(email, E2E_USERS.customer.password) };
     };
     const [me, other] = [await seller(), await seller()];
@@ -124,6 +127,8 @@ describe('crédito en tienda (B1, compra)', () => {
   });
 
   afterAll(async () => {
+    // La CLABE es la misma en otras suites y el tope de solicitudes abiertas la cruza entre cuentas: no dejar ninguna viva.
+    await h.prisma.sellRequest.updateMany({ where: { userId: { in: sellers }, closedAt: null }, data: { status: 'rechazada', closedAt: new Date() } });
     await h.prisma.configSetting.deleteMany({ where: { key: { in: KEYS } } });
     for (const s of settingsBefore) await setDial(s.key, s.valueJson as string);
     await restoreEsDials?.();
@@ -375,5 +380,117 @@ describe('crédito en tienda (B1, compra)', () => {
     expect(seller.items.find((i: any) => i.id === ids[0]).revision.creditNetIfAcceptedCents).toBe(expected);
     const adminView = await ok('GET', `/admin/buylist/${srId}`, admin);
     expect(adminView.items.find((i: any) => i.id === ids[0]).revision.creditNetIfAcceptedCents).toBe(expected);
+  });
+
+  // ================================================================ gate: SC-1, SC-2
+
+  const payoutMethod = (srId: string, method: string) =>
+    api('POST', `/buylist/requests/${srId}/payout-method`, customer, { payoutMethod: method });
+  const reveal = (srId: string) => api('GET', `/admin/buylist/${srId}/reveal-clabe`, admin);
+  const LOCKED = { status: 409, code: 'PAYOUT_METHOD_LOCKED' };
+  const codeOf = (r: { status: number; body: any }) => ({ status: r.status, code: r.body?.error?.code });
+
+  it('💰 SC-1 — revelar la CLABE fija el método (también con el crédito apagado): ni cambiar ni elegir crédito', async () => {
+    const a = await payable('spei');
+    await enable(false);
+    expect((await reveal(a.srId)).body.clabe).toBe(CLABE);
+    expect((await reveal(a.srId)).status).toBe(200);
+    await enable(true);
+    expect(codeOf(await payoutMethod(a.srId, 'store_credit'))).toEqual(LOCKED);
+    const detail = await ok('GET', `/buylist/requests/${a.srId}`, customer);
+    expect(detail).toMatchObject({ payoutMethod: 'spei', storeCredit: { canChoose: false } });
+    expect((await payCredit(a.srId, CREDIT_LINE - FEE)).status).toBe(409);
+    expect(await entries(a.srId)).toHaveLength(0);
+    expect((await paySpei(a.srId, LINE - FEE)).status).toBe(200);
+
+    // Revelada ANTES de que el vendedor acepte: tampoco al aceptar.
+    const b = await createRequest();
+    await offer(b.srId, b.ids);
+    expect((await reveal(b.srId)).status).toBe(200);
+    expect(codeOf(await accept(b.srId, 'store_credit'))).toEqual(LOCKED);
+    expect((await row(b.srId)).status).toBe('ofertada');
+    expect((await accept(b.srId, 'spei')).status).toBe(200);
+  });
+
+  /** Con la fila candada, las dos pasan sus lecturas y sus `UPDATE` hacen cola en el orden dado. */
+  async function queued(srId: string, first: () => Promise<any>, second: () => Promise<any>) {
+    let a!: Promise<any>;
+    let b!: Promise<any>;
+    await h.prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "SellRequest" WHERE id = ${srId} FOR UPDATE`;
+        a = first();
+        await new Promise((r) => setTimeout(r, 400));
+        b = second();
+        await new Promise((r) => setTimeout(r, 400));
+      },
+      { timeout: 20_000 },
+    );
+    return Promise.all([a, b]);
+  }
+
+  it('💰 SC-1 — carrera revelar ‖ cambiar: nunca CLABE revelada y elección en crédito, llegue quien llegue primero', async () => {
+    const a = await payable('spei');
+    const [rev, chg] = await queued(a.srId, () => reveal(a.srId), () => payoutMethod(a.srId, 'store_credit'));
+    expect([rev.status, codeOf(chg)]).toEqual([200, LOCKED]);
+    expect((await row(a.srId)).payoutMethod).toBe('spei');
+
+    const b = await payable('spei');
+    const [chg2, rev2] = await queued(b.srId, () => payoutMethod(b.srId, 'store_credit'), () => reveal(b.srId));
+    expect([chg2.status, codeOf(rev2)]).toEqual([200, { status: 409, code: 'PAYOUT_METHOD_MISMATCH' }]);
+    expect(rev2.body.clabe).toBeUndefined();
+    expect(await row(b.srId)).toMatchObject({ payoutMethod: 'store_credit', payoutLockedAt: null });
+  });
+
+  async function asNewSeller<T>(fn: () => Promise<T>): Promise<T> {
+    const mine = { customer, userId, addressId };
+    const s = await seller();
+    ({ token: customer, userId, addressId } = s);
+    try {
+      return await fn();
+    } finally {
+      ({ customer, userId, addressId } = mine);
+    }
+  }
+  const del = (id: string, qs = '') => h.api('DELETE', `/admin/users/${id}${qs}`, { token: admin });
+
+  it('💰 SC-2 — no se da de baja con una venta en crédito por pagar, y no se abona a una cuenta no activa', async () => {
+    await asNewSeller(async () => {
+      const a = await payable('store_credit');
+      for (const qs of ['', '?forfeitStoreCredit=true']) {
+        const r = (await del(userId, qs)) as { status: number; body: any };
+        expect(codeOf(r)).toEqual({ status: 409, code: 'STORE_CREDIT_BALANCE_PRESENT' });
+        expect(r.body.error.details).toEqual({ balanceCents: 0, reservedCents: 0, pendingSellRequests: 1 });
+      }
+      for (const status of ['blocked', 'deleted'] as const) {
+        await h.prisma.user.update({ where: { id: userId }, data: { status } });
+        const r = await payCredit(a.srId, CREDIT_LINE - FEE);
+        expect(codeOf(r)).toEqual({ status: 409, code: 'STORE_CREDIT_ACCOUNT_NOT_ACTIVE' });
+        expect(r.body.error.details).toEqual({ userStatus: status });
+      }
+      expect((await row(a.srId)).paidAt).toBeNull();
+      expect(await balance()).toBe(0);
+      await h.prisma.user.update({ where: { id: userId }, data: { status: 'active' } });
+      expect((await payCredit(a.srId, CREDIT_LINE - FEE)).status).toBe(200);
+    });
+  });
+
+  it('💰 SC-2 — la cuenta se bloquea o da de baja MIENTRAS se abona ⇒ el abono espera y no entra', async () => {
+    for (const status of ['blocked', 'deleted'] as const) {
+      await asNewSeller(async () => {
+        const a = await payable('store_credit');
+        let pay!: ReturnType<typeof payCredit>;
+        await h.prisma.$transaction(
+          async (tx) => {
+            await tx.user.update({ where: { id: userId }, data: { status } });
+            pay = payCredit(a.srId, CREDIT_LINE - FEE);
+            await new Promise((r) => setTimeout(r, 600));
+          },
+          { timeout: 20_000 },
+        );
+        expect(codeOf(await pay)).toEqual({ status: 409, code: 'STORE_CREDIT_ACCOUNT_NOT_ACTIVE' });
+        expect(await balance()).toBe(0);
+      });
+    }
   });
 });

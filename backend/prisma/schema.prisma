@@ -2859,6 +2859,8 @@ model SellRequest {
   payoutCreditNetCents         Int?
   payoutCashEquivalentNetCents Int?
   creditNoticeSentAt           DateTime?
+  /// SC-1: revelar la CLABE fija el método de pago (desde aquí el vendedor ya no lo cambia).
+  payoutLockedAt               DateTime?
   storeCreditEntries           StoreCreditEntry[]
 
   @@index([userId])
