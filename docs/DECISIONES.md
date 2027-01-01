@@ -1470,3 +1470,16 @@ Fixtures: «Shrouded Fable», «Ascended Heroes», «151», «30th Celebration»
 10. `GET /catalog/cards?q=`, `/catalog/sealed?q=` y `/buylist/cards?q=` devuelven por colección; `%`, `_`, `\` y el tope `page × pageSize` ≤ 1000 siguen igual.
 11. El mock cumple 1, 3, 4 y 6 sobre sus fixtures.
 12. Tras publicar (solo lectura): en cada colección con existencias, `total(q=nombre)` ≥ `total(setId)`; se reporta `k/N` en `docs/STATUS.md`.
+
+## §GUIA-FUNCIONES · Guía de todo lo que se puede hacer, en «Cómo funciona», el menú y la portada (dueño 2027-01-01, «Sí, los cuatro»; solo `frontend`; sin contrato, BD ni job)
+**Decisión:** `/como-funciona` abre con «Todo lo que puedes hacer en TCG HUNT» (Comprar · Armar tu mazo · Tu bóveda · Vender · Estar al tanto): cada función con nombre, 1-2 frases y enlace; debajo, las FAQ de hoy letra por letra. Texto ES/EN de servidor en archivo propio de `content/` (no `messages/`), sin JS de cliente nuevo. El fin es dar a conocer.
+**Cambia:** (1) menú «siete entradas, ni una más» (`StorefrontHeader.tsx`, dueño 2026-12-14): entra «Cómo funciona»/«How it works» como última, después de «Card Show» si está. (2) «la página no redacta nada» (`como-funciona/page.tsx`, `como-funciona.es.ts`): la guía es texto propio; las FAQ se siguen componiendo por id.
+**Contenido:** cada frase se comprueba contra código o tienda; la que no se sostenga sale. Como nadie la revisa a mano, lo que dependa de un interruptor, evento o existencias se redacta para seguir siendo cierto apagado, o sale (Card Show sin fechas). Fuera: costos, plazos y límites de custodia; reclamo de dañadas; crédito, boletos, marketplace, SPEI al comprar; cifras del panel; `FORBIDDEN_PHRASES` y «autentic-»; decir que el pegado de lista reconoce todas las cartas.
+**AUTO:** texto fijo, sin proveedor ni vencimiento; un set o carta nueva no obliga a tocarlo.
+- GUI-1. En `/es` y `/en` la guía sale en el HTML del servidor, en su idioma (`lang` correcto), con los 5 grupos sobre las FAQ; cada enlace lleva a una ruta existente en ese idioma (`/card-show` sin prefijo).
+- GUI-2. «Available in Spanish only», `lang="es"` y «Última revisión · manual» cubren solo las FAQ, nunca la guía.
+- GUI-3. Con las FAQ vencidas (desde 2027-01-23 CDMX): 200 con la guía, sin bloque de FAQ, fecha de manual ni mensaje de página vacía; sigue en sitemap y `llms.txt`. `lastmod`/`dateModified` = lo más nuevo entre la revisión de la guía y la de FAQ vigentes. `/preguntas` no cambia.
+- GUI-4. JSON-LD sigue `WebPage` + `Organization` + `BreadcrumbList`, sin `FAQPage`; canónica `/es` como hoy.
+- GUI-5. Una prueba recorre ambos idiomas: mismas funciones y enlaces, cero frases prohibidas.
+- GUI-6. Menú: celular siempre; escritorio solo desde el ancho donde cabe en una línea sin apretar, medido a 1024/1280/1440, sin sesión y con sesión + «Card Show»; si no cabe, no se pinta (sigue en el pie).
+- GUI-7. Portada: un enlace de texto junto a «Cómo funciona la bóveda», `prefetch={false}`; sin imagen, petición ni componente cliente nuevos; hero e imagen principal no se mueven; ≈ una línea de HTML y una clave por idioma.
