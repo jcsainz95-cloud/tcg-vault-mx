@@ -5,7 +5,7 @@ import { MAIL_PORT, MailPort } from '../mail/mail.port';
 import { ownerRecipients } from '../spend-alerts/spend-mail.service';
 import { AuditService } from '../audit/audit.service';
 import { CatalogAutoStateService, CATALOG_AUTO_KEYS } from './catalog-auto-state.service';
-import { daysSince, PENDING_ALERT_AFTER_DAYS, PendingEntry, readPending } from './tcgcsv-pending';
+import { claimPending, daysSince, isAnyPendingDue, PendingEntry, readPending, settlePending } from './tcgcsv-pending';
 
 /** Spec AUTO_CATALOGO: alerta si pasan > 48 h sin un barrido del catalogo terminado sin fallos. */
 export const CATALOG_STALE_AFTER_MS = 48 * 60 * 60 * 1000;
@@ -44,6 +44,8 @@ export type StaleCheck = 'fresh' | 'already_alerted' | 'sent' | 'no_recipient' |
 export type PendingCheck = 'nothing' | 'sent' | 'no_recipient' | 'mail_failed';
 
 const PENDING_SUBJECT = 'TCG HUNT: una colección nueva no ha entrado a tu tienda';
+/** B11: el correo lista a lo más estas (salida más reciente primero); el panel las muestra todas. */
+const PENDING_MAIL_MAX = 10;
 const PENDING_CLOSING = 'No tienes que hacer nada: el sistema lo vuelve a intentar cada día. Tu tienda funciona normal. Si quieres que se revise, reenvía este correo al equipo.';
 
 /** Motivo en llano para el dueño (B11). */
@@ -124,23 +126,25 @@ export class CatalogStaleAlertService {
   }
 
   /**
-   * §MOTOR-CARTAS B11 — un correo con las colecciones que llevan más de 3 días sin entrar. UNA vez por (grupo, motivo);
-   * si el envío falla no se marca y sale en la siguiente pasada.
+   * §MOTOR-CARTAS B11 — un correo con las colecciones que llevan más de 3 días sin entrar. UNA vez por (grupo, motivo) y
+   * destinatario: la marca se toma ANTES de enviar; si el envío falla se libera y sale en la siguiente pasada.
    */
   async checkPendingExpansions(now = new Date()): Promise<PendingCheck> {
-    const pending = await readPending(this.state);
-    const due = Object.values(pending).filter((e) => daysSince(e.releasedOn, now) > PENDING_ALERT_AFTER_DAYS && !e.sent[e.reason]?.at);
-    if (due.length === 0) return 'nothing';
-    const owners = await ownerRecipients(this.prisma);
+    if (!isAnyPendingDue(await readPending(this.state), now)) return 'nothing';
+    const owners = (await ownerRecipients(this.prisma)).map((o) => o.email);
     if (owners.length === 0) {
       this.logger.warn('catalog pending: hay colecciones sin entrar y no hay dueño con correo; se reintenta.');
       return 'no_recipient';
     }
-    const save = () => this.state.set(CATALOG_AUTO_KEYS.expansionsPending, pending);
-    for (const o of owners) {
-      const mine = due.filter((e) => !e.sent[e.reason]?.to.includes(o.email));
+    let mailed = false;
+    const completed: string[] = [];
+    for (const to of owners) {
+      const mine = await claimPending(this.state, to, owners, now);
       if (mine.length === 0) continue;
-      const lines = mine.map((e) => `${e.name}: salió el ${e.releasedOn}, hace ${daysSince(e.releasedOn, now)} días. Motivo: ${pendingMotive(e)}.`);
+      mine.sort((a, b) => b.releasedOn.localeCompare(a.releasedOn) || Number(b.groupId) - Number(a.groupId));
+      const lines = mine.slice(0, PENDING_MAIL_MAX).map((e) => `${e.name}: salió el ${e.releasedOn}, hace ${daysSince(e.releasedOn, now)} días. Motivo: ${pendingMotive(e)}.`);
+      const more = mine.length - lines.length;
+      if (more > 0) lines.push(more === 1 ? 'y 1 colección más' : `y ${more} colecciones más`);
       const html = mailShell({
         locale: 'es',
         title: PENDING_SUBJECT,
@@ -149,17 +153,17 @@ export class CatalogStaleAlertService {
         footerWhy: 'Recibes este aviso porque eres el dueno de la tienda.',
       });
       try {
-        await this.mail.send({ to: o.email, subject: PENDING_SUBJECT, html, text: [...lines, PENDING_CLOSING].join('\n') });
+        await this.mail.send({ to, subject: PENDING_SUBJECT, html, text: [...lines, PENDING_CLOSING].join('\n') });
       } catch (e) {
         this.logger.warn(`catalog pending: no se pudo enviar el correo (${(e as Error).message}); se reintenta.`);
+        await settlePending(this.state, to, mine, { sent: false, owners, now });
         return 'mail_failed';
       }
-      for (const e of mine) (e.sent[e.reason] ??= { to: [] }).to.push(o.email);
-      await save();
+      completed.push(...(await settlePending(this.state, to, mine, { sent: true, owners, now })));
+      mailed = true;
     }
-    for (const e of due) (e.sent[e.reason] ??= { to: [] }).at = now.toISOString();
-    await save();
-    await this.audit?.log({ action: 'catalog.expansions_pending_alert', entityType: 'CardSet', after: { groups: due.map((e) => e.name) } }).catch(() => undefined);
+    if (!mailed) return 'nothing';
+    await this.audit?.log({ action: 'catalog.expansions_pending_alert', entityType: 'CardSet', after: { groups: completed } }).catch(() => undefined);
     return 'sent';
   }
 }

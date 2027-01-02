@@ -229,7 +229,7 @@ export class TcgcsvExpansionService {
       const numbered = products.filter((p) => (p.number ?? '').trim() !== '');
       if (numbered.length > 0 && numbered.every((p) => supertypeOf(p) === 'Energy')) return out('promo_or_supplement', ['energy_only'], false);
       // 20 CARTAS (números distintos): varios productos del mismo número son una carta (Mega Evolution Energies trae 20 de 16).
-      if (new Set(numbered.map((p) => normalizeCardNumber(p.number!))).size < EXPANSION_MIN_NUMBERED) return out('too_few_cards', [], true);
+      if (new Set(numbered.map((p) => normalizeCardNumber(p.number!))).size < EXPANSION_MIN_NUMBERED) return out('too_few_cards', [], ERA_PREFIX_PATTERN.test(g.name)); // B11: sin prefijo de era no cuenta hasta las 20
       let doubt: string[] | null = at.floor == null ? ['no_floor'] : isRenewedPublishedOn(g.publishedOn) ? ['published_on_renewed'] : null;
       if (!doubt) {
         const identity = await evaluateGroupIdentity(this.prisma, g, products);

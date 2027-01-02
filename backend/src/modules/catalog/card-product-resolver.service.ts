@@ -431,14 +431,20 @@ export class CardProductResolverService {
           continue;
         }
       } else {
-        cardProductId = (
-          await this.prisma.cardProduct.upsert({
-            where: { tcgplayerProductId: dp.productId },
-            create: { cardId, tcgplayerProductId: dp.productId, kind: dp.kind, name: dp.name, finishes: dp.finishes },
-            update: { cardId, kind, name: dp.name, finishes: dp.finishes },
-            select: { id: true },
-          })
-        ).id;
+        // MC-S11: sin dueño al planear solo se CREA. Si otra corrida (otro set del mismo grupo) se adelantó, el `update` no cambia nada
+        // y el producto no se re-cuelga. El `update` nunca va vacío: así sigue siendo un `ON CONFLICT` atómico.
+        const row = await this.prisma.cardProduct.upsert({
+          where: { tcgplayerProductId: dp.productId },
+          create: { cardId, tcgplayerProductId: dp.productId, kind: dp.kind, name: dp.name, finishes: dp.finishes },
+          update: ownerOf.has(dp.productId) ? { cardId, kind, name: dp.name, finishes: dp.finishes } : { tcgplayerProductId: dp.productId },
+          select: { id: true, cardId: true },
+        });
+        if (row.cardId != null && row.cardId !== cardId) {
+          concurrentSkips += 1;
+          joined -= 1;
+          continue;
+        }
+        cardProductId = row.id;
       }
       touched.add(cardId);
       // Precio POR VARIANTE (§4.27e): marketPrice de ESA variante → MXN Banxico. Ausente/≤0 ⇒ NO se escribe fila.

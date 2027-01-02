@@ -16,6 +16,9 @@ export const CATALOG_AUTO_KEYS = {
   expansionsPending: 'catalog.auto.expansionsPending',
 } as const;
 
+/** Candado consultivo de las lecturas-escrituras de estado (`mutate`). */
+export const CATALOG_AUTO_STATE_LOCK_KEY = 91_210_102;
+
 /** Lectura/escritura minima del estado AUTO en `ConfigSetting` (tabla existente: sin migracion). */
 @Injectable()
 export class CatalogAutoStateService {
@@ -33,6 +36,27 @@ export class CatalogAutoStateService {
       create: { key, valueJson, updatedBy: 'system:catalog-auto' },
       update: { valueJson, updatedBy: 'system:catalog-auto' },
     });
+  }
+
+  /**
+   * Lectura-escritura de UNA clave bajo el candado del estado (transacción con `pg_advisory_xact_lock`): dos procesos no se pisan.
+   * `change` modifica el valor en el sitio y devuelve si hay que guardarlo, más su resultado. Sin red dentro.
+   */
+  async mutate<T, R>(key: string, fallback: T, change: (value: T) => { dirty: boolean; result: R }): Promise<R> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CATALOG_AUTO_STATE_LOCK_KEY})`;
+        const row = await tx.configSetting.findUnique({ where: { key } });
+        const value = row ? (row.valueJson as unknown as T) : fallback;
+        const { dirty, result } = change(value);
+        if (dirty) {
+          const valueJson = value as never;
+          await tx.configSetting.upsert({ where: { key }, create: { key, valueJson, updatedBy: 'system:catalog-auto' }, update: { valueJson, updatedBy: 'system:catalog-auto' } });
+        }
+        return result;
+      },
+      { timeout: 30_000, maxWait: 10_000 },
+    );
   }
 
   async getLastSuccessAt(): Promise<string | null> {

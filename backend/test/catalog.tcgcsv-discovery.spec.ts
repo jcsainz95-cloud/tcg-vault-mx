@@ -154,10 +154,9 @@ describe('AUTO-F cond. 4 (§MOTOR-CARTAS B3): contra las cartas LOCALES de orige
     const { s } = mk([{ name: 'Otra', number: '999' }]);
     expect((await s.discover(NOW)).eligible.map((g) => g.groupId)).toEqual([1423]);
   });
-  it('un set local que no es de promos no se lee', async () => {
-    const { s, prisma } = mk(npCards, LIVE);
-    const r = await s.discover(NOW);
-    expect(prisma.card.findMany).not.toHaveBeenCalled();
-    expect(r.eligible.map((g) => g.groupId)).toEqual([1423]);
+  it('un set local que no es de promos solo cubre con >= 80 % (§MOTOR-CARTAS B4)', async () => {
+    const ids = async (cards: unknown[]) => (await mk(cards, LIVE).s.discover(NOW)).eligible.map((g) => g.groupId);
+    expect(await ids(npCards.slice(0, 23))).toEqual([1423]); // 23/30: por debajo, la regla de 10-30 % no aplica a sets que no son promo
+    expect(await ids(npCards.slice(0, 24))).toEqual([]); // 24/30 = 80 %
   });
 });

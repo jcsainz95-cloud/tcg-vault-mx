@@ -27,6 +27,7 @@ import { PromoCollectionLinkService } from '../../src/modules/catalog/promo-coll
 import { PriceIngestJobService } from '../../src/jobs/price-ingest.service';
 import { SetPriceSyncJobService } from '../../src/jobs/set-price-sync.service';
 import { MAIL_PORT, MailPort } from '../../src/modules/mail/mail.port';
+import { ownerRecipients } from '../../src/modules/spend-alerts/spend-mail.service';
 import { deriveNumberParts } from '../../src/common/card-order';
 import { normalizeRarity } from '../../src/common/rarity-catalog';
 import { normalizeMatchText } from '../../src/common/card-version';
@@ -53,6 +54,11 @@ function resetSource(): void {
   source.products[FIX.energyGroup.groupId] = clone(FIX.energyGroup.products);
   // La semilla de promos de producción (24451) siempre se intenta en el barrido.
   addGroup(24451, 'ME: Mega Evolution Promo', '2026-01-01T00:00:00', 3, 'semilla');
+}
+
+/** Solo el grupo del piso (§MOTOR-CARTAS B5.1: el candidato tiene que venir en la lista de TCGCSV). */
+function onlyFloorGroup(): void {
+  source.groups = clone(FIX.groupList).filter((g: any) => g.groupId === FIX.floorSet.groupId);
 }
 
 const letters = (i: number): string => String.fromCharCode(65 + (i % 26), 65 + Math.floor(i / 26));
@@ -222,7 +228,7 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
 
   it('C4: viejo, deck, promo, 19 cartas o salida futura no entran; el día de salida con 20, sí', async () => {
     await baseCatalog();
-    source.groups = [];
+    onlyFloorGroup();
     addGroup(1000, 'ME: Grupo Viejo', '2027-01-02T00:00:00', 30);
     addGroup(24901, 'ME: Battle Deck Inventado', '2026-12-01T00:00:00', 30);
     addGroup(24902, 'ME: Black Star Promo Inventado', '2026-12-01T00:00:00', 30);
@@ -240,7 +246,7 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
 
   it('B5: tope de 3 por corrida, y un grupo que falla no detiene a los demás', async () => {
     await baseCatalog();
-    source.groups = [];
+    onlyFloorGroup();
     for (const [i, gid] of [24920, 24921, 24922, 24923, 24924].entries()) addGroup(gid, `ME9: Colección ${i}`, '2026-12-01T00:00:00', 20);
     const good = source.products[24920];
     Object.defineProperty(source.products, 24920, { configurable: true, get: () => { throw new Error('grupo roto (simulado)'); } });
@@ -268,12 +274,12 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
     await run('no_floor');
     // `publishedOn` renovado (trae hora): no es una fecha de salida
     await baseCatalog();
-    source.groups = [];
+    onlyFloorGroup();
     addGroup(24931, 'ME9: Renovada', '2026-12-01T13:22:05', 20);
     await run('published_on_renewed');
     // 4 de 20 (nombre+número) iguales a un set de fecha cercana: ni cubierto ni claramente nuevo
     await baseCatalog();
-    source.groups = [];
+    onlyFloorGroup();
     addGroup(24932, 'ME9: A Medias', '2026-12-01T00:00:00', 20);
     const near = await h.prisma.cardSet.create({ data: { externalId: 'zz8', name: 'Set Cercano', releaseDate: '2026/11/20' } });
     await h.prisma.card.createMany({
@@ -651,7 +657,7 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
 
   it('C17: el tope de 3 no lo gastan las colecciones que no escriben nada', async () => {
     await baseCatalog();
-    source.groups = [];
+    onlyFloorGroup();
     for (const [i, gid] of [24920, 24921, 24922, 24923].entries()) addGroup(gid, `ME9: Colección ${i}`, '2026-12-01T00:00:00', 20);
     // tres grupos en los que TODOS los productos se omiten (número fuera de tope: nada que escribir) y uno bueno detrás
     for (const gid of [24920, 24921, 24922]) source.products[gid].forEach((p, i) => void (p.extendedData[0].value = `NUMERO-DEMASIADO-LARGO-${i}`));
@@ -663,7 +669,7 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
 
   it('C17: dato dudoso: se omite por producto; sobre lo existente no pisan nombre vacío, con etiquetas ni rareza desconocida', async () => {
     await baseCatalog();
-    source.groups = [];
+    onlyFloorGroup();
     addGroup(24940, 'ME9: Dudosa', '2026-12-01T00:00:00', 24);
     const ps = source.products[24940];
     const ext = (p: any, name: string, value: string) => void (p.extendedData.find((e: any) => e.name === name).value = value);
@@ -756,7 +762,7 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
   it('C14: el mismo nombre solo cubre con fecha cercana; un set local sin fecha deja la duda en cuarentena', async () => {
     const run = async (releaseDate: string | null) => {
       await baseCatalog();
-      source.groups = [];
+      onlyFloorGroup();
       addGroup(24950, 'ME9: Evolutions', '2027-01-01T00:00:00', 20);
       await h.prisma.cardSet.create({ data: { externalId: 'xy12', name: 'Evolutions', series: 'XY', releaseDate } });
       return (await expand()).map((r) => [r.groupId, r.status]);
@@ -772,9 +778,10 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
 
   it('C16: el descubrimiento no crea promos en o por debajo del piso; una por encima sí, y sin piso ninguna', async () => {
     await baseCatalog();
+    onlyFloorGroup();
     source.groups = [];
     addGroup(1453, 'Inventada Vieja Promos', '2026-01-01T00:00:00', 25);
-    addGroup(FLOOR, 'Inventada Del Piso Promos', '2026-01-01T00:00:00', 25);
+    addGroup(FLOOR, 'Inventada Del Piso Promos', '2026-05-22T00:00:00', 25);
     addGroup(24960, 'Inventada Nueva Promos', '2026-01-01T00:00:00', 25);
     expect((await discover()).eligible.map((g) => g.groupId)).toEqual([24960]);
     await h.prisma.cardSet.updateMany({ data: { cardGroupId: null, cardGroupVia: null, pptSetId: null } });
@@ -798,10 +805,10 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
 
   it('C17: una expansión renombrada «… Promos» sigue siendo expansión, crece, y el importador de promos la rechaza', async () => {
     await baseCatalog();
-    source.groups = [];
+    onlyFloorGroup();
     addGroup(24970, 'ME9: Renombrada', '2026-12-01T00:00:00', 20);
     await expand();
-    source.groups = [];
+    onlyFloorGroup();
     addGroup(24970, 'ME9: Renombrada Black Star Promos', '2026-12-01T00:00:00', 30, 'ME9: Renombrada');
     await expand();
     await discover();
@@ -826,7 +833,7 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
       async () => {
         addGroup(24980, 'ME9: Atorada', '2026-12-10T00:00:00', 5);
         return async () => {
-          source.groups = [];
+          onlyFloorGroup();
           addGroup(24980, 'ME9: Atorada', '2026-12-10T00:00:00', 25);
         };
       },
@@ -844,9 +851,14 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
       'no_floor',
       'no pudimos confirmar que sea nueva',
       async () => {
+        const floorGroup = source.groups.find((g) => g.groupId === FLOOR)!;
+        source.groups = [];
         addGroup(24980, 'ME9: Atorada', '2026-12-10T00:00:00', 25);
         const floor = await h.prisma.cardSet.update({ where: { externalId: FIX.floorSet.id }, data: { name: 'Nombre Sin Grupo', cardGroupId: null, cardGroupVia: null, pptSetId: null } });
-        return async () => void (await h.prisma.cardSet.update({ where: { id: floor.id }, data: { cardGroupId: FLOOR, cardGroupVia: 'auto' } }));
+        return async () => {
+          source.groups.push(floorGroup);
+          await h.prisma.cardSet.update({ where: { id: floor.id }, data: { cardGroupId: FLOOR, cardGroupVia: 'auto' } });
+        };
       },
     ],
     [
@@ -872,7 +884,7 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
 
   it.each(STUCK)('C15: motivo «%s» — día 3 no avisa, día 4 un correo, después ninguno; el panel lo lista y se vacía al entrar', async (reason, motive, stick) => {
     await baseCatalog();
-    source.groups = [];
+    onlyFloorGroup();
     mails.length = 0;
     const release = await stick();
     const rows = await expand(day(13));
@@ -900,7 +912,7 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
 
   it('C15: cambio de motivo avisa una vez más; con el correo caído no se marca y sale después; el nombre va escapado', async () => {
     await baseCatalog();
-    source.groups = [];
+    onlyFloorGroup();
     mails.length = 0;
     addGroup(24981, 'ME9: <i>Rara</i> & Co', '2026-12-10T00:00:00', 5);
     await expand(day(13));
@@ -915,7 +927,7 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
     const first = pendingMails().length;
     expect(pendingMails()[0].html).toContain('&lt;i&gt;Rara&lt;/i&gt; &amp; Co');
     expect(pendingMails()[0].html).not.toContain('<i>Rara');
-    source.groups = [];
+    onlyFloorGroup();
     addGroup(24981, 'ME9: <i>Rara</i> & Co', '2026-12-10T00:00:00', 25);
     await h.prisma.cardSet.create({ data: { externalId: 'zz7', name: '<i>Rara</i> & Co', releaseDate: null } });
     await expand(day(16));
@@ -927,7 +939,7 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
 
   it('B11: cubierto no avisa ni queda pendiente y se anota una vez; el vigilante diario llama al aviso', async () => {
     await baseCatalog();
-    source.groups = [];
+    onlyFloorGroup();
     addGroup(24982, 'ME9: Repetida', '2026-12-10T00:00:00', 20);
     await h.prisma.cardSet.create({ data: { externalId: 'zz6', name: 'Repetida', releaseDate: '2026/12/10' } });
     for (let i = 0; i < 2; i += 1) expect((await expand(day(13))).map((r) => [r.status, r.reasons])).toEqual([['covered', ['name_equivalent']]]);
@@ -948,7 +960,7 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
   it('C17: un set nuevo sin ninguna carta importable se revierte, sale en cuarentena, no frena el éxito y avisa', async () => {
     await baseCatalog();
     // la semilla de promos se queda: sin ella el barrido suma un error ajeno a esta prueba
-    source.groups = source.groups.filter((g) => g.groupId === 24451);
+    source.groups = source.groups.filter((g) => g.groupId === 24451 || g.groupId === FIX.floorSet.groupId);
     mails.length = 0;
     addUnusableGroup(24990, 'ME9: Sin Cartas', '2026-12-10T00:00:00');
     const status = await sweep();
@@ -966,10 +978,12 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
     expect(JSON.stringify(audits[0].after)).toContain('no_importable_cards');
   });
 
+  const pendingGroup = () => source.groups.find((g) => g.groupId === 24991)!;
+
   /** Deja pendiente (y sin avisar) el grupo 24991 por traer pocas cartas. */
   async function leavePending(): Promise<void> {
     await baseCatalog();
-    source.groups = [];
+    onlyFloorGroup();
     mails.length = 0;
     addGroup(24991, 'ME9: Pendiente', '2026-12-10T00:00:00', 5);
     await expand(day(13));
@@ -978,14 +992,17 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
 
   it.each<[string, () => Promise<unknown>]>([
     ['queda cubierto', () => h.prisma.cardSet.create({ data: { externalId: 'zz5', name: 'Pendiente', releaseDate: '2026/12/10' } }).then(() => {
-      source.groups = [];
+      onlyFloorGroup();
       addGroup(24991, 'ME9: Pendiente', '2026-12-10T00:00:00', 25);
     })],
-    ['queda bajo el piso', () => h.prisma.cardSet.update({ where: { externalId: FIX.floorSet.id }, data: { cardGroupId: 24995, pptSetId: '24995' } })],
-    ['pierde la forma de expansión', async () => void (source.groups[0].name = 'Pendiente Sin Prefijo')],
-    ['pasa a ser promo', async () => void (source.groups[0].name = 'ME9: Pendiente Promo')],
+    ['queda bajo el piso', () => {
+      addGroup(24995, 'Piso Nuevo Inventado', '2026-05-22T00:00:00', 0);
+      return h.prisma.cardSet.update({ where: { externalId: FIX.floorSet.id }, data: { cardGroupId: 24995, pptSetId: '24995' } });
+    }],
+    ['pierde la forma de expansión', async () => void (pendingGroup().name = 'Pendiente Sin Prefijo')],
+    ['pasa a ser promo', async () => void (pendingGroup().name = 'ME9: Pendiente Promo')],
     ['queda antes del dial de fecha', () => dial('catalog_sync_from_date', '2026/12/20')],
-    ['pierde la fecha de salida', async () => void (source.groups[0].publishedOn = '2027-06-01T00:00:00')],
+    ['pierde la fecha de salida', async () => void (pendingGroup().publishedOn = '2027-06-01T00:00:00')],
   ])('B11: un pendiente que %s sale de la lista y no manda correo', async (_why, change) => {
     await leavePending();
     await change();
@@ -1004,9 +1021,162 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
     source.groups = [];
     await expand(day(14));
     source.groups = groups;
-    source.groups[0].name = 'Pendiente Sin Prefijo';
+    pendingGroup().name = 'Pendiente Sin Prefijo';
     source.products[24991] = [];
     await expand(day(14));
     expect((await panel()).map((p) => p.groupId)).toEqual([24991]);
+  });
+
+  it('C13 dato suelto: liga en sets recientes, o un grupo viejo o re-fechado en cualquier campo, no mueven el piso', async () => {
+    await baseCatalog();
+    source.groups.push({ groupId: 1453, name: 'Vieja Inventada', abbreviation: null, publishedOn: '2011-02-01T00:00:00' });
+    source.groups.push({ groupId: 2000, name: 'Re-fechada Inventada', abbreviation: null, publishedOn: '2026-05-22T20:00:05.71Z' });
+    for (const id of [1539, 22880]) if (!source.groups.some((g) => g.groupId === id)) source.groups.push({ groupId: id, name: `Liga ${id}`, abbreviation: null, publishedOn: '2026-05-22T00:00:00' });
+    // con forma de expansión y por debajo del piso: si el piso se hunde, entraría
+    addGroup(24000, 'ME9: Bajo El Piso', '2026-12-01T00:00:00', 20);
+    const set = await h.prisma.cardSet.update({ where: { externalId: FIX.floorSet.id }, data: { tcgcsvGroupId: 1453 } });
+    await h.prisma.sealedSetGroup.create({ data: { setId: set.id, tcgplayerGroupId: 2000, kind: 'set_main' } });
+    const card = await floorCard(set.id);
+    for (const [i, gid] of [1539, 22880].entries()) {
+      await h.prisma.cardProduct.create({ data: { cardId: card.id, tcgplayerProductId: 7_100_000 + i, name: 'Carta de Liga', kind: 'stamped', stampType: 'league', sourceGroupId: gid } });
+    }
+    await h.prisma.sealedProduct.create({ data: { setId: set.id, tcgplayerProductId: 7_100_009, tcgplayerGroupId: 1453, name: 'Caja Vieja', subtype: 'etb' } });
+    await expand();
+    expect(await expansionsCreated()).toEqual([`tcgcsv:${ME5}`, `tcgcsv:${ME6}`]);
+  });
+
+  it('C13: por productos ligados hace falta más de la mitad, y los de liga no cuentan', async () => {
+    const floorOf = async (inFloor: number, elsewhere: number) => {
+      const set = await unlinkedFloor('Nombre Sin Grupo');
+      const card = await floorCard(set.id);
+      const put = (i: number, sourceGroupId: number | null, kind: 'set_base' | 'stamped' = 'set_base') =>
+        h.prisma.cardProduct.create({ data: { cardId: card.id, tcgplayerProductId: 7_200_000 + i, name: 'X', kind, sourceGroupId, ...(kind === 'stamped' ? { stampType: 'league' } : {}) } });
+      for (let i = 0; i < inFloor; i += 1) await put(i, FLOOR);
+      for (let i = 0; i < elsewhere; i += 1) await put(100 + i, null);
+      for (let i = 0; i < 5; i += 1) await put(200 + i, 1539, 'stamped');
+      await expand();
+      return expansionsCreated();
+    };
+    expect(await floorOf(2, 2)).toEqual([]); // la mitad justa no basta
+    expect(await floorOf(3, 2)).toEqual([`tcgcsv:${ME5}`, `tcgcsv:${ME6}`]);
+  });
+
+  it('C15: sin prefijo de era, un grupo con booster no avisa con 0 numeradas y sí desde 20', async () => {
+    await baseCatalog();
+    onlyFloorGroup();
+    mails.length = 0;
+    const booster = (gid: number) => source.products[gid].push({ productId: gid * 1000 + 999, name: 'Inventada Booster Pack', extendedData: [] });
+    addGroup(24985, 'First Partner Inventada', '2026-12-10T00:00:00', 0);
+    booster(24985);
+    addGroup(24986, 'Colección Sin Prefijo', '2026-12-10T00:00:00', 20);
+    booster(24986);
+    await h.prisma.cardSet.create({ data: { externalId: 'zz4', name: 'Colección Sin Prefijo', releaseDate: null } });
+    await expand(day(13));
+    expect((await panel()).map((p) => [p.groupId, p.reason])).toEqual([[24986, 'quarantined']]);
+  });
+
+  /** `n` pendientes inventados, ya avisables el día 14. */
+  async function seedPending(n: number): Promise<void> {
+    await baseCatalog();
+    await h.prisma.user.updateMany({ where: { email: E2E_USERS.admin.email }, data: { isOwner: true, emailVerified: true } });
+    mails.length = 0;
+    const map = Object.fromEntries(
+      Array.from({ length: n }, (_x, i) => [
+        String(25000 + i),
+        { name: `ME9: Pendiente ${i}`, reason: 'too_few_cards', detail: [], releasedOn: `2026-12-0${1 + (i % 9)}`, sent: {} },
+      ]),
+    );
+    await dial('catalog.auto.expansionsPending', map);
+  }
+  const ownerCount = async () => {
+    const n = (await ownerRecipients(h.prisma)).length;
+    expect(n).toBeGreaterThan(0);
+    return n;
+  };
+
+  it('C15: dos vigilancias a la vez mandan un solo correo por dueño; si falla se libera', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      await seedPending(1);
+      await Promise.all([watch(14), watch(14), watch(14)]);
+      expect(pendingMails()).toHaveLength(await ownerCount());
+      expect((await panel())[0].alertedAt).toBe(day(14).toISOString());
+    }
+  });
+
+  it('C15: una marca tomada y sin confirmar se reintenta pasada 1 h', async () => {
+    await seedPending(1);
+    const send = jest.spyOn(h.app.get<MailPort>(MAIL_PORT), 'send');
+    // proceso caído: el envío nunca regresa
+    let started: () => void = () => undefined;
+    const inFlight = new Promise<void>((r) => (started = r));
+    let release: () => void = () => undefined;
+    send.mockImplementationOnce(() => {
+      started();
+      return new Promise((r) => (release = () => r({} as never)));
+    });
+    const stuck = watch(14);
+    await inFlight;
+    send.mockImplementation(async (msg) => void mails.push([msg]) as never);
+    const owners = await ownerCount();
+    const at = (min: number) => h.app.get(CatalogStaleAlertService).checkPendingExpansions(new Date(day(14).getTime() + min * 60_000));
+    await at(59);
+    expect(pendingMails()).toHaveLength(owners - 1);
+    expect((await panel())[0].alertedAt).toBeNull();
+    await at(61);
+    expect(pendingMails()).toHaveLength(owners);
+    release();
+    await stuck;
+  });
+
+  it('C15: 400 pendientes ⇒ 10 listadas, las más recientes primero, «y 390 colecciones más», y después ninguno', async () => {
+    await seedPending(400);
+    expect(await watch(14)).toBe('sent');
+    const [m] = pendingMails();
+    const lines = (m.text as string).split('\n');
+    expect(lines.filter((l) => l.includes(': salió el '))).toHaveLength(10);
+    expect(lines[0]).toContain('salió el 2026-12-09');
+    expect(m.text).toContain('y 390 colecciones más');
+    const sent = pendingMails().length;
+    expect(await watch(15)).toBe('nothing');
+    expect(pendingMails()).toHaveLength(sent);
+    expect((await panel()).filter((p) => p.alertedAt === null)).toEqual([]);
+  });
+
+  it('C16: un promo nuevo que es copia de un set de cualquier fecha queda cubierto; uno con numeración propia entra', async () => {
+    await baseCatalog();
+    source.groups = source.groups.filter((g) => g.groupId === FLOOR);
+    addGroup(24961, 'Aniversario Inventado Promos', '2026-01-01T00:00:00', 25, 'copia');
+    addGroup(24962, 'Reimpresión Inventada Promos', '2026-01-01T00:00:00', 25, 'copia');
+    // mismas cartas y nombres, numeración propia
+    source.products[24962].forEach((p, i) => void (p.extendedData[0].value = `${200 + i}/300`));
+    const set = await h.prisma.cardSet.create({ data: { externalId: 'mcd-inventado', name: 'Colección Vieja', releaseDate: '2021/02/09' } });
+    await h.prisma.card.createMany({
+      data: source.products[24961].slice(0, 20).map((p, i) => ({ externalId: `mcd-inventado-${i + 1}`, setId: set.id, name: p.name, number: String(i + 1), numberSort: i + 1 })),
+    });
+    const run = await discover();
+    expect(run.eligible.map((g) => g.groupId)).toEqual([24962]);
+    expect(run.quarantined).toEqual([]);
+  });
+
+  it('MC-S11: dos sets del mismo grupo resueltos a la vez no se re-cuelgan los productos', async () => {
+    for (let round = 0; round < 10; round += 1) {
+      await baseCatalog();
+      const [a, b] = await Promise.all(
+        ['a', 'b'].map(async (k) => {
+          const set = await h.prisma.cardSet.create({ data: { externalId: `zz-${k}`, name: `Gemelo ${k}`, releaseDate: '2026/07/17', pptSetId: String(ME5) } });
+          await h.prisma.card.createMany({
+            data: FIX.archive.me5.cards.map((c: any) => ({ externalId: `${k}-${c.id}`, setId: set.id, name: c.name, number: c.number, numberSort: deriveNumberParts(c.number).numberSort })),
+          });
+          return set.id;
+        }),
+      );
+      const svc = h.app.get(CardProductResolverService);
+      const done = await Promise.all([a, b].map((id) => svc.resolveCardProductsForSet(id)));
+      const owned = await Promise.all([a, b].map((id) => h.prisma.cardProduct.count({ where: { card: { setId: id } } })));
+      const total = await h.prisma.cardProduct.count();
+      // cada producto quedó en quien lo creó: lo que cada corrida dice haber ligado es lo que tiene
+      expect([round, owned[0] + owned[1]]).toEqual([round, total]);
+      expect([round, done.map((d) => d!.joined)]).toEqual([round, owned]);
+    }
   });
 });

@@ -5,7 +5,10 @@ import { TcgcsvCatalogClient } from '../pricing/providers/tcgcsv-singles.provide
 import { CatalogAutoStateService } from './catalog-auto-state.service';
 import { AuditService } from '../audit/audit.service';
 import { normalizeCardNumber } from './card-product-resolver.service';
-import { auditGroupQuarantine } from './catalog-identity';
+
+/** §MOTOR-CARTAS B4: un promo NUEVO con esta fracción de sus (nombre+número) en un set local, de cualquier fecha, ya está cubierto. */
+const PROMO_COPY_FRACTION = 0.8;
+import { auditGroupQuarantine, bestContentOverlap, cardNameFromProduct, identityKey } from './catalog-identity';
 import { isTcgcsvOrigin, tcgcsvSetExternalId } from './tcgcsv-card-name';
 import { computeExpansionFloor } from './tcgcsv-floor';
 import { TCGCSV_IMPORTABLE_GROUPS } from './tcgcsv-importable-groups';
@@ -70,7 +73,7 @@ export class TcgcsvGroupDiscoveryService {
   private async evaluateGroup(group: { groupId: number; name: string; publishedOn?: string }, liveSets: LiveSet[], now: Date, firstSeen?: Record<string, string>) {
     const products = await this.tcgcsv.getCardProducts(group.groupId);
     const maxContentMatch = await this.maxContentMatch(products, liveSets);
-    return evaluateDiscoveryGroup({
+    const result = evaluateDiscoveryGroup({
       group,
       products: products.map((p) => ({ name: p.name, number: p.number })),
       liveSets,
@@ -78,6 +81,15 @@ export class TcgcsvGroupDiscoveryService {
       now,
       firstSeenAt: firstSeen?.[String(group.groupId)] ?? null,
     });
+    if (result.verdict !== 'ignore' && (await this.copyOfLocalSet(products))) return { verdict: 'ignore' as const, reasons: ['content_covered'] };
+    return result;
+  }
+
+  private async copyOfLocalSet(products: { name: string; number: string | null }[]): Promise<boolean> {
+    const keys = products.filter((p) => (p.number ?? '').trim() !== '').map((p) => identityKey(cardNameFromProduct(p.name, p.number), p.number!));
+    if (keys.length === 0) return false;
+    const sets = await this.prisma.cardSet.findMany({ where: { game: 'pokemon' }, select: { id: true } });
+    return (await bestContentOverlap(this.prisma, sets.map((s) => s.id), keys)) >= PROMO_COPY_FRACTION;
   }
 
   /** Persiste (best-effort) la primera vez que vimos cada grupo con `publishedOn` renovado; sin estado inyectado => sin senal. */
