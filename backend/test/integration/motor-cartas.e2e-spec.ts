@@ -225,6 +225,59 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
     expect((await expand(new Date('2027-01-10T18:00:00Z'))).map((r) => [r.groupId, r.status, r.created])).toEqual([[24904, 'imported', 20]]);
   });
 
+  it('B5: tope de 3 por corrida, y un grupo que falla no detiene a los demás', async () => {
+    await baseCatalog();
+    source.groups = [];
+    for (const [i, gid] of [24920, 24921, 24922, 24923, 24924].entries()) addGroup(gid, `ME9: Colección ${i}`, '2026-12-01T00:00:00', 20);
+    const good = source.products[24920];
+    Object.defineProperty(source.products, 24920, { configurable: true, get: () => { throw new Error('grupo roto (simulado)'); } });
+    expect((await expand()).map((r) => [r.groupId, r.status])).toEqual([[24920, 'error'], [24921, 'imported'], [24922, 'imported'], [24923, 'imported']]);
+    Object.defineProperty(source.products, 24920, { configurable: true, writable: true, value: good });
+    const next = await expand();
+    expect(next.filter((r) => r.status === 'imported').map((r) => r.groupId)).toEqual([24920, 24924]);
+  });
+
+  it('B4/B5 dudas: sin piso, fecha renovada o contenido a medias ⇒ cuarentena, sin escribir y con una sola anotación', async () => {
+    const quarantined = () => h.prisma.auditLog.findMany({ where: { action: 'catalog.tcgcsv_group_quarantined' }, select: { after: true } });
+    const run = async (expected: string) => {
+      const before = await counts();
+      for (let i = 0; i < 2; i += 1) expect((await expand()).map((r) => r.status)).toEqual(['quarantined']);
+      expect(await counts()).toEqual(before);
+      const rows = await quarantined();
+      expect(rows).toHaveLength(1);
+      expect(JSON.stringify(rows[0].after)).toContain(expected);
+    };
+    // sin ningún groupId conocido no hay piso
+    await baseCatalog();
+    await h.prisma.cardSet.updateMany({ data: { cardGroupId: null, cardGroupVia: null, pptSetId: null } });
+    source.groups = [];
+    addGroup(24930, 'ME9: Sin Piso', '2026-12-01T00:00:00', 20);
+    await run('no_floor');
+    // `publishedOn` renovado (trae hora): no es una fecha de salida
+    await baseCatalog();
+    source.groups = [];
+    addGroup(24931, 'ME9: Renovada', '2026-12-01T13:22:05', 20);
+    await run('published_on_renewed');
+    // 4 de 20 (nombre+número) iguales a un set de fecha cercana: ni cubierto ni claramente nuevo
+    await baseCatalog();
+    source.groups = [];
+    addGroup(24932, 'ME9: A Medias', '2026-12-01T00:00:00', 20);
+    const near = await h.prisma.cardSet.create({ data: { externalId: 'zz8', name: 'Set Cercano', releaseDate: '2026/11/20' } });
+    await h.prisma.card.createMany({
+      data: source.products[24932].slice(0, 4).map((p, i) => ({ externalId: `zz8-${i + 1}`, setId: near.id, name: p.name, number: String(i + 1) })),
+    });
+    await run('content');
+  });
+
+  it('B4: el import manual de un grupo ya cubierto responde 409 y no escribe', async () => {
+    await baseCatalog();
+    await h.prisma.cardSet.create({ data: { externalId: 'mep', name: 'Mega Evolution Black Star Promos' } });
+    const before = await counts();
+    const res = await h.api<any>('POST', '/admin/catalog/import-tcgcsv-set', { token: admin, json: { groupId: 24451 } });
+    expect([res.status, res.body?.error?.code ?? res.body?.code]).toEqual([409, 'TCGCSV_GROUP_COVERED']);
+    expect(await counts()).toEqual(before);
+  });
+
   it('C2: con me5 y me6 ya cargados (ligados o sin ligar) no se crea ni un set ni una carta', async () => {
     for (const linked of [true, false]) {
       await baseCatalog();
