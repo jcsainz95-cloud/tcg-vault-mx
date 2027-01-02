@@ -178,6 +178,17 @@ describe('ResumenScreen', () => {
   });
 });
 
+describe('ResumenScreen de un mes', () => {
+  it('los rótulos dicen «mes», nunca «semana»', () => {
+    const data = payload('small_cells', [R1, { ...R2, rows: [] }]);
+    renderWithProviders(<ResumenScreen data={{ ...data, period: { ...data.period, kind: 'month', from: '2026-10-01', to: '2026-10-31' } }} />);
+    const root = screen.getByTestId('mkt-resumen');
+    expect(root).toHaveTextContent('Cifras del mes');
+    expect(root).toHaveTextContent('Sin avisos este mes.');
+    expect(root).not.toHaveTextContent(/cifras de la semana|esta semana|semana anterior/i);
+  });
+});
+
 describe('url-state de Resumen', () => {
   it('sin pantalla ⇒ r; r no se escribe en la URL', () => {
     expect(parseMktUrl({}).view).toBe('r');

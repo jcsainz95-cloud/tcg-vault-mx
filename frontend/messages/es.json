@@ -11705,15 +11705,15 @@
         "seeAll": "Ver todo"
       },
       "screen": {
-        "empty": "No hubo actividad en este periodo. Prueba con otra semana."
+        "empty": "No hubo actividad en este periodo. Prueba con otro periodo."
       },
       "resumen": {
-        "figures": "Cifras de la semana",
+        "figures": "{p, select, month {Cifras del mes} other {Cifras de la semana}}",
         "before": "Antes:",
         "notMeasured": "No medido.",
         "lag": "Google entrega sus datos con 2 o 3 días de retraso: el fin de semana puede estar incompleto. Las cifras de Google Analytics solo cuentan a quien aceptó las cookies.",
-        "alerts": "Qué hacer esta semana",
-        "noAlerts": "Sin avisos esta semana.",
+        "alerts": "{p, select, month {Qué hacer este mes} other {Qué hacer esta semana}}",
+        "noAlerts": "{p, select, month {Sin avisos este mes.} other {Sin avisos esta semana.}}",
         "severity": {
           "alta": "Prioridad alta",
           "media": "Prioridad media",
@@ -11722,8 +11722,8 @@
         "delta": {
           "up": "Sube",
           "down": "Baja",
-          "same": "Igual que la semana anterior",
-          "new": "Nuevo: la semana anterior fue 0",
+          "same": "{p, select, month {Igual que el mes anterior} other {Igual que la semana anterior}}",
+          "new": "{p, select, month {Nuevo: el mes anterior fue 0} other {Nuevo: la semana anterior fue 0}}",
           "noise": "≈ Muy pocos datos para comparar"
         },
         "daily": {
@@ -11743,9 +11743,9 @@
         "funnel": {
           "kicker": "Embudo · Marketing",
           "q": "¿Dónde se cae la gente?",
-          "answer": "De visitante a compra, estas son las cifras de la semana.",
-          "note": "Son cifras de la semana (mezclan personas y eventos): no son una tasa de conversión.",
-          "aria": "Cifras de la semana: {list}."
+          "answer": "{p, select, month {De visitante a compra, estas son las cifras del mes.} other {De visitante a compra, estas son las cifras de la semana.}}",
+          "note": "{p, select, month {Son cifras del mes (mezclan personas y eventos): no son una tasa de conversión.} other {Son cifras de la semana (mezclan personas y eventos): no son una tasa de conversión.}}",
+          "aria": "{p, select, month {Cifras del mes: {list}.} other {Cifras de la semana: {list}.}}"
         }
       },
       "help": {

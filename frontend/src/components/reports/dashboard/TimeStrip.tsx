@@ -20,20 +20,25 @@ export interface StripProps {
 }
 
 /** 12 meses en celular, 24 en pantalla ancha (§1). */
-function useVisibleMonths(): [(el: HTMLDivElement | null) => void, number] {
+function useVisibleMonths(): [(el: HTMLDivElement | null) => void, number, number] {
   const [n, setN] = useState(12);
+  const [width, setWidth] = useState(0);
   const ref = useRef<ResizeObserver | null>(null);
   const set = (el: HTMLDivElement | null) => {
     ref.current?.disconnect();
     if (!el) return;
-    const measure = () => setN(el.getBoundingClientRect().width > 760 ? 24 : 12);
+    const measure = () => {
+      const w = el.getBoundingClientRect().width;
+      setWidth(w);
+      setN(w > 760 ? 24 : 12);
+    };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     ref.current = new ResizeObserver(measure);
     ref.current.observe(el);
   };
   const stable = useRef(set);
-  return [stable.current, n];
+  return [stable.current, n, width];
 }
 
 /** «jul a dic 2026», «julio 2026» o, si no son meses completos, las fechas. */
@@ -62,7 +67,7 @@ function compareLabel(c: { from: string; to: string }, r: Range, today: string, 
 export function TimeStrip({ months, range, today, all, compare, onRange, onAll }: StripProps) {
   const t = useTranslations('admin.dash.strip');
   const locale = useLocale() as AppLocale;
-  const [boxRef, visible] = useVisibleMonths();
+  const [boxRef, visible, width] = useVisibleMonths();
   const [drag, setDrag] = useState<{ a: string; b: string } | null>(null);
   const cur = monthOf(today);
   const first = months[0]?.month ?? cur;
@@ -95,6 +100,8 @@ export function TimeStrip({ months, range, today, all, compare, onRange, onAll }
   };
   const max = Math.max(1, ...months.map((m) => height(m.month)));
 
+  // Sin sitio para «ene 27» (menos de 48 px por mes) enero se rotula «’27» y no se pega a «dic».
+  const tight = width > 0 && width / Math.max(1, window_.length) < 48;
   const monthAt = (clientX: number, el: HTMLElement) => {
     const box = el.getBoundingClientRect();
     const i = Math.floor(((clientX - box.left) / (box.width || 1)) * window_.length);
@@ -173,7 +180,7 @@ export function TimeStrip({ months, range, today, all, compare, onRange, onAll }
               }}
             >
               <i style={{ height: `${Math.round((30 * height(m)) / max)}px` }} />
-              <span>{m.endsWith('-01') ? <strong>{`${monthShort(m, locale)} ${m.substring(2, 4)}`}</strong> : monthShort(m, locale)}</span>
+              <span>{m.endsWith('-01') ? <strong>{tight ? `’${m.substring(2, 4)}` : `${monthShort(m, locale)} ${m.substring(2, 4)}`}</strong> : monthShort(m, locale)}</span>
             </button>
           );
         })}

@@ -11705,15 +11705,15 @@
         "seeAll": "See all"
       },
       "screen": {
-        "empty": "There was no activity in this period. Try another week."
+        "empty": "There was no activity in this period. Try another period."
       },
       "resumen": {
-        "figures": "This week's numbers",
+        "figures": "{p, select, month {This month's numbers} other {This week's numbers}}",
         "before": "Before:",
         "notMeasured": "Not measured.",
         "lag": "Google delivers its data 2 to 3 days late: the weekend may be incomplete. Google Analytics numbers only count people who accepted cookies.",
-        "alerts": "What to do this week",
-        "noAlerts": "No alerts this week.",
+        "alerts": "{p, select, month {What to do this month} other {What to do this week}}",
+        "noAlerts": "{p, select, month {No alerts this month.} other {No alerts this week.}}",
         "severity": {
           "alta": "High priority",
           "media": "Medium priority",
@@ -11722,8 +11722,8 @@
         "delta": {
           "up": "Up",
           "down": "Down",
-          "same": "Same as last week",
-          "new": "New: last week was 0",
+          "same": "{p, select, month {Same as last month} other {Same as last week}}",
+          "new": "{p, select, month {New: last month was 0} other {New: last week was 0}}",
           "noise": "≈ Too little data to compare"
         },
         "daily": {
@@ -11743,9 +11743,9 @@
         "funnel": {
           "kicker": "Funnel · Marketing",
           "q": "Where do people drop off?",
-          "answer": "From visitor to purchase, these are the week's figures.",
-          "note": "These are the week's figures (they mix people and events): not a conversion rate.",
-          "aria": "This week's figures: {list}."
+          "answer": "{p, select, month {From visitor to purchase, these are the month's figures.} other {From visitor to purchase, these are the week's figures.}}",
+          "note": "{p, select, month {These are the month's figures (they mix people and events): not a conversion rate.} other {These are the week's figures (they mix people and events): not a conversion rate.}}",
+          "aria": "{p, select, month {This month's figures: {list}.} other {This week's figures: {list}.}}"
         }
       },
       "help": {

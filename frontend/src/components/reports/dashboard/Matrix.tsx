@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import type { AppLocale } from '@/i18n/routing';
 import { fmtValue, monthIn, monthShort, per100FromBps, type Change, type Unit } from '@/lib/reports/dashboard/format';
+import { ramp, rampBackground } from '@/lib/reports/dashboard/ramp';
 import { ChangeText } from './parts';
 
 export interface MatrixLine {
@@ -82,11 +83,12 @@ export function Matrix({ months, rows, selected, heat = 'row', onMonth, caption 
                 </th>
                 {r.values.map((v, i) => {
                   const x = v === null ? null : hi > lo ? (v - lo) / (hi - lo) : 0;
+                  const tone = heat !== 'none' && x !== null ? ramp(x) : null;
                   return (
                     <td
                       key={months[i]}
-                      className={heat !== 'none' && x !== null && x > 0.62 ? 'dash-dark' : undefined}
-                      style={heat !== 'none' && x !== null ? { background: `color-mix(in srgb, var(--color-data) ${Math.round((0.05 + 0.75 * x) * 100)}%, var(--color-panel))` } : undefined}
+                      className={tone?.dark ? 'dash-dark' : undefined}
+                      style={tone ? { background: rampBackground(tone.pct) } : undefined}
                     >
                       {r.per100 ? per100FromBps(v, locale) : cellText(v, r.unit, locale, !!r.negate)}
                     </td>

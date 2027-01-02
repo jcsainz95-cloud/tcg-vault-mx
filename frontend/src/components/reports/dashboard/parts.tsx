@@ -1,5 +1,6 @@
 'use client';
 
+import { ramp, rampBackground } from '@/lib/reports/dashboard/ramp';
 import { useTranslations } from 'next-intl';
 import type { Change } from '@/lib/reports/dashboard/format';
 import { TableFold } from '@/components/reports/QuestionSection';
@@ -157,7 +158,7 @@ export function HourGrid({ hours, weekdays, caption }: { hours: { weekday: numbe
               const v = at(i + 1, b);
               const x = v / max;
               return (
-                <td key={b} className={x > 0.62 ? 'dash-dark' : undefined} style={{ background: `color-mix(in srgb, var(--color-data) ${Math.round((0.05 + 0.75 * x) * 100)}%, var(--color-panel))` }}>
+                <td key={b} className={ramp(x).dark ? 'dash-dark' : undefined} style={{ background: rampBackground(ramp(x).pct) }}>
                   {v || ''}
                 </td>
               );

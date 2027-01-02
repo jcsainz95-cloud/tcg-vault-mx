@@ -50,7 +50,10 @@ function signed(n: number, locale: AppLocale, style: 'decimal' | 'percent' = 'de
   }).format(style === 'percent' ? n / 100 : n);
 }
 
-function Delta({ row }: { row: Row }) {
+/** El Resumen puede ser de una semana o de un mes: los rótulos dicen el que se está viendo. */
+type Periodo = 'month' | 'week';
+
+function Delta({ row, p }: { row: Row; p: Periodo }) {
   const t = useTranslations('admin.marketing.resumen.delta');
   const locale = useLocale() as AppLocale;
   const kind = deltaKindOf(row);
@@ -61,8 +64,8 @@ function Delta({ row }: { row: Row }) {
   const tone = kind === 'up' || kind === 'new' ? 'text-success' : kind === 'down' ? 'text-danger' : 'text-muted';
   let label: string;
   if (kind === 'noise') label = t('noise');
-  else if (kind === 'new') label = t('new');
-  else if (kind === 'same') label = t('same');
+  else if (kind === 'new') label = t('new', { p });
+  else if (kind === 'same') label = t('same', { p });
   else {
     const parts = [abs !== null ? signed(abs, locale) : null, pct !== null ? `(${signed(pct, locale, 'percent')})` : null].filter(Boolean);
     label = `${t(kind)} ${parts.join(' ')}`.trim();
@@ -75,7 +78,7 @@ function Delta({ row }: { row: Row }) {
   );
 }
 
-function FigureCard({ row, table }: { row: Row; table: MarketingAggTable }) {
+function FigureCard({ row, table, p }: { row: Row; table: MarketingAggTable; p: Periodo }) {
   const t = useTranslations('admin.marketing.resumen');
   const locale = useLocale();
   const col = (key: string) => table.columns.find((c) => c.key === key) ?? { key, labelEs: key, kind: 'number' as const };
@@ -103,7 +106,7 @@ function FigureCard({ row, table }: { row: Row; table: MarketingAggTable }) {
           <CellValue cell={actual} column={col('actual')} />
         </p>
       )}
-      <Delta row={row} />
+      <Delta row={row} p={p} />
       {showBefore && (
         <p className="text-xs text-muted">
           {t('before')} <CellValue cell={row.anterior} column={col('anterior')} />
@@ -113,17 +116,17 @@ function FigureCard({ row, table }: { row: Row; table: MarketingAggTable }) {
   );
 }
 
-function Figures({ table }: { table: MarketingAggTable }) {
+function Figures({ table, p }: { table: MarketingAggTable; p: Periodo }) {
   const t = useTranslations('admin.marketing.resumen');
   if (!table.measured) return <NotMeasuredBlock title={table.title} reason={table.notMeasuredReason} />;
   return (
     <section aria-labelledby="mkt-r1" className="flex flex-col gap-3" data-testid="mkt-r1">
       <h2 id="mkt-r1" className="font-serif text-xl text-text">
-        {t('figures')}
+        {t('figures', { p })}
       </h2>
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {table.rows.map((row, i) => (
-          <FigureCard key={i} row={row} table={table} />
+          <FigureCard key={i} row={row} table={table} p={p} />
         ))}
       </ul>
       <p className="text-xs text-muted">{t('lag')}</p>
@@ -131,7 +134,7 @@ function Figures({ table }: { table: MarketingAggTable }) {
   );
 }
 
-function Alerts({ table }: { table: MarketingAggTable }) {
+function Alerts({ table, p }: { table: MarketingAggTable; p: Periodo }) {
   const t = useTranslations('admin.marketing.resumen');
   const locale = useLocale();
   if (!table.measured) return <NotMeasuredBlock title={table.title} reason={table.notMeasuredReason} />;
@@ -139,10 +142,10 @@ function Alerts({ table }: { table: MarketingAggTable }) {
   return (
     <section aria-labelledby="mkt-r2" className="flex flex-col gap-3" data-testid="mkt-r2">
       <h2 id="mkt-r2" className="font-serif text-xl text-text">
-        {t('alerts')}
+        {t('alerts', { p })}
       </h2>
       {table.rows.length === 0 ? (
-        <p className="text-sm text-text">{t('noAlerts')}</p>
+        <p className="text-sm text-text">{t('noAlerts', { p })}</p>
       ) : (
         <ul className="flex flex-col gap-3" lang={locale === 'es' ? undefined : 'es'}>
           {table.rows.map((row, i) => (
@@ -169,16 +172,16 @@ function Alerts({ table }: { table: MarketingAggTable }) {
  * «¿Dónde se cae la gente?» (§REPORTES-A): las cifras `r1` de la semana en el orden del servidor, como barras. Se rotula «cifras de
  * la semana», NO «tasa de conversión» (mezclan personas y eventos). ⛔ No se calcula ninguna proporción.
  */
-function Funnel({ table }: { table: MarketingAggTable }) {
+function Funnel({ table, p }: { table: MarketingAggTable; p: Periodo }) {
   const t = useTranslations('admin.marketing.resumen');
   const locale = useLocale() as AppLocale;
   if (!table.measured) return null;
   const rows = table.rows.filter((r) => !text(r.cifra).startsWith('·') && num(r.actual) !== null);
   if (rows.length < 2) return null;
   return (
-    <QuestionSection id="mkt-funnel" kicker={t('funnel.kicker')} question={t('funnel.q')} answer={t('funnel.answer')} caption={t('funnel.note')}>
+    <QuestionSection id="mkt-funnel" kicker={t('funnel.kicker')} question={t('funnel.q')} answer={t('funnel.answer', { p })} caption={t('funnel.note', { p })}>
       <HBars
-        ariaLabel={t('funnel.aria', { list: rows.map((r) => `${text(r.cifra)}: ${formatCount(num(r.actual) as number, locale)}`).join(', ') })}
+        ariaLabel={t('funnel.aria', { p, list: rows.map((r) => `${text(r.cifra)}: ${formatCount(num(r.actual) as number, locale)}`).join(', ') })}
         rows={rows.map((r, i) => ({ id: String(i), label: text(r.cifra), value: num(r.actual) as number, text: formatCount(num(r.actual) as number, locale) }))}
       />
     </QuestionSection>
@@ -188,6 +191,7 @@ function Funnel({ table }: { table: MarketingAggTable }) {
 export function ResumenScreen({ data }: { data: MarketingScreenPayload }) {
   const t = useTranslations('admin.marketing.resumen');
   const headline = useReportHeadlineRange('marketing', data.period.kind === 'month' ? { month: data.period.from.slice(0, 7) } : { weekStart: data.period.from });
+  const p: Periodo = data.period.kind === 'month' ? 'month' : 'week';
   const r1 = data.tables.find((x) => x.id === 'r1');
   const r2 = data.tables.find((x) => x.id === 'r2');
   // r3 solo existe con `privacy: 'exact'` (sesión del dueño). Sin ella no se pinta nada del día por día.
@@ -196,9 +200,9 @@ export function ResumenScreen({ data }: { data: MarketingScreenPayload }) {
   return (
     <div className="flex flex-col gap-8" data-testid="mkt-resumen">
       <ReportHeadline data={headline.data} />
-      {r1 && <Figures table={r1} />}
-      {r1 && headline.data?.headline?.ruleId !== 'notMeasured' && <Funnel table={r1} />}
-      {r2 && <Alerts table={r2} />}
+      {r1 && <Figures table={r1} p={p} />}
+      {r1 && headline.data?.headline?.ruleId !== 'notMeasured' && <Funnel table={r1} p={p} />}
+      {r2 && <Alerts table={r2} p={p} />}
       {r3 &&
         (r3.measured && r3.rows.length > 0 ? (
           <section aria-labelledby="mkt-r3" className="flex flex-col gap-3" data-testid="mkt-r3">
