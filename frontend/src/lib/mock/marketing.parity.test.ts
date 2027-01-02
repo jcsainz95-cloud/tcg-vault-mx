@@ -58,6 +58,12 @@ for (const m of SERVICE.matchAll(/id: '(\w+)',\s*title: '([^']*)',\s*source: '(\
   e.titles.add(m[2]);
   e.sources.add(m[3]);
 }
+// §MKT.I: a1 titula con plantilla (`del día` solo en `aggregates?day=`, que el panel no pide) ⇒ se lee la rama del panel.
+for (const m of SERVICE.matchAll(/id: '(\w+)',\s*title: `([^`$]*)\$\{period\.kind === 'day' \? '[^']*' : '([^']*)'\}([^`]*)`,\s*source: '(\w+)'/g)) {
+  const e = entry(m[1]);
+  e.titles.add(`${m[2]}${m[3]}${m[4]}`);
+  e.sources.add(m[5]);
+}
 // §MKT-V2: c3/c8 salen de un método común que recibe id y título (`this.landingTable('c3', 'Título', …)`).
 for (const m of SERVICE.matchAll(/this\.landingTable\('(\w+)',\s*'([^']*)'/g)) {
   const e = entry(m[1]);
