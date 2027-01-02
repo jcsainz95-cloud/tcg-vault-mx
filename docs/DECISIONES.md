@@ -105,6 +105,10 @@
 | 2026-11-12 | §PROV · Portal de proveedores de dos sentidos: compra a tiendas aliadas y venta de mayoreo a ellas | Diseño en la sección «§PROV» al final de este archivo; decisiones literales en HECHOS 2026-11-12 | PROJECT §PROV |
 | 2026-09-01 | D30, D34–D40 · rondas 4ª, 6ª y 7ª del ciclo de buylist (oferta condicional NM, piso de neto MX$200 inclusivo, meta de bounty 2, el reloj reinicia al cancelar, «Declinar ahora», dirección al crear la solicitud) | Literal no conservado en `PROJECT.md`; resúmenes de ronda retirados el 2026-10-25, texto en git `ee8d5c73` | §P, criterios 16–172 |
 
+## §RETIRO-PAGO · Un retiro pendiente se puede pagar, cancelar y reintentar (dueño 2027-01-01 «Sí, arréglalo»; contrato `API_CONTRACT_RETIRO_PAGO.md`, RP-1..12; `shipments`/`payments` ⇒ gates qa + seguridad-lead)
+- Un pago rechazado ya no cancela el retiro (solo retiros; los pedidos no cambian). Lo cancela el cliente, el panel o Stripe (`canceled`).
+- Se reanuda el mismo PaymentIntent con el monto congelado; cancelar anula primero el cobro. Sin correo, sin caducidad, sin cambio de schema.
+
 ## §PRECIOS-RETENCION · cardmarket y tcgdex guardan 14 días de historia (dueño 2026-12-28, tarjeta: «conservar 14 días de historia de precios de cardmarket y tcgdex»; módulo `pricing` = dinero ⇒ gates qa + seguridad-lead; sin endpoint ni migración)
 
 **Por qué.** Medido por el dueño en producción (2026-12-28): base 3017 MB, `PriceReference` 2834 MB (datos 1203, índices 1631), 6,386,145 filas; cardmarket 2,701,849 y tcgdex 1,818,176. `persistArbiterReferenceIn` (`pricing.service.ts:3347-3395`) crea una fila por día por serie aunque el valor no cambie.
