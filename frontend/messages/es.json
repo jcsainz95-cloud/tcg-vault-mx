@@ -13343,7 +13343,7 @@
       "credit": "Crédito en tienda: {amount}",
       "cashLabel": "Transferencia",
       "creditLabel": "Crédito en tienda",
-      "badge": "{pct} % más",
+      "badge": "hasta {pct} % más",
       "note": "El crédito no vence y no se cambia por dinero. Puedes cambiar tu elección hasta que te paguemos.",
       "saving": "Guardando tu elección…",
       "saved": "Guardamos tu elección.",
@@ -13362,8 +13362,8 @@
     "quote": {
       "credit": "O {amount} en crédito",
       "creditEach": "O {amount} en crédito c/u",
-      "banner": "Cobra en transferencia o en crédito en tienda ({pct} % más). Eliges al aceptar la oferta.",
-      "total": "En crédito en tienda recibes {pct} % más. El monto exacto lo ves en tu oferta."
+      "banner": "Cobra en transferencia o en crédito en tienda (hasta {pct} % más). Eliges al aceptar la oferta.",
+      "total": "En crédito en tienda recibes hasta {pct} % más. El monto exacto lo ves en tu oferta."
     },
     "checkout": {
       "use": "Usar mi crédito ({balance})",
@@ -13434,7 +13434,7 @@
       "outstanding": "Crédito pendiente de gastar",
       "creditNet": "Se abona en crédito",
       "creditNetEstimated": "Se abonaría en crédito (provisional)",
-      "bonus": "Incluye {pct} % más que en efectivo",
+      "bonus": "Incluye hasta {pct} % más que en efectivo",
       "modal": {
         "subtitle": "{id} · {seller}",
         "note": "No sale dinero por transferencia: se suma al saldo de la cuenta del vendedor. No se puede deshacer desde aquí.",
