@@ -149,6 +149,35 @@ describe('§1 · los cuatro estados del cobro', () => {
   });
 });
 
+describe('textos', () => {
+  it.each([
+    ['es', /Vence el .*p\.m\.$/, /Pagar envío ·/],
+    ['en', /It expires on .*PM\.$/, /Pay shipping ·/],
+  ] as const)('ficha en %s: un solo punto final', async (locale, text, button) => {
+    list();
+    vi.spyOn(pay, 'resumeShipmentPayment').mockResolvedValue({
+      ...payable,
+      state: 'awaiting_voucher',
+      stripe: null,
+      voucherExpiresAt: '2027-01-05T18:00:00Z',
+    });
+    renderWithProviders(<WithdrawalsList />, locale);
+    fireEvent.click(await screen.findByRole('button', { name: button }));
+    const notice = await screen.findByText(text);
+    expect(notice.textContent).not.toContain('..');
+  });
+
+  it.each(['RATE_LIMITED', 'INTERNAL'])('429 (%s) se lee «Demasiadas solicitudes»', async (code) => {
+    list();
+    vi.spyOn(pay, 'resumeShipmentPayment').mockRejectedValue(
+      new ApiClientError(429, { code, message: 'ThrottlerException: Too Many Requests' }),
+    );
+    renderWithProviders(<WithdrawalsList />, 'es');
+    await clickPay();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Demasiadas solicitudes, intenta más tarde.');
+  });
+});
+
 describe('§2 · cancelar con confirmación', () => {
   const openConfirm = async () => fireEvent.click(await screen.findByRole('button', { name: 'Cancelar retiro' }));
 

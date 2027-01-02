@@ -2210,7 +2210,11 @@ export async function createShipment(
     status: 'solicitado',
     createdAt: new Date().toISOString(),
     addressSnapshot: address,
+    shippingFeeCents: SHIPPING,
+    ivaCents: computeBreakdown(SHIPPING).ivaCents,
+    processingFeeCents: 0,
     totalCents: computeBreakdown(SHIPPING).totalCents,
+    priceConvention: 'IVA_INCLUSIVE',
     items: holdings.map((h) => ({
       inventoryItemId: h!.inventoryItemId,
       folio: h!.folio,

@@ -609,3 +609,31 @@ describe('RP-13 · el botón apagado dice qué falta', () => {
     expect(await screen.findByText('Check at least one card to continue.')).toBeInTheDocument();
   });
 });
+
+describe('RP-13 · motivo según lo que haya por marcar', () => {
+  const accessory = { accessoryId: 'acc-1', name: 'Penny sleeves x100', category: 'sleeves' as const, photo: null, units: 3, lines: [] };
+
+  it.each([
+    ['solo cartas', true, false, 'Marca al menos una carta para continuar.'],
+    ['solo accesorios', false, true, 'Elige al menos un accesorio para continuar.'],
+    ['ambos', true, true, 'Marca al menos una carta o accesorio para continuar.'],
+  ])('%s', async (_name, cards, accessories, text) => {
+    if (!cards) vi.spyOn(api, 'getHoldings').mockResolvedValue({ data: [] } as never);
+    vi.spyOn(api, 'getVaultAccessories').mockResolvedValue({ data: accessories ? [accessory] : [] });
+    renderWithProviders(<ShipmentsView />, 'es');
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it('un 409 SHIPMENT_NOT_PAYABLE del alta se lee en español y no abre la ventana', async () => {
+    createShipmentMock.mockRejectedValue(new ApiClientError(409, { code: 'SHIPMENT_NOT_PAYABLE', message: 'raw english' }));
+    renderWithProviders(<ShipmentsView />, 'es');
+    const row = (await screen.findByText('Blastoise')).closest('label')!;
+    await screen.findByText(/Av\. Reforma 222/);
+    fireEvent.click(row.querySelector('input')!);
+    const button = screen.getByRole('button', { name: 'Pagar envío y solicitar' });
+    await waitFor(() => expect(button).not.toBeDisabled());
+    fireEvent.click(button);
+    expect(await screen.findByText('Este retiro ya no está pendiente de pago.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});

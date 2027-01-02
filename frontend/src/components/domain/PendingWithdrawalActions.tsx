@@ -66,7 +66,15 @@ export function PendingWithdrawalActions({ shipment, declined, className }: Pend
 
   function fail(e: unknown) {
     const code = e instanceof ApiClientError ? e.code : '';
-    setError(t.has(`errors.${code}`) ? t(`errors.${code}`) : getError(e));
+    // §1 lleva tope de llamadas: un 429 se lee igual venga con el código que venga.
+    const limited = e instanceof ApiClientError && e.status === 429;
+    setError(
+      limited
+        ? getError(new ApiClientError(429, { code: 'RATE_LIMITED', message: '' }))
+        : t.has(`errors.${code}`)
+          ? t(`errors.${code}`)
+          : getError(e),
+    );
     refresh();
   }
 
@@ -149,7 +157,10 @@ export function PendingWithdrawalActions({ shipment, declined, className }: Pend
           )}
           {voucher !== null && (
             <p role="status" className="rule-note mb-3 text-[13px] leading-[1.7] text-text">
-              {voucher ? t('voucher', { date: formatDateTimeMx(voucher, locale) }) : t('voucherNoDate')}
+              {/* «12:00 p.m.» ya trae punto: el de la frase no se duplica. */}
+              {voucher
+                ? t('voucher', { date: formatDateTimeMx(voucher, locale).replace(/\.$/, '') })
+                : t('voucherNoDate')}
             </p>
           )}
           <div className="flex flex-wrap items-center gap-3">

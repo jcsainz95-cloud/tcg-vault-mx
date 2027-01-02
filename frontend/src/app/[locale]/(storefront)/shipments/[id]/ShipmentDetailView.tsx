@@ -68,38 +68,30 @@ function addrField(snapshot: ShipmentDTO['addressSnapshot'], key: keyof AddressD
 }
 
 /**
- * Construye la vista del desglose (para AmountBreakdown, variante envío) a partir de los montos del
- * retiro (contrato §5: `shippingFeeCents` = subtotal). `ivaRatePct` no viaja en el DTO de rastreo →
- * se deriva de iva/fee (default 16 si no se puede). Devuelve null si el retiro no trae montos (p. ej.
- * aún `solicitado` sin desglose).
- *
- * ⚠️⚠️ **`priceConvention` / `ivaIncluded` VAN AUSENTES A PROPÓSITO — hueco de contrato, §M10-IVA.4.**
- * `ShipmentDTO` (contrato §5) **no trae la convención de precio**, y este objeto lo compone el
- * cliente: **no hay ningún campo del que leerla**. ⛔ No se inventa ninguna de las dos —rellenar
- * `IVA_EXCLUSIVE` sería cierto hoy y falso tras el encendido; `IVA_INCLUSIVE` sería falso para todo
- * retiro ya cobrado (criterio **190**)— y `AmountBreakdown` responde a la ausencia **no afirmando
- * ninguna convención**.
- *
- * ⛔ **Y NO se deduce de la aritmética.** Sería tentador mirar si `total == subtotal + iva + fee`
- * (exclusivo) o `total == subtotal + fee` (inclusivo) y decidir; **eso es inventar una regla que el
- * contrato no tiene**, con un importe fiscal de por medio y sin nada que la ponga roja si cambia el
- * gross-up.
- *
- * ⇒ **SOLICITUD AL ARQUITECTO**: `priceConvention` (o `ivaIncluded`) en `ShipmentDTO`.
- * Registrada en `docs/FRONTEND_NOTES.md`. `// MOCK: pendiente de contrato`
+ * Vista del desglose de un retiro a partir de sus montos (contrato §5). §RETIRO-PAGO §8 (RP-19): la convención la
+ * dice la fila (`priceConvention`): con IVA incluido la tarifa ya lo trae dentro y la base es `tarifa − IVA`.
+ * Sin el campo (servidor anterior) ⛔ no se afirma convención ni tasa: el renglón dice solo «IVA».
+ * Devuelve null si el retiro no trae montos. Los importes son los del servidor, sin cambios.
  */
 function shipmentBreakdown(s: ShipmentDTO): BreakdownView | null {
   if (s.totalCents == null) return null;
   const subtotalCents = s.shippingFeeCents ?? 0;
   const ivaCents = s.ivaCents ?? 0;
-  const ivaRatePct = subtotalCents > 0 ? Math.round((ivaCents / subtotalCents) * 100) : 16;
-  return {
+  const amounts = {
     subtotalCents,
     ivaCents,
-    ivaRatePct,
     processingFeeCents: s.processingFeeCents ?? 0,
     totalCents: s.totalCents,
-    currency: 'MXN',
+    currency: 'MXN' as const,
+  };
+  if (!s.priceConvention) return amounts;
+  const ivaIncluded = s.priceConvention === 'IVA_INCLUSIVE';
+  const base = ivaIncluded ? subtotalCents - ivaCents : subtotalCents;
+  return {
+    ...amounts,
+    priceConvention: s.priceConvention,
+    ivaIncluded,
+    ivaRatePct: base > 0 ? Math.round((ivaCents * 100) / base) : 16,
   };
 }
 

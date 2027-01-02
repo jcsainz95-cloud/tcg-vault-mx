@@ -264,6 +264,12 @@ export function ShipmentsView() {
         void queryClient.invalidateQueries({ queryKey: ['addresses'] });
         // §43.18h.2: el bloque ya dice QUÉ falta; bajo el botón solo lo que el bloque no dice.
         setReqError(t('addressIncomplete.notCharged'));
+      } else if (e instanceof ApiClientError && e.code === 'SHIPMENT_NOT_PAYABLE') {
+        // §RETIRO-PAGO §7: el alta perdió contra otra vía (no hay `clientSecret`); se refresca lo que quedó apartado.
+        setReqError(t('pay.errors.SHIPMENT_NOT_PAYABLE'));
+        void queryClient.invalidateQueries({ queryKey: ['shipments'] });
+        void queryClient.invalidateQueries({ queryKey: ['holdings'] });
+        void queryClient.invalidateQueries({ queryKey: ['vault-accessories'] });
       } else if (e instanceof ApiClientError && e.code === 'PICKUP_DISABLED') {
         setReqError(t('pickup.disabled'));
       } else if (e instanceof ApiClientError && e.code === 'ACCESSORY_CUSTODY_INSUFFICIENT') {
@@ -328,7 +334,11 @@ export function ShipmentsView() {
     hasPayload || !itemsKnown
       ? null
       : !nothingToPick
-        ? 'pickCard'
+        ? accessoryRows.length === 0
+          ? 'pickCard'
+          : settledItems.length === 0
+            ? 'pickAccessory'
+            : 'pickEither'
         : holdings.some((h) => h.shipmentState === 'solicitado')
           ? 'allUnpaid'
           : 'noneAvailable';

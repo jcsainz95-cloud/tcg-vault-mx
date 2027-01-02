@@ -73,3 +73,38 @@ describe('RP-11 · retorno con redirección', () => {
     expect(window.location.search).toBe('?x=1');
   });
 });
+
+describe('RP-19 · IVA del detalle', () => {
+  async function breakdown(fields: Partial<ShipmentDTO>) {
+    vi.spyOn(api, 'getShipment').mockResolvedValue({
+      id: 'a',
+      status: 'picking',
+      createdAt: '2026-12-01T10:00:00Z',
+      items: [],
+      ...fields,
+    } as unknown as ShipmentDTO);
+    renderWithProviders(<ShipmentDetailView shipmentId="a" />, 'es');
+    return screen.findByTestId('amount-breakdown');
+  }
+  const inclusive = { shippingFeeCents: 17500, ivaCents: 2414, processingFeeCents: 0, totalCents: 17500 };
+  const exclusive = { shippingFeeCents: 17500, ivaCents: 2800, processingFeeCents: 1050, totalCents: 21350 };
+
+  it('IVA incluido: «IVA incluido» al 16 %, no 14 %', async () => {
+    const box = await breakdown({ ...inclusive, priceConvention: 'IVA_INCLUSIVE' });
+    expect(box).toHaveTextContent(/IVA[^%]*16/);
+    expect(box).toHaveTextContent(/incluido/i);
+    expect(box.textContent).not.toMatch(/14\s?%/);
+  });
+
+  it('retiro viejo con IVA aparte: 16 % y sin «incluido»', async () => {
+    const box = await breakdown({ ...exclusive, priceConvention: 'IVA_EXCLUSIVE' });
+    expect(box).toHaveTextContent(/IVA[^%]*16/);
+    expect(box.textContent).not.toMatch(/incluido/i);
+  });
+
+  it('sin el campo (servidor viejo): «IVA» sin tasa ni «incluido»', async () => {
+    const box = await breakdown(inclusive);
+    expect(box).toHaveTextContent('IVAMX$24.14');
+    expect(box.textContent).not.toMatch(/%|incluido/i);
+  });
+});

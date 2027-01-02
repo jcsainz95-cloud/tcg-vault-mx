@@ -495,6 +495,7 @@
     "capturedOn": "updated {date}"
   },
   "checkout": {
+    "ivaNoRate": "VAT",
     "updatingTotal": "Updating…",
     "address": {
       "required": "Add your address to continue; nothing was charged.",
@@ -1105,6 +1106,8 @@
   },
   "shipments": {
     "reason": {
+      "pickAccessory": "Choose at least one accessory to continue.",
+      "pickEither": "Check at least one card or accessory to continue.",
       "pickCard": "Check at least one card to continue.",
       "allUnpaid": "You have cards in an unpaid withdrawal. Pay or cancel it to request them again.",
       "goToList": "See my withdrawals",

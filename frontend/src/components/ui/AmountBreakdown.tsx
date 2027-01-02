@@ -6,30 +6,12 @@ import type { AppLocale } from '@/i18n/routing';
 import { formatMoneyCents } from '@/lib/format';
 
 /**
- * ⚠️⚠️ **POR QUÉ ESTE COMPONENTE NO EXIGE LA CONVENCIÓN, Y ES UN HUECO DEL CONTRATO, NO UNA
- * RELAJACIÓN MÍA.**
- *
- * Cinco de las seis superficies que cuelgan de aquí reciben un `BreakdownDTO` **del servidor**, con
- * `priceConvention` e `ivaIncluded` dentro (§M10-IVA.4). La sexta —el **rastreo de un retiro**
- * (`ShipmentDetailView`)— **compone el desglose en el cliente** a partir de los montos sueltos de
- * `ShipmentDTO` (contrato §5), y **`ShipmentDTO` ⛔ no trae la convención**.
- *
- * ⛔ **La salida que NO se toma: rellenarla.** Poner `'IVA_EXCLUSIVE'` a mano sería correcto hoy y
- * **una mentira el día que la convención se encienda**, sin que nada fallara — exactamente la clase
- * de defecto que §M10-IVA.3 evita renombrando `salePriceCents`. Poner `'IVA_INCLUSIVE'` sería la
- * mentira simétrica sobre los retiros ya cobrados (criterio **190**).
- *
- * ⇒ **Se declara opcional, y cuando falta la pantalla NO AFIRMA NINGUNA CONVENCIÓN**: el renglón
- * de IVA se pinta como hoy, sin rótulo de «incluido» y sin marcarse como informativo. Es la misma
- * regla de `IvaLabel`: *un rótulo de impuesto adivinado es peor que ningún rótulo*.
- *
- * ⚠️ **SOLICITUD AL ARQUITECTO** (anotada en `docs/FRONTEND_NOTES.md`): `ShipmentDTO` de
- * `GET /shipments/:id` necesita `priceConvention` (o `ivaIncluded`), como ya lo tiene
- * `BreakdownDTO`. Sin él, el rastreo de un retiro es la única superficie de dinero del cliente que
- * no puede rotular su propio impuesto.
+ * `priceConvention`, `ivaIncluded` e `ivaRatePct` son opcionales por el **rastreo de un retiro**, que compone el
+ * desglose desde `ShipmentDTO`: un servidor anterior a §RETIRO-PAGO §8 no manda la convención. Cuando falta, la
+ * pantalla ⛔ no afirma convención ni tasa: *un rótulo de impuesto adivinado es peor que ningún rótulo*.
  */
-export type BreakdownView = Omit<BreakdownDTO, 'priceConvention' | 'ivaIncluded'> &
-  Partial<Pick<BreakdownDTO, 'priceConvention' | 'ivaIncluded'>>;
+export type BreakdownView = Omit<BreakdownDTO, 'priceConvention' | 'ivaIncluded' | 'ivaRatePct'> &
+  Partial<Pick<BreakdownDTO, 'priceConvention' | 'ivaIncluded' | 'ivaRatePct'>>;
 
 export interface AmountBreakdownProps {
   breakdown: BreakdownView;
@@ -256,12 +238,14 @@ export function AmountBreakdown({ breakdown, variant = 'purchase', productsSubto
        * **importe** y nada más. */}
       <Line
         label={
-          ivaIncluded
-            ? t('ivaIncluded', { rate: breakdown.ivaRatePct })
-            : t('iva', { rate: breakdown.ivaRatePct })
+          breakdown.ivaRatePct == null
+            ? t('ivaNoRate')
+            : ivaIncluded
+              ? t('ivaIncluded', { rate: breakdown.ivaRatePct })
+              : t('iva', { rate: breakdown.ivaRatePct })
         }
         amount={breakdown.ivaCents}
-        hint={ivaIncluded ? t('ivaIncludedHint') : t('ivaHint')}
+        hint={breakdown.ivaRatePct == null ? undefined : ivaIncluded ? t('ivaIncludedHint') : t('ivaHint')}
         locale={locale}
         informative={ivaIncluded}
       />

@@ -495,6 +495,7 @@
     "capturedOn": "actualizado {date}"
   },
   "checkout": {
+    "ivaNoRate": "IVA",
     "updatingTotal": "Actualizando…",
     "address": {
       "required": "Agrega tu dirección para continuar; no se cobró nada.",
@@ -1105,6 +1106,8 @@
   },
   "shipments": {
     "reason": {
+      "pickAccessory": "Elige al menos un accesorio para continuar.",
+      "pickEither": "Marca al menos una carta o accesorio para continuar.",
       "pickCard": "Marca al menos una carta para continuar.",
       "allUnpaid": "Tienes cartas en un retiro sin pagar. Págalo o cancélalo para pedirlas otra vez.",
       "goToList": "Ver mis retiros",
