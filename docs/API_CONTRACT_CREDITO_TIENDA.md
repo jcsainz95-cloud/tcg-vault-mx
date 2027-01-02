@@ -308,9 +308,11 @@ model StoreCreditHold {
 | `choose.title` | ¿Cómo quieres tu pago? | How do you want to be paid? |
 | `choose.cash` | Transferencia: {amount} | Bank transfer: {amount} |
 | `choose.credit` | Crédito en tienda: {amount} | Store credit: {amount} |
-| `choose.badge` | {pct} % más | {pct}% more |
+| `choose.badge` | hasta {pct} % más | up to {pct}% more |
 | `choose.note` | El crédito no vence y no se cambia por dinero. Puedes cambiar tu elección hasta que te paguemos. | Store credit never expires and can't be exchanged for cash. You can change your choice until we pay you. |
 | `quote.credit` | O {amount} en crédito | Or {amount} in store credit |
+| `quote.banner` | Cobra en transferencia o en crédito en tienda (hasta {pct} % más). Eliges al aceptar la oferta. | Get paid by bank transfer or in store credit (up to {pct}% more). You choose when you accept the offer. |
+| `quote.total` | En crédito en tienda recibes hasta {pct} % más. El monto exacto lo ves en tu oferta. | In store credit you get up to {pct}% more. You will see the exact amount in your offer. |
 | `checkout.use` | Usar mi crédito ({balance}) | Use my store credit ({balance}) |
 | `checkout.applied` | Crédito en tienda | Store credit |
 | `checkout.card` | Pagas con tarjeta | You pay by card |
@@ -330,6 +332,8 @@ model StoreCreditHold {
 
 El porcentaje y el alcance se pintan desde la respuesta: ⛔ «10 %» o «cartas sueltas» fijos (si el alcance cambia, el texto
 `checkout.scope` se elige por los tipos). Error sin clave propia ⇒ genérico existente.
+El extra se promete siempre como **«hasta»**: el tope de mercado (§1) puede dejarlo por debajo de `{pct}`, incluso en 0.
+Ningún texto de cliente ni correo promete el porcentaje completo; los montos exactos salen del servidor.
 
 ## 10. Criterios de aceptación
 
@@ -434,15 +438,24 @@ nota pasa a ser:
 31. Tres pedidos pagados del mismo anuncio: tarjeta 1000, mixto 2000 (crédito 500), 100 % crédito 3000 ⇒ `a1` 3 pedidos y
     MX$ de 6000; `a6` 3 y 3 (100 %); `paid-orders` 3 y `collectedCents` 6000.
 32. Día con un solo pedido: las respuestas de `aggregates?day` (a y f) y `paid-orders?day` son idénticas si fue con tarjeta,
-    mixto o 100 % crédito con el mismo total y los demás datos iguales.
+    mixto o 100 % crédito con el mismo total y los demás datos iguales. Se comprueba **también con un doble de GA4 que
+    trae eventos** (1 de cada `view_item`, `add_to_cart`, `begin_checkout`, `add_payment_info`, `purchase`), no solo vacío.
 33. 100 % crédito `pending` (aún sin liquidar) o `failed` ⇒ `a6` 1 y 0, como una tarjeta sin completar. Sin PaymentIntent y
     crédito 0, o menor que el total ⇒ 0 y 0.
 34. Las notas y `amountBasis` son iguales con el crédito apagado, sin pedidos y con pedidos en crédito.
 35. Ninguna respuesta de marketing trae la parte en crédito ni la de tarjeta de un pedido, día o anuncio.
 36. `a3` pagadas: una en efectivo 1000 y una en crédito 1100 suman 2100, cada una contada una vez (vista exacta del dueño).
 
-**Frontend:** nada obligatorio (pinta las `notes` del servidor). NO MEDIDO: que GA4 reciba la compra 100 % crédito como la
-de tarjeta (criterio 17; afectaría `a5` y las tablas GA4).
+**14.5 Eventos del navegador** (`CheckoutView.tsx`, checkout con cuenta). El 100 % crédito emite `add_payment_info`
+**una vez por pedido** (`orderId`; no hay PaymentIntent) **antes** de `purchase`, con `trackAddPaymentInfo` igual que con
+tarjeta: `items`, `value` = total de la sesión, `currency`; ⛔ sin `payment_type` ni dato que indique la forma de pago
+(en Meta, `AddPaymentInfo`). Sin él, un día con un pedido delata el crédito en `a5`. Tarjeta y mixto, sin cambio.
+
+37. Con el mismo carrito, tarjeta confirmada, mixto y 100 % crédito mandan a GA4 y Meta los mismos `begin_checkout` →
+    `add_payment_info` → `purchase`, uno de cada uno y con los mismos parámetros (salvo ids); repetir la respuesta de la
+    sesión no duplica.
+
+**Frontend:** §14.5; lo demás pinta las `notes` del servidor. NO MEDIDO: recepción real en GA4 (criterio 17).
 
 ## Preguntas para JC (ya resueltas con lo más prudente; cambiarlas es barato antes de encender)
 
