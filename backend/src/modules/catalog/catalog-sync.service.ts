@@ -133,7 +133,7 @@ export type SetImportOutcome = {
   /** §AUTO-ENLACE 4b: UUID del `CardSet` creado/existente (match por `externalId`); solo en el sync single. */
   localSetId?: string;
   /** P-PROMOS-VIEJAS (§5.13): productos omitidos de un set de `PTCG_PROMO_GROUPS` (solo si hubo). */
-  promoSkipped?: { number: string; reason: 'no_card' | 'unknown_stamp' | 'ambiguous_base' | 'ambiguous_number' | 'field_too_long' | 'stale_in_use' }[];
+  promoSkipped?: { number: string; reason: 'no_card' | 'unknown_stamp' | 'ambiguous_base' | 'ambiguous_number' | 'field_too_long' | 'stale_in_use' | 'foreign_product' }[];
 };
 
 /** Conteo agregado de una corrida de import sobre N sets (D1). Sin literales: todo se cuenta. */
@@ -781,7 +781,7 @@ export class CatalogSyncService implements OnModuleInit {
     /** QA-PV-PEND: cartas del set sin set_base vendible (solo sets de `PTCG_PROMO_GROUPS`); `pending` sigue contando filas de precio. */
     pendingCards?: number;
     /** P-PROMOS-VIEJAS (§5.13): solo en sets de `PTCG_PROMO_GROUPS`. */
-    promoSkipped?: { number: string; reason: 'no_card' | 'unknown_stamp' | 'ambiguous_base' | 'ambiguous_number' | 'field_too_long' | 'stale_in_use' }[];
+    promoSkipped?: { number: string; reason: 'no_card' | 'unknown_stamp' | 'ambiguous_base' | 'ambiguous_number' | 'field_too_long' | 'stale_in_use' | 'foreign_product' }[];
   }> {
     void force; // aceptado por simetría con /sync; este camino siempre re-resuelve (ver doc arriba)
     if (!isSyncableSetId(setId)) {

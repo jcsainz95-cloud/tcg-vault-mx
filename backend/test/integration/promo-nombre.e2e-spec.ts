@@ -7,6 +7,7 @@
  */
 import { randomUUID } from 'crypto';
 import { E2EHarness } from './helpers/e2e-app';
+import { PriceIngestJobService } from '../../src/jobs/price-ingest.service';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { SchedulerService } from '../../src/jobs/scheduler.service';
@@ -80,7 +81,8 @@ describe('E2E — §PROMO-NOMBRE (una palabra del nombre propio no hace promo)',
     await seedE2E(h.prisma);
     admin = await h.login(E2E_USERS.admin.email, E2E_USERS.admin.password);
     jest.spyOn(h.app.get(FxService), 'getCurrent').mockResolvedValue({ rate: 18, bufferPct: 0, source: 'banxico', effectiveDate: today.toISOString().slice(0, 10) } as never);
-    const client = h.app.get(TcgcsvCatalogClient);
+    // el prototipo: `price-ingest` (B9) y el resolver usan instancias distintas del cliente
+    const client = TcgcsvCatalogClient.prototype;
     const source = [
       { productId: pid.stored, name: 'League Staff', number: '153/185' },
       { productId: pid.fresh, name: 'Jumbo Ice Cream', number: '091/094' },
@@ -202,6 +204,7 @@ describe('E2E — §PROMO-NOMBRE (una palabra del nombre propio no hace promo)',
     await h.prisma.card.update({ where: { id: card.stored }, data: { availableFinishes: ['normal'] } });
     const r = await h.api('POST', '/admin/catalog/refresh-variants', { token: admin, json: { setId: setB.externalId } });
     expect(r.status).toBe(200);
+    await h.app.get(PriceIngestJobService).run(setB.externalId); // §MOTOR-CARTAS B9: el precio lo pone `price-ingest`
     for (const [cardId, productId] of [[card.stored, pid.stored], [card.fresh, pid.fresh]] as const) {
       expect(await kindOf(productId)).toBe('set_base');
       const c = await cell(setB.id, cardId);

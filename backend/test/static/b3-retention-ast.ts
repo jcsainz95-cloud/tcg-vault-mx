@@ -48,8 +48,6 @@ export const RELEASE_CALLERS: Record<string, string> = {
   'modules/pricing/price-ingest.service.ts#ingestSinglesForSet': 'barrido diario: `tcgcsvPersistInput` solo acepta la fila que el provider único ya marcó (lanza si no pasó por `releaseTcgcsvRow`)',
   'modules/pricing/stamped-ingest.service.ts#refreshPublished': '§14.2: en B3 sin confirmar solo refresca claves ya publicadas (prior=true), bajo price_jump y freno de cordura',
   'modules/pricing/stamped-ingest.service.ts#writePrices': 'liga ya con veredicto `release` de `cardVerdict` (explícito); `retain` no llega aquí y `b3` va por refreshPublished',
-  'modules/catalog/tcgcsv-set-import.service.ts#writePrices': 'P-PROMOS import desde un grupo que elige el dueño: set nuevo sin enlaces previos; vía `confirmed` explícita',
-  'modules/catalog/promo-set-products.service.ts#run': 'sets de promos de la tabla fija `PTCG_PROMO_GROUPS` (`promo_table`): sin escalera B3',
 };
 const RELEASERS = new Set(['releaseTcgcsvRow', 'tcgcsvPersistInput']);
 const RULE_FILE = 'modules/pricing/providers/tcgcsv-group-match.ts';

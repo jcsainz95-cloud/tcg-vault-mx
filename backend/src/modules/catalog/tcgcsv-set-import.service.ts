@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
 import { candidateSetKey } from './set-search-key.service';
-import { Finish, Role, StampType } from '@prisma/client';
+import { Role, StampType } from '@prisma/client';
 import { Prisma } from '@prisma/client';
 import { ManualVersionMergeService } from '../pricing/manual-version-merge.service';
 import { SettingsService } from '../settings/settings.service';
@@ -19,11 +19,7 @@ import {
   TcgcsvGroupRef,
   TcgcsvPriceRow,
   deriveStructuralFinishes,
-  tcgcsvSubTypeToFinish,
 } from '../pricing/pricing.types';
-import { PricingService } from '../pricing/pricing.service';
-import { releaseTcgcsvRow } from '../pricing/providers/tcgcsv-group-match';
-import { FxService } from '../pricing/fx.service';
 import { sanitizeSealedImageUrl, upgradeSealedImageUrl } from '../inventory/sealed-image-host';
 import { FinishReconciler } from './finish-reconciler.service';
 import { normalizeCardNumber } from './card-product-resolver.service';
@@ -40,8 +36,8 @@ import {
 } from './tcgcsv-card-name';
 import { releaseDateOf } from './tcgcsv-group-discovery';
 
-/** Mismo tope de cordura que el barrido diario (tcgcsv-singles-bulk.provider.ts): un `market` mayor es dato corrupto. */
-const MAX_SANE_MARKET_USD = 50_000;
+/** §MOTOR-CARTAS B9: el importador no escribe precios; solo cuenta los productos que la fuente trae sin precio de mercado (`noPrice`). */
+const hasMarketPrice = (rows: TcgcsvPriceRow[]): boolean => rows.some((r) => r.marketPrice != null && Number.isFinite(r.marketPrice) && r.marketPrice > 0);
 /** Candado consultivo por grupo: `pg_try_advisory_xact_lock(hashtext(KEY), groupId)`; sin espera (2.º clic ⇒ 409). */
 export const TCGCSV_IMPORT_LOCK_KEY = 'tcgcsv-import';
 /** `$transaction` interactiva: 1 sola conexión por petición; espera máx. 5 s por conexión y 60 s de trabajo. */
@@ -73,8 +69,7 @@ export interface TcgcsvImportResult {
 /**
  * TcgcsvSetImportService (P-PROMOS opción C · ARCHITECTURE §5.12) — crea el set y sus cartas desde un grupo de la LISTA
  * EXPLÍCITA `TCGCSV_IMPORTABLE_GROUPS` (hoy 24451 «ME: Mega Evolution Promo»). Sin migración: el origen se marca con el
- * prefijo `tcgcsv:` del `externalId`. Money-safe: el precio sale solo de TCGCSV (`tcgcsv_singles`); sin precio ⇒ sin
- * `PriceReference` (PRICE_PENDING). Atomicidad: red ANTES; luego UNA `$transaction` con `pg_try_advisory_xact_lock` primero.
+ * prefijo `tcgcsv:` del `externalId`. No escribe precios (§MOTOR-CARTAS B9): los pone `price-ingest`. Atomicidad: red ANTES; luego UNA `$transaction` con `pg_try_advisory_xact_lock` primero.
  */
 @Injectable()
 export class TcgcsvSetImportService {
@@ -84,8 +79,6 @@ export class TcgcsvSetImportService {
     private readonly prisma: PrismaService,
     private readonly tcgcsv: TcgcsvCatalogClient,
     private readonly finishReconciler: FinishReconciler,
-    private readonly pricing: PricingService,
-    private readonly fx: FxService,
     @Optional() private readonly audit?: AuditService,
     // §ALTA-LIGA-2: tras importar sellos reales, fusiona las versiones manuales que ya tienen producto real (best-effort).
     @Optional() private readonly manualMerge?: ManualVersionMergeService,
@@ -155,7 +148,6 @@ export class TcgcsvSetImportService {
     );
     // §MOTOR-CARTAS B4: la guardia es contra la base local (ya no se consulta pokemontcg.io).
     await this.assertNotCovered(group, entry.ptcgSetIds, products);
-    const fxSnap = await this.fx.getCurrent();
     const variantEnabled = await patternClassifyEnabled(this.settings);
 
     try {
@@ -169,7 +161,7 @@ export class TcgcsvSetImportService {
             { groupId },
           );
         }
-        const res = await this.runImport(tx, group, products, prices, fxSnap, variantEnabled);
+        const res = await this.runImport(tx, group, products, prices, variantEnabled);
         // La bitácora participa del MISMO commit/rollback que el import.
         await this.audit?.log(
           {
@@ -230,7 +222,6 @@ export class TcgcsvSetImportService {
     group: TcgcsvGroupRef,
     products: TcgcsvCardProductRef[],
     prices: TcgcsvPriceRow[],
-    fx: { rate: number; bufferPct: number },
     variantEnabled: boolean,
   ): Promise<TcgcsvImportResult> {
     const groupId = group.groupId;
@@ -303,13 +294,18 @@ export class TcgcsvSetImportService {
         parsed = { ok: true, name: ownName, number: parsed.number, stamp: null };
       }
       const externalId = tcgcsvCardExternalId(p.productId);
-      const own = await tx.card.findUnique({ where: { externalId }, select: { id: true } });
+      const own = await tx.card.findUnique({ where: { externalId }, select: { id: true, setId: true } });
+      // §MOTOR-CARTAS B1: la carta o el producto de OTRO set no se mueven ni se actualizan.
+      const linked = await tx.cardProduct.findUnique({
+        where: { tcgplayerProductId: p.productId },
+        select: { card: { select: { setId: true } } },
+      });
+      if ((own && own.setId !== set.id) || (linked && linked.card.setId !== set.id)) {
+        skip(p, 'foreign_product');
+        continue;
+      }
       if (!own) {
         // No duplicar: el producto ya es de otra carta (CardProduct) o una carta de pokemontcg.io ya lo ancla.
-        const linked = await tx.cardProduct.findUnique({
-          where: { tcgplayerProductId: p.productId },
-          select: { id: true },
-        });
         if (linked) {
           skip(p, 'product_already_linked');
           continue;
@@ -356,14 +352,14 @@ export class TcgcsvSetImportService {
       touched.add(card.id);
       if (promotedKey) promotedByKey.set(promotedKey, [...(promotedByKey.get(promotedKey) ?? []), card.id]);
       const isVariantKind = classifyCardProductKind(p.name, { variantEnabled }) === 'variant';
-      const cp = await tx.cardProduct.upsert({
+      await tx.cardProduct.upsert({
         where: { tcgplayerProductId: p.productId },
         // Solo «variant» sale del clasificador: en este import un «(Prerelease)» sin plana ES la carta (PROMO-B8), no un producto promo aparte.
         create: { cardId: card.id, tcgplayerProductId: p.productId, kind: isVariantKind ? 'variant' : 'set_base', ...(isVariantKind ? { pattern: patternOfVariantName(p.name).code, patternLabel: patternOfVariantName(p.name).label } : {}), name: p.name, finishes, sourceGroupId: groupId },
         update: { name: p.name, finishes, sourceGroupId: groupId },
         select: { id: true },
       });
-      if (!(await this.writePrices(tx, card.id, cp.id, priceRows, fx))) res.noPrice += 1;
+      if (!hasMarketPrice(priceRows)) res.noPrice += 1;
     }
 
     // 2) Versiones con sello: producto aparte colgado de la base ÚNICA del MISMO set.
@@ -392,15 +388,19 @@ export class TcgcsvSetImportService {
         }
         const prev = await tx.cardProduct.findUnique({
           where: { tcgplayerProductId: q.p.productId },
-          select: { id: true, kind: true, cardId: true },
+          select: { id: true, kind: true, cardId: true, card: { select: { setId: true } } },
         });
+        if (prev && prev.card.setId !== set.id) {
+          skip(q.p, 'foreign_product');
+          continue;
+        }
         if (prev && (prev.kind !== 'stamped' || prev.cardId !== bases[0])) {
           skip(q.p, 'product_already_linked');
           continue;
         }
         const priceRows = pricesByProduct.get(q.p.productId) ?? [];
         const finishes = deriveStructuralFinishes(priceRows.map((r) => r.subTypeName));
-        const cp = await tx.cardProduct.upsert({
+        await tx.cardProduct.upsert({
           where: { tcgplayerProductId: q.p.productId },
           create: {
             cardId: bases[0],
@@ -416,7 +416,7 @@ export class TcgcsvSetImportService {
           select: { id: true },
         });
         res.stamped += 1;
-        if (!(await this.writePrices(tx, bases[0], cp.id, priceRows, fx))) res.noPrice += 1;
+        if (!hasMarketPrice(priceRows)) res.noPrice += 1;
       }
     }
 
@@ -426,44 +426,6 @@ export class TcgcsvSetImportService {
         `stamped=${res.stamped} noPrice=${res.noPrice} skipped=${res.skipped.length}.`,
     );
     return res;
-  }
-
-  /** Escribe el precio de mercado por acabado (`tcgcsv_singles`, write-on-change). `true` si escribió alguno. */
-  private async writePrices(
-    tx: Db,
-    cardId: string,
-    cardProductId: string,
-    rows: TcgcsvPriceRow[],
-    fx: { rate: number; bufferPct: number },
-  ): Promise<boolean> {
-    let wrote = false;
-    const seen = new Set<Finish>();
-    for (const r of rows) {
-      const finish = tcgcsvSubTypeToFinish(r.subTypeName);
-      if (finish == null || seen.has(finish)) continue;
-      seen.add(finish);
-      const m = r.marketPrice;
-      if (m == null || !Number.isFinite(m) || m <= 0 || m > MAX_SANE_MARKET_USD) continue;
-      const cents = Math.round(m * 100);
-      if (cents <= 0) continue;
-      try {
-        await this.pricing.persistMarketReference(
-          cardId,
-          finish,
-          // §13.4: import explícito del dueño de UN grupo TCGCSV (el grupo es la entrada) ⇒ equivale a `confirmed`; no pasa por el mapeo set→grupo.
-          releaseTcgcsvRow({ groupId: null, via: 'confirmed' }, false, { marketCents: cents, currency: 'USD' as const, source: 'tcgcsv_singles' as const })!,
-          fx,
-          cardProductId,
-          tx,
-        );
-        wrote = true;
-      } catch (e) {
-        // Dentro de la transacción un error de BD la deja abortada: se propaga ⇒ rollback total (503 FAILED).
-        this.logger.warn(`tcgcsv-import: precio de ${cardProductId}/${finish} falló (${(e as Error).message}).`);
-        throw e;
-      }
-    }
-    return wrote;
   }
 
   /** Un fallo remoto de TCGCSV ⇒ 502 UPSTREAM_ERROR accionable (nada se escribió); una BusinessException se preserva. */

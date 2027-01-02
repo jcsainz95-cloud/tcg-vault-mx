@@ -84,7 +84,7 @@ describe('planCardLinks — reglas de enlace (CA-5)', () => {
   });
 
   it('§7.8: wouldTake también exige llave igual (dueño ajeno + carta homónima por contención ⇒ sin owner_conflict)', () => {
-    const r = plan([prod(1, 'Pikachu', '58/102')], [card('c1', '58', 'Pikachu VMAX')], [[1, 'otra']], { onlyUnlinked: true });
+    const r = plan([prod(1, 'Pikachu', '58/102')], [card('c1', '58', 'Pikachu VMAX'), card('otra', '99', 'Otra')], [[1, 'otra']], { onlyUnlinked: true });
     expect(r.unlinked).toEqual([{ productId: 1, reason: 'skipped_linked' }]);
   });
 
@@ -300,7 +300,7 @@ describe('grupo REAL 24837 (CA-1, CA-2)', () => {
     expect(r.links.get(716157)?.cardId).toBe('card-716157');
   });
 
-  it('CA-1/CA-2 de punta a punta con el resolver: 30 CardProduct, 30 precios, Metagross 11 Holofoil ≈ USD 3.97', async () => {
+  it('CA-1/CA-2 de punta a punta con el resolver: 30 CardProduct con su acabado y 0 precios (B9: los pone `price-ingest`)', async () => {
     const cps: any[] = [];
     const prs: any[] = [];
     const prisma = {
@@ -324,11 +324,10 @@ describe('grupo REAL 24837 (CA-1, CA-2)', () => {
     const res = await svc.resolveCardProductsForSet('set-cc');
     expect(res).toMatchObject({ joined: 30, unjoined: 0, collisions: 0, omittedProducts: 0, cardsTouched: 30 });
     expect(cps).toHaveLength(30);
-    expect(prs).toHaveLength(30);
+    expect(prs).toHaveLength(0);
+    expect(res?.pricesWritten).toBe(0);
     const metaCp = cps.find((c) => c.where.tcgplayerProductId === 716157).create;
     expect(metaCp).toMatchObject({ cardId: 'card-716157', kind: 'set_base', finishes: ['holofoil'] });
-    const metaPr = prs.find((p) => p.create.cardProductId === 'cp-716157').create;
-    expect(metaPr).toMatchObject({ cardId: 'card-716157', finish: 'holofoil', priceUsdCents: 397, source: 'tcgcsv_singles' });
     // CA-2: el acabado de la carta sale del producto (único subtipo) y reemplaza la semilla ['normal'].
     expect(deriveAvailableFinishesFromProducts([{ kind: 'set_base', finishes: metaCp.finishes }])).toEqual(['holofoil']);
   });
@@ -357,6 +356,7 @@ describe('grupo REAL 24837 (CA-1, CA-2)', () => {
     expect(prisma.cardProduct.upsert).not.toHaveBeenCalled();
     expect(res).toMatchObject({ joined: 0, pricesWritten: 30, groupName: 'ME: 30th Celebration Classic Collection', groupVia: 'auto' });
     expect(prs).toHaveLength(30);
+    expect(prs.find((p) => p.create.cardProductId === 'cp-716157').create).toMatchObject({ finish: 'holofoil', priceUsdCents: 397, source: 'tcgcsv_singles' });
   });
 
   describe('B-1 / AE-2: B4 (reparación) solo precia acabados presentes en CardProduct.finishes y respeta override', () => {
@@ -540,5 +540,17 @@ describe('grupo REAL 24837 (CA-1, CA-2)', () => {
     const skipped = products.filter((p) => !parseTcgcsvCardName(p.name, p.number).ok);
     expect(skipped).toEqual([]);
     expect(linkNameKey('Gengar (Prime)')).toBe('gengar');
+  });
+});
+
+describe('planCardLinks — regla de dueño del producto (§MOTOR-CARTAS B1)', () => {
+  it('un producto cuya carta es de otro set no se liga ni se re-cuelga (en los dos modos); el resto entra', () => {
+    const products = [prod(1, 'Pikachu', '1'), prod(2, 'Eevee', '2')];
+    const cards = [card('a', '1', 'Pikachu'), card('b', '2', 'Eevee')];
+    for (const opts of [{}, { onlyUnlinked: true }]) {
+      const r = plan(products, cards, [[1, 'de-otro-set']], opts);
+      expect([...r.links.keys()]).toEqual([2]);
+      expect(r.unlinked).toEqual([{ productId: 1, reason: 'foreign_product' }]);
+    }
   });
 });

@@ -36,7 +36,9 @@ export type UnlinkedReason =
   | 'card_already_linked'
   | 'no_local_card'
   | 'skipped_linked'
-  | 'name_mismatch';
+  | 'name_mismatch'
+  /** §MOTOR-CARTAS B1: el producto cuelga de una carta de OTRO set: no se actualiza, mueve, borra ni precia. */
+  | 'foreign_product';
 
 export interface LinkPlan {
   /** productId → carta dueña y regla que la decidió. */
@@ -135,8 +137,14 @@ export function planCardLinks(
     return null;
   };
 
+  const ownCards = new Set(cards.map((c) => c.id));
   for (const p of products) {
     const owner = ownerOf.get(p.productId);
+    // §MOTOR-CARTAS B1 (regla de dueño del producto): `cards` son las del set que se resuelve.
+    if (owner != null && !ownCards.has(owner)) {
+      miss(p.productId, 'foreign_product');
+      continue;
+    }
     const byTcgCard = byTcg.get(String(p.productId));
     if (owner != null) {
       const taker = opts.onlyUnlinked ? wouldTake(p) : null;

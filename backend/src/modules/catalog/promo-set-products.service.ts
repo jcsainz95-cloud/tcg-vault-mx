@@ -1,18 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Finish, Prisma } from '@prisma/client';
+import { Finish } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { TcgcsvCatalogClient } from '../pricing/providers/tcgcsv-singles.provider';
 import { TcgcsvPriceRow, deriveStructuralFinishes, tcgcsvSubTypeToFinish } from '../pricing/pricing.types';
-import { PricingService } from '../pricing/pricing.service';
-import { releaseTcgcsvRow } from '../pricing/providers/tcgcsv-group-match';
-import { FxService } from '../pricing/fx.service';
 import { FinishReconciler } from './finish-reconciler.service';
 import { PromoSkipped, planPromoSet } from './promo-set-plan';
 import { exceedsFieldLimits } from './tcgcsv-card-name';
 import { lockPriceWriteShared } from '../pricing/price-write-lock';
 
-/** Mismo tope de cordura que el barrido diario y el import de P-PROMOS: un `market` mayor es dato corrupto. */
-const MAX_SANE_MARKET_USD = 50_000;
 const PROMO_LOCK_KEY = 'promo-set-products';
 const TX_OPTS = { maxWait: 10_000, timeout: 120_000 } as const;
 
@@ -30,11 +25,11 @@ export interface PromoSetProductsResult {
 }
 
 /**
- * PromoSetProductsService (P-PROMOS-VIEJAS · ARCHITECTURE §5.13) — productos y precios de un set de `PTCG_PROMO_GROUPS`.
+ * PromoSetProductsService (P-PROMOS-VIEJAS · ARCHITECTURE §5.13) — productos (sin precios, §MOTOR-CARTAS B9) de un set de `PTCG_PROMO_GROUPS`.
  * Las CARTAS ya existen (pokemontcg.io): aquí NUNCA se crea carta. `planPromoSet` decide `set_base`/`stamped`; este servicio
- * hace upsert por `tcgplayerProductId` y escribe el precio por (producto, acabado) — un sello jamás hereda el de la plana.
+ * hace upsert por `tcgplayerProductId`. El precio lo escribe `price-ingest` por (producto, acabado): un sello jamás hereda el de la plana.
  * Todo el fetch va ANTES de la transacción; luego UNA `$transaction` por set con candado consultivo (todo-o-nada; segunda
- * corrida ⇒ 0 filas nuevas). Sin precio ⇒ sin `PriceReference` (PRICE_PENDING), jamás 0.
+ * corrida ⇒ 0 filas nuevas).
  */
 @Injectable()
 export class PromoSetProductsService {
@@ -44,13 +39,10 @@ export class PromoSetProductsService {
     private readonly prisma: PrismaService,
     private readonly tcgcsv: TcgcsvCatalogClient,
     private readonly finishReconciler: FinishReconciler,
-    private readonly pricing: PricingService,
-    private readonly fx: FxService,
   ) {}
 
   async run(localSetId: string, groupId: number, numberPrefix: string): Promise<PromoSetProductsResult> {
     const [products, prices] = await Promise.all([this.tcgcsv.getCardProducts(groupId), this.tcgcsv.getPrices(groupId)]);
-    const fxSnap = await this.fx.getCurrent();
     const pricesByProduct = new Map<number, TcgcsvPriceRow[]>();
     for (const r of prices) {
       const l = pricesByProduct.get(r.productId);
@@ -67,7 +59,6 @@ export class PromoSetProductsService {
       const skipped: PromoSkipped[] = [...plan.skipped];
       const numberOf = new Map(localCards.map((c) => [c.id, c.number]));
       let joined = 0;
-      let pricesWritten = 0;
       let pricesPending = 0;
       let unjoined = 0;
 
@@ -90,8 +81,17 @@ export class PromoSetProductsService {
 
       // 2) Reconciliación (PV-1): lo que ya existe del set y no coincide con el plan se retira o se re-cuelga.
       const cardIds = localCards.map((c) => c.id);
+      // §MOTOR-CARTAS B1: un producto que cuelga de una carta de OTRO set no se actualiza, mueve, borra ni precia.
+      const foreign = await tx.cardProduct.findMany({
+        where: { OR: [{ sourceGroupId: groupId }, { tcgplayerProductId: { in: [...eff.keys()] } }], cardId: { notIn: cardIds } },
+        select: { tcgplayerProductId: true },
+      });
+      for (const f of foreign) {
+        eff.delete(f.tcgplayerProductId);
+        skipped.push({ number: `#${f.tcgplayerProductId}`, reason: 'foreign_product' });
+      }
       const existing = await tx.cardProduct.findMany({
-        where: { OR: [{ sourceGroupId: groupId }, { cardId: { in: cardIds }, kind: 'set_base' }] },
+        where: { OR: [{ sourceGroupId: groupId, cardId: { in: cardIds } }, { cardId: { in: cardIds }, kind: 'set_base' }] },
         select: { id: true, tcgplayerProductId: true, cardId: true },
       });
       const pids = existing.map((e) => e.tcgplayerProductId);
@@ -149,27 +149,13 @@ export class PromoSetProductsService {
         await tx.priceReference.updateMany({ where: { cardProductId: cp.id, cardId: { not: it.cardId } }, data: { cardId: it.cardId } });
         joined += 1;
         touched.add(it.cardId);
+        // §MOTOR-CARTAS B9: sin escribir precios (los pone `price-ingest`); solo se cuenta lo que la fuente trae sin precio.
         const seen = new Set<Finish>();
         for (const r of priceRows) {
           const finish = tcgcsvSubTypeToFinish(r.subTypeName);
           if (finish == null || seen.has(finish)) continue;
           seen.add(finish);
-          const m = r.marketPrice;
-          const cents = m != null && Number.isFinite(m) && m > 0 && m <= MAX_SANE_MARKET_USD ? Math.round(m * 100) : 0;
-          if (cents <= 0) {
-            pricesPending += 1;
-            continue;
-          }
-          await this.pricing.persistMarketReference(
-            it.cardId,
-            finish,
-            // §13.4: grupos de la tabla fija PTCG_PROMO_GROUPS (`promo_table`, nunca b3).
-            releaseTcgcsvRow({ groupId: null, via: 'promo_table' }, false, { marketCents: cents, currency: 'USD' as const, source: 'tcgcsv_singles' as const })!,
-            fxSnap,
-            cp.id,
-            tx as Prisma.TransactionClient,
-          );
-          pricesWritten += 1;
+          if (!(r.marketPrice != null && Number.isFinite(r.marketPrice) && r.marketPrice > 0)) pricesPending += 1;
         }
       }
       await this.finishReconciler.reconcile([...new Set([...touched, ...reconcileIds])], tx);
@@ -177,19 +163,19 @@ export class PromoSetProductsService {
       for (const { it } of eff.values()) if (it.kind === 'set_base') baseCards.add(it.cardId);
       for (const e of existing) if (inUsePids.has(e.tcgplayerProductId)) baseCards.add(e.cardId);
       const pendingCards = localCards.filter((c) => !baseCards.has(c.id)).length;
-      return { plan, skipped, pendingCards, touched: touched.size, joined, pricesWritten, pricesPending, unjoined };
+      return { plan, skipped, pendingCards, touched: touched.size, joined, pricesPending, unjoined };
     }, TX_OPTS);
 
-    const { joined: uni, touched: tocadas, pricesWritten: escritos, pricesPending: sinPrecio, unjoined: sinUnir } = res;
+    const { joined: uni, touched: tocadas, pricesPending: sinPrecio, unjoined: sinUnir } = res;
     this.logger.log(
-      `promo-set: grupo ${groupId} — unidos=${uni} cartasTocadas=${tocadas} preciosEscritos=${escritos} ` +
+      `promo-set: grupo ${groupId} — unidos=${uni} cartasTocadas=${tocadas} ` +
         `preciosPendientes=${sinPrecio} sinUnir=${sinUnir} omitidos=${res.skipped.length}.`,
     );
     return {
       groupId,
       joined: res.joined,
       products: res.plan.items.length,
-      pricesWritten: res.pricesWritten,
+      pricesWritten: 0,
       pricesPending: res.pricesPending,
       unjoined: res.unjoined,
       cardsTouched: res.touched,

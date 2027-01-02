@@ -1,3 +1,5 @@
+import { isTcgcsvOrigin } from '../catalog/tcgcsv-card-name';
+import { promoGroupFor } from '../catalog/promo-set-groups';
 import { isDefaultVersion, pieceVersionOf } from '../../common/card-version';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -393,6 +395,9 @@ export class UnknownPriceProviderError extends Error {
  * - **Money-safe:** respeta overrides manuales (vía `PricingService.persistMarketReference`), no
  *   toca `availableFinishes` en ningún caso (§4.22a), MXN sin conversión.
  */
+/** §MOTOR-CARTAS B3: sets cuyo precio solo puede salir de `tcgcsv_singles`. */
+const isSinglesOnlySet = (set: { externalId: string | null }): boolean => isTcgcsvOrigin(set.externalId) || promoGroupFor(set.externalId) != null;
+
 @Injectable()
 export class PriceIngestService {
   private readonly logger = new Logger(PriceIngestService.name);
@@ -568,6 +573,15 @@ export class PriceIngestService {
   }
 
   /**
+   * §MOTOR-CARTAS B3/B9 — los sets `tcgcsv:` y las 6 promos viejas van SIEMPRE por `tcgcsv_singles`, diga lo que diga el dial: ya ningún
+   * camino de catálogo los precia. El resto sigue al dial.
+   */
+  private async providerForSet(set: { externalId: string | null }): Promise<BulkPriceProvider> {
+    if (this.tcgcsvSinglesBulk && isSinglesOnlySet(set)) return this.tcgcsvSinglesBulk;
+    return this.providerFor();
+  }
+
+  /**
    * ⚠️ **La SEÑAL del fail-closed de `providerFor()` (CS-D8), y no es opcional.**
    *
    * Estampa el fallo en el estado observable del barrido para que `GET /admin/pricing/sync-status`
@@ -675,7 +689,8 @@ export class PriceIngestService {
     const partial: string[] = [];
     let skipped = 0;
     for (const set of sets) {
-      if (isModernSet(set)) {
+      // §MOTOR-CARTAS B9: sus cartas no gastan cuota del proveedor de pago y solo aquí reciben precio ⇒ el scope no las recorta.
+      if (isSinglesOnlySet(set) || isModernSet(set)) {
         modern.push(set.id);
         continue;
       }
@@ -798,7 +813,7 @@ export class PriceIngestService {
     fx: FxSnapshot,
     opts: { manual?: boolean } = {},
   ): Promise<IngestSetResult> {
-    const provider = await this.providerFor();
+    const provider = await this.providerForSet(set);
     // v1.44 (P-47, §4.35): el PRIMARIO de singles reprecia SOLO por-acabado (marketPrice de TCGCSV por
     // CardProduct+finish) y NO re-resuelve estructura. Va por un camino DEDICADO, keyed por
     // `cardProductId`, que NO comparte el colapso `(cardId, finish)` ni el bloque snapshot/reconcile

@@ -38,6 +38,7 @@ export type TcgcsvSkipReason =
   | 'no_base'
   | 'ambiguous_base'
   | 'product_already_linked'
+  | 'foreign_product'
   | 'field_too_long';
 
 /** Topes de campo (PRM-3): una fila que los excede se omite como `field_too_long`. */

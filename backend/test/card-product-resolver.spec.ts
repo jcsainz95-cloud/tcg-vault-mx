@@ -59,7 +59,7 @@ function prismaMock(
     cardProduct: {
       // §PRECIO-SIN-ENLACE: dueños previos en bloque (el primer producto previo cuelga de la primera carta local).
       findMany: jest.fn(async () =>
-        Object.entries(prevKinds).map(([pid, kind]) => ({ tcgplayerProductId: Number(pid), cardId: localCards[0].id, kind })),
+        Object.entries(prevKinds).map(([pid, kind]) => ({ id: `cp-${pid}`, tcgplayerProductId: Number(pid), cardId: localCards[0].id, kind, finishes: ['normal', 'holofoil', 'reverse_holo'] })),
       ),
       upsert: jest.fn(async (args: any) => {
         cardProductUpserts.push(args);
@@ -131,10 +131,14 @@ describe('CardProductResolverService.resolveCardProductsForSet (§4.27d)', () =>
     const { prisma, priceUpserts } = prismaMock(
       { id: 'local-me05', name: 'Pitch Black', pptSetId: '24688' },
       [{ id: 'c-energy', number: '084', tcgplayerId: '704841' }],
+      // §MOTOR-CARTAS B9: el catálogo solo precia en reparación (`onlyUnlinked`), sobre lo ya ligado.
+      { '704841': 'set_base', '707029': 'deck_exclusive' },
     );
     const svc = new CardProductResolverService(prisma, clientMock(), { reconcile: jest.fn(async () => 0) } as unknown as FinishReconciler, fxMock());
 
-    const res = await svc.resolveCardProductsForSet('local-me05');
+    expect((await svc.resolveCardProductsForSet('local-me05'))?.pricesWritten).toBe(0);
+    expect(priceUpserts).toHaveLength(0); // B9: el camino de catálogo no escribe precio
+    const res = await svc.resolveCardProductsForSet('local-me05', { onlyUnlinked: true });
 
     // holofoil (0.5) y el normal del deck (1.25) SÍ; el reverse_holo (marketPrice null) NO.
     expect(priceUpserts).toHaveLength(2);
@@ -179,6 +183,8 @@ describe('CardProductResolverService.resolveCardProductsForSet (§4.27d)', () =>
     const { prisma, priceUpserts } = prismaMock(
       { id: 'local-me05', name: 'Pitch Black', pptSetId: '24688' },
       [{ id: 'c-energy', number: '084', tcgplayerId: '704841' }],
+      // §MOTOR-CARTAS B9: el catálogo solo precia en reparación (`onlyUnlinked`), sobre lo ya ligado.
+      { '704841': 'set_base', '707029': 'deck_exclusive' },
     );
     const svc = new CardProductResolverService(
       prisma,
@@ -187,7 +193,7 @@ describe('CardProductResolverService.resolveCardProductsForSet (§4.27d)', () =>
       fxMock(),
     );
 
-    await svc.resolveCardProductsForSet('local-me05');
+    await svc.resolveCardProductsForSet('local-me05', { onlyUnlinked: true });
 
     // Dos upserts, ambos holofoil, misma carta — pero DISTINTO cardProductId en la clave de 6 campos.
     expect(priceUpserts).toHaveLength(2);

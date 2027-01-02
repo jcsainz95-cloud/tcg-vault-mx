@@ -61,7 +61,7 @@ interface LocalSet {
 
 /**
  * TcgcsvExpansionService (§MOTOR-CARTAS lote 1 · B5/B6) — descubre expansiones nuevas en TCGCSV, las importa y reimporta las ya creadas.
- * El importador NO escribe precios: tras el commit corre el MISMO `CardProductResolverService` que un set de pokemontcg.io.
+ * Ni el importador ni el resolver escriben precios (B9): tras el commit corre el MISMO `CardProductResolverService` que un set de pokemontcg.io.
  * Mismo candado por grupo y transacción todo-o-nada que `importGroup`; toda la red ANTES de escribir.
  */
 @Injectable()
@@ -182,7 +182,7 @@ export class TcgcsvExpansionService {
       if (done === 'busy') return { ...row, status: 'busy' };
       row.created = done.created;
       row.updated = done.updated;
-      // Productos, variantes y precios: el MISMO resolver que corre tras importar un set de pokemontcg.io.
+      // Productos y variantes (sin precios, B9): el MISMO resolver que corre tras importar un set de pokemontcg.io.
       await this.resolver.resolveCardProductsForSet(done.setId);
       row.status = done.created > 0 ? 'imported' : 'updated';
     } catch (e) {
@@ -320,11 +320,10 @@ export class TcgcsvExpansionService {
         continue;
       }
       // Un producto ya ligado a otra carta nunca se sobrescribe: se omite y se reporta.
-      const taken =
-        (await tx.cardProduct.findUnique({ where: { tcgplayerProductId: p.productId }, select: { id: true } })) ??
-        (await tx.card.findFirst({ where: { OR: [{ tcgplayerId: String(p.productId) }, { externalId: ownExternalId }] }, select: { id: true } }));
+      const linked = await tx.cardProduct.findUnique({ where: { tcgplayerProductId: p.productId }, select: { card: { select: { setId: true } } } });
+      const taken = linked ?? (await tx.card.findFirst({ where: { OR: [{ tcgplayerId: String(p.productId) }, { externalId: ownExternalId }] }, select: { id: true } }));
       if (taken) {
-        res.skipped.push({ productId: p.productId, reason: 'product_already_linked' });
+        res.skipped.push({ productId: p.productId, reason: linked && linked.card.setId !== set.id ? 'foreign_product' : 'product_already_linked' });
         continue;
       }
       const parts = deriveNumberParts(number);

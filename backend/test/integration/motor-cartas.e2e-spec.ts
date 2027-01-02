@@ -190,6 +190,9 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
         const want = [...new Set(source.prices[gid].filter((r) => bases.includes(r.productId)).map((r) => tcgcsvSubTypeToFinish(r.subTypeName)!))].sort();
         expect([ref.number, [...card.availableFinishes].sort()]).toEqual([ref.number, want]);
       }
+      // B9: nace sin precio («Precio pendiente»); lo pone `price-ingest`
+      expect(await h.prisma.priceReference.count({ where: { card: { setId: set.id } } })).toBe(0);
+      await h.app.get(PriceIngestJobService).run(set.externalId);
       expect(await h.prisma.priceReference.count({ where: { card: { setId: set.id } } })).toBeGreaterThan(0);
     }
     expect(ptcgCalls).toBe(0);
@@ -460,6 +463,7 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
     const oldCard = await h.prisma.card.create({ data: { externalId: 'zz9-1', setId: old.id, name: 'Carta Inventada gemela AA', number: '1', rarity: 'Common', rarityCanonical: normalizeRarity('Common'), supertype: 'Pokémon' } });
     const resolver = h.app.get(CardProductResolverService);
     await resolver.resolveCardProductsForSet(old.id);
+    await h.app.get(PriceIngestJobService).run('zz9');
     const snapshot = () => h.prisma.priceReference.findMany({ where: { cardId: oldCard.id }, select: { id: true, priceMxnCents: true, finish: true, source: true }, orderBy: { id: 'asc' } });
     const previous = await snapshot();
     expect(previous.length).toBeGreaterThan(0);
@@ -470,6 +474,7 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
     const newCard = fresh.cards.find((c) => c.number === '1')!;
     expect(await snapshot()).toEqual(previous);
 
+    await h.app.get(PriceIngestJobService).run(fresh.externalId);
     const pieces: Record<string, string> = {};
     for (const [k, cardId] of [['old', oldCard.id], ['new', newCard.id]] as const) {
       const piece = await h.prisma.inventoryItem.create({ data: { folio: `MC-${k}`, cardId, productType: 'raw', rawCondition: 'NM', finish: 'normal', ownerType: 'platform', status: 'listed', acquisitionType: 'compra', acquisitionCostCents: 100 } });
@@ -513,5 +518,123 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
       expect(res.text).toContain('Pitch Black');
       expect(res.text).not.toMatch(/"(game|tcgcsvKind)"/);
     }
+  });
+
+  /** Cartas de una promo vieja (set de pokemontcg.io de `PTCG_PROMO_GROUPS`) y su grupo de TCGCSV. */
+  const OLD_PROMO = 22872;
+  async function oldPromoSet(): Promise<string> {
+    const set = await h.prisma.cardSet.create({ data: { externalId: 'svp', name: 'Promos Viejas Inventadas', releaseDate: '2023/01/01' } });
+    await h.prisma.card.createMany({ data: [1, 2].map((n) => ({ externalId: `svp-${n}`, setId: set.id, name: `Carta Vieja ${letters(n)}`, number: String(n) })) });
+    source.groups.push({ groupId: OLD_PROMO, name: 'SV: Promos Viejas', abbreviation: null, publishedOn: '2023-01-01T00:00:00' });
+    source.products[OLD_PROMO] = [1, 2].map((n) => ({ productId: 7_000_000 + n, name: `Carta Vieja ${letters(n)}`, extendedData: [{ name: 'Number', value: `00${n}` }] }));
+    source.prices[OLD_PROMO] = source.products[OLD_PROMO].map((p) => ({ productId: p.productId, subTypeName: 'Holofoil', marketPrice: 2 }));
+    return set.id;
+  }
+
+  /** Todos los caminos de CATÁLOGO de la lista de B9. */
+  async function everyCatalogPath(externalIds: string[]): Promise<void> {
+    const svc = h.app.get(CatalogSyncService);
+    await sweep();
+    await svc.sync(undefined, '2026/01/01');
+    await svc.backfill(5);
+    for (const setId of externalIds) {
+      await svc.sync(setId);
+      const res = await h.api<any>('POST', '/admin/catalog/refresh-variants', { token: admin, json: { setId } });
+      expect([setId, res.status < 300, res.body.pricesUpserted]).toEqual([setId, true, 0]);
+    }
+    await svc.refreshVariantsAll();
+    while (svc.getRefreshVariantsAllStatus().running) await new Promise((r) => setTimeout(r, 50));
+    expect((await h.api('POST', '/admin/catalog/import-tcgcsv-set', { token: admin, json: { groupId: 24451 } })).status).toBe(200);
+  }
+
+  it('C11: ningún camino de catálogo escribe un precio (ni el primero ni un salto); `price-ingest` sí, con cualquier dial', async () => {
+    process.env.POKEMONTCG_SUNSET_DATE = '2099-01-01';
+    await baseCatalog();
+    await oldPromoSet();
+    await archiveSet('me5', ME5);
+    const ids = ['me5', `tcgcsv:${ME6}`, 'tcgcsv:24451', 'svp'];
+    await expand();
+    expect((await h.api('POST', '/admin/catalog/import-tcgcsv-set', { token: admin, json: { groupId: 24451 } })).status).toBe(200);
+    await everyCatalogPath(ids);
+    for (const externalId of ids) {
+      // ligado (estructura) sí; precio no
+      expect([externalId, await h.prisma.cardProduct.count({ where: { card: { set: { externalId } } } })]).not.toEqual([externalId, 0]);
+    }
+    expect(await h.prisma.priceReference.count()).toBe(0);
+
+    // con otro dial, los sets `tcgcsv:` y las promos viejas igual reciben precio
+    await dial('price_provider', 'pokemontcg_io');
+    const ingest = h.app.get(PriceIngestJobService);
+    const priced = (externalId: string) => h.prisma.priceReference.count({ where: { card: { set: { externalId } }, source: 'tcgcsv_singles' } });
+    for (const externalId of ids.slice(1)) {
+      await ingest.run(externalId);
+      expect([externalId, (await priced(externalId)) > 0]).toEqual([externalId, true]);
+    }
+    await dial('price_provider', 'tcgcsv_singles');
+    await ingest.run('me5');
+    expect(await priced('me5')).toBeGreaterThan(0);
+
+    // salto ×300 en la fuente: el catálogo no lo escribe; `price-ingest` sí, y abre caso
+    await h.prisma.priceReference.updateMany({ data: { capturedDate: new Date(Date.now() - 86_400_000) } });
+    for (const rows of Object.values(source.prices)) for (const r of rows) r.marketPrice = 3000;
+    const snapshot = () => h.prisma.priceReference.findMany({ orderBy: { id: 'asc' }, select: { id: true, priceMxnCents: true, capturedDate: true } });
+    const before = await snapshot();
+    await everyCatalogPath(ids);
+    expect(await snapshot()).toEqual(before);
+    for (const externalId of ids) await ingest.run(externalId);
+    for (const externalId of ids) {
+      expect([externalId, (await h.prisma.priceReference.count({ where: { card: { set: { externalId } }, priceMxnCents: { gt: 1_000_000 } } })) > 0]).toEqual([externalId, true]);
+    }
+    delete process.env.POKEMONTCG_SUNSET_DATE;
+  });
+
+  it('C12: un producto cuya carta es de otro set no se mueve, ni se borra, ni se precia; el resto entra', async () => {
+    await baseCatalog();
+    await oldPromoSet();
+    const me5 = await archiveSet('me5', ME5);
+    const other = await h.prisma.cardSet.create({ data: { externalId: 'zz7', name: 'Set Ajeno', releaseDate: '2019/01/01' } });
+    // el grupo de promos con 10 cartas: un solo producto ajeno no lo da por «cubierto» (B4 I2 < 30 %)
+    source.groups = source.groups.filter((g) => g.groupId !== 24451);
+    addGroup(24451, 'ME: Mega Evolution Promo', '2026-01-01T00:00:00', 10, 'semilla');
+    const numbered = (gid: number) => source.products[gid].filter((p) => numberOf(p)).sort((a, b) => a.productId - b.productId);
+    const foreignIds = [
+      numbered(ME5)[0].productId as number, // resolver general
+      source.products[OLD_PROMO][0].productId as number, // promos viejas (plan)
+      7_999_999, // promos viejas (sobrante del grupo)
+      source.products[24451][0].productId as number, // importador de promos
+      numbered(ME6)[0].productId as number, // importador de expansiones
+    ];
+    for (const [i, pid] of foreignIds.entries()) {
+      const card = await h.prisma.card.create({ data: { externalId: `zz7-${i}`, setId: other.id, name: `Carta Ajena ${letters(i)}`, number: String(i + 1) } });
+      const cp = await h.prisma.cardProduct.create({ data: { cardId: card.id, tcgplayerProductId: pid, kind: 'set_base', name: 'Producto Ajeno', finishes: ['normal'], sourceGroupId: pid === 7_999_999 ? OLD_PROMO : null } });
+      await h.prisma.priceReference.create({ data: { cardId: card.id, cardProductId: cp.id, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', source: 'tcgcsv_singles', priceMxnCents: 12345, capturedDate: new Date('2026-12-01') } });
+    }
+    const snapshot = async () => ({
+      products: await h.prisma.cardProduct.findMany({ where: { card: { setId: other.id } }, orderBy: { tcgplayerProductId: 'asc' } }),
+      prices: await h.prisma.priceReference.findMany({ where: { card: { setId: other.id } }, orderBy: { id: 'asc' } }),
+    });
+    const before = await snapshot();
+
+    const general = await h.app.get(CardProductResolverService).resolveCardProductsForSet(me5);
+    expect(general!.reasonCounts!.foreign_product).toBe(1);
+    expect(general!.joined).toBe(FIX.archive.me5.cards.length - 1);
+
+    const svp = await h.api<any>('POST', '/admin/catalog/refresh-variants', { token: admin, json: { setId: 'svp' } });
+    expect(svp.body.promoSkipped.filter((x: any) => x.reason === 'foreign_product')).toHaveLength(2);
+    expect(svp.body.cardProductsUpserted).toBe(1);
+
+    const imp = await h.api<any>('POST', '/admin/catalog/import-tcgcsv-set', { token: admin, json: { groupId: 24451 } });
+    expect(imp.status).toBe(200);
+    expect(imp.body.skipped.map((x: any) => [x.productId, x.reason])).toEqual([[foreignIds[3], 'foreign_product']]);
+    expect(imp.body.created).toBe(9);
+
+    // me5 fuera para que las expansiones nuevas entren
+    await expand();
+    const me6 = (await setOf(ME6))!;
+    expect(me6.cards.length).toBe(FIX.archive.me6.cards.length - 1);
+    const audit = await h.prisma.auditLog.findFirstOrThrow({ where: { action: 'catalog.tcgcsv_import', entityId: me6.id } });
+    expect((audit.after as any).skipped).toEqual([{ productId: foreignIds[4], reason: 'foreign_product' }]);
+
+    expect(await snapshot()).toEqual(before);
   });
 });

@@ -12,6 +12,7 @@ import { promoNumberKey } from '../../src/modules/catalog/promo-set-groups';
 import { planPromoSet } from '../../src/modules/catalog/promo-set-plan';
 import { parseTcgcsvCardName } from '../../src/modules/catalog/tcgcsv-card-name';
 import { E2EHarness } from './helpers/e2e-app';
+import { PriceIngestJobService } from '../../src/jobs/price-ingest.service';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { TcgcsvCatalogClient } from '../../src/modules/pricing/providers/tcgcsv-singles.provider';
 import { PokemonTcgIoClient } from '../../src/modules/catalog/pokemontcg-io.client';
@@ -76,7 +77,12 @@ describe('E2E — P-PROMOS-VIEJAS PV-1/PV-2: el re-sync reconcilia (datos reales
     await h.prisma.card.createMany({ data: f.cards.map((c) => ({ externalId: c.externalId, setId: set.id, name: c.name, number: c.number })) });
     return set;
   }
-  const refresh = (id: string) => h.api<any>('POST', '/admin/catalog/refresh-variants', { token: admin, json: { setId: id } });
+  // §MOTOR-CARTAS B9: `refresh-variants` pone la estructura; el precio llega con `price-ingest`, que aquí corre justo después.
+  const refresh = async (id: string) => {
+    const res = await h.api<any>('POST', '/admin/catalog/refresh-variants', { token: admin, json: { setId: id } });
+    if (res.status < 300) await h.app.get(PriceIngestJobService).run(id);
+    return res;
+  };
   /** Cartas del set con ≠ 1 `set_base` — la consulta «kind=set_base por carta = 1» (admite 0 si pendiente). */
   async function cardsWithManySetBase(id: string) {
     const rows = await h.prisma.cardProduct.groupBy({

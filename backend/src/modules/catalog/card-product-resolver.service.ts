@@ -402,6 +402,9 @@ export class CardProductResolverService {
         retainB3(j); // NO se escribe `PriceReference` (ni la lee el cliente por ninguna vía); el enlace sí queda
         return;
       }
+      // §MOTOR-CARTAS B9: el catálogo pone la estructura; el precio lo pone `price-ingest`. Solo la reparación (`onlyUnlinked`) precia aquí,
+      // bajo el candado de precios.
+      if (!opts.onlyUnlinked) return;
       if (v?.held) {
         heldCount += 1; // variante retenida: NO se escribe `PriceReference` (ni la lee el cliente por ninguna vía)
         heldVerdicts.push(v);

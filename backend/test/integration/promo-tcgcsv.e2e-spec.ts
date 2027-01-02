@@ -22,7 +22,8 @@ import { CardProductResolverService } from '../../src/modules/catalog/card-produ
 import { CatalogSyncService } from '../../src/modules/catalog/catalog-sync.service';
 import { SaleDecisionService, hypotheticalRawSaleItem } from '../../src/modules/pricing/sale-decision.service';
 import { SettingsService } from '../../src/modules/settings/settings.service';
-import { PricingService } from '../../src/modules/pricing/pricing.service';
+import { FinishReconciler } from '../../src/modules/catalog/finish-reconciler.service';
+import { PriceIngestJobService } from '../../src/jobs/price-ingest.service';
 
 jest.setTimeout(180_000);
 
@@ -167,7 +168,12 @@ describe('E2E — P-PROMOS opción C (2.ª ronda): import de cartas desde un gru
   const setRow = () => h.prisma.cardSet.findUnique({ where: { externalId: SET_EXT } });
   const cardsOfSet = async () => h.prisma.card.findMany({ where: { set: { externalId: SET_EXT } }, orderBy: { number: 'asc' } });
   const productsOfSet = () => h.prisma.cardProduct.findMany({ where: { sourceGroupId: G }, orderBy: { tcgplayerProductId: 'asc' } });
-  const importG = (token = admin) => h.api<any>('POST', '/admin/catalog/import-tcgcsv-set', { token, json: { groupId: G } });
+  // §MOTOR-CARTAS B9: el import pone la estructura; el precio llega con `price-ingest`, que aquí corre justo después.
+  const importG = async (token = admin) => {
+    const res = await h.api<any>('POST', '/admin/catalog/import-tcgcsv-set', { token, json: { groupId: G } });
+    if (res.status === 200) await h.app.get(PriceIngestJobService).run(SET_EXT);
+    return res;
+  };
   /** 0 filas: ni set, ni cartas, ni productos, ni precios, ni bitácora del import. */
   const expectNothingWritten = async () => {
     expect(await setRow()).toBeNull();
@@ -323,19 +329,17 @@ describe('E2E — P-PROMOS opción C (2.ª ronda): import de cartas desde un gru
   });
 
   it('atomicidad: un fallo a mitad del import ⇒ rollback total (0 filas) y 503 TCGCSV_IMPORT_FAILED', async () => {
-    const pricing = h.app.get(PricingService);
-    const real = pricing.persistMarketReference.bind(pricing);
+    // §MOTOR-CARTAS B9: el import ya no escribe precios; el fallo se inyecta en el último paso de la MISMA transacción.
     let calls = 0;
-    const spy = jest.spyOn(pricing, 'persistMarketReference').mockImplementation(async (...args) => {
+    const spy = jest.spyOn(h.app.get(FinishReconciler), 'reconcile').mockImplementation(async () => {
       calls += 1;
-      if (calls === 4) throw new Error('boom a mitad');
-      return real(...args);
+      throw new Error('boom a mitad');
     });
     try {
       const r = await importG();
       expect(r.status).toBe(503);
       expect(codeOf(r)).toBe('TCGCSV_IMPORT_FAILED');
-      expect(calls).toBeGreaterThanOrEqual(4); // sí escribió antes de fallar
+      expect(calls).toBe(1); // las cartas y productos ya estaban escritos en la transacción
       await expectNothingWritten();
     } finally {
       spy.mockRestore();
