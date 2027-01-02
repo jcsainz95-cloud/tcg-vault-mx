@@ -331,6 +331,26 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
     expect(await h.prisma.priceReference.count({ where: { card: { setId: me5.id } } })).toBeGreaterThan(0);
   });
 
+  it('B7: el panel trata la expansión como cualquier set (sync, refresh-variants, cartas por confirmar) y el set de promos no', async () => {
+    await baseCatalog();
+    await expand();
+    const me5 = (await setOf(ME5))!;
+    // sincronizar UNA colección `tcgcsv:` desde el panel (el límite por set ya no la rechaza por el «:»)
+    for (const url of ['/admin/catalog/sync', '/admin/catalog/refresh-variants']) {
+      const res = await h.api('POST', url, { token: admin, json: { setId: me5.externalId } });
+      expect([url, res.status < 300]).toEqual([url, true]);
+    }
+    // una carta que perdió su enlace y cuyo nombre no casa queda para confirmar a mano
+    const card = me5.cards.find((c) => c.number === '5')!;
+    await h.prisma.priceReference.deleteMany({ where: { cardId: card.id } });
+    await h.prisma.cardProduct.deleteMany({ where: { cardId: card.id } });
+    await h.prisma.card.update({ where: { id: card.id }, data: { tcgplayerId: null, name: 'Nombre Que No Casa' } });
+    const list = () => h.api<any>('GET', `/admin/catalog/link-exceptions/${me5.id}/cards`, { token: admin });
+    expect((await list()).body.items.map((i: any) => i.cardId)).toEqual([card.id]);
+    await h.prisma.cardSet.update({ where: { id: me5.id }, data: { tcgcsvKind: 'promo' } });
+    expect((await list()).body.items).toEqual([]);
+  });
+
   it('C9: dos cartas iguales salvo el origen reciben el mismo precio, cotización, tope y revisión', async () => {
     await baseCatalog();
     addGroup(24910, 'ME9: Gemela Nueva', '2026-12-01T00:00:00', 20, 'gemela');
