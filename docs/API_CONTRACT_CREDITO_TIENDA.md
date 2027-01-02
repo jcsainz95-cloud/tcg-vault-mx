@@ -342,7 +342,11 @@ model StoreCreditHold {
 
 38. Forma transferencia: los correos de la tabla son byte a byte los de hoy, con el interruptor encendido o apagado.
 39. Forma crédito: ninguno contiene «SPEI», «transferencia», «deposit» / «depósito» ni la cifra de efectivo como lo que se
-    paga; toda cifra en crédito es igual al centavo a la del `GET /buylist/requests/:id` del vendedor.
+    paga; toda cifra en crédito es igual al centavo a la del `GET /buylist/requests/:id` del vendedor. Excepción: «Si ya lo
+    depositaste» del recordatorio de envío se queda (habla del paquete, no del dinero).
+    La intro de «versión que vale más» («una versión que valoramos más que la declarada» / «a version we value higher than
+    the declared one») también se queda en crédito: el correo solo sale si el precio de lo recibido es mayor que el ofertado
+    (`buylist.service.ts:11325`) y el tope de mercado solo limita el extra de crédito, no esa valoración.
 40. Persona sin aceptar ⇒ las dos cantidades. Si acepta crédito antes del reintento, el reintento sale con crédito; si vuelve
     a transferencia, con el texto de hoy. El reintento usa el neto vigente, no el guardado en la bitácora.
 41. Persona con oferta sin enviar y encendido ⇒ sin cifra y sin «SPEI».
@@ -422,7 +426,8 @@ Ningún texto de cliente ni correo promete el porcentaje completo; los montos ex
 
 IVA y CFDI de una venta pagada con crédito; si el extra es gasto, descuento o parte del costo; costo deducible de la carta
 pagada con crédito y comprobación de la compra a particular; registro del crédito pendiente como pasivo; tratamiento del
-saldo perdido al dar de baja; términos (sin vencimiento, sin canje por efectivo) frente a PROFECO y aviso de privacidad.
+saldo perdido al dar de baja; términos (sin vencimiento, sin canje por efectivo) frente a PROFECO y aviso de privacidad (agregar el crédito al aviso:
+aprobado por el dueño el 2027-01-02).
 
 ## 12. Reparto y contacto con la rama de sugerencias del carrito
 
