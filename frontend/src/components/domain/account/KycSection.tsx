@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
-import { getKyc, updateKyc } from '@/lib/api';
+import { getBuylistQuotePolicy, getKyc, updateKyc } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import type { AppLocale } from '@/i18n/routing';
 import { getBadgeSpec } from '@/lib/status-map';
@@ -44,6 +44,11 @@ export function KycSection() {
   const locale = useLocale() as AppLocale;
   const qc = useQueryClient();
   const query = useQuery({ queryKey: ['kyc'], queryFn: () => getKyc() });
+  const tSell = useTranslations('storeCredit.sell');
+  // §CREDITO-TIENDA: con crédito en `quote-policy`, la ayuda de la CLABE no promete que todo se pague ahí. Apagado, sin
+  // dato o fallo ⇒ el texto de siempre.
+  const policy = useQuery({ queryKey: ['buylist-quote-policy'], queryFn: () => getBuylistQuotePolicy(), retry: false });
+  const creditOn = !!policy.data?.storeCredit;
 
   const [clabeOpen, setClabeOpen] = useState(false);
   const [clabe, setClabe] = useState('');
@@ -190,7 +195,7 @@ export function KycSection() {
                 autoComplete="off"
                 value={clabe}
                 onChange={(e) => setClabe(e.target.value.replace(/\D/g, ''))}
-                hint={t('clabeHint')}
+                hint={creditOn ? tSell('accountClabeHint') : t('clabeHint')}
                 error={clabeError}
                 className="font-mono"
               />

@@ -13545,7 +13545,8 @@
       "homeSellBody": "Cotizamos tu lista con el valor de mercado del día como referencia. Tú envías, nosotros verificamos la condición NM y te pagamos por transferencia o en crédito en tienda.",
       "homeTrustPayout": "Te pagamos por transferencia o en crédito en tienda tras recibir y verificar",
       "clabeHint": "Si cobras por transferencia, el pago SPEI se hace a esta CLABE, que debe estar a tu nombre. Al aceptar la oferta puedes elegir crédito en tienda.",
-      "clabeStoredSelected": "Si cobras por transferencia, el pago irá a tu CLABE registrada ({masked})."
+      "clabeStoredSelected": "Si cobras por transferencia, el pago irá a tu CLABE registrada ({masked}).",
+      "accountClabeHint": "18 dígitos, a tu nombre. Ahí te pagamos tus ventas cuando cobras por transferencia."
     }
   }
 }

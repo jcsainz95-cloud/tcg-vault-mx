@@ -13545,7 +13545,8 @@
       "homeSellBody": "We quote your list using today’s market value as a reference. You ship, we verify Near Mint condition and pay you by bank transfer or in store credit.",
       "homeTrustPayout": "We pay you by bank transfer or store credit after receiving and verifying",
       "clabeHint": "If you are paid by bank transfer, the SPEI payment goes to this CLABE, which must be in your name. You can choose store credit when you accept the offer.",
-      "clabeStoredSelected": "If you are paid by bank transfer, the payment goes to your registered CLABE ({masked})."
+      "clabeStoredSelected": "If you are paid by bank transfer, the payment goes to your registered CLABE ({masked}).",
+      "accountClabeHint": "18 digits, in your name. That's where we pay your sales when you are paid by bank transfer."
     }
   }
 }
