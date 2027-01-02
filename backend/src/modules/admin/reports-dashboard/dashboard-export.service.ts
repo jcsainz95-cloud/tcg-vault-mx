@@ -3,10 +3,12 @@
  * los tableros y solo da formato (ninguna cifra nueva). Marketing NO copia la pantalla: usa las lecturas de las exportaciones
  * de hoy (`screen('r'|'b', …, 'small_cells')`), solo semanas o meses CERRADOS completos, porque el archivo se comparte.
  */
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import * as ExcelJS from 'exceljs';
+import { BusinessException } from '../../../common/business.exception';
 import { parseEnumFilter } from '../../../common/enum-filter';
+import type { ScreenPayload } from '../../marketing/marketing-aggregates.types';
 import { MarketingExportService } from '../../marketing/export/marketing-export.service';
 import { MarketingAnalyticsService } from '../../marketing/marketing-analytics.service';
 import { MarketingExternalSources } from '../../marketing/marketing-external-sources';
@@ -14,7 +16,7 @@ import { resolveMarketingPeriod, type MarketingPeriod } from '../../marketing/ma
 import { addDays, isoWeekday, type Ymd } from '../../sales-analytics/sales-period';
 import { daysInMonth, monthsOfRange } from '../reports-a/proration';
 import { EXPORT_LIMITS, Frame, readFrame } from './dashboard-period';
-import { dec, int, money, pct, ReportSheet, text, Value } from './export-sheet';
+import { CellKind, dec, int, money, pct, ReportSheet, text, Value } from './export-sheet';
 import { FinanceDashboardService, DashboardQuery } from './finance-dashboard.service';
 import { InventoryDashboardService } from './inventory-dashboard.service';
 import { OperationsDashboardService } from './operations-dashboard.service';
@@ -24,6 +26,7 @@ import type {
   DashCompareInfo,
   ExportReport,
   FinanceDashboardResponse,
+  FinanceMatrixKey,
   InventoryDashboardResponse,
   MatrixRow,
   OperationsDashboardResponse,
@@ -37,6 +40,9 @@ type Locale = (typeof LOCALES)[number];
 const ALL_REPORTS = EXPORT_REPORT_VALUES.filter((r): r is Exclude<ExportReport, 'all'> => r !== 'all');
 export const MARKETING_MAX_MONTHS = 12;
 export const MARKETING_MAX_WEEKS = 26;
+/** §REPORTES-TABLERO-2 §7: un libro a la vez por proceso; el siguiente espera este tiempo y luego `429`. */
+export const EXPORT_WAIT_MS = 5000;
+export const EXPORT_RETRY_AFTER_SECONDS = 10;
 
 /** `[es, en]`. */
 const L = {
@@ -109,7 +115,8 @@ const L = {
   staleShare: ['Porcentaje parado', 'Stale share'],
   monthsOfInventory: ['Meses de inventario', 'Months of inventory'],
   saleValue: ['Valor a precio de venta (hoy)', 'Value at sale price (today)'],
-  potential: ['Ganancia si se vende (hoy)', 'Profit if sold (today)'],
+  pendingPrice: ['Piezas sin precio, fuera del cálculo (hoy)', 'Pieces without a price, left out of the calculation (today)'],
+  potential: ['Ganancia si se vende (hoy, estimada, antes de comisiones e impuestos)', 'Profit if sold (today, estimate, before fees and taxes)'],
   aging: ['Antigüedad (hoy)', 'Aging (today)'],
   days: ['Días', 'Days'],
   demand: ['Lo más pedido sin existencia (hoy)', 'Most wanted out of stock (today)'],
@@ -141,6 +148,7 @@ const L = {
   unexplained: ['Piezas sin historia que cuadre', 'Pieces with unexplained history'],
   todayPhotos: ['Fotos de hoy (no cambian con el periodo)', 'Snapshots of today (not affected by the period)'],
   todayList: ['valor de venta, ganancia si se vende, antigüedad, lo más pedido y accesorios', 'sale value, potential profit, aging, demand and accessories'],
+  internal: ['Uso interno. Para compartir con Marketing, exporta solo el reporte de Marketing', 'Internal use. To share with Marketing, export only the Marketing report'],
   mktNote: ['Marketing: solo semanas o meses cerrados completos; sin días, sin origen y sin año anterior; celdas pequeñas ocultas.', 'Marketing: only full closed weeks or months; no days, origin or previous year; small cells hidden.'],
   mktNone: ['Marketing: no disponible (ningún periodo cerrado completo dentro del rango).', 'Marketing: not available (no full closed period inside the range).'],
   mktCut: ['Marketing: se incluyen solo los periodos cerrados más recientes', 'Marketing: only the most recent closed periods are included'],
@@ -176,16 +184,48 @@ const WEEKDAYS: Record<Locale, string[]> = {
   en: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
 };
 
-const MONEY_METRICS = new Set(['netSales', 'grossProfit', 'result', 'contribution', 'avgTicket', 'purchasesPaid', 'cogs', 'paymentFee', 'shipping', 'fixedCosts', 'paid', 'paidCredit', 'replenishPer100', 'cost', 'shippingResult']);
-const PCT_METRICS = new Set(['marginBps', 'resultBps']);
-const DEC_METRICS = new Set(['hoursToShip', 'monthsOfInventory']);
-const cellOf = (metric: string, v: number | null): Value => (MONEY_METRICS.has(metric) ? money(v) : PCT_METRICS.has(metric) ? pct(v) : DEC_METRICS.has(metric) ? dec(v) : int(v));
+/**
+ * La unidad de CADA métrica que el libro escribe (RT-C1). Es una lista cerrada: una métrica sin unidad aquí no compila, y cada
+ * constructor de cifra solo admite las métricas de su unidad (dinero en centavos, porcentaje en puntos base, conteo, decimal).
+ */
+const METRIC_KIND = {
+  netSales: 'money',
+  grossProfit: 'money',
+  result: 'money',
+  contribution: 'money',
+  avgTicket: 'money',
+  purchasesPaid: 'money',
+  cogs: 'money',
+  paymentFee: 'money',
+  shipping: 'money',
+  fixedCosts: 'money',
+  paid: 'money',
+  paidCredit: 'money',
+  replenishPer100: 'money',
+  cost: 'money',
+  staleCost: 'money',
+  shippingResult: 'money',
+  marginBps: 'pct',
+  resultBps: 'pct',
+  staleShare: 'pct',
+  orders: 'int',
+  pieces: 'int',
+  stalePieces: 'int',
+  shipmentsIn: 'int',
+  shipmentsOut: 'int',
+  hoursToShip: 'dec',
+  monthsOfInventory: 'dec',
+} as const satisfies Record<string, Exclude<CellKind, 'text'>>;
+type Metric = keyof typeof METRIC_KIND;
+type MetricOf<K extends CellKind> = { [M in Metric]: (typeof METRIC_KIND)[M] extends K ? M : never }[Metric];
+const CELL: Record<Exclude<CellKind, 'text'>, (v: number | null) => Value> = { money, pct, int, dec };
+const cellOf = (metric: Metric, v: number | null): Value => CELL[METRIC_KIND[metric]](v);
 
 /** Tabla por cubo: una columna por métrica y su variación. */
-function bucketTable<M extends string>(sh: ReportSheet, t: Tr, buckets: DashBucket<M>[], metrics: M[]): void {
+function bucketTable<M extends Metric>(sh: ReportSheet, t: Tr, buckets: DashBucket<M>[], metrics: M[]): void {
   sh.table(
     t('byBucket'),
-    [t('from'), t('to'), ...metrics.flatMap((m) => [t(m as Key), `${t('change')} ${t(m as Key)}`])],
+    [t('from'), t('to'), ...metrics.flatMap((m) => [t(m), `${t('change')} ${t(m)}`])],
     buckets.map((b) => [
       text(b.from),
       text(b.to),
@@ -197,7 +237,7 @@ function bucketTable<M extends string>(sh: ReportSheet, t: Tr, buckets: DashBuck
   );
 }
 
-function matrixTable(sh: ReportSheet, t: Tr, months: string[], rows: { label: string; metric: string; row: Pick<MatrixRow, 'values' | 'change'> }[]): void {
+function matrixTable(sh: ReportSheet, t: Tr, months: string[], rows: { label: string; metric: Metric; row: Pick<MatrixRow, 'values' | 'change'> }[]): void {
   sh.table(
     t('matrix'),
     [t('concept'), ...months, t('change')],
@@ -206,7 +246,7 @@ function matrixTable(sh: ReportSheet, t: Tr, months: string[], rows: { label: st
 }
 
 interface Fig {
-  metric: string;
+  metric: Metric;
   value: number | null;
   previous: number | null;
   delta: number | null;
@@ -215,15 +255,22 @@ function figuresTable(sh: ReportSheet, t: Tr, figs: Fig[]): void {
   sh.table(
     t('figures'),
     [t('figure'), t('value'), t('previous'), t('change')],
-    figs.map((f) => [text(t(f.metric as Key)), cellOf(f.metric, f.value), cellOf(f.metric, f.previous), pct(f.delta)]),
+    figs.map((f) => [text(t(f.metric)), cellOf(f.metric, f.value), cellOf(f.metric, f.previous), pct(f.delta)]),
   );
 }
-const ofMoney = (metric: string, d: { cents: number | null; previousCents: number | null; deltaBps: number | null }): Fig => ({ metric, value: d.cents, previous: d.previousCents, delta: d.deltaBps });
-const ofCount = (metric: string, d: { value: number | null; previousValue: number | null; deltaBps: number | null }): Fig => ({ metric, value: d.value, previous: d.previousValue, delta: d.deltaBps });
-const ofBps = (metric: string, d: { value: number | null; previous: number | null; diffBps: number | null }): Fig => ({ metric, value: d.value, previous: d.previous, delta: d.diffBps });
+const ofMoney = (metric: MetricOf<'money'>, d: { cents: number | null; previousCents: number | null; deltaBps: number | null }): Fig => ({ metric, value: d.cents, previous: d.previousCents, delta: d.deltaBps });
+const ofCount = (metric: MetricOf<'int'>, d: { value: number | null; previousValue: number | null; deltaBps: number | null }): Fig => ({ metric, value: d.value, previous: d.previousValue, delta: d.deltaBps });
+const ofBps = (metric: MetricOf<'pct'>, d: { value: number | null; previous: number | null; diffBps: number | null }): Fig => ({ metric, value: d.value, previous: d.previous, delta: d.diffBps });
 
 const filtersText = (t: Tr, f: { line: string; setName: string | null }) =>
   [f.line !== 'all' ? `${t('line')}: ${t(f.line as Key)}` : '', f.setName ? `${t('collection')}: ${f.setName}` : ''].filter(Boolean).join(' · ') || t('noFilters');
+
+/** Las pantallas rotulan sus columnas por semana; en un bloque mensual dicen «mes» (QA-TB-8). */
+const MONTH_LABELS: Record<string, string> = { 'Esta semana': 'Este mes', 'Semana anterior': 'Mes anterior' };
+const monthLabels = (p: ScreenPayload): ScreenPayload => ({
+  ...p,
+  tables: p.tables.map((table) => ({ ...table, columns: table.columns.map((c) => ({ ...c, labelEs: MONTH_LABELS[c.labelEs] ?? c.labelEs })) })),
+});
 
 @Injectable()
 export class DashboardExportService {
@@ -237,6 +284,32 @@ export class DashboardExportService {
     private readonly external: MarketingExternalSources,
   ) {}
 
+  private busy = false;
+  private readonly waiting: (() => void)[] = [];
+
+  /** Toma el turno y devuelve cómo soltarlo. El servicio es único por proceso, así que el turno también. */
+  async takeTurn(waitMs = EXPORT_WAIT_MS): Promise<() => void> {
+    if (this.busy) {
+      await new Promise<void>((resolve, reject) => {
+        const go = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        const timer = setTimeout(() => {
+          this.waiting.splice(this.waiting.indexOf(go), 1);
+          reject(new BusinessException('EXPORT_IN_PROGRESS', HttpStatus.TOO_MANY_REQUESTS, 'Another export is being generated', { retryAfterSeconds: EXPORT_RETRY_AFTER_SECONDS }));
+        }, waitMs);
+        this.waiting.push(go);
+      });
+    }
+    this.busy = true;
+    return () => {
+      const next = this.waiting.shift();
+      if (next) next();
+      else this.busy = false;
+    };
+  }
+
   /** Lee `report` (obligatorio). El controlador decide el rol con él ANTES de leer nada más. */
   readReport(raw: unknown): ExportReport {
     return parseEnumFilter('report', raw, EXPORT_REPORT_VALUES) ?? 'all';
@@ -245,10 +318,19 @@ export class DashboardExportService {
   async build(role: Role, q: ExportQueryInput, now: Date = new Date()): Promise<ExportResult> {
     const report = this.readReport(q.report);
     const locale: Locale = parseEnumFilter('locale', q.locale, LOCALES) ?? 'es';
-    const owner = role === Role.super_admin;
-    const t: Tr = (k) => L[k]?.[locale === 'es' ? 0 : 1] ?? String(k);
     // Validación completa (periodo y topes) ANTES de generar: rebasar ⇒ 400 sin archivo.
     const frame = readFrame(q, now, report === 'marketing' ? { day: Infinity, week: Infinity, month: Infinity } : EXPORT_LIMITS);
+    const release = await this.takeTurn();
+    try {
+      return await this.write(role, q, now, report, locale, frame);
+    } finally {
+      release();
+    }
+  }
+
+  private async write(role: Role, q: ExportQueryInput, now: Date, report: ExportReport, locale: Locale, frame: Frame): Promise<ExportResult> {
+    const owner = role === Role.super_admin;
+    const t: Tr = (k) => L[k]?.[locale === 'es' ? 0 : 1] ?? String(k);
     const wanted = report === 'all' ? ALL_REPORTS : [report];
     const base: DashboardQuery = { from: q.from, to: q.to, groupBy: frame.groupBy, compare: frame.mode };
     const filtered: DashboardQuery = { ...base, line: q.line, setId: q.setId };
@@ -329,6 +411,7 @@ export class DashboardExportService {
 
   private writeCover(sh: ReportSheet, t: Tr, locale: Locale, report: ExportReport, f: Frame, compare: DashCompareInfo | null, filterLabel: string, extra: string[][], now: Date): void {
     sh.note('TCG HUNT');
+    if (report === 'all') sh.note(t('internal'));
     sh.note(t('report'), report === 'all' ? ALL_REPORTS.map((r) => t(r)).join(', ') : t(report));
     sh.note(t('period'), `${f.from} → ${f.to}`);
     sh.note(t('detail'), t(f.groupBy));
@@ -350,7 +433,7 @@ export class DashboardExportService {
     const pieces = ofCount('pieces', f.pieces);
     const resultMetric = d.figures.resultCents ? ('result' as const) : ('contribution' as const);
     const label = (key: string, name_: string | null) => name_ ?? (key === 'others' ? t('others') : key === 'none' ? t('noCollection') : t(key as Key));
-    const matrixOf = (keys: string[]) =>
+    const matrixOf = (keys: FinanceMatrixKey[]) =>
       matrixTable(
         sh,
         t,
@@ -445,14 +528,15 @@ export class DashboardExportService {
       ...(owner && f.costCents ? [ofMoney('cost', f.costCents)] : []),
       ofCount('pieces', f.pieces),
       ofCount('stalePieces', f.stalePieces),
-      ...(owner && f.staleCostCents ? [{ ...ofMoney('cost', f.staleCostCents), metric: 'staleCost' }] : []),
-      { ...ofBps('marginBps', f.staleBps), metric: 'staleShare' },
-      ...(owner && f.monthsOfInventory ? [{ metric: 'monthsOfInventory', value: f.monthsOfInventory.value, previous: f.monthsOfInventory.previous, delta: null }] : []),
+      ...(owner && f.staleCostCents ? [ofMoney('staleCost', f.staleCostCents)] : []),
+      ofBps('staleShare', f.staleBps),
+      ...(owner && f.monthsOfInventory ? [{ metric: 'monthsOfInventory' as const, value: f.monthsOfInventory.value, previous: f.monthsOfInventory.previous, delta: null }] : []),
     ]);
     if (owner) {
       sh.line(text(t('saleValue')), money(f.saleValueCents));
       sh.line(text(t('potential')), money(f.potentialProfitCents));
     }
+    sh.line(text(t('pendingPrice')), int(f.pendingPriceCount));
     sh.line(text(t('accessoryUnits')), int(d.accessoryUnits));
     sh.blank();
     bucketTable(sh, t, d.buckets, owner ? ['cost', 'pieces', 'stalePieces', 'monthsOfInventory'] : ['pieces', 'stalePieces']);
@@ -481,7 +565,7 @@ export class DashboardExportService {
     figuresTable(sh, t, [
       ofCount('shipmentsIn', f.shipmentsIn),
       ofCount('shipmentsOut', f.shipmentsOut),
-      { metric: 'hoursToShip', value: f.hoursToShip.value, previous: f.hoursToShip.previous, delta: f.hoursToShip.deltaBps },
+      { metric: 'hoursToShip' as const, value: f.hoursToShip.value, previous: f.hoursToShip.previous, delta: f.hoursToShip.deltaBps },
       ...(owner && f.shippingResultCents ? [ofMoney('shippingResult', f.shippingResultCents)] : []),
     ]);
     const metrics = owner ? (['shipmentsIn', 'shipmentsOut', 'hoursToShip', 'shippingResult'] as const) : (['shipmentsIn', 'shipmentsOut', 'hoursToShip'] as const);
@@ -540,7 +624,10 @@ export class DashboardExportService {
       for (const p of periods) {
         sh.blank();
         sh.note(`${p.from} → ${p.to} (${p.label})`);
-        for (const screen of ['r', 'b'] as const) this.marketingExport.writeScreenSheet(ws, await this.analytics.screen(screen, p, now, 'small_cells'));
+        for (const screen of ['r', 'b'] as const) {
+          const payload = await this.analytics.screen(screen, p, now, 'small_cells');
+          this.marketingExport.writeScreenSheet(ws, p.kind === 'month' ? monthLabels(payload) : payload);
+        }
       }
     });
   }

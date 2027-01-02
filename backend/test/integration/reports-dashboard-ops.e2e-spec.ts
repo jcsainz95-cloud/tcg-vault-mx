@@ -198,6 +198,9 @@ describe('§REPORTES-TABLERO-2 — Compras, Inventario y Operación (Postgres)',
       expect(e.buckets.every((b) => b.values.pieces === null && b.values.cost === null)).toBe(true);
       const live = await inv.dashboard(owner, { from: '2021-12-01', to: '2021-12-15', setId: SET }, NOW);
       expect(live.figures.pieces.value).toBe(truth.filter((t) => stockOn(t, '2021-12-15')).length);
+      // QA-TB-7: el mes en curso se dibuja (foto viva) ⇒ no se anuncia como «no disponible».
+      expect(live.unavailableMonths).toContain('2021-07');
+      expect(live.unavailableMonths).not.toContain('2021-12');
     } finally {
       await h.prisma.inventoryItem.deleteMany({ where: { id: { startsWith: `${P}ghost` } } });
     }

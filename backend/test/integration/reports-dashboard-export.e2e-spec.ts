@@ -10,12 +10,14 @@ import { FinanceDashboardService } from '../../src/modules/admin/reports-dashboa
 import { InventoryDashboardService } from '../../src/modules/admin/reports-dashboard/inventory-dashboard.service';
 import { OperationsDashboardService } from '../../src/modules/admin/reports-dashboard/operations-dashboard.service';
 import { PurchasesDashboardService } from '../../src/modules/admin/reports-dashboard/purchases-dashboard.service';
+import { AdminService } from '../../src/modules/admin/admin.service';
 import { MarketingDashboardService } from '../../src/modules/marketing/marketing-dashboard.service';
 import { MarketingAnalyticsService } from '../../src/modules/marketing/marketing-analytics.service';
 import { MarketingExternalSources } from '../../src/modules/marketing/marketing-external-sources';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { Role } from '@prisma/client';
 
+const STALE = 'dashx-stale';
 const NOW = new Date('2021-12-15T18:00:00Z');
 const RANGE = { from: '2021-03-01', to: '2021-09-30' };
 
@@ -38,6 +40,33 @@ const rowOf = (wb: ExcelJS.Workbook, sheet: string, first: string) => {
   return found as ExcelJS.CellValue[] | null;
 };
 
+type Unit = 'money' | 'pct' | 'int' | 'dec';
+const FMT: Record<Unit, string> = { money: '"$"#,##0.00', pct: '0.00%', int: '#,##0', dec: '#,##0.0' };
+const scaled = (unit: Unit, v: number) => (unit === 'money' ? v / 100 : unit === 'pct' ? v / 10000 : v);
+const shown = (unit: Unit, v: number | null) => (v === null ? ['no disponible', null] : [scaled(unit, v), FMT[unit]]);
+/** Unidad de cada cifra por su nombre en la respuesta (oráculo propio, no el del exportador). */
+const unitOfKey = (key: string, inherited: Unit): Unit => {
+  if (/bps$/i.test(key)) return 'pct';
+  if (/cents$/i.test(key)) return 'money';
+  if (/^(netSales|grossProfit|result|contribution|avgTicket|purchasesPaid|cogs|paymentFee|shipping|fixedCosts|paid|paidCredit|replenishPer100|cost|shippingResult)$/.test(key)) return 'money';
+  if (key === 'resultBps') return 'pct';
+  if (/^(hoursToShip|monthsOfInventory)$/.test(key)) return 'dec';
+  if (/^(pieces|stalePieces|orders|shipmentsIn|shipmentsOut|returningOrders|newOrders|score)$/.test(key)) return 'int';
+  return inherited;
+};
+/** Todos los números de la respuesta como `formato|valor de celda`. En la matriz de Inventario las filas son líneas: manda `matrixUnit`. */
+function collect(x: unknown, key: string, inherited: Unit, matrixCents: boolean, out: Set<string>): void {
+  const unit = unitOfKey(key, inherited);
+  if (typeof x === 'number') out.add(`${FMT[unit]}|${scaled(unit, x)}`);
+  else if (Array.isArray(x)) x.forEach((v) => collect(v, key, unit, matrixCents, out));
+  else if (x && typeof x === 'object') {
+    const o = x as Record<string, unknown>;
+    // Fila de matriz `{ key, values, change }`: la unidad la da `key` (o `matrixUnit`); la variación es % salvo el anterior.
+    const row = typeof o.key === 'string' && Array.isArray(o.values) ? unitOfKey(o.key, matrixCents ? 'money' : unit) : unit;
+    for (const [k, v] of Object.entries(o)) collect(v, k, k === 'previous' || k === 'values' ? row : unit, matrixCents, out);
+  }
+}
+
 describe('§REPORTES-TABLERO-2 — exportación y Marketing (Postgres)', () => {
   let h: E2EHarness;
   let exporter: DashboardExportService;
@@ -53,6 +82,11 @@ describe('§REPORTES-TABLERO-2 — exportación y Marketing (Postgres)', () => {
       operator: await h.login(E2E_USERS.operator.email, E2E_USERS.operator.password),
       customer: await h.login(E2E_USERS.customer.email, E2E_USERS.customer.password),
     };
+    // Una pieza parada (más de `idleDays` a la fecha) con costo: sin ella «Costo parado» y «Porcentaje parado» valen 0 y no delatan nada.
+    await h.prisma.inventoryItem.deleteMany({ where: { id: STALE } });
+    await h.prisma.inventoryItem.create({
+      data: { id: STALE, folio: 'DASHX-STALE', cardId: SID.cardX, productType: 'raw', rawCondition: 'NM', acquisitionType: 'compra', acquisitionCostCents: 1234567, status: 'listed', ownerType: 'platform', createdAt: new Date('2021-01-15T18:00:00Z') } as never,
+    });
     setName = (await h.prisma.cardSet.findUniqueOrThrow({ where: { id: SID.set1 } })).name;
   }, 180000);
 
@@ -60,6 +94,7 @@ describe('§REPORTES-TABLERO-2 — exportación y Marketing (Postgres)', () => {
     jest.restoreAllMocks();
     if (h) {
       await h.prisma.cardSet.update({ where: { id: SID.set1 }, data: { name: setName } });
+      await h.prisma.inventoryItem.deleteMany({ where: { id: STALE } });
       await cleanupSales(h.prisma);
     }
     await h?.close();
@@ -122,6 +157,162 @@ describe('§REPORTES-TABLERO-2 — exportación y Marketing (Postgres)', () => {
     const money = cells(wb).filter((c) => c.fmt === '"$"#,##0.00');
     expect(money.length).toBeGreaterThanOrEqual(50);
   }, 120000);
+
+  it('RT-C1: en TODAS las hojas cada número lleva la unidad y el formato de su cifra en pantalla', async () => {
+    const q = { ...RANGE, groupBy: 'month', compare: 'prev' };
+    const fin = await h.app.get(FinanceDashboardService).dashboard(q, NOW);
+    const buy = await h.app.get(PurchasesDashboardService).dashboard(q, NOW);
+    const inv = await h.app.get(InventoryDashboardService).dashboard(owner, q, NOW);
+    const ops = await h.app.get(OperationsDashboardService).dashboard(owner, q, NOW);
+    expect(inv.figures.staleCostCents!.cents).toBeGreaterThanOrEqual(1234567);
+    expect(inv.figures.staleBps.value).toBeGreaterThan(0);
+    const wb = await book((await exporter.build(owner, { report: 'all', ...RANGE, groupBy: 'month' }, NOW)).body);
+
+    // 1) Renglón a renglón, la tira de cifras de cada hoja: valor, anterior, variación y formato.
+    type Want = [string, Unit, number | null, number | null, number | null];
+    const m = (label: string, d: { cents: number | null; previousCents: number | null; deltaBps: number | null }): Want => [label, 'money', d.cents, d.previousCents, d.deltaBps];
+    const c = (label: string, d: { value: number | null; previousValue: number | null; deltaBps: number | null }): Want => [label, 'int', d.value, d.previousValue, d.deltaBps];
+    const b = (label: string, d: { value: number | null; previous: number | null; diffBps: number | null }): Want => [label, 'pct', d.value, d.previous, d.diffBps];
+    const f = fin.figures;
+    const sheets: Record<string, Want[]> = {
+      Resumen: [m('Ventas netas', f.netSalesCents), m('Ganancia bruta', f.grossProfitCents), b('Margen', f.marginBps), m('Resultado', f.resultCents!), c('Pedidos', f.orders), m('Ticket promedio', f.avgTicketCents)],
+      Finanzas: [m('Ventas netas', f.netSalesCents), m('Ganancia bruta', f.grossProfitCents), b('Margen', f.marginBps), m('Resultado', f.resultCents!)],
+      Ventas: [m('Ventas netas', f.netSalesCents), c('Pedidos', f.orders), m('Ticket promedio', f.avgTicketCents), c('Piezas', f.pieces), b('Margen', f.marginBps)],
+      Compras: [m('Pagado a vendedores (efectivo)', buy.figures.paidCents), m('Pagado en crédito', buy.figures.paidCreditCents), c('Piezas', buy.figures.pieces), m('Entraron por cada $100 de costo vendido', buy.figures.replenishPer100Cents)],
+      Inventario: [
+        m('Inventario a costo', inv.figures.costCents!),
+        c('Piezas', inv.figures.pieces),
+        c('Piezas paradas', inv.figures.stalePieces),
+        m('Costo parado', inv.figures.staleCostCents!),
+        b('Porcentaje parado', inv.figures.staleBps),
+        ['Meses de inventario', 'dec', inv.figures.monthsOfInventory!.value, inv.figures.monthsOfInventory!.previous, null],
+      ],
+      'Operación': [c('Envíos que entran', ops.figures.shipmentsIn), c('Envíos que salen', ops.figures.shipmentsOut), ['Horas para enviar', 'dec', ops.figures.hoursToShip.value, ops.figures.hoursToShip.previous, ops.figures.hoursToShip.deltaBps], m('Lo que deja el envío (incluye guías de compras a vendedores)', ops.figures.shippingResultCents!)],
+    };
+    for (const [name, wants] of Object.entries(sheets)) {
+      const ws = wb.getWorksheet(name)!;
+      for (const [label, unit, value, previous, delta] of wants) {
+        let row: ExcelJS.Row | undefined;
+        ws.eachRow((r) => {
+          if (!row && r.getCell(1).value === label) row = r;
+        });
+        const got = [2, 3, 4].map((i) => [row!.getCell(i).value, typeof row!.getCell(i).value === 'number' ? row!.getCell(i).numFmt : null]);
+        expect([name, label, got]).toEqual([name, label, [shown(unit, value), shown(unit, previous), shown('pct', delta)]]);
+      }
+    }
+
+    // 2) Barrido: ningún número del libro (tablas, cubos y matrices) sin una cifra de la respuesta con esa unidad y formato.
+    const source: Record<string, unknown> = { Resumen: fin, Finanzas: fin, Ventas: fin, Compras: buy, Inventario: inv, 'Operación': ops };
+    let swept = 0;
+    for (const [name, response] of Object.entries(source)) {
+      const known = new Set<string>();
+      collect(response, '', 'int', (response as { matrixUnit?: string }).matrixUnit === 'cents', known);
+      const orphans = cells(wb)
+        .filter((x) => x.sheet === name && typeof x.value === 'number')
+        .filter((x) => !known.has(`${x.fmt}|${x.value}`))
+        .map((x) => [x.row[0], x.value, x.fmt]);
+      expect([name, orphans]).toEqual([name, []]);
+      swept += cells(wb).filter((x) => x.sheet === name && typeof x.value === 'number').length;
+    }
+    expect(swept).toBeGreaterThanOrEqual(200);
+  }, 120000);
+
+  it('§7: un libro a la vez — el que espera de más recibe 429 EXPORT_IN_PROGRESS con Retry-After, y el turno se libera si falla', async () => {
+    const url = '/admin/reports/export.xlsx?report=operations&from=2021-03-01&to=2021-03-31';
+    const release = await exporter.takeTurn();
+    const t0 = Date.now();
+    const busy = await h.api('GET', url, { token: tokens.admin });
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(4900);
+    expect([busy.status, busy.body.error.code, busy.body.error.details.retryAfterSeconds, busy.headers['retry-after']]).toEqual([429, 'EXPORT_IN_PROGRESS', 10, '10']);
+    // Quien espera menos que eso, entra en cuanto se suelta.
+    const waiting = h.api('GET', url, { token: tokens.admin });
+    setTimeout(release, 300);
+    expect((await waiting).status).toBe(200);
+    // Un fallo dentro del turno (colección inexistente) lo suelta.
+    await expect(exporter.build(owner, { report: 'sales', ...RANGE, setId: 'no-existe' }, NOW)).rejects.toMatchObject({ status: 404 });
+    (await exporter.takeTurn(10))();
+    // Dos a la vez: en serie, los dos salen; nunca dos dentro.
+    const write = jest.spyOn(exporter as never, 'write' as never);
+    let inside = 0;
+    let peak = 0;
+    const original = (exporter as unknown as { write: (...a: unknown[]) => Promise<unknown> }).constructor.prototype.write;
+    write.mockImplementation((async (...a: unknown[]) => {
+      peak = Math.max(peak, ++inside);
+      try {
+        return await original.apply(exporter, a);
+      } finally {
+        inside -= 1;
+      }
+    }) as never);
+    await Promise.all([1, 2, 3].map(() => exporter.build(owner, { report: 'finance', ...RANGE }, NOW)));
+    expect(peak).toBe(1);
+    write.mockRestore();
+  }, 60000);
+
+  it('§7: «los 7» avisa en la Portada que es de uso interno; un reporte suelto no', async () => {
+    const note = 'Uso interno. Para compartir con Marketing, exporta solo el reporte de Marketing';
+    const has = async (report: string) => cells(await book((await exporter.build(owner, { report, ...RANGE }, NOW)).body)).some((x) => x.sheet === 'Portada' && x.value === note);
+    expect([await has('all'), await has('marketing'), await has('finance')]).toEqual([true, false, false]);
+  }, 60000);
+
+  it('QA-TB-8: en bloques mensuales la hoja Marketing rotula «mes», no «semana»', async () => {
+    const analytics = h.app.get(MarketingAnalyticsService);
+    const real = analytics.screen.bind(analytics);
+    const spy = jest.spyOn(analytics, 'screen').mockImplementation(async (...a: Parameters<typeof real>) => {
+      const payload = await real(...a);
+      const columns = [{ key: 'actual', labelEs: 'Esta semana', kind: 'number' }, { key: 'anterior', labelEs: 'Semana anterior', kind: 'number' }];
+      return { ...payload, tables: [{ ...payload.tables[0], columns: columns as never, rows: [] }] };
+    });
+    const labels = async (groupBy: string) => cells(await book((await exporter.build(owner, { report: 'marketing', ...RANGE, groupBy }, NOW)).body)).map((x) => x.value).filter((v) => typeof v === 'string' && /^(Esta semana|Semana anterior|Este mes|Mes anterior)$/.test(v));
+    expect(new Set(await labels('month'))).toEqual(new Set(['Este mes', 'Mes anterior']));
+    expect(new Set(await labels('week'))).toEqual(new Set(['Esta semana', 'Semana anterior']));
+    spy.mockRestore();
+  }, 120000);
+
+  it('RT-S3: un `setId` con byte nulo o de control ⇒ 400, nunca 500', async () => {
+    for (const path of ['finance/dashboard', 'purchases/dashboard', 'inventory/dashboard']) {
+      for (const bad of ['%00', 'a%00b', '%01']) {
+        const res = await h.api('GET', `/admin/reports/${path}?from=2021-03-01&to=2021-03-31&setId=${bad}`, { token: tokens.admin });
+        expect([path, bad, res.status, res.body.error.details.field]).toEqual([path, bad, 400, 'setId']);
+      }
+    }
+    expect((await h.api('GET', '/admin/reports/export.xlsx?report=sales&from=2021-03-01&to=2021-03-31&setId=%00', { token: tokens.admin })).status).toBe(400);
+  }, 60000);
+
+  it('QA-TB-2: la ganancia si se vende solo resta el costo de las piezas con precio y dice cuántas faltan', async () => {
+    const db = h.prisma;
+    const set = await db.cardSet.findUniqueOrThrow({ where: { id: SID.set1 } });
+    const card = await db.card.findUniqueOrThrow({ where: { id: SID.cardX } });
+    await db.cardSet.create({ data: { ...set, id: 'dashx-set', externalId: 'dashx-set' } as never });
+    await db.card.create({ data: { ...card, id: 'dashx-card', externalId: 'dashx-card', setId: 'dashx-set' } as never });
+    try {
+      await db.inventoryItem.create({
+        data: { id: 'dashx-unpriced', folio: 'DASHX-UNPRICED', cardId: 'dashx-card', productType: 'graded', gradingCompany: 'PSA', gradeValue: '10', acquisitionType: 'compra', acquisitionCostCents: 900000, status: 'listed', ownerType: 'platform', createdAt: new Date('2021-02-01T18:00:00Z') } as never,
+      });
+      const admin = h.app.get(AdminService);
+      const inventory = h.app.get(InventoryDashboardService);
+      const valued = await admin.valuedInventoryItems();
+      const priced = valued.filter((v) => v.referenceCents !== null);
+      expect(valued.length - priced.length).toBeGreaterThanOrEqual(1);
+      const expected = priced.length ? priced.reduce((t, v) => t + v.referenceCents! - (v.acquisitionCostCents ?? 0), 0) : null;
+      const q = { from: '2021-12-01', to: '2021-12-15' };
+      const all = await inventory.dashboard(owner, q, NOW);
+      expect([all.figures.potentialProfitCents, all.figures.pendingPriceCount]).toEqual([expected, valued.length - priced.length]);
+      const value = await admin.inventoryValue();
+      expect([value.potentialCents, value.pendingPriceCount]).toEqual([expected, valued.length - priced.length]);
+      expect(value.atCostCents).toBe(valued.reduce((t, v) => t + (v.acquisitionCostCents ?? 0), 0));
+      const none = await inventory.dashboard(owner, { ...q, setId: 'dashx-set' }, NOW);
+      expect([none.figures.potentialProfitCents, none.figures.pendingPriceCount, none.figures.saleValueCents]).toEqual([null, 1, 0]);
+      expect((await inventory.dashboard(Role.vault_operator, { ...q, setId: 'dashx-set' }, NOW)).figures.pendingPriceCount).toBe(1);
+      const wb = await book((await exporter.build(owner, { report: 'inventory', ...q, setId: 'dashx-set' }, NOW)).body);
+      expect(rowOf(wb, 'Inventario', 'Ganancia si se vende (hoy, estimada, antes de comisiones e impuestos)')![1]).toBe('no disponible');
+      expect(rowOf(wb, 'Inventario', 'Piezas sin precio, fuera del cálculo (hoy)')![1]).toBe(1);
+    } finally {
+      await db.inventoryItem.deleteMany({ where: { cardId: 'dashx-card' } });
+      await db.card.deleteMany({ where: { id: 'dashx-card' } });
+      await db.cardSet.deleteMany({ where: { id: 'dashx-set' } });
+    }
+  }, 60000);
 
   it('TB-26: operador solo Inventario y Operación, sin un solo importe; dinero y `all` ⇒ 403; otros 403/401', async () => {
     for (const report of ['inventory', 'operations']) {

@@ -84,7 +84,8 @@ export interface InventarioHeadlineIn {
   atReferenceCents: number;
   atCostCents: number;
   pendingPriceCount: number;
-  potentialCents: number;
+  /** `null` = ninguna pieza tiene precio. */
+  potentialCents: number | null;
   custodyCents: number;
   idle: { days: number; pieces: number; costCents: number; shareBps: number | null };
 }

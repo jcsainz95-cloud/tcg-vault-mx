@@ -669,9 +669,13 @@ describe('§REPORTES-A — informe de una página: titular, ajustes, 4 datos nue
       expect(a.total.listCents).toBe(iv.atReferenceCents);
       expect(a.total.pieces).toBe(iv.breakdown.raw.pieceCount + iv.breakdown.sealed.pieceCount + iv.breakdown.graded.pieceCount);
       expect(a.priceMissingCount).toBe(iv.pendingPriceCount);
-      expect(iv.potentialCents).toBe(iv.atReferenceCents - iv.atCostCents);
+      // §REPORTES-TABLERO-2 §6: solo resta el costo de las piezas CON precio (el fixture trae piezas sin él).
+      const priced = (await adm.valuedInventoryItems()).filter((v) => v.referenceCents !== null);
+      const expected = iv.atReferenceCents - priced.reduce((s, v) => s + (v.acquisitionCostCents ?? 0), 0);
+      expect(expected).toBeGreaterThan(iv.atReferenceCents - iv.atCostCents);
+      expect(iv.potentialCents).toBe(expected);
       const http = (await get('/admin/finance/inventory-value')).body;
-      expect(http.potentialCents).toBe(http.atReferenceCents - http.atCostCents);
+      expect(http.potentialCents).toBe(expected);
     });
     it('idle = piezas con antigüedad > idleDays (defecto 90 y ajuste 60); shareBps sobre el costo; cogs90Cents/daysOfInventory', async () => {
       const a = (await aggr.aging('super_admin' as never, NOW)) as any;

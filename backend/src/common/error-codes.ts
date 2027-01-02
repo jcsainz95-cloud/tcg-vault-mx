@@ -19,6 +19,8 @@ export const ErrorCode = {
    * y a la primera — es una decisión, no una carrera.
    */
   BUSY_TRY_AGAIN: 'BUSY_TRY_AGAIN',
+  // §REPORTES-TABLERO-2 §7: ya se está generando otro libro (429 con `Retry-After`; distinto de RATE_LIMITED).
+  EXPORT_IN_PROGRESS: 'EXPORT_IN_PROGRESS',
 
   // Auth
   EMAIL_TAKEN: 'EMAIL_TAKEN',

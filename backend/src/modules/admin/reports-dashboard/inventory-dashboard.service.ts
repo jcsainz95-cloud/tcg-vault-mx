@@ -194,12 +194,18 @@ export class InventoryDashboardService {
     const pieceById = new Map(all.map((x) => [x.id, x]));
     const ageing = ReportsAService.AGING_KEYS.map((key) => ({ key, pieces: 0, costCents: 0, valueCents: 0 }));
     let saleValue = 0;
-    let liveCost = 0;
+    let pricedCost = 0;
+    let priced = 0;
+    let pendingPriceCount = 0;
     for (const v of valued) {
       const piece = pieceById.get(v.id);
       if (!piece || !matches(sel, piece)) continue;
       saleValue += v.referenceCents ?? 0;
-      liveCost += piece.cost;
+      if (v.referenceCents === null) pendingPriceCount += 1;
+      else {
+        priced += 1;
+        pricedCost += piece.cost;
+      }
       const age = Math.max(0, daysBetween(piece.createdDay, f.today));
       const bucket = ageing[ReportsAService.AGING_KEYS.indexOf(ReportsAService.bucketKeyOfAge(age))];
       bucket.pieces += 1;
@@ -260,7 +266,8 @@ export class InventoryDashboardService {
         staleBps: bpsDelta(staleBps(cur), staleBps(prev)),
         monthsOfInventory: owner ? { value: moi, previous: prevMoi, diff: moi === null || prevMoi === null ? null : round1(moi - prevMoi) } : null,
         saleValueCents: owner ? saleValue : null,
-        potentialProfitCents: owner ? saleValue - liveCost : null,
+        potentialProfitCents: owner && priced > 0 ? saleValue - pricedCost : null,
+        pendingPriceCount,
       },
       fewData: firstSale === null || daysBetween(firstSale, f.to) < DAYS_OF_SALES,
       buckets,
@@ -281,7 +288,8 @@ export class InventoryDashboardService {
         },
       },
       unexplainedPieces: unexplained.filter((x) => matches(sel, x)).length,
-      unavailableMonths: months.filter((m) => !available(m, sel)),
+      // El mes en curso se dibuja con la foto viva de hoy: no se anuncia como «no disponible» (QA-TB-7).
+      unavailableMonths: months.filter((m) => monthRange(m, f.today).to !== f.today && !available(m, sel)),
       costMissingCount: all.filter((x) => x.live && x.costMissing && matches(sel, x)).length,
     };
   }

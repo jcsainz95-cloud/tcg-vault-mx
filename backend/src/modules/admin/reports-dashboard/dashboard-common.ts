@@ -17,7 +17,8 @@ export const DASH_LINE_VALUES: readonly DashLineFilter[] = [...PNL_LINES, 'all']
 export async function readFilters(db: Pick<PrismaService, 'cardSet'>, q: { line?: unknown; setId?: unknown }): Promise<Selection & { setName: string | null }> {
   const line = parseEnumFilter('line', q.line, DASH_LINE_VALUES) ?? 'all';
   if (isBlank(q.setId)) return { line, setId: null, setName: null };
-  if (typeof q.setId !== 'string' || q.setId.length > 100) badRequest('setId', 'invalid setId');
+  // Un carácter de control (p. ej. el byte nulo) llegaría a Postgres y daría 500 (RT-S3).
+  if (typeof q.setId !== 'string' || q.setId.length > 100 || /[\u0000-\u001f]/.test(q.setId)) badRequest('setId', 'invalid setId');
   const set = await db.cardSet.findUnique({ where: { id: q.setId }, select: { id: true, name: true } });
   if (!set) throw BusinessException.notFound('NOT_FOUND', 'set not found');
   return { line, setId: set.id, setName: set.name };

@@ -253,7 +253,15 @@ export async function pnlLinesBuckets(
   const settledOrders = await db.order.findMany({
     where: { status: { in: ['settled', 'refunded'] }, settledAt: range ?? { not: null } },
     include: {
-      items: { include: { inventoryItem: true } },
+      // Solo las columnas que se usan (RT-S1: `include` entero multiplicaba la memoria del barrido).
+      items: {
+        select: {
+          id: true,
+          unitPriceCents: true,
+          unitDiscountCents: true,
+          inventoryItem: { select: { productType: true, cardId: true, sealedProductId: true, acquisitionCostCents: true, acquisitionCostIvaCents: true } },
+        },
+      },
       accessoryLines: {
         select: {
           id: true,

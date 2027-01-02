@@ -2051,14 +2051,20 @@ export class AdminService {
       pendingPriceCount: 0,
     });
     const breakdown = { raw: emptyBucket(), sealed: emptyBucket(), graded: emptyBucket() };
+    // §REPORTES-TABLERO-2 §6: la ganancia si se vende resta SOLO el costo de las piezas con precio.
+    let pricedCostCents = 0;
+    let pricedPieces = 0;
     items.forEach((item) => {
       const bucket = breakdown[item.productType];
       bucket.pieceCount += 1;
       bucket.atCostCents += item.acquisitionCostCents ?? 0;
       // `pending` ⇒ suma a `pendingPriceCount`, jamás a `atReferenceCents`. ⛔ Sin `?? 'sealed'`.
       const cents = item.referenceCents;
-      if (cents != null) bucket.atReferenceCents += cents;
-      else bucket.pendingPriceCount += 1;
+      if (cents != null) {
+        bucket.atReferenceCents += cents;
+        pricedCostCents += item.acquisitionCostCents ?? 0;
+        pricedPieces += 1;
+      } else bucket.pendingPriceCount += 1;
     });
 
     // Top-level = Σ del breakdown (shape previo intacto; el breakdown es ADITIVO).
@@ -2070,7 +2076,7 @@ export class AdminService {
       atCostCents,
       pendingPriceCount: buckets.reduce((s, b) => s + b.pendingPriceCount, 0),
       // §REPORTES-A §4 (aditivo, del servidor): `potentialCents = referencia − costo` (el que ve el front; no se calcula en pantalla).
-      potentialCents: atReferenceCents - atCostCents,
+      potentialCents: pricedPieces > 0 ? atReferenceCents - pricedCostCents : null,
       breakdown,
     };
   }

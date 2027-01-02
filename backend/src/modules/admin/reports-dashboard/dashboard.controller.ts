@@ -9,7 +9,7 @@ import { BusinessException } from '../../../common/business.exception';
 import { AuditService } from '../../audit/audit.service';
 import { MarketingAccessLogService } from '../../marketing/marketing-access-log.service';
 import { ActorThrottlerGuard } from '../actor-throttler.guard';
-import { DashboardExportService, ExportQueryInput, OPERATOR_REPORTS } from './dashboard-export.service';
+import { DashboardExportService, EXPORT_RETRY_AFTER_SECONDS, ExportQueryInput, OPERATOR_REPORTS } from './dashboard-export.service';
 import { Role } from '@prisma/client';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { AuditedSuperAdmin, AuditedSuperAdminGuard } from '../audited-super-admin.guard';
@@ -57,7 +57,10 @@ export class AdminReportsDashboardController {
       await this.audit.log({ actorUserId: id, actorRole: role, action: 'user.admin_action_denied', entityType: 'Report', after: { attempted: 'finance_report' } });
       throw BusinessException.forbidden('FORBIDDEN', 'Insufficient role for this action');
     }
-    const out = await this.exporter.build(role, q);
+    const out = await this.exporter.build(role, q).catch((error: unknown) => {
+      if (error instanceof BusinessException && error.code === 'EXPORT_IN_PROGRESS') res.setHeader('Retry-After', String(EXPORT_RETRY_AFTER_SECONDS));
+      throw error;
+    });
     await this.audit.log({
       actorUserId: id,
       actorRole: role,
