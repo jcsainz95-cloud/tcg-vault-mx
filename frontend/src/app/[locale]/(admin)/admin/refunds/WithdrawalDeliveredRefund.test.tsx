@@ -131,6 +131,23 @@ describe('§60.4 · SPEI de UNA carta de un retiro ENTREGADO', () => {
   });
 });
 
+describe('§CREDITO-TIENDA · retiro entregado de una compra pagada con crédito', () => {
+  it('la vista previa dice cuánto se transfiere y cuánto vuelve al crédito', async () => {
+    const base = { paidReferenceCents: 52_000, market: null, referenceCents: 52_000, confirmAboveCents: 104_000, limitCents: 500_000 };
+    vi.spyOn(api, 'previewWithdrawalDeliveredRefund').mockImplementation(async (_id, amountCents) =>
+      amountCents == null
+        ? { ...base, amountCents: null, confirmation: null }
+        : { ...base, amountCents, confirmation: 'none', creditCents: 30_011, transferCents: 21_989 },
+    );
+    const dialog = await toStep3();
+    fireEvent.change(within(dialog).getByTestId('wd-refund-amount'), { target: { value: '520' } });
+    const split = await within(dialog).findByTestId('refund-split', {}, { timeout: 3000 });
+    expect(split).toHaveTextContent(`Va por transferencia: ${money(21_989)}`);
+    expect(split).toHaveTextContent(`Vuelve a su crédito en tienda: ${money(30_011)}`);
+    expect(within(dialog).queryByText(/Todo va por transferencia/)).not.toBeInTheDocument();
+  });
+});
+
 /** WDR-UI-3: una fila `case: null, source: 'withdrawal_delivered'` ⇒ la lista y el detalle pintan sin error. */
 describe('WDR-UI-3 · la cubeta SPEI con `case: null`', () => {
   const row: ManualRefundDTO = {
@@ -165,5 +182,22 @@ describe('WDR-UI-3 · la cubeta SPEI con `case: null`', () => {
     expect(block).toHaveTextContent('Llegó en mala condición');
     expect(block).toHaveTextContent('Llegó doblada');
     expect(screen.queryByText('Ver caso')).not.toBeInTheDocument();
+  });
+});
+
+describe('§CREDITO-TIENDA C1 · el botón dice lo que sale por transferencia', () => {
+  it.each([
+    [12_300, 'Crear transferencia de MX$123.00'],
+    [0, 'Devolver como crédito'],
+  ])('transferCents=%i', async (transferCents, label) => {
+    const real = api.previewWithdrawalDeliveredRefund;
+    vi.spyOn(api, 'previewWithdrawalDeliveredRefund').mockImplementation(async (a, b) => {
+      const p = await real(a, b);
+      return { ...p, creditCents: 40_000, transferCents };
+    });
+    const dialog = await toStep3();
+    fireEvent.change(within(dialog).getByTestId('wd-refund-amount'), { target: { value: '500' } });
+    await within(dialog).findByTestId('refund-split', {}, { timeout: 3000 });
+    expect(within(dialog).getByTestId('wd-refund-submit')).toHaveTextContent(label);
   });
 });

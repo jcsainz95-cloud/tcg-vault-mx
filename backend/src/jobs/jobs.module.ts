@@ -8,6 +8,8 @@ import { OrderReservationSweepJobService } from './order-reservation-sweep.servi
 import { VaultOrphanRepairService } from './vault-orphan-repair.service';
 import { UsersPhoneBackfillService } from './users-phone-backfill.service';
 import { SchedulerService } from './scheduler.service';
+import { StoreCreditSweepJobService } from './store-credit-sweep.service';
+import { StoreCreditModule } from '../modules/store-credit/store-credit.module';
 import { AdminJobsController } from './admin-jobs.controller';
 import { PricingModule } from '../modules/pricing/pricing.module';
 import { UploadsModule } from '../modules/uploads/uploads.module';
@@ -48,8 +50,9 @@ import { InventoryModule } from '../modules/inventory/inventory.module';
   // OrdersModule: `order-reservation-sweep` (v1.68) delega en OrdersService (barrido por
   // `reservedUntil`, dos rutas) y en GuestCheckoutService (rama legada). Sin ciclo: OrdersModule no
   // importa JobsModule.
-  imports: [PricingModule, UploadsModule, VaultModule, CatalogModule, OrdersModule, DecksMetaModule, ShipmentsModule, SpendAlertsModule, WishlistModule, MarketingModule, DemandModule, SupplyModule, ShippingQuoteModule, CardShowModule, InventoryModule],
+  imports: [PricingModule, UploadsModule, VaultModule, CatalogModule, OrdersModule, DecksMetaModule, ShipmentsModule, SpendAlertsModule, WishlistModule, MarketingModule, DemandModule, SupplyModule, ShippingQuoteModule, CardShowModule, InventoryModule, StoreCreditModule],
   providers: [
+    StoreCreditSweepJobService,
     BuylistSweepJobService,
     DisputeDeadlineJobService,
     IneRetentionJobService,
@@ -61,6 +64,7 @@ import { InventoryModule } from '../modules/inventory/inventory.module';
   ],
   controllers: [AdminJobsController],
   exports: [
+    StoreCreditSweepJobService,
     BuylistSweepJobService,
     DisputeDeadlineJobService,
     IneRetentionJobService,

@@ -432,3 +432,19 @@ describe('preparado · guía y deshacer (§37.4–§37.5)', () => {
     await waitFor(() => expect(screen.queryByTestId('prep-order-shp-1')).not.toBeInTheDocument());
   });
 });
+
+describe('§CREDITO-TIENDA C1 · faltante de una compra pagada con crédito', () => {
+  it('ni la fila ni el aviso dicen «Stripe» sobre el total', async () => {
+    const refund = {
+      id: 'pr-c', kind: 'item_missing' as const, status: 'requested' as const, amountCents: 31458, creditCents: 31458,
+      missingReason: 'not_found' as const, requestedAt: '2026-09-29T10:00:00Z', requestedBy: { userId: 'u-op1', name: 'Op', role: 'vault_operator' as const },
+      submittedAt: null, succeededAt: null, failedAt: null, failureCode: null, replacementCaseId: null,
+    };
+    serve(shipOrder([item('a', { prepStatus: 'missing', missingReason: 'not_found', refund: { kind: 'refunded', refund } })]));
+    renderWithProviders(<PreparationQueue onCaptureGuide={() => {}} />, 'es');
+    const line = await screen.findByTestId('ship-refund-line-sit-a');
+    expect(line).toHaveTextContent('En proceso');
+    expect(line).toHaveTextContent('Todo (MX$314.58) es crédito en tienda');
+    expect(line).not.toHaveTextContent('Stripe');
+  });
+});

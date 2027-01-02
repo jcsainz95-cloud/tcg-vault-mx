@@ -196,6 +196,8 @@ describe('⭐ (1) el conteo es ONCE, y la lista se cierra sola', () => {
       'sellGuideTemplate',
       'sellReceivedTemplate',
       'sellPaidTemplate',
+      // §CREDITO-TIENDA §8: «abonamos tu crédito» (post-commit de `pay-credit`).
+      'sellCreditGrantedTemplate',
       'disputeRepurchaseTemplate',
       'disputeRejectedTemplate',
     ].sort();

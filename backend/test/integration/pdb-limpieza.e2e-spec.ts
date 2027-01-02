@@ -62,6 +62,7 @@ import {
   revertReportsAFixedCosts,
   revertFoto,
   revertLakSpei,
+  revertStoreCredit,
   revertCostFloor,
   revertPriceEvidence,
   revertM118,
@@ -406,6 +407,11 @@ describe('💰 P-DB-LIMPIEZA · guion B (limpieza, v2: también el inventario)',
       const e = await fresh();
       await e.db.inventoryMovement.create({ data: { itemId: e.fx.piece.P9.id, reason: 'settle', createdAt: d(4) } });
       await aborts(e, commitSql(e), /G-3/);
+    });
+    it('G-12 (§CREDITO-TIENDA): con crédito en tienda registrado no se toca nada', async () => {
+      const e = await fresh();
+      await e.db.storeCreditAccount.create({ data: { userId: e.fx.buyer, balanceCents: 500 } });
+      await aborts(e, commitSql(e), /G-12/);
     });
     it('respaldo_manual vacío', async () => {
       const e = await fresh();
@@ -1289,6 +1295,7 @@ describe('💰 §14.13 v2.2 · accesorios (M-73) y lista de deseos (M-74)', () =
     // en su G-8. Ambos gemelos se revierten a esa era (M-75/M-76 fuera) para comparar como iguales.
     const a = await fresh({ m73: false, m74: false, m75: false });
     // v1.114.5⟨portada⟩: M-94 y luego M-93 (orden inverso de despliegue) — el B congelado no conoce sus seis tablas.
+    revertStoreCredit(a.schema); // §CREDITO-TIENDA: el B congelado no conoce sus tres tablas (G-8 abortaría).
     revertLakSpei(a.schema); // §LAK/§SPEI: ídem (antes que §FOTO).
     revertFoto(a.schema); // §FOTO: el B congelado no clasifica `PhotoRecognition`/`PhotoCounter`/`SealedBarcode` (G-8 abortaría). Antes que §REPORTES-A.
     revertReportsAFixedCosts(a.schema); // §REPORTES-A: el B congelado no clasifica `FixedCostConcept`/`FixedCostAmount` (G-8 abortaría).
@@ -1321,6 +1328,7 @@ describe('💰 §14.13 v2.2 · accesorios (M-73) y lista de deseos (M-74)', () =
     n += 1;
     const twin = `${RUN}_${n}`;
     migrateSchema(twin);
+    revertStoreCredit(twin); // §CREDITO-TIENDA: el B congelado no conoce sus tres tablas (G-8 abortaría).
     revertLakSpei(twin); // §LAK/§SPEI (ídem).
     revertFoto(twin); // §FOTO (ídem).
     revertReportsAFixedCosts(twin); // §REPORTES-A (ídem).

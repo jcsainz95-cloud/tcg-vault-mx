@@ -167,3 +167,49 @@ describe('PS-UI-9 · reembolso reforzado: se re-escribe el monto', () => {
     expect(retype).toHaveValue('');
   });
 });
+
+describe('§CREDITO-TIENDA · reembolso de una compra pagada con crédito', () => {
+  it('100 % crédito: la vista previa y el resultado dicen «crédito», nunca «regresa a su tarjeta»', async () => {
+    const real = api.getCaseRefundPreview;
+    vi.spyOn(api, 'getCaseRefundPreview').mockImplementation(async (id, amount) => {
+      const p = await real(id, amount);
+      return amount == null ? p : { ...p, stripeCents: 0, manualCents: 0, creditCents: 50_000 };
+    });
+    vi.spyOn(api, 'refundCase').mockResolvedValue({ outcome: 'refunded', case: {}, refunds: [], manualRefunds: [] } as never);
+    renderWithProviders(<ReplacementCaseView caseId="rc-9001" />, 'es');
+    fireEvent.click(await screen.findByTestId('case-refund-cta'));
+    const dialog = await screen.findByRole('dialog', { name: 'Reembolsar sin reposición' });
+    fireEvent.change(within(dialog).getByTestId('case-refund-amount'), { target: { value: '500' } });
+    fireEvent.change(within(dialog).getByTestId('case-refund-reason'), { target: { value: 'No hay pieza igual' } });
+    const split = await within(dialog).findByTestId('refund-split', {}, { timeout: 3000 });
+    expect(split).toHaveTextContent('Vuelve a su crédito en tienda: MX$500.00');
+    expect(split).not.toHaveTextContent(/tarjeta|transferencia/);
+    fireEvent.click(within(dialog).getByTestId('case-refund-submit'));
+    const notice = await screen.findByTestId('case-notice');
+    expect(notice).toHaveTextContent('Vuelve a su crédito en tienda: MX$500.00');
+    expect(notice).not.toHaveTextContent(/tarjeta/);
+  });
+});
+
+describe('§CREDITO-TIENDA C1 · caso ya reembolsado con crédito', () => {
+  it('no dice «Por tarjeta» sobre el total y la transferencia es `transferCents`', async () => {
+    const base = await api.getReplacementCase('rc-9001');
+    vi.spyOn(api, 'getReplacementCase').mockResolvedValue({
+      ...base,
+      status: 'refunded',
+      refund: {
+        id: 'pr-k', kind: 'case_refund', status: 'succeeded', amountCents: 45_700, creditCents: 27_900, missingReason: null,
+        requestedAt: '2026-09-29T10:00:00Z', requestedBy: { userId: 'u', name: 'D', role: 'super_admin' },
+        submittedAt: null, succeededAt: null, failedAt: null, failureCode: null, replacementCaseId: 'rc-9001',
+      },
+      manualRefunds: [{ id: 'mr-k', amountCents: 5_000, creditCents: 3_000, transferCents: 1_234, status: 'pending' }],
+    } as never);
+    renderWithProviders(<ReplacementCaseView caseId="rc-9001" />, 'es');
+    const rows = await screen.findByTestId('case-refund-rows');
+    expect(rows).toHaveTextContent('Reembolso de la compra');
+    expect(rows).not.toHaveTextContent('Por tarjeta');
+    expect(rows).toHaveTextContent('De ese total, MX$279.00 es crédito');
+    expect(rows).toHaveTextContent('MX$12.34');
+    expect(rows).toHaveTextContent('Transferir MX$12.34 · MX$30.00 vuelve como crédito');
+  });
+});

@@ -1,4 +1,5 @@
 import { releaseOrderRedemption } from '../discounts/redemption';
+import { releaseOrderStoreCredit } from '../store-credit/store-credit.service';
 import { Prisma } from '@prisma/client';
 import { FailureInfo, sanitizeFailureDetail } from './order-failure';
 
@@ -92,7 +93,11 @@ export async function failPendingOrder(
   // 💰 v1.110⟨descuentos⟩ (§DSC.5 «Liberar»): el uso apartado del código vuelve en la MISMA tx que pone la orden en
   // `failed`. Aquí y no en cada llamador: este es el ÚNICO escritor de `pending → failed` (barrido, webhook
   // `payment_failed|canceled`, sustitución y compensación del PI), así que ningún camino puede olvidarlo.
-  if (count === 1) await releaseOrderRedemption(tx, orderId);
+  if (count === 1) {
+    await releaseOrderRedemption(tx, orderId);
+    // 💰 §CREDITO-TIENDA §2.1: el crédito apartado vuelve en la MISMA tx. ⛔ Único sitio de `pending → failed`.
+    await releaseOrderStoreCredit(tx, orderId);
+  }
   return count === 1;
 }
 

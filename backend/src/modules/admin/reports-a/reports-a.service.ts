@@ -19,7 +19,7 @@ import { OUTBOUND_ONLY } from '../../shipments/label-subject';
 import { AdminService } from '../admin.service';
 import { buylistRowsInPeriod, deltaOf, type CentsDelta } from '../pnl-core';
 import { allocateLargestRemainder, bpsOf } from '../pnl-allocation';
-import { guideCostOfRequest, isSkydropxInbound, retainedShippingFeeCents, skydropxInboundGuideCostCents } from '../pnl-buylist';
+import { guideCostOfRequest, isSkydropxInbound, deliveredToSellerCents, retainedShippingFeeCents, skydropxInboundGuideCostCents } from '../pnl-buylist';
 import { partidasOf, pnlLinesBuckets, totalOf, zeroLineSet } from '../pnl-lines';
 import { badRequest, periodBundle, readRequiredPeriod, REPORT_MAX_DAYS } from './period';
 import { ReportSettingsService } from './report-settings.service';
@@ -91,6 +91,8 @@ export class ReportsAService {
         id: true,
         paidAt: true,
         payoutNetCents: true,
+        payoutCreditGrossCents: true,
+        payoutCreditNetCents: true,
         approvedTotalCents: true,
         offerGrossCents: true,
         quotedTotalCents: true,
@@ -169,14 +171,14 @@ export class ReportsAService {
       const a = byReq.get(r.id)!;
       const fee = retainedShippingFeeCents(r);
       const g = guideCostOfRequest(r).costCents;
-      paidCents += r.payoutNetCents ?? 0;
+      paidCents += deliveredToSellerCents(r);
       retained += fee;
       guide += g;
       bought += a.bought;
       soldN += a.sold;
       revenue += a.revenue;
       cost += a.cost;
-      return { requestId: r.id, folio: r.id, paidAt: r.paidAt, paidCents: r.payoutNetCents ?? 0, piecesBought: a.bought, piecesSold: a.sold, profitCents: a.revenue - a.cost - g + fee };
+      return { requestId: r.id, folio: r.id, paidAt: r.paidAt, paidCents: deliveredToSellerCents(r), piecesBought: a.bought, piecesSold: a.sold, profitCents: a.revenue - a.cost - g + fee };
     });
     const profitCents = revenue - cost - guide + retained;
 
@@ -334,7 +336,7 @@ export class ReportsAService {
       const b = at.get(keyOf(sr.paidAt as Date));
       if (!b) continue;
       b.requestsPaid += 1;
-      b.paidCents += sr.payoutNetCents ?? 0;
+      b.paidCents += deliveredToSellerCents(sr);
       b.retainedFeeCents += retainedShippingFeeCents(sr);
     }
     for (const g of rows.skydropxGuides) {

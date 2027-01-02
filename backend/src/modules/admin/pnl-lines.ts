@@ -34,7 +34,7 @@ import { allocateLargestRemainder, bpsOf, LineKey, PNL_LINES, Weighted } from '.
 type LinesDb = Pick<
   PrismaService,
   'order' | 'orderItem' | 'configSetting' | 'shipmentRequest' | 'shipmentCostAdjustment' | 'paymentRefund' | 'manualRefund' | 'sellRequest'
->;
+> & Partial<Pick<PrismaService, 'storeCreditEntry'>>;
 
 /** Acumulador de una línea en un cubo (centavos enteros). */
 export interface LineAcc {

@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { PICKING_SUMMARY_KEY } from '@/hooks/usePickingSummary';
 import { getCaseRefundPreview, getLocations, getReplacementCase, refundCase, replaceCase, voidCase } from '@/lib/api';
+import { CreditOfTotal, ManualCreditSplit, RefundSplitList } from '@/components/domain/store-credit/OrderCredit';
 import { asApiError } from '@/lib/api-client';
 import { useRole } from '@/lib/role';
 import { QueryState, useErrorMessage } from '@/components/ui/QueryState';
@@ -54,6 +55,7 @@ export function ReplacementCaseView({ caseId }: { caseId: string }) {
   const tOrder = useTranslations('status.order');
   const tRefund = useTranslations('status.paymentRefund');
   const tManual = useTranslations('admin.manualRefunds');
+  const tCredit = useTranslations('storeCredit.admin.refund');
   const locale = useLocale() as AppLocale;
   const { isSuperAdmin } = useRole();
   const zoned = useZonedLabel();
@@ -256,10 +258,14 @@ export function ReplacementCaseView({ caseId }: { caseId: string }) {
             {/* §37.8e — un caso `refunded`: sus filas por tarjeta y por transferencia (solo súper-admin las ve). */}
             {kase.status === 'refunded' && (
               <div className="flex flex-col gap-1 text-sm text-text" data-testid="case-refund-rows">
-                <span className={LABEL}>{t('captured.byCard')}</span>
+                {/* §CREDITO-TIENDA C1: con crédito, el total no es «por tarjeta». */}
+                <span className={LABEL}>{kase.refund?.creditCents ? tCredit('purchaseRefund') : t('captured.byCard')}</span>
                 <p className="tabular">
-                  {kase.refund ? `${formatMoneyCents(kase.refund.amountCents, locale)} · ${tRefund(kase.refund.status)}` : t('captured.none')}
+                  {kase.refund
+                    ? `${formatMoneyCents(kase.refund.amountCents, locale)} · ${kase.refund.creditCents && kase.refund.creditCents >= kase.refund.amountCents ? tCredit(`status.${kase.refund.status}`) : tRefund(kase.refund.status)}`
+                    : t('captured.none')}
                 </p>
+                {kase.refund && <CreditOfTotal cents={kase.refund.creditCents} total={kase.refund.amountCents} card={kase.refund.cardCents} />}
                 {kase.manualRefunds !== null && (
                   <>
                     <span className={LABEL}>{t('captured.byTransfer')}</span>
@@ -268,11 +274,12 @@ export function ReplacementCaseView({ caseId }: { caseId: string }) {
                     ) : (
                       kase.manualRefunds.map((m) => (
                         <p key={m.id} className="tabular">
-                          {formatMoneyCents(m.amountCents, locale)} ·{' '}
+                          {formatMoneyCents(m.transferCents ?? m.amountCents, locale)} ·{' '}
                           {m.status === 'pending' ? t('captured.pending') : m.status === 'paid' ? t('captured.paidBy', { name: m.paidBy?.name?.trim() || DASH, date: formatDateTimeMx(m.paidAt, locale) }) : t('captured.cancelled')}{' '}
                           <Link href={`/admin/manual-refunds/${m.id}`} className="underline underline-offset-4 hover:text-accent">
                             {t('captured.viewBucket')}
                           </Link>
+                          <ManualCreditSplit m={m} />
                         </p>
                       ))
                     )}
@@ -516,6 +523,7 @@ function RefundCaptureDialog({
   const retypeRef = useRef<HTMLInputElement>(null);
   const getMessage = useErrorMessage('operator');
 
+  const tCredit = useTranslations('storeCredit.admin.refund');
   const amountCents = pesosToCents(amountText);
   const validAmount = amountCents !== null && Number.isInteger(amountCents) && amountCents >= 1;
   const debouncedAmount = useDebouncedValue(validAmount ? amountCents : null, 400);
@@ -564,6 +572,20 @@ function RefundCaptureDialog({
       const stripeRows = res.refunds.filter((r) => r.kind === 'case_refund');
       const stripe = stripeRows.reduce((s, r) => s + r.amountCents, 0);
       const manual = res.manualRefunds.reduce((s, m) => s + m.amountCents, 0);
+      const link = manual > 0 && res.manualRefunds[0] ? { href: `/admin/manual-refunds/${res.manualRefunds[0].id}`, label: t('refund.resultLink') } : undefined;
+      // §CREDITO-TIENDA §4: las filas traen el total (crédito incluido); el reparto que se dice es el de la vista previa.
+      if (p?.creditCents) {
+        const parts = [
+          [p.stripeCents, 'toCard'],
+          [p.manualCents, 'toTransfer'],
+          [p.creditCents, 'toCredit'],
+        ] as const;
+        onDone(
+          [tCredit('done'), ...parts.filter(([c]) => !!c).map(([c, key]) => tCredit(key, { amount: formatMoneyCents(c!, locale) }))],
+          p.manualCents ? link : undefined,
+        );
+        return;
+      }
       const stripeState = stripeRows.length === 0 ? 'none' : stripeRows.some((r) => r.status === 'requested') ? 'requested' : 'submitted';
       const line = t('refund.result', {
         amount: formatMoneyCents(res.case.refundCapture?.amountCents ?? amountCents ?? 0, locale),
@@ -573,7 +595,7 @@ function RefundCaptureDialog({
         manualAmount: formatMoneyCents(manual, locale),
         closed: res.shipment?.closed ? 'yes' : 'no',
       });
-      onDone([line], manual > 0 && res.manualRefunds[0] ? { href: `/admin/manual-refunds/${res.manualRefunds[0].id}`, label: t('refund.resultLink') } : undefined);
+      onDone([line], link);
     },
     onError: (e) => {
       const err = asApiError(e);
@@ -713,7 +735,10 @@ function RefundCaptureDialog({
           />
           <div role="status" aria-live="polite" data-testid="case-refund-preview" className="flex flex-col gap-1">
             {validAmount && preview.isFetching && !p && <p className="text-muted">{t('refund.previewLoading')}</p>}
-            {p && stripeShown !== null && manualShown !== null && (
+            {p && stripeShown !== null && manualShown !== null && !!p.creditCents && (
+              <RefundSplitList card={stripeShown} transfer={manualShown} credit={p.creditCents} />
+            )}
+            {p && stripeShown !== null && manualShown !== null && !p.creditCents && (
               <p className="tabular">
                 {manualShown === 0
                   ? t('refund.previewAllCard', { stripe: formatMoneyCents(stripeShown, locale) })

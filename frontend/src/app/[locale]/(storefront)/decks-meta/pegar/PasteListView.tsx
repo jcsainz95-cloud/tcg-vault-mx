@@ -22,6 +22,12 @@ export function PasteListView() {
     mutationFn: (value: string) => pasteDeckList(value),
   });
 
+  // §PEGAR-LISTA 4.4. Los campos pueden faltar (front publicado antes que el back): sin aviso.
+  const skippedCount = mutation.data?.skippedCount ?? 0;
+  const skippedLines = mutation.data?.skippedLines ?? [];
+  const moreCount = skippedCount - skippedLines.length;
+  const skippedTitle = skippedCount > 0 ? t('paste.skippedTitle', { count: skippedCount }) : null;
+
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     mutation.mutate(text);
@@ -67,6 +73,32 @@ export function PasteListView() {
         {mutation.isError && (
           <Banner variant="danger" role="alert" title={tc('errorTitle')}>
             {getErrorMessage(mutation.error)}
+          </Banner>
+        )}
+
+        {/* Región viva SIEMPRE montada (una que nace con su texto no se anuncia). Lleva solo el
+            título; así el lector no recita hasta 50 líneas. */}
+        <p role="status" className="sr-only" data-testid="paste-skipped-live">
+          {skippedTitle}
+        </p>
+
+        {skippedTitle && (
+          <Banner variant="warning" role="none" title={skippedTitle} className="mb-8 max-w-2xl">
+            <p>{t('paste.skippedBody')}</p>
+            {/* Alto acotado (~7 renglones) para que 50 líneas no hundan los resultados; enfocable
+                para desplazarla con teclado. */}
+            <ul
+              tabIndex={0}
+              aria-label={skippedTitle}
+              className="mt-3 max-h-40 overflow-y-auto border border-border px-3 py-2 font-mono text-[12px] leading-[1.6] text-text focus-visible:shadow-focus focus-visible:outline-none"
+            >
+              {skippedLines.map(({ line, text: raw }) => (
+                <li key={line} className="[overflow-wrap:anywhere]">
+                  {t('paste.skippedLine', { line, text: raw })}
+                </li>
+              ))}
+            </ul>
+            {moreCount > 0 && <p className="mt-2">{t('paste.skippedMore', { count: moreCount })}</p>}
           </Banner>
         )}
 

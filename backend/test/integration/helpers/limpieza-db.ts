@@ -461,6 +461,22 @@ COMMIT;
   );
 }
 /**
+ * T-AC3 — quita §CREDITO-TIENDA (sus tres tablas) para el B congelado, que no las clasifica (G-8 abortaría). Las columnas
+ * nuevas y sus enums quedan: el G-8 clasifica tablas. Va ANTES que todo lo demás (orden inverso de despliegue).
+ */
+export function revertStoreCredit(schema: string): void {
+  psqlOk(
+    schema,
+    `BEGIN;
+DROP TABLE IF EXISTS "StoreCreditHold", "StoreCreditEntry", "StoreCreditAccount";
+DROP FUNCTION IF EXISTS "StoreCreditEntry_append_only"();
+DELETE FROM "_prisma_migrations" WHERE migration_name = '20270130000000_store_credit';
+COMMIT;
+`,
+    'revertStoreCredit',
+  );
+}
+/**
  * T-AC3 — quita §REPORTES-A (`FixedCostAmount`, `FixedCostConcept`) y sus índices para el B congelado, que no clasifica esas tablas (G-8 abortaría).
  * La reversa documentada en la cabecera de la migración (`DROP TABLE`); los 4 índices de `reports_a_indexes` no se miran (G-8 clasifica tablas) y quedan.
  */

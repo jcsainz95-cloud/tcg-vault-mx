@@ -18,6 +18,7 @@ import {
   BatchQuoteDto,
   CreateRequestDto,
   OfferResponseDto,
+  PayoutMethodDto,
   PickupAddressDto,
   PickupChoiceDto,
   PublicQuoteDto,
@@ -240,7 +241,24 @@ export class BuylistController {
     @Param('id') id: string,
     @Body() dto: OfferResponseDto,
   ) {
-    return this.buylist.offerResponse(userId, id, dto.decision);
+    return this.buylist.offerResponse(userId, id, dto.decision, dto.payoutMethod ?? 'spei');
+  }
+
+  /** §CREDITO-TIENDA §6 — el vendedor cambia cómo se le paga (oferta aceptada, sin pagar). Devuelve el detalle. */
+  @Roles(Role.customer, Role.vault_operator, Role.super_admin)
+  @Post('requests/:id/payout-method')
+  @HttpCode(200)
+  async payoutMethod(@CurrentUser() user: { id: string; role: Role }, @Param('id') id: string, @Body() dto: PayoutMethodDto) {
+    const res = await this.buylist.setPayoutMethod(user.id, id, dto.payoutMethod);
+    await this.audit.log({
+      actorUserId: user.id,
+      actorRole: user.role,
+      action: 'buylist.payout_method',
+      entityType: 'SellRequest',
+      entityId: id,
+      after: { payoutMethod: dto.payoutMethod },
+    });
+    return res;
   }
 
   /**

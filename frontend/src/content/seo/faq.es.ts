@@ -22,7 +22,7 @@
  * ⛔ Nada del Card Show, sin precios, sin «disponible», sin emojis (§12.0 regla 4): lo vigila
  * `seo-content.test.ts`.
  * ⚠️ P7 difiere del manual v9 por decisión del dueño (HECHOS 2026-10-04/05: sin disputas ni plazo); marketing debe copiarla.
- * ⚠️ P24 también (sin «los términos reservan cobrar custodia»: `legal` no lo dice; falta confirmar con el dueño).
+ * ⚠️ P24 también: sin cobro futuro de custodia (dueño, 2027-01-01: «Solo que hoy es gratis»); `legal` no lo menciona.
  */
 
 import { PUBLIC_CONTACT_EMAIL } from '@/lib/about';

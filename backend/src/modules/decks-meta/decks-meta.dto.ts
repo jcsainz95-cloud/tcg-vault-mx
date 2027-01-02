@@ -150,4 +150,7 @@ export interface MetaDeckListResponseDTO {
 /** `POST /decks-meta/paste` — misma forma de `groups` que el detalle. */
 export interface MetaPasteResponseDTO {
   groups: MetaDeckGroupsDTO;
+  /** §PEGAR-LISTA 4.3 (aditivo, siempre presentes): las primeras 50 líneas que no se leyeron y el total real. */
+  skippedLines: { line: number; text: string }[];
+  skippedCount: number;
 }

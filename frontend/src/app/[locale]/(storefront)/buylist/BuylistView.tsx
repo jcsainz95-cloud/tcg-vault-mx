@@ -28,6 +28,7 @@ import { useSellRequirements } from '@/hooks/useSellRequirements';
 import { MasterSetPanel } from '@/components/master-set/MasterSetPanel';
 // v1.28 (P-22): vitrina «Top Bounties» arriba de la página Vender, antes del selector de set.
 import { TopBountiesShelf } from '@/components/domain/TopBountiesShelf';
+import { CreditBanner } from '@/components/domain/store-credit/CreditQuoteLine';
 // §18.4 (P-16) + §37.1 (P-61): el carrito es un cajón bajo demanda en todos los tamaños; sus
 // disparadores fijos son el FAB (`< lg`) y la `SellCartBar` (`≥ lg`), montados vía `BodyPortal`.
 import { SellCartFab } from '@/components/domain/SellCartFab';
@@ -374,7 +375,8 @@ export function BuylistView() {
   const sellReq = useSellRequirements(totalEstimatedCents);
   // `minimumRequestCents` queda undefined mientras carga Y si la llamada falla: la degradación es
   // fail-OPEN (sin faltante y con el CTA vivo), porque la puerta real es el 422 del servidor.
-  const { minimumRequestCents, spanishEnabled, spanishPenaltyPct, leagueEnabled } = useQuotePolicy();
+  const tSell = useTranslations('storeCredit.sell');
+  const { minimumRequestCents, spanishEnabled, spanishPenaltyPct, leagueEnabled, storeCredit } = useQuotePolicy();
 
   return (
     <div className="grid lg:grid-cols-[40px_1fr]">
@@ -389,7 +391,7 @@ export function BuylistView() {
       <div className="min-w-0">
         <div className="gutter border-b border-border pb-7 pt-10 lg:pt-[46px]">
           <h1 className="font-serif text-[30px] leading-[1.1] text-text lg:text-[40px]">{t('title')}</h1>
-          <p className="mt-3 max-w-[560px] text-[15px] leading-[1.65] text-muted">{t('subtitle')}</p>
+          <p className="mt-3 max-w-[560px] text-[15px] leading-[1.65] text-muted">{storeCredit ? tSell('subtitle') : t('subtitle')}</p>
           {/* §BUYLIST-ES-VISIBLE (dueño 2026-11-29): el cliente ve desde el inicio que compramos en español y de liga. Dial apagado ⇒ nada. */}
           {spanishEnabled && (
             <p className="mt-3 max-w-[560px] text-[15px] leading-[1.65] text-text" data-testid="buylist-spanish-line">
@@ -402,6 +404,7 @@ export function BuylistView() {
           <p className="rule-note mt-5 max-w-[640px] text-[13px] leading-[1.7] text-muted">
             {t('payAfterReceipt')}
           </p>
+          <CreditBanner storeCredit={storeCredit} className="mt-3 max-w-[560px]" />
           {/* §23.3g fila 1-bis (v2.3.2): la regla del envío en la CABECERA, en tinta `text-sm`
               —ni `muted` ni `rule-note` ni caja: D31 la quiere al mismo nivel visual que los
               montos—. Motivo decisivo: en móvil el carrito es un drawer cerrado, así que sin
@@ -534,6 +537,7 @@ export function BuylistView() {
             onSetLanguage={setLineLanguage}
             leagueEnabled={leagueEnabled}
             onSetStamp={setLineStamp}
+            storeCredit={storeCredit}
             onAllSpanish={setAllSpanish}
             onSetQuantity={setQuantity}
             onRemoveLine={removeLine}

@@ -3,15 +3,15 @@
  * ARCHITECTURE §13.5; API_CONTRACT §MKT.E). PURO.
  *
  * El endpoint, el botón semanal y los exports aceptan SOLO una **semana cerrada** (lunes 00:00 →
- * domingo 23:59 `America/Mexico_City`) o un **mes cerrado**. ⛔ NUNCA rango libre ni detalle por día:
- * dos rangos solapados permitirían restar y despejar una celda oculta. Una semana/mes aún ABIERTOS,
+ * domingo 23:59 `America/Mexico_City`) o un **mes cerrado**. ⛔ NUNCA rango libre ni detalle por día (única excepción: `day` en
+ * `paid-orders`, `resolvePaidOrdersPeriod`, §MKT.G): dos rangos solapados permitirían restar y despejar una celda oculta. Una semana/mes aún ABIERTOS,
  * un rango libre, o parámetros ausentes/duplicados ⇒ **400** genérico (sin detalle interno).
  *
  * Reutiliza la zona de México y los helpers de `sales-period.ts` (lunes = isoWeekday 1).
  */
 import { BusinessException } from '../../common/business.exception';
 import { assertEnumFilter } from '../../common/enum-filter';
-import { addDays, isoWeekday, todayMx, type Ymd } from '../sales-analytics/sales-period';
+import { addDays, isoWeekday, mxRange, todayMx, type Ymd } from '../sales-analytics/sales-period';
 
 export type MarketingPeriodKind = 'week' | 'month';
 
@@ -157,6 +157,48 @@ export function resolveMarketingPeriod(q: MarketingPeriodQuery, now: Date): Mark
   // Cerrada: el domingo ya pasó (hoy CDMX es posterior al domingo de esa semana).
   if (to >= today) bad('week is not closed yet');
   return { kind: 'week', from, to, prev: { from: addDays(from, -7), to: addDays(to, -7) }, label };
+}
+
+/**
+ * ¿`paid-orders?day=` acepta el día EN CURSO (cifras hasta el último corte)? §MKT-PAGADOS (aprobado, HECHOS 2027-01-01).
+ * `false` ⇒ `day` = hoy responde 400 hasta que el día cierre. Único punto donde se decide.
+ */
+export const PAID_ORDERS_OPEN_DAY: boolean = true;
+
+/** Franja de los cortes del día en curso: 00:00, 06:00, 12:00 y 18:00 CDMX (México sin horario de verano). */
+const OPEN_DAY_CUT_MS = 6 * 60 * 60 * 1000;
+
+/** Un día civil CDMX, solo para `paid-orders` (§MKT.G). */
+export interface MarketingPaidOrdersDay {
+  kind: 'day';
+  from: Ymd;
+  to: Ymd;
+  /** `false` = día en curso: solo lo anterior a `before`. */
+  complete: boolean;
+  /** Corte (exclusivo) del día en curso; ausente en un día cerrado. */
+  before?: Date;
+}
+
+export type PaidOrdersPeriod = MarketingPeriod | MarketingPaidOrdersDay;
+
+/**
+ * Periodo de `paid-orders`: sin `day`, lo mismo que `aggregates` (`resolveMarketingPeriod`); con `day=YYYY-MM-DD`
+ * (día CDMX, hoy o anterior) y ningún otro parámetro de periodo, ese día. El corte sale del mismo `now` que «hoy».
+ */
+export function resolvePaidOrdersPeriod(q: MarketingPeriodQuery, now: Date, openDay: boolean = PAID_ORDERS_OPEN_DAY): PaidOrdersPeriod {
+  const day = asStr(q.day);
+  if (day === undefined) return resolveMarketingPeriod(q, now);
+  if ([q.week, q.weekStart, q.month, q.from, q.to, q.preset].some((v) => asStr(v) !== undefined)) {
+    bad('provide exactly one of week, weekStart, month or day');
+  }
+  if (!isYmd(day)) bad('day must be YYYY-MM-DD');
+  const today = todayMx(now);
+  if (day > today) bad('day is in the future');
+  if (day < today) return { kind: 'day', from: day, to: day, complete: true };
+  if (!openDay) bad('day is not closed yet');
+  const start = mxRange(day, day).gte.getTime();
+  const before = new Date(start + Math.floor((now.getTime() - start) / OPEN_DAY_CUT_MS) * OPEN_DAY_CUT_MS);
+  return { kind: 'day', from: day, to: day, complete: false, before };
 }
 
 /**

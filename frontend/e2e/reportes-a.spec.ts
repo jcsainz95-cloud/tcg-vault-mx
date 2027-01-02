@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { IS_REAL, loginAs } from './utils/auth';
+import { t } from './utils/i18n';
 
 /**
  * §REPORTES-A · RA-12 — las 7 áreas × 1280 y 390 px (N = 14): titular, 4-5 cifras con etiqueta en TEXTO, secciones-pregunta con UNA
@@ -22,6 +23,9 @@ const SIZES = [
   { w: 390, h: 844 },
 ] as const;
 const shots = process.env.REPORTES_A_SHOTS;
+/** Quincena ya cerrada: las ventas del mock salen de la fecha, así que el ranking es el mismo cualquier día que corra. */
+const RANKING_FROM = '2026-11-01';
+const RANKING_TO = '2026-11-15';
 
 /**
  * Reloj fijo = mediodía de México (18:00Z, sin horario de verano) del DÍA DE MÉXICO ACTUAL: el servidor de Next calcula «hoy»
@@ -89,5 +93,17 @@ test('ajustes: el súper-admin cambia el tamaño del ranking y la Junta lo respe
   await page.getByRole('button', { name: 'Guardar ajustes' }).click();
   await expect(page.getByText('Ajustes guardados.')).toBeVisible();
   await page.getByRole('link', { name: 'Junta de dirección' }).first().click(); // navegación del cliente: el servidor falso guarda en memoria
-  await expect(page.getByTestId('q-topSets').getByTestId('chart-hbars').locator('li')).toHaveCount(3);
+  // El periodo por defecto es «Este mes»: el día 1 solo cubre hoy y el mock puede no tener ventas. Se mide sobre un tramo
+  // CERRADO y fijo, elegido en el selector (sin recargar, para no perder el ajuste en memoria).
+  await expect(page).toHaveURL(/\/admin\/reportes(\?|$)/);
+  const selector = page.getByTestId('period-selector');
+  await selector.getByRole('button', { name: t('es', 'admin.reports.period.custom'), exact: true }).click();
+  await selector.getByLabel(t('es', 'admin.reports.period.from'), { exact: true }).fill(RANKING_FROM);
+  await selector.getByLabel(t('es', 'admin.reports.period.to'), { exact: true }).fill(RANKING_TO);
+  await selector.getByRole('button', { name: t('es', 'admin.reports.period.apply'), exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`from=${RANKING_FROM}&to=${RANKING_TO}`));
+  const topSets = page.getByTestId('q-topSets');
+  // Hay MÁS sets que el tope (filas de la tabla plegada): las 3 barras son el ajuste, no falta de datos.
+  await expect.poll(() => topSets.locator('tbody tr').count()).toBeGreaterThan(3);
+  await expect(topSets.getByTestId('chart-hbars').locator('li')).toHaveCount(3);
 });

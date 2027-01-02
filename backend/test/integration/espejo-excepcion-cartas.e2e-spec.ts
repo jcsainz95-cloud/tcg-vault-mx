@@ -232,7 +232,7 @@ describe('§BOVEDA-WA-ACC_4 §4.1 excepción — cartas (Postgres real)', () => 
       expect((await db.adminOrder(d.order.id)).body.manualRefunds).toHaveLength(1); // el panel ve la `pending`
       await h.prisma.manualRefund.update({ where: { id: m.id }, data: { status: 'paid', paidAt: new Date(), paidByUserId: db.adminId } });
       o = (await db.clientOrder(d.order.id, tok)).body;
-      expect(o.manualRefunds).toEqual([{ amountCents: 1000, state: 'paid' }]);
+      expect(o.manualRefunds).toEqual([{ amountCents: 1000, creditCents: 0, transferCents: 1000, state: 'paid' }]);
     });
   });
 

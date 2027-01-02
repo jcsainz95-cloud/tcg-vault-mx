@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Card, CardSet, MetaCardGroup, MetaMatchStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { foldSearchText } from '../marketing/marketing-search-vocabulary';
 import { ParsedLine, ParsedGroup } from './deck-list.parser';
 
 /**
@@ -8,7 +9,8 @@ import { ParsedLine, ParsedGroup } from './deck-list.parser';
  *
  * Empareja cada línea cruda contra nuestra `Card` por el ÚNICO identificador fiable:
  * **`CardSet.ptcgoCode` + `Card.number`** — NUNCA por el nombre (dos impresiones comparten nombre; el
- * nombre del export puede venir mal escrito). Diseño: `docs/specs/DECKS_META_ARCH.md §3.2`.
+ * nombre del export puede venir mal escrito). Única excepción (§PEGAR-LISTA 4.2): con 2+ candidatas por la misma
+ * clave, la igualdad exacta del nombre plegado desempata. Diseño: `docs/specs/DECKS_META_ARCH.md §3.2`.
  *
  * Regla dura del dueño: lo que NO casa se PERSISTE con su `matchStatus` y se muestra como «no
  * identificada»; **jamás se inventa** una carta ni un precio. Lee en LOTE (una query de sets + una de
@@ -176,12 +178,18 @@ export class DeckMatcherService {
       if (hits.length === 0) {
         return { ...base, group: provisionalGroup, matchStatus: MetaMatchStatus.unmatched_number, matchedCard: null };
       }
+      let card: (Card & { set: CardSet }) | undefined = hits[0];
       if (hits.length > 1) {
-        // Varias candidatas (colisión de ptcgoCode o de número): NO se auto-resuelve, se marca.
+        // §PEGAR-LISTA 4.2: clave compartida (colisión de ptcgoCode o de número). Solo el nombre plegado IGUAL y no
+        // vacío desempata; 0 o 2+ ⇒ se marca. Nunca se prefiere un set sobre otro.
+        const wanted = foldSearchText(line.name);
+        const named = wanted ? hits.filter((c) => foldSearchText(c.name) === wanted) : [];
+        card = named.length === 1 ? named[0] : undefined;
+      }
+      if (!card) {
         return { ...base, group: provisionalGroup, matchStatus: MetaMatchStatus.ambiguous, matchedCard: null };
       }
 
-      const card = hits[0];
       return {
         ...base,
         group: groupFromSupertype(card.supertype, provisionalGroup),

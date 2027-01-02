@@ -284,7 +284,7 @@ describe('E2E — §BUYLIST-BUSCAR-CARTA: GET /buylist/cards?q= como buscador de
       expect(Object.keys(ok[0].quote).sort()).toEqual(['currency', 'quotedPriceCents', 'status']);
       expect(JSON.stringify(batch.body)).not.toMatch(/\bcost|margin|stock|inventory|onHand|profit/i);
       // Claves MEDIDAS de un resultado ok (candado: si el servidor añade una, esta prueba obliga a revisarla). La pantalla (BC-12) SOLO lee `quote.status` y `quote.quotedPriceCents`.
-      expect([...okKeys].sort()).toEqual(['atCap', 'breakdown', 'cardId', 'finish', 'index', 'language', 'offers', 'ok', 'patternOptions', 'paymentNotice', 'priceBasis', 'quote', 'rarity', 'referencePrice', 'spanishEligible', 'stampOptions', 'versions']);
+      expect([...okKeys].sort()).toEqual(['atCap', 'breakdown', 'cardId', 'creditPriceCents', 'finish', 'index', 'language', 'offers', 'ok', 'patternOptions', 'paymentNotice', 'priceBasis', 'quote', 'rarity', 'referencePrice', 'spanishEligible', 'stampOptions', 'versions']);
     });
 
     it('GET /buylist/cards sigue con las mismas 17 claves y NINGUNA lleva importe (price/cents/cost)', async () => {

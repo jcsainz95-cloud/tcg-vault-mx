@@ -65,7 +65,8 @@ Zonas compartidas (un stream a la vez): `backend/src/common/`, `backend/src/conf
   `ShipmentCostAdjustment`, `ShipmentAddressRevision`, `ShipmentAccessoryLine`, `ShippingPackage`, `ShippingZoneRate`, `ShippingQuoteLog`, `Spend*`.
 - **Buylist**: `SellRequest`, `SellRequestItem`, `BuylistQuoteDailyCount`, `Dispute` (histórico; ya no se abren).
 - **Otros**: `Accessory*`, `Wishlist*`, `SealedRestockSubscription`, `MetaDeck*`, `Marketing*`, `Measurement*`, `CardShow*`,
-  `ConfigSetting` (diales M10), `AuditLog`. **Demanda (m112)**: `SearchDemandDaily` (carta×día, personas), `SearchDemandSeen` (dedupe carta×día×h), `DemandTermMatch` (término→cartas, re-evalúa a 30 d, máx. 5). Dueño: `modules/demand/`; excepción aceptada (patrón AL2-5): `marketing-search-miss.service.ts` hoy escribe `SearchDemandSeen`/`SearchDemandDaily` por SQL crudo (INSERT y purgas): viola la propiedad; backend debe moverlo a un servicio de `demand/` (decidido 2026-11-20, no se acepta como excepción).
+  `ConfigSetting` (diales M10), `AuditLog`. **Demanda (m112)**: `SearchDemandDaily` (carta×día, personas), `SearchDemandSeen` (dedupe carta×día×h), `DemandTermMatch` (término→cartas, re-evalúa a 30 d, máx. 5). Dueño: `modules/demand/` (única que escribe).
+- **Crédito en tienda** (`API_CONTRACT_CREDITO_TIENDA.md`): `StoreCredit{Account,Entry,Hold}`; libro solo-agrega, apartado por pedido; es forma de pago, no descuento.
 ## 5. Decisiones activas
 1. **Dinero**: enteros en centavos MXN (`*Cents`), `currency = "MXN"`; aritmética solo en `common/money.ts` y servicios;
    el frontend **nunca multiplica** precios (candado `frontend-never-multiplies.test.ts`).
@@ -92,7 +93,7 @@ Zonas compartidas (un stream a la vez): `backend/src/common/`, `backend/src/conf
 ## 14.4 Medición y marketing (detalle: `DECISIONES.md` §MKT-MEDIR-ACC, §MKT-PAGADOS)
 - **Lista blanca** única (`frontend/src/lib/measurement/routes.ts`); ruta nueva nace excluida. Medidas: portada, catálogo/compra y ficha, sellado y ficha, **`/accesorios[/:id]`, `/decks-meta[/:slug]` (incluye `pegar`)**, checkout, guías, preguntas, cómo funciona, `/buylist`; `/card-show` solo `page_view` a GA4. Excluidas: cuenta, bóveda, admin, login, pedidos, envíos, lista de deseos, legales, rutas con token. Ir de medida a excluida recarga el documento.
 - **Nada sale sin consentimiento.** URL saliente solo con `utm_*` (píxel: `fbclid` y, en `/accesorios`, `category`/`page` válidos). Ampliar lo medido obliga a actualizar el aviso y su versión.
-- **Panel:** `small_cells` fuera de la pantalla del dueño; excepción única `paid-orders` (pagados por `utm_content`, exactos). Sin job: lectura al pedir, crece sola con cada anuncio.
+- **Panel:** `small_cells` fuera de la pantalla del dueño; excepción única `paid-orders` (pagados por `utm_content`, exactos; semana, mes o día). Sin job: lectura al pedir, crece sola con cada anuncio.
 ## 6. Seguridad (arquitectura)
 JWT con forma y llave por tipo (access sin `typ`, refresh `typ:refresh`, device HKDF); `JWT_ACCESS_SECRET ≠ JWT_REFRESH_SECRET` o no arranca. Helmet + CSP (hoy `report-only`). Throttle global y por actor (login, cotizador). Presign solo de prefijos permitidos y bucket privado. `$queryRawUnsafe`: 2 usos, ambos constantes o parametrizados (`prisma/prisma.service.ts`, folios; medido 2026-11-06). Repo público: secretos solo en Railway/Vercel/GitHub.
 ## 7. Riesgos técnicos vigentes

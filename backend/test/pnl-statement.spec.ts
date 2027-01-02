@@ -59,6 +59,10 @@ function servicio() {
     order: { findMany: jest.fn(async () => [settledOrder]), aggregate: jest.fn(async () => ({ _min: { createdAt: null } })) },
     shipmentRequest: { findMany: jest.fn().mockResolvedValue([]) },
     paymentRefund: { findMany: jest.fn(async () => [refundRow]) },
+    // §CREDITO-TIENDA §8: sin crédito.
+    storeCreditAccount: { aggregate: jest.fn(async () => ({ _sum: {} })) },
+    storeCreditHold: { aggregate: jest.fn(async () => ({ _sum: {} })) },
+    sellRequest: { aggregate: jest.fn(async () => ({ _sum: {} })) },
   };
   const service = new AdminService(
     withPnlBuylistDoubles(withM61Defaults(prisma)) as unknown as PrismaService,

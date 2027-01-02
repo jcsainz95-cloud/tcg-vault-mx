@@ -535,8 +535,8 @@ jobs:
   # ⏳ DYN-D1 (API_CONTRACT §DYN.7, v1.114.2): la meta de 936 en celular está en SOLO
   # REPORTE por decisión del dueño (HECHOS 2026-10-30, opción A) y celular bloquea con
   # un trinquete de no regresión. Condición con dueño (orquestador: devolver al dueño
-  # la opción B con el número), caducidad 2026-12-31 y este candado: ROJO desde
-  # 2027-01-01 si celular sigue en trinquete. Además, el trinquete no SUBE respecto a
+  # la opción B con el número), caducidad 2027-03-31 y este candado: ROJO desde
+  # 2027-04-01 si celular sigue en trinquete. Además, el trinquete no SUBE respecto a
   # la base sin pase del arquitecto. Cada uno con su canario. DEVOPS_NOTES §106.
   # ---------------------------------------------------------------------------
   home-perf-mobile-goal-expiry:

@@ -6,7 +6,8 @@
 # DE DÓNDE VIENE: el dueño eligió la opción A para la portada en celular (HECHOS 2026-10-30) sabiendo que no
 # alcanza 936 (LCP ≤ 2.5 s). DYN-D1 deja la meta de celular en solo reporte y bloquea con un trinquete de no
 # regresión. Es una condición con dueño (orquestador: devolver al dueño la opción B con el número), caducidad
-# 2026-12-31 y este candado: desde 2027-01-01, si celular sigue en trinquete, ROJO.
+# 2027-03-31 (prórroga del dueño, HECHOS 2027-01-01) y este candado: desde 2027-04-01, si celular sigue en
+# trinquete, ROJO.
 #
 # QUÉ MIRA (estático, sin red): `node scripts/home-perf/lhci-config.mjs --modo-celular`, la misma fuente que
 # usa el arnés. `trinquete …` = la meta en solo reporte ⇒ cuenta la fecha. `meta …` = celular bloquea con 936
@@ -19,7 +20,7 @@
 # =============================================================================
 set -uo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-FECHA_LIMITE="2027-01-01"   # rojo DESDE este día (la caducidad de la condición es 2026-12-31)
+FECHA_LIMITE="2027-04-01"   # rojo DESDE este día (la condición caduca 2027-03-31; HECHOS 2027-01-01)
 
 if [ "${1:-}" = "--canary" ]; then
   echo "== Canario de home-perf-mobile-goal-expiry =="
@@ -37,10 +38,10 @@ if [ "${1:-}" = "--canary" ]; then
     "$ROOT_DIR/scripts/check-home-perf-mobile-goal-expiry.sh" --root "$d" --today "$3" >/dev/null 2>&1; rc=$?
     if [ "$rc" = "$4" ]; then echo "  ✔ $1 ⇒ rc $rc"; ok=$((ok+1)); else echo "  ✗ $1 ⇒ rc $rc (esperado $4)"; fi
   }
-  caso "trinquete, 2026-12-31 (último día de la condición)" 1370 2026-12-31 0
-  caso "trinquete, 2027-01-01 (caducó)"                     1370 2027-01-01 9
-  caso "trinquete, 2027-03-15"                              1370 2027-03-15 9
-  caso "sin trinquete (celular bloquea con 936), 2027-06-01" null 2027-06-01 0
+  caso "trinquete, 2027-03-31 (último día de la condición)" 1370 2027-03-31 0
+  caso "trinquete, 2027-04-01 (caducó)"                     1370 2027-04-01 9
+  caso "trinquete, 2027-06-15"                              1370 2027-06-15 9
+  caso "sin trinquete (celular bloquea con 936), 2027-09-01" null 2027-09-01 0
   echo "Canario: $ok/$total casos como se esperan."
   [ "$ok" = "$total" ]; exit $?
 fi
@@ -63,8 +64,8 @@ case "$MODO" in
   *) echo "::error::modo de celular ilegible: «$MODO» (NO concluyente)"; exit 2 ;;
 esac
 if [[ "$HOY" < "$FECHA_LIMITE" ]]; then
-  echo "✔ Celular en trinquete ($MODO) y la meta de 936 en solo reporte: vigente hasta 2026-12-31 (hoy $HOY)."
+  echo "✔ Celular en trinquete ($MODO) y la meta de 936 en solo reporte: vigente hasta 2027-03-31 por prórroga del dueño (HECHOS 2027-01-01; hoy $HOY)."
   exit 0
 fi
-echo "::error title=home-perf-mobile-goal-expiry: CADUCÓ::La meta de 936 en celular sigue en SOLO REPORTE ($MODO) desde $FECHA_LIMITE. Dueño: orquestador — devolver al dueño la opción B con el número (API_CONTRACT §DYN.7 DYN-D1). Se apaga sola cuando celular vuelve a bloquear con la meta (fcpMs/lcpMs a null en scripts/home-perf/mobile-ratchet.json) o con una decisión nueva del dueño y pase del arquitecto."
+echo "::error title=home-perf-mobile-goal-expiry: CADUCÓ::La meta de 936 en celular sigue en SOLO REPORTE ($MODO) desde $FECHA_LIMITE (la prórroga del dueño, HECHOS 2027-01-01, venció el 2027-03-31). Dueño: orquestador — devolver al dueño la opción B con el número (API_CONTRACT §DYN.7 DYN-D1). Se apaga sola cuando celular vuelve a bloquear con la meta (fcpMs/lcpMs a null en scripts/home-perf/mobile-ratchet.json) o con una decisión nueva del dueño y pase del arquitecto."
 exit 9

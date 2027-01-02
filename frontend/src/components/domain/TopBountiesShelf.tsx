@@ -6,6 +6,7 @@ import { getPublicBounties } from '@/lib/api';
 import type { PublicBountyDTO } from '@/types/contract';
 import type { AppLocale } from '@/i18n/routing';
 import { formatMoneyCents } from '@/lib/format';
+import { CreditQuoteLine } from '@/components/domain/store-credit/CreditQuoteLine';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { BOUNTY_EAGER_TILES, CardImage } from '@/components/ui/CardImage';
@@ -123,6 +124,7 @@ export function BountyCard({
         <span className="font-mono text-lg font-semibold tabular-nums text-success">
           {formatMoneyCents(bounty.bountyPriceCents, locale)}
         </span>
+        <CreditQuoteLine cents={bounty.creditPriceCents} />
       </p>
       {/* La cantidad restante NO se revela al cliente en la vitrina pública (decisión del
           dueño: no exponer cuántas piezas se están comprando). El dato sigue en el DTO y en

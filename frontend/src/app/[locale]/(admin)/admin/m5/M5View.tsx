@@ -29,6 +29,7 @@ import type { AppLocale } from '@/i18n/routing';
 import type { AdminBuylistDTO, BuylistRejectReasonCode, SellItemDTO, SellRequestStatus } from '@/types/contract';
 import { formatMoneyCents, formatDate } from '@/lib/format';
 import { Badge } from '@/components/ui/Badge';
+import { CreditPayModal, PayoutMethodTag, paysInCredit, revealLocksCash } from './StoreCreditPay';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { PipelineStepper } from '@/components/ui/PipelineStepper';
 import { BuylistDecisionDesk } from './BuylistDecisionDesk';
@@ -68,7 +69,8 @@ import { Banner } from '@/components/ui/Banner';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { CardImage } from '@/components/ui/CardImage';
-import { QueryState, useErrorMessage } from '@/components/ui/QueryState';
+import { QueryState } from '@/components/ui/QueryState';
+import { useStoreCreditError } from '@/components/domain/store-credit/useStoreCreditError';
 import { Textarea } from '@/components/ui/Textarea';
 import { asApiError } from '@/lib/api-client';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -282,7 +284,7 @@ export function M5View() {
   const qc = useQueryClient();
   // ⚠️ Back-office: quien lee es el OPERADOR (DESIGN_SYSTEM §26). Aquí caen `REQUEST_NOT_RECEIVED`
   // y `APPROVED_PRICE_CAP_EXCEEDED` de la mesa de verificación, que **solo** existen de este lado.
-  const getError = useErrorMessage('operator');
+  const getError = useStoreCreditError('operator');
   const tRoot = useTranslations();
   // Operativas: TODAS las solicitudes vivas (§M5-VIVAS, `live-requests`); las etapas y el buscador filtran en memoria.
   // 💰 rev BSD-1 (BSD-1.3 punto 4): «solo con alerta en su guía de entrada» ⇒ `?inboundLabelAlert=true` (filtra el
@@ -325,6 +327,8 @@ export function M5View() {
   /** §M5-VIVAS regla 8: la ÚNICA ficha `aceptada` con «Opciones de guía» abiertas (su detalle es el único que se pide). */
   const [guideOptionsFor, setGuideOptionsFor] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<{ requestId: string; clabe: string } | null>(null);
+  // §CREDITO-TIENDA SC-1: solicitud cuya revelación está esperando el «sí» al aviso.
+  const [revealWarn, setRevealWarn] = useState<string | null>(null);
 
   function refresh() {
     void qc.invalidateQueries({ queryKey: ['admin-buylist'] });
@@ -856,6 +860,8 @@ export function M5View() {
   function closePay() {
     setPayTarget(null);
   }
+  const [creditTarget, setCreditTarget] = useState<string | null>(null);
+  const tCredit = useTranslations('storeCredit.admin');
 
   // --- Pestañas por etapa + buscador (folio/vendedor) ---
   const [tab, setTab] = useState<M5TabAll | null>(null);
@@ -1396,6 +1402,7 @@ export function M5View() {
                             {t('seller')}: {sellerLabel(req)}
                           </Link>
                           <SellerContact seller={req.seller} />
+                          <PayoutMethodTag req={req} />
                           <span className="tabular text-xs text-muted">
                             {t('created')}: {formatDate(req.createdAt, locale)}
                           </span>
@@ -1570,6 +1577,7 @@ export function M5View() {
           // §27.1.4: *«un botón apagado sin motivo visible es un callejón»* — el motivo se pinta
           // debajo y el botón lo REFERENCIA, para que el lector de pantalla lo anuncie con él.
           const pendingDecisionsId = `pay-pending-${req.id}`;
+          const inCredit = paysInCredit(req);
           const payButton = (
             <Button
               variant="accent"
@@ -1577,9 +1585,9 @@ export function M5View() {
               disabled={!canPay || req.status === 'pagada'}
               title={!isSuperAdmin ? tm('masked') : pendingDecisionsNote}
               aria-describedby={pendingDecisionsNote ? pendingDecisionsId : undefined}
-              onClick={() => openPay(req.id)}
+              onClick={() => (inCredit ? setCreditTarget(req.id) : openPay(req.id))}
             >
-              {t('paySpei')}
+              {inCredit ? tCredit('payCredit') : t('paySpei')}
             </Button>
           );
           // Solo se muestran las acciones de la ETAPA actual de la solicitud:
@@ -1623,6 +1631,7 @@ export function M5View() {
                     {t('seller')}: {sellerLabel(req)}
                   </Link>
                   <SellerContact seller={req.seller} />
+                  <PayoutMethodTag req={req} />
                   {/* Fecha de creación (orden createdAt desc lo aplica el server; no se re-ordena). */}
                   <span className="tabular text-xs text-muted">
                     {t('created')}: {formatDate(req.createdAt, locale)}
@@ -2291,9 +2300,10 @@ export function M5View() {
               {showMoneyOut && (
                 <div className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <span className="text-xs text-muted">{tm('moneyOutNote')}</span>
+                    <span className="text-xs text-muted">{inCredit ? tCredit('modal.note') : tm('moneyOutNote')}</span>
                     <div className="flex flex-wrap gap-2">
-                      {revealed?.requestId === req.id ? (
+                      {/* §CREDITO-TIENDA §6: pagada en crédito no usa la CLABE (`reveal-clabe` responde 409). */}
+                      {inCredit ? null : revealed?.requestId === req.id ? (
                         <Button size="sm" variant="ghost" onClick={() => setRevealed(null)}>
                           {t('hideClabe')}
                         </Button>
@@ -2304,7 +2314,7 @@ export function M5View() {
                           disabled={!isSuperAdmin}
                           title={!isSuperAdmin ? tm('masked') : undefined}
                           loading={revealMutation.isPending && revealMutation.variables === req.id}
-                          onClick={() => revealMutation.mutate(req.id)}
+                          onClick={() => (revealLocksCash(req) ? setRevealWarn(req.id) : revealMutation.mutate(req.id))}
                         >
                           {t('revealClabe')}
                         </Button>
@@ -2660,6 +2670,30 @@ export function M5View() {
       </Modal>
 
       {/* §BUYLIST-FLUJO F1a · Modal SPEI en un paso. Manda SIEMPRE `expectedNetCents`; 409 ⇒ recarga y monto nuevo. */}
+      <Modal
+        open={revealWarn !== null}
+        onClose={() => setRevealWarn(null)}
+        title={tCredit('reveal.title')}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setRevealWarn(null)}>
+              {tCredit('reveal.cancel')}
+            </Button>
+            <Button
+              variant="accent"
+              onClick={() => {
+                if (revealWarn) revealMutation.mutate(revealWarn, { onSuccess: () => refresh() });
+                setRevealWarn(null);
+              }}
+              data-testid="reveal-warn-confirm"
+            >
+              {tCredit('reveal.confirm')}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-text">{tCredit('reveal.body')}</p>
+      </Modal>
       <SpeiPayModal
         req={payTarget ? (all.find((r) => r.id === payTarget) ?? null) : null}
         onClose={closePay}
@@ -2670,6 +2704,15 @@ export function M5View() {
           // Higiene: al registrar el pago se descarta cualquier CLABE revelada en pantalla.
           setRevealed(null);
           ok(requestId, t('feedback.paid', { amount: paidNetCents != null ? formatMoneyCents(paidNetCents, locale) : '—' }));
+        }}
+      />
+      <CreditPayModal
+        req={creditTarget ? (all.find((r) => r.id === creditTarget) ?? null) : null}
+        onClose={() => setCreditTarget(null)}
+        onStale={refresh}
+        onPaid={(requestId, netCents) => {
+          setCreditTarget(null);
+          ok(requestId, tCredit('paidFeedback', { amount: formatMoneyCents(netCents, locale) }));
         }}
       />
     </div>

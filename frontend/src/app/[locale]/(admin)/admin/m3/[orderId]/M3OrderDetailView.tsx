@@ -35,6 +35,7 @@ import { RefundAccessoryLineDialog, type AccessoryRefundTarget } from '../Refund
 import { WhatsappButton } from '../../m4/WhatsappButton';
 import { PickupNoData } from '../../m4/PickupNoData';
 import { energyBreakdown } from '@/lib/accessories';
+import { OrderCreditSplit, CreditOfTotal, ManualCreditSplit } from '@/components/domain/store-credit/OrderCredit';
 
 const DASH = '—';
 const TAG = 'font-mono text-[11px] uppercase tracking-[0.06em]';
@@ -44,6 +45,11 @@ const LABEL = `${TAG} text-muted`;
  * «Envío a»: la misma forma que «Pedidos por preparar» (M4, `ShipPreparationCard`): Para / calle / ciudad · CP · país / Tel.
  * Lee `shippingAddressSnapshot` (el rol `vault_operator` también lo ve: es la misma dirección que ya ve en M4).
  */
+/** §CREDITO-TIENDA C1: alguna fila del pedido devuelve (toda o en parte) como crédito. */
+function hasCreditRefund(o: AdminOrderDetailDTO): boolean {
+  return [...(o.refunds ?? []), ...(o.manualRefunds ?? [])].some((r) => !!r.creditCents);
+}
+
 function ShipToBlock({ order }: { order: AdminOrderDetailDTO }) {
   const td = useTranslations('admin.m3.detail');
   const tm4 = useTranslations('admin.m4');
@@ -134,6 +140,7 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
   const tSealedSub = useTranslations('status.sealedSubtype');
   const tv = useTranslations('admin.m3.vaultRefund');
   const tr = useTranslations('admin.m3.refunds');
+  const tcr = useTranslations('storeCredit.admin.refund');
   const tsh = useTranslations('admin.m3.shipments');
   const tRole = useTranslations('admin.m3.role');
   const tRefund = useTranslations('status.paymentRefund');
@@ -292,7 +299,7 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
   const retry = useMutation({
     mutationFn: (refundId: string) => retryRefund(refundId),
     onSuccess: (res) => {
-      setNotice({ role: 'status', text: tRefund(res.status) });
+      setNotice({ role: 'status', text: res.creditCents && res.creditCents >= res.amountCents ? tcr(`status.${res.status}`) : tRefund(res.status) });
       refresh();
     },
     onError: (e) => setError(getError(e)),
@@ -580,7 +587,7 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
                           )}
                           {it.refund && (
                             <span className="basis-full tabular text-muted">
-                              {td('itemRefunded', { amount: formatMoneyCents(it.refund.amountCents, locale), status: tRefund(it.refund.status) })}
+                              {td('itemRefunded', { amount: formatMoneyCents(it.refund.amountCents, locale), status: it.refund.creditCents && it.refund.creditCents >= it.refund.amountCents ? tcr(`status.${it.refund.status}`) : tRefund(it.refund.status) })}
                               {it.refund.deliveredReason && <> · {tsr(it.refund.deliveredReason)}</>}
                             </span>
                           )}
@@ -736,8 +743,23 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
                 <section className="flex flex-col gap-2" data-testid="m3-refunds">
                   <h2 className="text-h2 font-semibold">{tr('title')}</h2>
                   <p className="tabular text-sm text-text">
-                    {tr('byStripe', { amount: formatMoneyCents(o.refundedCents ?? 0, locale) })}
-                    {isSuperAdmin && typeof o.manualRefundedCents === 'number' && <> · {tr('byTransfer', { amount: formatMoneyCents(o.manualRefundedCents, locale) })}</>}
+                    {/* §CREDITO-TIENDA C1: con crédito en las filas, los totales ya no son «por Stripe» ni «transferido». */}
+                    {/* Con `refundTotals` del servidor, una sola línea con el reparto (ya incluye las manuales). */}
+                    {o.refundTotals?.creditCents ? (
+                      <span data-testid="m3-refund-totals">
+                        {tcr('totals', {
+                          card: formatMoneyCents(o.refundTotals.cardCents, locale),
+                          credit: formatMoneyCents(o.refundTotals.creditCents, locale),
+                        })}
+                      </span>
+                    ) : (
+                      <>
+                        {hasCreditRefund(o)
+                          ? tcr('returnedTotal', { amount: formatMoneyCents(o.refundedCents ?? 0, locale) })
+                          : tr('byStripe', { amount: formatMoneyCents(o.refundedCents ?? 0, locale) })}
+                        {isSuperAdmin && typeof o.manualRefundedCents === 'number' && <> · {hasCreditRefund(o) ? tcr('manualTotal', { amount: formatMoneyCents(o.manualRefundedCents, locale) }) : tr('byTransfer', { amount: formatMoneyCents(o.manualRefundedCents, locale) })}</>}
+                      </>
+                    )}
                   </p>
                   {!o.refunds || o.refunds.length === 0 ? (
                     <p className="text-sm text-muted">{tr('none')}</p>
@@ -749,7 +771,7 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
                             {tr('row', {
                               kind: tr(`kind.${r.kind}`),
                               amount: formatMoneyCents(r.amountCents, locale),
-                              status: tRefund(r.status),
+                              status: r.creditCents && r.creditCents >= r.amountCents ? tcr(`status.${r.status}`) : tRefund(r.status),
                               name: r.requestedBy.name?.trim() || DASH,
                               role: tRole(r.requestedBy.role),
                               date: formatDateTimeMx(r.requestedAt, locale),
@@ -765,6 +787,7 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
                               {tManual('toManual.cta')}
                             </Button>
                           )}
+                          <CreditOfTotal cents={r.creditCents} total={r.amountCents} card={r.cardCents} />
                         </li>
                       ))}
                     </ul>
@@ -778,11 +801,12 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
                         <ul className="flex flex-col divide-y divide-border border-y border-border">
                           {o.manualRefunds.map((m) => (
                             <li key={m.id} className="flex flex-wrap items-center gap-3 py-3 text-sm text-text">
-                              <span className="tabular">{formatMoneyCents(m.amountCents, locale)}</span>
+                              <span className="tabular">{formatMoneyCents(m.transferCents ?? m.amountCents, locale)}</span>
                               <span className={cn(TAG, 'text-muted')}>{tManualStatus(m.status)}</span>
                               <Link href={`/admin/manual-refunds/${m.id}`} className="underline underline-offset-4 hover:text-accent">
                                 {tr('viewTransfer')}
                               </Link>
+                              <ManualCreditSplit m={m} />
                             </li>
                           ))}
                         </ul>
@@ -793,6 +817,7 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
               </div>
               <aside className="h-fit">
                 <AmountBreakdown breakdown={o.breakdown} variant="purchase" discount={appliedDiscountOfOrder(o.breakdown, o.discount)} />
+                <OrderCreditSplit split={o.storeCredit} />
               </aside>
             </div>
           </div>
@@ -837,7 +862,9 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
           setDeliveredTarget(null);
           setNotice({
             role: 'status',
-            text: tdr('done', {
+            text: d.refund.creditCents
+              ? `${tcr(d.refund.creditCents >= d.refund.amountCents ? 'allCreditOfTotal' : 'creditOfTotal', { credit: formatMoneyCents(d.refund.creditCents, locale) })} ${tcr('deliveredDone', { amount: formatMoneyCents(d.refund.amountCents, locale) })}`
+              : tdr('done', {
               amount: formatMoneyCents(d.refund.amountCents, locale),
               state: d.refund.status === 'requested' ? 'requested' : 'accepted',
               card: d.cardName,
@@ -934,7 +961,13 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
       <Modal
         open={toManualTarget !== null}
         onClose={() => setToManualTarget(null)}
-        title={tManual('toManual.title', { amount: formatMoneyCents(toManualTarget?.amountCents ?? 0, locale) })}
+        title={
+          toManualTarget?.creditCents && !toManualTarget.cardCents
+            ? tcr('toManualTitle')
+            : tManual('toManual.title', {
+                amount: formatMoneyCents((toManualTarget?.creditCents ? toManualTarget.cardCents : toManualTarget?.amountCents) ?? 0, locale),
+              })
+        }
         footer={
           <>
             <Button ref={cancelRef} variant="secondary" onClick={() => setToManualTarget(null)}>
@@ -946,7 +979,8 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
           </>
         }
       >
-        <p className="text-sm text-text">{tManual('toManual.body')}</p>
+        <p className="text-sm text-text">{toManualTarget?.creditCents ? tcr('toManualBody', { amount: formatMoneyCents(toManualTarget.amountCents, locale) }) : tManual('toManual.body')}</p>
+        {toManualTarget && <CreditOfTotal cents={toManualTarget.creditCents} total={toManualTarget.amountCents} card={toManualTarget.cardCents} />}
       </Modal>
     </div>
   );

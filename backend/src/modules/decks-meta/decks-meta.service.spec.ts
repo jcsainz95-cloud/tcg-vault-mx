@@ -160,6 +160,26 @@ describe('DecksMetaService (DECKS-META §3.4/§13) — disponibilidad (sin gate 
       expect(res.groups).toHaveProperty('trainer');
       expect(res.groups).toHaveProperty('energy');
     });
+
+    it('§PEGAR-LISTA: sin descartadas ⇒ `skippedLines: []` y `skippedCount: 0`, siempre presentes', async () => {
+      const res = await svcWithMatcher([]).paste('4 Dragapult ex TWM 130');
+      expect(res).toMatchObject({ skippedLines: [], skippedCount: 0 });
+    });
+
+    it('criterio 5: devuelve las líneas que no leyó', async () => {
+      const res = await svcWithMatcher([]).paste('Pokémon: 3\n1 Mew ex 30C 66\nMew ex 30C 66\nTotal Cards: 60');
+      expect(res.skippedLines).toEqual([{ line: 3, text: 'Mew ex 30C 66' }]);
+      expect(res.skippedCount).toBe(1);
+    });
+
+    it('criterio 6: 60 ilegibles + 1 válida ⇒ las primeras 50 y `skippedCount` 60', async () => {
+      const bad = Array.from({ length: 60 }, (_, i) => `ilegible ${i + 1}`);
+      const res = await svcWithMatcher([]).paste([...bad, '4 Dragapult ex TWM 130'].join('\n'));
+      expect(res.skippedLines).toHaveLength(50);
+      expect(res.skippedLines[0]).toEqual({ line: 1, text: 'ilegible 1' });
+      expect(res.skippedLines[49]).toEqual({ line: 50, text: 'ilegible 50' });
+      expect(res.skippedCount).toBe(60);
+    });
   });
 
   describe('listPublished — arte de la teja (QA IMPORTANTE 1, gate sobre 3806fec)', () => {
