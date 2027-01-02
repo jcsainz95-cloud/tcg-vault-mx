@@ -28,7 +28,7 @@ import ComoFuncionaPage from '../como-funciona/page';
 
 const OFF_TEXT = PUBLIC_FAQS.find((f) => f.id === 'P17')!.answer;
 const onText = (pct: number) =>
-  `Te pagamos por transferencia SPEI a una CLABE a tu nombre, después de recibir y verificar tus cartas. O, si lo prefieres, en crédito en tienda, con ${pct} % más por tus cartas. El precio de la oferta que aceptaste es el que se paga por cada carta que llegue en NM. La fecha límite para aceptar la oferta y para enviar van con fecha y hora exactas en tu correo.`;
+  `Te pagamos por transferencia SPEI a una CLABE a tu nombre, después de recibir y verificar tus cartas. O, si lo prefieres, en crédito en tienda, con hasta ${pct} % más por tus cartas. El precio de la oferta que aceptaste es el que se paga por cada carta que llegue en NM. La fecha límite para aceptar la oferta y para enviar van con fecha y hora exactas en tu correo.`;
 
 const params = () => Promise.resolve({ locale: 'es' });
 const p17 = (c: HTMLElement) => c.querySelector('#p17 [data-faq-answer]')?.textContent;

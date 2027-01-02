@@ -286,4 +286,4 @@ export const HELD_FAQS: readonly { id: string; reason: string }[] = [];
  * de `quote-policy` (API_CONTRACT_CREDITO_TIENDA §6): ⛔ fijo.
  */
 export const storeCreditPayoutSentence = (pct: number): string =>
-  `O, si lo prefieres, en crédito en tienda, con ${pct} % más por tus cartas.`;
+  `O, si lo prefieres, en crédito en tienda, con hasta ${pct} % más por tus cartas.`;
