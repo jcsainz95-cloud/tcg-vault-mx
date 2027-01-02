@@ -2513,7 +2513,7 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // Unión de boletos (E3, +9) con lo publicado (§LECTURA-2 +3, ya contado por los dos lados; bounty-suggestions +1): 142 + 1 + 9 = **152**.
     // §CARDSHOW-PUERTA E6 (§8) — 152 → **151**: se retiró `GET /card-show/mostrador/search?day=` con la ruta; el `q` de
     // `GET /card-show/mostrador/tickets` es transversal (sin fila).
-    // §REPORTES-TABLERO — 151 → **170**: `groupBy`, `compare`, `line`, `origin`, `report`, `locale` de los tableros y del export (clase L).
+    // §REPORTES-TABLERO — 151 → **170** (ratificado, API_CONTRACT_REPORTES_TABLERO_2 §8): `groupBy`, `compare`, `line`, `origin`, `report`, `locale` de los tableros y del export (clase L).
     expect(REGISTRO.length).toBe(170);
     expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(26);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
@@ -2624,7 +2624,7 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // `GET /admin/marketing/paid-orders` (formatos y prohibidos, igual que `aggregates`); ninguno es un conjunto de tokens.
     // ⭐ §SURTIDO — 187 → **188**: `seed` de `GET /accessories/suggestions` (entero acotado; no es un conjunto de tokens).
     // ⭐ §CREDITO-TIENDA — 188 → **189** (⚠️ PENDIENTE de ratificar por el arquitecto): `forfeitStoreCredit` de `DELETE /admin/users/:id`.
-    // §REPORTES-TABLERO — 189 → **201** (⚠️ PENDIENTE de ratificar por el arquitecto): `from`/`to` de los cinco tableros y del export.
+    // §REPORTES-TABLERO — 189 → **201** (ratificado, API_CONTRACT_REPORTES_TABLERO_2 §8): `from`/`to` de los cinco tableros y del export.
     expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(201);
     // ⭐⭐ `R2a` — LA QUINTA PUERTA, que era la única sin techo Y la única que cruza por NOMBRE.
     //

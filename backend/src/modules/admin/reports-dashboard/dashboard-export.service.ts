@@ -360,8 +360,8 @@ export class DashboardExportService {
     const lines = () =>
       sh.table(
         t('byLine'),
-        [t('line'), t('netSales'), t('grossProfit'), t('marginBps'), `${t('netSales')} · ${t('previous')}`],
-        d.byLine.map((l) => [text(t(l.line)), money(l.netSalesCents), money(l.grossProfitCents), pct(l.marginBps), money(l.previous.netSalesCents)]),
+        [t('line'), t('netSales'), t('grossProfit'), t('marginBps'), `${t('netSales')} · ${t('previous')}`, `${t('change')} ${t('netSales')}`, `${t('change')} ${t('grossProfit')}`, `${t('changePts')} · ${t('marginBps')}`],
+        d.byLine.map((l) => [text(t(l.line)), money(l.netSalesCents), money(l.grossProfitCents), pct(l.marginBps), money(l.previous.netSalesCents), pct(l.changeBps), pct(l.grossProfitChangeBps), pct(l.marginDiffBps)]),
       );
     const bridge = () =>
       sh.table(
@@ -401,8 +401,8 @@ export class DashboardExportService {
       );
       sh.table(
         t('products'),
-        [t('product'), t('collection'), t('line'), t('pieces'), t('netSales'), t('previous')],
-        d.products.map((p) => [text(p.name), text(p.setName ?? '—'), text(t(p.line)), int(p.pieces), money(p.netSalesCents), money(p.previousNetSalesCents)]),
+        [t('product'), t('collection'), t('line'), t('pieces'), t('netSales'), t('previous'), t('change')],
+        d.products.map((p) => [text(p.name), text(p.setName ?? '—'), text(t(p.line)), int(p.pieces), money(p.netSalesCents), money(p.previousNetSalesCents), pct(p.changeBps)]),
       );
       matrixTable(
         sh,
@@ -417,11 +417,11 @@ export class DashboardExportService {
       );
       sh.table(
         t('customers'),
-        [t('figure'), t('value'), t('previous')],
+        [t('figure'), t('value'), t('previous'), t('change')],
         [
-          [text(t('returning')), int(d.customers.returningOrders), int(d.customers.previousReturningOrders)],
-          [text(t('fresh')), int(d.customers.newOrders), int(d.customers.previousNewOrders)],
-          [text(t('returningShare')), pct(d.customers.returningBps), text('—')],
+          [text(t('returning')), int(d.customers.returningOrders), int(d.customers.previousReturningOrders), pct(d.customers.returningChangeBps)],
+          [text(t('fresh')), int(d.customers.newOrders), int(d.customers.previousNewOrders), pct(d.customers.newChangeBps)],
+          [text(t('returningShare')), pct(d.customers.returningBps), text('—'), text('—')],
         ],
       );
     }
@@ -433,8 +433,8 @@ export class DashboardExportService {
     bucketTable(sh, t, d.buckets, ['paid', 'paidCredit', 'pieces', 'replenishPer100']);
     sh.table(
       t('byLine'),
-      [t('line'), t('paid'), t('previous')],
-      d.byLine.map((l) => [text(t(l.line)), money(l.paidCents), money(l.previousPaidCents)]),
+      [t('line'), t('paid'), t('previous'), t('change')],
+      d.byLine.map((l) => [text(t(l.line)), money(l.paidCents), money(l.previousPaidCents), pct(l.changeBps)]),
     );
     matrixTable(sh, t, d.matrix.months, d.matrix.rows.map((r) => ({ label: t(r.key), metric: 'paid', row: r })));
   }
@@ -458,8 +458,8 @@ export class DashboardExportService {
     bucketTable(sh, t, d.buckets, owner ? ['cost', 'pieces', 'stalePieces', 'monthsOfInventory'] : ['pieces', 'stalePieces']);
     sh.table(
       t('byLine'),
-      [t('line'), ...(owner ? [t('cost'), `${t('cost')} · ${t('previous')}`, t('monthsOfInventory')] : []), t('pieces'), t('stalePieces')],
-      d.byLine.map((l) => [text(t(l.line)), ...(owner ? [money(l.costCents), money(l.previousCostCents), dec(l.monthsOfInventory)] : []), int(l.pieces), int(l.stalePieces)]),
+      [t('line'), ...(owner ? [t('cost'), `${t('cost')} · ${t('previous')}`, `${t('change')} ${t('cost')}`, t('monthsOfInventory')] : []), t('pieces'), `${t('change')} ${t('pieces')}`, t('stalePieces')],
+      d.byLine.map((l) => [text(t(l.line)), ...(owner ? [money(l.costCents), money(l.previousCostCents), pct(l.costChangeBps), dec(l.monthsOfInventory)] : []), int(l.pieces), pct(l.piecesChangeBps), int(l.stalePieces)]),
     );
     sh.table(
       t('aging'),

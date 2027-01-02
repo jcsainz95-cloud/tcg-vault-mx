@@ -4,14 +4,14 @@
  */
 import { InventoryStatus } from '@prisma/client';
 import * as T from '../src/modules/admin/reports-dashboard/dashboard-titles';
-import { bucketPrevious, changeOf, compareRange, countDelta, matrixMonths, moneyDelta, readFrame, scanRange } from '../src/modules/admin/reports-dashboard/dashboard-period';
+import { bucketPrevious, changeBpsOf, changeOf, compareRange, countDelta, matrixMonths, moneyDelta, readFrame, scanRange } from '../src/modules/admin/reports-dashboard/dashboard-period';
 import { compareInfo } from '../src/modules/admin/reports-dashboard/dashboard-common';
-import { inStockAt, pieceHistory, unavailableAt } from '../src/modules/admin/reports-dashboard/inventory-history';
+import { inStockAt, pieceHistory, unavailableAt, withRecoveries } from '../src/modules/admin/reports-dashboard/inventory-history';
 import { bridgeSteps, waterfallOf } from '../src/modules/admin/reports-dashboard/finance-dashboard.service';
 import type { PnlCell } from '../src/modules/admin/reports-dashboard/dashboard-scan';
 import { PNL_LINES } from '../src/modules/admin/pnl-allocation';
 import { columnOf, zeroAcc } from '../src/modules/admin/pnl-lines';
-import { originOfOrder } from '../src/modules/marketing/marketing-dashboard.service';
+import { funnelOf, originOfOrder } from '../src/modules/marketing/marketing-dashboard.service';
 import { DashboardExportService } from '../src/modules/admin/reports-dashboard/dashboard-export.service';
 
 const NOW = new Date('2027-01-02T18:00:00Z');
@@ -213,6 +213,30 @@ describe('Historia de inventario, origen de pedido y periodos cerrados del expor
     expect(pieceHistory('2026-01-10', true, [m('2026-02-01', 'listed', 'lost')]).explained).toBe(false);
     expect(pieceHistory('2026-01-10', false, [m('2026-02-01', 'listed', 'lost'), m('2026-03-01', 'listed', 'lost')]).explained).toBe(false);
     expect([unavailableAt(99, 1), unavailableAt(98, 1), unavailableAt(0, 0)]).toEqual([false, true, false]);
+  });
+
+  it('bóveda `recuperada`: la entrada sale de la bitácora (el primer registro tras el `refund_return`), sin duplicar', () => {
+    const at = (d: string) => new Date(`2026-${d}T18:00:00Z`);
+    const row = (d: string, fromStatus: InventoryStatus, toStatus: InventoryStatus, reason = 'adjustment') => ({ createdAt: at(d), fromStatus, toStatus, reason });
+    const back = [row('01-10', 'listed', 'in_custody', 'sale'), row('02-01', 'in_custody', 'picking', 'refund_return')];
+    const added = (rows: ReturnType<typeof row>[], logs: string[]) => withRecoveries(rows, logs.map(at)).filter((m) => m.reason === 'inferred_recovery').map((m) => m.createdAt);
+    expect(added(back, ['02-05', '02-09'])).toEqual([at('02-05')]);
+    expect(added(back, [])).toEqual([]);
+    expect(added(back, ['01-20'])).toEqual([]);
+    expect(added([row('01-10', 'picking', 'picking')], ['02-05'])).toEqual([]);
+    expect(added([...back, row('02-05', 'picking', 'listed')], ['02-05'])).toEqual([]);
+    expect(withRecoveries([...back, row('03-01', 'listed', 'lost', 'lost')], [at('02-05')]).map((m) => m.toStatus)).toEqual(['in_custody', 'picking', 'listed', 'lost']);
+  });
+
+  it('variación por fila y paso del embudo', () => {
+    expect([changeBpsOf(150, 100), changeBpsOf(50, -100), changeBpsOf(5, 0), changeBpsOf(5, null), changeBpsOf(null, 5)]).toEqual([5000, 15000, null, null, null]);
+    const f = funnelOf([
+      { step: 'sessions', count: 200, previous: 100 },
+      { step: 'view_item', count: 50, previous: 0 },
+      { step: 'add_to_cart', count: 0, previous: null },
+      { step: 'purchase', count: 0, previous: 3 },
+    ]);
+    expect(f.map((s) => [s.changeBps, s.passBps])).toEqual([[10000, null], [null, 2500], [null, 0], [-10000, null]]);
   });
 
   it('origen del pedido: los cinco grupos', () => {

@@ -10,7 +10,7 @@ import { mxRange } from '../../sales-analytics/sales-period';
 import { bpsOf, LineKey, PNL_LINES } from '../pnl-allocation';
 import { collectionsOf } from '../pnl-lines';
 import { buildBuckets, chartOf, compareInfo, earliestDay, periodOf, readFilters } from './dashboard-common';
-import { changeOf, countDelta, DashLimits, matrixMonths, moneyDelta, monthRange, Range, readFrame, SCREEN_LIMITS, scanRange } from './dashboard-period';
+import { changeBpsOf, changeOf, countDelta, DashLimits, matrixMonths, moneyDelta, monthRange, Range, readFrame, SCREEN_LIMITS, scanRange } from './dashboard-period';
 import { matches, readPnlCells, readPurchases, Selection, sumCells, sumPurchases, within } from './dashboard-scan';
 import { buyTitle } from './dashboard-titles';
 import type { DashboardQuery } from './finance-dashboard.service';
@@ -78,10 +78,13 @@ export class PurchasesDashboardService {
     const byLine = lines
       .map((line: LineKey) => {
         const s: Selection = { line, setId: sel.setId };
+        const paidCents = sumPurchases(purchases, f, s).paidCents;
+        const previousPaidCents = p(sumPurchases(purchases, f.cmp, s).paidCents);
         return {
           line: line as DashLine,
-          paidCents: sumPurchases(purchases, f, s).paidCents,
-          previousPaidCents: p(sumPurchases(purchases, f.cmp, s).paidCents),
+          paidCents,
+          previousPaidCents,
+          changeBps: changeBpsOf(paidCents, previousPaidCents),
           series: f.buckets.map((b, i) => (buckets[i].beforeData ? null : sumPurchases(purchases, b, s).paidCents)),
         };
       })

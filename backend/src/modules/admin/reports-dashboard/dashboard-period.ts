@@ -139,5 +139,7 @@ export function changeOf(cur: number | null, prev: number | null, isBps: boolean
   if (isBps) return { previous: prev, diffBps: cur === null || prev === null ? null : cur - prev };
   return { previous: prev, deltaBps: cur === null || prev === null ? null : deltaOf(cur, prev).deltaBps };
 }
+/** Variación de una fila (`…_TABLERO` §2): la fórmula de `deltaBps`; `null` si falta alguno o el anterior es 0. */
+export const changeBpsOf = (cur: number | null, prev: number | null): number | null => (cur === null || prev === null ? null : deltaOf(cur, prev).deltaBps);
 /** Redondeo a 1 decimal. */
 export const round1 = (x: number) => Math.round(x * 10) / 10;

@@ -8,6 +8,7 @@
 import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
 import { E2EHarness } from './helpers/e2e-app';
 import { seedE2E } from '../../prisma/seed-e2e';
+import { InventoryDashboardService } from '../../src/modules/admin/reports-dashboard/inventory-dashboard.service';
 import { R, ShipPrepDb } from './helpers/ship-prep-db';
 import { SettingKey } from '../../src/modules/settings/settings.constants';
 import { toMexicoCityDateKey } from '../../src/common/business-days';
@@ -718,6 +719,17 @@ describe('§M4-SHIP.18 — reembolso total de bóveda, guardas de inventario, vi
     expect(rec.status).toBe(200);
     for (const p of a.vo.pieces) expect((await db.piece(p.id)).status).toBe('listed');
     expect((await db.movements(a.vo.pieces.map((p) => p.id))).length).toBe(mvBefore);
+    // §REPORTES-TABLERO-2 §2: sin movimiento, la historia del tablero de Inventario sale de la bitácora; sin ese registro no cuadra.
+    const history = async () => {
+      const svc = h.app.get(InventoryDashboardService) as unknown as { readPieces(): Promise<{ id: string; explained: boolean; live: boolean; changes: { stock: boolean }[] }[]> };
+      return (await svc.readPieces()).filter((x) => a.vo.pieces.some((p) => p.id === x.id));
+    };
+    const inferred = await history();
+    expect(inferred.map((x) => [x.explained, x.live, x.changes[x.changes.length - 1].stock])).toEqual(a.vo.pieces.map(() => [true, true, true]));
+    const log = await h.prisma.auditLog.findFirstOrThrow({ where: { action: 'order.chargeback_inventory', entityId: a.vo.order.id } });
+    await h.prisma.auditLog.update({ where: { id: log.id }, data: { action: 'test.hidden' } });
+    expect((await history()).map((x) => x.explained)).toEqual(a.vo.pieces.map(() => false));
+    await h.prisma.auditLog.update({ where: { id: log.id }, data: { action: 'order.chargeback_inventory' } });
     expect((await db.chargebackInventory(a.vo.order.id, 'recuperada')).status).toBe(409);
     // no_recuperada ⇒ lost con actor; la merma la cuenta UNA vez
     const b = await placedVault('PS61b');

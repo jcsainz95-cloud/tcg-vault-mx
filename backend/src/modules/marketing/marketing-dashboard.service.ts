@@ -11,7 +11,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { firstDataDay } from '../sales-analytics/first-data-day';
 import { addDays, mxRange, type Ymd } from '../sales-analytics/sales-period';
 import { buildBuckets, chartOf, compareInfo, earliestDay, periodOf } from '../admin/reports-dashboard/dashboard-common';
-import { bpsDelta, changeOf, countDelta, DashLimits, FrameQuery, matrixMonths, monthRange, Range, readFrame, SCREEN_LIMITS, scanRange } from '../admin/reports-dashboard/dashboard-period';
+import { bpsDelta, changeBpsOf, changeOf, countDelta, DashLimits, FrameQuery, matrixMonths, monthRange, Range, readFrame, SCREEN_LIMITS, scanRange } from '../admin/reports-dashboard/dashboard-period';
 import { marketingLead } from '../admin/reports-dashboard/dashboard-titles';
 import type { DashOrigin, FunnelStep, MarketingDashboardResponse, MarketingMetric, Unit } from '../admin/reports-dashboard/dashboard.types';
 import { bpsOf } from '../admin/pnl-allocation';
@@ -136,18 +136,28 @@ export class MarketingDashboardService {
         paidOrders: countDelta(cur.paidOrders, p(prev.paidOrders)),
       },
       buckets,
-      funnel: (['sessions', ...FUNNEL] as FunnelStep[]).map((step) => {
-        const of = (r: Range) => (step === 'sessions' ? sessionsOf(r, 'all') : eventsOf(r, step));
-        return { step, count: of(f), previous: p(of(f.cmp)) };
+      funnel: funnelOf(
+        (['sessions', ...FUNNEL] as FunnelStep[]).map((step) => {
+          const of = (r: Range) => (step === 'sessions' ? sessionsOf(r, 'all') : eventsOf(r, step));
+          return { step, count: of(f), previous: p(of(f.cmp)) };
+        }),
+      ),
+      byOrigin: DASH_ORIGINS.map((o) => {
+        const visits = sessionsOf(f, o);
+        const previousVisits = p(sessionsOf(f.cmp, o));
+        const paidOrders = ordersOf(f, o);
+        const previousPaidOrders = p(ordersOf(f.cmp, o));
+        return {
+          origin: o,
+          visits,
+          previousVisits,
+          paidOrders,
+          previousPaidOrders,
+          series: f.buckets.map((b) => sessionsOf(b, o)),
+          changeBps: changeBpsOf(visits, previousVisits),
+          paidOrdersChangeBps: changeBpsOf(paidOrders, previousPaidOrders),
+        };
       }),
-      byOrigin: DASH_ORIGINS.map((o) => ({
-        origin: o,
-        visits: sessionsOf(f, o),
-        previousVisits: p(sessionsOf(f.cmp, o)),
-        paidOrders: ordersOf(f, o),
-        previousPaidOrders: p(ordersOf(f.cmp, o)),
-        series: f.buckets.map((b) => sessionsOf(b, o)),
-      })),
       matrix: { months, rows: keys.map((key) => ({ key, values: monthValues.map((v) => v[key]), change: changeOf(cur[key], p(prev[key]), key === 'conversion') })) },
       titles: {
         lead: marketingLead({ measured: ga4 !== null, visits: cur.visits, previous: p(prev.visits), compare: f.mode, basis: compare.basis }),
@@ -159,6 +169,14 @@ export class MarketingDashboardService {
       },
     };
   }
+}
+
+/** §8: variación contra la comparación y `passBps` = paso ÷ el anterior (`null` en el primero o si el anterior es 0). */
+export function funnelOf(steps: { step: FunnelStep; count: number | null; previous: number | null }[]): MarketingDashboardResponse['funnel'] {
+  return steps.map((s, i) => {
+    const before = i === 0 ? null : steps[i - 1].count;
+    return { ...s, changeBps: changeBpsOf(s.count, s.previous), passBps: before && s.count !== null ? bpsOf(s.count, before) : null };
+  });
 }
 
 /** El referente de la visita se guarda sin dominio (`VisitReferrer`): esos asistentes también son «IA». */

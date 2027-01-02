@@ -111,6 +111,13 @@ describe('§REPORTES-TABLERO-2 — exportación y Marketing (Postgres)', () => {
     expect(rowOf(wb, 'Operación', 'Envíos que entran')![1]).toBe(ops.figures.shipmentsIn.value);
     for (const b of ops.buckets) expect(rowOf(wb, 'Operación', b.from)![2]).toBe(b.values.shipmentsIn ?? 'no disponible');
     eq(rowOf(wb, 'Operación', 'Lo que deja el envío (incluye guías de compras a vendedores)')![1], ops.figures.shippingResultCents!.cents);
+    // §8: las variaciones por fila viajan al libro (número en %, o «no disponible»).
+    const bps = (v: number | null) => (v === null ? 'no disponible' : v / 10000);
+    const names: Record<string, string> = { sealed: 'Sellado', raw: 'Sueltas', graded: 'Gradeadas', accessory: 'Accesorios', unassigned: 'Sin línea' };
+    for (const l of fin.byLine) expect(rowOf(wb, 'Finanzas', names[l.line])!.slice(5, 8)).toEqual([bps(l.changeBps), bps(l.grossProfitChangeBps), bps(l.marginDiffBps)]);
+    for (const l of buy.byLine) expect(rowOf(wb, 'Compras', names[l.line])![3]).toBe(bps(l.changeBps));
+    for (const l of inv.byLine) expect([rowOf(wb, 'Inventario', names[l.line])![3], rowOf(wb, 'Inventario', names[l.line])![6]]).toEqual([bps(l.costChangeBps), bps(l.piecesChangeBps)]);
+    expect(rowOf(wb, 'Ventas', 'Pedidos de quien regresa')![3]).toBe(bps(fin.customers.returningChangeBps));
     expect(n).toBeGreaterThanOrEqual(50);
     const money = cells(wb).filter((c) => c.fmt === '"$"#,##0.00');
     expect(money.length).toBeGreaterThanOrEqual(50);

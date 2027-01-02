@@ -16,10 +16,10 @@ import { collectionsOf } from '../pnl-lines';
 import { ReportSettingsService } from '../reports-a/report-settings.service';
 import { ReportsAService } from '../reports-a/reports-a.service';
 import { buildBuckets, chartOf, compareInfo, earliestDay, periodOf, readFilters } from './dashboard-common';
-import { bpsDelta, changeOf, countDelta, DashLimits, matrixMonths, moneyDelta, monthRange, Range, readFrame, round1, SCREEN_LIMITS, scanRange } from './dashboard-period';
+import { bpsDelta, changeBpsOf, changeOf, countDelta, DashLimits, matrixMonths, moneyDelta, monthRange, Range, readFrame, round1, SCREEN_LIMITS, scanRange } from './dashboard-period';
 import { matches, PnlCell, readPnlCells, Selection, sumCells } from './dashboard-scan';
 import { inventoryLead } from './dashboard-titles';
-import { inStockAt, isStock, MovementFact, PieceHistory, pieceHistory, unavailableAt } from './inventory-history';
+import { inStockAt, isStock, MovementFact, PieceHistory, pieceHistory, unavailableAt, type MovementRow, withRecoveries } from './inventory-history';
 import type { DashboardQuery } from './finance-dashboard.service';
 import type { DashDemandRow, DashLine, InventoryDashboardResponse, InventoryMetric, Unit } from './dashboard.types';
 
@@ -56,21 +56,41 @@ export class InventoryDashboardService {
   ) {}
 
   private async readPieces(): Promise<Piece[]> {
-    const [items, movements] = await Promise.all([
+    const [items, movements, recoveries] = await Promise.all([
       this.prisma.inventoryItem.findMany({
         select: { id: true, createdAt: true, status: true, ownerType: true, productType: true, cardId: true, sealedProductId: true, acquisitionCostCents: true },
       }),
       this.prisma.inventoryMovement.findMany({
         where: { OR: [{ fromStatus: { not: null } }, { toStatus: { not: null } }] },
-        select: { itemId: true, fromStatus: true, toStatus: true, createdAt: true },
+        select: { itemId: true, fromStatus: true, toStatus: true, createdAt: true, reason: true },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      }),
+      this.prisma.auditLog.findMany({
+        where: { action: 'order.chargeback_inventory', after: { path: ['outcome'], equals: 'recuperada' } },
+        select: { after: true, createdAt: true },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       }),
     ]);
-    const byItem = new Map<string, MovementFact[]>();
+    const recoveredAt = new Map<string, Date[]>();
+    for (const log of recoveries) {
+      const ids = (log.after as { inventoryItemIds?: unknown } | null)?.inventoryItemIds;
+      for (const id of Array.isArray(ids) ? ids : []) {
+        if (typeof id !== 'string') continue;
+        recoveredAt.set(id, [...(recoveredAt.get(id) ?? []), log.createdAt]);
+      }
+    }
+    const rawByItem = new Map<string, MovementRow[]>();
     for (const m of movements) {
-      const list = byItem.get(m.itemId) ?? [];
-      list.push({ day: toMexicoCityDateKey(m.createdAt), fromStatus: m.fromStatus, toStatus: m.toStatus });
-      byItem.set(m.itemId, list);
+      const list = rawByItem.get(m.itemId) ?? [];
+      list.push(m);
+      rawByItem.set(m.itemId, list);
+    }
+    const byItem = new Map<string, MovementFact[]>();
+    for (const [itemId, rows] of rawByItem) {
+      byItem.set(
+        itemId,
+        withRecoveries(rows, recoveredAt.get(itemId) ?? []).map((m) => ({ day: toMexicoCityDateKey(m.createdAt), fromStatus: m.fromStatus, toStatus: m.toStatus })),
+      );
     }
     const refs = items.map((i) => ({ line: i.productType as LineKey, cardId: i.cardId, sealedProductId: i.sealedProductId }));
     const setOf = await collectionsOf(this.prisma, refs);
@@ -202,6 +222,8 @@ export class InventoryDashboardService {
         monthsOfInventory: monthsOfInventory(f.to, s),
         costSeries: f.buckets.map((bk) => (owner ? (at(bk.to, s)?.cost ?? null) : null)),
         pieceSeries: f.buckets.map((bk) => at(bk.to, s)?.pieces ?? null),
+        costChangeBps: owner ? changeBpsOf(a?.cost ?? null, b?.cost ?? null) : null,
+        piecesChangeBps: changeBpsOf(a?.pieces ?? null, b?.pieces ?? null),
       };
     });
 

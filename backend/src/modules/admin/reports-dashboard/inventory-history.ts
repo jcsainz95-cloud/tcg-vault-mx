@@ -48,6 +48,34 @@ export function pieceHistory(createdDay: string, currentStock: boolean, movement
   return { createdDay, explained, initial: initial ?? currentStock, changes };
 }
 
+/** Un movimiento tal como está en la base (en orden cronológico). */
+export interface MovementRow {
+  createdAt: Date;
+  fromStatus: InventoryStatus | null;
+  toStatus: InventoryStatus | null;
+  reason: string;
+}
+
+/**
+ * §REPORTES-TABLERO-2 §2: la bóveda reembolsada `recuperada` no escribe movimiento (§M4-SHIP.18.5). La entrada se infiere de
+ * la bitácora (`recoveredAt` = fechas de los registros que nombran la pieza, ascendentes): hecho `picking→listed` con la fecha
+ * del PRIMER registro posterior a su `refund_return`, si desde entonces no hay un movimiento propio que la metiera.
+ * ⛔ Nunca la fecha del reembolso.
+ */
+export function withRecoveries(movements: readonly MovementRow[], recoveredAt: readonly Date[]): MovementRow[] {
+  const out = [...movements];
+  for (const returned of movements.filter((m) => m.reason === 'refund_return')) {
+    const at = recoveredAt.find((d) => d >= returned.createdAt);
+    if (!at) continue;
+    const since = out.slice(out.indexOf(returned) + 1).filter((m) => m.createdAt <= at);
+    if (since.some((m) => m.toStatus !== null && isStock(m.toStatus) && m.fromStatus !== m.toStatus)) continue;
+    const fact: MovementRow = { createdAt: at, fromStatus: 'picking', toStatus: 'listed', reason: 'inferred_recovery' };
+    const next = out.findIndex((m) => m.createdAt > at);
+    out.splice(next < 0 ? out.length : next, 0, fact);
+  }
+  return out;
+}
+
 export function inStockAt(h: PieceHistory, day: string): boolean {
   if (day < h.createdDay) return false;
   let state = h.initial;

@@ -17,6 +17,7 @@ import { ReportSettingsService } from '../reports-a/report-settings.service';
 import { ReportsFinanceService } from '../reports-finance.service';
 import { compareInfo, periodOf, readFilters, setNames } from './dashboard-common';
 import {
+  changeBpsOf,
   changeOf,
   countDelta,
   bpsDelta,
@@ -252,6 +253,9 @@ export class FinanceDashboardService {
         marginBps: a.marginBps,
         previous: { netSalesCents: p(b.netSalesCents), grossProfitCents: p(b.grossProfitCents), marginBps: p(b.marginBps) },
         series: f.buckets.map((bk, i) => (buckets[i].beforeData ? null : columnOf(sumCells(cells, bk, s)).netSalesCents)),
+        changeBps: changeBpsOf(a.netSalesCents, p(b.netSalesCents)),
+        grossProfitChangeBps: changeBpsOf(a.grossProfitCents, p(b.grossProfitCents)),
+        marginDiffBps: bpsDelta(a.marginBps, p(b.marginBps)).diffBps,
       };
     }).filter((l) => l.line !== 'unassigned' || l.netSalesCents !== 0 || l.grossProfitCents !== 0 || !!l.previous.netSalesCents || l.series.some((x) => !!x));
 
@@ -294,6 +298,8 @@ export class FinanceDashboardService {
       previousReturningOrders: p(prevReturning),
       previousNewOrders: p(chosenPrev.length - prevReturning),
       returningBps: chosen.length ? bpsOf(returningOrders, chosen.length) : null,
+      returningChangeBps: changeBpsOf(returningOrders, p(prevReturning)),
+      newChangeBps: changeBpsOf(chosen.length - returningOrders, p(chosenPrev.length - prevReturning)),
     };
 
     // ── puentes y cascada ──
@@ -410,7 +416,10 @@ function productsOf(cur: Selected, prev: Selected, noBase: boolean): FinanceDash
   const before = acc(prev);
   return [...acc(cur).values()]
     .sort((a, b) => b.netSalesCents - a.netSalesCents || b.pieces - a.pieces || (a.key < b.key ? -1 : 1))
-    .map((x) => ({ ...x, previousNetSalesCents: noBase ? null : (before.get(x.key)?.netSalesCents ?? 0) }));
+    .map((x) => {
+      const previousNetSalesCents = noBase ? null : (before.get(x.key)?.netSalesCents ?? 0);
+      return { ...x, previousNetSalesCents, changeBps: changeBpsOf(x.netSalesCents, previousNetSalesCents) };
+    });
 }
 
 /** §2 «Puente de ventas»: sin `line`, un paso por línea; con `line`, por colección (3 mayores + «Otras» + «Sin colección»). */
