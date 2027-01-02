@@ -2,14 +2,16 @@
  * §CREDITO-TIENDA §14 (criterios 31-36) — «Qué ve marketing», contra Postgres real y por HTTP: la venta vale lo mismo con
  * tarjeta, mixto o 100 % crédito. Reloj FIJO (miércoles 2037-05-20 CDMX); nadie más siembra en 2037-05. GA4 es un doble.
  * Mutaciones que deben ponerlo rojo: a6 exigiendo PaymentIntent; a6 contando cualquier pedido con crédito; quitar
- * `amountBasis`; quitar la nota de monto; sumar en a3 solo la parte en efectivo.
+ * `amountBasis`; quitar la nota de monto; sumar en a3 solo la parte en efectivo; quitar de `SALE_VALUE_TABLES` una tabla con MX$ de ventas.
  */
 import { randomBytes } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { E2EHarness } from './helpers/e2e-app';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { MeasurementService } from '../../src/modules/measurement/measurement.service';
-import { MarketingExternalSources } from '../../src/modules/marketing/marketing-external-sources';
+import { Ga4ReportSpec, MarketingExternalSources } from '../../src/modules/marketing/marketing-external-sources';
+import { FUNNEL_EVENTS, GA4_SPECS } from '../../src/modules/marketing/marketing-ga4';
+import { MARKETING_SCREENS } from '../../src/modules/marketing/marketing-period';
 import { PrismaService } from '../../src/prisma/prisma.service';
 
 jest.setTimeout(90_000);
@@ -21,7 +23,12 @@ const mx = (day: string) => new Date(`${day}T18:00:00.000Z`);
 const NOTE = 'Los MX$ de ventas son el valor de lo vendido, se pague como se pague (también con crédito en tienda); no son el dinero cobrado.';
 
 type Row = Record<string, unknown>;
-type Table = { id: string; rows: Row[]; measured: boolean; notes?: string[] };
+type Table = { id: string; columns: { labelEs: string; kind: string }[]; rows: Row[]; measured: boolean; notes?: string[] };
+/** Tablas con MX$ que NO son de ventas: a3 es lo ofertado y pagado a quien vende (§14.4, con su propia nota). */
+const NOT_SALES = ['a3'];
+/** Columna `money`, o MX$/MXN en una cabecera o en una celda de texto (r1 nombra sus MX$ en la fila). */
+const hasMoney = (t: Table) =>
+  t.columns.some((c) => c.kind === 'money' || /MX\$|MXN/.test(c.labelEs)) || t.rows.some((r) => Object.values(r).some((v) => typeof v === 'string' && /MX\$|MXN/.test(v)));
 
 interface Pay {
   cents: number;
@@ -41,6 +48,14 @@ describe('E2E — §CREDITO-TIENDA §14 qué ve marketing', () => {
   const orderIds: string[] = [];
   const requestIds: string[] = [];
   let n = 0;
+  /** El doble de GA4 va vacío salvo donde se pide un evento de cada paso del embudo (criterio 32). */
+  let ga4Events = false;
+  const ga4Rows = (spec: Ga4ReportSpec) => {
+    if (!ga4Events) return [];
+    if (spec === GA4_SPECS.events) return FUNNEL_EVENTS.map((e) => ({ dimensions: [e], metrics: [1] }));
+    if (spec === GA4_SPECS.funnelSessions) return [{ dimensions: [], metrics: [1, 1] }];
+    return [];
+  };
 
   const order = async (day: string, p: Pay) => {
     const tag = `${RUN}-${++n}`;
@@ -96,7 +111,7 @@ describe('E2E — §CREDITO-TIENDA §14 qué ve marketing', () => {
     const external = {
       ga4Configured: () => true,
       searchConsoleConfigured: () => false,
-      ga4Report: async () => ({ ok: true, rows: [] }),
+      ga4Report: async (spec: Ga4ReportSpec) => ({ ok: true, rows: ga4Rows(spec) }),
       searchConsoleTotals: async () => ({ ok: false }),
     };
     h = await E2EHarness.create((b) =>
@@ -129,6 +144,7 @@ describe('E2E — §CREDITO-TIENDA §14 qué ve marketing', () => {
   });
 
   afterEach(async () => {
+    ga4Events = false;
     await drop();
   });
 
@@ -146,7 +162,11 @@ describe('E2E — §CREDITO-TIENDA §14 qué ve marketing', () => {
     expect(paid.amountBasis).toBe('sale_value');
   });
 
-  it('criterio 32: día con un solo pedido ⇒ las tres respuestas son idénticas con tarjeta, mixto o 100 % crédito (a1 = a6)', async () => {
+  it.each([
+    ['GA4 vacío', false],
+    ['GA4 con un evento de cada paso', true],
+  ])('criterio 32 (%s): día con un solo pedido ⇒ las tres respuestas son idénticas con tarjeta, mixto o 100 % crédito (a1 = a6)', async (_n, events) => {
+    ga4Events = events;
     const views = [];
     for (const p of [CARD(5900), MIXED(5900, 500), CREDIT(5900)]) {
       await order('2037-05-14', p);
@@ -157,6 +177,9 @@ describe('E2E — §CREDITO-TIENDA §14 qué ve marketing', () => {
     for (const v of views) {
       expect(byId(v.a).a1.rows[0]).toMatchObject({ pedidos: 1, mxn: 59 });
       expect(a6(v.a)).toEqual([1, 1]);
+      if (events) {
+        expect(byId(v.a).a5.rows.map((r) => [r.paso, r.n])).toEqual(['Sesiones', ...FUNNEL_EVENTS, 'Compras (BD)'].map((paso) => [paso, 1]));
+      }
     }
     expect(mixed).toEqual(card);
     expect(credit).toEqual(card);
@@ -191,6 +214,19 @@ describe('E2E — §CREDITO-TIENDA §14 qué ve marketing', () => {
     }
     const text = JSON.stringify([full, panel]);
     for (const secreto of ['creditApplied', 'storeCredit', '1234', '12.34', '4666', '46.66']) expect(text).not.toContain(secreto);
+  });
+
+  it('candado §14.2: toda tabla medida del panel con MX$ de ventas lleva la nota de monto', async () => {
+    const money = new Map<string, Table>();
+    for (const s of MARKETING_SCREENS) {
+      for (const period of [WEEK, 'month=2037-04']) {
+        const { tables } = (await get(`panel?pantalla=${s}&${period}`, adminJwt)) as { tables: Table[] };
+        for (const t of tables) if (t.measured && hasMoney(t) && !NOT_SALES.includes(t.id)) money.set(`${t.id} ${period}`, t);
+      }
+    }
+    // Si la detección se quedara ciega, el candado pasaría sin mirar nada.
+    for (const id of ['a1', 'a2', 'b1', 'b2', 'b3', 'd1', 'g1', 'r1']) expect([...money.keys()]).toContain(`${id} ${WEEK}`);
+    expect([...money].filter(([, t]) => !t.notes?.includes(NOTE)).map(([k]) => k)).toEqual([]);
   });
 
   it('criterio 36: a3 «pagado» suma una solicitud en efectivo 1000 y una en crédito 1100 = 2100, cada una una vez', async () => {
