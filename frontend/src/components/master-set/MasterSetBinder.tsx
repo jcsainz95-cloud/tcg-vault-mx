@@ -46,6 +46,7 @@ import { FinishBand } from '@/components/domain/FinishMark';
 import { RarityLabel } from '@/components/domain/RarityLabel';
 import { CardDetailModal } from '@/components/domain/CardDetailModal';
 import { CardCode } from '@/components/domain/CardCode';
+import { CreditQuoteLine } from '@/components/domain/store-credit/CreditQuoteLine';
 import { SetCode } from '@/components/domain/SetCode';
 import { cn } from '@/lib/cn';
 import { HuntMarkMicro } from '@/components/domain/LogoTcgHunt';
@@ -1095,11 +1096,14 @@ function SellPriceBlock({
   pending,
   fallback,
   labelOnly,
+  creditCents,
 }: {
   market: string | null;
   price: string | null;
   pending: boolean;
   fallback: string | null;
+  /** §CREDITO-TIENDA: ausente/`null` ⇒ la teja de siempre. */
+  creditCents?: number | null;
   /** §BUYLIST-ES-VISIBLE: los precios van en los dos botones de abajo; aquí solo el rótulo «Te pagamos». */
   labelOnly?: boolean;
 }) {
@@ -1127,6 +1131,7 @@ function SellPriceBlock({
       {!labelOnly && (
         <dd className="mt-0 whitespace-nowrap font-mono tabular-nums text-[15px] text-text">
           {pending ? <span className="text-accent">{t('quoterPending')}</span> : price}
+          <CreditQuoteLine cents={creditCents} className="whitespace-normal" />
         </dd>
       )}
     </dl>
@@ -1195,6 +1200,8 @@ function QuoterTile({
       pending={pending}
       fallback={!pending && price == null ? t('quoterUnavailable') : null}
       labelOnly={twoPrices}
+      // §CREDITO-TIENDA: con dos precios el servidor solo manda el crédito del inglés: no se pinta.
+      creditCents={twoPrices || pending || price == null ? null : variant.quote?.creditPriceCents}
     />
   );
   // P-42: marca textual «En el carrito» (doble canal del sombreado); con dos precios dice en qué idioma quedó (M-2).

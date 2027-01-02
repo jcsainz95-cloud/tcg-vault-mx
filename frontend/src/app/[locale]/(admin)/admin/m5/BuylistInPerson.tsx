@@ -12,7 +12,7 @@ import type { AdminBuylistDTO } from '@/types/contract';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
-import { useErrorMessage } from '@/components/ui/QueryState';
+import { useStoreCreditError } from '@/components/domain/store-credit/useStoreCreditError';
 
 /** Estados en los que el dueño puede marcar o quitar la marca (contrato PERSONA §1.2); el servidor manda con su 409. */
 const MARKABLE = new Set(['ofertada', 'aceptada']);
@@ -36,7 +36,7 @@ export function InPersonTag({ deliveryMode, className }: { deliveryMode?: string
 /** Mensaje de un error de la función: copy propio por código; si no, el catálogo de siempre. */
 export function usePersonaError() {
   const t = useTranslations('admin.m5.persona.errors');
-  const getError = useErrorMessage('operator');
+  const getError = useStoreCreditError('operator');
   return (e: unknown): string => {
     const code = e instanceof ApiClientError ? e.code : null;
     return code && t.has(code) ? t(code) : getError(e);

@@ -27,6 +27,7 @@ import { applyVaultAccessoryRefund, guardVaultAccessoryRefund, lockBundleLines, 
 import { FullRefundService, VaultPieceState } from '../payments/refunds/full-refund.service';
 import { NON_FAILED, PaymentRefundDTO, RefundLedgerService } from '../payments/refunds/refund-ledger.service';
 import { ACCEPTED_SHIPPED_REFUND_REASONS } from '../../common/business-rules';
+import { refundCreditContext, paymentRefundChain, splitSequence } from '../payments/refunds/refund-credit';
 import { DeliveredRefundView, deliveredLinesOf, deliveredRefundDecision, deliveredRefundViewOf, parseItemDeliveredBody } from './item-delivered-refund';
 import { OrderAccessoryLineDTO, accessoryDeliveredRefundOf } from './accessory-lines-view';
 import { AccessoryLineMirrorDTO, accessoryLinesMirror } from './order-customer-mirror';
@@ -99,6 +100,29 @@ export class OrderRefundService {
     }));
   }
 
+  /**
+   * 💰 §CREDITO-TIENDA §6 — `refundTotals` y `refundPreview` del panel (`null` en un pedido sin crédito). Solo lectura.
+   * `refundTotals`: lo ya devuelto O comprometido, con los `R`/`C` de §4. `refundPreview`: el reparto de lo que devolvería
+   * «Reembolsar» ahora, con la misma cuenta que `requestFullRefund` y `createRows`; `null` si no queda nada.
+   */
+  async creditRefundView(orderId: string): Promise<{
+    refundTotals: { cardCents: number; creditCents: number } | null;
+    refundPreview: { cardCents: number; creditCents: number } | null;
+  }> {
+    const order = await this.prisma.order.findUnique({ where: { id: orderId } });
+    const db = this.prisma as unknown as Prisma.TransactionClient;
+    const key = `order-full:${orderId}`;
+    const chain = paymentRefundChain({ id: key, idempotencyKey: key });
+    const ctx = order?.creditAppliedCents ? await refundCreditContext(db, orderId, { reclaim: [chain] }) : null;
+    if (!order || !ctx) return { refundTotals: null, refundPreview: null };
+    const refundTotals = { cardCents: ctx.priorCents - ctx.priorCreditCents, creditCents: ctx.priorCreditCents };
+    const nonFailed = await this.prisma.paymentRefund.findMany({ where: { orderId, ...NON_FAILED } });
+    const { amountCents } = orderFullRefundComponents(order, [...nonFailed, ...ctx.extraRows]);
+    if (amountCents <= 0) return { refundTotals, refundPreview: null };
+    const [split] = splitSequence(ctx, [amountCents], [chain]);
+    return { refundTotals, refundPreview: { cardCents: split.cardCents, creditCents: split.creditCents } };
+  }
+
   async requestFullRefund(
     orderId: string,
     dto: { reason: string; confirmPiecesWithCustomer?: boolean; shippedReason?: unknown },
@@ -108,7 +132,9 @@ export class OrderRefundService {
     const shippedReason = dto.shippedReason === undefined || dto.shippedReason === null ? null : assertShippedReason('shippedReason', dto.shippedReason);
     const order = await this.prisma.order.findUnique({ where: { id: orderId } });
     if (!order) throw BusinessException.notFound();
-    if (!order.stripePaymentIntentId) {
+    // §CREDITO-TIENDA §4: una orden pagada 100 % con crédito no tiene PaymentIntent y todo vuelve a crédito.
+    const allCredit = order.totalCents > 0 && (order.creditAppliedCents ?? 0) >= order.totalCents;
+    if (!order.stripePaymentIntentId && !allCredit) {
       throw BusinessException.validation('VALIDATION_ERROR', 'Order has no payment intent');
     }
     if (order.status !== 'settled') {
@@ -145,7 +171,9 @@ export class OrderRefundService {
           throw BusinessException.conflict('CONFLICT', 'Order is no longer settled', { status: locked.status });
         }
         const nonFailed = await tx.paymentRefund.findMany({ where: { orderId, ...NON_FAILED } });
-        const components = orderFullRefundComponents(order, nonFailed);
+        // §CREDITO-TIENDA §4: en una orden con crédito, el remanente resta además manuales vivas y crédito ya abonado.
+        const creditCtx = await refundCreditContext(tx, orderId);
+        const components = orderFullRefundComponents(order, [...nonFailed, ...(creditCtx?.extraRows ?? [])]);
         if (components.amountCents <= 0) {
           throw BusinessException.conflict('CONFLICT', 'Nothing left to refund on this order', { refundedCents: order.totalCents - components.amountCents });
         }

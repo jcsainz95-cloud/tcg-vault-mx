@@ -1533,6 +1533,8 @@ export interface UnavailableCartItemDTO {
 }
 
 export interface CheckoutQuoteResponse {
+  /** §CREDITO-TIENDA §6: `null`/ausente ⇒ sin saldo (o servidor anterior): no se pinta nada. */
+  storeCredit?: StoreCreditQuoteDTO | null;
   items: OrderItemPreview[];
   breakdown: BreakdownDTO;
   /** SIEMPRE presente (v1.21.3); `[]` cuando todo el carrito resuelve. */
@@ -1552,6 +1554,8 @@ export interface CheckoutQuoteResponse {
 }
 
 export interface CheckoutSessionResponse {
+  /** §CREDITO-TIENDA §6: con `cardCents = 0` NO viaja `stripe` (ya quedó pagado). */
+  storeCredit?: StoreCreditSplitDTO | null;
   orderId: string;
   /** v1.68 (§4-R.2): folio legible; ya viajaba en §4-G.2 y ahora también aquí. */
   orderNumber?: string;
@@ -1618,6 +1622,8 @@ export interface OrderSummaryDTO {
 }
 
 export interface OrderDetailDTO {
+  /** §CREDITO-TIENDA §6: cómo se pagó (crédito / tarjeta). */
+  storeCredit?: StoreCreditSplitDTO | null;
   id: string;
   /** D9: marca de convención de la comisión (ver `FeeConvention`). Opcional en el tipo mientras el servidor la publica. */
   feeConvention?: FeeConvention;
@@ -1673,6 +1679,9 @@ export interface CustomerOrderVaultPieceDTO {
 }
 export interface CustomerOrderManualRefundDTO {
   amountCents: number;
+  /** §CREDITO-TIENDA §6: parte en crédito y parte que se transfiere. */
+  creditCents?: number;
+  transferCents?: number;
   /** `_4` §4.1: solo se mandan devoluciones ya pagadas (`paid`); pendientes y canceladas no existen para el cliente. */
   state: 'paid';
 }
@@ -2785,6 +2794,10 @@ export type CustomerOrderAccessoryLineDTO = Omit<OrderAccessoryLineDTO, 'deliver
 };
 /** §BOVEDA-WA-ACC_4 §4.2: reembolso del pedido visto por el cliente (monto y estado; ⛔ nota, actor, ids de Stripe). */
 export interface CustomerOrderRefundDTO {
+  /** §CREDITO-TIENDA §6: la parte que NO es crédito (tarjeta o transferencia). */
+  cardCents?: number;
+  /** §CREDITO-TIENDA §6: la parte de `amountCents` que volvió como crédito. */
+  creditCents?: number;
   amountCents: number;
   state: 'pending' | 'succeeded' | 'failed';
   kind: string;
@@ -2927,6 +2940,10 @@ export interface CustomerRefDTO {
 
 /** Una fila del libro de reembolsos (§M4-SHIP.3). ⛔ Sin componentes ni CLABE: es la proyección admin. */
 export interface PaymentRefundDTO {
+  /** §CREDITO-TIENDA §6: la parte que NO es crédito (tarjeta o transferencia). */
+  cardCents?: number;
+  /** §CREDITO-TIENDA §4: la parte de `amountCents` que volvió como crédito. */
+  creditCents?: number;
   id: string;
   kind: PaymentRefundKind;
   status: PaymentRefundStatus;
@@ -3230,6 +3247,8 @@ export interface CaseRefundPreviewDTO {
   shipmentFeeCents: number;
   stripeCents: number | null;
   manualCents: number | null;
+  /** §CREDITO-TIENDA §4: lo que vuelve como crédito (`stripeCents`/`manualCents` ya lo excluyen). */
+  creditCents?: number | null;
   closesShipment: boolean;
   customerHasClabe: boolean;
 }
@@ -3263,6 +3282,9 @@ export interface VoidCaseResponse {
 
 // ---- Cubeta «Reembolsos manuales (SPEI)» (§M4-SHIP.15.13 + §M4-SHIP.17.3/.8) ----
 export interface ManualRefundDTO {
+  /** §CREDITO-TIENDA §6: parte en crédito y parte que se transfiere (las dos del servidor). */
+  creditCents?: number;
+  transferCents?: number;
   id: string;
   source: ManualRefundSource;
   status: ManualRefundStatus;
@@ -3314,6 +3336,9 @@ export interface WithdrawalDeliveredPreviewDTO {
   confirmAboveCents: number;
   limitCents: number;
   confirmation: 'none' | 'reinforced' | 'blocked' | null;
+  /** §CREDITO-TIENDA §4: de `amountCents`, lo que vuelve como crédito y lo que se transfiere (solo con monto). */
+  creditCents?: number;
+  transferCents?: number;
 }
 /** v1.82 (§PNL.3) — `POST /admin/manual-refunds/withdrawal-delivered`. El monto LO CAPTURA el dueño. */
 export interface CreateWithdrawalDeliveredRefundRequest {
@@ -3523,6 +3548,8 @@ export interface ChargebackInventoryResponse {
  * «MX$NaN» en producción y tsc no lo veía. Declarado a mano para que un lector de `o.totalCents` NO compile.
  */
 export interface AdminOrderDetailDTO {
+  /** §CREDITO-TIENDA §6: cómo se pagó (crédito / tarjeta). */
+  storeCredit?: StoreCreditSplitDTO | null;
   id: string;
   userId: string | null;
   status: OrderStatus;
@@ -3574,6 +3601,10 @@ export interface AdminOrderDetailDTO {
   customer?: CustomerRefDTO | null;
   refundedCents?: number; // Σ Stripe `submitted|succeeded`
   manualRefundedCents?: number; // Σ SPEI `paid` (solo super_admin)
+  /** §CREDITO-TIENDA §6: reparto de lo ya devuelto. `null` sin crédito. */
+  refundTotals?: { cardCents: number; creditCents: number } | null;
+  /** §CREDITO-TIENDA §6: reparto de lo que devolvería «Reembolsar» ahora. Informativo. */
+  refundPreview?: { cardCents: number; creditCents: number } | null;
   refunds?: PaymentRefundDTO[];
   manualRefunds?: ManualRefundDTO[]; // solo super_admin
   items?: (Omit<OrderItemDTO, 'refund'> & {
@@ -3655,6 +3686,8 @@ export interface CustomerOrderShipmentDTO {
 // NO selecciona regla — solo elige DE QUÉ VARIANTE se lee el mercado (v2.0, §4.36.10).
 // v2.0 (P-48): `rarity` se CONSERVA como dato INFORMATIVO del catálogo — el monto NO depende de ella.
 export interface BuylistQuoteResponse {
+  /** §CREDITO-TIENDA: oferta en crédito de esta línea (del servidor; `null`/ausente ⇒ sin crédito). */
+  creditPriceCents?: number | null;
   rarity: string;
   finish: Finish;
   // v1.30 (§4.29): eco del `productId` (TCGplayer) cuando se cotizó un PRODUCTO SEPARADO
@@ -3713,6 +3746,8 @@ export interface BuylistQuoteItemDTO {
 // Payload de éxito por ítem = MISMO shape que la respuesta de POST /buylist/quote por-carta.
 // `rarity` puede ser null (p. ej. sellado sin rareza); el resto espeja BuylistQuoteResponse.
 export interface BuylistQuotePayload {
+  /** §CREDITO-TIENDA (ver `BuylistQuoteResponse.creditPriceCents`). */
+  creditPriceCents?: number | null;
   rarity: string | null;
   finish: Finish;
   // v1.30 (§4.29): eco del `productId` cotizado (snapshot). Ausente ⇒ línea de set_base.
@@ -3791,6 +3826,8 @@ export interface BuylistBatchQuoteResponse {
 // ✅ Resta AUTORIZADA en cliente: `faltante = minimumRequestCents − totalCarrito`.
 // ⛔ Resta PROHIBIDA: `neto ≈ total − tarifa` (además de imposible: la tarifa no viaja).
 export interface BuylistQuotePolicyDTO {
+  /** §CREDITO-TIENDA: `null`/ausente ⇒ crédito apagado o servidor anterior: no se pinta nada. */
+  storeCredit?: { bonusPct: number } | null;
   minimumRequestCents: number;
   /**
    * §BUYLIST-ES (F1/F2, docs/API_CONTRACT_BUYLIST_ES.md §1): ADITIVOS. Ausentes o `false` ⇒ la UI NO pinta nada
@@ -4069,6 +4106,10 @@ export interface SellRequestDTO {
  * listado pueda leer un `offer` que el servidor no manda — y que el compilador lo diga.
  */
 export interface SellRequestDetailDTO extends SellRequestDTO {
+  /** §CREDITO-TIENDA §6: cómo se le paga. Ausente ⇒ servidor anterior (transferencia). */
+  payoutMethod?: SellPayoutMethod;
+  /** §CREDITO-TIENDA §6: las cifras en crédito; `null`/ausente ⇒ esta oferta no tiene crédito. */
+  storeCredit?: SellStoreCreditDTO | null;
   /**
    * `null` salvo con la oferta EMITIDA. ⚠️ **Opcional a propósito**, aunque el contrato lo
    * declare siempre presente: durante el despliegue incremental del ciclo un backend anterior
@@ -4527,6 +4568,8 @@ export interface MasterSetVariantDTO {
     /** §BALL: versiones con patrón de la carta, cada una con su `productId` (= `cardProductId` del producto) y su oferta en `versions[]`. */
     patternOptions?: BuylistPatternDTO[];
     versions?: BuylistVersionDTO[];
+    /** §CREDITO-TIENDA: pasa tal cual del batch (del idioma cotizado, inglés). */
+    creditPriceCents?: number | null;
   } | null;
   // v1.22-2-finish-display (N-16): espejo de conveniencia = (finish ∈ displayFinishes de la celda).
   // Es la variante que el render PLANO pinta (una tarjeta por variante `displayed===true`). Opcional
@@ -5192,6 +5235,8 @@ export interface GradedInventoryResponse {
 // `remainingQty` = targetQty − acquiredQty (piso 0; null sin objetivo) — dato motivacional, no
 // compromiso contractual de compra (el flujo de venta sigue siendo el normal).
 export interface PublicBountyDTO {
+  /** §CREDITO-TIENDA: el bounty pagado en crédito. */
+  creditPriceCents?: number | null;
   cardId: string;
   name: string;
   number: string;
@@ -5944,6 +5989,8 @@ export type BuylistReviseReasonCode = 'condition_mismatch' | 'wrong_card' | 'oth
 /** `cancelled` = el dueño aprobó/rechazó la carta con la baja pendiente: la propuesta se RETIRÓ (anexo §3.2). */
 export type BuylistRevisionState = 'pending' | 'accepted' | 'declined' | 'expired' | 'cancelled';
 export interface BuylistRevisionDTO {
+  /** §CREDITO-TIENDA §6: el neto EN CRÉDITO que quedaría si acepta (lo calcula el servidor). */
+  creditNetIfAcceptedCents?: number | null;
   state: BuylistRevisionState;
   proposedCents: number | null;
   previousCents: number | null;
@@ -6000,6 +6047,9 @@ export interface InboundCarrierDTO {
 }
 
 export interface AdminBuylistDTO {
+  /** §CREDITO-TIENDA §6: elección del vendedor (el panel la ve, no la cambia). */
+  payoutMethod?: SellPayoutMethod;
+  storeCredit?: SellStoreCreditDTO | null;
   id: string;
   userId: string;
   // v1.18-buylist-rejects: identidad legible del vendedor (join a User). Opcional por
@@ -7523,6 +7573,10 @@ export interface UserAuditEntryDTO {
 
 // ---- M10: Config (diales) y bitácora (contrato §M10) ----
 export interface SettingsDTO {
+  /** §CREDITO-TIENDA §5 (M10): ausentes ⇒ servidor anterior (la sección lo dice). */
+  storeCreditEnabled?: OnOff;
+  storeCreditBonusPct?: number;
+  storeCreditScope?: StoreCreditScope[];
   /** §IDS.7 (v1.116⟨ids⟩): dial `spanish_market_pct` (seed 75, entero [1, 200]). Opcional: servidor anterior a §IDS. */
   spanishMarketPct?: number;
   /** Desde v1.109 gobierna SOLO el retiro desde bóveda (§M10, §4-G.12 punto 3); ⛔ el envío directo no lo lee. */
@@ -8255,6 +8309,11 @@ export interface PnlCardShowDTO {
 //             − refundsCents − refundedFeesCents − compensationsCents.
 // ⛔ `shippingAdjustmentsCents` y `shippingInsuranceCents` YA están dentro de `shippingCostCents`: no se suman a nada.
 export interface PnlDTO {
+  /** §CREDITO-TIENDA §8: aditivos; ausentes ⇒ servidor anterior. */
+  storeCreditOutstandingCents?: number;
+  storeCreditRedeemedCents?: number;
+  inventoryPurchasesCreditCents?: number;
+  storeCreditBonusCents?: number;
   incomeCents: number;
   shippingRevenueCents: number;
   cogsCents: number;
@@ -8485,7 +8544,7 @@ export interface SalesRefundsDTO {
   count: number;
   amountCents: number;
   netCents: number;
-  byChannel: { card: { count: number; amountCents: number }; spei: { count: number; amountCents: number } };
+  byChannel: { card: { count: number; amountCents: number }; spei: { count: number; amountCents: number }; credit?: { count: number; amountCents: number } };
 }
 
 /** §15.4 · P2 `shipping` — `buylistRevenueCents`/`buylistCostCents` SOLO con #78 en production (ausentes, no `0`). */
@@ -10489,4 +10548,61 @@ export interface BountySuggestionsResponse {
   sources: { sales: 'ok' | 'error'; wishlist: 'ok' | 'error'; search: 'ok' | 'off' | 'error' };
   skipped: { noMarket: number; ruleAboveMarket: number; manualBuyPrice: number };
   rows: BountySuggestionRowDTO[];
+}
+
+// ---- §CREDITO-TIENDA (docs/API_CONTRACT_CREDITO_TIENDA.md §6) ----
+export type SellPayoutMethod = 'spei' | 'store_credit';
+export type StoreCreditScope = 'raw' | 'graded' | 'sealed' | 'accessory';
+export interface SellStoreCreditDTO {
+  bonusPct: number;
+  grossCents: number;
+  shippingFeeCents: number;
+  netCents: number;
+  canChoose: boolean;
+  /** §CREDITO-TIENDA §6: `null` ⇔ `canChoose`. */
+  cannotChooseReason?: 'locked' | 'settled' | null;
+  lines: { itemId: string; creditCents: number }[];
+  /** Neto equivalente en efectivo (lo que se transferiría hoy), también con elección `store_credit`. */
+  cashNetCents: number;
+}
+export interface StoreCreditQuoteDTO {
+  balanceCents: number;
+  eligibleCents: number;
+  appliedCents: number;
+  cardCents: number;
+  unavailableReason: 'nothing_eligible' | 'below_card_minimum' | 'frozen' | null;
+  /** El dial `store_credit_scope`: en qué se puede gastar (texto `checkout.scope`). */
+  scope: StoreCreditScope[];
+}
+export interface StoreCreditSplitDTO {
+  appliedCents: number;
+  cardCents: number;
+}
+export type StoreCreditEntryKind = 'abono' | 'apartado' | 'consumo' | 'liberacion' | 'devolucion' | 'ajuste';
+export interface StoreCreditEntryDTO {
+  id: string;
+  kind: StoreCreditEntryKind;
+  amountCents: number;
+  createdAt: string;
+  orderNumber?: string | null;
+  sellRequestId?: string | null;
+  /** Solo en la vista del panel (§6 «con motivo y actor»). */
+  reason?: string | null;
+  actor?: { userId: string; name: string | null } | null;
+}
+export interface StoreCreditPageDTO {
+  balanceCents: number;
+  reservedCents: number;
+  frozen: boolean;
+  data: StoreCreditEntryDTO[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+export interface StoreCreditSummaryDTO {
+  outstandingCents: number;
+  availableCents: number;
+  reservedCents: number;
+  accounts: number;
+  frozenAccounts: number;
 }

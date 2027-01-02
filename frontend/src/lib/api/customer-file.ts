@@ -35,6 +35,8 @@ export interface RefundRef {
   channel: 'card' | 'spei';
   status: RefundRefStatus;
   amountCents: number;
+  /** §CREDITO-TIENDA: la parte de `amountCents` que vuelve como crédito. */
+  creditCents?: number;
   orderId: string | null;
   createdAt: string;
 }

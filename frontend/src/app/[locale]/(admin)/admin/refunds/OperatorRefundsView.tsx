@@ -16,6 +16,7 @@ import { formatDate, formatDateTimeMx, formatMoneyCents } from '@/lib/format';
 import { Link } from '@/i18n/navigation';
 import type { AppLocale } from '@/i18n/routing';
 import type { AdminRefundRowDTO, OperatorRefundSummaryDTO, PaymentRefundKind, PaymentRefundStatus, Role } from '@/types/contract';
+import { CreditOfTotal } from '@/components/domain/store-credit/OrderCredit';
 
 const DASH = '—';
 const KINDS: PaymentRefundKind[] = ['item_missing', 'order_remaining', 'shipment_fee', 'order_full', 'case_refund', 'item_delivered'];
@@ -40,6 +41,7 @@ function OperatorRefunds({ customerUserId }: { customerUserId?: string }) {
   const tr = useTranslations('admin.m3.refunds');
   const tRole = useTranslations('admin.m3.role');
   const tRefund = useTranslations('status.paymentRefund');
+  const tcr = useTranslations('storeCredit.admin.refund');
   const tc = useTranslations('common');
   const locale = useLocale() as AppLocale;
   const getError = useErrorMessage('operator');
@@ -118,13 +120,23 @@ function OperatorRefunds({ customerUserId }: { customerUserId?: string }) {
     },
     { key: 'card', header: t('col.card'), render: (r) => (r.item ? <span lang="en">{r.item.cardName} · {r.item.folio}</span> : DASH) },
     { key: 'kind', header: t('col.kind'), render: (r) => tr(`kind.${r.kind}`) },
-    { key: 'amount', header: t('col.amount'), numeric: true, render: (r) => formatMoneyCents(r.amountCents, locale) },
+    {
+      key: 'amount',
+      header: t('col.amount'),
+      numeric: true,
+      render: (r) => (
+        <>
+          {formatMoneyCents(r.amountCents, locale)}
+          <CreditOfTotal cents={r.creditCents} total={r.amountCents} card={r.cardCents} />
+        </>
+      ),
+    },
     {
       key: 'status',
       header: t('col.status'),
       render: (r) => (
         <span className="flex flex-wrap items-center gap-2">
-          <span>{tRefund(r.status)}</span>
+          <span>{r.creditCents && r.creditCents >= r.amountCents ? tcr(`status.${r.status}`) : tRefund(r.status)}</span>
           {r.status === 'requested' && (
             <Button size="sm" variant="ghost" loading={retry.isPending && retry.variables === r.id} onClick={() => retry.mutate(r.id)}>
               {t('retry')}

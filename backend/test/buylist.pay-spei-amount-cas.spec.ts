@@ -102,6 +102,7 @@ const PAGABLE = (over: Row = {}): Row => ({
   // suite dejaría de probar el CAS del importe (todo caería antes, en la guarda de recepción).
   receivedAt: new Date(),
   verifiedAt: new Date(),
+  payoutMethod: 'spei', // §CREDITO-TIENDA: default de la columna
   quotedTotalCents: 100_000,
   offerGrossCents: null,
   approvedTotalCents: null,

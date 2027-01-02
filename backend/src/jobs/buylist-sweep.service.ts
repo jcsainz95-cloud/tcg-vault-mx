@@ -4,6 +4,7 @@ import { Prisma, SellRequestExpiryReason } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../modules/settings/settings.service';
 import { SettingKey } from '../modules/settings/settings.constants';
+import { sellStoreCreditOf } from '../modules/buylist/buylist-store-credit';
 import { MAIL_PORT, MailPort } from '../modules/mail/mail.port';
 import {
   sellOfferReminderTemplate,
@@ -329,9 +330,12 @@ export class BuylistSweepJobService {
       where,
       include: {
         user: { select: { name: true, email: true, locale: true } },
-        items: { select: { offerDecision: true } },
+        items: true,
       },
     });
+    // §CREDITO-TIENDA: el dial solo importa si alguna oferta congeló porcentaje.
+    const creditEnabled =
+      rows.some((r) => r.storeCreditBonusPct != null) && (await this.settings?.getString(SettingKey.STORE_CREDIT_ENABLED)) === 'on';
     let n = 0;
     for (const req of rows) {
       const deadline = deadlineOf(req);
@@ -359,6 +363,7 @@ export class BuylistSweepJobService {
       await this.sendMail(req.id, req.user, () =>
         sellOfferReminderTemplate(
           {
+            creditNetCents: sellStoreCreditOf(req, req.items, creditEnabled)?.netCents ?? null,
             kind,
             folio: req.id,
             buyLineCount: req.items.filter((i) => i.offerDecision === 'buy').length,

@@ -146,6 +146,8 @@ describe('⭐⭐ Candado — ninguna transacción `SERIALIZABLE` fuera del helpe
     // (`LOCK TABLE`, `nextval`; un reintento solo deja un hueco en el folio) y funciones puras; Stripe se llama DESPUÉS del commit.
     // §CARDSHOW-PUERTA E6 · DOS menos (39 → 37) — `card-show.mostrador-arrive` y `card-show.mostrador-signup` se fueron con sus
     // rutas de dic-2026 (§2). La llegada en la puerta bloquea la fila (`FOR UPDATE`) en READ COMMITTED, sin dinero.
-    expect(sitios).toHaveLength(37);
+    // §CREDITO-TIENDA B0 · UNO más (37 → 38) — `StoreCreditService.adminAdjust`. Auditado: su cuerpo solo toca la BD
+    // (la bitácora va en la misma `tx`); sin correo ni red, así que un reintento no duplica nada.
+    expect(sitios).toHaveLength(38);
   });
 });

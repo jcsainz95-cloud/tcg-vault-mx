@@ -299,3 +299,21 @@ describe('M5 · §NO-LLEGO-APROBADA NL-9 · convertir y aviso «lista para pagar
     expect(await screen.findByTestId('m5-ready-notice')).toHaveTextContent('La solicitud sr-1 ya está lista para pagar.');
   });
 });
+
+describe('§CREDITO-TIENDA SC-1 · «Revelar CLABE» en la ficha', () => {
+  it('si el vendedor aún puede elegir crédito, primero avisa; solo al confirmar se pide la CLABE', async () => {
+    const storeCredit = { bonusPct: 10, grossCents: 77_000, shippingFeeCents: 18_000, netCents: 59_000, cashNetCents: 52_000, canChoose: true, lines: [] };
+    const reveal = vi.spyOn(api, 'revealBuylistClabe').mockResolvedValue({ clabe: '012345678901234567', holderName: 'V' } as never);
+    const row = { ...request([fine], 'verificacion'), payoutMethod: 'spei' as const, storeCredit };
+    vi.spyOn(api, 'getAdminBuylist').mockResolvedValue({ data: [row], page: 1, pageSize: 25, total: 1 });
+    renderWithProviders(<M5View />, 'es');
+    fireEvent.click(await screen.findByRole('tab', { name: /^Por pagar/ }));
+    await screen.findByTestId('m5-request-sr-1');
+    fireEvent.click(within(card$()).getByRole('button', { name: es.admin.m5.revealClabe }));
+    const dialog = await screen.findByRole('dialog', { name: es.storeCredit.admin.reveal.title });
+    expect(reveal).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByTestId('reveal-warn-confirm'));
+    expect(await screen.findByText('012345678901234567')).toBeInTheDocument();
+    expect(reveal).toHaveBeenCalledWith('sr-1');
+  });
+});

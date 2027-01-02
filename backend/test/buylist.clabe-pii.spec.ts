@@ -143,6 +143,7 @@ describe('BuylistService.revealClabe — reveal on-demand para pagar', () => {
     const prisma: any = {
       sellRequest: {
         findUnique: jest.fn().mockResolvedValue({ id: 'sr', userId: 'u', clabeSnapshotEnc: pii.encrypt(CLABE_A) }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       kycProfile: { findUnique: jest.fn() },
     };
@@ -155,6 +156,7 @@ describe('BuylistService.revealClabe — reveal on-demand para pagar', () => {
     const prisma: any = {
       sellRequest: {
         findUnique: jest.fn().mockResolvedValue({ id: 'sr', userId: 'u', clabeSnapshotEnc: null }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       kycProfile: { findUnique: jest.fn().mockResolvedValue({ clabeEnc: pii.encrypt(CLABE_B) }) },
     };
@@ -167,7 +169,7 @@ describe('BuylistService.revealClabe — reveal on-demand para pagar', () => {
     const mk = (kyc: unknown, user: { name: string | null; email: string | null }) =>
       new BuylistService(
         {
-          sellRequest: { findUnique: jest.fn().mockResolvedValue({ id: 'sr', userId: 'u', clabeSnapshotEnc: pii.encrypt(CLABE_A), user }) },
+          sellRequest: { findUnique: jest.fn().mockResolvedValue({ id: 'sr', userId: 'u', clabeSnapshotEnc: pii.encrypt(CLABE_A), user }), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
           kycProfile: { findUnique: jest.fn().mockResolvedValue(kyc) },
         } as unknown as PrismaService,
         {} as PricingService,
@@ -187,6 +189,7 @@ describe('BuylistService.revealClabe — reveal on-demand para pagar', () => {
           findUnique: jest.fn().mockResolvedValue({
             id: 'sr', userId: 'u', clabeSnapshotEnc: pii.encrypt(CLABE_A), user: { name: 'Misty Waterflower' },
           }),
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         },
         kycProfile: { findUnique: jest.fn().mockResolvedValue(kyc) },
       };

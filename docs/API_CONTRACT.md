@@ -47,31 +47,12 @@
 - DELETE `/admin/users/:id` · admin
 - GET `/admin/finance/shrinkage` · admin
 - GET `/admin/finance/pnl` · admin · +`stripeFeeEstimatedOrders`, `stripeFeeEstimatedCents`, `feeIncludedSince` (solo-JSON; D9 §8.1)
-- GET `/admin/finance/inventory-value` · admin
-- GET `/admin/finance/custody-value` · admin
-- GET `/admin/finance/iva` · admin
-- GET `/admin/finance/export.csv` · admin
-- GET `/admin/reports/sales` · admin
-- GET `/admin/reports/sales/export.csv` · admin
-- GET `/admin/reports/sales/today` · admin
-- GET `/admin/reports/launch-metrics` · admin
-- GET `/admin/reports/pricing-brackets` · admin
-- GET `/admin/reports/export.csv` · admin
+- GET `/admin/finance/{inventory-value,custody-value,iva,export.csv}` · admin
+- GET `/admin/reports/{sales,sales/export.csv,sales/today,launch-metrics,pricing-brackets,export.csv}` · admin
 - GET `/admin/dashboard` · staff
 ### auth
-- POST `/auth/register` · público
-- POST `/auth/register/email-only` · público
-- POST `/auth/account-setup` · público
-- POST `/auth/set-password` · customer
-- POST `/auth/login` · público
-- POST `/auth/google` · público
-- POST `/auth/refresh` · público
-- POST `/auth/logout` · cuenta
-- POST `/auth/change-password` · cuenta
-- POST `/auth/verify-email/resend` · cuenta
-- POST `/auth/verify-email` · público
-- POST `/auth/forgot-password` · público
-- POST `/auth/reset-password` · público
+- POST `/auth/{register,register/email-only,account-setup,login,google,refresh,verify-email,forgot-password,reset-password}` · público
+- POST `/auth/{logout,change-password,verify-email/resend}` · cuenta · POST `/auth/set-password` · customer
 ### buylist
 - GET `/admin/buylist` · staff
 - GET `/admin/buylist/rejected-items` · staff
@@ -421,4 +402,5 @@
 ## 2. Alta rápida y cajón del binder ⇒ `DECISIONES.md` §MOVIDOS-CONTRATO
 
 ## 3-6. D9, PSA-ACABADO, PROMOS-MASTERSET y AUTO ⇒ `DECISIONES.md` §MOVIDOS-CONTRATO
+Crédito en tienda: `API_CONTRACT_CREDITO_TIENDA.md` (`/users/me/store-credit`, `…/requests/:id/payout-method`, `/admin/buylist/:id/pay-credit`, `/admin/**/store-credit*`).
 Aparte: mesa `API_CONTRACT_BUYLIST_MESA.md`; celular `_CELULAR`, `_CONTACTO`; `_FICHA_CLIENTE`; flujo `_BUYLIST_FLUJO`; `_MARKETPLACE`; `_REPORTES`; `_REPORTES_A` (`/admin/reports/*`); `_FOTO` (`/admin/photo/*`); `_FOTO_STOCK` (existencias, topes); `visitOrigin` `_ORIGEN`, `_BITACORA`, `_M5_VIVAS`, `_FOLIO_FICHA` (prefijo `API_CONTRACT`).

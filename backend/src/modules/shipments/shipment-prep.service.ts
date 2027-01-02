@@ -47,6 +47,7 @@ import {
   RefundActor,
   RefundLedgerService,
 } from '../payments/refunds/refund-ledger.service';
+import { paymentRefundChain } from '../payments/refunds/refund-credit';
 import { customerDisplayName } from '../vault/customer-display-name';
 import { hasLiveMissingRefund, liveMissingOfferCents, lockShipmentWithBundles, lockWithdrawalLineContext, missingRefundKey, missingRefundKeysOf, parseMissingRefundKey, setWithdrawalLineMissing, withdrawalMissingRefundPlan } from '../orders/vault-accessory-stock';
 import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
@@ -774,7 +775,8 @@ export class ShipmentPrepService {
         for (const oid of orderIds) {
           const order = await tx.order.findUniqueOrThrow({ where: { id: oid }, select: { totalCents: true } });
           const sum = plan.filter((r) => r.orderId === oid).reduce((n, r) => n + r.components.amountCents, 0);
-          const refunded = await this.ledger.refundedNonFailedCents(tx, oid);
+          const reclaim = plan.filter((r) => r.orderId === oid).map((r) => paymentRefundChain({ id: '', idempotencyKey: missingRefundKey(r.allocationId, r.missing, r.attempt) }));
+          const refunded = await this.ledger.refundedNonFailedCents(tx, oid, reclaim);
           if (sum > order.totalCents - refunded) throw BusinessException.conflict('CONFLICT', 'The refund would exceed what remains of the charge', { remainingCents: order.totalCents - refunded });
         }
         const attempt = cur.refundAttempt;

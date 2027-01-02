@@ -34,6 +34,7 @@ import { SettingKey } from '../../settings/settings.constants';
 import { VaultService } from '../../vault/vault.service';
 import { ManualRefundDTO, ManualRefundService } from './manual-refund.service';
 import { resolveOrigin } from './origin';
+import { refundCreditContext, splitSequence, withdrawalChain } from './refund-credit';
 import { RefundConfirmation, RefundReference, assertCapturedAmountWithinLimits, refundConfirmationOf, refundReferenceOf } from './refund-reference';
 
 type Tx = Prisma.TransactionClient;
@@ -61,6 +62,9 @@ export interface WithdrawalDeliveredPreviewDTO {
   confirmAboveCents: number;
   limitCents: number;
   confirmation: RefundConfirmation | null;
+  /** §CREDITO-TIENDA §4: de `amountCents`, lo que vuelve como crédito y lo que se transfiere. */
+  creditCents?: number;
+  transferCents?: number;
 }
 
 const LINE_SELECT = {
@@ -188,8 +192,18 @@ export class WithdrawalDeliveredRefundService {
     const line = await this.loadLine(this.prisma, shipmentItemId);
     if (!line) throw BusinessException.notFound('NOT_FOUND', 'Shipment line not found');
     const customerUserId = await this.assertEligible(this.prisma, line);
-    const { ref } = await this.planOf(this.prisma, line, customerUserId);
+    const { ref, originOrderId } = await this.planOf(this.prisma, line, customerUserId);
+    const split =
+      amountCents === null
+        ? null
+        : splitSequence(
+            originOrderId ? await refundCreditContext(this.prisma, originOrderId, { reclaim: [withdrawalChain(line.id)] }) : null,
+            [amountCents],
+            [withdrawalChain(line.id)],
+          )[0];
     return {
+      // Solo con monto capturado (sin él no hay nada que repartir).
+      ...(split ? { creditCents: split.creditCents, transferCents: split.cardCents } : {}),
       amountCents,
       paidReferenceCents: ref.paidReferenceCents,
       market: ref.market,

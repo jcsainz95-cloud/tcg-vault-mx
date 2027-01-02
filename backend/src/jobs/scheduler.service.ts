@@ -1,5 +1,5 @@
 import { closeRedisClient } from '../common/redis-close';
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Queue, Worker } from 'bullmq';
 import IORedis, { Redis } from 'ioredis';
@@ -11,6 +11,7 @@ import { BuylistSweepJobService } from './buylist-sweep.service';
 import { DisputeDeadlineJobService } from './dispute-deadline.service';
 import { AuthTokenSweepJobService } from './auth-token-sweep.service';
 import { OrderReservationSweepJobService } from './order-reservation-sweep.service';
+import { StoreCreditSweepJobService } from './store-credit-sweep.service';
 import { VaultOrphanRepairService } from './vault-orphan-repair.service';
 import { FinishSweepService } from '../modules/catalog/finish-sweep.service';
 import { UsersPhoneBackfillService } from './users-phone-backfill.service';
@@ -142,6 +143,9 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
   private lastConnErrorMsg = '';
   /** El módulo ya se está destruyendo: el wiring en curso debe abortar en su próximo punto. */
   private destroying = false;
+
+  // §CREDITO-TIENDA §2.2. Inyección por PROPIEDAD: las pruebas construyen el scheduler por posición (no se mueve ningún parámetro).
+  @Optional() @Inject(StoreCreditSweepJobService) private readonly storeCreditSweep?: StoreCreditSweepJobService;
 
   constructor(
     private readonly config: ConfigService,
@@ -320,6 +324,10 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       {},
       this.repeat('order-reservation-sweep', guestSweepCron),
     );
+    // §CREDITO-TIENDA §2.2: liquida compras 100 % con crédito, libera apartados atorados y reintenta correos. Cada 5 min.
+    if (this.storeCreditSweep) {
+      await this.queue.add('store-credit-sweep', {}, this.repeat('store-credit-sweep', '*/5 * * * *'));
+    }
     // v1.14-price-ingest (WS-A, §4.15c/§4.15g): entrega la cola al ingest para el fan-out por set.
     this.priceIngest.setQueue(this.queue);
 
@@ -693,6 +701,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
         return this.authTokenSweep.run();
       // v1.68 (§4-R.4): libera reservas VENCIDAS de las dos rutas (bóveda e invitado) + rama
       // legada. `guest-order-sweep` se acepta un release como alias (repetible viejo en Redis).
+      case 'store-credit-sweep':
+        return this.storeCreditSweep?.run();
       case 'order-reservation-sweep':
       case 'guest-order-sweep':
         return this.orderReservationSweep.run();

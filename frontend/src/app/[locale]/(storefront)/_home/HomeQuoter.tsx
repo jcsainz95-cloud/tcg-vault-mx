@@ -164,12 +164,15 @@ export function HomeQuoterPanel({
   state,
   surface,
   withTrust = true,
+  trustPayoutCredit,
   className,
 }: {
   state: HomeQuoterState;
   /** Cuál de los dos montajes del diseño es éste. Obligatorio: sin él, no es distinguible. */
   surface: 'hero' | 'mobile';
   withTrust?: boolean;
+  /** §CREDITO-TIENDA C2: texto (del servidor) presente solo cuando `quote-policy` ofrece crédito. */
+  trustPayoutCredit?: string;
   className?: string;
 }) {
   const t = useTranslations('home');
@@ -347,7 +350,7 @@ export function HomeQuoterPanel({
           <p className="border-b border-border px-5 py-[15px] text-sm leading-normal text-text lg:px-6">
             {t('trustCustody')}
           </p>
-          <p className="px-5 py-[15px] text-sm leading-normal text-text lg:px-6">{t('trustPayout')}</p>
+          <p className="px-5 py-[15px] text-sm leading-normal text-text lg:px-6">{trustPayoutCredit ?? t('trustPayout')}</p>
         </div>
       )}
     </div>

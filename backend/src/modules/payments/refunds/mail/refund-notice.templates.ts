@@ -45,6 +45,11 @@ function mxnLabel(cents: number, locale: Locale): string {
   return `MX$${new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(cents / 100)}`;
 }
 
+/** §CREDITO-TIENDA: el renglón «a tu crédito» de un aviso de transferencia; sin crédito, nada. */
+function creditLines(creditCents: number | undefined, l: Locale): string[] {
+  return creditCents && creditCents > 0 ? [`${l === 'en' ? 'TO YOUR STORE CREDIT' : 'A TU CRÉDITO'}: ${money(creditCents, l)}`] : [];
+}
+
 function footerWhy(en: boolean): string {
   return en
     ? 'You are receiving this email because you have an order or a shipment with us.'
@@ -94,6 +99,8 @@ export interface Av12Params {
    */
   variant: 'item_missing' | 'case_refund' | 'item_delivered';
   totalCents: number;
+  /** §CREDITO-TIENDA §8: la parte de `totalCents` que volvió como crédito (ausente o 0 ⇒ correo de siempre). */
+  creditCents?: number;
   /** §SPEI regla 12: el pedido se pagó por transferencia ⇒ el dinero vuelve a la CUENTA DE ORIGEN (hasta 5 días hábiles), no «a tu banco/tarjeta». */
   viaSpei?: boolean;
 }
@@ -103,6 +110,36 @@ export function speiRefundNote(en: boolean): string {
   return en
     ? 'It will reach the bank account you paid from, by SPEI. It can take up to 5 business days.'
     : 'Te llegará a la cuenta desde la que pagaste por SPEI; puede tardar hasta 5 días hábiles.';
+}
+
+/** §CREDITO-TIENDA §9 (`mail.split`) — el desglose de un reembolso con parte en crédito; toda en crédito ⇒ solo el abono. */
+export function creditSplitNote(totalCents: number, creditCents: number, en: boolean): string {
+  const l: Locale = en ? 'en' : 'es';
+  const card = totalCents - creditCents;
+  const credit = mxnLabel(creditCents, l);
+  if (card <= 0) return en ? `We added ${credit} to your store credit.` : `Abonamos ${credit} a tu crédito en tienda.`;
+  return en ? `${mxnLabel(card, l)} to your card and ${credit} to your store credit.` : `${mxnLabel(card, l)} a tu tarjeta y ${credit} a tu crédito.`;
+}
+
+/** §CREDITO-TIENDA — reembolso que volvió ENTERO como crédito y no pasó por el libro de Stripe (manual nacida `paid`). */
+function creditOnlyRefund(creditCents: number, l: Locale): Omit<MailMessage, 'to'> {
+  const en = l === 'en';
+  const title = en ? 'We refunded you in store credit' : 'Te reembolsamos en crédito';
+  const intro = creditSplitNote(creditCents, creditCents, en);
+  const url = appUrl('account', l);
+  const blocks = [
+    eyebrowRow(en ? 'YOUR REFUND' : 'TU REEMBOLSO'),
+    headingRow(title, 22),
+    spacerRow(24),
+    proseRow(intro),
+    spacerRow(32),
+    ...(url ? [ctaRows(url, en ? 'MY ACCOUNT' : 'MI CUENTA', 'ink')] : []),
+  ];
+  return {
+    subject: `${BRAND} — ${title}`,
+    html: mailShell({ locale: l, title, preheader: intro, blocks, footerWhy: footerWhy(en) }),
+    text: [title, '', intro, ...(url ? ['', url] : []), '', BRAND].join('\n'),
+  };
 }
 
 /** «no llegó» / «llegó en mala condición» (DESIGN_SYSTEM §60.2): el motivo de un reembolso POSTERIOR a la entrega. */
@@ -121,9 +158,10 @@ function deliveredRefundNotice(params: Av12Params, l: Locale): Omit<MailMessage,
   const many = params.cards.length > 1;
   const why = deliveredReasonText(params.cards[0]?.reason ?? null, en);
   const title = en ? 'We refunded a card' : 'Te devolvimos el dinero de una carta';
+  const credit = params.creditCents ?? 0;
   const prose = en
-    ? `We refunded ${total} for ${many ? 'these cards' : 'this card'} from your order, which ${why}. ${params.viaSpei ? speiRefundNote(true) : 'It goes back to your original payment method; depending on your bank it can take a few days to show.'} You don't need to send the card back.`
-    : `Te devolvimos ${total} por ${many ? 'estas cartas' : 'esta carta'} de tu pedido, que ${why}. ${params.viaSpei ? speiRefundNote(false) : 'Va a tu forma de pago original; según tu banco tarda unos días en verse.'} No tienes que regresarnos la carta.`;
+    ? `We refunded ${total} for ${many ? 'these cards' : 'this card'} from your order, which ${why}. ${credit > 0 ? creditSplitNote(params.totalCents, credit, true) : params.viaSpei ? speiRefundNote(true) : 'It goes back to your original payment method; depending on your bank it can take a few days to show.'} You don't need to send the card back.`
+    : `Te devolvimos ${total} por ${many ? 'estas cartas' : 'esta carta'} de tu pedido, que ${why}. ${credit > 0 ? creditSplitNote(params.totalCents, credit, false) : params.viaSpei ? speiRefundNote(false) : 'Va a tu forma de pago original; según tu banco tarda unos días en verse.'} No tienes que regresarnos la carta.`;
   const lines = params.cards.map((c) => `${c.name}${c.setName ? ` · ${c.setName}` : ''}: ${money(c.amountCents, l)}`);
   const totalLabel = en ? 'REFUNDED' : 'TE DEVOLVIMOS';
   const url = appUrl(params.orderId ? `orders/${params.orderId}` : 'orders', l);
@@ -161,7 +199,10 @@ export function refundNoticeTemplate(params: Av12Params, locale?: string | null)
   const noun = params.orderNumber ? (en ? 'order' : 'pedido') : en ? 'shipment' : 'envío';
   const title = en ? `Refund for your ${noun} ${ref}` : `Reembolso de tu ${noun} ${ref}`;
   const intro = en ? `We refunded ${amount} of your ${noun} ${ref}.` : `Te reembolsamos ${amount} de tu ${noun} ${ref}.`;
-  const bankNote = params.viaSpei
+  const credit = params.creditCents ?? 0;
+  const bankNote = credit > 0
+    ? creditSplitNote(params.totalCents, credit, en)
+    : params.viaSpei
     ? speiRefundNote(en)
     : en
       ? 'Your bank decides when it shows up; it usually takes a few business days.'
@@ -231,6 +272,8 @@ export function replacementPendingTemplate(params: Av13Params, locale?: string |
 export interface Av14Params {
   transferCents: number;
   cardCents: number;
+  /** §CREDITO-TIENDA: parte que ya se abonó como crédito (`transferCents` es solo lo que se deposita). */
+  creditCents?: number;
   /** Máscara de la CLABE registrada (`maskClabe`), o `null` si no tiene. ⛔ Nunca la CLABE entera. */
   clabeMasked: string | null;
   /**
@@ -244,6 +287,8 @@ export interface Av14Params {
 export function manualRefundAnnouncedTemplate(params: Av14Params, locale?: string | null): Omit<MailMessage, 'to'> {
   const l = normalizeLocale(locale);
   const en = l === 'en';
+  // §CREDITO-TIENDA: nada que transferir ⇒ se avisa el abono (⛔ nunca «te vamos a depositar»).
+  if (params.transferCents === 0 && params.creditCents) return creditOnlyRefund(params.creditCents, l);
   const title = en ? 'We will deposit your refund by bank transfer' : 'Te vamos a depositar por transferencia';
   if (params.withdrawal) return withdrawalDeliveredAnnounced(params, params.withdrawal, l);
   const intro = en
@@ -252,6 +297,7 @@ export function manualRefundAnnouncedTemplate(params: Av14Params, locale?: strin
   const amounts = [
     `${en ? 'BY TRANSFER' : 'POR TRANSFERENCIA'}: ${money(params.transferCents, l)}`,
     ...(params.cardCents > 0 ? [`${en ? 'BACK TO YOUR CARD' : 'REGRESA A TU TARJETA'}: ${money(params.cardCents, l)}`] : []),
+    ...creditLines(params.creditCents, l),
   ];
   const clabeLine = params.clabeMasked
     ? en
@@ -299,6 +345,7 @@ function withdrawalDeliveredAnnounced(params: Av14Params, w: NonNullable<Av14Par
   const prose = en
     ? `For ${w.cardName} from your withdrawal, which ${why}, we're refunding ${amount} by bank transfer${tail}. We'll let you know once it's done. You don't need to send the card back.`
     : `Por ${w.cardName} de tu retiro, que ${why}, te devolvemos ${amount} por transferencia${tail}. Te avisamos cuando esté hecho. No tienes que regresarnos la carta.`;
+  const credit = creditLines(params.creditCents, l);
   const totalLabel = en ? 'BY TRANSFER' : 'POR TRANSFERENCIA';
   const url = params.clabeMasked ? appUrl('account', l) : appUrl('account#kyc', l);
   const blocks = [
@@ -306,6 +353,7 @@ function withdrawalDeliveredAnnounced(params: Av14Params, w: NonNullable<Av14Par
     headingRow(title, 22),
     spacerRow(24),
     proseRow(prose),
+    ...(credit.length > 0 ? [spacerRow(16), ...credit.map((t) => monoRow(t))] : []),
     spacerRow(24),
     totalsRows([], { label: totalLabel, amount }),
     spacerRow(32),
@@ -314,12 +362,13 @@ function withdrawalDeliveredAnnounced(params: Av14Params, w: NonNullable<Av14Par
   return {
     subject: en ? `${BRAND} — We will deposit your refund` : `${BRAND} — Te vamos a depositar tu reembolso`,
     html: mailShell({ locale: l, title, preheader: prose, blocks, footerWhy: footerWhy(en) }),
-    text: [title, '', prose, '', `${totalLabel}: ${amount}`, ...(url ? ['', url] : []), '', BRAND].join('\n'),
+    text: [title, '', prose, '', ...credit, `${totalLabel}: ${amount}`, ...(url ? ['', url] : []), '', BRAND].join('\n'),
   };
 }
 
 export interface Av15Params {
   transferCents: number;
+  creditCents?: number;
   /** Clave de rastreo SPEI; `null` si el dueño no la capturó (D-11). */
   speiReference: string | null;
 }
@@ -343,6 +392,7 @@ export function manualRefundPaidTemplate(params: Av15Params, locale?: string | n
     headingRow(title, 22),
     spacerRow(24),
     monoRow(amount),
+    ...creditLines(params.creditCents, l).map((t) => monoRow(t)),
     spacerRow(24),
     proseRow(ref),
     spacerRow(32),
@@ -351,7 +401,7 @@ export function manualRefundPaidTemplate(params: Av15Params, locale?: string | n
   return {
     subject: en ? `${BRAND} — Your refund was deposited` : `${BRAND} — Tu reembolso ya fue depositado`,
     html: mailShell({ locale: l, title, preheader: amount, blocks, footerWhy: footerWhy(en) }),
-    text: [title, '', amount, '', ref, ...(url ? ['', url] : []), '', BRAND].join('\n'),
+    text: [title, '', amount, ...creditLines(params.creditCents, l), '', ref, ...(url ? ['', url] : []), '', BRAND].join('\n'),
   };
 }
 

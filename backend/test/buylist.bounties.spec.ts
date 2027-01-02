@@ -101,6 +101,7 @@ describe('publicBounties — vitrina pública READ-ONLY (contrato §6)', () => {
       rarity: 'Special Illustration Rare',
       finish: 'holofoil',
       bountyPriceCents: 250000,
+      creditPriceCents: null, // §CREDITO-TIENDA: apagado
       targetQty: 3,
       remainingQty: 2, // target 3 − acquired 1
     });

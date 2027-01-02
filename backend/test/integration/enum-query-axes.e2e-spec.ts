@@ -2574,7 +2574,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // ⭐ §MKT.G — 180 → **187** (ratificado, `DECISIONES.md` §MKT-PAGADOS, MKTP-Q2): los siete parámetros de periodo de
     // `GET /admin/marketing/paid-orders` (formatos y prohibidos, igual que `aggregates`); ninguno es un conjunto de tokens.
     // ⭐ §SURTIDO — 187 → **188**: `seed` de `GET /accessories/suggestions` (entero acotado; no es un conjunto de tokens).
-    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(188);
+    // ⭐ §CREDITO-TIENDA — 188 → **189** (⚠️ PENDIENTE de ratificar por el arquitecto): `forfeitStoreCredit` de `DELETE /admin/users/:id`.
+    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(189);
     // ⭐⭐ `R2a` — LA QUINTA PUERTA, que era la única sin techo Y la única que cruza por NOMBRE.
     //
     // `QA-M5` lo demostró con mutación (no leyendo): endpoint nuevo con `@Query('q')` + `@Query('date')`

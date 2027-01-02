@@ -13,6 +13,7 @@ import { MANUAL_REFUNDS_KEY } from '../manual-refunds/ManualRefundsView';
 import { WithdrawalDeliveredRefundDialog } from './WithdrawalDeliveredRefundDialog';
 import { SuperAdminOnly } from '@/components/domain/SuperAdminOnly';
 import { cn } from '@/lib/cn';
+import { ManualCreditSplit } from '@/components/domain/store-credit/OrderCredit';
 import { Link } from '@/i18n/navigation';
 import { ManualRefundsView } from '../manual-refunds/ManualRefundsView';
 import { OperatorRefundsView } from './OperatorRefundsView';
@@ -46,6 +47,7 @@ function RefundsTabs({ initialTab, customerUserId }: { initialTab: RefundsTab; c
   const [tab, setTab] = useState<RefundsTab>(initialTab);
   const tabRefs = useRef<Record<RefundsTab, HTMLButtonElement | null>>({ spei: null, operadores: null, saldos: null });
   const tw = useTranslations('admin.refundsPage.withdrawalDelivered');
+  const tCredit = useTranslations('storeCredit.admin.refund');
   const locale = useLocale() as AppLocale;
   const qc = useQueryClient();
   // §60.4 — «Devolver una carta de un retiro entregado» (PNL-3).
@@ -113,12 +115,19 @@ function RefundsTabs({ initialTab, customerUserId }: { initialTab: RefundsTab; c
       {wdDone && (
         <Banner key={wdDone.id} variant="info" role="status" dismissible>
           <p className="text-sm text-text" data-testid="refunds-withdrawal-delivered-done">
-            {tw('done', {
-              amount: formatMoneyCents(wdDone.amountCents, locale),
-              customer: wdDone.beneficiaryName?.trim() || wdDone.customer.fullName?.trim() || wdDone.customer.email,
-              clabe: wdDone.clabeOnFile ? 'yes' : 'no',
-            })}
+            {wdDone.creditCents && wdDone.transferCents === 0
+              ? tCredit('allCredit', {
+                  amount: formatMoneyCents(wdDone.creditCents, locale),
+                  customer: wdDone.beneficiaryName?.trim() || wdDone.customer.fullName?.trim() || wdDone.customer.email,
+                })
+              : tw('done', {
+                  // §CREDITO-TIENDA: lo que de verdad se transfiere; la parte de crédito se dice abajo.
+                  amount: formatMoneyCents(wdDone.transferCents ?? wdDone.amountCents, locale),
+                  customer: wdDone.beneficiaryName?.trim() || wdDone.customer.fullName?.trim() || wdDone.customer.email,
+                  clabe: wdDone.clabeOnFile ? 'yes' : 'no',
+                })}
           </p>
+          <ManualCreditSplit m={wdDone} />
           <Link href={`/admin/manual-refunds/${wdDone.id}`} className="text-sm text-text underline underline-offset-4 hover:text-accent">
             {tw('viewTransfer')}
           </Link>

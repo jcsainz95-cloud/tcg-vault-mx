@@ -32,6 +32,7 @@ import { QueryState } from '@/components/ui/QueryState';
 import { IvaTransferSection } from './sections/IvaTransferSection';
 import { OrderRecoverySection } from './sections/OrderRecoverySection';
 import { SpanishMarketSection } from './sections/SpanishMarketSection';
+import { StoreCreditSection } from './sections/StoreCreditSection';
 import { ShippingSection } from './sections/ShippingSection';
 import { SpendControlSection } from './sections/SpendControlSection';
 import { PremiumFloorSection } from './sections/PremiumFloorSection';
@@ -516,6 +517,9 @@ export function M10View() {
 
       {/* 💰 §IDS.7 (IDS-F7) — «Precio del español (% del inglés)»: junto a los diales de IVA, mismo rol que la curva. */}
       <SpanishMarketSection />
+
+      {/* §CREDITO-TIENDA §5: interruptor, porcentaje y alcance del crédito a vendedores. */}
+      <StoreCreditSection />
 
       {/* §39.1 — premium en el piso (venta): sección propia, entre el IVA y la ingesta. */}
       <PremiumFloorSection />

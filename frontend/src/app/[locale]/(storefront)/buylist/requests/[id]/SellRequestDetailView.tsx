@@ -25,6 +25,9 @@ import { BuylistShippingNote } from '@/components/domain/BuylistShippingNote';
 import { FinishLabel } from '../../../_shared/FinishLabel';
 import { SUPPORT_CONTACT_FALLBACK } from '../../../checkout/support-contact';
 import { changedDeposit, LineDeposit, SellerAmounts } from './SellerDeposit';
+import { useStoreCreditError } from '@/components/domain/store-credit/useStoreCreditError';
+import { ConfirmAcceptCredit, CreditAmounts, CreditCardsTotal, LineCredit, useStoreCreditChoice } from './SellerStoreCredit';
+import { PayoutChoice } from '@/components/domain/store-credit/PayoutChoice';
 import { readOffer } from './offer-readiness';
 import { SellerLabelBlock } from './SellerLabelBlock';
 import { SellerFlujoLines } from './SellerFlujoLines';
@@ -102,8 +105,16 @@ export function SellRequestDetailView({ sellRequestId }: { sellRequestId: string
     retry: false,
   });
 
+  // §CREDITO-TIENDA: la elección al aceptar y el cambio posterior (solo si el servidor manda `storeCredit`).
+  const credit = useStoreCreditChoice(sellRequestId, query.data);
+  // Los códigos del crédito (p. ej. `PAYOUT_METHOD_LOCKED` al aceptar) tienen su texto; el resto cae al de siempre.
+  const getCreditError = useStoreCreditError();
+
   const respond = useMutation({
-    mutationFn: (decision: 'accept' | 'reject') => respondToSellOffer(sellRequestId, decision),
+    mutationFn: (decision: 'accept' | 'reject') =>
+      decision === 'accept' && query.data?.storeCredit?.canChoose
+        ? respondToSellOffer(sellRequestId, decision, credit.choice)
+        : respondToSellOffer(sellRequestId, decision),
     onSuccess: (_res, decision) => {
       setConfirming(null);
       setJustResolved(decision);
@@ -173,7 +184,8 @@ export function SellRequestDetailView({ sellRequestId }: { sellRequestId: string
           onRespond={(decision) => respond.mutate(decision)}
           onLabelUnavailable={() => void query.refetch()}
           isResponding={respond.isPending}
-          respondError={respond.isError ? getErrorMessage(respond.error) : null}
+          respondError={respond.isError ? getCreditError(respond.error) : null}
+          credit={credit}
         />
       )}
     </QueryState>
@@ -211,6 +223,7 @@ function Detail({
   isResponding,
   respondError,
   onLabelUnavailable,
+  credit,
 }: {
   data: SellRequestDetailDTO;
   locale: AppLocale;
@@ -222,7 +235,9 @@ function Detail({
   isResponding: boolean;
   respondError: string | null;
   onLabelUnavailable?: () => void;
+  credit: ReturnType<typeof useStoreCreditChoice>;
 }) {
+  const tCreditError = useTranslations('storeCredit.errors');
   const t = useTranslations('buylist.offer');
   const tb = useTranslations('buylist');
   const tc = useTranslations('common');
@@ -266,6 +281,11 @@ function Detail({
 
   const buyCount = readiness?.renderable ? readiness.buy.length : 0;
   const netAmount = offer ? formatMoneyCents(offer.netCents, locale) : '';
+  // §CREDITO-TIENDA: antes de aceptar manda la elección en pantalla; después, la guardada en el servidor.
+  const storeCredit = data.storeCredit ?? null;
+  const awaitingAnswer = data.status === 'ofertada' && !justResolved;
+  const creditView = !!storeCredit && (awaitingAnswer && storeCredit.canChoose ? credit.choice : data.payoutMethod) === 'store_credit';
+  const creditCentsOf = new Map(storeCredit?.lines.map((l) => [l.itemId, l.creditCents]));
 
   return (
     <div className="pb-16">
@@ -335,7 +355,9 @@ function Detail({
                     nunca muted — no es letra chica — y es el string del servidor, verbatim. */}
                 <span className="mt-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <span className="text-sm text-text">{condition}</span>
-                  {changed ? (
+                  {creditView ? (
+                    <LineCredit id={line.id} cents={creditCentsOf.get(line.id)} />
+                  ) : changed ? (
                     <LineDeposit id={line.id} {...changed} />
                   ) : (
                     <span className="tabular font-mono text-[15px] text-text">
@@ -381,8 +403,33 @@ function Detail({
             </p>
           </div>
 
+          {storeCredit?.canChoose && !credit.locked && (
+            <div className="mt-8 max-w-[560px]">
+              <PayoutChoice
+                value={awaitingAnswer ? credit.choice : (data.payoutMethod ?? 'spei')}
+                onChange={awaitingAnswer ? credit.setChoice : credit.change}
+                cashCents={storeCredit.cashNetCents}
+                creditCents={storeCredit.netCents}
+                bonusPct={storeCredit.bonusPct}
+                disabled={isResponding || credit.saving}
+              />
+              {!awaitingAnswer && <div className="mt-2 text-[13px] text-text">{credit.status}</div>}
+            </div>
+          )}
+
+          {/* El 409 de esta visita o, sin esperarlo, el motivo que ya manda el servidor. */}
+          {(credit.locked || storeCredit?.cannotChooseReason === 'locked') && (
+            <div className="mt-8 max-w-[560px] text-[13px] text-text" data-testid="payout-locked">
+              {credit.locked ? credit.status : <p role="status">{tCreditError('PAYOUT_METHOD_LOCKED')}</p>}
+            </div>
+          )}
+
           <div className="mt-8 max-w-[420px]">
-            <SellerAmounts data={data} offeredBoughtCount={buyCount} />
+            {creditView ? (
+              <CreditAmounts data={data} offeredBoughtCount={buyCount} />
+            ) : (
+              <SellerAmounts data={data} offeredBoughtCount={buyCount} />
+            )}
           </div>
 
           {/* Plazo con fecha y hora explícitas, YA RESUELTO por el servidor (criterio 154). Sin
@@ -510,14 +557,16 @@ function Detail({
                   </span>
                 )}
               </span>
-              {changed && <LineDeposit id={line.id} {...changed} />}
-              {!changed && !hideMoney && line.quotedPriceCents != null && (
+              {/* §CREDITO-TIENDA CT-4: con crédito, la cifra por carta es la de crédito del servidor. */}
+              {creditView && !hideMoney && creditCentsOf.has(line.id) && <LineCredit id={line.id} cents={creditCentsOf.get(line.id)} testId="cards-credit-line" />}
+              {!creditView && changed && <LineDeposit id={line.id} {...changed} />}
+              {!creditView && !changed && !hideMoney && line.quotedPriceCents != null && (
                 <span className="tabular font-mono text-sm text-muted">
                   {formatMoneyCents(line.quotedPriceCents, locale)}
                 </span>
               )}
               {/* §BUYLIST-ES: desglose congelado (mercado → −idioma → % de la curva → te pagamos). */}
-              {!changed && !hideMoney && line.language === 'es' && (
+              {!creditView && !changed && !hideMoney && line.language === 'es' && (
                 <div className="basis-full">
                   <BuylistBreakdown breakdown={line.breakdown} />
                 </div>
@@ -525,17 +574,20 @@ function Detail({
               {/* §BUYLIST-ES F3/F4 (§4.2): llegó en otro idioma/versión ⇒ «Llegó como …» + desglose de lo recibido. */}
               {!hideMoney && (
                 <div className="basis-full">
-                  <SellerVersionOutcome line={line} showBreakdown={!changed} />
+                  <SellerVersionOutcome line={line} showBreakdown={!changed && !creditView} creditView={creditView} />
                 </div>
               )}
             </li>
             );
           })}
         </ul>
+        {creditView && !hideMoney && <CreditCardsTotal data={data} />}
       </section>
 
       {/* §BUYLIST-FLUJO F2: bajas de precio por responder y cartas por recoger (el servidor manda `revision`/`pickup`). */}
-      {!hideMoney && <SellerFlujoLines sellRequestId={data.sellRequestId} lines={data.items} />}
+      {!hideMoney && (
+        <SellerFlujoLines sellRequestId={data.sellRequestId} lines={data.items} creditSelected={data.payoutMethod === 'store_credit'} />
+      )}
 
       {/* §23.5d/e — SU propia dirección de origen: es su dato y es lo que vamos a IMPRIMIR, así
           que tiene que poder verificarla ANTES de que compremos la etiqueta. No es NUESTRA
@@ -589,11 +641,19 @@ function Detail({
               está en decir el número: está en el tono — sin «¿estás seguro?», sin cuenta atrás,
               sin reencuadre del beneficio y sin un segundo CTA de aceptar aquí dentro. */}
           <p className="leading-[1.7]">
-            {t(confirming === 'reject' ? 'confirmRejectBody' : 'confirmAcceptBody', {
-              count: readiness.buy.length,
-              netAmount,
-              condition: readiness.condition,
-            })}
+            {creditView && confirming !== 'reject' ? (
+              <ConfirmAcceptCredit
+                count={readiness.buy.length}
+                netCents={storeCredit!.netCents}
+                condition={readiness.condition}
+              />
+            ) : (
+              t(confirming === 'reject' ? 'confirmRejectBody' : 'confirmAcceptBody', {
+                count: readiness.buy.length,
+                netAmount,
+                condition: readiness.condition,
+              })
+            )}
           </p>
         </Modal>
       )}

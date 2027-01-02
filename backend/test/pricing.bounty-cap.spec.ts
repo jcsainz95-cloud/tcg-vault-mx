@@ -150,6 +150,7 @@ describe('vitrina — `bountyPriceCents` publicado ES lo que se paga (§M2-B.11 
       [
         'cardId',
         'bountyPriceCents',
+        'creditPriceCents', // §CREDITO-TIENDA §6: `null` apagado
         'finish',
         'name',
         'number',

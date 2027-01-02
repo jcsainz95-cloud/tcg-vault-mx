@@ -82,8 +82,8 @@ export interface CustomerOrderMirror {
   }[];
   vaultStatus?: { status: string; label: string; cancelReason?: string };
   vaultPieces?: { inventoryItemId: string; cardName: string; physical: { state: string }; withdrawal?: PieceWithdrawal }[];
-  refunds: { amountCents: number; state: 'pending' | 'succeeded' | 'failed'; kind: string; createdAt: string }[];
-  manualRefunds: { amountCents: number; state: 'pending' | 'paid' | 'cancelled' }[];
+  refunds: { amountCents: number; creditCents: number; cardCents: number; state: 'pending' | 'succeeded' | 'failed'; kind: string; createdAt: string }[];
+  manualRefunds: { amountCents: number; creditCents: number; transferCents: number; state: 'pending' | 'paid' | 'cancelled' }[];
   manualRefundedCents: number;
   /** Solo reembolsos `succeeded` (dinero movido); `submitted` revelaría un faltante en curso. */
   refundedCents: number;
@@ -164,7 +164,7 @@ export class OrderMirrorService {
         userId: true,
         vaultPlacement: { select: { status: true, cancelReason: true } },
         items: { select: { inventoryItemId: true, replacedInventoryItemId: true, fulfillmentFailedAt: true, refund: { select: { status: true, amountCents: true, submittedAt: true, succeededAt: true } } } },
-        refunds: { orderBy: { createdAt: 'asc' }, select: { amountCents: true, status: true, kind: true, createdAt: true } },
+        refunds: { orderBy: { createdAt: 'asc' }, select: { amountCents: true, creditCents: true, status: true, kind: true, createdAt: true } },
       },
     });
     if (!order) throw new Error(`order ${orderId} not found`);
@@ -184,7 +184,7 @@ export class OrderMirrorService {
     for (const [id, v] of await accessoryMissingOf(this.prisma, accLines.map((l) => l.id), true)) {
       if (v.missingRefund?.state === 'refunded' && (v.missingRefund.refundCents ?? 0) > 0) accessoryRefund.set(id, v.missingRefund.refundCents as number);
     }
-    const manual = await this.prisma.manualRefund.findMany({ where: { orderId }, orderBy: { createdAt: 'asc' }, select: { amountCents: true, status: true } });
+    const manual = await this.prisma.manualRefund.findMany({ where: { orderId }, orderBy: { createdAt: 'asc' }, select: { amountCents: true, creditCents: true, status: true } });
     const pieces = order.fulfillmentMode === 'vault' ? await this.refunds.vaultPieces(orderId) : undefined;
     const withdrawals = pieces ? await this.withdrawalsOfPieces(pieces, order.userId) : new Map<string, PieceWithdrawal>();
     return {
@@ -208,12 +208,14 @@ export class OrderMirrorService {
         .filter((r) => !MISSING_KINDS.has(r.kind) || r.status === 'succeeded')
         .map((r) => ({
           amountCents: r.amountCents,
+          creditCents: r.creditCents ?? 0,
+          cardCents: r.amountCents - (r.creditCents ?? 0),
           state: r.status === 'succeeded' ? 'succeeded' : r.status === 'failed' ? 'failed' : 'pending',
           kind: MISSING_KINDS.has(r.kind) ? 'refund' : r.kind,
           createdAt: r.createdAt.toISOString(),
         })),
       // EXCEPCIÓN `_4` §4.1: solo las transferencias `paid`; `pending|cancelled` delatarían un faltante en curso.
-      manualRefunds: manual.filter((m) => m.status === 'paid').map((m) => ({ amountCents: m.amountCents, state: m.status })),
+      manualRefunds: manual.filter((m) => m.status === 'paid').map((m) => ({ amountCents: m.amountCents, creditCents: m.creditCents ?? 0, transferCents: m.amountCents - (m.creditCents ?? 0), state: m.status })),
       refundedCents: order.refunds.filter((r) => r.status === 'succeeded').reduce((t, r) => t + r.amountCents, 0),
       manualRefundedCents: manual.filter((m) => m.status === 'paid').reduce((a, m) => a + m.amountCents, 0),
     };

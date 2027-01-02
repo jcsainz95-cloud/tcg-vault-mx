@@ -782,9 +782,9 @@ export class MarketingAnalyticsService {
     const paid = await this.prisma.sellRequest.aggregate({
       where: { status: 'pagada', paidAt: mxRange(p.from, p.to) },
       _count: { _all: true },
-      _sum: { payoutNetCents: true },
+      _sum: { payoutNetCents: true, payoutCreditNetCents: true },
     });
-    return [{ key: A3_PAID_KEY, count: paid._count._all, subjects: paid._count._all, money: { pagadoMxn: centsToPesos(paid._sum.payoutNetCents ?? 0) } }];
+    return [{ key: A3_PAID_KEY, count: paid._count._all, subjects: paid._count._all, money: { pagadoMxn: centsToPesos((paid._sum.payoutNetCents ?? 0) + (paid._sum.payoutCreditNetCents ?? 0)) } }];
   }
 
   // ──────────────────────────────── Régimen de celdas (una sola función) ────────────────────────────────

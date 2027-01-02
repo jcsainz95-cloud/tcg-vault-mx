@@ -317,6 +317,7 @@ describe('BuylistService.paySpei — SEC-M5 idempotencia + guardia de estado', (
       status: 'aprobada',
       receivedAt: new Date(),
       verifiedAt: new Date(),
+      payoutMethod: 'spei', // §CREDITO-TIENDA: default de la columna
       approvedTotalCents: 50_000,
       offerGrossCents: null,
       quotedTotalCents: 50_000,

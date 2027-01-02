@@ -50,6 +50,13 @@ describe('BWA-79 — claves anidadas clasificadas', () => {
     expect(customerOrderOf(d as never)).toEqual({ shipments: [{ id: 'a' }], vaultPieces: [{ inventoryItemId: 'i', physical: { state: 'in_drawer' } }] });
   });
 
+  it('§CREDITO-TIENDA §6: `refundTotals`/`refundPreview` son SOLO de panel: clasificados y nunca viajan al cliente', () => {
+    const split = { cardCents: 1, creditCents: 2 };
+    const d = { id: 'o', refundTotals: split, refundPreview: split };
+    expect(unclassifiedOrderKeys(d as never)).toEqual([]);
+    expect(customerOrderOf(d as never)).toEqual({ id: 'o' });
+  });
+
   it('la raíz y las líneas siguen clasificadas (clave nueva de primer nivel / de items[] se marca)', () => {
     expect(unclassifiedOrderKeys({ brandNew: 1, items: [{ brandNewLine: 1 }] } as never)).toEqual(['brandNew', 'items[].brandNewLine']);
   });
