@@ -1008,8 +1008,8 @@ export class PaymentsService {
 
   /**
    * Compensación común para pago fallido/cancelado: libera la reserva de una orden
-   * (reserved→listed, item vuelve a plataforma) o cancela un envío `solicitado` (para
-   * que sus items dejen de estar bloqueados por ITEM_IN_ANOTHER_SHIPMENT).
+   * (reserved→listed, item vuelve a plataforma). Un envío `solicitado` solo se cancela si el PI se CANCELÓ:
+   * §RETIRO-PAGO §3 — un pago rechazado deja el retiro pagable, con piezas y accesorios reservados.
    */
   private async failAndRelease(paymentIntentId: string, failure: FailureInfo): Promise<void> {
     const order = await this.prisma.order.findUnique({
@@ -1045,7 +1045,7 @@ export class PaymentsService {
     const shipment = await this.prisma.shipmentRequest.findUnique({
       where: { stripePaymentIntentId: paymentIntentId },
     });
-    if (shipment && shipment.status === 'solicitado') {
+    if (shipment && shipment.status === 'solicitado' && failure.reason === 'canceled') {
       // `REL-B/REL-C`: la precondición baja al motor. `cancelado` es terminal, así que esto no puede
       // retroceder nada — pero sí puede cancelar un envío que otro acababa de mover a `picking`, y
       // un envío que ya está en la cola de picking no se cancela por un webhook rezagado.
@@ -1406,14 +1406,17 @@ export class PaymentsService {
     const emptiedClosed: string[] = [];
     await this.prisma.$transaction(async (tx) => {
       let needsManual = false;
-      // 💰 §2.6i: orden único de candados — paquete → retiro → pedido → líneas. Con accesorios en la colocación, antes que cualquier escritura del contracargo.
-      if ((order.accessoryLines?.length ?? 0) > 0) await lockVaultOrderContext(tx, order.id);
       // ⭐ v1.80.1 / 🔒 v1.80.3 (SEC-SHIP-M3, §M4-SHIP.15.9): la pieza VIGENTE de cada línea sigue la cadena de casos
       // `replaced` de ESA `OrderItem` (`currentPieceOf`, tope de profundidad y detección de ciclo ⇒ `needsManual`,
       // cero escrituras); y solo se revierte si su origen (`resolveOrigin`) sigue siendo esta línea: si el cliente
       // la RE-COMPRÓ, ya es de otra compra y no se toca. ⛔ Nunca «la carta repuesta y el dinero».
       const current = await currentPiecesOf(tx, order.items);
       const targetIds = [...current.values()].flatMap((c) => (c.kind === 'piece' ? [c.inventoryItemId] : []));
+      // 💰 §2.6i: orden único de candados — paquete → retiro → piezas → pedido, antes que cualquier escritura del contracargo. Incluye los
+      // retiros SIN PAGAR de sus cartas (§RETIRO-PAGO §7), que esta tx puede tener que cerrar.
+      const unpaid = this.fullRefund ? await this.fullRefund.unpaidWithdrawalIds(tx, targetIds) : [];
+      if ((order.accessoryLines?.length ?? 0) > 0 || unpaid.length > 0) await lockVaultOrderContext(tx, order.id, unpaid);
+      const taken: string[] = [];
       const origins = order.userId && targetIds.length > 0 ? await resolveOriginsBatch(tx, order.userId, targetIds) : new Map();
       for (const oi of order.items) {
         const cur = current.get(oi.id);
@@ -1474,6 +1477,7 @@ export class PaymentsService {
           needsManual = true;
           continue;
         }
+        taken.push(item.id);
         await notifyStockChange([item.id], tx); // §PISO-COSTO F1 (§3, SC-2): reembolso/contracargo que devuelve la pieza
         await tx.inventoryMovement.create({
           data: {
@@ -1521,6 +1525,8 @@ export class PaymentsService {
           });
         }
       }
+      // 💰 §RETIRO-PAGO §7: después del restock; el retiro sin pagar con una carta devuelta a la plataforma se cancela entero.
+      if (this.fullRefund) emptiedClosed.push(...(await this.fullRefund.closeUnpaidWithdrawals(tx, taken, 'charge_refunded', null, 'emptied_by_chargeback')));
     });
     // §2.6e (BWA-39): post-commit — cancela el PaymentIntent del retiro `solicitado` vaciado y devuelve el envío ya pagado.
     await afterAutoCloseVia(this.moduleRef, emptiedClosed);

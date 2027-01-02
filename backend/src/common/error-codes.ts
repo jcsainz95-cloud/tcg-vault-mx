@@ -830,6 +830,8 @@ export const ErrorCode = {
   SHIPMENT_NOT_FOUND: 'SHIPMENT_NOT_FOUND',
   // 409 — §BOVEDA-LAK 4.5: cancelar un retiro que no es `pickup_lak` o cuyo estado ya no lo permite.
   SHIPMENT_NOT_CANCELABLE: 'SHIPMENT_NOT_CANCELABLE',
+  // 409 — §RETIRO-PAGO §1: reanudar el cobro de algo que no es un retiro con envío `solicitado`. `details: { status }`.
+  SHIPMENT_NOT_PAYABLE: 'SHIPMENT_NOT_PAYABLE',
   // 409 — §PERSONA: «Entregado en persona» sobre un envío con guía o compra de guía en curso.
   SHIPMENT_HAS_LABEL: 'SHIPMENT_HAS_LABEL',
   // 409 — cambiar la marca de una carta de envío que YA se reembolsó. `details: { refundId }`.

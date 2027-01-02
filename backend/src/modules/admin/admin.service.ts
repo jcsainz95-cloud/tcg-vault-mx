@@ -2107,6 +2107,8 @@ export class AdminService {
     const orders = await this.prisma.order.findMany({
       where: { status: { in: ['settled', 'refunded', 'chargeback'] }, ...(settledAt ? { settledAt } : {}) },
       select: { id: true, ivaCents: true, settledAt: true, status: true },
+      // Orden TOTAL: sin él, dos lecturas devuelven los mismos pedidos en otro orden (el CSV de IVA sale de aquí).
+      orderBy: [{ settledAt: 'asc' }, { id: 'asc' }],
     });
     const storeCollectedCents = orders
       .filter((o) => o.status === 'settled')

@@ -92,6 +92,8 @@ export class TestStripeService extends StripeService {
 
   /** §BOVEDA-COBRADA-SIN-PIEZAS (punto 2): el doble no tiene vouchers; el test los guioniza con `voucherUntil`. */
   public voucherUntil: Date | null = null;
+  /** §RETIRO-PAGO: estado que Stripe devolvería por PI (sin guion: `requires_payment_method`, o `canceled` si el doble lo canceló). */
+  public readonly piStatus = new Map<string, string>();
   async getPendingVoucherExpiry(_paymentIntentId: string): Promise<Date | null> {
     return this.voucherUntil;
   }
@@ -125,7 +127,7 @@ export class TestStripeService extends StripeService {
   ): Promise<{ id: string; status: string; clientSecret: string }> {
     return {
       id: paymentIntentId,
-      status: this.canceledIntents.includes(paymentIntentId) ? 'canceled' : 'requires_payment_method',
+      status: this.canceledIntents.includes(paymentIntentId) ? 'canceled' : (this.piStatus.get(paymentIntentId) ?? 'requires_payment_method'),
       clientSecret: `${paymentIntentId}_secret_e2e`,
     };
   }

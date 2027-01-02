@@ -2075,6 +2075,29 @@ export function mockWithdrawalDiscount(discountCode: string | undefined, shippin
   });
 }
 
+/** §RETIRO-PAGO (demo): el cobro se reanuda sobre el retiro que vive en fixtures (`api/shipments-pay.ts`). */
+export function mockResumeShipmentPayment(id: string) {
+  if (!(MOCKS_BUILD && config.useMocks)) throw new Error('solo demo');
+  const found = fx.mockShipments.find((s) => s.id === id);
+  return Promise.resolve({
+    shipmentId: id,
+    totalCents: found?.totalCents ?? 0,
+    state: 'payable' as const,
+    stripe: { paymentIntentId: `pi_mock_${id}`, clientSecret: `pi_mock_${id}_secret_mock` },
+  });
+}
+
+/** §RETIRO-PAGO (demo): cancelar libera lo que el retiro tenía apartado, como el servidor. */
+export function mockCancelShipment(id: string): void {
+  if (!(MOCKS_BUILD && config.useMocks)) return;
+  const found = fx.mockShipments.find((s) => s.id === id);
+  if (found) found.status = 'cancelado';
+  for (const h of fx.mockHoldings) {
+    if (h.activeShipmentId !== id) continue;
+    Object.assign(h, { shipmentState: null, activeShipmentId: null, withdrawable: true, withdrawableReason: null });
+  }
+}
+
 /** §DSC.8 variante (a): el desglose del retiro gratis, en ceros (`G = 0` ⇒ IVA 0). */
 function mockFreeWithdrawalBreakdown(): BreakdownDTO {
   return zeroBreakdown();
@@ -2186,12 +2209,22 @@ export async function createShipment(
     id: shipmentId,
     status: 'solicitado',
     createdAt: new Date().toISOString(),
+    addressSnapshot: address,
+    shippingFeeCents: SHIPPING,
+    ivaCents: computeBreakdown(SHIPPING).ivaCents,
+    processingFeeCents: 0,
+    totalCents: computeBreakdown(SHIPPING).totalCents,
+    priceConvention: 'IVA_INCLUSIVE',
     items: holdings.map((h) => ({
       inventoryItemId: h!.inventoryItemId,
       folio: h!.folio,
       card: h!.card,
     })),
   });
+  // §RETIRO-PAGO: las cartas quedan apartadas en el retiro sin pagar, como en el servidor.
+  for (const h of holdings) {
+    Object.assign(h!, { shipmentState: 'solicitado', activeShipmentId: shipmentId, withdrawable: false, withdrawableReason: 'in_withdrawal' });
+  }
   return delay({
     shipmentId,
     status: 'solicitado',

@@ -86,8 +86,8 @@ const CENSUS: Record<string, readonly [Clase, string]> = {
   'src/modules/payments/refunds/full-refund.service.ts closeShipmentsOnFullRefund#findMany#1': [K, 'id del envío del objetivo'],
   'src/modules/shipments/shipments.service.ts cancelPickup#updateMany#1': [K, 'CAS por id + estado en el WHERE (§BOVEDA-LAK 4.5): solo `pickup_lak` `solicitado|picking` ⇒ `cancelado`; sin dinero ni paquetería'],
   'src/modules/payments/refunds/full-refund.service.ts cancelShipment#updateMany#1': [K, 'CAS por id'],
-  'src/modules/payments/refunds/refund-ledger.service.ts settleLatePaymentOfDeadShipment#sql#1': [K, 'FOR UPDATE por id (§2.6d, BWA-34)'],
   'src/modules/payments/refunds/refund-ledger.service.ts settleLatePaymentOfDeadShipment#updateMany#1': [K, 'CAS por id (§2.6d: `solicitado` vacío ⇒ `cancelado`)'],
+  'src/modules/payments/refunds/refund-ledger.service.ts settleLatePaymentOfDeadShipment#updateMany#2': [K, 'CAS por id + `solicitado` (§RETIRO-PAGO §7: cobro de un retiro con la compra deshecha)'],
   'src/modules/shipments/shipments.service.ts cancelEmptiedPaymentIntents#findMany#1': [K, 'ids que el reembolso total acaba de cancelar (§2.6d, BWA-33)'],
   // §BOVEDA-WA-ACC (2.6b/2.6c): los retiros alcanzados por UNA asignación de custodia de un pedido (solo existen en retiros de cuenta, nunca en una guía de entrada).
   'src/modules/orders/vault-accessory-stock.ts restockVaultCustody#sql#1': [K, 'retiros con unidades de ESTE pedido (por asignación); una guía de entrada no tiene líneas de accesorio'],
@@ -136,6 +136,10 @@ const CENSUS: Record<string, readonly [Clase, string]> = {
   'src/modules/shipments/tracking-poll.job.ts pollOverdueInbound#findMany#1': [I, '§BUYLIST-RASTREO: sondeo previo al barrido (vencidas)'],
   'src/modules/shipments/tracking-poll.job.ts pollRows#updateMany#1': [K, 'por id'],
   'src/modules/buylist/inbound-carrier-move.ts reopenByCarrier#updateMany#1': [K, 'por id (la fila de entrada de la solicitud que se reabre)'],
+  // ---------------------------------------------------------------- shipments: §RETIRO-PAGO (pagar/cancelar del dueño)
+  'src/modules/shipments/shipments.service.ts resumePayment#updateMany#1': [K, 'CAS por id: guarda el PI de un retiro ya validado `outbound`, del usuario, `solicitado` y sin PI'],
+  'src/modules/shipments/shipments.service.ts cancelUnpaidWithdrawal#updateMany#1': [K, 'CAS por id + userId (la fila de entrada lleva userId NULL) + estado + PI leído'],
+  'src/modules/shipments/shipments.service.ts sweepUnwithdrawableWithdrawals#findMany#1': [O, '§RETIRO-PAGO §7: barrido de retiros sin pagar (`OUTBOUND_ONLY`, `solicitado`, sin pedido, con usuario)'],
   // ---------------------------------------------------------------- shipments: el motor de la guía
   'src/modules/shipments/inbound-close.ts closeInboundShipment#sql#1': [K, 'sellRequestId (@unique): LA fila de entrada de la solicitud'],
   'src/modules/shipments/inbound-close.ts closeInboundShipment#updateMany#1': [K, 'CAS por id'],
