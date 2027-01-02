@@ -1,7 +1,7 @@
 import {
-  GUIDE_GROUPS,
   GUIDE_INDEX_LABEL,
   GUIDE_TITLE,
+  guideGroups,
   type GuideLink,
   type GuideLocale,
 } from '@/content/seo/guia-funciones';
@@ -10,7 +10,8 @@ import {
  * §GUIA-FUNCIONES — la guía para hojear: índice de grupos con anclas y, por grupo, cada función con nombre,
  * una o dos frases y su enlace. Componente de servidor (sin estado): todo el texto sale en el HTML.
  */
-export function FunctionsGuide({ locale }: { locale: GuideLocale }) {
+export function FunctionsGuide({ locale, creditBonusPct }: { locale: GuideLocale; creditBonusPct: number | null }) {
+  const groups = guideGroups(creditBonusPct);
   return (
     <section aria-labelledby="guia" className="flex flex-col gap-6">
       <h2 id="guia" className="font-serif text-[22px] leading-tight lg:text-[29px]">
@@ -18,7 +19,7 @@ export function FunctionsGuide({ locale }: { locale: GuideLocale }) {
       </h2>
       <nav aria-label={GUIDE_INDEX_LABEL[locale]} className="border-y border-border py-1">
         <ul className="flex flex-wrap gap-x-5">
-          {GUIDE_GROUPS.map((g) => (
+          {groups.map((g) => (
             <li key={g.id}>
               <a
                 href={`#guia-${g.id}`}
@@ -30,7 +31,7 @@ export function FunctionsGuide({ locale }: { locale: GuideLocale }) {
           ))}
         </ul>
       </nav>
-      {GUIDE_GROUPS.map((g) => (
+      {groups.map((g) => (
         <section
           key={g.id}
           id={`guia-${g.id}`}

@@ -8,6 +8,9 @@
  * - ⛔ Sin costos, plazos ni límites de custodia, sin reglas de reclamo, sin cifras que el dueño mueve en el panel.
  * - Lo que se cita entre «…» es el texto del botón o la sección en pantalla (lo vigila `guia-funciones.test.ts`).
  * - Lo que depende de un interruptor o de que haya datos se redacta condicionado («Si…», «Cuando…»).
+ * - El crédito en tienda es la excepción: apagado no deja rastro. `GUIDE_GROUPS` es la guía SIN crédito y
+ *   `guideGroups(pct)` le suma lo del crédito cuando `quote-policy` lo ofrece (el porcentaje es el vivo; con 0 no se
+ *   dice). Solo afirma lo que ya dicen los textos `storeCredit.*` de la tienda; no enumera a qué productos aplica.
  */
 import { PUBLIC_CONTACT_EMAIL } from '@/lib/about';
 import { brandEmail } from '@/lib/brand';
@@ -333,3 +336,53 @@ export const GUIDE_GROUPS: readonly GuideGroup[] = [
     ],
   },
 ];
+
+/** §CREDITO-TIENDA · vender: elegir crédito al aceptar la oferta. */
+const creditToSell = (pct: number): GuideFeature =>
+  feature(
+    'cobra-credito',
+    ['Cobra en crédito en tienda', 'Get paid in store credit'],
+    [
+      [
+        'Al aceptar la oferta eliges transferencia o crédito en tienda.',
+        ...(pct > 0 ? [`En crédito recibes ${pct} % más; el monto exacto lo ves en tu oferta.`] : []),
+        'El crédito no vence y no se cambia por dinero.',
+      ].join(' '),
+      [
+        'When you accept the offer you choose bank transfer or store credit.',
+        ...(pct > 0 ? [`In store credit you get ${pct}% more; you will see the exact amount in your offer.`] : []),
+        'Store credit never expires and can’t be exchanged for cash.',
+      ].join(' '),
+    ],
+    QUOTER,
+  );
+
+/** §CREDITO-TIENDA · comprar: gastar el crédito, con cuenta. */
+const CREDIT_TO_BUY = feature(
+  'usa-credito',
+  ['Usa tu crédito al pagar', 'Pay with your store credit'],
+  [
+    'Si tienes crédito en tienda, entra a tu cuenta y al pagar marca «Usar mi crédito»; ahí ves a qué aplica. No cubre envío ni se combina con códigos de descuento.',
+    'If you have store credit, sign in and tick “Use my store credit” when you pay; you see there what it applies to. It doesn’t cover shipping and can’t be combined with discount codes.',
+  ],
+  CHECKOUT,
+);
+
+/** Con el crédito encendido, «Cobra por SPEI» es solo una de las dos formas de cobro. */
+const SPEI_WITH_CREDIT: Text = {
+  es: 'Recibimos y verificamos tus cartas. Si eliges transferencia, te pagamos a una CLABE a tu nombre.',
+  en: 'We receive and verify your cards. If you choose bank transfer, we pay you to a CLABE account in your name.',
+};
+
+/** La guía de hoy. `creditBonusPct` = `quote-policy.storeCredit.bonusPct`; `null` = crédito apagado o sin saberse. */
+export function guideGroups(creditBonusPct: number | null): readonly GuideGroup[] {
+  if (creditBonusPct === null) return GUIDE_GROUPS;
+  const after = (list: readonly GuideFeature[], id: string, added: GuideFeature) =>
+    list.flatMap((f) => (f.id === id ? [f, added] : [f]));
+  return GUIDE_GROUPS.map((g) => {
+    if (g.id === 'comprar') return { ...g, features: after(g.features, 'tarjeta', CREDIT_TO_BUY) };
+    if (g.id !== 'vender') return g;
+    const features = g.features.map((f) => (f.id === 'spei' ? { ...f, body: SPEI_WITH_CREDIT } : f));
+    return { ...g, features: after(features, 'spei', creditToSell(creditBonusPct)) };
+  });
+}

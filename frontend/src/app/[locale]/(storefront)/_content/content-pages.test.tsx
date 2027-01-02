@@ -41,6 +41,7 @@ vi.mock('next/link', () => ({
 }));
 
 import { PUBLIC_FAQS } from '@/content/seo/faq.es';
+import { config } from '@/lib/config';
 import PreguntasPage from '../preguntas/page';
 import ComoFuncionaPage from '../como-funciona/page';
 import GuiasPage from '../guias/page';
@@ -175,6 +176,57 @@ describe('/como-funciona (§E4)', () => {
     expect(queryByRole('status')).toBeNull();
     expect(container.textContent).not.toContain('Spanish only');
     expect(node(jsonLdOf(container), 'WebPage')).toMatchObject({ dateModified: '2027-01-01' });
+  });
+});
+
+describe('/como-funciona · crédito en tienda (§CREDITO-TIENDA)', () => {
+  // Camino real de la señal: sin modo mock, con `fetch` doblado.
+  const wasMocks = config.useMocks;
+  beforeEach(() => {
+    (config as { useMocks: boolean }).useMocks = false;
+  });
+  afterEach(() => {
+    (config as { useMocks: boolean }).useMocks = wasMocks;
+    vi.unstubAllGlobals();
+  });
+  const policy = (storeCredit: unknown, status = 200) =>
+    vi.fn(async () => new Response(JSON.stringify({ storeCredit }), { status }));
+  const feature = (c: HTMLElement, id: string) => c.querySelector(`[data-guide-feature="${id}"]`);
+
+  it.each([
+    ['es', 'Cobra en crédito en tienda', 'Usa tu crédito al pagar', 'En crédito recibes 17 % más', 'Si eliges transferencia'],
+    ['en', 'Get paid in store credit', 'Pay with your store credit', 'In store credit you get 17% more', 'If you choose bank transfer'],
+  ])('%s encendido: salen vender y comprar con el porcentaje vivo', async (locale, sell, buy, pct, spei) => {
+    const fetchSpy = policy({ bonusPct: 17 });
+    vi.stubGlobal('fetch', fetchSpy);
+    const { container } = render(await ComoFuncionaPage({ params: params(locale) }));
+    expect(feature(container, 'cobra-credito')!.querySelector('h4')).toHaveTextContent(sell);
+    expect(feature(container, 'cobra-credito')!.textContent).toContain(pct);
+    expect(feature(container, 'usa-credito')!.querySelector('h4')).toHaveTextContent(buy);
+    expect(feature(container, 'spei')!.textContent).toContain(spei);
+    expect(fetchSpy).toHaveBeenCalledWith(expect.stringMatching(/\/buylist\/quote-policy$/), { next: { revalidate: 300 } });
+  });
+
+  it.each(['es', 'en'])('%s con 0 %%: sale el crédito, sin porcentaje', async (locale) => {
+    vi.stubGlobal('fetch', policy({ bonusPct: 0 }));
+    const { container } = render(await ComoFuncionaPage({ params: params(locale) }));
+    for (const id of ['cobra-credito', 'usa-credito']) expect(feature(container, id)!.textContent).not.toContain('%');
+  });
+
+  it.each([
+    ['apagado', () => policy(null)],
+    ['API con error 500', () => policy({ bonusPct: 17 }, 500)],
+    ['API caído', () => vi.fn(async () => Promise.reject(new TypeError('fetch failed')))],
+    ['API lento', () => vi.fn(() => new Promise<Response>(() => {}))],
+  ])('%s: ni rastro del crédito y la guía sigue completa', async (_caso, double) => {
+    vi.stubGlobal('fetch', double());
+    for (const locale of ['es', 'en']) {
+      const { container, unmount } = render(await ComoFuncionaPage({ params: params(locale) }));
+      expect(container.querySelectorAll('[data-guide-feature]')).toHaveLength(26);
+      expect(container.innerHTML).not.toMatch(/cr[eé]dito en tienda|store credit|usar mi crédito|usa-credito|cobra-credito/i);
+      expect(feature(container, 'spei')!.textContent).not.toMatch(/Si eliges|If you choose/);
+      unmount();
+    }
   });
 });
 

@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import es from '../../../messages/es.json';
 import en from '../../../messages/en.json';
-import { GUIDE_GROUPS, GUIDE_TITLE, type GuideLocale } from './guia-funciones';
+import { GUIDE_GROUPS, GUIDE_TITLE, guideGroups, type GuideLocale } from './guia-funciones';
 import { AUTHENTICITY_CLAIM_PATTERNS, FORBIDDEN_PHRASES } from '@/lib/seo-content';
 
 const LOCALES: readonly GuideLocale[] = ['es', 'en'];
@@ -74,5 +74,30 @@ describe('§GUIA-FUNCIONES — contenido', () => {
       /\p{Extended_Pictographic}/u,
     ];
     for (const text of textsOf(locale)) for (const re of banned) expect(text, `${re}`).not.toMatch(re);
+  });
+
+  it('crédito apagado = la guía de siempre; encendido suma dos funciones en su grupo', () => {
+    expect(guideGroups(null)).toBe(GUIDE_GROUPS);
+    const on = guideGroups(10).flatMap((g) => g.features.map((f) => `${g.id}/${f.id}`));
+    expect(on).toHaveLength(FEATURES.length + 2);
+    expect(on.indexOf('comprar/usa-credito')).toBe(on.indexOf('comprar/tarjeta') + 1);
+    expect(on.indexOf('vender/cobra-credito')).toBe(on.indexOf('vender/spei') + 1);
+  });
+
+  it.each(LOCALES)('%s encendido: citas reales, sin cifras a mano ni frases prohibidas', (locale) => {
+    const screen = values(locale === 'es' ? es : en);
+    const added = guideGroups(37)
+      .flatMap((g) => g.features)
+      .filter((f) => ['usa-credito', 'cobra-credito'].includes(f.id))
+      .map((f) => `${f.name[locale]} ${f.body[locale]}`);
+    expect(added).toHaveLength(2);
+    const text = added.join(' ');
+    expect(text.match(/\d+/g)).toEqual(['37']);
+    const quoted = [...text.matchAll(locale === 'es' ? /«([^»]+)»/g : /“([^”]+)”/g)].map((m) => m[1]);
+    expect(quoted).toHaveLength(1);
+    for (const q of quoted) expect(screen.some((v) => v.includes(q)), q).toBe(true);
+    for (const re of [...FORBIDDEN_PHRASES, ...AUTHENTICITY_CLAIM_PATTERNS, /\p{Extended_Pictographic}/u]) {
+      expect(text).not.toMatch(re);
+    }
   });
 });

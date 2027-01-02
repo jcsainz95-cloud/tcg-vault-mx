@@ -12,6 +12,9 @@ import {
   webPageJsonLd,
 } from '@/lib/seo-content';
 import { FAQ_BLOCK_TITLE, type GuideLocale } from '@/content/seo/guia-funciones';
+import { fetchStoreCreditBonusForServer } from '@/lib/api/store-credit-server';
+import { HOME_SSR_BUDGET_MS } from '@/lib/home-queries';
+import { withBudget } from '@/lib/ssr-budget';
 import { FAQ_LAST_REVIEW, FAQ_MANUAL_VERSION } from '@/content/seo/faq.es';
 import { FaqGroups } from '../_content/ContentPage';
 import { FunctionsGuide } from '../_content/FunctionsGuide';
@@ -52,10 +55,12 @@ export default async function ComoFuncionaPage({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  const [t, tc, nonce] = await Promise.all([
+  const [t, tc, nonce, creditBonusPct] = await Promise.all([
     getTranslations({ locale, namespace: 'seo' }),
     getTranslations({ locale, namespace: 'common' }),
     headers().then((h) => h.get(NONCE_HEADER) ?? undefined),
+    // §CREDITO-TIENDA: el mismo interruptor y el mismo tope que la portada. Apagado, fallo o tarde ⇒ `null`.
+    withBudget(fetchStoreCreditBonusForServer(), HOME_SSR_BUDGET_MS),
   ]);
   const sections = howItWorksSections();
   const guideLocale: GuideLocale = locale === 'en' ? 'en' : 'es';
@@ -79,7 +84,7 @@ export default async function ComoFuncionaPage({
         <JsonLd data={jsonLd} nonce={nonce} />
         <article className="gutter mx-auto flex max-w-2xl flex-col gap-10 py-10">
           <h1 className="font-serif text-h1 font-bold">{t('howItWorks.title')}</h1>
-          <FunctionsGuide locale={guideLocale} />
+          <FunctionsGuide locale={guideLocale} creditBonusPct={creditBonusPct} />
           {sections.length > 0 && (
             <section aria-labelledby="preguntas" className="flex flex-col gap-6 border-t-2 border-text pt-6">
               <header className="flex flex-col gap-2">
