@@ -7,6 +7,8 @@ import { E2EHarness } from './helpers/e2e-app';
 import { cleanupSales, SID, seedSales } from './helpers/sales-db';
 import { DashboardExportService } from '../../src/modules/admin/reports-dashboard/dashboard-export.service';
 import { FinanceDashboardService } from '../../src/modules/admin/reports-dashboard/finance-dashboard.service';
+import { InventoryDashboardService } from '../../src/modules/admin/reports-dashboard/inventory-dashboard.service';
+import { OperationsDashboardService } from '../../src/modules/admin/reports-dashboard/operations-dashboard.service';
 import { PurchasesDashboardService } from '../../src/modules/admin/reports-dashboard/purchases-dashboard.service';
 import { MarketingDashboardService } from '../../src/modules/marketing/marketing-dashboard.service';
 import { MarketingAnalyticsService } from '../../src/modules/marketing/marketing-analytics.service';
@@ -98,7 +100,18 @@ describe('§REPORTES-TABLERO-2 — exportación y Marketing (Postgres)', () => {
       expect(ws.getRow(start + i).getCell(1).value).toBe(cascade[step.key]);
       eq(ws.getRow(start + i).getCell(2).value, step.cents);
     });
-    expect(n).toBeGreaterThanOrEqual(20);
+    // Los otros reportes: Resumen y Ventas (mismo servicio), Inventario y Operación.
+    const inv = await h.app.get(InventoryDashboardService).dashboard(owner, q, NOW);
+    const ops = await h.app.get(OperationsDashboardService).dashboard(owner, q, NOW);
+    for (const sheet of ['Resumen', 'Ventas']) eq(rowOf(wb, sheet, 'Ventas netas')![1], fin.figures.netSalesCents.cents);
+    for (const b of fin.buckets) for (const sheet of ['Resumen', 'Ventas']) eq(rowOf(wb, sheet, b.from)![2], b.values.netSales);
+    eq(rowOf(wb, 'Inventario', 'Inventario a costo')![1], inv.figures.costCents!.cents);
+    for (const b of inv.buckets) eq(rowOf(wb, 'Inventario', b.from)![2], b.values.cost);
+    expect(rowOf(wb, 'Inventario', 'Piezas')![1]).toBe(inv.figures.pieces.value ?? 'no disponible');
+    expect(rowOf(wb, 'Operación', 'Envíos que entran')![1]).toBe(ops.figures.shipmentsIn.value);
+    for (const b of ops.buckets) expect(rowOf(wb, 'Operación', b.from)![2]).toBe(b.values.shipmentsIn ?? 'no disponible');
+    eq(rowOf(wb, 'Operación', 'Lo que deja el envío (incluye guías de compras a vendedores)')![1], ops.figures.shippingResultCents!.cents);
+    expect(n).toBeGreaterThanOrEqual(50);
     const money = cells(wb).filter((c) => c.fmt === '"$"#,##0.00');
     expect(money.length).toBeGreaterThanOrEqual(50);
   }, 120000);
