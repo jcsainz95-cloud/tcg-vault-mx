@@ -163,3 +163,73 @@ describe('DeckMatcherService (DECKS-META §3.2) — empareja por ptcgoCode + nú
     });
   });
 });
+
+/** §PEGAR-LISTA 4.2 y criterios 1 a 4 (4.5): dos sets comparten `ptcgoCode` «30C» y chocan en el número 43. */
+describe('DeckMatcherService · §PEGAR-LISTA — clave compartida y códigos con dígitos o guion', () => {
+  const sets = [
+    { id: 'MEW30', ptcgoCode: '30C' },
+    { id: 'CLASSIC30', ptcgoCode: '30C' },
+    { id: 'PRSV', ptcgoCode: 'PR-SV' },
+  ];
+  const card = (id: string, setId: string, number: string, name: string) =>
+    ({ id, setId, number, name, supertype: 'Pokémon' });
+  const base = [
+    card('mew', 'MEW30', '66', 'Mew ex'),
+    card('mewtwo', 'MEW30', '64', 'Mewtwo ex'),
+    card('gengar', 'MEW30', '154', 'Gengar ex'),
+    card('pikachu', 'MEW30', '43', 'Pikachu'),
+    card('uxie', 'CLASSIC30', '43', 'Uxie'),
+    card('promo', 'PRSV', '1', 'Sprigatito'),
+  ];
+
+  const match = (text: string, cards = base) =>
+    new DeckMatcherService({
+      cardSet: { findMany: jest.fn(async () => sets) },
+      card: { findMany: jest.fn(async ({ where }: any) => cards.filter((c) => where.setId.in.includes(c.setId))) },
+    } as unknown as PrismaService).matchLines(parseDeckList(text).lines);
+
+  it('criterio 1: las tres cartas «30C» casan', async () => {
+    const out = await match('1 Mew ex 30C 66\n1 Mewtwo ex 30C 64\n1 Gengar ex 30C 154');
+    expect(out.map((m) => m.matchedCard?.id)).toEqual(['mew', 'mewtwo', 'gengar']);
+  });
+
+  it('criterio 2: `PR-SV 1` casa', async () => {
+    expect((await match('1 Sprigatito PR-SV 1'))[0].matchedCard?.id).toBe('promo');
+  });
+
+  it.each([
+    ['1 Pikachu 30C 43', 'pikachu'],
+    ['1 Uxie 30C 43', 'uxie'],
+    ['1  PIKÁCHU  30C 43', 'pikachu'],
+  ])('criterio 3: "%s" desempata por nombre plegado exacto', async (text, id) => {
+    const [m] = await match(text);
+    expect(m).toMatchObject({ matchStatus: 'matched', matchedCard: { id } });
+  });
+
+  it.each(['1 Mew 30C 43', '1 Pikachu ex 30C 43', '1 !!! 30C 43'])('criterio 3: "%s" ⇒ ambiguous', async (text) => {
+    const [m] = await match(text);
+    expect(m).toMatchObject({ matchStatus: 'ambiguous', matchedCard: null });
+  });
+
+  it('criterio 3: dos candidatas con el mismo nombre ⇒ ambiguous', async () => {
+    const twins = [card('a', 'MEW30', '43', 'Pikachu'), card('b', 'CLASSIC30', '43', 'Pikachu')];
+    expect((await match('1 Pikachu 30C 43', twins))[0].matchStatus).toBe('ambiguous');
+  });
+
+  it('texto plegado vacío no cuenta, ni siquiera si ambos lados quedan vacíos', async () => {
+    const blank = [card('a', 'MEW30', '43', '???'), card('b', 'CLASSIC30', '43', 'Uxie')];
+    expect((await match('1 !!! 30C 43', blank))[0].matchStatus).toBe('ambiguous');
+  });
+
+  it('con una sola candidata no se mira el nombre', async () => {
+    expect((await match('1 Nombre Mal Escrito 30C 66'))[0].matchedCard?.id).toBe('mew');
+  });
+
+  it('criterio 4: la portada `30C-43` queda ambiguous y sin carta', async () => {
+    const service = new DeckMatcherService({
+      cardSet: { findMany: jest.fn(async () => sets) },
+      card: { findMany: jest.fn(async () => base) },
+    } as unknown as PrismaService);
+    expect(await service.matchCover({ setCode: '30C', number: '43' })).toEqual({ matchStatus: 'ambiguous', card: null });
+  });
+});
