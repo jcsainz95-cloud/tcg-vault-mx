@@ -104,6 +104,36 @@ describe('catalog sync-all — segunda pasada paciente', () => {
     expect(s.setsNoop).toBe(2);
   });
 
+  it('§MOTOR-CARTAS B3: si falla la LISTA de sets, TCGCSV corre pero el barrido NO es éxito (1 error, sin lastSuccessAt, reintento y sourceDown)', async () => {
+    const importGroup = jest.fn(async () => ({ created: 0, updated: 1 }));
+    const { svc, autoState, state, client } = build({ tcgcsv: { importGroup } });
+    (client.getSets as jest.Mock).mockRejectedValue(new Error('pokemontcg.io /sets -> HTTP 502'));
+    const st = await sweep(svc);
+    expect(importGroup).toHaveBeenCalled(); // el paso TCGCSV corre igual
+    expect(syncAllErrorCount(st.summary!)).toBe(1);
+    expect(st.lastSuccessAt).toBeNull();
+    expect(autoState.setLastSuccessAt).not.toHaveBeenCalled();
+    expect(state[CATALOG_AUTO_KEYS.lastSweep]).toMatchObject({ errors: 1, setsFailed: 0, sourceDown: true, listFailed: true });
+    expect(sweepDetail(state[CATALOG_AUTO_KEYS.lastSweep] as never)).toMatch(/lista de colecciones.*\n?.*pokemontcg\.io/);
+    await expect(svc.awaitSyncAll(1000)).rejects.toThrow(/lista de sets/);
+    // la siguiente corrida con la lista de vuelta sí es éxito (la marca no se arrastra)
+    (client.getSets as jest.Mock).mockResolvedValue([]);
+    const ok = await sweep(svc);
+    expect(syncAllErrorCount(ok.summary!)).toBe(0);
+    expect(ok.lastSuccessAt).not.toBeNull();
+  });
+
+  it('§MOTOR-CARTAS B3: lista caída Y grupo TCGCSV con error propio ⇒ cuentan los dos y no se culpa a la fuente', async () => {
+    const importGroup = jest.fn(async () => { throw new Error('Unique constraint failed'); });
+    const { svc, state, client } = build({ tcgcsv: { importGroup } });
+    (client.getSets as jest.Mock).mockRejectedValue(new Error('pokemontcg.io /sets -> HTTP 502'));
+    const st = await sweep(svc);
+    const errs = st.summary!.promos.tcgcsv.filter((x) => x.status === 'error').length;
+    expect(errs).toBeGreaterThan(0);
+    expect(syncAllErrorCount(st.summary!)).toBe(errs + 1);
+    expect(state[CATALOG_AUTO_KEYS.lastSweep]).toMatchObject({ sourceDown: false });
+  });
+
   it('presupuesto del barrido agotado ⇒ no hay segunda pasada (skipped) y lo fallido sigue contando; el job no se cuelga', async () => {
     process.env.CATALOG_SYNC_BUDGET_MS = '1';
     const { svc } = build({ sets: SETS.slice(1, 2) });

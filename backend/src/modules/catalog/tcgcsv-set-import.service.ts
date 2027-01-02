@@ -38,6 +38,7 @@ import {
   tcgcsvCardExternalId,
   tcgcsvSetExternalId,
 } from './tcgcsv-card-name';
+import { releaseDateOf } from './tcgcsv-group-discovery';
 
 /** Mismo tope de cordura que el barrido diario (tcgcsv-singles-bulk.provider.ts): un `market` mayor es dato corrupto. */
 const MAX_SANE_MARKET_USD = 50_000;
@@ -240,7 +241,7 @@ export class TcgcsvSetImportService {
       else pricesByProduct.set(r.productId, [r]);
     }
 
-    const releaseDate = group.publishedOn ? group.publishedOn.slice(0, 10).replace(/-/g, '/') : null;
+    const releaseDate = releaseDateOf(group.publishedOn);
     // §BUSCADOR-CARTAS §3: clave impresa = `abbreviation` del grupo, solo si ningún otro set ya la usa (sin repetidas).
     const abbrKey = candidateSetKey(group.abbreviation);
     const keyTaken = abbrKey

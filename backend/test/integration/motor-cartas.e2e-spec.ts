@@ -404,6 +404,45 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
     expect((await list()).body.items).toEqual([]);
   });
 
+  it('B3: un `publishedOn` renovado no es fecha de salida (promos y expansiones): no se escribe y el set nunca queda primero', async () => {
+    await baseCatalog();
+    await expand();
+    // TCGplayer re-fecha grupos viejos a «hoy» (con hora); la marca cambia en cada corrida diaria
+    const renew = (gid: number, stamp: string) => void (source.groups.find((g) => g.groupId === gid)!.publishedOn = stamp);
+    const importPromo = () => h.api('POST', '/admin/catalog/import-tcgcsv-set', { token: admin, json: { groupId: 24451 } });
+    renew(24451, '2099-01-01T20:00:05.7186154');
+    expect((await importPromo()).status).toBe(200);
+    expect((await setOf(24451))!.releaseDate).toBeNull();
+    const before = (await setOf(ME6))!.releaseDate;
+    renew(ME6, '2099-01-02T20:00:05.7186154');
+    await expand();
+    await importPromo();
+    expect((await setOf(ME6))!.releaseDate).toBe(before);
+    expect((await setOf(24451))!.releaseDate).toBeNull();
+    // consumidores de la fecha vacía: nada se cae y el set sin fecha va al final
+    const promo = (await setOf(24451))!;
+    for (const url of ['/buylist/sets', '/catalog/sets', '/admin/catalog/remote-sets', '/admin/inventory/master-sets']) {
+      const res = await h.api<any>('GET', url, { token: admin });
+      expect([url, res.status]).toEqual([url, 200]);
+    }
+    const names = async (url: string): Promise<string[]> => {
+      const res = await h.api<any>('GET', url, { token: admin });
+      return (res.body.data ?? res.body).map((x: any) => x.name);
+    };
+    expect((await names('/buylist/sets')).slice(-1)).toEqual([promo.name]);
+    // remote-sets no lista sets de promos; la portada cae en la expansión más reciente, no en el set sin fecha
+    expect(await names('/admin/catalog/remote-sets')).not.toContain(promo.name);
+    expect((await h.app.get(SetValueService).resolveFeaturedSet())!.id).toBe((await setOf(ME6))!.id);
+    // identidad (ventana de ±90 días) con un set sin fecha en la base: sigue evaluando
+    addGroup(24920, 'ME9: Despues Sin Fecha', '2026-12-01T00:00:00', 20, 'despues');
+    await expand();
+    expect(await setOf(24920)).not.toBeNull();
+    // una fecha buena ya guardada no se borra cuando la fuente la renueva
+    await h.prisma.cardSet.update({ where: { id: promo.id }, data: { releaseDate: '2026/01/01' } });
+    await importPromo();
+    expect((await setOf(24451))!.releaseDate).toBe('2026/01/01');
+  });
+
   it('C9: dos cartas iguales salvo el origen reciben el mismo precio, cotización, tope y revisión', async () => {
     await baseCatalog();
     addGroup(24910, 'ME9: Gemela Nueva', '2026-12-01T00:00:00', 20, 'gemela');

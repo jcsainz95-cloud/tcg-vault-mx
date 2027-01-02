@@ -44,6 +44,11 @@ export function isRenewedPublishedOn(publishedOn: string | null | undefined): bo
   return !!publishedOn && !/T00:00:00(\.0+)?Z?$/.test(publishedOn);
 }
 
+/** `publishedOn` → `CardSet.releaseDate` (`yyyy/MM/dd`). Renovado o ausente ⇒ `null`: no es fecha de salida (§MOTOR-CARTAS B3). */
+export function releaseDateOf(publishedOn: string | null | undefined): string | null {
+  return publishedOn && !isRenewedPublishedOn(publishedOn) ? publishedOn.slice(0, 10).replace(/-/g, '/') : null;
+}
+
 /** Tokens que NO distinguen un set promo (spec §F.4): «Nintendo Promos» ≡ «Nintendo Black Star Promos». */
 const PROMO_NOISE = /\b(?:black star|promos|promo|set|tcg|pokemon)\b/g;
 export function normalizePromoName(name: string | null | undefined): string {

@@ -29,7 +29,7 @@ import {
   supertypeOf,
   todayMx,
 } from './tcgcsv-expansion';
-import { isLivePromoSet, isRenewedPublishedOn } from './tcgcsv-group-discovery';
+import { isLivePromoSet, isRenewedPublishedOn, releaseDateOf } from './tcgcsv-group-discovery';
 import { TCGCSV_IMPORT_LOCK_KEY, TCGCSV_TX_OPTS } from './tcgcsv-set-import.service';
 
 export type ExpansionStatus = 'imported' | 'updated' | 'covered' | 'quarantined' | 'busy' | 'error';
@@ -250,7 +250,7 @@ export class TcgcsvExpansionService {
   ): Promise<{ setId: string; created: number; updated: number; skipped: { productId: number; reason: string }[] }> {
     const groupId = group.groupId;
     const externalId = tcgcsvSetExternalId(groupId);
-    const releaseDate = (group.publishedOn ?? '').slice(0, 10).replace(/-/g, '/') || null;
+    const releaseDate = releaseDateOf(group.publishedOn);
     const printedTotal = printedTotalOf(products.map((p) => p.number));
     const abbrKey = candidateSetKey(group.abbreviation);
     const keyTaken = abbrKey

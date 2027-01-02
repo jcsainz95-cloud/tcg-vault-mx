@@ -66,13 +66,13 @@ async function run(svc: CatalogSyncService, actor: any, force = false) {
 }
 
 describe('PMS — TCGCSV y permisos (B5-B9, AUTO A3/A5)', () => {
-  it('B5 (§MOTOR-CARTAS B3) lista viva caida ⇒ 0 sets de pokemontcg.io; el paso TCGCSV corre (guardia local) y el barrido no falla', async () => {
+  it('B5 (§MOTOR-CARTAS B3) lista viva caida ⇒ 0 sets de pokemontcg.io; el paso TCGCSV corre (guardia local) pero el barrido NO es éxito (1 error)', async () => {
     const { svc, tcgcsv, importSet } = build({ remote: [], getSets: jest.fn(async () => { throw new Error('503'); }) });
     const { summary } = await run(svc, SYSTEM);
     expect(importSet).not.toHaveBeenCalled();
     expect(tcgcsv.importGroup).toHaveBeenCalled();
     expect(summary.promos.sets).toEqual([]); // sin lista, nada «falta» en ella
-    expect(syncAllErrorCount(summary)).toBe(0);
+    expect(syncAllErrorCount(summary)).toBe(1);
   });
   it('promos se sincronizan aunque force=false y el resumen trae su estado', async () => {
     const { svc, importSet } = build({ remote: REMOTE() });

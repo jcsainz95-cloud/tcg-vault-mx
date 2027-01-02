@@ -82,6 +82,10 @@ export function syncAllExpansionErrors(summary: SyncAllSummary): number {
  * alerta de >48 h salta aunque TCGCSV falle SIEMPRE mientras `setsFailed` sea 0.
  */
 export function syncAllErrorCount(summary: SyncAllSummary): number {
+  return (sourceListFailed(summary) ? 1 : 0) + syncAllStepErrors(summary);
+}
+/** Los fallos de los PASOS del barrido (sets, promos, grupos y expansiones). */
+function syncAllStepErrors(summary: SyncAllSummary): number {
   const expansions = syncAllExpansionErrors(summary);
   const tcgcsv = summary.promos.tcgcsv.filter((x) => x.status === 'error').length + expansions;
   if (tcgcsv > 0) return summary.setsFailed + syncAllPromoErrors(summary) + expansions;
@@ -227,6 +231,13 @@ export function selectSyncAllCandidates(
   }
   return { queue, outOfRange, unknownDate };
 }
+
+/**
+ * §MOTOR-CARTAS B3 (`pokemontcg_first`): marca «falló la LISTA de sets» en el resumen. Llave símbolo fuera del tipo: cuenta como error
+ * del barrido, sobrevive a la copia de `getSyncStatus` y no viaja en el JSON de `sync-status`.
+ */
+const SOURCE_LIST_FAILED = Symbol('sourceListFailed');
+const sourceListFailed = (summary: SyncAllSummary): boolean => (summary as unknown as Record<symbol, unknown>)[SOURCE_LIST_FAILED] === true;
 
 /**
  * Resumen agregado de un barrido `sync-all` (lo lee `GET /admin/catalog/sync-status`).
@@ -1125,12 +1136,14 @@ export class CatalogSyncService implements OnModuleInit {
     const mode = await this.sourceMode();
     let remote: RemoteCardSet[] = [];
     let listed = false;
+    let listFailed = false;
     if (mode === 'pokemontcg_first') {
       try {
         remote = await this.client.getSets();
         listed = true;
       } catch (e) {
-        // §MOTOR-CARTAS B3: un fallo de pokemontcg.io no detiene el paso TCGCSV ni cuenta como error del barrido.
+        // §MOTOR-CARTAS B3: el paso TCGCSV sigue, pero el barrido NO es éxito (aquí es la única fuente de colecciones nuevas).
+        listFailed = true;
         this.logger.warn(`sync-all: pokemontcg.io no respondió la lista de sets (${(e as Error).message}); se sigue con TCGCSV.`);
       }
     }
@@ -1187,7 +1200,7 @@ export class CatalogSyncService implements OnModuleInit {
       // Arranca el resumen (ya no null): `setsTotal` y las TRES cifras de selección se fijan aquí
       // (se conocen ya); el resto lo suma `runSyncAll` con lo que cada import REALMENTE hizo. El
       // 202 de abajo no anticipa ninguno de esos números.
-      summary: { ...CatalogSyncService.emptySyncAllSummary(selection), setsTotal: batch.length },
+      summary: { ...CatalogSyncService.emptySyncAllSummary(selection), setsTotal: batch.length, ...(listFailed ? { [SOURCE_LIST_FAILED]: true } : {}) },
       lastSuccessAt: this.syncAllStatus.lastSuccessAt,
       lastTrigger: actor?.kind === 'system' ? 'job' : 'admin',
       attempt: actor?.kind === 'system' ? (actor.attempt ?? 1) : null,
@@ -1208,8 +1221,9 @@ export class CatalogSyncService implements OnModuleInit {
               setsFailed: sum.setsFailed,
               setsTotal: sum.setsTotal,
               // Culpa a la fuente SOLO si todos los fallos son de SU cliente y no hay grupos TCGCSV en `error` por causa propia.
-              sourceDown: allFailuresFromSource(sum.failures) && !sum.promos.tcgcsv.some((r) => r.status === 'error') && syncAllExpansionErrors(sum) === 0,
+              sourceDown: (allFailuresFromSource(sum.failures) || (sourceListFailed(sum) && sum.failures.length === 0)) && !sum.promos.tcgcsv.some((r) => r.status === 'error') && syncAllExpansionErrors(sum) === 0,
               retry: sum.retry ?? null,
+              ...(sourceListFailed(sum) ? { listFailed: true } : {}),
             })
             .catch((e: Error) => this.logger.warn(`sync-all: no se pudo persistir lastSweep (${e.message}).`))
         : undefined;
@@ -1540,7 +1554,8 @@ export class CatalogSyncService implements OnModuleInit {
     const summary = this.syncAllStatus.summary;
     if (!summary) throw new Error('sync-all sin resumen');
     if (syncAllErrorCount(summary) > 0) {
-      throw new Error(`sync-all termino con errores (sets fallidos=${summary.setsFailed}, promos/grupos en error=${syncAllPromoErrors(summary)})`);
+      const list = sourceListFailed(summary) ? 'sin la lista de sets de pokemontcg.io, ' : '';
+      throw new Error(`sync-all termino con errores (${list}sets fallidos=${summary.setsFailed}, promos/grupos en error=${syncAllPromoErrors(summary)})`);
     }
     return summary;
   }
