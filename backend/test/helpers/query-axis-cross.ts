@@ -118,6 +118,8 @@ export const NO_ENUM_TRANSVERSAL: readonly string[] = [
  * no hereda esta exención — hay que medir la ruta nueva y escribirla aquí a mano.
  */
 export const NO_ENUM_POR_RUTA: readonly string[] = [
+  // §CREDITO-TIENDA §7: bandera estricta `true|false` (otro valor ⇒ 400 {field}); no es un conjunto de tokens.
+  'DELETE /admin/users/:id::forfeitStoreCredit',
   'GET /admin/audit-log::action',
   'GET /admin/audit-log::entityType',
   'GET /admin/buylist::awaitingGuide',

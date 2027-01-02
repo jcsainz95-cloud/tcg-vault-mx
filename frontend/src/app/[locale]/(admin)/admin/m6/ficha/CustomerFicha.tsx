@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { CreditOfTotal } from '@/components/domain/store-credit/OrderCredit';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
@@ -14,12 +15,13 @@ import { Badge } from '@/components/ui/Badge';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { NotesPanel } from './NotesPanel';
+import { StoreCreditPanel, useUserStoreCredit } from './StoreCreditPanel';
 import { PhoneField, whatsappHref } from './PhoneField';
 import { NameField } from './NameField';
 import { normalizeMxPhone, formatMxPhone } from '@/lib/phone';
 import { safeHttpUrl } from '@/lib/safe-href';
 
-const SECTIONS = ['attention', 'notes', 'contact', 'addresses', 'orders', 'shipments', 'vault', 'sells', 'refunds', 'identity', 'activity'] as const;
+const SECTIONS = ['attention', 'notes', 'contact', 'addresses', 'orders', 'shipments', 'vault', 'sells', 'refunds', 'credit', 'identity', 'activity'] as const;
 type SectionKey = (typeof SECTIONS)[number];
 const ROWS = 5;
 const TERMINAL_SELL = ['pagada', 'rechazada', 'abandonada', 'expirada'];
@@ -70,6 +72,9 @@ export function CustomerFicha({ d, isSuperAdmin, badges, identity, vault, activi
   const overview = useQuery({ queryKey: ['admin-user-overview', d.id], queryFn: () => getAdminUserOverview(d.id) });
   const notes = useQuery({ queryKey: ['admin-user-notes', d.id, 'first'], queryFn: () => getAdminUserNotes(d.id, { limit: 50 }) });
   const ov = overview.data;
+  // §CREDITO-TIENDA: contra un servidor anterior (404) la sección no existe.
+  const credit = useUserStoreCredit(d.id);
+  const tCredit = useTranslations('storeCredit.admin.ficha');
   const pinned = notes.data?.items.find((n) => n.pinned);
   const [openLists, setOpenLists] = useState<Record<string, boolean>>({});
   const toggle = (k: string) => setOpenLists((s) => ({ ...s, [k]: !s[k] }));
@@ -519,7 +524,10 @@ export function CustomerFicha({ d, isSuperAdmin, badges, identity, vault, activi
                       <td className={td}><Badge tone={REFUND_TONE[r.status]} shape="outline">{t(`refund.status.${r.status}`)}</Badge></td>
                       <td className={cn(td, 'tabular font-mono')}>{r.orderId ?? '—'}</td>
                       <td className={td}>{formatDate(r.createdAt, locale)}</td>
-                      <td className={cn(td, 'tabular text-right')}>{money(r.amountCents)}</td>
+                      <td className={cn(td, 'tabular text-right')}>
+                        {money(r.amountCents)}
+                        <CreditOfTotal cents={r.creditCents} total={r.amountCents} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -549,6 +557,14 @@ export function CustomerFicha({ d, isSuperAdmin, badges, identity, vault, activi
     </SectionCard>
   );
 
+  const creditCard = credit.data ? (
+    <SectionCard id="credit" title={tCredit('title')}>
+      <StoreCreditPanel userId={d.id} isSuperAdmin={isSuperAdmin} />
+    </SectionCard>
+  ) : null;
+  const sectionKeys = SECTIONS.filter((k) => k !== 'credit' || !!credit.data);
+  const sectionName = (k: SectionKey) => (k === 'credit' ? tCredit('title') : t(`sections.${k}`));
+
   const identityCard = (
     <SectionCard id="identity" title={t('sections.identity')} aside={<span className="text-xs text-muted">{t('identity.ineNotShown')}</span>}>
       {identity}
@@ -567,14 +583,14 @@ export function CustomerFicha({ d, isSuperAdmin, badges, identity, vault, activi
       <div className="flex flex-col gap-4 lg:flex-row">
         <nav aria-label={t('navLabel')} className="hidden w-48 shrink-0 lg:block">
           <ul className="sticky top-0 flex flex-col border-l border-border text-sm">
-            {SECTIONS.map((k) => (
+            {sectionKeys.map((k) => (
               <li key={k}>
                 <button
                   type="button"
                   onClick={() => go(k)}
                   className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-muted hover:text-text focus-visible:shadow-focus focus-visible:outline-none"
                 >
-                  <span>{t(`sections.${k}`)}</span>
+                  <span>{sectionName(k)}</span>
                   {counts[k] != null && <span className="font-mono text-[11px]">{counts[k]}</span>}
                 </button>
               </li>
@@ -593,8 +609,8 @@ export function CustomerFicha({ d, isSuperAdmin, badges, identity, vault, activi
             className="min-h-[44px] border border-border bg-bg px-2 text-sm"
           >
             <option value="">{t('goTo')}</option>
-            {SECTIONS.map((k) => (
-              <option key={k} value={k}>{t(`sections.${k}`)}</option>
+            {sectionKeys.map((k) => (
+              <option key={k} value={k}>{sectionName(k)}</option>
             ))}
           </select>
         </label>
@@ -610,6 +626,7 @@ export function CustomerFicha({ d, isSuperAdmin, badges, identity, vault, activi
           {vaultCard}
           {sellsCard}
           {refundsCard}
+          {creditCard}
           {identityCard}
           {activityCard}
           {account}

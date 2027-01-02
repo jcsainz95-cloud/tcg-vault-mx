@@ -365,6 +365,9 @@ describe('BANDA 3 UNIVERSAL — todo enum de `schema.prisma` ⇄ su línea canó
     'CardShowPassCancelRule', // §CARDSHOW-BOLETOS: vive en `API_CONTRACT_CARDSHOW_BOLETOS.md` §7 (anexo); §0 no lo conoce
     'CardShowRefundSource', // §CARDSHOW-BOLETOS: vive en `API_CONTRACT_CARDSHOW_BOLETOS.md` §7 (anexo); §0 no lo conoce
     'NameSource',
+    'SellPayoutMethod', // §CREDITO-TIENDA: vive en el ANEXO `API_CONTRACT_CREDITO_TIENDA.md` §5; §0 no lo conoce
+    'StoreCreditEntryKind', // §CREDITO-TIENDA: ídem, anexo §5
+    'StoreCreditHoldStatus', // §CREDITO-TIENDA: ídem, anexo §5
     'SellDeliveryMode', // §BUYLIST-PERSONA: vive en el ANEXO `API_CONTRACT_BUYLIST_PERSONA.md` §2 (ship|in_person); §0 no lo conoce
     'CostFloorStatus', // §PISO-COSTO F1: vive en el ANEXO `API_CONTRACT_PISO_COSTO.md` §2 (blocked|released); §0 no lo conoce
     'CostFloorPieceStatus', // §PISO-COSTO (2026-11-30): vive en el ANEXO `API_CONTRACT_PISO_COSTO.md` §2 (held|released); §0 no lo conoce

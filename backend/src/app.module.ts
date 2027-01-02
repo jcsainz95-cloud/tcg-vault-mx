@@ -11,6 +11,7 @@ import { SettingsModule } from './modules/settings/settings.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
+import { StoreCreditModule } from './modules/store-credit/store-credit.module';
 import { PricingModule } from './modules/pricing/pricing.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
@@ -72,6 +73,7 @@ import { MoneyOutGuard } from './common/guards/money-out.guard';
     PaymentsModule,
     AuthModule,
     UsersModule,
+    StoreCreditModule,
     PricingModule,
     CatalogModule,
     InventoryModule,

@@ -219,6 +219,7 @@ const RENDERS: Record<string, Render> = {
   sellReceivedTemplate: (l) => buylistNoticeTpl.sellReceivedTemplate({ folio: 'BL-1', portalUrl: PORTAL }, 'Ana', l),
   sellPaidTemplate: (l) =>
     buylistNoticeTpl.sellPaidTemplate({ folio: 'BL-1', payoutNetCents: 84000, speiReference: 'R1', portalUrl: PORTAL }, 'Ana', l),
+  sellCreditGrantedTemplate: (l) => buylistNoticeTpl.sellCreditGrantedTemplate({ folio: 'BL-1', creditCents: 92400, portalUrl: PORTAL }, 'Ana', l),
   // Centro de avisos.
   refundNoticeTemplate: (l) =>
     refundTpl.refundNoticeTemplate(

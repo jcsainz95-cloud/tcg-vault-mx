@@ -71,7 +71,7 @@ export const HOME_CHIPS_MEDIA = minWidthQuery('sm');
  * dibuja, pero es el gancho del usuario recurrente. FeaturedSetGlance (§7.18, rama
  * anónima) se RETIRA de la home: su lugar lo ocupa el cotizador del hero.
  */
-export function HomeView() {
+export function HomeView({ creditCopy }: { creditCopy?: { sellBody: string; trustPayout: string } } = {}) {
   const t = useTranslations('home');
   const { isAuthenticated, ready } = useSession();
   const authed = ready && isAuthenticated;
@@ -185,7 +185,7 @@ export function HomeView() {
             distinguibles. A cada ancho se ve exactamente uno — la copia contraria está oculta
             POR DISEÑO, no por defecto. */}
         <div className="hidden lg:flex">
-          <HomeQuoterPanel state={quoter} surface="hero" />
+          <HomeQuoterPanel state={quoter} surface="hero" trustPayoutCredit={creditCopy?.trustPayout} />
         </div>
       </div>
 
@@ -240,7 +240,7 @@ export function HomeView() {
             {t('sellTitle')}
           </h2>
           <p className="mt-3.5 max-w-[470px] text-[15px] leading-[1.7] text-on-ink-nav">
-            {t('sellBody')}
+            {creditCopy?.sellBody ?? t('sellBody')}
           </p>
         </div>
         <div className="gutter pb-10 lg:px-12 lg:py-[52px]">

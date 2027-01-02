@@ -17,7 +17,9 @@ export type AccountSectionId =
   | 'password'
   | 'session'
   /** ⭐ §WSH-UX.3 (a): solo `customer`, después de `addresses`, y solo si el dial está encendido. */
-  | 'wishlist';
+  | 'wishlist'
+  /** §CREDITO-TIENDA: solo `customer` y solo con saldo o movimientos. */
+  | 'credit';
 
 /**
  * Envoltorio de una sección de «Mi cuenta» (DESIGN_SYSTEM §33.6): `<section aria-labelledby>`

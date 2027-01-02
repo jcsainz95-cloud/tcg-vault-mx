@@ -126,7 +126,10 @@ describe('C-REF-1 — quién crea filas del libro y quién habla con Stripe', ()
     const cardShow = 'modules/card-show/eventos/card-show-payments.service.ts';
     expect(census(/\.refunds\.create\(/g)).toEqual({ 'modules/payments/stripe.service.ts': 2, [cardShow]: 1 });
     expect(callSpans(text(cardShow), /\.refunds\.create\(/g)[0]).toContain('{ idempotencyKey }');
-    expect(census(/stripe\.createRefund\(/g)).toEqual({ 'modules/payments/refunds/refund-ledger.service.ts': 1 });
+    // §CREDITO-TIENDA §2.1 (contrato): segundo llamador NOMBRADO — el pago tardío sin crédito devuelve solo la tarjeta de una orden que
+    // NUNCA se liquidó (sin fila previa del libro), con llave `late-nocredit:<orderId>`.
+    expect(census(/stripe\.createRefund\(/g)).toEqual({ 'modules/payments/refunds/refund-ledger.service.ts': 1, 'modules/payments/payments.service.ts': 1 });
+    expect(callSpans(text('modules/payments/payments.service.ts'), /stripe\.createRefund\(/g)[0]).toContain('idempotencyKey: `late-nocredit:${order.id}`');
     expect(census(/stripe\.createBalanceReturn\(/g)).toEqual({ 'modules/payments/spei/spei.service.ts': 1 });
   });
 

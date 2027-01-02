@@ -21,5 +21,6 @@ export function composeVariantQuote(
     // §BALL: sin esto la línea (binder y fila) perdía los patrones que `addFromMasterSet` lee para ofrecerlos en la lista.
     ...(r.patternOptions?.length ? { patternOptions: r.patternOptions } : {}),
     ...(r.versions ? { versions: r.versions } : {}),
+    ...(r.creditPriceCents != null ? { creditPriceCents: r.creditPriceCents } : {}),
   };
 }

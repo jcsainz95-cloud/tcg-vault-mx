@@ -131,7 +131,9 @@ SELECT to_regclass(format('%I', 'Accessory')) IS NOT NULL AS lz_m73,
        -- §PISO-COSTO (m-cost-floor, G-8): ¿tiene tu base el freno por costo (`CostFloorSku`, `CostFloorPiece`)? Mismo patrón condicional.
        to_regclass(format('%I', 'CostFloorSku')) IS NOT NULL AS lz_cf,
        -- §BOVEDA-WA-ACC (m20270104/06, G-8): ¿tiene tu base accesorios en la bóveda? Mismo patrón condicional.
-       to_regclass(format('%I', 'ShipmentVaultAccessoryAllocation')) IS NOT NULL AS lz_vac \gset
+       to_regclass(format('%I', 'ShipmentVaultAccessoryAllocation')) IS NOT NULL AS lz_vac,
+       -- §CREDITO-TIENDA (m20270130, G-8): ¿tiene tu base el crédito en tienda (`StoreCreditAccount`, `StoreCreditEntry`, `StoreCreditHold`)? Mismo patrón condicional.
+       to_regclass(format('%I', 'StoreCreditAccount')) IS NOT NULL AS lz_sc \gset
 
 -- C-4: REPEATABLE READ = una sola FOTO de la base para toda la transacción. Un alta de usuario o de precio que entre
 -- MIENTRAS esto corre no cambia los conteos «antes/después» (sin G-5 falso). La foto se toma en la primera consulta,
@@ -194,6 +196,10 @@ LOCK TABLE "DiscountRedemption", "DiscountCodeThrottle" IN SHARE ROW EXCLUSIVE M
 \if :lz_sup
 LOCK TABLE "SupplyRequest", "SupplyOffer", "SupplyPurchase" IN SHARE ROW EXCLUSIVE MODE;
 \endif
+-- §CREDITO-TIENDA: el saldo lo mueven checkout, reembolsos y pagos de compra en vivo.
+\if :lz_sc
+LOCK TABLE "StoreCreditAccount", "StoreCreditEntry", "StoreCreditHold" IN SHARE ROW EXCLUSIVE MODE;
+\endif
 
 -- G-11 (v1.114.5⟨portada⟩, API_CONTRACT §DYN.1 «Limpieza PDB») · justo después del último LOCK y como PRIMERA consulta (la
 -- foto de C-4): si el cálculo de Destacadas (`FEATURED_ROTATION_LOCK_KEY`, `catalog/featured.service.ts`) o el del precio del
@@ -213,6 +219,17 @@ DO $$
 BEGIN
   IF NOT pg_try_advisory_xact_lock(91130102) THEN
     RAISE EXCEPTION 'G-11 · Un cálculo de precios o de Destacadas está escribiendo: vuelve a correr esto en un minuto. No se escribió nada.';
+  END IF;
+END $$;
+\endif
+
+-- G-12 (§CREDITO-TIENDA): el saldo es DINERO que la tienda debe y su libro no se puede borrar (solo se agrega). Con un solo
+-- movimiento, saldo o apartado, este fichero no sabe qué hacer: no toca NADA.
+\if :lz_sc
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM "StoreCreditAccount") OR EXISTS (SELECT 1 FROM "StoreCreditEntry") OR EXISTS (SELECT 1 FROM "StoreCreditHold") THEN
+    RAISE EXCEPTION 'G-12 · Hay crédito en tienda registrado (dinero que se le debe a clientes). Esta limpieza no lo puede tocar: pide ayuda antes de seguir. No se escribió nada.';
   END IF;
 END $$;
 \endif
@@ -369,6 +386,9 @@ SELECT t, 'conservar' FROM unnest(ARRAY[
   -- SPEI manual (20270112000000, G-8): saldos a favor marcados al dueño (`SpeiExcess`: DINERO del cliente por devolver; `orderId` texto sin FK) ⇒ CONSERVAR, igual que
   -- `SpeiBalanceReturn` (borrarlos perdería lo que se le debe a un cliente).
   'SpeiBalanceReturn','OrderNotice','SpeiExcess',
+  -- §CREDITO-TIENDA (20270130000000, G-8; clasificación de backend a ratificar por el arquitecto): cuentas, libro y apartados
+  -- del crédito = DINERO que se le debe a clientes ⇒ CONSERVAR. Si hubiera una sola fila, G-12 ya paró la corrida.
+  'StoreCreditAccount','StoreCreditEntry','StoreCreditHold',
   -- v2.3 (M-82/M-83, G-8; clasificación de LIMPIEZA_DB §14.2.1): permisos delegados y token del analista
   -- (decisiones/credenciales del dueño: borrarlos revocaría accesos en silencio, sin el rastro de su propia ruta), registro
   -- de accesos al panel (rastro de seguridad PM-M3, retención 12 meses; P-MKT por defecto (a)) y las anotaciones de fecha

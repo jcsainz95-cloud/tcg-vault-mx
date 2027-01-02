@@ -5,13 +5,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { createCheckoutSession, getCheckoutQuote, getPublicShippingRule } from '@/lib/api';
 import { PUBLIC_SHIPPING_RULE_KEY } from '../_shared/ShippingFeeHint';
+import { StoreCreditSection, StoreCreditSummary } from './StoreCreditSection';
 import { PaymentMethodChoice } from './PaymentMethodChoice';
 import { GuestSpeiScreen } from './GuestSpeiScreen';
 import { ApiClientError } from '@/lib/api-client';
 import { config } from '@/lib/config';
 import { useCart, type CartV3 } from '@/lib/cart';
 import type { AppLocale } from '@/i18n/routing';
-import type { CheckoutSessionResponse, PaymentMethodKind } from '@/types/contract';
+import type { CheckoutSessionResponse, StoreCreditSplitDTO, PaymentMethodKind } from '@/types/contract';
 import { formatMoneyCents } from '@/lib/format';
 import { Link } from '@/i18n/navigation';
 import { AmountBreakdown } from '@/components/ui/AmountBreakdown';
@@ -129,7 +130,13 @@ export function CheckoutView() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodKind>('card');
   const [speiFailed, setSpeiFailed] = useState(false);
   const [speiOrder, setSpeiOrder] = useState<CheckoutSessionResponse | null>(null);
-  const useSpei = speiOn && paymentMethod === 'spei';
+  // §CREDITO-TIENDA: «Usar mi crédito». No se combina con código ni con SPEI (§2).
+  const [useCredit, setUseCredit] = useState(false);
+  const [paidWithCredit, setPaidWithCredit] = useState(false);
+  /** El reparto que se mandó en la sesión en vuelo: la pantalla no cambia aunque la cotización se relea. */
+  const [sentSplit, setSentSplit] = useState<StoreCreditSplitDTO | null>(null);
+  const tCredit = useTranslations('storeCredit.checkout');
+  const useSpei = speiOn && paymentMethod === 'spei' && !useCredit;
   // §SPEI (QA F1): si el servidor deja de ofrecer SPEI tras elegirlo, el método vuelve a tarjeta y se avisa en una línea.
   useEffect(() => {
     if (ruleQuery.data && ruleQuery.data.speiAvailable !== true && paymentMethod === 'spei') {
@@ -152,8 +159,11 @@ export function CheckoutView() {
   const hasExtras = accessoryLines.length > 0 || cart.deckPulls.some((p) => p.withEnergyBundle);
   // I-1 / 915: sin accesorios ni paquete, la MISMA llamada de hoy (ni un argumento de más).
   const fetchQuote = (code?: string) =>
-    hasExtras ? getCheckoutQuote(cart.ids, code, extras) : code ? getCheckoutQuote(cart.ids, code) : getCheckoutQuote(cart.ids);
-  const quoteKey = (code: string | null) => ['checkout-quote', cart.ids, code, accessoryLines, quotePulls] as const;
+    useCredit && !code
+      ? getCheckoutQuote(cart.ids, undefined, hasExtras ? extras : undefined, true)
+      : hasExtras ? getCheckoutQuote(cart.ids, code, extras) : code ? getCheckoutQuote(cart.ids, code) : getCheckoutQuote(cart.ids);
+  const quoteKey = (code: string | null) =>
+    ['checkout-quote', cart.ids, code, accessoryLines, quotePulls, ...(useCredit && !code ? ['credit'] : [])] as const;
   const query = useQuery({
     queryKey: quoteKey(codeForQuote),
     // I-1 / 915: sin código, la MISMA llamada de hoy (ni un argumento de más).
@@ -174,6 +184,14 @@ export function CheckoutView() {
   useEffect(() => {
     setCodeForQuote(dsc.code);
   }, [dsc.code]);
+
+  // §CREDITO-TIENDA: `null` ⇒ sin saldo o servidor anterior ⇒ nada en pantalla.
+  const credit = query.data?.storeCredit ?? null;
+  const creditUpdating = useCredit && (query.isPlaceholderData || query.isFetching);
+  const applyingCredit = useCredit && !creditUpdating && !!credit && credit.appliedCents > 0;
+  useEffect(() => {
+    if (useCredit && query.data && !query.isPlaceholderData && !query.data.storeCredit) setUseCredit(false);
+  }, [useCredit, query.data, query.isPlaceholderData]);
 
   // §MKT.H.4 v1.116 (C-F11): `begin_checkout` sale de `pay()` (una vez por cotización: ids + total) y
   // `add_payment_info` al resolver la sesión (una vez por `paymentIntentId`). Con el modo `off`, no hacen nada.
@@ -287,8 +305,12 @@ export function CheckoutView() {
   if (paid) {
     return (
       <div className="gutter max-w-2xl py-16">
-        <h1 className="font-serif text-[30px] leading-[1.1] text-text lg:text-[40px]">{t('processingTitle')}</h1>
-        <p className="rule-note mt-6 text-[15px] leading-[1.7] text-muted">{t('processingBody')}</p>
+        <h1 className="font-serif text-[30px] leading-[1.1] text-text lg:text-[40px]">
+          {paidWithCredit ? tCredit('paidTitle') : t('processingTitle')}
+        </h1>
+        <p className="rule-note mt-6 text-[15px] leading-[1.7] text-muted">
+          {paidWithCredit ? tCredit('paidBody') : t('processingBody')}
+        </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <Link
             href="/orders"
@@ -308,8 +330,9 @@ export function CheckoutView() {
   }
 
   async function pay() {
-    // 💰 SUR-5: mientras se re-cotiza, lo que está en pantalla es el total viejo: no se crea sesión.
-    if (payInFlight.current || query.isPlaceholderData) return;
+    // 💰 SUR-5: mientras se re-cotiza, lo que está en pantalla es el total viejo: no se crea sesión. Con la casilla
+    // marcada tampoco mientras se relee el crédito: saldría una sesión SIN crédito (p. ej. por «Reintentar»).
+    if (payInFlight.current || query.isPlaceholderData || creditUpdating) return;
     payInFlight.current = true;
     setCreating(true);
     setPayError(null);
@@ -329,12 +352,15 @@ export function CheckoutView() {
     }
     const bought: CartV3 = { ids: cart.ids, accessories: cart.accessories, deckPulls: cart.deckPulls };
     boughtRef.current = bought;
+    setSentSplit(applyingCredit ? { appliedCents: credit.appliedCents, cardCents: credit.cardCents } : null);
     try {
       // 💰 §DSC.6: el código confirmado (sin él, el cuerpo de hoy).
       // §LAK/§SPEI: sin elegir nada nuevo, la MISMA llamada de hoy (ni un argumento de más).
       // La cuenta solo compra a bóveda: nunca envía `fulfillment` (el servidor da 400).
       const opts = useSpei || hasExtras ? { ...(useSpei ? { paymentMethod: 'spei' as const } : {}), ...(hasExtras ? extras : {}) } : undefined;
-      const res = opts
+      const res = applyingCredit
+        ? await createCheckoutSession(cart.ids, undefined, undefined, { ...(hasExtras ? extras : {}), expectedCreditCents: credit.appliedCents })
+        : opts
         ? await createCheckoutSession(cart.ids, undefined, dsc.code ?? undefined, opts)
         : dsc.code
           ? await createCheckoutSession(cart.ids, undefined, dsc.code)
@@ -353,6 +379,15 @@ export function CheckoutView() {
         setPayError(t('paymentMethod.instructionsUnavailable'));
         return;
       }
+      if (res.storeCredit && res.storeCredit.cardCents === 0 && !res.stripe) {
+        // §CREDITO-TIENDA: todo con crédito ⇒ el servidor ya lo liquida; sin Stripe.
+        setOutcome(null);
+        cart.removePurchased(bought);
+        setPaidWithCredit(true);
+        setPaid(true);
+        trackPurchase(res.orderId, res.breakdown, quote?.items, quote?.accessoryLines);
+        return;
+      }
       setSession(res);
       // C-F11: el modal de Stripe se abre ⇒ `add_payment_info` una vez por PI (el reuso §4-R no repite).
       if (res.stripe?.clientSecret && res.stripe.paymentIntentId !== paymentInfoPi.current) {
@@ -360,7 +395,11 @@ export function CheckoutView() {
         trackAddPaymentInfo(res.breakdown, quote?.items, quote?.accessoryLines);
       }
     } catch (e) {
-      if (dsc.handleSessionError(e)) {
+      if (e instanceof ApiClientError && (e.code === 'STORE_CREDIT_CHANGED' || e.code === 'STORE_CREDIT_NOT_COMBINABLE')) {
+        // §CREDITO-TIENDA: sin cobro; se relee la cotización y el cliente vuelve a pagar viendo las cifras nuevas.
+        setPayError(tCredit(e.code === 'STORE_CREDIT_CHANGED' ? 'changed' : 'noCode'));
+        void query.refetch();
+      } else if (dsc.handleSessionError(e)) {
         // C12 (§DSC-UX.4): no se cobró; el código se quita y la cotización nueva pinta el total sin él.
       } else if (isAccessoryPayError(e)) {
         // SUR-QA-3: sin cobro. Se corrige el carrito (la clave nueva re-cotiza) y se dice en el idioma del cliente.
@@ -440,13 +479,30 @@ export function CheckoutView() {
   const requoting = query.isPlaceholderData;
   // 💰 SUR-QA-2: mientras se crea la sesión o está abierto el pago, el carrito no se toca.
   const cartLocked = creating || !!session;
+  // 💰 §CREDITO-TIENDA: lo que se pinta es lo de la SESIÓN (abierta o en vuelo); sin sesión, lo de la cotización.
+  const split: StoreCreditSplitDTO | null = session
+    ? session.storeCredit && session.storeCredit.appliedCents > 0
+      ? session.storeCredit
+      : null
+    : creating
+      ? sentSplit
+      : applyingCredit
+        ? credit
+        : null;
+  const shownBreakdown = session?.breakdown ?? data?.breakdown;
+  const stale = requoting && !session;
+  const dueCents = split ? split.cardCents : (shownBreakdown?.totalCents ?? 0);
   const payLabel = creating
     ? t('preparing')
-    : useSpei
-      ? t('paymentMethod.speiPay')
-      : data && !requoting
-        ? t('pay', { amount: formatMoneyCents(data.breakdown.totalCents, locale) })
-        : t('payNoAmount');
+    : split && split.cardCents === 0
+      ? tCredit('paidAll')
+      : split && !stale
+        ? t('pay', { amount: formatMoneyCents(split.cardCents, locale) })
+        : useSpei
+          ? t('paymentMethod.speiPay')
+          : data && !stale
+            ? t('pay', { amount: formatMoneyCents(dueCents, locale) })
+            : t('payNoAmount');
 
   // §15.9: «Pagar» apagado hasta tener dirección, y nunca mudo (mientras se lee la libreta, lo dice).
   const addressBlocked = vaultAddress.status !== 'ready';
@@ -548,11 +604,30 @@ export function CheckoutView() {
               </CartLock>
 
               {/* §DSC-UX.1 (con cuenta, sin formulario): tras las líneas. Compra a bóveda: un código de envío gratis da C13a. */}
-              <div className="mt-4 max-w-[620px]">
-                <CodeRow {...dsc.rowProps} />
-              </div>
+              {!useCredit && (
+                <div className="mt-4 max-w-[620px]">
+                  <CodeRow {...dsc.rowProps} />
+                </div>
+              )}
 
-              {speiOn && (
+              {credit && (
+                <CartLock locked={cartLocked}>
+                  <StoreCreditSection
+                    credit={credit}
+                    split={split}
+                    checked={useCredit}
+                    onChange={(on) => {
+                      setUseCredit(on);
+                      setPayError(null);
+                    }}
+                    codeApplied={!!dsc.code}
+                    speiOn={speiOn}
+                    updating={creditUpdating && !cartLocked}
+                  />
+                </CartLock>
+              )}
+
+              {speiOn && !useCredit && (
                 <div className="max-w-[620px]">
                   <PaymentMethodChoice value={paymentMethod} onChange={setPaymentMethod} speiTtlHours={ruleQuery.data?.speiTtlHours} />
                 </div>
@@ -623,7 +698,8 @@ export function CheckoutView() {
                 {/* Artboard: cabecera «Resumen» con regla fuerte de cierre. */}
                 <h2 className="eyebrow border-b border-border-strong pb-4 text-text">{t('summary')}</h2>
                 <div className="mt-5">
-                  <AmountBreakdown breakdown={data.breakdown} variant="purchase" discount={dsc.applied} updating={requoting} />
+                  <AmountBreakdown breakdown={shownBreakdown!} variant="purchase" discount={dsc.applied} updating={stale} />
+                  {split && <StoreCreditSummary credit={split} />}
                 </div>
 
                 {/* ⛔ Sin segunda copia de `afterPayment` aquí (B-3b, gate de release s5): DESIGN_SYSTEM §15.3
@@ -652,7 +728,7 @@ export function CheckoutView() {
                 <Button
                   variant="accent"
                   loading={creating}
-                  disabled={!!paymentInProgress || addressBlocked || requoting}
+                  disabled={!!paymentInProgress || addressBlocked || creditUpdating || requoting}
                   aria-describedby={addressReason ? addressReasonId : undefined}
                   onClick={pay}
                   className="mt-7 min-h-[54px] w-full tracking-eyebrow"
@@ -677,10 +753,19 @@ export function CheckoutView() {
               ? t('discount.barVault', { amount: formatMoneyCents(dsc.applied.discountCents, locale) })
               : ''
           }
-          totalLabel={requoting ? t('updatingTotal') : formatMoneyCents(data.breakdown.totalCents, locale)}
-          payLabel={creating ? t('preparing') : useSpei ? t('paymentMethod.speiPay') : t('payNoAmount')}
+          totalLabel={stale ? t('updatingTotal') : formatMoneyCents(dueCents, locale)}
+          totalCaption={split ? tCredit('card') : undefined}
+          payLabel={
+            creating
+              ? t('preparing')
+              : useSpei
+                ? t('paymentMethod.speiPay')
+                : split && split.cardCents === 0
+                  ? tCredit('paidAll')
+                  : t('payNoAmount')
+          }
           loading={creating}
-          disabled={!!paymentInProgress || addressBlocked || requoting}
+          disabled={!!paymentInProgress || addressBlocked || creditUpdating || requoting}
           // La lectura de la libreta no cambia la barra: solo un bloqueo que el cliente puede resolver.
           blockedReason={vaultAddress.status === 'loading' ? null : addressReason}
           blockedAction={
@@ -689,7 +774,12 @@ export function CheckoutView() {
               : undefined
           }
           onPay={pay}
-          breakdown={<AmountBreakdown breakdown={data.breakdown} variant="purchase" discount={dsc.applied} updating={requoting} />}
+          breakdown={
+            <>
+              <AmountBreakdown breakdown={shownBreakdown!} variant="purchase" discount={dsc.applied} updating={stale} />
+              {split && <StoreCreditSummary credit={split} />}
+            </>
+          }
         />
       )}
 
@@ -699,8 +789,8 @@ export function CheckoutView() {
         clientSecret={session?.stripe?.clientSecret ?? null}
         returnUrl={`${typeof window !== 'undefined' ? window.location.origin : ''}/${locale}/orders`}
         title={t('payTitle')}
-        // 💰 SUR-QA-2: el total de la SESIÓN (lo que Stripe cobra), ⛔ nunca el de la cotización viva.
-        amountLabel={session ? formatMoneyCents(session.breakdown.totalCents, locale) : undefined}
+        // 💰 SUR-QA-2: lo que Stripe cobra según la SESIÓN (con crédito, su parte de tarjeta), ⛔ nunca la cotización viva.
+        amountLabel={session ? formatMoneyCents(session.storeCredit?.cardCents ?? session.breakdown.totalCents, locale) : undefined}
         // Paquete A (5): correo de la cuenta y nombre solo si lo escribió el cliente (`nameSource`, v1.67).
         billingDetails={{ email: user?.email, name: user && user.nameSource !== 'derived' ? user.name : undefined }}
         onConfirmed={onConfirmed}

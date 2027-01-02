@@ -26,6 +26,7 @@ import {
   SellRequestStatus,
   StampType,
   VariantPriceOverride,
+  SellPayoutMethod,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
@@ -104,6 +105,7 @@ import {
   sellGuideTemplate,
   sellPaidTemplate,
   sellReceivedTemplate,
+  sellCreditGrantedTemplate,
 } from './buylist-notice.templates';
 // v1.51 (D14, criterio 154): los plazos del ciclo son DÍAS HÁBILES `America/Mexico_City`. El front
 // NO los recalcula: dos implementaciones de «día hábil» dicen fechas distintas.
@@ -195,6 +197,7 @@ import {
   payoutDTOOf,
   projectPayoutNetCents,
   sellerDepositOf,
+  sellerViewLines,
   statusClockOf,
 } from './buylist-payout';
 import type { ProjectionLine } from './buylist-payout';
@@ -216,6 +219,15 @@ import {
   inboundOrphanSince,
   toAdminInboundShipmentDTO,
 } from './inbound-view';
+import { StoreCreditService } from '../store-credit/store-credit.service';
+import { creditLineCents, parseStoreCreditConfig, StoreCreditConfig } from '../../common/store-credit';
+import {
+  creditCapOfDecision,
+  creditNetIfAccepted,
+  creditOfCents,
+  CreditSourceLine,
+  sellStoreCreditOf,
+} from './buylist-store-credit';
 
 /**
  * v2.0 (§4.36.6) — caps de la vitrina pública de bounties. `SHOWCASE` es el del contrato (50, sin
@@ -317,6 +329,12 @@ type SellRequestCycleRow = Partial<{
   // publica, pero **la de cliente ya no la mira**.
   offerSentCancelledAt: Date | null;
   payoutNetCents: number | null;
+  // §CREDITO-TIENDA
+  payoutMethod?: SellPayoutMethod;
+  storeCreditBonusPct?: number | null;
+  payoutCreditGrossCents?: number | null;
+  payoutCreditNetCents?: number | null;
+  payoutCashEquivalentNetCents?: number | null;
   offerIssueClockStartedAt: Date | null;
   // §BUYLIST-PERSONA
   deliveryMode: 'ship' | 'in_person';
@@ -344,10 +362,13 @@ const VERDICT_ITEM_SELECT = {
   rejectionCode: true,
   // §NO-LLEGO-APROBADA regla 8: `pay-spei` no paga una solicitud con una línea que cuenta y ya se devolvió.
   pickupDoneAt: true,
+  // §CREDITO-TIENDA: lo que decide el crédito de la línea.
+  productType: true,
+  creditCapMarketCents: true,
 } as const;
 
 /** Los diales que la proyección admin necesita, izados UNA vez por request (BL-29) — + los dos del cierre sin guía (BSD-1). */
-type AdminCycleDials = { offerIssueDays: number; reissueAlertCount: number; guide: GuideClockDials; personaDays?: number; carrier: Omit<InboundCarrierCtx, 'requestStatus'> };
+type AdminCycleDials = { offerIssueDays: number; reissueAlertCount: number; guide: GuideClockDials; personaDays?: number; carrier: Omit<InboundCarrierCtx, 'requestStatus'>; storeCreditEnabled?: boolean };
 
 /**
  * 💰 rev BSD-1 (§BSD.5) — lo que TODA relectura que alimenta `adminSellRequestDTO` incluye: sus líneas (§M5-V.5) y su fila de
@@ -772,6 +793,8 @@ interface QuoteItemInput {
  * (BuylistQuotePayload del contrato §DTOs base). Lo reusan el quote por-carta y el batch.
  */
 export interface BuylistQuotePayload {
+  /** §CREDITO-TIENDA §6: la línea en crédito; `null` apagado o sin cotización. */
+  creditPriceCents?: number | null;
   rarity: string | null;
   finish: Finish;
   // v1.30 (§4.29a): eco del productId cotizado (snapshot). Ausente ⇒ línea de set_base. La rareza sigue
@@ -1120,7 +1143,19 @@ export class BuylistService implements OnModuleInit {
     @Optional() private readonly priceReview?: PriceReviewService,
     // §PRECIO-EVIDENCIA PE-5/PE-6: ancla de compra de las filas `sin_respaldo`/`sin_verificar` (solo en `on`). @Optional por los unitarios.
     @Optional() private readonly evidence?: PriceEvidenceService,
+    // §CREDITO-TIENDA: @Optional por los unitarios que construyen a mano (sin él: apagado). En DI lo da `StoreCreditModule`.
+    @Optional() private readonly storeCredit?: StoreCreditService,
   ) {}
+
+  private async storeCreditConfig(db?: Prisma.TransactionClient): Promise<StoreCreditConfig> {
+    return this.storeCredit ? this.storeCredit.getConfig(db) : parseStoreCreditConfig({ enabled: 'off', bonusPct: 0, scope: [] });
+  }
+
+  /** Porcentaje que se congela/ofrece HOY: `null` con el interruptor apagado (§1.5). */
+  private async storeCreditPct(db?: Prisma.TransactionClient): Promise<number | null> {
+    const cfg = await this.storeCreditConfig(db);
+    return cfg.enabled ? cfg.bonusPct : null;
+  }
 
   /** §CONSOLAS-ANCLA regla 1: el lector de la referencia de compra vive en `pricing/buy-reference.ts`. */
   private get buyRefDeps(): BuyReferenceDeps {
@@ -1424,7 +1459,8 @@ export class BuylistService implements OnModuleInit {
     );
     const underReview = await this.underReviewSet([key]);
     const spanish = await this.loadSpanishConfig();
-    return this.quoteCardForFinish(cardId, productType, rawCondition, finish, curve, override, productId, underReview, language, spanish);
+    const creditPct = await this.storeCreditPct();
+    return this.quoteCardForFinish(cardId, productType, rawCondition, finish, curve, override, productId, underReview, language, spanish, undefined, creditPct);
   }
 
   /**
@@ -1473,6 +1509,7 @@ export class BuylistService implements OnModuleInit {
     const spanish = await this.loadSpanishConfig();
     // §PRECIO-EVIDENCIA EV-S6 / §EVIDENCIA-L4: la evidencia de TODO el lote (líneas y sus versiones) en UNA consulta (el cotizador es público).
     const evidence = await loadBuyEvidence(this.buyRefDeps, items.filter((it) => it.productType === 'raw').map((it) => it.cardId));
+    const creditPct = await this.storeCreditPct();
     const results: BuylistBatchQuoteResult[] = [];
     for (let index = 0; index < items.length; index++) {
       const it = items[index];
@@ -1495,6 +1532,7 @@ export class BuylistService implements OnModuleInit {
           it.language,
           spanish,
           evidence,
+          creditPct,
         );
         results.push({ index, cardId: it.cardId, ok: true, ...payload });
       } catch (e) {
@@ -1573,6 +1611,7 @@ export class BuylistService implements OnModuleInit {
     spanish?: SpanishConfig | null,
     // §EVIDENCIA-L4: la evidencia ya leída en lote (ausente ⇒ la lee `decideBuyLine`).
     evidence?: BuyEvidence,
+    creditPct: number | null = null,
   ): Promise<BuylistQuotePayload> {
     const card = await this.prisma.card.findUnique({ where: { id: cardId } });
     if (!card) throw BusinessException.notFound('NOT_FOUND', 'Card not found');
@@ -1585,7 +1624,14 @@ export class BuylistService implements OnModuleInit {
       productId == null &&
       underReview != null &&
       underReview.has(variantKey({ cardId: card.id, productType, gradeKey: line.gradeKey, finish: line.finish }));
-    return this.toQuotePayload(card, line, productId, detained);
+    const payload = this.toQuotePayload(card, line, productId, detained);
+    // §CREDITO-TIENDA §6: el monto en crédito de la línea cotizada (`null` apagado o sin cotización).
+    const cash = payload.quote.quotedPriceCents;
+    const creditPriceCents =
+      creditPct == null || cash == null
+        ? null
+        : creditLineCents({ cashCents: cash, bonusPct: creditPct, capMarketCents: creditCapOfDecision(line), productType });
+    return { ...payload, creditPriceCents };
   }
 
   /**
@@ -2430,6 +2476,7 @@ export class BuylistService implements OnModuleInit {
     spanishEnabled: boolean;
     leagueEnabled: boolean;
     spanishPenaltyPct: number; // 0 si el dial es inválido (con spanishEnabled:false)
+    storeCredit: { bonusPct: number } | null;
   }> {
     // §BUYLIST-ES §1: suma tres campos de LECTURA (interruptores y castigo; sin cifras de dinero de la tienda). Dial inválido ⇒ falla cerrado.
     const spanish = await this.loadSpanishConfig();
@@ -2439,6 +2486,8 @@ export class BuylistService implements OnModuleInit {
       leagueEnabled: spanish.leagueEnabled === true,
       // Castigo inválido ⇒ el español no se ofrece (`spanishEnabled:false`) y NO se publica un 15 inventado: 0 = «sin castigo aplicable».
       spanishPenaltyPct: spanish.penaltyPct ?? 0,
+      // §CREDITO-TIENDA §6: solo el porcentaje; `null` apagado.
+      storeCredit: await this.storeCreditPct().then((bonusPct) => (bonusPct == null ? null : { bonusPct })),
     };
   }
 
@@ -2464,6 +2513,7 @@ export class BuylistService implements OnModuleInit {
       rarity?: string;
       finish: Finish;
       bountyPriceCents: number;
+      creditPriceCents: number | null;
       targetQty: number | null;
       remainingQty: number | null;
     }[];
@@ -2515,7 +2565,7 @@ export class BuylistService implements OnModuleInit {
     // `priceCents` = lo que se paga (ya clampeado, una sola vez); `guardBasis` ⇒ `premiumFloorGuard`.
     // §EVIDENCIA-L4: la vitrina ancla ANTES de filtrar y ordenar, con la misma regla que la cotización; la evidencia, en una sola lectura.
     const evidence = await loadBuyEvidence(this.buyRefDeps, candidates.map((r) => r.cardId));
-    const anchored: { r: (typeof candidates)[number]; q: AcquisitionQuoteResult }[] = [];
+    const anchored: { r: (typeof candidates)[number]; q: AcquisitionQuoteResult; marketCents: number | null }[] = [];
     for (const r of candidates) {
       // P-30 H2 (§4.39e): misma fuente que el PRODUCTOR del map (`getReferencesBatch`).
       const ref = refs.get(
@@ -2529,7 +2579,7 @@ export class BuylistService implements OnModuleInit {
       const referenceMxnCents = ref && ref.status === 'priced' ? (ref.referenceMxnCents ?? null) : null;
       const v = await this.anchoredVersion(evidence, r.card, r.finish, null, r.productType, referenceMxnCents, r);
       // La fila M-30 (`VariantPriceOverride`) YA es un `VariantPriceControls`: misma fila, misma puerta.
-      anchored.push({ r, q: quoteAcquisitionWithGuard(v.ref, curve, v.override) });
+      anchored.push({ r, q: quoteAcquisitionWithGuard(v.ref, curve, v.override), marketCents: v.ref });
     }
     const rows = anchored
       // Presente ⇔ el bounty ganó el peldaño 1 Y el guardarraíl no lo retiene. Un bounty rebasado (Q1)
@@ -2541,12 +2591,13 @@ export class BuylistService implements OnModuleInit {
         ({ r, q }) =>
           q.basis === 'bounty' && premiumFloorGuard(r.card.rarityCanonical ?? r.card.rarity, q.guardBasis, BUY_PREMIUM_FLOOR_POLICY) === 'ok',
       )
-      .map(({ r, q }) => ({ r, payoutCents: q.priceCents as number }))
+      .map(({ r, q, marketCents }) => ({ r, payoutCents: q.priceCents as number, marketCents }))
       // Orden por LO QUE SE PAGA (el `orderBy` del query ordena por lo configurado y ya no basta);
       // desempate estable: el orden del query (`updatedAt` desc), que `sort` conserva.
       .sort((a, b) => b.payoutCents - a.payoutCents)
       .slice(0, BOUNTY_SHOWCASE_CAP);
-    const data = rows.map(({ r, payoutCents }) => ({
+    const creditPct = await this.storeCreditPct();
+    const data = rows.map(({ r, payoutCents, marketCents }) => ({
       cardId: r.cardId,
       name: r.card.name,
       number: r.card.number,
@@ -2557,6 +2608,10 @@ export class BuylistService implements OnModuleInit {
       ...(r.card.rarity ? { rarity: r.card.rarity } : {}),
       finish: r.finish,
       bountyPriceCents: payoutCents,
+      creditPriceCents:
+        creditPct == null
+          ? null
+          : creditLineCents({ cashCents: payoutCents, bonusPct: creditPct, capMarketCents: marketCents, productType: r.productType }),
       targetQty: r.bountyTargetQty,
       // Dato motivacional, no compromiso contractual: target − acquired con PISO 0; null sin objetivo.
       // v1.62 (§M2-B.1): el CUERPO es compartido con el `progress` de la consola de bounties — el
@@ -3381,6 +3436,8 @@ export class BuylistService implements OnModuleInit {
     });
     await this.primeStamps(rows);
     const personaDays = await this.settings.getNumber(SettingKey.BUYLIST_PERSONA_DEADLINE_DAYS);
+    const creditEnabled = (await this.storeCreditConfig()).enabled;
+    const now = new Date();
     const data = rows.map((row) => {
       const r = publishedSellRequest(row); // §BAJA-ACEPTADA regla 8
       // ⚠️ v1.51.4 (§6) — la redacción `no_offer` aplica **también en la LISTA**: las dos son
@@ -3396,6 +3453,8 @@ export class BuylistService implements OnModuleInit {
         quotedTotalCents: redactMoney ? null : r.quotedTotalCents,
         ineRequired: r.ineRequired,
         createdAt: r.createdAt,
+        payoutMethod: r.payoutMethod ?? 'spei',
+        storeCredit: redactMoney ? null : sellStoreCreditOf(r, sellerViewLines({ ...r, lines: r.items }, now).lines, creditEnabled),
         // 💰 rev BSD-1.1 C-1: campo PLANO, la MISMA regla que el detalle y que la guarda de `…/label.pdf` (`labelPdfAvailableOf`).
         labelPdfAvailable: labelPdfAvailableOf(r, r.inboundShipment),
         // §BUYLIST-PERSONA
@@ -3444,7 +3503,10 @@ export class BuylistService implements OnModuleInit {
     const redactMoney = isMoneyRedactedClosure(req);
     await this.primeStamps([req]);
     // §NETO-VENDEDOR: solo lectura y solo en este DTO (ni `offer`, ni la lista, ni admin).
-    const seller = sellerDepositOf({ ...req, lines: req.items }, new Date());
+    const now = new Date();
+    const seller = sellerDepositOf({ ...req, lines: req.items }, now);
+    const creditLines = sellerViewLines({ ...req, lines: req.items }, now).lines;
+    const storeCredit = redactMoney ? null : sellStoreCreditOf(req, creditLines, (await this.storeCreditConfig()).enabled);
     return {
       ...toCustomerSellRequestDTO(req),
       // 💰 rev BSD-1.1 C-1: el MISMO valor que la lista (`labelPdfAvailableOf`).
@@ -3490,11 +3552,17 @@ export class BuylistService implements OnModuleInit {
       // razón que `expiredReason`: pertenece a la ficha de UNA solicitud, y la lista solo necesita
       // identificarla y decir si sigue viva (§6, tabla de alcance de v1.51.8).
       rejectedReason: deriveRejectedReason(req, req.items),
+      payoutMethod: req.payoutMethod ?? 'spei',
+      storeCredit,
       items: req.items.map((i) => {
         const line = this.itemDTO(i, { conditionLabel, redactQuotedPrice: redactMoney, locale: req.user?.locale ?? null });
+        const revision = seller.expiredItemIds.has(i.id) && line.revision ? { ...line.revision, state: 'expired' as const } : line.revision;
         return {
           ...line,
-          revision: seller.expiredItemIds.has(i.id) && line.revision ? { ...line.revision, state: 'expired' as const } : line.revision,
+          revision:
+            revision && storeCredit && revision.state === 'pending' && i.revisedPriceCents != null
+              ? { ...revision, creditNetIfAcceptedCents: creditNetIfAccepted({ items: creditLines, offerShippingFeeCents: req.offerShippingFeeCents }, storeCredit.bonusPct, i) }
+              : revision,
           depositCents: seller.depositCentsByItemId.get(i.id) ?? null,
         };
       }),
@@ -3503,7 +3571,7 @@ export class BuylistService implements OnModuleInit {
       // oferta que espera autorización **no existe para él** (D13/D24), y una cancelada se limpió.
       // ⚠️ NUNCA lleva `offerState` ni ninguna cifra interna de la mesa.
       // ⭐ BSD-1.4 punto 8: en un cierre redactado la oferta NO viaja (sus cifras y su `terms.rule`, que las lleva en prosa).
-      offer: redactMoney ? null : this.offerPublicDTO({ ...req, locale: req.user?.locale ?? null }, req.items),
+      offer: redactMoney ? null : this.offerPublicDTO({ ...req, locale: req.user?.locale ?? null }, req.items, storeCredit != null),
     };
   }
 
@@ -3884,7 +3952,8 @@ export class BuylistService implements OnModuleInit {
       this.settings.getNumber(SettingKey.BUYLIST_GUIDE_WARN_DAYS_BEFORE_CLOSE),
       this.settings.getNumber(SettingKey.BUYLIST_PERSONA_DEADLINE_DAYS),
     ]);
-    return { offerIssueDays, reissueAlertCount, guide: { closeDays, warnDays }, personaDays, carrier: await this.carrierDials() };
+    const storeCreditEnabled = (await this.storeCreditConfig()).enabled;
+    return { offerIssueDays, reissueAlertCount, guide: { closeDays, warnDays }, personaDays, carrier: await this.carrierDials(), storeCreditEnabled };
   }
 
   /** §BUYLIST-RASTREO — los diales de `inboundCarrier` (una lectura por request). `providerOn` = `shipping_provider='skydropx'`. */
@@ -4050,6 +4119,9 @@ export class BuylistService implements OnModuleInit {
       declinedBy: r.declinedBy ?? null,
       offerReissueCount: reissueCount,
       offerReissueAlert: reissueCount >= dials.reissueAlertCount,
+      // §CREDITO-TIENDA §6: la elección del vendedor (el panel la ve, no la cambia) y sus cifras en crédito.
+      payoutMethod: r.payoutMethod ?? 'spei',
+      storeCredit: sellStoreCreditOf(r, (r.items ?? []) as readonly CreditSourceLine[], dials.storeCreditEnabled === true),
       // Lo que SALIÓ por SPEI, sellado en la MISMA transacción que `pagada`. Fuente de la caja de M7,
       // distinta del acumulado de COMPROMISO que gobierna el tope mensual (que se mide en BRUTOS).
       payoutNetCents: r.payoutNetCents ?? null,
@@ -4063,6 +4135,9 @@ export class BuylistService implements OnModuleInit {
           quotedTotalCents: r.quotedTotalCents,
           offerShippingFeeCents: r.offerShippingFeeCents ?? null,
           payoutNetCents: r.payoutNetCents ?? null,
+          payoutMethod: r.payoutMethod ?? 'spei',
+          payoutCreditGrossCents: r.payoutCreditGrossCents ?? null,
+          payoutCreditNetCents: r.payoutCreditNetCents ?? null,
         },
         {
           lines: r.items ?? [],
@@ -4181,6 +4256,7 @@ export class BuylistService implements OnModuleInit {
       approvedTotalCents?: number | null;
       offerGrossCents?: number | null;
       quotedTotalCents?: number | null;
+      storeCreditBonusPct?: number | null;
     },
     spanishEnabled = false,
   ) {
@@ -4198,6 +4274,13 @@ export class BuylistService implements OnModuleInit {
         { lines: basis.items ?? [], offerShippingFeeCents: basis.offerShippingFeeCents, legacy: basis },
         { itemId: i.id, priceCents: i.revisedPriceCents },
       ).netCents;
+      if (basis.storeCreditBonusPct != null) {
+        (revision as { creditNetIfAcceptedCents?: number }).creditNetIfAcceptedCents = creditNetIfAccepted(
+          { items: (basis.items ?? []) as readonly CreditSourceLine[], offerShippingFeeCents: basis.offerShippingFeeCents },
+          basis.storeCreditBonusPct,
+          i as unknown as CreditSourceLine,
+        );
+      }
     }
     // F2c: pactado FINAL = `approvedPriceCents` si hubo baja aceptada, si no lo ofertado.
     // §NO-LLEGO-APROBADA regla 8: la mesa ve `pickup.doneAt` también en la línea que cuenta y ya se devolvió.
@@ -5218,6 +5301,7 @@ export class BuylistService implements OnModuleInit {
     offerMarketBracket: null,
     // §AJUSTE-LEGADO regla 0: una línea sin oferta viva (o `skip`) no conserva precio aprobado.
     approvedPriceCents: null,
+    creditCapMarketCents: null,
   } as const;
 
   /**
@@ -5641,6 +5725,8 @@ export class BuylistService implements OnModuleInit {
             { scope: 'per_month_offer', capCents: capPerMonth, wouldBeCents },
           );
         }
+        // §CREDITO-TIENDA §1.6: el porcentaje se congela en la MISMA transacción que `offerSentAt` (`null` ⇒ sin crédito).
+        const creditPct = requiresAuthorization ? null : await this.storeCreditPct(tx);
         // La precondición vive en el `where` (patrón `count===1`): la exclusión la da el motor, no un
         // `if` sobre la lectura de arriba, que una carrera puede invalidar.
         const guard = await tx.sellRequest.updateMany({
@@ -5658,6 +5744,8 @@ export class BuylistService implements OnModuleInit {
             // `ineRequired: offerCrossesIneThreshold` la apagaría, revirtiendo en silencio una decisión
             // de cumplimiento ya tomada.*
             ...(offerCrossesIneThreshold ? { ineRequired: true } : {}),
+            storeCreditBonusPct: creditPct,
+            payoutMethod: 'spei',
             ...(requiresAuthorization
               ? {
                   // ⚠️ `status` SIGUE `cotizada`: el cliente NO debe enterarse de que existe (D13/D24).
@@ -5715,6 +5803,8 @@ export class BuylistService implements OnModuleInit {
               // ⚠️ INVARIANTE: una línea `buy` SIEMPRE lleva monto. Es lo que `convertToInventory`
               // capitaliza como `acquisitionCostCents` (§4.39i.5).
               offeredPriceCents: r.offeredPriceCents,
+              // §CREDITO-TIENDA §5: el tope de crédito se escribe donde se escribe el precio ofertado.
+              creditCapMarketCents: creditCapOfDecision(r.derived),
               // Los TRES datos del override (criterio 148b): lo que dijo la curva, lo que se oferta y
               // por qué — para que el delta sea visible SIN leer la bitácora.
               offerDerivedPriceCents: r.derived?.quotedPriceCents ?? null,
@@ -5845,6 +5935,8 @@ export class BuylistService implements OnModuleInit {
           offerAuthorizedBy: actor.id,
           offerAuthorizedAt: now,
           offerSentAt: now,
+          storeCreditBonusPct: await this.storeCreditPct(tx),
+          payoutMethod: 'spei',
           offerAcceptDeadlineAt: addBusinessDays(now, days),
           offerAcceptReminderSentAt: null,
         },
@@ -5974,6 +6066,9 @@ export class BuylistService implements OnModuleInit {
           // {null, cancelled}`), así que **se puede volver a ofertar sin cambiar nada**.
           offerCancelledAt: now,
           offerCancelReason: reason?.trim() ? reason.trim() : null,
+          // §CREDITO-TIENDA §1.6: una re-emisión vuelve a congelar el porcentaje y el vendedor vuelve a elegir.
+          storeCreditBonusPct: null,
+          payoutMethod: 'spei',
           // §BUYLIST-PERSONA PB-1 (criterio 10): cancelar la oferta REPONE `ship` y limpia la marca (la tarifa ya se anuló con OFFER_FROZEN_NULL).
           deliveryMode: 'ship',
           personaMarkedAt: null,
@@ -6081,7 +6176,7 @@ export class BuylistService implements OnModuleInit {
    * - **SEC-A1** (criterio 120): ningún monto viaja en el body — la defensa es **la forma del DTO**.
    * - **El plazo vencido NO se puede aceptar** (`409 OFFER_EXPIRED`), y la guarda vive en el `where`.
    */
-  async offerResponse(userId: string, id: string, decision: 'accept' | 'reject') {
+  async offerResponse(userId: string, id: string, decision: 'accept' | 'reject', payoutMethod: SellPayoutMethod = 'spei') {
     const req = await this.prisma.sellRequest.findUnique({ where: { id } });
     // Anti-IDOR: solicitud ajena o inexistente ⇒ MISMA respuesta 404.
     if (!req || req.userId !== userId) throw BusinessException.notFound();
@@ -6096,11 +6191,18 @@ export class BuylistService implements OnModuleInit {
         offerAcceptDeadlineAt: req.offerAcceptDeadlineAt,
       });
     }
+    // §CREDITO-TIENDA §1.5/§1.7: el crédito solo se elige encendido y sobre una oferta que lo congeló.
+    const wantsCredit = decision === 'accept' && payoutMethod === 'store_credit';
+    if (wantsCredit && (req.storeCreditBonusPct == null || !(await this.storeCreditConfig()).enabled)) {
+      throw BusinessException.validation('STORE_CREDIT_UNAVAILABLE', 'Store credit is not available for this offer');
+    }
     const row = await this.prisma.$transaction(async (tx) => {
       const guard = await tx.sellRequest.updateMany({
         where: {
           id,
           userId,
+          // SC-1: CLABE ya revelada ⇒ tampoco al aceptar se puede elegir crédito.
+          ...(wantsCredit ? { storeCreditBonusPct: { not: null }, payoutLockedAt: null } : {}),
           status: 'ofertada',
           offerState: 'sent',
           closedAt: null,
@@ -6111,14 +6213,15 @@ export class BuylistService implements OnModuleInit {
         data:
           decision === 'accept'
             ? // ⚠️ `aceptada`. NUNCA `aprobada`. No se toca ni un monto ni un ítem.
-              { status: 'aceptada', acceptedAt: now }
+              { status: 'aceptada', acceptedAt: now, payoutMethod }
             : { status: 'rechazada', closedAt: now },
       });
       if (guard.count !== 1) {
         const current = await tx.sellRequest.findUnique({
           where: { id },
-          select: { status: true, offerAcceptDeadlineAt: true },
+          select: { status: true, offerAcceptDeadlineAt: true, payoutLockedAt: true },
         });
+        if (wantsCredit && current?.status === 'ofertada' && current.payoutLockedAt != null) throw BuylistService.payoutMethodLocked();
         if (
           current?.status === 'ofertada' &&
           current.offerAcceptDeadlineAt != null &&
@@ -6148,12 +6251,13 @@ export class BuylistService implements OnModuleInit {
       });
     });
     if (!row) throw BusinessException.notFound();
+    const withCredit = sellStoreCreditOf(row, row.items, (await this.storeCreditConfig()).enabled) != null;
     return {
       sellRequestId: row.id,
       status: row.status as 'aceptada' | 'rechazada',
       ...(row.acceptedAt ? { acceptedAt: row.acceptedAt } : {}),
       isTerminal: isTerminalSellRequestStatus(row.status),
-      offer: this.offerPublicDTO({ ...row, locale: row.user?.locale ?? null }, row.items),
+      offer: this.offerPublicDTO({ ...row, locale: row.user?.locale ?? null }, row.items, withCredit),
     };
   }
 
@@ -6215,6 +6319,8 @@ export class BuylistService implements OnModuleInit {
       locale?: string | null;
     },
     items: Parameters<BuylistService['itemDTO']>[0][],
+    /** §CREDITO-TIENDA: la oferta trae crédito ⇒ la regla no afirma un depósito (la MISMA frase que el correo). */
+    withCredit = false,
   ) {
     if (req.offerState !== 'sent' || req.offerSentAt == null) return null;
     // ⚠️ v1.51.15 — **UNA sola llamada, para el bloque legal Y para cada línea.** No son dos renders
@@ -6228,7 +6334,7 @@ export class BuylistService implements OnModuleInit {
     // emiten en el desglose, no una segunda lectura de la fila. La prosa dice *«se te depositan X»*
     // y el `AmountBreakdown` dice `netCents`: si salieran de dos expresiones distintas, un cambio en
     // una **haría que la pantalla se contradijera a sí misma** sobre una cifra vinculante.
-    const terms = offerTermsCopy(req.locale, { shippingFeeCents, netCents });
+    const terms = offerTermsCopy(req.locale, { shippingFeeCents, netCents }, withCredit);
     return {
       sentAt: req.offerSentAt,
       grossCents: req.offerGrossCents ?? 0,
@@ -6352,6 +6458,9 @@ export class BuylistService implements OnModuleInit {
           grossCents: req.offerGrossCents ?? 0,
           shippingFeeCents: req.offerShippingFeeCents ?? 0,
           netCents: req.offerNetCents ?? 0,
+          // §CREDITO-TIENDA §8: la oferta lleva las DOS cantidades.
+          creditNetCents:
+            sellStoreCreditOf(req, req.items, (await this.storeCreditConfig()).enabled)?.netCents ?? null,
           acceptDeadlineAt: req.offerAcceptDeadlineAt as Date,
           // ⚠️ v1.54 · B-1 — **el `pickupAddressSnapshot` NO viaja al correo.** Aquí se inyectaba
           // `pickupAddressLine(req.pickupAddressSnapshot)` y el vendedor recibía su domicilio
@@ -8282,6 +8391,8 @@ export class BuylistService implements OnModuleInit {
       include: { user: { select: { name: true, email: true } } },
     });
     if (!req) throw BusinessException.notFound();
+    // §CREDITO-TIENDA §6: a quien eligió crédito no se le transfiere ⇒ no hay CLABE que revelar.
+    if (req.payoutMethod === 'store_credit') throw BuylistService.payoutMethodMismatch('store_credit');
     // §BUYLIST-FLUJO F1a: el titular (nombre del vendedor; la CLABE debe ser a su nombre, CLABE_NOT_OWN_NAME): `legalName` de KYC,
     // y si no hay, el nombre de la cuenta. Se lee siempre (un viaje) para que el modal pinte el titular junto a la CLABE.
     const kyc = await this.prisma.kycProfile.findUnique({ where: { userId: req.userId } });
@@ -8293,6 +8404,13 @@ export class BuylistService implements OnModuleInit {
         remedy: 'ask_seller_clabe',
       });
     }
+    // SC-1: con la CLABE en pantalla la transferencia ya puede estar saliendo ⇒ el método queda FIJADO antes de devolverla.
+    // CAS sobre `spei`: si el vendedor cambió a crédito entre la lectura y aquí, no se revela nada.
+    const { count } = await this.prisma.sellRequest.updateMany({
+      where: { id, payoutMethod: 'spei' },
+      data: { payoutLockedAt: req.payoutLockedAt ?? new Date() },
+    });
+    if (count !== 1) throw BuylistService.payoutMethodMismatch('store_credit');
     return { sellRequestId: id, clabe, holderName: this.holderNameOf(kyc?.legalName, req.user?.name, req.user?.email) };
   }
 
@@ -10710,7 +10828,7 @@ export class BuylistService implements OnModuleInit {
   async convertToInventory(itemId: string, actorUserId: string, locationId?: string) {
     const item = await this.prisma.sellRequestItem.findUnique({
       where: { id: itemId },
-      include: { card: true },
+      include: { card: true, sellRequest: { select: { payoutMethod: true, paidAt: true, storeCreditBonusPct: true } } },
     });
     if (!item) throw BusinessException.notFound();
     // Guardia rápida (pre-check): si ya está convertido, es idempotente. Se evalúa ANTES
@@ -10763,7 +10881,25 @@ export class BuylistService implements OnModuleInit {
     // y se resuelve como "ya convertido", garantizando UN solo InventoryItem.
     try {
       const folio = await this.prisma.nextFolio();
+      // §CREDITO-TIENDA §3: costo = `creditLine` si la solicitud se pagó en crédito.
+      const creditPossible =
+        item.sellRequest?.storeCreditBonusPct != null &&
+        (item.sellRequest.paidAt == null || item.sellRequest.payoutMethod === 'store_credit');
       const created = await this.prisma.$transaction(async (tx) => {
+        let costCents = agreedCostCents;
+        if (creditPossible) {
+          // Escritura nula sobre la solicitud: la ordena contra `pay-credit` (SERIALIZABLE). Si el pago va en curso se espera y
+          // se lee ya pagada; si esto va primero, el pago reintenta y ve la pieza.
+          await tx.sellRequest.updateMany({ where: { id: item.sellRequestId }, data: { storeCreditBonusPct: { increment: 0 } } });
+          const sr = await tx.sellRequest.findUnique({
+            where: { id: item.sellRequestId },
+            select: { payoutMethod: true, paidAt: true, storeCreditBonusPct: true },
+          });
+          if (sr?.paidAt != null && sr.payoutMethod === 'store_credit') {
+            const fresh = await tx.sellRequestItem.findUnique({ where: { id: itemId }, select: { approvedPriceCents: true } });
+            costCents = creditOfCents(item, fresh?.approvedPriceCents ?? agreedCostCents, sr.storeCreditBonusPct);
+          }
+        }
         const inv = await tx.inventoryItem.create({
           data: {
             folio,
@@ -10805,7 +10941,7 @@ export class BuylistService implements OnModuleInit {
             // §BUYLIST-FLUJO F2c: con baja ACEPTADA el costo es lo realmente pactado (`approvedPriceCents`); sin baja, `offeredPriceCents`
             // como siempre (`agreedPriceCentsOf`: UNA definicion del pactado para el DTO y para el costo). Excepción:
             // §BAJA-ACEPTADA regla 5 (`unpaidAcceptedCostCents`).
-            acquisitionCostCents: agreedCostCents,
+            acquisitionCostCents: costCents,
             // §PISO-COSTO F0b: el costo viene de un precio pactado de verdad (un 0 aquí es un 0 pactado, no un hueco).
             costExplicit: true,
             sourceSellRequestItemId: item.id,
@@ -11072,6 +11208,7 @@ export class BuylistService implements OnModuleInit {
                 receivedLanguage: o.write.receivedLanguage,
                 receivedCardProductId: o.write.receivedCardProductId,
                 receivedBreakdown: o.write.breakdown != null ? (o.write.breakdown as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
+                ...BuylistService.receivedCreditCap(o.write, item.receivedVersionSet),
               }
             : {}),
           itemStatus: 'ajustada',
@@ -11394,6 +11531,7 @@ export class BuylistService implements OnModuleInit {
     const revise = BuylistService.versionWouldRevise(plan, opts);
     const now = new Date();
     const data: Prisma.SellRequestItemUncheckedUpdateManyInput = {
+      ...BuylistService.receivedCreditCap(plan, opts.replaces != null),
       receivedVersionSet: true,
       receivedLanguage: plan.receivedLanguage,
       receivedCardProductId: plan.receivedCardProductId,
@@ -11455,6 +11593,20 @@ export class BuylistService implements OnModuleInit {
       throw BusinessException.conflict('CONFLICT', 'This card was modified by another operation; nothing was changed. Please retry.', { itemId: item.id, reason: 'CONCURRENT_UPDATE' });
     }
     return { applied: true, revised: revise, now };
+  }
+
+  /**
+   * §CREDITO-TIENDA §5 — `creditCapMarketCents` sigue a la versión RECIBIDA: el mercado (ya castigado) de su desglose. Misma
+   * versión ⇒ no se toca, salvo que reemplace a otra ya escrita (vuelve a lo declarado). Sin desglose ⇒ se conserva el tope.
+   */
+  private static receivedCreditCap(plan: VersionPlan, replacing: boolean): { creditCapMarketCents?: number | null } {
+    if (plan.kind === 'same') {
+      if (!replacing) return {};
+      const market = BuylistService.jsonMapOf(plan.item.versionMarkets)[plan.declaredKey] ?? null;
+      const pct = plan.receivedLanguage === 'es' ? plan.item.spanishPenaltyPctAtQuote : null;
+      return market == null || market <= 0 ? {} : { creditCapMarketCents: pct == null ? market : market - scaleByPct(market, pct) };
+    }
+    return plan.breakdown ? { creditCapMarketCents: plan.breakdown.adjustedMarketCents } : {};
   }
 
   private async sendVersionMail(plan: VersionPlan, lower: boolean, proposedAt: Date, user: { email: string | null; name: string; locale: string | null } | null): Promise<void> {
@@ -12306,6 +12458,35 @@ export class BuylistService implements OnModuleInit {
    * (updateMany count===1); un re-POST/replay ve `pagada` y devuelve el estado sin re-contar.
    */
   async paySpei(id: string, speiReference: string, paidBy: string, expectedNetCents?: number) {
+    const res = await this.settleSellRequestPayout(id, { method: 'spei', speiReference }, paidBy, expectedNetCents);
+    return res.dto;
+  }
+
+  /** §CREDITO-TIENDA §3 — `POST /admin/buylist/:id/pay-credit`. `applied:false` ⇒ replay: no se movió nada. */
+  async payCredit(id: string, paidBy: string, expectedNetCents: number) {
+    return this.settleSellRequestPayout(id, { method: 'store_credit' }, paidBy, expectedNetCents);
+  }
+
+  private static payoutMethodLocked(): BusinessException {
+    return BusinessException.conflict('PAYOUT_METHOD_LOCKED', 'The payout method can no longer be changed: the transfer is being prepared');
+  }
+
+  private static payoutMethodMismatch(payoutMethod: SellPayoutMethod): BusinessException {
+    return BusinessException.conflict('PAYOUT_METHOD_MISMATCH', 'The seller chose a different payout method', { payoutMethod });
+  }
+
+  /**
+   * §CREDITO-TIENDA §3 — **EL CUERPO ÚNICO de liquidación** de una solicitud (SPEI o crédito), con todas sus guardas. La única
+   * diferencia entre los dos está en lo que se sella y en el aviso posterior.
+   */
+  private async settleSellRequestPayout(
+    id: string,
+    how: { method: SellPayoutMethod; speiReference?: string },
+    paidBy: string,
+    expectedNetCents?: number,
+  ) {
+    const speiReference = how.speiReference ?? null;
+    const toCredit = how.method === 'store_credit';
     // ⚠️ v1.61 · §M5-V — el `include` de las líneas es **precondición del verbo, no adorno de la
     // respuesta**: V-b se evalúa sobre ellas y el DTO publica `pendingDecisionItemCount`.
     const req = await this.prisma.sellRequest.findUnique({
@@ -12313,12 +12494,15 @@ export class BuylistService implements OnModuleInit {
       include: ADMIN_DTO_INCLUDE,
     });
     if (!req) throw BusinessException.notFound();
+    // §CREDITO-TIENDA §3: nunca SPEI y crédito para la misma solicitud; va ANTES del replay.
+    const chosen: SellPayoutMethod = req.payoutMethod ?? 'spei';
+    if (chosen !== how.method) throw BuylistService.payoutMethodMismatch(chosen);
     // SEC-M5: idempotencia — si ya está pagada, no se hace un segundo asiento; se
     // devuelve el estado existente (dos POST /pay-spei concurrentes o reintentos).
     // S49-M1: proyectado — este `req` viene de un `findUnique` SIN select, o sea con el snapshot
     // cifrado de la CLABE dentro. Es el camino MÁS fácil de alcanzar (basta re-postear el pago).
     if (req.status === 'pagada') {
-      return this.adminSellRequestDTO(req, await this.adminCycleDials(), await this.kycOptsOf(req));
+      return { dto: this.adminSellRequestDTO(req, await this.adminCycleDials(), await this.kycOptsOf(req)), applied: false };
     }
     // ⚠️⚠️ v1.56 · **§M5-T / BL-35 — LA HUELLA DACTILAR DE UN ROLLBACK, Y TIENE QUE SER RUIDOSA.**
     //
@@ -12453,6 +12637,9 @@ export class BuylistService implements OnModuleInit {
         //
         // Se relee con `select` de **solo las columnas de dinero**: además de ser lo único que hace
         // falta, evita traerse otra vez el snapshot cifrado de la CLABE (S49-M1).
+        // SC-2: nunca se abona a una cuenta no activa (bloqueada o dada de baja). `FOR SHARE` sobre `User` y ANTES que
+        // cualquier otra fila: la baja toma `FOR NO KEY UPDATE`, así que una de las dos ve lo que hizo la otra.
+        if (toCredit) await this.assertCreditAccountActiveTx(tx, req.userId);
         const fresh = await tx.sellRequest.findUnique({
           where: { id },
           select: {
@@ -12460,12 +12647,17 @@ export class BuylistService implements OnModuleInit {
             offerGrossCents: true,
             quotedTotalCents: true,
             offerShippingFeeCents: true,
+            userId: true,
+            payoutMethod: true,
+            storeCreditBonusPct: true,
           },
         });
         // La fila desapareció bajo nosotros (imposible sin `onDelete`, pero el `null` es
         // representable): NO se paga. Sale por el camino de `count !== 1`, que ya distingue el
         // replay idempotente del choque real.
         if (!fresh) return null;
+        const freshMethod: SellPayoutMethod = fresh.payoutMethod ?? 'spei';
+        if (freshMethod !== how.method) throw BuylistService.payoutMethodMismatch(freshMethod);
         // §MESA-VERSION 8a/8g — «con la baja viva no hay pago», afirmado DENTRO de la transacción: desde este lote una línea `rechazada` puede pasar a
         // baja viva sin mover el neto (el chequeo de arriba leyó fuera y el `expectedNetCents` no la vería).
         const liveNow = await tx.sellRequestItem.findMany({ where: { sellRequestId: id, revisionState: 'pending', itemStatus: 'ajustada' }, select: { id: true, itemStatus: true, revisionState: true } });
@@ -12490,13 +12682,17 @@ export class BuylistService implements OnModuleInit {
         }
         const payout = computePayoutNetCents({ ...fresh, approvedTotalCents: linesTotalCents });
         const payoutCents = payout.grossCents;
+        // §CREDITO-TIENDA §3: las cifras en crédito salen de las MISMAS líneas que cuentan; el efectivo sigue siendo la base
+        // de topes e INE.
+        const credit = toCredit ? await this.creditSettlementTx(tx, id, fresh) : null;
+        const shownNetCents = credit ? credit.netCents : payout.netCents;
         // `expectedNetCents` = el neto que la pantalla le mostro al super-admin. Difiere del que se sellaria => 409 sin
         // efectos (esta transaccion no ha escrito nada todavia; el throw la revierte entera).
-        if (expectedNetCents != null && expectedNetCents !== payout.netCents) {
+        if (expectedNetCents != null && expectedNetCents !== shownNetCents) {
           throw BusinessException.conflict(
             'PAYOUT_CHANGED',
             'The amount to deposit changed since it was shown; re-check the request before paying',
-            { expectedNetCents, currentNetCents: payout.netCents },
+            { expectedNetCents, currentNetCents: shownNetCents },
           );
         }
         const alreadyPaid = await this.monthCommittedGrossPaidCentsTx(tx, req.userId);
@@ -12587,6 +12783,8 @@ export class BuylistService implements OnModuleInit {
               { paidAt: null, closedAt: null },
               // §AJUSTE-LEGADO regla 3: un ajuste que entró a media operación. ⛔ No va en `payableWhere()`.
               noUnansweredAdjustmentWhere(),
+              // §CREDITO-TIENDA §3: un cambio de método concurrente ⇒ no se paga.
+              { payoutMethod: how.method },
               // B-2: CAS sobre las CUATRO columnas de las que sale el dinero, con el valor releído.
               {
                 approvedTotalCents: fresh.approvedTotalCents,
@@ -12599,7 +12797,7 @@ export class BuylistService implements OnModuleInit {
           // SEC-D2: `pagada` es terminal → sella closedAt (ancla la retención de INE al cierre real).
           data: {
             status: 'pagada',
-            speiReference,
+            ...(toCredit ? {} : { speiReference }),
             paidBy,
             paidAt: new Date(),
             closedAt: new Date(),
@@ -12621,7 +12819,14 @@ export class BuylistService implements OnModuleInit {
             // ⚠️ B-2: la tarifa sale de `fresh`, **no** del `req` de fuera de la transacción. Los dos
             // términos de esta resta tienen que venir de la MISMA lectura: mezclar un bruto releído
             // con un envío viejo produciría un neto que no corresponde a ninguna versión de la fila.
-            payoutNetCents: payout.netCents,
+            payoutNetCents: credit ? 0 : payout.netCents,
+            ...(credit
+              ? {
+                  payoutCreditGrossCents: credit.grossCents,
+                  payoutCreditNetCents: credit.netCents,
+                  payoutCashEquivalentNetCents: payout.netCents,
+                }
+              : {}),
             // §AJUSTE-LEGADO regla 0: se sella el total con el que se pagó (el CAS de arriba es sobre lo guardado).
             approvedTotalCents: linesTotalCents,
           },
@@ -12629,6 +12834,7 @@ export class BuylistService implements OnModuleInit {
         if (res.count !== 1) return null;
         // v1.28 (P-22): conteo de bounty EN LA MISMA transacción del pago (§4.26e).
         await this.countBountyAcquisitionsTx(tx, id, paidBy);
+        if (credit) await this.applyCreditSettlementTx(tx, id, fresh.userId, paidBy, credit);
         const row = await tx.sellRequest.findUnique({
           where: { id },
           include: ADMIN_DTO_INCLUDE,
@@ -12645,7 +12851,11 @@ export class BuylistService implements OnModuleInit {
         include: ADMIN_DTO_INCLUDE,
       });
       // S49-M1: mismo motivo que la salida idempotente de arriba (fila cruda con la CLABE cifrada).
-      if (current?.status === 'pagada') return this.adminSellRequestDTO(current, dials, await this.kycOptsOf(current));
+      const currentMethod: SellPayoutMethod = current?.payoutMethod ?? 'spei';
+      if (current && currentMethod !== how.method) throw BuylistService.payoutMethodMismatch(currentMethod);
+      if (current?.status === 'pagada') {
+        return { dto: this.adminSellRequestDTO(current, dials, await this.kycOptsOf(current)), applied: false };
+      }
       // ⚠️ v1.51.22 · **B-2 — el CAS del importe tiene su propia salida, y no es la de arriba.**
       // Si la solicitud SIGUE siendo pagable, lo que falló no fue la precondición de estado: fue el
       // CAS del monto. Decirle al operador *«el pago solo se permite tras recepción/verificación»*
@@ -12690,6 +12900,11 @@ export class BuylistService implements OnModuleInit {
         'Payment allowed only after receipt/verification and approval',
       );
     }
+    // §CREDITO-TIENDA §3: pagada en crédito ⇒ aviso de abono; ⛔ jamás el correo «te depositamos».
+    if (toCredit) {
+      await this.sendCreditNotice(id);
+      return { dto: paid, applied: true };
+    }
     // ⭐ `AV-9` (§R.3) — SE TE PAGÓ. Llegar aquí significa que **esta** llamada hizo la transición
     // (`count === 1`): el reintento idempotente sale antes, por el corto-circuito de `status ===
     // 'pagada'`, y por eso este aviso **no estrena columna** (medido en `SEC-B1`).
@@ -12705,14 +12920,144 @@ export class BuylistService implements OnModuleInit {
         {
           folio: id,
           payoutNetCents: settlement?.payoutNetCents ?? 0,
-          speiReference: settlement?.speiReference ?? speiReference,
+          speiReference: settlement?.speiReference ?? speiReference ?? '',
           portalUrl: buylistPortalUrl(id, user.locale),
         },
         user.name ?? '',
         user.locale,
       ),
     );
-    return paid;
+    return { dto: paid, applied: true };
+  }
+
+  /** SC-2 — `409 STORE_CREDIT_ACCOUNT_NOT_ACTIVE` si la cuenta a abonar está bloqueada o dada de baja. */
+  private async assertCreditAccountActiveTx(tx: Prisma.TransactionClient, userId: string): Promise<void> {
+    if (!tx.$queryRaw) return; // dobles unitarios sin SQL crudo
+    const rows = await tx.$queryRaw<{ status: string }[]>`SELECT status::text AS status FROM "User" WHERE id = ${userId} FOR SHARE`;
+    const status = rows?.[0]?.status;
+    if (status && status !== 'active') {
+      throw BusinessException.conflict('STORE_CREDIT_ACCOUNT_NOT_ACTIVE', 'Store credit cannot be added to an account that is not active', { userStatus: status });
+    }
+  }
+
+  /** §CREDITO-TIENDA §3 — bruto y neto en crédito de lo que CUENTA, con el porcentaje congelado (dentro de la tx del pago). */
+  private async creditSettlementTx(
+    tx: Prisma.TransactionClient,
+    sellRequestId: string,
+    req: { storeCreditBonusPct: number | null; offerShippingFeeCents: number | null },
+  ) {
+    const pct = req.storeCreditBonusPct;
+    if (pct == null) throw BusinessException.validation('STORE_CREDIT_UNAVAILABLE', 'This offer has no store credit');
+    const lines = await tx.sellRequestItem.findMany({
+      where: { sellRequestId, ...countingLineWhere() },
+      select: { id: true, productType: true, creditCapMarketCents: true, approvedPriceCents: true, inventoryItemId: true },
+    });
+    const creditLines = lines.map((l) => ({ ...l, creditCents: creditOfCents(l, l.approvedPriceCents as number, pct) }));
+    const total = projectPayoutNetCents({
+      lines: creditLines.map((l) => ({ id: l.id, offerDecision: 'buy', itemStatus: 'aprobada', approvedPriceCents: l.creditCents })),
+      offerShippingFeeCents: req.offerShippingFeeCents,
+    });
+    return { grossCents: total.grossCents, netCents: total.netCents, lines: creditLines };
+  }
+
+  /** §CREDITO-TIENDA §3 — entrada `abono` (neto 0 ⇒ ninguna) y costo = crédito en las piezas ya convertidas. */
+  private async applyCreditSettlementTx(
+    tx: Prisma.TransactionClient,
+    sellRequestId: string,
+    userId: string,
+    paidBy: string,
+    credit: { netCents: number; lines: { inventoryItemId: string | null; creditCents: number }[] },
+  ): Promise<void> {
+    if (!this.storeCredit) throw new Error('store-credit: StoreCreditService no está cableado');
+    await this.storeCredit.grant(tx, { userId, sellRequestId, amountCents: credit.netCents, actorUserId: paidBy });
+    const converted = credit.lines.filter((l) => l.inventoryItemId != null);
+    for (const l of converted) {
+      await tx.inventoryItem.update({ where: { id: l.inventoryItemId as string }, data: { acquisitionCostCents: l.creditCents } });
+    }
+    if (converted.length > 0) await notifyStockChange(converted.map((l) => l.inventoryItemId as string), tx);
+  }
+
+  /**
+   * §CREDITO-TIENDA §3/§8 — correo «crédito abonado», post-commit. Se sella `creditNoticeSentAt` ANTES de enviar; si el envío
+   * falla se suelta el sello para que `store-credit-sweep` lo reintente. Nunca propaga.
+   */
+  private async sendCreditNotice(sellRequestId: string): Promise<boolean> {
+    try {
+      const r = await this.prisma.sellRequest.findUnique({
+        where: { id: sellRequestId },
+        select: {
+          paidAt: true,
+          payoutMethod: true,
+          payoutCreditNetCents: true,
+          user: { select: { email: true, name: true, locale: true, status: true } },
+        },
+      });
+      if (!this.mail || !r?.paidAt || r.payoutMethod !== 'store_credit') return false;
+      const claim = await this.prisma.sellRequest.updateMany({
+        where: { id: sellRequestId, creditNoticeSentAt: null },
+        data: { creditNoticeSentAt: new Date() },
+      });
+      if (claim.count !== 1) return false;
+      // Neto 0 o cuenta sin correo / dada de baja: queda sellado, no hay a quién ni qué avisar.
+      const user = r.user;
+      if (!r.payoutCreditNetCents || !user?.email || user.status === 'deleted') return false;
+      try {
+        const msg = sellCreditGrantedTemplate(
+          { folio: sellRequestId, creditCents: r.payoutCreditNetCents, portalUrl: buylistPortalUrl(sellRequestId, user.locale) },
+          user.name ?? '',
+          user.locale,
+        );
+        await this.mail.send({ ...msg, to: user.email });
+        return true;
+      } catch (e) {
+        await this.prisma.sellRequest.updateMany({ where: { id: sellRequestId }, data: { creditNoticeSentAt: null } });
+        throw e;
+      }
+    } catch (e) {
+      this.logger.error(`buylist credit notice failed for ${sellRequestId}: ${e instanceof Error ? e.message : String(e)}`);
+      return false;
+    }
+  }
+
+  /** §CREDITO-TIENDA §2.2 (a) — `StoreCreditNoticePort`: el aviso de UNA solicitud (idempotente). `true` ⇔ salió. */
+  sendCreditGrantedNotice(sellRequestId: string): Promise<boolean> {
+    return this.sendCreditNotice(sellRequestId);
+  }
+
+  /**
+   * §CREDITO-TIENDA §6 — `POST /buylist/requests/:id/payout-method`. Solo el dueño (ajena ⇒ 404), oferta aceptada y sin pagar
+   * ni cerrar (CAS). Apagado: no se puede cambiar A crédito si no lo tenía elegido.
+   */
+  async setPayoutMethod(userId: string, id: string, payoutMethod: SellPayoutMethod) {
+    const req = await this.prisma.sellRequest.findUnique({
+      where: { id },
+      select: { userId: true, status: true, acceptedAt: true, paidAt: true, closedAt: true, payoutMethod: true, payoutLockedAt: true, storeCreditBonusPct: true, offerState: true },
+    });
+    if (!req || req.userId !== userId) throw BusinessException.notFound();
+    const settled = () => BusinessException.conflict('PAYOUT_ALREADY_SETTLED', 'This sell request is already paid or closed');
+    if (req.paidAt != null || req.closedAt != null) throw settled();
+    if (req.payoutLockedAt != null) throw BuylistService.payoutMethodLocked();
+    if (req.offerState !== 'sent' || req.acceptedAt == null) {
+      throw BusinessException.conflict('CONFLICT', 'The offer has not been accepted', { status: req.status });
+    }
+    if (
+      payoutMethod === 'store_credit' &&
+      req.payoutMethod !== 'store_credit' &&
+      (req.storeCreditBonusPct == null || !(await this.storeCreditConfig()).enabled)
+    ) {
+      throw BusinessException.validation('STORE_CREDIT_UNAVAILABLE', 'Store credit is not available for this offer');
+    }
+    const { count } = await this.prisma.sellRequest.updateMany({
+      // `payoutLockedAt: null` en el `WHERE`: la carrera contra `reveal-clabe` la decide el motor.
+      where: { id, userId, offerState: 'sent', acceptedAt: { not: null }, paidAt: null, closedAt: null, payoutLockedAt: null },
+      data: { payoutMethod },
+    });
+    if (count !== 1) {
+      const now = await this.prisma.sellRequest.findUnique({ where: { id }, select: { payoutLockedAt: true, paidAt: true, closedAt: true } });
+      if (now?.payoutLockedAt != null && now.paidAt == null && now.closedAt == null) throw BuylistService.payoutMethodLocked();
+      throw settled();
+    }
+    return this.getMine(userId, id);
   }
 
   /**

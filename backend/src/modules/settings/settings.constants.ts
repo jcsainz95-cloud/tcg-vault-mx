@@ -11,6 +11,7 @@
 import { SealedSubtype } from '@prisma/client';
 import { REPORT_SETTING_DEFAULTS, REPORT_SETTING_KEYS, REPORT_SETTING_VALIDATORS } from '../admin/reports-a/report-settings';
 import { validateSpanishMarketPct } from '../../common/card-version';
+import { STORE_CREDIT_BONUS_PCT_MAX, validateStoreCreditScope } from '../../common/store-credit';
 import {
   DEFAULT_GRADED_ESTIMATE_FRESHNESS_DAYS,
   DEFAULT_GRADED_ESTIMATE_GRADES,
@@ -538,6 +539,10 @@ export const SettingKey = {
   SPEI_MAX_PENDING_GLOBAL: 'spei_max_pending_global',
   // §CS-RECUPERA CSR-15: `true|false`, default `true`; `false` ⇒ la página pública de /card-show no muestra a Jakomi (`brand.jakomi=false`).
   CARD_SHOW_JAKOMI_COLLAB: 'card_show_jakomi_collab',
+  // §CREDITO-TIENDA §5: crédito en tienda para quien nos vende. Sin semilla en BD: manda el default de código.
+  STORE_CREDIT_ENABLED: 'store_credit_enabled',
+  STORE_CREDIT_BONUS_PCT: 'store_credit_bonus_pct',
+  STORE_CREDIT_SCOPE: 'store_credit_scope',
 } as const;
 
 export type SettingKeyType = (typeof SettingKey)[keyof typeof SettingKey];
@@ -841,6 +846,10 @@ export const SETTING_DEFAULTS: Record<SettingKeyType, unknown> = {
   [SettingKey.SPEI_RESERVATION_TTL_HOURS]: 72,
   [SettingKey.SPEI_MAX_PENDING_GLOBAL]: 30,
   [SettingKey.CARD_SHOW_JAKOMI_COLLAB]: true,
+  // 💰 §CREDITO-TIENDA: NACE APAGADO (§11: no se enciende sin el contador); +10 % sobre el efectivo (dueño).
+  [SettingKey.STORE_CREDIT_ENABLED]: 'off',
+  [SettingKey.STORE_CREDIT_BONUS_PCT]: 10,
+  [SettingKey.STORE_CREDIT_SCOPE]: ['raw'],
 };
 
 /**
@@ -1639,6 +1648,10 @@ export const SETTING_VALIDATORS: Record<SettingKeyType, (v: unknown) => string |
   [SettingKey.SPEI_RESERVATION_TTL_HOURS]: (v) => (typeof v === 'number' && Number.isInteger(v) && v >= 24 && v <= 168 ? null : 'must be an integer between 24 and 168'),
   [SettingKey.SPEI_MAX_PENDING_GLOBAL]: (v) => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 1000 ? null : 'must be an integer between 1 and 1000'),
   [SettingKey.CARD_SHOW_JAKOMI_COLLAB]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
+  // 💰 §CREDITO-TIENDA §5: `on|off` estricto, entero 0..50 y subconjunto de los cuatro tipos.
+  [SettingKey.STORE_CREDIT_ENABLED]: (v) => (v === 'on' || v === 'off' ? null : "must be 'on' or 'off'"),
+  [SettingKey.STORE_CREDIT_BONUS_PCT]: validateIntRange(0, STORE_CREDIT_BONUS_PCT_MAX),
+  [SettingKey.STORE_CREDIT_SCOPE]: validateStoreCreditScope,
 };
 
 /** Mapea las keys de DB a los nombres camelCase del DTO de M10 (API_CONTRACT §M10). */
@@ -1809,6 +1822,10 @@ export const SETTING_DTO_MAP: Record<string, SettingKeyType> = {
   speiReservationTtlHours: SettingKey.SPEI_RESERVATION_TTL_HOURS,
   speiMaxPendingGlobal: SettingKey.SPEI_MAX_PENDING_GLOBAL,
   cardShowJakomiCollab: SettingKey.CARD_SHOW_JAKOMI_COLLAB,
+  // 💰 §CREDITO-TIENDA: `super_admin`, auditados.
+  storeCreditEnabled: SettingKey.STORE_CREDIT_ENABLED,
+  storeCreditBonusPct: SettingKey.STORE_CREDIT_BONUS_PCT,
+  storeCreditScope: SettingKey.STORE_CREDIT_SCOPE,
 };
 
 /**

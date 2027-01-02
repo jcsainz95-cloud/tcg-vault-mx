@@ -247,6 +247,19 @@ export class OfferCancelDto {
  */
 export class OfferResponseDto {
   @IsIn(['accept', 'reject']) decision!: 'accept' | 'reject';
+  /** §CREDITO-TIENDA §6: cómo quiere que se le pague (omitido ⇒ `spei`). */
+  @IsOptional() @IsIn(['spei', 'store_credit']) payoutMethod?: 'spei' | 'store_credit';
+}
+
+/** §CREDITO-TIENDA §6: body de `POST /buylist/requests/:id/payout-method`. */
+export class PayoutMethodDto {
+  @IsIn(['spei', 'store_credit']) payoutMethod!: 'spei' | 'store_credit';
+}
+
+/** §CREDITO-TIENDA §6: body de `POST /admin/buylist/:id/pay-credit`. */
+export class PayCreditDto {
+  /** `storeCredit.netCents` mostrado. Difiere del que se abonaría ⇒ 409 PAYOUT_CHANGED sin efectos. */
+  @IsInt() @Min(0) expectedNetCents!: number;
 }
 
 /**
