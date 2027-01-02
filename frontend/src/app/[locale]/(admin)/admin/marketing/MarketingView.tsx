@@ -19,6 +19,8 @@ import { ResumenScreen } from './ResumenScreen';
 import { AnnotationsScreen } from './AnnotationsScreen';
 import { AnalystAccessPanel } from './AnalystAccessPanel';
 import { DownloadBar } from './DownloadBar';
+import { MarketingScreen as MarketingDashboard } from '@/components/reports/dashboard/screens/Marketing';
+import { DEFAULT_STATE, type DashState as DashUrlState } from '@/lib/reports/dashboard/state';
 import { ForbiddenCtx, isForbidden, useReportForbidden } from './forbidden';
 import { annotationDate, isoWeekOf, monthOptionLabel, shortDate, weekOptionLabel } from './mkt-format';
 import { MKT_SCREENS, mktSearch, type MktPeriodKind, type MktUrlState, type MktView } from './url-state';
@@ -60,7 +62,7 @@ export function withoutCoveragePrefix(note: string): string {
   return note.replace(/^Cobertura:\s*/, '');
 }
 
-export function MarketingView({ initial }: { initial: MktUrlState }) {
+export function MarketingView({ initial, dash = DEFAULT_STATE }: { initial: MktUrlState; dash?: DashUrlState }) {
   const tModules = useTranslations('admin.modules');
   const t = useTranslations('admin.marketing');
   const { isSuperAdmin } = useRole();
@@ -78,7 +80,7 @@ export function MarketingView({ initial }: { initial: MktUrlState }) {
           <h1 className="text-h1 font-bold">{tModules('marketing')}</h1>
           {!forbidden && <p className="text-sm text-muted">{t('lede')}</p>}
         </header>
-        {forbidden ? <ForbiddenState /> : <Panel initial={initial} isSuperAdmin={isSuperAdmin} />}
+        {forbidden ? <ForbiddenState /> : <Panel initial={initial} dash={dash} isSuperAdmin={isSuperAdmin} />}
       </div>
     </ForbiddenCtx.Provider>
   );
@@ -101,7 +103,7 @@ export function ForbiddenState() {
   );
 }
 
-function Panel({ initial, isSuperAdmin }: { initial: MktUrlState; isSuperAdmin: boolean }) {
+function Panel({ initial, dash, isSuperAdmin }: { initial: MktUrlState; dash: DashUrlState; isSuperAdmin: boolean }) {
   const t = useTranslations('admin.marketing');
   const locale = useLocale() as AppLocale;
   const report = useReportForbidden();
@@ -153,7 +155,12 @@ function Panel({ initial, isSuperAdmin }: { initial: MktUrlState; isSuperAdmin: 
     // En «Resumen» la semana solo se escribe si fue una elección explícita: el valor por defecto no se fija en la URL.
     const week = view === 'r' && sel.kind === 'week' && sel.week === null ? null : (resolved?.week ?? null);
     const search = mktSearch({ view, kind: sel.kind, week, month: resolved?.month ?? null });
-    const url = window.location.pathname + search + window.location.hash;
+    // Los parámetros del tablero (§REPORTES-TABLERO) conviven con los de estas pestañas.
+    const q = new URLSearchParams(window.location.search);
+    for (const k of ['pantalla', 'periodo', 'week', 'month']) q.delete(k);
+    new URLSearchParams(search).forEach((v, k) => q.set(k, v));
+    const merged = q.toString();
+    const url = window.location.pathname + (merged ? `?${merged}` : '') + window.location.hash;
     if (url !== window.location.pathname + window.location.search + window.location.hash) {
       window.history.replaceState(window.history.state, '', url);
     }
@@ -227,6 +234,9 @@ function Panel({ initial, isSuperAdmin }: { initial: MktUrlState; isSuperAdmin: 
       </div>
 
       <div role="tabpanel" id="mkt-panel" aria-labelledby={`mkt-tab-${view}`} className="flex flex-col gap-6">
+        {/* §REPORTES-TABLERO_2 §4: el dueño ve el tablero; lo de siempre (periodo, descargas y tablas) queda plegado. */}
+        {view === 'r' && isSuperAdmin && <MarketingDashboard initial={dash} />}
+        <ResumenFold fold={view === 'r' && isSuperAdmin}>
         {view === 'acceso' ? (
           <AnalystAccessPanel />
         ) : (
@@ -302,8 +312,21 @@ function Panel({ initial, isSuperAdmin }: { initial: MktUrlState; isSuperAdmin: 
             )}
           </>
         )}
+        </ResumenFold>
       </div>
     </>
+  );
+}
+
+/** Fuera del Resumen del dueño no envuelve nada (las otras 8 pestañas quedan igual). */
+function ResumenFold({ fold, children }: { fold: boolean; children: React.ReactNode }) {
+  const t = useTranslations('admin.dash');
+  if (!fold) return <>{children}</>;
+  return (
+    <details className="dash-legacy" data-testid="fold-mkt-resumen">
+      <summary>{t('legacyMarketing')}</summary>
+      <div className="flex flex-col gap-6 pt-4">{children}</div>
+    </details>
   );
 }
 

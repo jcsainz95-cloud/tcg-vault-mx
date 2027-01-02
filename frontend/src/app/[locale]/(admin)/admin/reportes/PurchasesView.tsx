@@ -2,93 +2,46 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
-import { getBuylistProfit, getBuylistSeries, getPnlReport, getSalesReport } from '@/lib/api';
-import { SALES_MAX_DAYS, financeRange, periodSearch, spanDays, type PeriodNotice, type ReportPeriod } from '@/lib/reports/period';
+import { getBuylistProfit, getPnlReport, getSalesReport } from '@/lib/api';
+import { SALES_MAX_DAYS, addDays, financeRange, periodSearch, spanDays, type ReportPeriod } from '@/lib/reports/period';
 import { salesParamsFor } from '@/lib/reports/sales-params';
-import { PeriodNoticeBanner, PeriodSelector, useInvalidPeriodFallback, useReportPeriod } from '@/components/domain/PeriodSelector';
 import type { AppLocale } from '@/i18n/routing';
 import { formatMoneyCents } from '@/lib/format';
 import { QueryState } from '@/components/ui/QueryState';
 import { Link } from '@/i18n/navigation';
 import { money } from '../m9/salesFormat';
 import { SalesP2Totals } from '../m9/SalesP2';
-import { FigureGrid, KeyFigure } from '@/components/reports/KeyFigure';
 import { QuestionSection, TableFold } from '@/components/reports/QuestionSection';
-import { ReportHeadline } from '@/components/reports/ReportHeadline';
 import { SeriesTable } from '@/components/reports/SeriesTable';
-import { useReportHeadline } from '@/components/reports/hooks';
 import { HBars } from '@/components/reports/charts/Bars';
-import { Columns } from '@/components/reports/charts/Columns';
 import { pctText } from '@/lib/reports/format';
 import { formatCount } from '@/lib/format';
-import { fmtDay, shortMoney } from '../m9/salesFormat';
 
 /**
- * Reportes › Compras a vendedores en «Informe de una página» (§REPORTES-A §4): titular del servidor, 5 cifras con su «antes» y
- * preguntas con gráfica: ¿repones al ritmo que vendes?, ¿se pagan solas las guías?, ¿cuánto deja lo que compramos? y ¿cuándo compras?
- * Las tablas de siempre (`reports/sales` › buylist, tarifa y guías) quedan plegadas. ⛔ Nada se calcula aquí; «lo no vendido» va APARTE.
+ * «Se conserva debajo» del tablero de Compras (§REPORTES-TABLERO_2 §1): guías (tarifa retenida vs. costo), ganancia de lo
+ * comprado y las tablas de siempre, con las rutas de hoy y el periodo del tablero. ⛔ Nada se calcula aquí.
  */
-export function PurchasesView({ initialPeriod, initialNotice = null }: { initialPeriod: ReportPeriod; initialNotice?: PeriodNotice | null }) {
+export function PurchasesView({ range: dashRange }: { range: { from: string; to: string } }) {
   const t = useTranslations('admin.reports.purchases');
   const tk = useTranslations('admin.reports.kit');
   const tp = useTranslations('admin.reports.kit.purchases');
-  const tm = useTranslations('admin.modules');
   const locale = useLocale() as AppLocale;
-  const [period, setPeriod] = useReportPeriod(initialPeriod);
-  const { from, to } = period;
+  const period: ReportPeriod = { preset: 'custom', ...dashRange };
   const range = financeRange(period);
   const pnl = useQuery({ queryKey: ['finance-pnl-lines', range], queryFn: () => getPnlReport(range) });
-  const sales = useQuery({ queryKey: ['board-sales', period.preset, from, to], queryFn: () => getSalesReport(salesParamsFor(period)) });
+  // `reports/sales` topa en 366 días.
+  const salesRange: ReportPeriod = spanDays(period.from, period.to) > SALES_MAX_DAYS ? { ...period, from: addDays(period.to, 1 - SALES_MAX_DAYS) } : period;
+  const sales = useQuery({ queryKey: ['board-sales', 'custom', salesRange.from, salesRange.to], queryFn: () => getSalesReport(salesParamsFor(salesRange)) });
   const profit = useQuery({ queryKey: ['buylist-profit', range], queryFn: () => getBuylistProfit(range) });
-  const groupBy = spanDays(from, to) > SALES_MAX_DAYS ? 'week' : 'day';
-  const series = useQuery({ queryKey: ['buylist-series', range, groupBy], queryFn: () => getBuylistSeries({ ...range, groupBy }) });
-  const headline = useReportHeadline('compras', period);
-  const fallback = useInvalidPeriodFallback([sales.error, pnl.error], period, setPeriod, initialNotice);
-  const f = headline.data?.figures ?? {};
   const p = profit.data;
   const memo = pnl.data?.memo;
-  const cogs = pnl.data?.total.cogsCents;
-  const paid = memo?.inventoryPurchasesCents;
   const fee = memo?.buylist.retainedFeeCents ?? 0;
   const guide = memo?.buylist.guideCostCents ?? 0;
   const link = 'text-accent underline-offset-2 hover:underline focus-visible:shadow-focus focus-visible:outline-none';
-  const cmp = p?.comparison;
-  const basis = cmp?.basis;
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-2">
-        <h1 className="font-serif text-[34px] leading-tight">{tm('reportsPurchases')}</h1>
-        <p className="max-w-2xl text-sm text-muted">{t('intro')}</p>
-      </div>
-      <PeriodSelector value={period} onChange={fallback.onChange} maxDays={SALES_MAX_DAYS} />
-      <PeriodNoticeBanner notice={fallback.notice} maxDays={SALES_MAX_DAYS} />
-      <ReportHeadline data={headline.data} />
-
-      <QueryState isLoading={pnl.isLoading || profit.isLoading} isError={pnl.isError || profit.isError} error={pnl.error ?? profit.error} onRetry={() => { void pnl.refetch(); void profit.refetch(); }}>
-        {pnl.data && p && (
-          <FigureGrid cols={5}>
-            <KeyFigure id="paid" label={tk('purchases.paid')} value={money(p.totals.paidCents, locale)} deltaBps={cmp?.paidCents.deltaBps ?? null} basis={basis} before={cmp ? money(cmp.paidCents.previousCents, locale) : undefined} tag={f.paidCents?.label} />
-            <KeyFigure id="requestsPaid" label={tk('purchases.requestsPaid')} value={formatCount(p.totals.requestsPaid, locale)} />
-            <KeyFigure id="fee" label={tk('purchases.fee')} value={money(fee, locale)} tag={f.retainedFeeCents?.label} />
-            <KeyFigure id="guideMargin" label={tk('purchases.guideMargin')} value={money(pnl.data.memo.buylist.retainedFeeCents - pnl.data.memo.buylist.guideCostCents, locale)} />
-            <KeyFigure id="profit" label={tk('purchases.profitFigure')} value={money(p.totals.profitCents, locale)} deltaBps={cmp?.profitCents.deltaBps ?? null} basis={basis} before={cmp ? money(cmp.profitCents.previousCents, locale) : undefined} tag={f.profitCents?.label} />
-          </FigureGrid>
-        )}
-      </QueryState>
-
       <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-2">
-        <QuestionSection
-          id="pace"
-          kicker={tp('pace.kicker')}
-          question={tp('pace.q')}
-          answer={cogs != null && paid != null ? (paid >= cogs ? tp('pace.more', { paid: money(paid, locale), cogs: money(cogs, locale) }) : tp('pace.less', { paid: money(paid, locale), cogs: money(cogs, locale) })) : undefined}
-          queries={[pnl]}
-          table={<SeriesTable caption={tp('pace.q')} head={[tk('concept'), tk('amount')]} rows={cogs != null && paid != null ? [[tp('pace.cogs'), money(cogs, locale)], [tp('pace.paid'), money(paid, locale)]] : []} />}
-        >
-          <HBars ariaLabel={tp('pace.aria', { cogs: money(cogs ?? 0, locale), paid: money(paid ?? 0, locale) })} rows={[{ id: 'cogs', label: tp('pace.cogs'), value: cogs ?? 0, text: money(cogs ?? 0, locale) }, { id: 'paid', label: tp('pace.paid'), value: paid ?? 0, text: money(paid ?? 0, locale), tone: 'muted' }]} />
-        </QuestionSection>
-
         <QuestionSection
           id="guides"
           kicker={tp('guides.kicker')}
@@ -132,18 +85,6 @@ export function PurchasesView({ initialPeriod, initialNotice = null }: { initial
           )}
         </QuestionSection>
 
-        <QuestionSection
-          id="when"
-          kicker={tp('when.kicker')}
-          question={tp('when.q')}
-          answer={series.data ? tp('when.answer', { count: formatCount(series.data.total.requestsPaid, locale), amount: money(series.data.total.paidCents, locale) }) : undefined}
-          queries={[series]}
-          table={series.data && <SeriesTable caption={tp('when.q')} head={[tk('day'), tp('when.requests'), tk('amount')]} rows={series.data.buckets.map((b) => [fmtDay(b.from, locale), formatCount(b.requestsPaid, locale), money(b.paidCents, locale)])} />}
-        >
-          {series.data && (
-            <Columns ariaLabel={tp('when.aria', { amount: money(series.data.total.paidCents, locale) })} groups={series.data.buckets.map((b) => ({ id: b.from, label: fmtDay(b.from, locale).split(' ').slice(-2).join(' '), values: [b.paidCents], texts: [b.paidCents > 0 ? shortMoney(b.paidCents, locale) : ''] }))} />
-          )}
-        </QuestionSection>
       </div>
 
       <TableFold id="purchases-sales" label={tk('foldBuylist')}>

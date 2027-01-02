@@ -48,7 +48,7 @@ function shownParams(d: SalesReportDTO): SalesReportParams {
  * Pestaña «Ventas» de Reportes (`DESIGN_SYSTEM §AN-UX`, contrato §15, criterios 600–613 y 620–624).
  * ⛔ AN-1: todo número sale TAL CUAL del `SalesReportDTO`; esta vista no suma, no promedia, no resta, no reordena.
  */
-export function SalesTab({ initial, initialNotice = null }: { initial: SalesUrlState; initialNotice?: PeriodNotice | null }) {
+export function SalesTab({ initial, initialNotice = null, embedded = false }: { initial: SalesUrlState; initialNotice?: PeriodNotice | null; embedded?: boolean }) {
   const t = useTranslations('admin.m9.sales');
   const tc = useTranslations('common');
   const [state, setState] = useState<SalesUrlState>(initial);
@@ -75,14 +75,17 @@ export function SalesTab({ initial, initialNotice = null }: { initial: SalesUrlS
     const next = { ...state, ...patch };
     if ('preset' in patch) setNotice(null);
     setState(next);
+    // §REPORTES-TABLERO: plegado bajo el tablero, la URL y el menú son del tablero.
+    if (embedded) return;
     writeSalesUrl(next);
     setCurrentPeriod({ preset: next.preset, from: next.from, to: next.to }); // el menú lleva el periodo vigente (I-3b)
   }
   // Al abrir: URL y menú reflejan lo que la pantalla muestra (p. ej. «Todo» desde Finanzas cae a «Este mes» aquí).
   useEffect(() => {
+    if (embedded) return;
     writeSalesUrl(initial);
     setCurrentPeriod({ preset: initial.preset, from: initial.from, to: initial.to });
-  }, [initial]);
+  }, [initial, embedded]);
 
   const csv = useMutation({
     mutationFn: (p: SalesReportParams) => exportSalesCsv(p),
@@ -131,6 +134,8 @@ export function SalesTab({ initial, initialNotice = null }: { initial: SalesUrlS
   return (
     <div className="flex flex-col gap-10">
       <div className="flex flex-col gap-3">
+        {!embedded && (
+          <>
         <SalesPeriodPicker
           period={state}
           groupBy={state.groupBy}
@@ -138,6 +143,8 @@ export function SalesTab({ initial, initialNotice = null }: { initial: SalesUrlS
           onGroupBy={(g) => update({ groupBy: g })}
         />
         <PeriodNoticeBanner notice={notice} maxDays={SALES_MAX_DAYS} />
+          </>
+        )}
         {shown && <SalesPeriodLabel data={shown} />}
       </div>
 
@@ -179,7 +186,7 @@ export function SalesTab({ initial, initialNotice = null }: { initial: SalesUrlS
               <Banner variant="info">{t('state.empty')}</Banner>
             </div>
           )}
-          <SalesReportHead data={shown} />
+          {!embedded && <SalesReportHead data={shown} />}
           <TableFold id="sales-daily" label={t('fold.daily')}>
             <div className="flex flex-col gap-10">
               <SalesSummary data={shown} />

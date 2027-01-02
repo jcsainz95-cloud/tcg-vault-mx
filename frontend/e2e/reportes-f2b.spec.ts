@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { t } from './utils/i18n';
 import { IS_REAL, loginAs } from './utils/auth';
 import { openFolds } from './utils/folds';
@@ -10,6 +10,12 @@ import { openFolds } from './utils/folds';
 const LINES = ['sealed', 'raw', 'graded', 'accessory', 'unassigned'] as const;
 /** Día fijo a mitad de mes (no último de mes/trimestre): «a la fecha» depende del día de hoy (m-7: el último día ya es periodo cerrado). */
 const MID_MONTH = '2026-11-15T18:00:00Z';
+/** Lo de siempre (§REPORTES-TABLERO «se conserva debajo»): se abre el bloque, se espera su contenido y se abren sus tablas. */
+async function openLegacy(page: Page, ready: string) {
+  await page.getByTestId('fold-legacy').locator('summary').first().click();
+  await expect(page.getByTestId(ready)).toBeAttached();
+  await openFolds(page);
+}
 const cents = (s: string) => Number(s.replace(/[^\d−-]/g, '').replace('−', '-'));
 
 test.describe('admin · Finanzas › Resultado por línea y Consolidados (F2b)', () => {
@@ -19,7 +25,7 @@ test.describe('admin · Finanzas › Resultado por línea y Consolidados (F2b)',
     await page.clock.setFixedTime(MID_MONTH);
     await loginAs(page, 'admin');
     await page.goto('/es/admin/m7');
-    await openFolds(page);
+    await openLegacy(page, 'pnl-lines-table');
     const table = page.getByTestId('pnl-lines-table');
     await expect(table).toBeVisible();
     await expect(page.getByTestId('pnl-lines')).toContainText(t('es', 'admin.m7.lines.title'));
@@ -47,7 +53,7 @@ test.describe('admin · Finanzas › Resultado por línea y Consolidados (F2b)',
     await page.setViewportSize({ width: 375, height: 812 });
     await loginAs(page, 'admin');
     await page.goto('/es/admin/m7');
-    await openFolds(page);
+    await openLegacy(page, 'pnl-lines-table');
     await expect(page.getByTestId('pnl-lines-table')).toBeVisible();
     await expect(page.getByTestId('pnl-lines-picker')).toBeVisible();
     await expect(page.getByTestId('pl-head-sealed')).toBeVisible();
@@ -69,7 +75,7 @@ test.describe('admin · Finanzas › Resultado por línea y Consolidados (F2b)',
     await page.addInitScript(() => window.sessionStorage.setItem('tcg.mock.allocationMismatch', '2'));
     await loginAs(page, 'admin');
     await page.goto('/es/admin/m7');
-    await openFolds(page);
+    await openLegacy(page, 'pnl-lines-table');
     await expect(page.getByTestId('pnl-lines-mismatch')).toContainText('2 pedidos');
   });
 
@@ -77,6 +83,7 @@ test.describe('admin · Finanzas › Resultado por línea y Consolidados (F2b)',
     await page.clock.setFixedTime(MID_MONTH);
     await loginAs(page, 'admin');
     await page.goto('/es/admin/reportes');
+    await openLegacy(page, 'franja-to-date');
     const strip = page.getByTestId('franja-to-date');
     await expect(strip).toBeVisible();
     for (const u of ['month', 'quarter', 'semester', 'year']) {
@@ -91,6 +98,7 @@ test.describe('admin · Finanzas › Resultado por línea y Consolidados (F2b)',
     await page.clock.setFixedTime('2026-11-30T18:00:00Z');
     await loginAs(page, 'admin');
     await page.goto('/es/admin/reportes');
+    await openLegacy(page, 'franja-to-date');
     await expect(page.getByTestId('franja-to-date')).toBeVisible();
     await expect(page.getByTestId('to-date-month')).toHaveAttribute('data-todate', 'false');
     for (const u of ['quarter', 'semester', 'year']) await expect(page.getByTestId(`to-date-${u}`)).toHaveAttribute('data-todate', 'true');
@@ -100,35 +108,32 @@ test.describe('admin · Finanzas › Resultado por línea y Consolidados (F2b)',
     await loginAs(page, 'operator');
     await page.addInitScript(() => window.localStorage.setItem('tcg.role', 'vault_operator'));
     await page.goto('/es/admin/m7');
-    await openFolds(page);
     await expect(page.getByText(t('es', 'admin.superAdminGateTitle'))).toBeVisible();
     await expect(page.getByTestId('pnl-lines')).toHaveCount(0);
     await expect(page.getByTestId('pnl-consolidated')).toHaveCount(0);
   });
 });
 
-test.describe('admin · caídas del selector con aviso (I-1)', () => {
+test.describe('admin · enlaces de periodo en los tableros', () => {
   test.skip(IS_REAL, 'mock');
-  const fb = () => t('es', 'admin.reports.period.fallback');
-  test('«Todo» en Junta, Ventas, Compras y Operación avisa; en Finanzas NO hay aviso', async ({ page }) => {
+  const PATHS = ['/es/admin/reportes', '/es/admin/m7', '/es/admin/m9', '/es/admin/reportes/compras', '/es/admin/reportes/operacion'];
+  const fallback = () => t('es', 'admin.reports.period.fallback');
+
+  test('«Todo» abre en todos sin aviso de caída (ya no hay tope de 366 días)', async ({ page }) => {
     await loginAs(page, 'admin');
-    for (const path of ['/es/admin/reportes', '/es/admin/m9', '/es/admin/reportes/compras', '/es/admin/reportes/operacion']) {
+    for (const path of PATHS) {
       await page.goto(`${path}?preset=all`);
-      await expect(page.getByRole('status').filter({ hasText: '«Todo» no está disponible aquí (máximo 366 días)' }), path).toBeVisible();
-      await expect(page).toHaveURL(/preset=month/);
+      await expect(page.getByTestId('preset-all'), path).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByRole('status').filter({ hasText: 'no está disponible' }), path).toHaveCount(0);
+      await expect(page).toHaveURL(/preset=all/);
     }
-    await page.goto('/es/admin/m7?preset=all');
-    await expect(page.getByTestId('period-selector')).toBeVisible();
-    await expect(page.getByRole('status').filter({ hasText: 'no está disponible' })).toHaveCount(0);
-    await expect(page.getByRole('status').filter({ hasText: fb() })).toHaveCount(0);
   });
-  test('fecha inexistente ⇒ «Ese periodo no es válido» en las 5 pantallas; un rango largo avisa «pasa de 366 días»', async ({ page }) => {
+
+  test('fecha inexistente ⇒ «Ese periodo no es válido»', async ({ page }) => {
     await loginAs(page, 'admin');
-    for (const path of ['/es/admin/reportes', '/es/admin/m9', '/es/admin/reportes/compras', '/es/admin/reportes/operacion', '/es/admin/m7']) {
+    for (const path of PATHS) {
       await page.goto(`${path}?preset=custom&from=2026-02-30&to=2026-03-01`);
-      await expect(page.getByRole('status').filter({ hasText: fb() }), path).toBeVisible();
+      await expect(page.getByRole('status').filter({ hasText: fallback() }), path).toBeVisible();
     }
-    await page.goto('/es/admin/reportes?preset=custom&from=2024-01-01&to=2026-01-01');
-    await expect(page.getByRole('status').filter({ hasText: 'Ese periodo pasa de 366 días' })).toBeVisible();
   });
 });

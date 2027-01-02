@@ -8,9 +8,6 @@ import { mockFixedCostsReset } from '@/lib/mock/fixed-costs-store';
 import { parseSalesUrl } from '../m9/salesParams';
 import { M7View } from '../m7/M7View';
 import { SalesTab } from '../m9/SalesTab';
-import { BoardView } from './BoardView';
-import { OpsView } from './OpsView';
-import { PurchasesView } from './PurchasesView';
 import { StockView } from './StockView';
 
 const roleState = vi.hoisted(() => ({ isSuperAdmin: true }));
@@ -83,67 +80,12 @@ describe('Ventas', () => {
   });
 });
 
-describe('Compras', () => {
-  it('cinco cifras + ritmo, guías, ganancia de lo comprado (lo no vendido APARTE) y cuándo compras', async () => {
-    const { container } = renderWithProviders(<PurchasesView initialPeriod={period} />, 'es');
-    for (const id of ['paid', 'requestsPaid', 'fee', 'guideMargin', 'profit']) expect(await screen.findByTestId(`figure-${id}`)).toBeInTheDocument();
-    const profit = await screen.findByTestId('q-profit');
-    await within(profit).findByText(/Aparte, sin sumar/);
-    await screen.findByTestId('q-when');
-    await within(screen.getByTestId('q-when')).findByTestId('chart-columns');
-    expectSections(container);
-  });
-});
-
 describe('Inventario', () => {
-  it('súper-admin: cifras con «Foto de hoy», antigüedad con el corte de los ajustes y «Qué reponer» a rankingSize', async () => {
-    mockPutReportSettings({ rankingSize: 3, idleDays: 60 });
+  it('súper-admin: «Qué reponer» a rankingSize, plegable y sin romper las reglas de sección', async () => {
+    mockPutReportSettings({ rankingSize: 3 });
     const { container } = renderWithProviders(<StockView />, 'es');
-    expect(await screen.findByTestId('figure-atCost')).toHaveTextContent('Foto de hoy');
-    const aging = await screen.findByTestId('q-aging');
-    await within(aging).findByTestId('chart-columns');
-    expect(aging).toHaveTextContent('más de 60 días');
     const restock = await screen.findByTestId('q-restock');
     await waitFor(() => expect(within(restock).getByTestId('chart-hbars').querySelectorAll('li')).toHaveLength(3));
     expectSections(container);
-  });
-
-  it('operador: titular «restock» y solo «Por reponer» en unidades; sin antigüedad ni un solo importe', async () => {
-    roleState.isSuperAdmin = false;
-    window.localStorage.setItem('tcg.role', 'vault_operator');
-    try {
-      const { container } = renderWithProviders(<StockView />, 'es');
-      await screen.findByTestId('figure-toReplace');
-      expect(await screen.findByTestId('headline-main')).toHaveTextContent('Por reponer: 14 unidades.');
-      expect(screen.queryByTestId('q-aging')).toBeNull();
-      expect(container.textContent).not.toMatch(/MX\$/);
-    } finally {
-      window.localStorage.removeItem('tcg.role');
-    }
-  });
-});
-
-describe('Operación', () => {
-  it('colas con antigüedad, «entran vs salen» y, solo dueño, envío cobrado vs costo', async () => {
-    const { container } = renderWithProviders(<OpsView initialPeriod={period} />, 'es');
-    await screen.findByTestId('q-urgent');
-    await within(await screen.findByTestId('q-flow')).findByTestId('chart-columns');
-    expect(await screen.findByTestId('q-shipping')).toBeInTheDocument();
-    expectSections(container);
-  });
-});
-
-describe('Junta', () => {
-  it('RA-11: juntaSections reordenado ⇒ la Junta pinta ese orden; [] ⇒ solo titular y cifras', async () => {
-    mockPutReportSettings({ juntaSections: ['queues', 'goals'] });
-    const first = renderWithProviders(<BoardView initialPeriod={period} />, 'es');
-    const secs = await screen.findByTestId('junta-sections');
-    await within(secs).findByTestId('q-queues');
-    expect(Array.from(secs.querySelectorAll(':scope > section')).map((e) => e.getAttribute('data-testid'))).toEqual(['q-queues', 'q-metas']);
-    first.unmount();
-    mockPutReportSettings({ juntaSections: [] });
-    renderWithProviders(<BoardView initialPeriod={period} />, 'es');
-    await screen.findByTestId('figure-netSales');
-    await waitFor(() => expect(screen.getByTestId('junta-sections').children).toHaveLength(0));
   });
 });

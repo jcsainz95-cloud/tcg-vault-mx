@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { t } from './utils/i18n';
 import { IS_REAL, loginAs, loginAsDisposable, mockOnly, realOnly } from './utils/auth';
 import { apiAsOk, resolveApiBaseUrl } from './utils/env';
-import { openFolds } from './utils/folds';
+import { openFolds, openLegacy } from './utils/folds';
 import { WISHLIST_PRIVACY_EN, WISHLIST_PRIVACY_ES } from '../src/content/legal/privacy-wishlist';
 
 /**
@@ -430,7 +430,7 @@ test.describe('§WSH · lista de deseos', () => {
     const needleCell = IS_REAL ? `"${CARDS.two.name}"` : '"Classic Collection #3"';
 
     await page.goto('/es/admin/reportes/inventario'); // §REPORTES-CEO F1: antes /admin/m9?tab=compra (esa ruta redirige aquí)
-    await openFolds(page);
+    await openLegacy(page);
     await expect(page.getByTestId('fold-restock-full').getByRole('heading', { level: 2, name: B('title') })).toBeVisible();
     const articles = page.locator('article');
     await expect(articles).toHaveCount(total);
@@ -469,7 +469,7 @@ test.describe('§WSH · lista de deseos', () => {
   test('@real WSH-F4 · el operador no ve «Qué reponer» (solo súper-admin)', async ({ page }) => {
     await loginAs(page, 'operator');
     await page.goto('/es/admin/reportes/inventario');
-    await openFolds(page);
+    await openLegacy(page);
     await expect(page.getByRole('heading', { level: 2, name: B('title') })).toHaveCount(0);
   });
 

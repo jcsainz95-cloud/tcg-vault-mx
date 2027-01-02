@@ -1,15 +1,12 @@
-import { SALES_MAX_DAYS, parsePeriodNotice } from '@/lib/reports/period';
-import { BoardView } from './BoardView';
+import { SummaryScreen } from '@/components/reports/dashboard/screens/Summary';
+import { parseDashState } from '@/lib/reports/dashboard/state';
 
-/** `/admin/reportes` — Reportes › Junta de dirección (§REPORTES-A: el operador ve solo colas y metas en conteos; el servidor recorta). `?preset=` o `?preset=custom&from=&to=` (días de México). */
+/** `/admin/reportes` — Reportes › Resumen (§REPORTES-TABLERO; el operador ve solo colas y metas en conteos). */
 export default async function BoardPage({
   searchParams,
 }: {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const sp = (await searchParams) ?? {};
-  const { period, notice } = parsePeriodNotice(sp, undefined, { maxDays: SALES_MAX_DAYS });
-  return (
-    <BoardView initialPeriod={period} initialNotice={notice} />
-  );
+  const { state, notice } = parseDashState((await searchParams) ?? {});
+  return <SummaryScreen initial={state} notice={notice} />;
 }

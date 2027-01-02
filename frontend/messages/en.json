@@ -1767,6 +1767,431 @@
     "backToLogin": "Back to sign in"
   },
   "admin": {
+    "dash": {
+      "before": "was {value}",
+      "was": "was {value}",
+      "partialNote": "(against what there is)",
+      "ticketSelection": "Ticket of the selection",
+      "noData": "No data with these filters.",
+      "total": "Total",
+      "legacy": "More detail and downloads",
+      "legacySummary": "Sets, goals and “to date”",
+      "legacyMarketing": "Weekly summary, downloads and the usual tables",
+      "wholeStore": "These blocks show the whole store: they ignore the line and set filters.",
+      "salesCapped": "The sales detail reaches {days} days: this shows the last {days} of the period.",
+      "operatorSummary": "Today’s queues and goals, as counts.",
+      "settingsLink": "Report settings",
+      "nav": {
+        "label": "Reports",
+        "summary": "Summary",
+        "finance": "Finance",
+        "sales": "Sales",
+        "purchases": "Purchases",
+        "inventory": "Inventory",
+        "operations": "Operations",
+        "marketing": "Marketing"
+      },
+      "strip": {
+        "prev": "Previous period",
+        "next": "Next period",
+        "months": "Months: tap one or drag to pick a range",
+        "presets": "How much time to show",
+        "lastN": "{count, plural, one {1 month} other {# months}}",
+        "all": "All",
+        "to": "{from} to {to}",
+        "vs": "vs {period}",
+        "noBase": "no previous period",
+        "orders": "{count, plural, one {1 order} other {{countText} orders}}"
+      },
+      "filters": {
+        "compare": "Compare with",
+        "prev": "Previous",
+        "year": "Last year",
+        "line": "Line",
+        "allLines": "All",
+        "set": "Set",
+        "allSets": "All",
+        "thisSet": "Chosen set",
+        "origin": "Source",
+        "allOrigins": "All",
+        "remove": "Remove filter: {name}",
+        "yearFrom": "Year-over-year comparison starts in {month}."
+      },
+      "line": {
+        "sealed": "Sealed",
+        "raw": "Singles",
+        "graded": "Graded",
+        "accessory": "Accessories",
+        "unassigned": "No line",
+        "others": "Others",
+        "none": "No set"
+      },
+      "origin": {
+        "instagram_organic": "Instagram organic",
+        "instagram_paid": "Instagram paid",
+        "google": "Google",
+        "ai": "AI assistants",
+        "direct_other": "Direct and other"
+      },
+      "export": {
+        "button": "Export",
+        "title": "Export to Excel",
+        "close": "Close",
+        "what": "What",
+        "this": "This report: {report}",
+        "all": "All 7 reports",
+        "period": "File period",
+        "periods": {
+          "screen": "What I see",
+          "month": "This month",
+          "lastMonth": "Last month",
+          "m3": "3 months",
+          "m6": "6 months",
+          "m12": "12 months",
+          "year": "This year",
+          "custom": "From / to"
+        },
+        "from": "From",
+        "to": "To",
+        "badRange": "Check the dates: “from” goes before “to” and nothing in the future.",
+        "detail": "Detail",
+        "group": {
+          "day": "By day",
+          "week": "By week",
+          "month": "By month"
+        },
+        "compare": "Compare with",
+        "comparePrev": "Previous period",
+        "compareYear": "Last year",
+        "noFilters": "Export without filters",
+        "marketingNote": "Marketing only comes out by closed weeks or months, without days or source.",
+        "failed": "The file could not be generated.",
+        "done": "File ready.",
+        "share": "Save or share",
+        "generating": "Generating…",
+        "retry": "Try again",
+        "download": "Download"
+      },
+      "matrix": {
+        "open": "Open {month}",
+        "change": "Change",
+        "summaryTitle": "Twelve months at a glance",
+        "summarySub": "Darker means higher within that row. Tap a month to see it by day."
+      },
+      "group": {
+        "label": "Time detail",
+        "month": "Month",
+        "week": "Week",
+        "day": "Day"
+      },
+      "chart": {
+        "weekOf": "Week of {day}",
+        "noData": "no data",
+        "inProgress": "in progress",
+        "was": "Before: {value} ({change})",
+        "tapDays": "Tap to see its days",
+        "period": "Period",
+        "yearAgo": "A year ago",
+        "previous": "Previous period",
+        "partialMonth": "Month in progress, against the same days",
+        "partialPeriod": "Period in progress",
+        "sub": "{metric}. Above, the value. Below, how much it changed {against, select, year {vs the same stretch last year} month {vs the previous month} other {vs 7 days earlier}}."
+      },
+      "metric": {
+        "netSales": "Net sales",
+        "grossProfit": "Gross profit",
+        "marginBps": "Gross margin",
+        "result": "Business result",
+        "contribution": "Before fixed costs",
+        "orders": "Orders",
+        "avgTicket": "Average ticket",
+        "pieces": "Items",
+        "purchasesPaid": "Paid to sellers",
+        "cogs": "Product cost",
+        "paymentFee": "Payment fee",
+        "shipping": "Shipping",
+        "fixedCosts": "Fixed costs",
+        "resultBps": "Result over sales",
+        "paid": "Paid to sellers",
+        "paidCredit": "Paid in credit",
+        "replenishPer100": "Restocked per $100 sold at cost",
+        "cost": "Inventory at cost",
+        "inventoryPieces": "Items in stock",
+        "stalePieces": "Stale items",
+        "monthsOfInventory": "Months of inventory",
+        "shipmentsIn": "Shipments in",
+        "shipmentsOut": "Shipments out",
+        "hoursToShip": "Hours to ship",
+        "shippingResult": "What shipping leaves",
+        "visits": "Visits",
+        "conversion": "Buy out of every 100",
+        "paidOrders": "Paid orders",
+        "matrixOps": "Twelve months of operations",
+        "matrixOpsSub": "Darker means higher within that row. Tap a month to see it by day."
+      },
+      "quad": {
+        "aria": "Sets by sales and margin. Tap one to filter.",
+        "best": "Sells and pays",
+        "volume": "Sells, pays little",
+        "margin": "Pays, sells little",
+        "review": "Review",
+        "xmax": "{amount} in sales"
+      },
+      "bridge": {
+        "before": "Before",
+        "yearAgo": "A year ago",
+        "now": "This period",
+        "subLine": "Net sales: from the previous period to this one, by line",
+        "subSet": "Net sales: from the previous period to this one, by set",
+        "concept": "Item",
+        "amount": "Amount",
+        "noBase": "There is no previous period to compare with yet.",
+        "aria": "Where the change in net sales comes from"
+      },
+      "today": {
+        "title": "What needs attention today",
+        "sub": "Today’s snapshot; it does not change with the period.",
+        "open": "Open orders",
+        "error": "Today’s queues could not be read.",
+        "ship": "Orders to ship",
+        "vault": "Cards to vault",
+        "toReplace": "To replace",
+        "stuck": "Stuck refunds",
+        "oldest": "oldest: {age}",
+        "overdue": "{count, plural, one {1 is overdue} other {# are overdue}}"
+      },
+      "lines": {
+        "title": "Every line on the same scale: see which weighs and which grows",
+        "only": "You are seeing only {line}. Tap again to see everything",
+        "sub": "Net sales by line. Tap one to filter the whole board.",
+        "line": "Line",
+        "sales": "Net sales",
+        "before": "Before"
+      },
+      "finance": {
+        "tabs": "Finance sections",
+        "tab": {
+          "report": "Report",
+          "fixed": "Fixed costs"
+        },
+        "fixedMissing": "{count, plural, one {1 fixed cost is not captured: the result leaves it out.} other {# fixed costs are not captured: the result leaves them out.}}",
+        "costMissing": "{count, plural, one {1 sold item has no captured cost.} other {# sold items have no captured cost.}}"
+      },
+      "waterfall": {
+        "step": {
+          "netSales": "Net sales",
+          "cogs": "Product cost",
+          "paymentFee": "Payment fee",
+          "shipping": "Shipping",
+          "fixedCosts": "Fixed costs",
+          "result": "Result",
+          "contribution": "Before fixed"
+        },
+        "sub": "From sales to result, in the chosen period.",
+        "subFiltered": "From sales to what is left before fixed costs.",
+        "concept": "Item",
+        "amount": "Amount",
+        "empty": "No sales in this period.",
+        "aria": "From sales to result"
+      },
+      "statement": {
+        "title": "Income statement, month by month",
+        "sub": "The “Change” column compares the chosen period with the comparison one. Tap a month to see it by day.",
+        "subFiltered": "With a filter, fixed costs are not allocated: it stops before fixed costs."
+      },
+      "byLine": {
+        "margin": {
+          "title": "Margin: who leaves more per $100",
+          "sub": "Gross margin by line. Tap to filter."
+        },
+        "profit": {
+          "title": "Profit: who brings the money",
+          "sub": "Gross profit by line. Tap to filter."
+        }
+      },
+      "ordersBridge": {
+        "moreOrders": "More orders",
+        "fewerOrders": "Fewer orders",
+        "moreTicket": "More sales per order",
+        "fewerTicket": "Less sales per order",
+        "sub": "From the previous period to this one: how many orders and how much net sales per order.",
+        "aria": "Change in sales by number of orders and sales per order"
+      },
+      "collections": {
+        "title": "Which sets to push and which to review",
+        "sub": "Sales against margin. Bigger means more items. Tap one to filter.",
+        "set": "Set",
+        "sales": "Net sales",
+        "margin": "Margin",
+        "pieces": "Items",
+        "few": "Not enough data to compare sets.",
+        "point": "{name}: sales {sales}, margin {margin}, {count, plural, one {1 item} other {{countText} items}}",
+        "monthly": "Which set moves each month",
+        "monthlySub": "Darker means more sales. Tap a month or a set."
+      },
+      "products": {
+        "sub": "Products, net sales in the period.",
+        "pieces": "{count, plural, one {1 item} other {{countText} items}}"
+      },
+      "hours": {
+        "title": "When they buy",
+        "sub": "Orders by day and 3-hour block, Mexico time."
+      },
+      "customers": {
+        "returning": "Returning",
+        "fresh": "New",
+        "sub": "Orders in the period."
+      },
+      "purchases": {
+        "replenishSub": "What came into stock per $100 of cost sold. Below $100, inventory shrinks.",
+        "linesTitle": "Every line on the same scale",
+        "linesSub": "Paid to sellers. Tap one to filter.",
+        "matrixTitle": "Where purchases went each month",
+        "matrixSub": "Darker means more purchases. Tap a month or a line.",
+        "creditNote": "“Paid to sellers” is cash; store-credit payments are shown apart.",
+        "costMissing": "{count, plural, one {1 item has no captured cost.} other {# items have no captured cost.}}"
+      },
+      "inventory": {
+        "potential": "Profit if sold",
+        "todayOnly": "· today only",
+        "fewData": "· little data",
+        "stale": "Stale over {days} days",
+        "staleShare": "Stale share",
+        "saleValue": "Value at sale price",
+        "monthsTitle": "How long inventory lasts",
+        "monthsSub": "Months it lasts at the pace of the last 90 days.",
+        "slowest": "{line} takes the longest to sell: {value} months",
+        "linesTitle": "Where the money sits",
+        "linesTitleUnits": "Where the items are",
+        "linesSub": "By line, at the close of each period. Tap one to filter.",
+        "agingTitle": "How long it has gone unsold",
+        "agingSub": "Cost by age, today. In red, what should move.",
+        "agingSubUnits": "Items by age, today. In red, what should move.",
+        "age": {
+          "0-30": "0 to 30 days",
+          "31-60": "31 to 60 days",
+          "61-90": "61 to 90 days",
+          "91-180": "91 to 180 days",
+          "181+": "Over 180 days"
+        },
+        "pieces": "{count, plural, one {1 item} other {{countText} items}}",
+        "demandTitle": "Most wanted and out of stock",
+        "demandSub": "Customers who saved it and searches, today.",
+        "searches": "{count, plural, one {1 search} other {# searches}}",
+        "wanted": "{count, plural, one {1 saved it} other {# saved it}}",
+        "matrixTitle": "Inventory at cost, month by month",
+        "matrixTitleUnits": "Items in stock, month by month",
+        "matrixSub": "Darker means higher within that row. Tap a month or a line.",
+        "accessories": "{count, plural, one {Not in the value: 1 accessory in stock.} other {Not in the value: {countText} accessories in stock.}}",
+        "fewDataLong": "With under 90 days of history, months of inventory is a rough figure.",
+        "unavailable": "Not available (history does not add up): {months}.",
+        "unexplained": "{count, plural, one {1 item without complete history is left out of past charts.} other {# items without complete history are left out of past charts.}}",
+        "costMissing": "{count, plural, one {1 item has no captured cost.} other {# items have no captured cost.}}"
+      },
+      "marketing": {
+        "title": "Marketing",
+        "consent": "Visits and purchase steps: only from people who accepted cookies.",
+        "unmeasured": "No visit data right now. Orders are still here; reopen to retry.",
+        "processing": "Visits since {day} are still being processed.",
+        "funnelTitle": "From visit to purchase",
+        "funnelSub": "How many reach each step.",
+        "funnelSubTotal": "How many reach each step, from all sources: it cannot be split by source.",
+        "step": {
+          "sessions": "Visit",
+          "view_item": "View a product",
+          "add_to_cart": "Add to cart",
+          "begin_checkout": "Start checkout",
+          "purchase": "Buy"
+        },
+        "originsTitle": "Every source on the same scale",
+        "originsSub": "Visits. Tap one to filter.",
+        "noVisits": "No visit data.",
+        "ordersTitle": "Where orders come from",
+        "ordersSub": "Paid orders, only from people who accepted analytics. Tap one to filter.",
+        "matrixTitle": "Twelve months of marketing",
+        "matrixSub": "Darker means higher within that row. Tap a month to see it by day."
+      },
+      "title": {
+        "lead": {
+          "empty": "There are no sales in this period yet.",
+          "noBase": "You sold {amount}{scoped, select, yes { in {scope}} other {}} in {orders, plural, one {1 order} other {{ordersText} orders}}.",
+          "same": "You sold {amount}{scoped, select, yes { in {scope}} other {}}, about the same as {compare, select, year {a year ago} other {the previous period}}{partial, select, yes { (against what there is)} other {}}.",
+          "more": "You sold {amount}{scoped, select, yes { in {scope}} other {}}, {size, select, ratio {{delta} {compare, select, year {a year ago} other {the previous period}}{partial, select, yes { (against what there is)} other {}}} other {{delta} more {compare, select, year {than a year ago} other {than the previous period}}{partial, select, yes { (against what there is)} other {}}}}.",
+          "less": "You sold {amount}{scoped, select, yes { in {scope}} other {}}, {delta} less {compare, select, year {than a year ago} other {than the previous period}}{partial, select, yes { (against what there is)} other {}}."
+        },
+        "sub": {
+          "empty": "No profit to show yet.",
+          "noBase": "Gross profit was {profit}.{hasMargin, select, yes { Margin is {marginText}.} other {}}{belowMin, select, yes { It is below your minimum of {min}.} other {}}",
+          "up": "Gross profit rose {delta}.{margin, select, held { Margin held at {marginText}.} up { Margin improved to {marginText}, up {points} points.} down { Margin fell to {marginText}, down {points} points.} other {{hasMargin, select, yes { Margin is {marginText}.} other {}}}}{belowMin, select, yes { It is below your minimum of {min}.} other {}}",
+          "down": "Gross profit fell {delta}.{margin, select, held { Margin held at {marginText}.} up { Margin improved to {marginText}, up {points} points.} down { Margin fell to {marginText}, down {points} points.} other {{hasMargin, select, yes { Margin is {marginText}.} other {}}}}{belowMin, select, yes { It is below your minimum of {min}.} other {}}",
+          "flat": "Gross profit barely moved: {profit}.{margin, select, held { Margin held at {marginText}.} up { Margin improved to {marginText}, up {points} points.} down { Margin fell to {marginText}, down {points} points.} other {{hasMargin, select, yes { Margin is {marginText}.} other {}}}}{belowMin, select, yes { It is below your minimum of {min}.} other {}}"
+        },
+        "chart": {
+          "empty": "{metric}: no data in this period",
+          "single": "{metric}: {value}",
+          "onlyClosed": "{metric}: {value} in {period}, the only closed {grain, select, month {month} week {week} other {day}}",
+          "flat": "{metric}: flat, {value} every {grain, select, month {month} week {week} other {day}}",
+          "leastBad": "{metric}: the smallest loss was {grain, select, week {the week of {best}} other {{best}}}, at {bestValue}",
+          "peak": "{metric}: the peak was {grain, select, week {the week of {best}} other {{best}}}, at {bestValue}",
+          "bestWorst": "{grain, select, month {{Best} was the best month: {bestValue}; {worst}, the weakest} week {The week of {best} was the best: {bestValue}; the week of {worst}, the weakest} other {{Best} was the best day: {bestValue}; {worst}, the weakest}}"
+        },
+        "bridge": {
+          "noBase": "There is no previous period yet",
+          "flat": "Sales barely changed",
+          "partOf": "{name}: {share} of the {direction, select, up {rise} other {drop}} comes from here",
+          "drives": "{name} is what drives the {direction, select, up {rise} other {drop}} most"
+        },
+        "ordersBridge": {
+          "noBase": "There is no previous period yet",
+          "flat": "Sales barely changed",
+          "byOrders": "The change comes from {direction, select, up {more} other {fewer}} orders",
+          "byTicket": "The change comes from {direction, select, up {more} other {less}} sales per order, not from the number of orders"
+        },
+        "waterfall": {
+          "empty": "No sales in this period",
+          "keeps": "Of every $100 you sell you keep {per100}{beforeFixed, select, yes { before fixed costs} other {}}",
+          "loses": "Of every $100 you sell you lose {per100}{beforeFixed, select, yes { before fixed costs} other {}}"
+        },
+        "products": {
+          "empty": "No product sales",
+          "top": "{name} sells the most"
+        },
+        "customers": {
+          "empty": "No orders in this period",
+          "returning": "{per100} out of every 100 orders come from returning customers"
+        },
+        "buy": {
+          "empty": "There were no costed sales in this period: nothing to measure restocking against.",
+          "over": "You buy more than goes out: {per100} came in per $100 of cost sold.",
+          "under": "You are not restocking everything: {per100} came in per $100 of cost sold.",
+          "equal": "You restock exactly what goes out: {per100} came in per $100 of cost sold."
+        },
+        "inv": {
+          "empty": "There is no inventory in this period yet.",
+          "noBase": "{unit, select, count {You have {value} {one, select, yes {item} other {items}} in stock} other {Your inventory is worth {value} at cost}}.",
+          "same": "{unit, select, count {You have {value} {one, select, yes {item} other {items}} in stock} other {Your inventory is worth {value} at cost}}, about the same as {compare, select, year {a year ago} other {the previous period}}{partial, select, yes { (against what there is)} other {}}.",
+          "more": "{unit, select, count {You have {value} {one, select, yes {item} other {items}} in stock} other {Your inventory is worth {value} at cost}}, {delta} more {compare, select, year {than a year ago} other {than the previous period}}{partial, select, yes { (against what there is)} other {}}.",
+          "less": "{unit, select, count {You have {value} {one, select, yes {item} other {items}} in stock} other {Your inventory is worth {value} at cost}}, {delta} less {compare, select, year {than a year ago} other {than the previous period}}{partial, select, yes { (against what there is)} other {}}."
+        },
+        "ops": {
+          "empty": "No shipments in this period.",
+          "backlog": "{shipmentsIn, plural, one {1 shipment} other {{shipmentsInText} shipments}} came in and {shipmentsOutText} went out: {diff, plural, one {1 piles up} other {{diffText} pile up}}.",
+          "allOut": "Everything that comes in goes out: {shipmentsOut, plural, one {1 shipment} other {{shipmentsOutText} shipments}}."
+        },
+        "ship": {
+          "pays": "Shipping pays for itself: it left {amount}.",
+          "costs": "Shipping is costing you {amount}."
+        },
+        "mkt": {
+          "unmeasured": "No visit data.",
+          "empty": "There are no visits in this period yet.",
+          "noBase": "You had {visits, plural, one {1 visit} other {{visitsText} visits}}.",
+          "same": "You had {visits, plural, one {1 visit} other {{visitsText} visits}}, about the same as {compare, select, year {a year ago} other {the previous period}}{partial, select, yes { (against what there is)} other {}}.",
+          "more": "You had {visits, plural, one {1 visit} other {{visitsText} visits}}, {size, select, ratio {{delta} {compare, select, year {a year ago} other {the previous period}}{partial, select, yes { (against what there is)} other {}}} other {{delta} more {compare, select, year {than a year ago} other {than the previous period}}{partial, select, yes { (against what there is)} other {}}}}.",
+          "less": "You had {visits, plural, one {1 visit} other {{visitsText} visits}}, {delta} less {compare, select, year {than a year ago} other {than the previous period}}{partial, select, yes { (against what there is)} other {}}."
+        }
+      }
+    },
     "lot": {
       "title": "Add in bulk",
       "back": "Inventory",
@@ -2857,7 +3282,7 @@
       "reportsOps": "Operations",
       "reportsStock": "Inventory",
       "reportsPurchases": "Buying from sellers",
-      "reportsBoard": "Executive board",
+      "reportsBoard": "Summary",
       "photo": "Add stock and quote by photo"
     },
     "roleSwitch": "View as",

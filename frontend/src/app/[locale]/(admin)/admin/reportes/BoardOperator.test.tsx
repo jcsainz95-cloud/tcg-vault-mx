@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { ReactNode } from 'react';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { renderWithProviders } from '@/test/render';
-import { periodFor } from '@/lib/reports/period';
-import { BoardView } from './BoardView';
+import { DEFAULT_STATE } from '@/lib/reports/dashboard/state';
+import { SummaryScreen } from '@/components/reports/dashboard/screens/Summary';
 import * as api from '@/lib/api';
 
 vi.mock('@/lib/role', () => ({ useRole: () => ({ role: 'vault_operator', setRole: () => {}, isSuperAdmin: false, canSwitchRole: false }) }));
@@ -20,12 +20,15 @@ vi.mock('@/hooks/usePickingSummary', () => ({
 }));
 afterEach(() => vi.restoreAllMocks());
 
-/** F2b: la franja «A la fecha» es dinero ⇒ solo súper-admin; el operador ni la ve ni dispara sus 4 llamadas. */
-describe('Junta · franja «A la fecha» para el operador', () => {
-  it('no se pinta y no pide pnl/series', async () => {
+/** F2b: la franja «A la fecha» es dinero ⇒ solo súper-admin; el operador ni la ve ni dispara sus llamadas. */
+describe('Resumen · franja «A la fecha» para el operador', () => {
+  it('no se pinta y no pide pnl/series, ni al abrir lo conservado', async () => {
     const cal = vi.spyOn(api, 'getPnlCalendar');
-    renderWithProviders(<BoardView initialPeriod={periodFor('month', '2026-11-23')} />, 'es');
-    await screen.findByTestId('board-period').catch(() => null);
+    renderWithProviders(<SummaryScreen initial={DEFAULT_STATE} notice={null} />, 'es');
+    const fold = (await screen.findByTestId('fold-legacy')) as HTMLDetailsElement;
+    fold.open = true;
+    fireEvent(fold, new Event('toggle'));
+    await within(fold).findByTestId('q-metas');
     expect(screen.queryByTestId('franja-to-date')).toBeNull();
     expect(cal).not.toHaveBeenCalled();
   });

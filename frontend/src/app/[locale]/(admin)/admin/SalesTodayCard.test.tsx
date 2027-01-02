@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '@/test/render';
 import * as api from '@/lib/api';
 import es from '../../../../../messages/es.json';
 import { AdminDashboard } from './AdminDashboard';
-import { M9View } from './m9/M9View';
+import { SalesScreen } from '@/components/reports/dashboard/screens/Sales';
+import { DEFAULT_STATE } from '@/lib/reports/dashboard/state';
+import { SalesTodayCard } from './SalesTodayCard';
 import { today } from './m9/sales.testkit';
 
 /**
@@ -46,7 +48,7 @@ describe('UX-AN-10 (AN-F-3) · el operador no tiene tarjeta ni petición', () =>
 describe('UX-AN-11 · súper-admin: cifras, rótulo del periodo, referencia y enlace', () => {
   it('pinta lo del DTO y enlaza a la pestaña «Ventas» con `preset=today`', async () => {
     const spy = vi.spyOn(api, 'getSalesToday').mockResolvedValue(today());
-    renderWithProviders(<M9View />, 'es');
+    renderWithProviders(<SalesTodayCard />, 'es');
     const card = await screen.findByTestId('sales-today-orders');
     expect(card.textContent).toBe('3 pedidos');
     const root = screen.getByTestId('sales-today-card');
@@ -61,7 +63,7 @@ describe('UX-AN-11 · súper-admin: cifras, rótulo del periodo, referencia y en
     vi.spyOn(api, 'getSalesToday').mockResolvedValue(
       today({ sameWeekdayLastWeek: { day: '2026-09-29', orders: 0, chargedCents: 0 }, comparison: { orders: { diff: 3, pct: null }, chargedCents: { diff: 125000, pct: null } } }),
     );
-    renderWithProviders(<M9View />, 'es');
+    renderWithProviders(<SalesTodayCard />, 'es');
     const delta = await screen.findByTestId('sales-today-delta');
     expect(delta.textContent).toBe('El mar 29 sep no hubo ventas.');
   });
@@ -70,9 +72,12 @@ describe('UX-AN-11 · súper-admin: cifras, rótulo del periodo, referencia y en
 describe('UX-AN-12 · el error de la tarjeta no tumba el informe de Ventas', () => {
   it('la celda muestra su error con «Reintentar» y las demás tarjetas siguen', async () => {
     vi.spyOn(api, 'getSalesToday').mockRejectedValue(new Error('boom'));
-    renderWithProviders(<M9View />, 'es');
+    renderWithProviders(<SalesScreen initial={DEFAULT_STATE} notice={null} />, 'es');
+    const fold = (await screen.findByTestId('fold-legacy')) as HTMLDetailsElement;
+    fold.open = true;
+    fireEvent(fold, new Event('toggle'));
     await waitFor(() => expect(screen.getByTestId('sales-today-card').textContent).toContain(T.error));
     expect(screen.getByRole('button', { name: T.retry })).toBeInTheDocument();
-    expect(await screen.findByTestId('sales-period-label')).toBeInTheDocument();
+    expect(await screen.findByTestId('kpis')).toBeInTheDocument();
   });
 });

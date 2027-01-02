@@ -1,17 +1,17 @@
 import { SuperAdminOnly } from '@/components/domain/SuperAdminOnly';
-import { SALES_MAX_DAYS, parsePeriodNotice } from '@/lib/reports/period';
-import { PurchasesView } from '../PurchasesView';
+import { PurchasesScreen } from '@/components/reports/dashboard/screens/Purchases';
+import { parseDashState } from '@/lib/reports/dashboard/state';
 
-/** `/admin/reportes/compras` — Reportes › Compras a vendedores (§REPORTES-CEO F1). Solo súper-admin. */
+/** `/admin/reportes/compras` — Reportes › Compras a vendedores (§REPORTES-TABLERO). Solo súper-admin. */
 export default async function PurchasesPage({
   searchParams,
 }: {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { period, notice } = parsePeriodNotice((await searchParams) ?? {}, undefined, { maxDays: SALES_MAX_DAYS });
+  const { state, notice } = parseDashState((await searchParams) ?? {});
   return (
     <SuperAdminOnly>
-      <PurchasesView initialPeriod={period} initialNotice={notice} />
+      <PurchasesScreen initial={state} notice={notice} />
     </SuperAdminOnly>
   );
 }

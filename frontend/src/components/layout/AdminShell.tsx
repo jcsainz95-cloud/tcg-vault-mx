@@ -17,6 +17,8 @@ import { AdminTopbar } from './AdminTopbar';
 import { AdminLockNotice } from './AdminLockNotice';
 import { Banner } from '@/components/ui/Banner';
 
+const DASHBOARD_ROUTES = ['/admin/reportes', '/admin/m7', '/admin/m9', '/admin/reportes/compras', '/admin/reportes/inventario', '/admin/reportes/operacion', '/admin/marketing'];
+
 // Roles con acceso al back-office (contrato §0). Un `customer` autenticado NO entra.
 const ADMIN_ROLES: Role[] = ['vault_operator', 'super_admin'];
 
@@ -135,6 +137,8 @@ function DesktopOnlyNotice({ pathname }: { pathname: string }) {
   const t = useTranslations('admin.mobile');
   // §FOTO (`API_CONTRACT_FOTO.md` §1): `/admin/foto` nace «celular primero» (cámara); tampoco lleva el aviso.
   // §ALTA-LOTE (AL-5): «Alta por lote» tiene su propia versión de celular.
+  // §REPORTES-TABLERO: los 7 reportes se usan en el iPhone.
+  if (DASHBOARD_ROUTES.includes(pathname)) return null;
   if (pathname === '/admin/m4' || pathname === '/admin/foto' || pathname === '/admin/foto/uso' || pathname === '/admin/m1/alta') return null;
   return (
     <div className="mb-6 lg:hidden print:hidden" data-testid="admin-desktop-only">

@@ -1,5 +1,6 @@
 import { MarketingView } from './MarketingView';
 import { parseMktUrl } from './url-state';
+import { parseDashState } from '@/lib/reports/dashboard/state';
 
 /**
  * `/admin/marketing` — Panel de Marketing (`DESIGN_SYSTEM §MKT-UX`; `API_CONTRACT §MKT.G`). Fase 0: solo el dueño
@@ -13,5 +14,5 @@ export default async function MarketingPage({
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const sp = (await searchParams) ?? {};
-  return <MarketingView initial={parseMktUrl(sp)} />;
+  return <MarketingView initial={parseMktUrl(sp)} dash={parseDashState(sp).state} />;
 }

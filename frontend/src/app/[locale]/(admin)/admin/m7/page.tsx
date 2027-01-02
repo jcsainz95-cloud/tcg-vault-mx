@@ -1,17 +1,17 @@
 import { SuperAdminOnly } from '@/components/domain/SuperAdminOnly';
-import { parsePeriodNotice } from '@/lib/reports/period';
-import { M7View } from './M7View';
+import { FinanceScreen } from '@/components/reports/dashboard/screens/Finance';
+import { parseDashState } from '@/lib/reports/dashboard/state';
 
-/** `/admin/m7` — Finanzas. `?preset=` (o `custom` + `from`/`to` reales, días de México); sin nada, este mes (§REPORTES-CEO §2). */
+/** `/admin/m7` — Finanzas (§REPORTES-TABLERO). `?preset=&from=&to=` en días de México; enlaces viejos abren igual. */
 export default async function M7Page({
   searchParams,
 }: {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { period, notice } = parsePeriodNotice((await searchParams) ?? {});
+  const { state, notice } = parseDashState((await searchParams) ?? {});
   return (
     <SuperAdminOnly>
-      <M7View initialPeriod={period} initialNotice={notice} />
+      <FinanceScreen initial={state} notice={notice} />
     </SuperAdminOnly>
   );
 }

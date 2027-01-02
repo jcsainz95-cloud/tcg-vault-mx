@@ -1,12 +1,12 @@
-import { SALES_MAX_DAYS, parsePeriodNotice } from '@/lib/reports/period';
-import { OpsView } from '../OpsView';
+import { OperationsScreen } from '@/components/reports/dashboard/screens/Operations';
+import { parseDashState } from '@/lib/reports/dashboard/state';
 
-/** `/admin/reportes/operacion` — Reportes › Operación (§REPORTES-CEO F1). Todo el personal; el dinero solo lo pide el súper-admin. */
+/** `/admin/reportes/operacion` — Reportes › Operación (§REPORTES-TABLERO). Todo el personal; el dinero solo súper-admin. */
 export default async function OpsPage({
   searchParams,
 }: {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { period, notice } = parsePeriodNotice((await searchParams) ?? {}, undefined, { maxDays: SALES_MAX_DAYS });
-  return <OpsView initialPeriod={period} initialNotice={notice} />;
+  const { state, notice } = parseDashState((await searchParams) ?? {});
+  return <OperationsScreen initial={state} notice={notice} />;
 }

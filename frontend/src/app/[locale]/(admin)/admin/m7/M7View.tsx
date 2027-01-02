@@ -144,7 +144,7 @@ function StmtLine({ label, value, deduct, srSign, cmp, pad }: { label: string; v
  * Reportes › Inventario (una sola casa por cifra); aquí quedan el P&L, el IVA y las exportaciones de dinero.
  * `initialPeriod` llega de la URL (`?preset=` o `?preset=custom&from=&to=`, días de México); «Todo» = sin rango (histórico).
  */
-export function M7View({ initialPeriod = periodFor('month'), initialNotice = null }: { initialPeriod?: ReportPeriod; initialNotice?: PeriodNotice | null } = {}) {
+export function M7View({ initialPeriod = periodFor('month'), initialNotice = null, embedded }: { initialPeriod?: ReportPeriod; initialNotice?: PeriodNotice | null; embedded?: { from: string; to: string } } = {}) {
   const t = useTranslations('admin.m7');
   const tModules = useTranslations('admin.modules'); // §37.2: h1 = rótulo del menú
   const tc = useTranslations('common');
@@ -152,7 +152,9 @@ export function M7View({ initialPeriod = periodFor('month'), initialNotice = nul
   const adds = t('pnl.signAdds');
   const subtracts = t('pnl.signSubtracts');
 
-  const [period, setPeriod] = useReportPeriod(initialPeriod);
+  // §REPORTES-TABLERO: `embedded` = «se conserva debajo» del tablero de Finanzas, con SU periodo y sin encabezado propio.
+  const [ownPeriod, setPeriod] = useReportPeriod(initialPeriod, !embedded);
+  const period: ReportPeriod = embedded ? { preset: 'custom', from: embedded.from, to: embedded.to } : ownPeriod;
   const range: FinanceRange = financeRange(period);
 
   const pnl = useQuery({ queryKey: ['finance-pnl', range], queryFn: () => getPnl(range) });
@@ -160,8 +162,8 @@ export function M7View({ initialPeriod = periodFor('month'), initialNotice = nul
   const { isSuperAdmin } = useRole();
   const lines = useQuery({ queryKey: ['finance-pnl-lines', range], queryFn: () => getPnlReport(range), enabled: isSuperAdmin });
   const fallback = useInvalidPeriodFallback([pnl.error, lines.error], period, setPeriod, initialNotice);
-  const headline = useReportHeadline('finanzas', period, isSuperAdmin);
-  const cum = useQuery({ queryKey: ['pnl-cumulative', range], queryFn: () => getPnlCumulative({ ...range, groupBy: 'day' }), enabled: isSuperAdmin && !!range.from });
+  const headline = useReportHeadline('finanzas', period, isSuperAdmin && !embedded);
+  const cum = useQuery({ queryKey: ['pnl-cumulative', range], queryFn: () => getPnlCumulative({ ...range, groupBy: 'day' }), enabled: isSuperAdmin && !!range.from && !embedded });
   const [tab, setTab] = useState<'report' | 'fixed'>('report');
   const tk = useTranslations('admin.reports.kit');
   const iva = useQuery({ queryKey: ['finance-iva', range], queryFn: () => getIvaReport(range) });
@@ -189,6 +191,8 @@ export function M7View({ initialPeriod = periodFor('month'), initialNotice = nul
 
   return (
     <div className="flex flex-col gap-10">
+      {!embedded && (
+      <>
       <h1 className="text-h1 font-bold">{tModules('m7')}</h1>
 
       {/* Periodo único (§REPORTES-CEO §2): aplica al P&L, al IVA y a las exportaciones */}
@@ -216,20 +220,26 @@ export function M7View({ initialPeriod = periodFor('month'), initialNotice = nul
           ))}
         </div>
       )}
+      </>
+      )}
       {isSuperAdmin && tab === 'fixed' && <div role="tabpanel" id="fin-panel-fixed" aria-labelledby="fin-tab-fixed"><FixedCosts /></div>}
 
       {/* §REPORTES-A — informe de una página: titular, 4 cifras, preguntas con gráfica; las tablas de siempre, plegadas. */}
       {isSuperAdmin && tab === 'report' && (
         <div role="tabpanel" id="fin-panel-report" aria-labelledby="fin-tab-report" className="flex flex-col gap-8">
-          <ReportHeadline data={headline.data} />
-          <QueryState isLoading={lines.isLoading} isError={lines.isError} error={lines.error} onRetry={() => lines.refetch()}>
-            {lines.data && <PnlFigures pnl={lines.data} headline={headline.data} series={cum.data} />}
-          </QueryState>
+          {!embedded && (
+            <>
+              <ReportHeadline data={headline.data} />
+              <QueryState isLoading={lines.isLoading} isError={lines.isError} error={lines.error} onRetry={() => lines.refetch()}>
+                {lines.data && <PnlFigures pnl={lines.data} headline={headline.data} series={cum.data} />}
+              </QueryState>
+            </>
+          )}
           {/* §CARDSHOW-BOLETOS E4 §5: a la vista, de la MISMA consulta `finance-pnl`; sin `cardShow` no pinta nada. */}
           <CardShowSection data={pnl.data?.cardShow} />
           {/* §CREDITO-TIENDA §8: total pendiente y crédito del periodo; sin campos o en cero no pinta nada. */}
           <FinanceCredit pnl={pnl.data} />
-          <FinanceQuestions query={lines} />
+          {!embedded && <FinanceQuestions query={lines} />}
           <Consolidated />
           <TableFold id="pnl-lines" label={tk('foldLines')}>
             <PnlByLine query={lines} />

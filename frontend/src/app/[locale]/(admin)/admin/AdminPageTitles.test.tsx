@@ -56,15 +56,13 @@ import { parseM4Tab } from './m4/tabs';
 import M5Page from './m5/page';
 // eslint-disable-next-line import/first
 import M6Page from './m6/page';
-// eslint-disable-next-line import/first
-import { M7View } from './m7/M7View';
-// eslint-disable-next-line import/first
-import { M9View } from './m9/M9View';
-import { BoardView } from './reportes/BoardView';
-import { PurchasesView } from './reportes/PurchasesView';
-import { StockView } from './reportes/StockView';
-import { OpsView } from './reportes/OpsView';
-import { periodFor } from '@/lib/reports/period';
+import { FinanceScreen } from '@/components/reports/dashboard/screens/Finance';
+import { InventoryScreen } from '@/components/reports/dashboard/screens/Inventory';
+import { OperationsScreen } from '@/components/reports/dashboard/screens/Operations';
+import { PurchasesScreen } from '@/components/reports/dashboard/screens/Purchases';
+import { SalesScreen } from '@/components/reports/dashboard/screens/Sales';
+import { SummaryScreen } from '@/components/reports/dashboard/screens/Summary';
+import { DEFAULT_STATE } from '@/lib/reports/dashboard/state';
 // eslint-disable-next-line import/first
 import { SuperAdminOnly } from '@/components/domain/SuperAdminOnly';
 // eslint-disable-next-line import/first
@@ -137,7 +135,7 @@ function M3Page() {
 function M9Page() {
   return (
     <SuperAdminOnly>
-      <M9View />
+      <SalesScreen initial={DEFAULT_STATE} notice={null} />
     </SuperAdminOnly>
   );
 }
@@ -146,7 +144,7 @@ function M9Page() {
 function M7Page() {
   return (
     <SuperAdminOnly>
-      <M7View />
+      <FinanceScreen initial={DEFAULT_STATE} notice={null} />
     </SuperAdminOnly>
   );
 }
@@ -155,22 +153,22 @@ function M7Page() {
 function BoardPage() {
   return (
     <SuperAdminOnly>
-      <BoardView initialPeriod={periodFor('month')} />
+      <SummaryScreen initial={DEFAULT_STATE} notice={null} />
     </SuperAdminOnly>
   );
 }
 function PurchasesPage() {
   return (
     <SuperAdminOnly>
-      <PurchasesView initialPeriod={periodFor('month')} />
+      <PurchasesScreen initial={DEFAULT_STATE} notice={null} />
     </SuperAdminOnly>
   );
 }
 function StockPage() {
-  return <StockView />;
+  return <InventoryScreen initial={DEFAULT_STATE} notice={null} />;
 }
 function OpsPage() {
-  return <OpsView initialPeriod={periodFor('month')} />;
+  return <OperationsScreen initial={DEFAULT_STATE} notice={null} />;
 }
 
 /** La página que sirve cada `href` del menú (la misma que monta el App Router). */
@@ -246,7 +244,7 @@ describe('§37.2b — el menú: grupos, orden, nombres y SÚPER', () => {
     // §2.6d (BWA-36): faltantes de accesorios por reembolsar, staff; el botón es SÚPER dentro de la vista.
     ['Día a día', '/admin/m4/faltantes', 'Faltantes por reembolsar', 'Missing items to refund', false],
     // §REPORTES-CEO F1: el grupo «Reportes», en el orden de la junta. Dinero = SÚPER; Inventario y Operación también los ve el operador.
-    ['Reportes', '/admin/reportes', 'Junta de dirección', 'Executive board', true],
+    ['Reportes', '/admin/reportes', 'Resumen', 'Summary', true],
     ['Reportes', '/admin/m7', 'Finanzas', 'Finance', true],
     ['Reportes', '/admin/m9', 'Ventas', 'Sales', true],
     ['Reportes', '/admin/reportes/compras', 'Compras a vendedores', 'Buying from sellers', true],

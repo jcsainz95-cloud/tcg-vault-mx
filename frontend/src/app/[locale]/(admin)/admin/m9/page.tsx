@@ -1,14 +1,13 @@
 import { SuperAdminOnly } from '@/components/domain/SuperAdminOnly';
 import { redirect } from '@/i18n/navigation';
 import { routing, type AppLocale } from '@/i18n/routing';
-import { M9View } from './M9View';
-import { SALES_MAX_DAYS, parsePeriodNotice } from '@/lib/reports/period';
-import { parseSalesUrl } from './salesParams';
+import { SalesScreen } from '@/components/reports/dashboard/screens/Sales';
+import { parseDashState } from '@/lib/reports/dashboard/state';
 
 /**
- * `/admin/m9` — Reportes › Ventas (`DESIGN_SYSTEM §AN-UX.1`). El estado de «Ventas» (`preset`, `from`, `to`, `groupBy`,
- * `topSort`, `chart`, `cols`, `top`) vive en la URL. Enlaces guardados de las pestañas que ya no existen (§REPORTES-CEO F1):
- * `?tab=compra` → Inventario › Qué reponer (conserva `sort`/`dir`); `?tab=actividad` → Junta de dirección, franja «Metas de lanzamiento» (§6, CR-2b).
+ * `/admin/m9` — Reportes › Ventas (§REPORTES-TABLERO). Periodo y filtros en la URL; enlaces viejos abren igual. Enlaces
+ * guardados de las pestañas que ya no existen (§REPORTES-CEO F1): `?tab=compra` → Inventario › Qué reponer (conserva
+ * `sort`/`dir`); `?tab=actividad` → Resumen, «Metas de lanzamiento».
  */
 export default async function M9Page({
   params,
@@ -31,9 +30,10 @@ export default async function M9Page({
     const qs = q.toString();
     redirect({ href: `/admin/reportes/inventario${qs ? `?${qs}` : ''}#reponer`, locale });
   }
+  const { state, notice } = parseDashState(sp);
   return (
     <SuperAdminOnly>
-      <M9View initialSales={parseSalesUrl(sp)} initialNotice={parsePeriodNotice(sp, undefined, { maxDays: SALES_MAX_DAYS }).notice} />
+      <SalesScreen initial={state} notice={notice} />
     </SuperAdminOnly>
   );
 }

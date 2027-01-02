@@ -31,6 +31,9 @@ test.describe('admin · Marketing', () => {
 
     const tabs = page.getByRole('tablist', { name: t('es', 'admin.marketing.tabs.label') });
     await expect(tabs.getByRole('tab', { name: t('es', 'admin.marketing.tabs.r') })).toHaveAttribute('aria-selected', 'true');
+    // §REPORTES-TABLERO: el tablero va arriba y el Resumen de §MKT-V2 se conserva debajo, plegado.
+    await expect(page.getByTestId('kpis')).toBeVisible();
+    await page.getByTestId('fold-mkt-resumen').locator('summary').first().click();
     // §MKT-V2: «Resumen» es la primera pestaña; cifras con flecha, avisos y (sesión del dueño = exact) el día por día.
     await expect(page.getByTestId('mkt-screen-r')).toBeVisible();
     await expect(page.getByTestId('mkt-r1')).toBeVisible();

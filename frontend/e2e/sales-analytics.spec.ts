@@ -10,82 +10,46 @@ import { IS_REAL, loginAs } from './utils/auth';
  * Contra el backend real lo mide QA con el stack (la cifra depende del seed).
  */
 test.describe('admin · Reportes › Ventas', () => {
-  test('pestaña «Ventas» por defecto: una barra por fila, presets del servidor y CSV del mismo periodo', async ({ page }) => {
+  test('el detalle por día sigue debajo: una barra por fila y CSV del mismo periodo', async ({ page }) => {
     await loginAs(page, 'admin');
-    await page.goto('/es/admin/m9');
-    // §REPORTES-CEO F1: Ventas es la única vista de /admin/m9 (sin pestañas).
+    const day = (back: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date(Date.now() - back * 86_400_000));
+    await page.goto(`/es/admin/m9?preset=custom&from=${day(6)}&to=${day(0)}`);
     await expect(page.getByRole('heading', { level: 1, name: t('es', 'admin.modules.m9') })).toBeVisible();
-    await expect(page.getByTestId('sales-period-label')).toBeVisible();
-
-    // §REPORTES-CEO §2: el defecto es «Este mes»; «Hora de México» y las fechas resueltas siempre a la vista.
-    await expect(page.getByTestId('period-resolved')).toContainText(t('es', 'admin.reports.period.mexicoTime'));
-    await page.getByRole('button', { name: t('es', 'admin.reports.period.7d'), exact: true }).click();
-    // criterio 605/609: últimos 7 días ⇒ 7 filas y 7 barras, también las de cero.
+    await page.getByTestId('fold-legacy').locator('summary').first().click();
+    // criterio 605/609: 7 días ⇒ 7 filas y 7 barras, también las de cero.
     await expect(page.getByTestId('sales-row')).toHaveCount(7);
     await expect(page.getByTestId('sales-bar')).toHaveCount(7);
-
-    await page.getByRole('button', { name: t('es', 'admin.reports.period.today'), exact: true }).click();
-    await expect(page.getByTestId('sales-row')).toHaveCount(1);
-    await expect(page.getByTestId('sales-period-label')).toContainText('Hoy,');
-    await expect(page).toHaveURL(/preset=today/);
-
     await openFolds(page); // §REPORTES-A: el CSV vive con la tabla por día, plegada
     const download = page.waitForEvent('download');
     await page.getByTestId('sales-csv').click();
     expect((await download).suggestedFilename()).toMatch(/^ventas_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}_day\.csv$/);
 
-    // §REPORTES-CEO F1 (CR-2b): el enlace guardado de «Actividad» ya no da 404: aterriza en las metas de lanzamiento de la Junta.
+    // §REPORTES-CEO F1 (CR-2b): el enlace guardado de «Actividad» aterriza en las metas de lanzamiento del Resumen.
     await page.goto('/es/admin/m9?tab=actividad');
-    // La Junta reescribe la URL con su periodo vigente (`?preset=month`, §2): el ancla se conserva.
-    await expect(page).toHaveURL(/\/admin\/reportes(\?preset=month)?#metas/);
+    await expect(page).toHaveURL(/\/admin\/reportes[^#]*#metas/);
     await expect(page.getByTestId('franja-metas')).toBeVisible();
   });
 
-  test('§2 F2a: Junta, Ventas y Finanzas dicen contra qué se compara (mismo tramo) y Finanzas lleva su columna', async ({ page }) => {
-    test.skip(IS_REAL, 'la cifra depende del seed: en real lo mide QA con el stack');
-    // El demo trae el P&L plano; el servidor real (v1.95.2+) siempre manda el estado de resultados: se enciende aquí.
-    await page.addInitScript(() => window.sessionStorage.setItem('tcg.mock.pnlStatement', '1'));
-    // Día fijo a mitad de mes: «a la fecha» depende de hoy (el último día del mes ya es periodo cerrado, m-7).
-    await page.clock.setFixedTime('2026-11-15T18:00:00Z');
+  test('Resumen, Ventas y Finanzas dicen contra qué se compara; con «Todo» no hay contra qué', async ({ page }) => {
     await loginAs(page, 'admin');
-    await page.goto('/es/admin/reportes');
-    // El periodo inicial lo resuelve el servidor de Next con la fecha REAL (el reloj fijo solo gobierna al navegador): se vuelve a elegir en el navegador.
-    const reselectMonth = async () => {
-      await page.getByRole('button', { name: t('es', 'admin.reports.period.last-month'), exact: true }).click();
-      await page.getByRole('button', { name: t('es', 'admin.reports.period.month'), exact: true }).click();
-    };
-    await reselectMonth();
-    const note = page.getByTestId('board-period');
-    await expect(note).toContainText('Mes a la fecha');
-    await expect(note).toContainText('comparado con');
-    await page.getByRole('button', { name: t('es', 'admin.reports.period.quarter'), exact: true }).click();
-    await expect(note).toContainText('Trimestre a la fecha');
-    await page.getByRole('button', { name: t('es', 'admin.reports.period.last-month'), exact: true }).click();
-    await expect(note).not.toContainText('a la fecha');
-    await expect(note).toContainText('comparado con');
-    for (const jerga of ['MTD', 'YTD', 'basis', 'clamped']) await expect(page.locator('body')).not.toContainText(jerga);
-
-    await page.goto('/es/admin/m9');
-    await reselectMonth();
-    await expect(page.getByTestId('sales-compare')).toContainText('Mes a la fecha');
-
-    await page.goto('/es/admin/m7');
-    await reselectMonth();
-    await expect(page.getByTestId('pnl-compare')).toContainText('Mes a la fecha');
-    await expect(page.getByTestId('cmp-cells')).toHaveCount(8);
-    // «Todo»: sin columna y con su rótulo.
-    await page.getByRole('button', { name: t('es', 'admin.reports.period.all'), exact: true }).click();
-    await expect(page.getByTestId('pnl-compare')).toContainText('Sin periodo anterior para comparar');
-    await expect(page.getByTestId('cmp-cells')).toHaveCount(0);
+    for (const path of ['/es/admin/reportes', '/es/admin/m9', '/es/admin/m7']) {
+      await page.goto(path);
+      await expect(page.getByTestId('kpis'), path).toBeVisible();
+      await expect(page.getByTestId('compare-label'), path).toContainText('contra');
+      await page.getByTestId('preset-all').click();
+      await expect(page.getByTestId('compare-label'), path).toContainText('sin periodo anterior');
+      for (const jerga of ['MTD', 'YTD', 'basis', 'clamped']) await expect(page.locator('main')).not.toContainText(jerga);
+    }
   });
 
   test('Reportes › Ventas: «Ventas de hoy» para súper-admin enlaza al informe con `preset=today`', async ({ page }) => {
     await loginAs(page, 'admin');
     await page.goto('/es/admin/m9');
+    await page.getByTestId('fold-legacy').locator('summary').first().click();
     const card = page.getByTestId('sales-today-card');
     await expect(card).toContainText(t('es', 'admin.dashboard.salesToday.title'));
     await card.getByRole('link', { name: t('es', 'admin.dashboard.salesToday.link') }).click();
-    await expect(page).toHaveURL(/\/admin\/m9\?preset=today/);
+    await expect(page).toHaveURL(/\/admin\/m9\?preset=custom/);
     await expect(page.getByTestId('sales-row')).toHaveCount(1);
   });
 

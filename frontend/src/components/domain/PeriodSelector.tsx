@@ -15,16 +15,18 @@ import { fmtRange } from '@/app/[locale]/(admin)/admin/m9/salesFormat';
 const SHORTCUTS = REPORT_PRESETS.filter((p): p is Exclude<ReportPreset, 'custom'> => p !== 'custom');
 
 /** Estado del periodo de una pantalla + su reflejo en la URL y en el menú. `initial` viene del servidor (`parsePeriod`). */
-export function useReportPeriod(initial: ReportPeriod) {
+export function useReportPeriod(initial: ReportPeriod, sync = true) {
   const [period, setPeriod] = useState<ReportPeriod>(initial);
   // Al abrir: menú y URL reflejan lo que la pantalla muestra (un `?preset=all` que aquí no cabe cae al defecto y la URL lo dice).
   useEffect(() => {
+    // `sync: false`: bloque plegado dentro del tablero (§REPORTES-TABLERO): la URL y el menú son del tablero.
+    if (!sync) return;
     setCurrentPeriod(initial);
     if (typeof window === 'undefined') return;
     const url = new URL(window.location.href);
     const want = periodSearch(initial);
     if (url.search !== want) window.history.replaceState(window.history.state, '', url.pathname + want + url.hash);
-  }, [initial]);
+  }, [initial, sync]);
   const change = useCallback((p: ReportPeriod) => {
     setPeriod(p);
     setCurrentPeriod(p);
