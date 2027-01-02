@@ -140,7 +140,7 @@ function build(extra: { external?: unknown; indexInspection?: unknown } = {}): {
     cardShowLead: { findMany: jest.fn(async () => []) },
     cardShowPlayerSignup: { findMany: jest.fn(async () => []) },
     // v1.105 (§MKT.H.9): «¿el periodo tiene datos de medición?» ⇒ 0 (Fase 0).
-    order: { findMany: m.orderFindMany, count: jest.fn().mockResolvedValue(0) },
+    order: { fields: { totalCents: 'totalCents' }, findMany: m.orderFindMany, count: jest.fn().mockResolvedValue(0) },
     marketingBannerConsentCounter: { count: jest.fn().mockResolvedValue(0) },
   } as never;
   const sales = { report: m.report } as never;

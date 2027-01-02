@@ -13768,7 +13768,7 @@
       "credit": "Store credit: {amount}",
       "cashLabel": "Bank transfer",
       "creditLabel": "Store credit",
-      "badge": "{pct}% more",
+      "badge": "up to {pct}% more",
       "note": "Store credit never expires and can't be exchanged for cash. You can change your choice until we pay you.",
       "saving": "Saving your choice…",
       "saved": "Your choice was saved.",
@@ -13787,8 +13787,8 @@
     "quote": {
       "credit": "Or {amount} in store credit",
       "creditEach": "Or {amount} in store credit each",
-      "banner": "Get paid by bank transfer or in store credit ({pct}% more). You choose when you accept the offer.",
-      "total": "In store credit you get {pct}% more. You will see the exact amount in your offer."
+      "banner": "Get paid by bank transfer or in store credit (up to {pct}% more). You choose when you accept the offer.",
+      "total": "In store credit you get up to {pct}% more. You will see the exact amount in your offer."
     },
     "checkout": {
       "use": "Use my store credit ({balance})",
@@ -13859,7 +13859,7 @@
       "outstanding": "Unspent store credit",
       "creditNet": "Added as store credit",
       "creditNetEstimated": "Store credit to add (provisional)",
-      "bonus": "Includes {pct}% over cash",
+      "bonus": "Includes up to {pct}% over cash",
       "modal": {
         "subtitle": "{id} · {seller}",
         "note": "No bank transfer is made: the amount is added to the seller’s account balance. This can’t be undone from here.",

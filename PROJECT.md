@@ -51,7 +51,7 @@ Cartas y sellado de Pokémon en México con **precio derivado del mercado** y **
 - **§BUYLIST-ES** (HECHOS 2026-11-27; `…_BUYLIST_ES.md`): el vendedor marca Inglés/Español (y «De liga»); español = mercado −15 % y luego la curva. **§BUYLIST-PERSONA** (HECHOS 2026-11-30): «en persona»: sin guía ni descuento.
 - **Bounties**: nunca pagan arriba del mercado (`min(bounty, mercado)`); se pueden eliminar.
 - Topes AML/mensuales por vendedor según dial; KYC lo verifica **solo el dueño**.
-- **§CREDITO-TIENDA** (dueño 2026-12-31; `…_CREDITO_TIENDA.md`, 1..30; qa + seg.): SPEI o crédito en tienda (+10 %); nace apagado.
+- **§CREDITO-TIENDA** (dueño 2026-12-31; `…_CREDITO_TIENDA.md`, 1..36; qa + seg.): SPEI o crédito en tienda (+10 %); nace apagado.
 
 **Disputas y reembolsos**
 - **No hay disputas en la tienda.** Tras la entrega el cliente escribe a soporte («Escríbenos») o reclama a su banco

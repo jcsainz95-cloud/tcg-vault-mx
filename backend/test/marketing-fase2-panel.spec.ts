@@ -42,7 +42,7 @@ function build(opts: { mode?: string; sc?: boolean; ga4?: boolean; port?: Google
   const prisma = {
     marketingBannerConsentCounter: { groupBy: jest.fn(async () => counters), count: jest.fn(async () => 0) },
     // `findMany`: g1 se calcula con su familia (b1-b3, §MKT.H.14), también en la pantalla (g).
-    order: { count: orderCount, aggregate: jest.fn(async () => ({ _count: { _all: 3 }, _sum: { totalCents: 300000 } })), findMany: jest.fn(async ({ where, select }: { where: Record<string, unknown>; select: Record<string, unknown> }) => {
+    order: { fields: { totalCents: 'totalCents' }, count: orderCount, aggregate: jest.fn(async () => ({ _count: { _all: 3 }, _sum: { totalCents: 300000 } })), findMany: jest.fn(async ({ where, select }: { where: Record<string, unknown>; select: Record<string, unknown> }) => {
       // MKT-V2 §4: g1 y f3 leen filas (para excluir tráfico propio) en vez de `aggregate`/`count`.
       if ((where.OR as { firstUtmMedium?: string }[] | undefined)?.some((x) => x.firstUtmMedium === 'paid')) return Array.from({ length: 3 }, () => ({ firstUtmSource: 'instagram', firstUtmMedium: 'paid', totalCents: 100000 }));
       if (!('totalCents' in select) && 'firstUtmSource' in where) return Array.from({ length: 3 }, () => ({ firstUtmSource: 'instagram', firstUtmMedium: 'bio' }));

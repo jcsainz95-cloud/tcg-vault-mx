@@ -73,7 +73,7 @@ describe('§MKT.I · resolveAggregatesPeriod', () => {
 function service(opts: { ga4?: boolean } = {}) {
   const zero = { _count: { _all: 0 }, _sum: {} };
   const prisma = {
-    order: { findMany: jest.fn(async () => []), count: jest.fn(async () => 3), aggregate: jest.fn(async () => zero) },
+    order: { fields: { totalCents: 'totalCents' }, findMany: jest.fn(async () => []), count: jest.fn(async () => 3), aggregate: jest.fn(async () => zero) },
     sellRequest: { findMany: jest.fn(async () => []), aggregate: jest.fn(async () => ({ _count: { _all: 2 }, _sum: { quotedTotalCents: 500, payoutNetCents: 400 } })) },
     marketingBannerConsentCounter: { count: jest.fn(async () => 1), groupBy: jest.fn(async () => []) },
   };

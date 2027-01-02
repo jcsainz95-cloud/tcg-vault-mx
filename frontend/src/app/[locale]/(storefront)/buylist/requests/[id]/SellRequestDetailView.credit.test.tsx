@@ -87,7 +87,7 @@ describe('§CREDITO-TIENDA · detalle de la solicitud', () => {
     view();
     const group = await screen.findByRole('group', { name: '¿Cómo quieres tu pago?' });
     const cash = within(group).getByRole('radio', { name: /Transferencia.*MX\$520\.00/ });
-    const credit = within(group).getByRole('radio', { name: /Crédito en tienda.*17 % más.*MX\$632\.34/ });
+    const credit = within(group).getByRole('radio', { name: /Crédito en tienda.*hasta 17 % más.*MX\$632\.34/ });
     expect(cash).toBeChecked();
     cash.focus();
     await user.keyboard('{ArrowDown}');
