@@ -139,7 +139,7 @@ describe('CatalogSyncService.upsertCards — autoridad de catalogFinishes + reco
     } as any;
   }
   function settings(): SettingsService {
-    return { getString: jest.fn(async () => '2024/01/01') } as unknown as SettingsService;
+    return { getString: jest.fn(async (k?: string) => (k === 'catalog_source' ? 'pokemontcg_first' : '2024/01/01')) } as unknown as SettingsService;
   }
   // v1.22-1 (§4.22g): `upsertCards` escribe `catalogFinishes` y DELEGA `availableFinishes` al
   // ÚNICO escritor (FinishReconciler). Aquí se mockea para verificar la delegación.

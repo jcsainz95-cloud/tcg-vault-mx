@@ -90,7 +90,7 @@ function prismaMock(localSets: LocalSet[] = []) {
 }
 
 function settings(fromDate = '2024/01/01'): SettingsService {
-  return { getString: jest.fn(async () => fromDate) } as unknown as SettingsService;
+  return { getString: jest.fn(async (k?: string) => (k === 'catalog_source' ? 'pokemontcg_first' : fromDate)) } as unknown as SettingsService;
 }
 
 const reconciler = () => ({ reconcile: jest.fn(async () => 0) }) as any;

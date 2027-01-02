@@ -28,6 +28,9 @@ function fakeDb(cards: { externalId: string; setId: string; contentKey: string |
 }
 const remote = (id: string, name: string) => ({ id, name, supertype: 'Pokémon', hp: '100', attacks: [{ name: 'Tackle' }], abilities: [] });
 
+/** §MOTOR-CARTAS B3: el relleno solo tiene fuente en `pokemontcg_first`. */
+const PTCG_FIRST = { getString: async () => 'pokemontcg_first' } as never;
+
 describe('AUTO: lastSuccessAt persistido', () => {
   it('sobrevive a un reinicio simulado (instancia nueva sobre la misma base)', async () => {
     const { prisma } = fakeDb([], []);
@@ -61,7 +64,7 @@ describe('AUTO-B: backfill de contentKey', () => {
     };
     const links: any = { recompute: jest.fn(async () => ({ high: 0, low: 0, none: 0, changed: 0 })) };
     const state = new CatalogAutoStateService(db.prisma);
-    return { cards, db, client, links, state, svc: new CatalogContentKeyBackfillService(db.prisma, client, state, links) };
+    return { cards, db, client, links, state, svc: new CatalogContentKeyBackfillService(db.prisma, client, state, links, PTCG_FIRST) };
   };
 
   it('calcula contentKey de lo existente, recalcula la liga y es idempotente (2a corrida: 0 pedidos, 0 cambios)', async () => {
@@ -84,7 +87,7 @@ describe('AUTO-B: backfill de contentKey', () => {
     expect(r1).toMatchObject({ setsDone: 1, setsPending: 1 });
     expect(cards.find((c) => c.setId === 'A')!.contentKey).toBeNull();
     expect(cards.find((c) => c.setId === 'B')!.contentKey).not.toBeNull();
-    const svc2 = new CatalogContentKeyBackfillService(db.prisma, client, new CatalogAutoStateService(db.prisma), links);
+    const svc2 = new CatalogContentKeyBackfillService(db.prisma, client, new CatalogAutoStateService(db.prisma), links, PTCG_FIRST);
     const r2 = await svc2.run();
     expect(r2).toMatchObject({ setsDone: 1, setsPending: 0, cardsUpdated: 2 });
     void state;
@@ -115,7 +118,7 @@ describe('AUTO-S4: tope de reintentos del backfill por set', () => {
       }),
     };
     const state = new CatalogAutoStateService(db.prisma);
-    const svc = new CatalogContentKeyBackfillService(db.prisma, client, state, undefined);
+    const svc = new CatalogContentKeyBackfillService(db.prisma, client, state, undefined, PTCG_FIRST);
     for (let i = 0; i < 5; i++) await svc.run(); // literal: el tope documentado (AUTO-S4) son 5 intentos
     const callsA = () => client.getCardsBySet.mock.calls.filter((c: unknown[]) => c[0] === 'a').length;
     expect(callsA()).toBe(5);

@@ -20,6 +20,8 @@
 const http = require('http') as typeof import('http');
 const https = require('https') as typeof import('https');
 import { ForbiddenTestNetworkError, isForbiddenHost } from './forbidden-network';
+// §MOTOR-CARTAS B2: fecha de apagón lejana en toda suite (entra por aquí porque PS-99 (c) fija el `setupFiles` literal).
+import './pokemontcg-sunset';
 
 
 function hostOfUnknown(input: unknown): string | null {

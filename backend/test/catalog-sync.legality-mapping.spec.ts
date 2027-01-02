@@ -25,7 +25,7 @@ describe('CatalogSyncService.upsertCards — mapeo de legalidad con NO-DEGRADACI
     } as any;
   }
   function settings(): SettingsService {
-    return { getString: jest.fn(async () => '2024/01/01') } as unknown as SettingsService;
+    return { getString: jest.fn(async (k?: string) => (k === 'catalog_source' ? 'pokemontcg_first' : '2024/01/01')) } as unknown as SettingsService;
   }
   function reconcilerMock() {
     return { reconcile: jest.fn(async () => 0) };

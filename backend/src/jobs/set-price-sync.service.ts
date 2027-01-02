@@ -2,6 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PricingService } from '../modules/pricing/pricing.service';
 import { SetValueService, SET_VALUE_RULE } from '../modules/catalog/set-value.service';
+import { isPokemonTcgRetired } from '../modules/catalog/catalog-source';
+import { isTcgcsvOrigin } from '../modules/catalog/tcgcsv-card-name';
 
 /**
  * SetPriceSyncJobService — Job diario `set-price-sync` (v1.9-set-chart, ARCHITECTURE §4.12c / §5).
@@ -36,7 +38,9 @@ export class SetPriceSyncJobService {
 
     const cards = await this.prisma.card.findMany({ where: { setId: set.id } });
     let priced = 0;
-    for (const card of cards) {
+    // §MOTOR-CARTAS B3: termina sin red tras el apagón y para cartas `tcgcsv:`; su precio diario viene de `price-ingest`.
+    const priceable = isPokemonTcgRetired() ? [] : cards.filter((c) => !isTcgcsvOrigin(c.externalId));
+    for (const card of priceable) {
       try {
         // Acabado/tipo/grado FIJOS de la regla de valor (§4.12a), desde la constante compartida
         // SET_VALUE_RULE (TD-1: misma fuente que la lectura en computeSetValue → no divergen).

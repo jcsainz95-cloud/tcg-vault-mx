@@ -1,5 +1,5 @@
 import {
-  ALWAYS_SYNCED_PROMO_SETS,
+  ALWAYS_SYNCED_PROMO_SETS, syncAllErrorCount,
   CatalogSyncService,
   selectSyncAllCandidates,
 } from '../src/modules/catalog/catalog-sync.service';
@@ -50,7 +50,7 @@ function build(opts: { remote: any[]; importGroup?: jest.Mock; getSets?: jest.Mo
     cardSet: { findMany: jest.fn(async () => []), findUnique: jest.fn(async () => null) },
   } as unknown as PrismaService;
   const client = { getSets: opts.getSets ?? jest.fn(async () => opts.remote) } as unknown as PokemonTcgIoClient;
-  const settings = { getString: jest.fn(async () => CUT) } as unknown as SettingsService;
+  const settings = { getString: jest.fn(async (k?: string) => (k === 'catalog_source' ? 'pokemontcg_first' : CUT)) } as unknown as SettingsService;
   const tcgcsv = { importGroup: opts.importGroup ?? jest.fn(async () => ({ setId: 's', created: 3, updated: 0, stamped: 0, noPrice: 0, skipped: [] })) };
   const svc = new CatalogSyncService(prisma, client, settings, { reconcile: jest.fn() } as any, undefined, undefined, tcgcsv as any);
   const importSet = jest.spyOn(svc as any, 'importSet').mockImplementation(async (s: any, o: any) => ({ outcome: o.force ? 'refreshed' : 'imported', cardsUpserted: 1, setId: s.id }));
@@ -66,11 +66,13 @@ async function run(svc: CatalogSyncService, actor: any, force = false) {
 }
 
 describe('PMS — TCGCSV y permisos (B5-B9, AUTO A3/A5)', () => {
-  it('B5 lista viva caida ⇒ 0 escrituras: ni promos ni TCGCSV', async () => {
+  it('B5 (§MOTOR-CARTAS B3) lista viva caida ⇒ 0 sets de pokemontcg.io; el paso TCGCSV corre (guardia local) y el barrido no falla', async () => {
     const { svc, tcgcsv, importSet } = build({ remote: [], getSets: jest.fn(async () => { throw new Error('503'); }) });
-    await expect(svc.syncAll({ actor: SYSTEM })).rejects.toThrow('503');
+    const { summary } = await run(svc, SYSTEM);
     expect(importSet).not.toHaveBeenCalled();
-    expect(tcgcsv.importGroup).not.toHaveBeenCalled();
+    expect(tcgcsv.importGroup).toHaveBeenCalled();
+    expect(summary.promos.sets).toEqual([]); // sin lista, nada «falta» en ella
+    expect(syncAllErrorCount(summary)).toBe(0);
   });
   it('promos se sincronizan aunque force=false y el resumen trae su estado', async () => {
     const { svc, importSet } = build({ remote: REMOTE() });
@@ -132,13 +134,14 @@ describe('AUTO-S1 — `lastSuccessAt` usa el MISMO criterio de exito que awaitSy
 });
 
 describe('AUTO-A — el job aguarda el barrido y lanza si termino mal; 6 intentos', () => {
-  it('A1 job: fallo de pokemontcg.io ⇒ lanza (BullMQ reintenta); luego responde ⇒ termina OK', async () => {
-    let calls = 0;
-    const getSets = jest.fn(async () => { if (++calls <= 2) throw new Error('pokemontcg 503'); return REMOTE(); });
-    const { svc } = build({ remote: [], getSets });
+  it('A1 job: fallo del paso TCGCSV ⇒ lanza (BullMQ reintenta); luego responde ⇒ termina OK', async () => {
+    let down = true;
+    const importGroup = jest.fn(async () => { if (down) throw new Error('tcgcsv 503'); return { setId: 's', created: 0, updated: 1, stamped: 0, noPrice: 0, skipped: [] }; });
+    const { svc } = build({ remote: REMOTE(), importGroup });
     const job = new CatalogPriceSyncJobService(svc);
-    await expect(job.runMetadataImport({ attempt: 1 })).rejects.toThrow('503');
-    await expect(job.runMetadataImport({ attempt: 2 })).rejects.toThrow('503');
+    await expect(job.runMetadataImport({ attempt: 1 })).rejects.toThrow(/errores/);
+    await expect(job.runMetadataImport({ attempt: 2 })).rejects.toThrow(/errores/);
+    down = false;
     await expect(job.runMetadataImport({ attempt: 3, timeoutMs: 5_000 })).resolves.toBeDefined();
   });
   it('A1 mutacion: el job NO termina antes de que acabe el barrido (aguarda) - set fallido ⇒ lanza', async () => {
@@ -148,7 +151,7 @@ describe('AUTO-A — el job aguarda el barrido y lanza si termino mal; 6 intento
     await expect(job.runMetadataImport({ attempt: 1, timeoutMs: 5_000 })).rejects.toThrow(/errores/);
   });
   it('A2 intentos agotados (6) ⇒ AuditLog catalog.sync_exhausted', async () => {
-    const { svc } = build({ remote: [], getSets: jest.fn(async () => { throw new Error('down'); }) });
+    const { svc } = build({ remote: [], importGroup: jest.fn(async () => { throw new Error('down'); }) });
     const audit = { log: jest.fn(async () => undefined) };
     const job = new CatalogPriceSyncJobService(svc, audit as any);
     await expect(job.runMetadataImport({ attempt: 5 })).rejects.toThrow();

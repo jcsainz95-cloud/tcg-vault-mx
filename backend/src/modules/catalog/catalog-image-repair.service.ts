@@ -1,4 +1,6 @@
-import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
+import { SettingsService } from '../settings/settings.service';
+import { effectiveCatalogSource } from './catalog-source';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { BusinessException } from '../../common/business.exception';
@@ -91,6 +93,8 @@ export class CatalogImageRepairService {
     private readonly ptcg: PokemonTcgIoClient,
     private readonly tcgcsv: TcgcsvCatalogClient,
     private readonly audit: AuditService,
+    // §MOTOR-CARTAS B3: en modo `tcgcsv` se salta la fuente 1.
+    @Optional() private readonly settings?: SettingsService,
   ) {}
 
   /** Dial fail-open: solo `false` (o `'false'`) lo apaga. */
@@ -240,8 +244,9 @@ export class CatalogImageRepairService {
     // Fuente 1 (sin prefijo): pokemontcg.io, UNA llamada paginada por set (≤ 250 cartas por página).
     const ptcg = new Map<string, { small: string; large: string | null }>();
     let products: Map<number, string | null> | null = null;
+    const usePtcg = (await effectiveCatalogSource(this.settings)) === 'pokemontcg_first';
     try {
-    const wanted = new Set(cards.filter((c) => !isTcgcsv(c)).map((c) => c.externalId));
+    const wanted = new Set(usePtcg ? cards.filter((c) => !isTcgcsv(c)).map((c) => c.externalId) : []);
     if (wanted.size > 0 && SET_ID_RE.test(set.externalId) && !set.externalId.startsWith('tcgcsv:')) {
       for (let page = 1; page <= MAX_PAGES_PER_SET; page++) {
         const body = await this.ptcg.getCardsBySet(set.externalId, page, PAGE_SIZE);

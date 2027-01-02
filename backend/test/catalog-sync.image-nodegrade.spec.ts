@@ -20,7 +20,7 @@ describe('CatalogSyncService.upsertCards — no-degradación de imágenes (§IMA
         count: jest.fn(async () => 0),
       },
     }) as any;
-  const settings = () => ({ getString: jest.fn(async () => '2024/01/01') }) as unknown as SettingsService;
+  const settings = () => ({ getString: jest.fn(async (k?: string) => (k === 'catalog_source' ? 'pokemontcg_first' : '2024/01/01')) }) as unknown as SettingsService;
   const card = (images: any) => ({ id: 'sv8-x', name: 'X', number: '1', rarity: 'Rare', supertype: 'Pokémon', subtypes: [], images, set: { id: 'sv8', name: 'S', releaseDate: '2024/11/08' } });
   async function sync(images: any) {
     const prisma = prismaMock();

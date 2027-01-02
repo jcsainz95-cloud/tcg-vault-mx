@@ -23,7 +23,7 @@ function remoteCard(id: string) {
   };
 }
 
-const settings = () => ({ getString: jest.fn(async () => '2024/01/01') }) as unknown as SettingsService;
+const settings = () => ({ getString: jest.fn(async (k?: string) => (k === 'catalog_source' ? 'pokemontcg_first' : '2024/01/01')) }) as unknown as SettingsService;
 // v1.22-1 (§4.22g): `upsertCards` delega `availableFinishes` al FinishReconciler → se mockea.
 const reconciler = () => ({ reconcile: jest.fn(async () => 0) }) as any;
 // WS-A (v1.14-price-ingest): `catalog-sync` volvió a SOLO metadata → constructor (prisma, client, settings).

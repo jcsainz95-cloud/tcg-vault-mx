@@ -11,6 +11,8 @@ import {
   PricingProvider,
   PricingProviderInput,
 } from '../pricing.types';
+import { isPokemonTcgRetired } from '../../catalog/catalog-source';
+import { isTcgcsvOrigin } from '../../catalog/tcgcsv-card-name';
 
 /**
  * PokemonTcgIoProvider — raw/singles. TCGPlayer "Market Price" vía pokemontcg.io.
@@ -38,6 +40,8 @@ export class PokemonTcgIoProvider implements PricingProvider, FreshCardPriceProv
   async fetchPrice(input: PricingProviderInput): Promise<PriceQuote | null> {
     const apiKey = this.config.get<string>('POKEMONTCG_IO_API_KEY');
     const externalId = input.card.externalId;
+    // §MOTOR-CARTAS B3: una carta `tcgcsv:` no existe ahí; tras el apagón, nadie. Sin red en los dos casos.
+    if (isPokemonTcgRetired() || isTcgcsvOrigin(externalId)) return null;
     try {
       const res = await fetch(`https://api.pokemontcg.io/v2/cards/${externalId}`, {
         headers: apiKey ? { 'X-Api-Key': apiKey } : {},
@@ -77,8 +81,9 @@ export class PokemonTcgIoProvider implements PricingProvider, FreshCardPriceProv
     const apiKey = this.config.get<string>('POKEMONTCG_IO_API_KEY');
     const rows: FreshCardPriceRow[] = [];
     let requestOk = false;
+    if (isPokemonTcgRetired()) return { rows, requestOk, dailyLimited: false };
     for (const card of cards) {
-      if (!card.externalId) continue;
+      if (!card.externalId || isTcgcsvOrigin(card.externalId)) continue;
       // SEGURIDAD L2 — timeout + `redirect:'error'` por carta (paridad con TcgcsvHttpClient): un upstream
       // colgado/redirigiendo no estanca el `repriceFresh`. Host fijo (no se cambia).
       const controller = new AbortController();

@@ -37,7 +37,7 @@ function buildPrisma() {
 }
 
 function settings(fromDate = '2024/01/01'): SettingsService {
-  return { getString: jest.fn(async () => fromDate) } as unknown as SettingsService;
+  return { getString: jest.fn(async (k?: string) => (k === 'catalog_source' ? 'pokemontcg_first' : fromDate)) } as unknown as SettingsService;
 }
 
 // v1.22-1 (§4.22g): `upsertCards` delega `availableFinishes` al FinishReconciler. Aquí se mockea

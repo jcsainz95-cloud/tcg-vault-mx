@@ -40,7 +40,7 @@ import { SettingsService } from '../src/modules/settings/settings.service';
  */
 
 const settings = (): SettingsService =>
-  ({ getString: jest.fn(async () => '2024/01/01') } as unknown as SettingsService);
+  ({ getString: jest.fn(async (k?: string) => (k === 'catalog_source' ? 'pokemontcg_first' : '2024/01/01')) } as unknown as SettingsService);
 const reconciler = () => ({ reconcile: jest.fn(async () => 0) });
 
 function pokemonClientSpy(): PokemonTcgIoClient {

@@ -5,11 +5,17 @@ import { TcgcsvCatalogClient } from '../pricing/providers/tcgcsv-singles.provide
 import { CatalogAutoStateService } from './catalog-auto-state.service';
 import { AuditService } from '../audit/audit.service';
 import { normalizeCardNumber } from './card-product-resolver.service';
-import { tcgcsvSetExternalId } from './tcgcsv-card-name';
+import { isTcgcsvOrigin, tcgcsvSetExternalId } from './tcgcsv-card-name';
 import { TCGCSV_IMPORTABLE_GROUPS } from './tcgcsv-importable-groups';
-import { PokemonTcgIoClient } from './pokemontcg-io.client';
 import { parseTcgcsvCardName } from './tcgcsv-card-name';
 import { evaluateDiscoveryGroup, isLivePromoSet, isRenewedPublishedOn, MAX_NEW_GROUPS_PER_RUN, PROMO_NAME_PATTERN } from './tcgcsv-group-discovery';
+
+interface LiveSet {
+  id: string;
+  localId: string;
+  name: string;
+  series?: string;
+}
 
 export interface DiscoveryRun {
   /** grupos elegibles a importar en ESTA corrida (tope de nuevos ya aplicado), sin la semilla. */
@@ -19,8 +25,9 @@ export interface DiscoveryRun {
 }
 
 /**
- * TcgcsvGroupDiscoveryService (AUTO-F, docs/specs/AUTO_CATALOGO.md §F) - descubre grupos de promos de TCGCSV que
- * pokemontcg.io no cubre. SIN estado: se reevalua cada corrida. Fail-closed: sin lista viva de pokemontcg.io => 0 descubrimientos.
+ * TcgcsvGroupDiscoveryService (AUTO-F, docs/specs/AUTO_CATALOGO.md §F) - descubre grupos de promos de TCGCSV que el catalogo
+ * local no cubre. SIN estado: se reevalua cada corrida. §MOTOR-CARTAS B3: los sets «vivos» y sus cartas salen de la base (sets no
+ * `tcgcsv:`), sin red a pokemontcg.io. Fail-closed: base sin ningun set vivo => 0 descubrimientos.
  * Nunca escribe cartas; solo decide. La importacion la hace el MISMO `TcgcsvSetImportService` (guardia, lock, todo-o-nada).
  */
 @Injectable()
@@ -32,12 +39,7 @@ export class TcgcsvGroupDiscoveryService {
     private readonly tcgcsv: TcgcsvCatalogClient,
     @Optional() private readonly audit?: AuditService,
     @Optional() private readonly autoState?: CatalogAutoStateService,
-    @Optional() private readonly ptcg?: PokemonTcgIoClient,
   ) {}
-
-  /** Tope por set promo vivo: 6 paginas de 250 (1500 cartas); mas => ilegible (fail-closed). Cache: una corrida (se vacia en `discover`/`evaluate`). */
-  private static readonly LIVE_MAX_PAGES = 6;
-  private liveCache = new Map<string, Promise<Set<string> | null>>();
 
   private static numKey(raw: string | null | undefined): string {
     const n = normalizeCardNumber(raw ?? '');
@@ -47,36 +49,9 @@ export class TcgcsvGroupDiscoveryService {
     return `${normalizeMatchText(name)}|${TcgcsvGroupDiscoveryService.numKey(number)}`;
   }
 
-  /** (nombre+numero) de las cartas VIVAS de un set de pokemontcg.io; `null` = ilegible (error, tope, vacio, sin cliente). */
-  private liveKeys(setId: string): Promise<Set<string> | null> {
-    let p = this.liveCache.get(setId);
-    if (!p) {
-      p = (async () => {
-        if (!this.ptcg) return null;
-        try {
-          const keys = new Set<string>();
-          const first = await this.ptcg.getCardsBySet(setId, 1, 250);
-          if (!first.data || first.data.length === 0) return null;
-          const size = first.pageSize || 250;
-          const pages = Math.max(1, Math.ceil(first.totalCount / size));
-          if (pages > TcgcsvGroupDiscoveryService.LIVE_MAX_PAGES) return null;
-          const all = [...first.data];
-          for (let page = 2; page <= pages; page++) all.push(...((await this.ptcg.getCardsBySet(setId, page, size)).data ?? []));
-          for (const c of all) keys.add(TcgcsvGroupDiscoveryService.cardKey(c.name, c.number));
-          return keys;
-        } catch (e) {
-          this.logger.warn(`discovery: cartas vivas de ${setId} ilegibles (${(e as Error).message}).`);
-          return null;
-        }
-      })();
-      this.liveCache.set(setId, p);
-    }
-    return p;
-  }
-
-  /** `evaluate(groupId)` del contrato: veredicto de UN grupo contra la lista viva. */
-  async evaluate(groupId: number, liveSets: { id: string; name: string; series?: string }[], now = new Date()) {
-    this.liveCache = new Map();
+  /** `evaluate(groupId)` del contrato: veredicto de UN grupo contra los sets locales. */
+  async evaluate(groupId: number, now = new Date()) {
+    const liveSets = await this.liveSets();
     const groups = await this.tcgcsv.listGroups();
     const firstSeen = await this.seen(groups, now);
     const group = groups.find((g) => g.groupId === groupId);
@@ -84,15 +59,20 @@ export class TcgcsvGroupDiscoveryService {
     return this.evaluateGroup(group, liveSets, now, firstSeen);
   }
 
-  private async evaluateGroup(group: { groupId: number; name: string; publishedOn?: string }, liveSets: { id: string; name: string; series?: string }[], now: Date, firstSeen?: Record<string, string>) {
+  /** Sets Pokémon de la base que NO nacieron de TCGCSV. */
+  private async liveSets(): Promise<LiveSet[]> {
+    const rows = await this.prisma.cardSet.findMany({ where: { game: 'pokemon' }, select: { id: true, externalId: true, name: true, series: true } });
+    return rows.filter((r) => !isTcgcsvOrigin(r.externalId)).map((r) => ({ id: r.externalId, localId: r.id, name: r.name, series: r.series ?? undefined }));
+  }
+
+  private async evaluateGroup(group: { groupId: number; name: string; publishedOn?: string }, liveSets: LiveSet[], now: Date, firstSeen?: Record<string, string>) {
     const products = await this.tcgcsv.getCardProducts(group.groupId);
-    const live = await this.maxContentMatch(products, liveSets);
+    const maxContentMatch = await this.maxContentMatch(products, liveSets);
     return evaluateDiscoveryGroup({
       group,
       products: products.map((p) => ({ name: p.name, number: p.number })),
       liveSets,
-      maxContentMatch: live.best,
-      liveUnverifiable: live.unverifiable,
+      maxContentMatch,
       now,
       firstSeenAt: firstSeen?.[String(group.groupId)] ?? null,
     });
@@ -110,33 +90,29 @@ export class TcgcsvGroupDiscoveryService {
   }
 
   /**
-   * Mayor fraccion de productos con numero cuyo (nombre+numero) coincide con las cartas VIVAS de UN set promo de pokemontcg.io
-   * (NO con lo importado en local). Algun set promo ilegible => `unverifiable` (fail-closed, nunca se infiere «sin equivalente»).
+   * Mayor fraccion de productos con numero cuyo (nombre+numero) coincide con las cartas de UN set promo local de origen pokemontcg.io
+   * (NO con lo importado de TCGCSV).
    */
-  private async maxContentMatch(products: { name: string; number: string | null }[], liveSets: { id: string; name: string; series?: string }[]): Promise<{ best: number; unverifiable: boolean }> {
+  private async maxContentMatch(products: { name: string; number: string | null }[], liveSets: LiveSet[]): Promise<number> {
     const numbered = products.filter((p) => (p.number ?? '').trim() !== '');
-    if (numbered.length === 0) return { best: 0, unverifiable: false };
+    if (numbered.length === 0) return 0;
     const keys = numbered.map((p) => {
       const parsed = parseTcgcsvCardName(p.name, p.number);
       return TcgcsvGroupDiscoveryService.cardKey(parsed.ok ? parsed.name : p.name, p.number);
     });
     let best = 0;
-    let unverifiable = false;
     for (const set of liveSets.filter(isLivePromoSet)) {
-      const live = await this.liveKeys(set.id);
-      if (!live) {
-        unverifiable = true;
-        continue;
-      }
+      const cards = await this.prisma.card.findMany({ where: { setId: set.localId }, select: { name: true, number: true } });
+      const live = new Set(cards.map((c) => TcgcsvGroupDiscoveryService.cardKey(c.name, c.number)));
       best = Math.max(best, keys.filter((k) => live.has(k)).length / numbered.length);
     }
-    return { best, unverifiable };
+    return best;
   }
 
-  async discover(liveSets: { id: string; name: string; series?: string }[], now = new Date()): Promise<DiscoveryRun> {
+  async discover(now = new Date()): Promise<DiscoveryRun> {
     const run: DiscoveryRun = { eligible: [], quarantined: [], summary: { scanned: 0, eligible: 0, quarantined: 0, ignored: 0 } };
-    if (!Array.isArray(liveSets) || liveSets.length === 0) return run; // fail-closed
-    this.liveCache = new Map();
+    const liveSets = await this.liveSets();
+    if (liveSets.length === 0) return run; // fail-closed
     const groups = await this.tcgcsv.listGroups();
     run.summary.scanned = groups.length;
     const firstSeen = await this.seen(groups, now);
@@ -150,7 +126,6 @@ export class TcgcsvGroupDiscoveryService {
         if (r.verdict === 'eligible') eligibleAll.push({ groupId: g.groupId, name: g.name });
         else if (r.verdict === 'quarantine') {
           run.quarantined.push({ groupId: g.groupId, name: g.name, reasons: r.reasons });
-          if (r.reasons.length === 1 && r.reasons[0] === 'live_unverifiable') continue; // transitorio: se reporta, no se audita
           await this.auditQuarantine(g.groupId, g.name, r.reasons);
         } else run.summary.ignored += 1;
       } catch (e) {

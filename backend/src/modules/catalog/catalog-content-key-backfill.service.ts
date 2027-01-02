@@ -1,6 +1,8 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PokemonTcgIoClient } from './pokemontcg-io.client';
+import { SettingsService } from '../settings/settings.service';
+import { effectiveCatalogSource } from './catalog-source';
 import { CatalogAutoStateService, CATALOG_AUTO_KEYS } from './catalog-auto-state.service';
 import { contentKeyOf } from './promo-collection-link';
 import { PromoCollectionLinkService } from './promo-collection-link.service';
@@ -42,10 +44,14 @@ export class CatalogContentKeyBackfillService {
     private readonly client: PokemonTcgIoClient,
     private readonly state: CatalogAutoStateService,
     @Optional() private readonly links?: PromoCollectionLinkService,
+    @Optional() private readonly settings?: SettingsService,
   ) {}
 
   async run(opts: { maxSets?: number; budgetMs?: number; now?: () => number; isSyncRunning?: () => boolean } = {}): Promise<ContentKeyBackfillResult> {
     const out: ContentKeyBackfillResult = { setsDone: 0, setsPending: 0, cardsUpdated: 0, linksRecomputed: false };
+    if (this.running) return out;
+    // §MOTOR-CARTAS B3: en modo `tcgcsv` no hay fuente que releer (las cartas TCGCSV traen `contentKey` desde el import): no-op, sin contar fallos.
+    if ((await effectiveCatalogSource(this.settings)) !== 'pokemontcg_first') return out;
     if (this.running) return out;
     this.running = true;
     try {

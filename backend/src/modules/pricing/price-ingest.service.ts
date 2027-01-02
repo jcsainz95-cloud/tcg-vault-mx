@@ -21,6 +21,7 @@ import {
 } from './providers/pokemonpricetracker-bulk.provider';
 import { PokemonTcgIoBulkProvider } from './providers/pokemontcg-io-bulk.provider';
 import { TcgcsvSinglesBulkPriceProvider } from './providers/tcgcsv-singles-bulk.provider';
+import { isPokemonTcgRetired } from '../catalog/catalog-source';
 import { isRetainedRow, tcgcsvPersistInput } from './providers/tcgcsv-group-match';
 import { StampedIngestService } from './stamped-ingest.service';
 // v1.91⟨precios⟩ (M-75, §PRE.A/6): TCGdex (tcgdex+cardmarket) + cola de revisión del candado.
@@ -541,7 +542,12 @@ export class PriceIngestService {
    * @throws {UnknownPriceProviderError} si el dial no empareja con ningún `BulkPriceProvider` vivo.
    */
   async providerFor(): Promise<BulkPriceProvider> {
-    const wanted = await this.settings.getString(SettingKey.PRICE_PROVIDER);
+    let wanted = await this.settings.getString(SettingKey.PRICE_PROVIDER);
+    // §MOTOR-CARTAS B3: desde el apagón el dial `pokemontcg_io` se trata como `tcgcsv_singles` (y se registra).
+    if (wanted === 'pokemontcg_io' && isPokemonTcgRetired()) {
+      this.logger.warn('price-ingest: dial price_provider="pokemontcg_io" pero pokemontcg.io está retirado; se usa tcgcsv_singles.');
+      wanted = 'tcgcsv_singles';
+    }
     // v1.44 (§4.35): `tcgcsv_singles` entra como opción PRIMARIA del barrido. Se filtra `undefined`
     // (mocks de tests que no inyectan el provider) para no reventar el `.find`.
     const candidates: Array<BulkPriceProvider | undefined> = [

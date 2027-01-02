@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { isPokemonTcgRetired, PokemonTcgRetiredError } from './catalog-source';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
@@ -121,6 +122,8 @@ export class PokemonTcgIoClient {
   }
 
   private async getJson<T>(path: string, attempt = 0): Promise<T> {
+    // §MOTOR-CARTAS B2: desde el apagón, «retirado» SIN abrir red, sin reintentos y sin esperas.
+    if (isPokemonTcgRetired()) throw new PokemonTcgRetiredError();
     const patient = this.patience.getStore() === true;
     const maxRetries = patient ? this.patientMaxRetries : this.maxRetries;
     let res: Response;
@@ -182,6 +185,7 @@ export class PokemonTcgIoClient {
    * sin caché ⇒ lanza (el servicio responde 503 POKEMONTCG_UNAVAILABLE).
    */
   async getSetsBounded(): Promise<RemoteCardSet[]> {
+    if (isPokemonTcgRetired()) throw new PokemonTcgRetiredError();
     const ctl = new AbortController();
     const started = Date.now();
     const budgetTimer = setTimeout(() => ctl.abort(), this.boundedBudgetMs);

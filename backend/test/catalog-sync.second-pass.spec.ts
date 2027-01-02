@@ -29,7 +29,7 @@ function build(opts: { sets?: typeof SETS; tcgcsv?: { importGroup: jest.Mock } }
   };
   const client = { getSets: jest.fn(async () => opts.sets ?? SETS), runPatient: jest.fn(<T>(fn: () => Promise<T>) => fn()) } as unknown as PokemonTcgIoClient;
   const prisma = { cardSet: { findMany: jest.fn(async () => []) } } as never;
-  const settings = { getString: jest.fn(async () => '2024/01/01') } as never;
+  const settings = { getString: jest.fn(async (k?: string) => (k === 'catalog_source' ? 'pokemontcg_first' : '2024/01/01')) } as never;
   const svc = new CatalogSyncService(prisma, client, settings, { reconcile: jest.fn() } as never, undefined, undefined, (opts.tcgcsv ?? { importGroup: jest.fn(async () => ({ created: 0, updated: 1 })) }) as never, undefined, undefined, autoState as never);
   jest.spyOn(svc as unknown as { sleep: () => Promise<void> }, 'sleep').mockResolvedValue(undefined);
   return { svc, autoState, state, client };
@@ -70,7 +70,7 @@ describe('catalog sync-all — segunda pasada paciente', () => {
     await expect(svc.awaitSyncAll(1000)).resolves.toBeDefined();
   });
 
-  it('fuente CAÍDA de verdad ⇒ sigue fallando: sin lastSuccessAt, awaitSyncAll lanza y lastSweep marca la causa externa', async () => {
+  it('fuente CAÍDA de verdad (§MOTOR-CARTAS B3) ⇒ los sets quedan listados pero NO cuentan como error si TCGCSV no falló', async () => {
     const { svc, autoState, state } = build();
     jest.spyOn(svc as never, 'importSet').mockImplementation((async (s: { id: string }) => {
       if (s.id === 'ok1') return { outcome: 'refreshed', cardsUpserted: 5, cardsBefore: 5 };
@@ -81,12 +81,12 @@ describe('catalog sync-all — segunda pasada paciente', () => {
     expect(s.setsFailed).toBe(2);
     expect(s.failures.map((f) => f.setId).sort()).toEqual(['dead', 'flaky']);
     expect(s.failures[0].message).toMatch(/segunda pasada/);
-    expect(s.retry).toEqual({ attempted: 2, recovered: 0, stillFailing: 2 });
+    expect(s.retry).toEqual({ attempted: 2, recovered: 0, stillFailing: 0 });
     expect(s.setsWritten + s.setsNoop + s.setsFailed).toBe(st.done);
-    expect(st.lastSuccessAt).toBeNull();
-    expect(autoState.setLastSuccessAt).not.toHaveBeenCalled(); // ⇒ la alerta de 48 h SIGUE saltando
-    await expect(svc.awaitSyncAll(1000)).rejects.toThrow(/errores/);
-    expect(state[CATALOG_AUTO_KEYS.lastSweep]).toMatchObject({ errors: 2, setsFailed: 2, setsTotal: 3, sourceDown: true });
+    expect(st.lastSuccessAt).not.toBeNull();
+    expect(autoState.setLastSuccessAt).toHaveBeenCalledTimes(1); // ⇒ la alerta de 48 h ya no culpa a la fuente que se retira
+    await expect(svc.awaitSyncAll(1000)).resolves.toBeDefined();
+    expect(state[CATALOG_AUTO_KEYS.lastSweep]).toMatchObject({ errors: 0, setsFailed: 2, setsTotal: 3, sourceDown: true });
   });
 
   it('mezcla: uno se recupera y otro no ⇒ cuenta solo el que falló también en la segunda pasada', async () => {
@@ -100,7 +100,7 @@ describe('catalog sync-all — segunda pasada paciente', () => {
     }) as never);
     const s = (await sweep(svc)).summary!;
     expect([s.setsFailed, s.failures.map((f) => f.setId)]).toEqual([1, ['dead']]);
-    expect(s.retry).toMatchObject({ attempted: 2, recovered: 1, stillFailing: 1 });
+    expect(s.retry).toMatchObject({ attempted: 2, recovered: 1, stillFailing: 0 });
     expect(s.setsNoop).toBe(2);
   });
 
@@ -112,7 +112,7 @@ describe('catalog sync-all — segunda pasada paciente', () => {
     }) as never);
     const s = (await sweep(svc)).summary!;
     expect(imp).toHaveBeenCalledTimes(1);
-    expect(s.retry).toMatchObject({ attempted: 0, skipped: true, stillFailing: 1 });
+    expect(s.retry).toMatchObject({ attempted: 0, skipped: true, stillFailing: 0 });
     expect(s.setsFailed).toBe(1);
   });
 

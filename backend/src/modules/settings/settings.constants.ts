@@ -256,6 +256,8 @@ export const SettingKey = {
   // Formato pokemontcg.io `yyyy/MM/dd`. ConfigSetting de primera clase: expuesto en el DTO de
   // M10 (`catalogSyncFromDate`), legible y editable por GET/PUT /admin/settings.
   CATALOG_SYNC_FROM_DATE: 'catalog_sync_from_date',
+  // §MOTOR-CARTAS lote 1 (B2): `tcgcsv` (default) | `pokemontcg_first` (reversa sin publicar, solo antes del apagón).
+  CATALOG_SOURCE: 'catalog_source',
   // v1.80 (§M4-SHIP.8, D-3): tope de reembolsos de 24 h por OPERADOR (`vault_operator`); el súper-admin no tiene.
   OPERATOR_REFUND_CAP_24H_CENTS: 'operator_refund_cap_24h_cents',
   // v1.80.2 (§M4-SHIP.15.5, D-12): múltiplo `k` de la referencia por encima del cual un reembolso de caso se BLOQUEA.
@@ -619,6 +621,7 @@ export const SETTING_DEFAULTS: Record<SettingKeyType, unknown> = {
   [SettingKey.SEALED_PRICE_SOURCE]: 'off',
   [SettingKey.INE_RETENTION_DAYS]: 180, // 6 meses por defecto (ajustable por el negocio/legal)
   [SettingKey.CATALOG_SYNC_FROM_DATE]: '2024/01/01', // v1.1: sets de 2024 en adelante
+  [SettingKey.CATALOG_SOURCE]: 'tcgcsv',
   [SettingKey.OPERATOR_REFUND_CAP_24H_CENTS]: 500000, // MX$5,000 — decisión del dueño D-3 (2026-09-29)
   [SettingKey.CASE_REFUND_HARD_MULTIPLIER]: 5, // 5× la referencia ⇒ bloqueado — D-12 («Sí, así»)
   // v1.91⟨precios⟩ (M-75, §PRE.G, criterio 882) — los CINCO diales del árbitro. Seeds de P-RP.
@@ -943,6 +946,9 @@ const PROVIDER_VALUES = ['pokemontcg_io', 'pokemonpricetracker', 'poketrace', 'm
  * contrato en `test/settings.validation.spec.ts`.
  */
 export const PRICE_PROVIDER_VALUES = ['pokemontcg_io', 'pokemonpricetracker', 'tcgcsv_singles'];
+
+/** §MOTOR-CARTAS B2: valores del dial `catalog_source`. */
+export const CATALOG_SOURCE_VALUES = ['tcgcsv', 'pokemontcg_first'];
 
 /**
  * v1.19-sealed-tcgcsv (§4.19e): valores válidos del dial `sealed_price_source` (enum de
@@ -1519,6 +1525,7 @@ export const SETTING_VALIDATORS: Record<SettingKeyType, (v: unknown) => string |
   [SettingKey.BUYLIST_NO_OFFER_EXPIRY_ENABLED]: (v) =>
     typeof v === 'string' && FEATURE_FLAG_VALUES.includes(v) ? null : `must be one of ${FEATURE_FLAG_VALUES.join('|')}`,
   // Fecha `yyyy/MM/dd` (formato pokemontcg.io) para la frontera del sync de catálogo.
+  [SettingKey.CATALOG_SOURCE]: (v) => (typeof v === 'string' && CATALOG_SOURCE_VALUES.includes(v) ? null : `must be one of ${CATALOG_SOURCE_VALUES.join('|')}`),
   [SettingKey.CATALOG_SYNC_FROM_DATE]: (v) =>
     typeof v === 'string' && /^\d{4}\/\d{2}\/\d{2}$/.test(v) ? null : 'must be a date string yyyy/MM/dd',
   [SettingKey.OPERATOR_REFUND_CAP_24H_CENTS]: (v) => (isInt(v) && v >= 0 ? null : 'must be an integer >= 0 (cents)'),
@@ -1694,6 +1701,7 @@ export const SETTING_DTO_MAP: Record<string, SettingKeyType> = {
   // v1.1: frontera por defecto del sync de catálogo M2 (API_CONTRACT §M10).
   // ConfigSetting de primera clase: legible por GET y editable por PUT (validador yyyy/MM/dd).
   catalogSyncFromDate: SettingKey.CATALOG_SYNC_FROM_DATE,
+  catalogSource: SettingKey.CATALOG_SOURCE,
   operatorRefundCap24hCents: SettingKey.OPERATOR_REFUND_CAP_24H_CENTS,
   caseRefundHardMultiplier: SettingKey.CASE_REFUND_HARD_MULTIPLIER,
   // v1.91⟨precios⟩ (M-75, §PRE.G, criterio 882): los CINCO diales del árbitro, expuestos en GET y editables por PUT.

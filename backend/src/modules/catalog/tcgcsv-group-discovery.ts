@@ -25,12 +25,10 @@ export interface DiscoveryResult {
 export interface DiscoveryInput {
   group: { groupId: number; name: string; publishedOn?: string | null };
   products: { name: string; number: string | null }[];
-  /** lista VIVA de pokemontcg.io (id + nombre). */
+  /** §MOTOR-CARTAS B3: sets «vivos» = los de la base que no nacieron de TCGCSV (id + nombre). */
   liveSets: { id: string; name: string }[];
   /** Mayor fraccion (0..1) de productos del grupo cuyo (nombre+numero) coincide con UN mismo set ya conocido. */
   maxContentMatch: number;
-  /** Cartas de algun set promo VIVO ilegibles (error/tope/sin cliente): fail-closed, el grupo no es elegible esa corrida. */
-  liveUnverifiable?: boolean;
   now: Date;
   /** Primera vez que NOSOTROS vimos el grupo (persistida). Solo se usa si `publishedOn` es una marca renovada (no estable). */
   firstSeenAt?: string | null;
@@ -78,7 +76,6 @@ export function evaluateDiscoveryGroup(i: DiscoveryInput): DiscoveryResult {
   const oldPromoIds = new Set(PTCG_PROMO_GROUPS.map((g) => g.groupId));
   if (oldPromoIds.has(i.group.groupId)) return { verdict: 'ignore', reasons: ['covered_by_old_promo_group'] };
   if (norm !== '' && i.liveSets.some((s) => s.name != null && normalizePromoName(s.name) === norm)) return { verdict: 'ignore', reasons: ['live_equivalent_by_name'] };
-  if (i.liveUnverifiable) return { verdict: 'quarantine', reasons: ['live_unverifiable'] };
   if (i.maxContentMatch >= CONTENT_MATCH_EQUIVALENT) return { verdict: 'ignore', reasons: ['live_equivalent_by_content'] };
   if (i.maxContentMatch >= CONTENT_MATCH_ELIGIBLE_MAX) reasons.push('content_match_gray');
   // 5. estable: publishedOn con >= 7 dias.

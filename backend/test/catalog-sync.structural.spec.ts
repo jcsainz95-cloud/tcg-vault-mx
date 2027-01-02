@@ -52,7 +52,7 @@ describe('CatalogSyncService.upsertCards — tcgplayerId + seed de structuralFin
     } as any;
   }
   const settings = (): SettingsService =>
-    ({ getString: jest.fn(async () => '2024/01/01') } as unknown as SettingsService);
+    ({ getString: jest.fn(async (k?: string) => (k === 'catalog_source' ? 'pokemontcg_first' : '2024/01/01')) } as unknown as SettingsService);
   const reconciler = () => ({ reconcile: jest.fn(async () => 0) });
 
   function remoteCard(id: string, over: { tcgplayer?: any; number?: string } = {}) {
@@ -154,7 +154,7 @@ describe('CatalogSyncService.sync single — resolver estructural con force (P-1
     } as any;
   }
   const settings = (): SettingsService =>
-    ({ getString: jest.fn(async () => '2024/01/01') } as unknown as SettingsService);
+    ({ getString: jest.fn(async (k?: string) => (k === 'catalog_source' ? 'pokemontcg_first' : '2024/01/01')) } as unknown as SettingsService);
   const reconciler = () => ({ reconcile: jest.fn(async () => 0) });
   const resolver = () => ({ resolveCardProductsForSet: jest.fn(async () => ({ groupId: 1407, joined: 1, updated: 1, unjoined: 0 })) });
 
