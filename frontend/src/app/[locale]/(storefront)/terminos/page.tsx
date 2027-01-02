@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { ShieldCheck, BadgeCheck } from 'lucide-react';
+import { ShieldCheck, BadgeCheck, Wallet } from 'lucide-react';
 import { Banner } from '@/components/ui/Banner';
 import { fetchSupportContactForServer } from '@/lib/support-contact-server';
 import { RouteMessages } from '@/components/i18n/RouteMessages';
@@ -59,6 +59,17 @@ export default async function TermsPage({ params }: { params: Promise<{ locale: 
           {/* HECHOS 2026-10-05: sin plazo escrito y sin mencionar el contracargo del banco. */}
           <p className="text-sm text-text/90">{t('deliveryIssueBody', { contact })}</p>
           <p className="text-sm font-medium text-text">{t('deliveryIssueOutcome')}</p>
+        </section>
+
+        <section className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-5">
+          <h2 className="flex items-center gap-2 text-h3 font-semibold">
+            <Wallet size={20} className="shrink-0 text-info" aria-hidden />
+            {t('storeCreditTitle')}
+          </h2>
+          <p className="text-sm text-text/90">{t('storeCreditChoiceBody')}</p>
+          <p className="text-sm text-text/90">{t('storeCreditGrantBody')}</p>
+          <p className="text-sm text-text/90">{t('storeCreditRulesBody')}</p>
+          <p className="text-sm text-text/90">{t('storeCreditRefundBody')}</p>
         </section>
 
         <section className="flex flex-col gap-2">
