@@ -183,6 +183,7 @@ import { afterAutoCloseVia } from '../shipments/label-auto-close';
 import { GuideClockDials, guideDueFieldsOf, personaDueAtOf } from './guide-clock';
 import { PERSONA_ABSORB_GUIDE_COST, PERSONA_DEADLINE_DEFAULT_DAYS, personaPayoutOf } from './buylist-persona';
 import { sellRequestPersonaMarkedTemplate } from './buylist-persona-mail.templates';
+import { loadSellerMailPay, SellerMailPay } from './buylist-mail-pay';
 import { PersonaMailKind, PersonaMailParams, recordPersonaMail, shortMailError } from './buylist-persona-mail-log';
 import { openGuideTaskIfCancelUnconfirmed } from './inbound-cancel-task';
 import { resyncInboundAddress } from './inbound-address-sync';
@@ -1149,6 +1150,11 @@ export class BuylistService implements OnModuleInit {
 
   private async storeCreditConfig(db?: Prisma.TransactionClient): Promise<StoreCreditConfig> {
     return this.storeCredit ? this.storeCredit.getConfig(db) : parseStoreCreditConfig({ enabled: 'off', bonusPct: 0, scope: [] });
+  }
+
+  /** §CREDITO-TIENDA §8.1: cómo cobra, releído en CADA correo. Se llama dentro del `try` del envío. */
+  private async mailPayOf(sellRequestId: string, itemId?: string): Promise<SellerMailPay | null> {
+    return loadSellerMailPay(this.prisma, sellRequestId, (await this.storeCreditConfig()).enabled, itemId);
   }
 
   /** Porcentaje que se congela/ofrece HOY: `null` con el interruptor apagado (§1.5). */
@@ -8172,9 +8178,9 @@ export class BuylistService implements OnModuleInit {
       await this.sendPersonaMail(
         id,
         out.user,
-        (u) =>
+        async (u) =>
           sellRequestPersonaMarkedTemplate(
-            { folio: id, netCents: out.netCents, deadlineDays: days, guideCancelled: out.guideCancelled, portalUrl: buylistPortalUrl(id, u.locale) },
+            { folio: id, netCents: out.netCents, deadlineDays: days, guideCancelled: out.guideCancelled, portalUrl: buylistPortalUrl(id, u.locale), pay: await this.mailPayOf(id) },
             u.name ?? '',
             u.locale,
           ),
@@ -8285,7 +8291,7 @@ export class BuylistService implements OnModuleInit {
   private async sendPersonaMail(
     id: string,
     user: { name: string; email: string | null; locale: string | null } | null | undefined,
-    build: (u: { name: string; locale: string | null }) => { to: string; subject: string; html: string; text: string },
+    build: (u: { name: string; locale: string | null }) => MailMessage | Promise<MailMessage>,
     track?: { kind: PersonaMailKind; eventKey: string; params: PersonaMailParams },
   ): Promise<void> {
     let sent = false;
@@ -8295,7 +8301,7 @@ export class BuylistService implements OnModuleInit {
         this.logger.warn(`buylist persona mail skipped for ${id}: ${this.mail ? 'no recipient email' : 'MAIL_PORT unavailable'}`);
         return;
       }
-      await this.mail.send({ ...build(user), to: user.email });
+      await this.mail.send({ ...(await build(user)), to: user.email });
       sent = true;
     } catch (e) {
       error = shortMailError(e);
@@ -10044,6 +10050,7 @@ export class BuylistService implements OnModuleInit {
           card: { cardName: item.card?.name ?? '', setName: item.card?.set?.name ?? '', cardNumber: item.card?.number ?? '', finish: item.finish ?? 'normal' },
           offeredCents: item.offeredPriceCents ?? 0,
           portalUrl: buylistPortalUrl(item.sellRequestId, user.locale),
+          pay: await this.mailPayOf(item.sellRequestId, item.id),
         },
         user.name ?? '',
         user.locale,
@@ -10492,7 +10499,7 @@ export class BuylistService implements OnModuleInit {
       let msg: MailMessage;
       if (code === 'not_received') {
         msg = sellItemNotReceivedTemplate(
-          { folio: sellRequestId, card: cards[0], cards, requestClosed, hasShippingFee: (req?.offerShippingFeeCents ?? 0) > 0 },
+          { folio: sellRequestId, card: cards[0], cards, requestClosed, hasShippingFee: (req?.offerShippingFeeCents ?? 0) > 0, pay: await this.mailPayOf(sellRequestId) },
           user.name ?? '',
           user.locale,
         );
@@ -10674,7 +10681,7 @@ export class BuylistService implements OnModuleInit {
       let msg: MailMessage;
       if (code === 'not_received') {
         msg = sellItemNotReceivedTemplate(
-          { folio: item.sellRequestId, card, requestClosed, hasShippingFee: (item.sellRequest?.offerShippingFeeCents ?? 0) > 0 },
+          { folio: item.sellRequestId, card, requestClosed, hasShippingFee: (item.sellRequest?.offerShippingFeeCents ?? 0) > 0, pay: await this.mailPayOf(item.sellRequestId) },
           user.name ?? '',
           user.locale,
         );
@@ -11640,6 +11647,7 @@ export class BuylistService implements OnModuleInit {
           payCents: plan.breakdown?.finalOfferCents as number,
           versionName: names.received,
           portalUrl: buylistPortalUrl(full.sellRequestId, u.locale),
+          pay: await this.mailPayOf(full.sellRequestId, plan.item.id),
         },
         u.name ?? '',
         u.locale,
@@ -12010,6 +12018,7 @@ export class BuylistService implements OnModuleInit {
           ...(o.reminder ? { remainingDays: remainingDaysOf(revisionExpiresAt(o.proposedAt), o.now ?? new Date()) } : {}),
           portalUrl: buylistPortalUrl(item.sellRequestId, user.locale),
           reminder: o.reminder,
+          pay: await this.mailPayOf(item.sellRequestId, item.id),
         },
         user.name ?? '',
         user.locale,

@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../modules/settings/settings.service';
 import { SettingKey } from '../modules/settings/settings.constants';
 import { sellStoreCreditOf } from '../modules/buylist/buylist-store-credit';
+import { loadSellerMailPay, sellerMailPayOf } from '../modules/buylist/buylist-mail-pay';
 import { MAIL_PORT, MailPort } from '../modules/mail/mail.port';
 import {
   sellOfferReminderTemplate,
@@ -360,10 +361,15 @@ export class BuylistSweepJobService {
       });
       if (sealed.count !== 1) continue; // otra corrida ganó: NO se manda un segundo correo.
       n += 1;
+      // §CREDITO-TIENDA §8.1: eligió crédito ⇒ el de envío dice solo la cifra en crédito.
+      const creditOnly = kind === 'ship' && req.payoutMethod === 'store_credit';
       await this.sendMail(req.id, req.user, () =>
         sellOfferReminderTemplate(
           {
-            creditNetCents: sellStoreCreditOf(req, req.items, creditEnabled)?.netCents ?? null,
+            creditOnly,
+            creditNetCents: creditOnly
+              ? sellerMailPayOf(req, creditEnabled, now).netCents
+              : (sellStoreCreditOf(req, req.items, creditEnabled)?.netCents ?? null),
             kind,
             folio: req.id,
             buyLineCount: req.items.filter((i) => i.offerDecision === 'buy').length,
@@ -733,20 +739,25 @@ export class BuylistSweepJobService {
     return n;
   }
 
-  /** Arma el correo de persona de un tipo con sus parámetros guardados en la bitácora. `null` = tipo sin plantilla. */
-  private buildPersonaMail(
+  /**
+   * Arma el correo de persona de un tipo. `null` = tipo sin plantilla. Del de «marca», la forma de pago y el neto salen de la
+   * fila VIGENTE (§CREDITO-TIENDA §8.1), no de la bitácora.
+   */
+  private async buildPersonaMail(
     id: string,
     kind: string,
     params: { netCents?: number; deadlineDays?: number; guideCancelled?: boolean },
     user: { name: string; locale: string | null },
-  ): { to: string; subject: string; html: string; text: string } | null {
+  ): Promise<{ to: string; subject: string; html: string; text: string } | null> {
     const portalUrl = buylistPortalUrl(id, user.locale);
     if (kind === 'deadline_close' && typeof params.deadlineDays === 'number') {
       return sellRequestPersonaClosedTemplate({ folio: id, deadlineDays: params.deadlineDays, portalUrl }, user.name ?? '', user.locale) as never;
     }
     if (kind === 'mark' && typeof params.netCents === 'number' && typeof params.deadlineDays === 'number') {
+      const enabled = (await this.settings?.getString(SettingKey.STORE_CREDIT_ENABLED)) === 'on';
+      const pay = await loadSellerMailPay(this.prisma, id, enabled);
       return sellRequestPersonaMarkedTemplate(
-        { folio: id, netCents: params.netCents, deadlineDays: params.deadlineDays, guideCancelled: params.guideCancelled === true, portalUrl },
+        { folio: id, netCents: pay?.cashNetCents ?? params.netCents, deadlineDays: params.deadlineDays, guideCancelled: params.guideCancelled === true, portalUrl, pay },
         user.name ?? '',
         user.locale,
       ) as never;
@@ -770,7 +781,7 @@ export class BuylistSweepJobService {
         this.logger.warn(`buylist-sweep persona mail skipped for ${id}: ${this.mail ? 'no recipient email' : 'MAIL_PORT unavailable'}`);
         return false;
       }
-      const msg = this.buildPersonaMail(id, track.kind, track.params, user);
+      const msg = await this.buildPersonaMail(id, track.kind, track.params, user);
       if (!msg) return false;
       await this.mail.send({ ...msg, to: user.email });
     } catch (e) {

@@ -928,6 +928,8 @@ export interface SellOfferReminderParams {
   carrier?: string | null;
   trackingNumber?: string | null;
   portalUrl?: string;
+  /** §CREDITO-TIENDA §8.1: eligió crédito ⇒ el de envío dice solo `creditNetCents`. */
+  creditOnly?: boolean;
 }
 
 /**
@@ -982,13 +984,20 @@ export function sellOfferReminderTemplate(
     ? `${params.buyLineCount} card(s), only if they arrive Near Mint`
     : `${params.buyLineCount} carta(s), siempre que lleguen en Near Mint`;
   // §CREDITO-TIENDA: con crédito no se afirma solo un depósito; van las dos cantidades.
-  const withCredit = params.creditNetCents != null;
-  const netLabel = withCredit ? (en ? 'BY BANK TRANSFER' : 'POR TRANSFERENCIA') : en ? 'DEPOSITED TO YOU' : 'SE TE DEPOSITAN';
-  const netAmount = money(params.netCents, l);
-  const creditLine = withCredit ? `${en ? 'STORE CREDIT' : 'CRÉDITO EN TIENDA'}: ${money(params.creditNetCents as number, l)}` : '';
+  // §8.1: eligió crédito ⇒ UNA sola cifra, la de crédito (sin cifra calculable, sin renglón; ⛔ nunca la de efectivo).
+  const creditOnly = !accept && params.creditOnly === true;
+  const withCredit = !creditOnly && params.creditNetCents != null;
+  const creditLabel = en ? 'STORE CREDIT' : 'CRÉDITO EN TIENDA';
+  const netLabel = creditOnly
+    ? creditLabel
+    : withCredit ? (en ? 'BY BANK TRANSFER' : 'POR TRANSFERENCIA') : en ? 'DEPOSITED TO YOU' : 'SE TE DEPOSITAN';
+  const netCents = creditOnly ? (params.creditNetCents ?? null) : params.netCents;
+  const netAmount = netCents == null ? '' : money(netCents, l);
+  const netLine = netCents == null ? '' : `${netLabel}: ${netAmount}\n`;
+  const creditLine = withCredit ? `${creditLabel}: ${money(params.creditNetCents as number, l)}` : '';
   // §31.6f — la frase del plazo, partida en tres para pintar el token en bermellón **sin reescribirla**.
   const expiresPre = en ? 'Expires ' : 'Vence el ';
-  const frozen = `${frozenHead}\n${frozenCount}\n${netLabel}: ${netAmount}\n${creditLine ? `${creditLine}\n` : ''}${expiresPre}${deadline}`;
+  const frozen = `${frozenHead}\n${frozenCount}\n${netLine}${creditLine ? `${creditLine}\n` : ''}${expiresPre}${deadline}`;
 
   const ask = accept
     ? en
@@ -1054,7 +1063,7 @@ export function sellOfferReminderTemplate(
     // oferta NUEVA, y la propiedad que este ciclo más protege es que hay **una** oferta y no se
     // edita. Es el mismo patrón de la resta con la lista de sustraendos vacía: el neto conserva su
     // regla de tinta, que es la única del correo.
-    totalsRows([], { label: netLabel, amount: netAmount }),
+    ...(netCents == null ? [] : [totalsRows([], { label: netLabel, amount: netAmount })]),
     ...(creditLine ? [spacerRow(8), proseRow(creditLine)] : []),
     spacerRow(24),
     deadlineRow(expiresPre, deadline, ''),

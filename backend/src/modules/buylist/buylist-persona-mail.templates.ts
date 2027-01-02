@@ -1,6 +1,7 @@
 import { MailMessage } from '../mail/mail.port';
 import { eyebrowRow, headingRow, mailShell, proseRow, smallPrintRow, spacerRow, ctaRows, monoRow } from './mail-shell';
 import { supportContact } from '../mail/support-contact';
+import type { SellerMailPay } from './buylist-mail-pay';
 import { BRAND, money, normalizeLocale, sellRequestFooterWhy } from './buylist-mail.templates';
 
 /**
@@ -18,6 +19,38 @@ export interface PersonaMarkedParams {
   /** `true` ⇒ había una guía descargable que se cancela. */
   guideCancelled: boolean;
   portalUrl?: string;
+  /** §CREDITO-TIENDA §8.1: cómo cobra; sin él, transferencia. */
+  pay?: SellerMailPay | null;
+}
+
+/** §8.1 — el 3er párrafo según la forma de pago. En transferencia, el de siempre. */
+function personaPayLine(pay: SellerMailPay | null | undefined, amount: string, l: 'es' | 'en'): string {
+  const en = l === 'en';
+  if (pay?.form === 'credit') {
+    if (pay.netCents == null) {
+      return en
+        ? 'We will add the agreed total to your store credit after we verify your cards; you can see the amount in your request.'
+        : 'Te abonamos el total acordado en crédito en tienda tras verificar; el monto está en tu solicitud.';
+    }
+    const credit = money(pay.netCents, l);
+    return en
+      ? `We will add the agreed total ${credit} to your store credit after we verify your cards.`
+      : `Te abonamos el total acordado ${credit} en crédito en tienda tras verificar.`;
+  }
+  if (pay?.form === 'undecided' && pay.netCents != null) {
+    const credit = money(pay.netCents, l);
+    return en
+      ? `After we verify your cards, you get paid the way you choose when you accept the offer: ${amount} by bank transfer or ${credit} in store credit.`
+      : `Tras verificar te pagamos como elijas al aceptar la oferta: ${amount} por transferencia o ${credit} en crédito en tienda.`;
+  }
+  if (pay?.form === 'unsent') {
+    return en
+      ? 'We will pay you after we verify your cards; your offer shows the amounts and how you can be paid.'
+      : 'Te pagamos tras verificar; los montos y las formas de pago van en tu oferta.';
+  }
+  return en
+    ? `You will be paid the agreed total ${amount} by SPEI after we verify your cards.`
+    : `Se te paga el total acordado ${amount} por SPEI tras verificar.`;
 }
 
 export function sellRequestPersonaMarkedTemplate(params: PersonaMarkedParams, name: string, locale?: string | null): MailMessage {
@@ -35,9 +68,7 @@ export function sellRequestPersonaMarkedTemplate(params: PersonaMarkedParams, na
   const p2 = en
     ? 'Bring your original ID and the cards listed in your request; the place and time are the ones we agreed by message.'
     : 'Lleva tu INE original y las cartas listadas; el lugar y la hora son los que acordamos por mensaje.';
-  const p3 = en
-    ? `You will be paid the agreed total ${amount} by SPEI after we verify your cards.`
-    : `Se te paga el total acordado ${amount} por SPEI tras verificar.`;
+  const p3 = personaPayLine(params.pay, amount, l);
   const p4 = en
     ? `If you do not deliver them within ${params.deadlineDays} days, the request closes on its own.`
     : `Si no las entregas en ${params.deadlineDays} días, la solicitud se cierra.`;

@@ -12,6 +12,7 @@ import {
   spacerRow,
   termsBoxRows,
 } from './mail-shell';
+import type { SellerMailPay } from './buylist-mail-pay';
 import { BRAND, FINISH_LABELS, formatDate, formatDateTime, money, normalizeLocale, sellRequestFooterWhy } from './buylist-mail.templates';
 
 /**
@@ -189,6 +190,8 @@ export interface SellItemNotReceivedParams {
   requestClosed: boolean;
   /** `true` ⇒ la oferta anuncio un envio que se descuenta del pago (D25). */
   hasShippingFee: boolean;
+  /** §CREDITO-TIENDA §8.1: cómo cobra; sin él, transferencia. */
+  pay?: SellerMailPay | null;
 }
 
 /**
@@ -211,7 +214,15 @@ export function sellItemNotReceivedTemplate(params: SellItemNotReceivedParams, n
     ? en
       ? "We did not include it in the payment. As we didn't accept any card, your request is closed and there is no payment."
       : 'No la incluimos en el pago. Como no aceptamos ninguna carta, tu solicitud queda cerrada y no hay pago.'
-    : params.hasShippingFee
+    : params.pay?.form === 'credit'
+      ? params.hasShippingFee
+        ? en
+          ? 'We did not include it in the payment: the rest will be added to your store credit, minus the shipping you accepted.'
+          : 'No la incluimos en el pago: se te abona el resto en crédito en tienda, menos el envío que aceptaste.'
+        : en
+          ? 'We did not include it in the payment: the rest will be added to your store credit.'
+          : 'No la incluimos en el pago: se te abona el resto en crédito en tienda.'
+      : params.hasShippingFee
       ? en
         ? 'We did not include it in the payment: you will be paid for the rest, minus the shipping you accepted.'
         : 'No la incluimos en el pago: se te deposita el resto, menos el envío que aceptaste.'
@@ -284,6 +295,8 @@ export interface SellItemRevisionParams {
   portalUrl?: string;
   /** `true` ⇒ C4 (recordatorio del mismo pedido). */
   reminder: boolean;
+  /** §CREDITO-TIENDA §8.1: cómo cobra; sin él, transferencia. */
+  pay?: SellerMailPay | null;
 }
 
 /**
@@ -351,6 +364,14 @@ export function sellItemRevisionTemplate(params: SellItemRevisionParams, name: s
         : (params.note ?? '');
   const priceOriginal = en ? `Original offer price: ${orig}` : `Precio original de tu oferta: ${orig}`;
   const priceProposed = en ? `Price we propose: ${prop}` : `Precio que te proponemos: ${prop}`;
+  // §8.1: los dos precios se quedan (la pantalla también los muestra) y, en crédito, se añade el neto si acepta.
+  const creditIfAccepted = params.pay?.form === 'credit' ? params.pay.netIfAcceptedCents : null;
+  const creditNote =
+    creditIfAccepted == null
+      ? ''
+      : en
+        ? `If you accept, your store credit would be ${money(creditIfAccepted, l)}.`
+        : `Si aceptas, tu crédito quedaría en ${money(creditIfAccepted, l)}.`;
   const termsLabel = en ? 'YOUR DECISION' : 'TU DECISIÓN';
   const left = params.reminder && params.remainingDays != null ? params.remainingDays : null;
   const timeEn = left == null ? `You have ${params.responseDays} days` : left === 0 ? 'You have less than 24 hours left' : `You have ${left} ${left === 1 ? 'day' : 'days'} left`;
@@ -385,6 +406,7 @@ export function sellItemRevisionTemplate(params: SellItemRevisionParams, name: s
     proseRow(priceOriginal),
     spacerRow(8),
     proseRow(priceProposed),
+    ...(creditNote ? [spacerRow(8), proseRow(creditNote)] : []),
     spacerRow(32),
     termsBoxRows(termsLabel, [terms1, terms2]),
     spacerRow(32),
@@ -394,7 +416,7 @@ export function sellItemRevisionTemplate(params: SellItemRevisionParams, name: s
   ];
   const text =
     `${en ? `Hi ${name},` : `Hola ${name}:`}\n\n${eyebrow} · ${params.folio}\n\n${title}\n\n${intro}\n${causeLine}\n\n` +
-    `${priceOriginal}\n${priceProposed}\n\n${termsLabel}\n- ${terms1}\n- ${terms2}\n\n` +
+    `${priceOriginal}\n${priceProposed}\n${creditNote ? `${creditNote}\n` : ''}\n${termsLabel}\n- ${terms1}\n- ${terms2}\n\n` +
     `${params.portalUrl ? `${labelAccept} / ${labelReject}: ${params.portalUrl}` : noLink}\n\n${BRAND}`;
   return {
     to: '',
@@ -410,6 +432,8 @@ export interface SellItemRevisionCancelledParams {
   /** El precio ORIGINAL de la oferta de ESTA linea (lo que se paga), en centavos. */
   offeredCents: number;
   portalUrl?: string;
+  /** §CREDITO-TIENDA §8.1: cómo cobra; sin él, transferencia. */
+  pay?: SellerMailPay | null;
 }
 
 /**
@@ -426,7 +450,17 @@ export function sellItemRevisionCancelledTemplate(params: SellItemRevisionCancel
   const intro = en
     ? `We withdrew the new price proposal for ${card} (request ${params.folio}). You do not need to answer it.`
     : `Retiramos la propuesta de nuevo precio por ${card} (solicitud ${params.folio}). No necesitas responderla.`;
-  const pay = en ? `We will pay your original offer price: ${orig}.` : `Se paga tu precio original: ${orig}.`;
+  const lineCredit = params.pay?.form === 'credit' ? params.pay.lineCreditCents : null;
+  const pay =
+    params.pay?.form !== 'credit'
+      ? en ? `We will pay your original offer price: ${orig}.` : `Se paga tu precio original: ${orig}.`
+      : lineCredit == null
+        ? en
+          ? 'Your original price stands; it will be added to your store credit.'
+          : 'Se respeta tu precio original; se abona en crédito en tienda.'
+        : en
+          ? `Your original price stands: ${money(lineCredit, l)} will be added to your store credit for this card.`
+          : `Se respeta tu precio original: por esta carta se te abonan ${money(lineCredit, l)} en crédito en tienda.`;
   const blocks = [
     eyebrowRow(eyebrow, params.folio),
     headingRow(title, 22),
@@ -464,6 +498,8 @@ export interface SellItemVersionHigherParams {
   /** La versión recibida YA en el idioma del correo («Inglés», «Español · De liga»). */
   versionName: string;
   portalUrl?: string;
+  /** §CREDITO-TIENDA §8.1: cómo cobra; sin él, transferencia. */
+  pay?: SellerMailPay | null;
 }
 
 /**
@@ -474,10 +510,23 @@ export function sellItemVersionHigherTemplate(params: SellItemVersionHigherParam
   const l = normalizeLocale(locale);
   const en = l === 'en';
   const card = cardLabel(params.card);
-  const line = en
-    ? `We pay ${money(params.payCents, l)} for your ${card} (${params.versionName}).`
-    : `Te pagamos ${money(params.payCents, l)} por tu ${card} (${params.versionName}).`;
-  const title = en ? 'We pay more for your card' : 'Te pagamos más por tu carta';
+  // §8.1: en crédito no se asegura «más» (el tope de mercado puede dejarlo igual).
+  const credit = params.pay?.form === 'credit';
+  const lineCredit = credit ? params.pay!.lineCreditCents : null;
+  const line = !credit
+    ? en
+      ? `We pay ${money(params.payCents, l)} for your ${card} (${params.versionName}).`
+      : `Te pagamos ${money(params.payCents, l)} por tu ${card} (${params.versionName}).`
+    : lineCredit == null
+      ? en
+        ? `Your ${card} (${params.versionName}) will be added to your store credit; you can see the amount in your request.`
+        : `Tu ${card} (${params.versionName}) se abona en crédito en tienda; el monto está en tu solicitud.`
+      : en
+        ? `We will add ${money(lineCredit, l)} to your store credit for your ${card} (${params.versionName}).`
+        : `Te abonamos ${money(lineCredit, l)} en crédito en tienda por tu ${card} (${params.versionName}).`;
+  const title = credit
+    ? en ? "We confirmed your card's version" : 'Confirmamos la versión de tu carta'
+    : en ? 'We pay more for your card' : 'Te pagamos más por tu carta';
   const eyebrow = en ? 'VERSION CONFIRMED' : 'VERSIÓN CONFIRMADA';
   const intro = en
     ? `When we checked your package (request ${params.folio}) your card arrived in a version we value higher than the declared one.`
@@ -505,7 +554,9 @@ export function sellItemVersionHigherTemplate(params: SellItemVersionHigherParam
   const text = `${en ? `Hi ${name},` : `Hola ${name}:`}\n\n${eyebrow} · ${params.folio}\n\n${title}\n\n${intro}\n${line}\n${params.portalUrl ? `\n${params.portalUrl}\n` : ''}\n${BRAND}`;
   return {
     to: '',
-    subject: en ? 'We pay more for a card in your sell request' : 'Te pagamos más por una carta de tu solicitud',
+    subject: credit
+      ? en ? 'We confirmed the version of a card in your sell request' : 'Confirmamos la versión de una carta de tu solicitud'
+      : en ? 'We pay more for a card in your sell request' : 'Te pagamos más por una carta de tu solicitud',
     html: mailShell({ locale: l, title, preheader: intro, blocks, footerWhy: sellRequestFooterWhy(en) }),
     text,
   };
