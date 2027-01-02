@@ -2,7 +2,7 @@
  * marketing.controller.ts — Panel de Marketing Fase 0 (API_CONTRACT §MKT.E; Brief 2 §4/§7).
  *
  *  - `GET /admin/marketing/aggregates` — token `marketing-reader` (Bearer). JSON de agregados de UNA
- *    pantalla, periodo semana/mes CERRADO. 401/400/429 según §MKT.E (token-only ⇒ NUNCA 403, D-MKT-AUTZ).
+ *    pantalla, periodo semana/mes CERRADO (o `day` cerrado en a/f, §MKT.I). 401/400/429 según §MKT.E (token-only ⇒ NUNCA 403, D-MKT-AUTZ).
  *    `Cache-Control: no-store`.
  *  - `GET /admin/marketing/export` — sesión admin con `marketing:read`: .xlsx/.csv de UNA pantalla.
  *  - `GET /admin/marketing/export/todo` — .xlsx con una hoja por pantalla (a-h) + «Info».
@@ -31,6 +31,7 @@ import {
   marketingPeriodOptions,
   parseExportFormat,
   parseScreen,
+  resolveAggregatesPeriod,
   resolveMarketingPeriod,
   resolvePaidOrdersPeriod,
   resolvePanelPeriod,
@@ -38,7 +39,7 @@ import {
   type MarketingPeriodsResponse,
   type MarketingScreen,
 } from './marketing-period';
-import type { ScreenPayload } from './marketing-aggregates.types';
+import type { DayScreenPayload, ScreenPayload } from './marketing-aggregates.types';
 import type { CellPrivacy, ExactPrivacy } from './small-cells';
 
 /** Los siete parámetros de periodo, en el orden de los handlers: week, weekStart, month y los prohibidos from, to, day, preset. */
@@ -89,17 +90,21 @@ export class MarketingController {
     @Query('to') to?: string,
     @Query('day') day?: string,
     @Query('preset') preset?: string,
-  ): Promise<ScreenPayload> {
+  ): Promise<ScreenPayload | DayScreenPayload> {
     const now = new Date();
     const screen = parseScreen(pantalla);
-    const period = resolveMarketingPeriod(this.periodQuery(week, weekStart, month, from, to, day, preset), now);
-    const payload = await this.analytics.screen(screen, period, now, 'small_cells');
+    // §MKT.I: solo aquí `day` (pantallas a y f, día cerrado).
+    const period = resolveAggregatesPeriod(this.periodQuery(week, weekStart, month, from, to, day, preset), screen, now);
+    const payload =
+      period.kind === 'day'
+        ? await this.analytics.screen(screen, period, now, 'small_cells')
+        : await this.analytics.screen(screen, period, now, 'small_cells');
     const token = req.marketingToken;
     await this.accessLog.record({
       tokenId: token?.id ?? null,
       screen,
       format: 'json',
-      filters: { period: period.label, kind: period.kind },
+      filters: { period: period.kind === 'day' ? period.from : period.label, kind: period.kind },
       rowCount: payload.tables.reduce((m, t) => m + t.rows.length, 0),
     });
     return payload;

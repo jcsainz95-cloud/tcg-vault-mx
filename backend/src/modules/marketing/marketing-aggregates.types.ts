@@ -57,3 +57,13 @@ export interface ScreenPayload {
    */
   privacy: CellPrivacy;
 }
+
+/** Por qué las cifras de un día aún pueden moverse (§MKT.I §4). */
+export type NotFinalReason = 'ga4_processing' | 'late_payments';
+
+/** `aggregates?day=` (§MKT.I §2): un día cerrado, sin `label`, solo las tablas y filas de la lista blanca. */
+export interface DayScreenPayload extends Omit<ScreenPayload, 'period'> {
+  period: { kind: 'day'; from: string; to: string; complete: true; timezone: 'America/Mexico_City' };
+  final: boolean;
+  notFinalReasons: NotFinalReason[];
+}
