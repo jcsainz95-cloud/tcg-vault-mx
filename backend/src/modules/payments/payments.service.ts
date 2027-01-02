@@ -1008,8 +1008,8 @@ export class PaymentsService {
 
   /**
    * Compensación común para pago fallido/cancelado: libera la reserva de una orden
-   * (reserved→listed, item vuelve a plataforma) o cancela un envío `solicitado` (para
-   * que sus items dejen de estar bloqueados por ITEM_IN_ANOTHER_SHIPMENT).
+   * (reserved→listed, item vuelve a plataforma). Un envío `solicitado` solo se cancela si el PI se CANCELÓ:
+   * §RETIRO-PAGO §3 — un pago rechazado deja el retiro pagable, con piezas y accesorios reservados.
    */
   private async failAndRelease(paymentIntentId: string, failure: FailureInfo): Promise<void> {
     const order = await this.prisma.order.findUnique({
@@ -1045,7 +1045,7 @@ export class PaymentsService {
     const shipment = await this.prisma.shipmentRequest.findUnique({
       where: { stripePaymentIntentId: paymentIntentId },
     });
-    if (shipment && shipment.status === 'solicitado') {
+    if (shipment && shipment.status === 'solicitado' && failure.reason === 'canceled') {
       // `REL-B/REL-C`: la precondición baja al motor. `cancelado` es terminal, así que esto no puede
       // retroceder nada — pero sí puede cancelar un envío que otro acababa de mover a `picking`, y
       // un envío que ya está en la cola de picking no se cancela por un webhook rezagado.

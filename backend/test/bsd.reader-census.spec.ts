@@ -132,6 +132,9 @@ const CENSUS: Record<string, readonly [Clase, string]> = {
   'src/modules/shipments/tracking-poll.job.ts pollOverdueInbound#findMany#1': [I, '§BUYLIST-RASTREO: sondeo previo al barrido (vencidas)'],
   'src/modules/shipments/tracking-poll.job.ts pollRows#updateMany#1': [K, 'por id'],
   'src/modules/buylist/inbound-carrier-move.ts reopenByCarrier#updateMany#1': [K, 'por id (la fila de entrada de la solicitud que se reabre)'],
+  // ---------------------------------------------------------------- shipments: §RETIRO-PAGO (pagar/cancelar del dueño)
+  'src/modules/shipments/shipments.service.ts resumePayment#updateMany#1': [K, 'CAS por id: guarda el PI de un retiro ya validado `outbound`, del usuario, `solicitado` y sin PI'],
+  'src/modules/shipments/shipments.service.ts cancelUnpaidWithdrawal#updateMany#1': [K, 'CAS por id + userId (la fila de entrada lleva userId NULL) + estado + PI leído'],
   // ---------------------------------------------------------------- shipments: el motor de la guía
   'src/modules/shipments/inbound-close.ts closeInboundShipment#sql#1': [K, 'sellRequestId (@unique): LA fila de entrada de la solicitud'],
   'src/modules/shipments/inbound-close.ts closeInboundShipment#updateMany#1': [K, 'CAS por id'],

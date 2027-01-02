@@ -125,6 +125,15 @@ import { OriginSnapshotDial, inboundChargedOf } from './label-inbound';
 import { PickupService } from '../payments/spei/pickup.service';
 import { vaultPickupDtoOf } from '../orders/lak-pickup';
 
+/** §RETIRO-PAGO §1 — respuesta de `POST /shipments/:id/payment`. `stripe` solo con `payable`. */
+export interface ShipmentPaymentDTO {
+  shipmentId: string;
+  totalCents: number;
+  state: 'payable' | 'processing' | 'awaiting_voucher';
+  stripe: { paymentIntentId: string; clientSecret: string } | null;
+  voucherExpiresAt?: string;
+}
+
 /** ⭐ v1.80.12 (§M4-SHIP.19.20.1) — el bloque `address` de `AdminShipmentDTO`. */
 export interface ShipmentAddressStateDTO {
   /** ⇔ `missing.length === 0` (v1.80.12.2). */
@@ -814,10 +823,21 @@ export class ShipmentsService {
       throw this.toRetryError(e);
     }
 
-    await this.prisma.shipmentRequest.update({
-      where: { id: shipment.id },
-      data: { stripePaymentIntentId: pi.id },
-    });
+    try {
+      // §RETIRO-PAGO: con el PI aún nulo. Si `POST :id/payment` ganó en medio, manda el suyo (⛔ dos PI vivos del mismo retiro).
+      await this.prisma.shipmentRequest.update({
+        where: { id: shipment.id, AND: [{ stripePaymentIntentId: null }] },
+        data: { stripePaymentIntentId: pi.id },
+      });
+    } catch (e) {
+      if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025')) throw e;
+      const cur = await this.prisma.shipmentRequest.findUniqueOrThrow({ where: { id: shipment.id } });
+      if (cur.stripePaymentIntentId && cur.stripePaymentIntentId !== pi.id) {
+        await this.discardPaymentIntent(pi.id);
+        const stored = await this.stripe.retrievePaymentIntent(cur.stripePaymentIntentId);
+        pi = { id: stored.id, clientSecret: stored.clientSecret };
+      }
+    }
 
     return {
       shipmentId: shipment.id,
@@ -2197,6 +2217,131 @@ export class ShipmentsService {
     );
     if (result.won) await this.pickup?.sendCancelledForShipment(id);
     return { id, status: 'cancelado', won: result.won };
+  }
+
+  /**
+   * 💰 §RETIRO-PAGO §1 (docs/API_CONTRACT_RETIRO_PAGO.md) — reanuda el cobro de un retiro sin pagar: el MISMO PaymentIntent y el monto
+   * CONGELADO (`totalCents`); ⛔ no recotiza. Sin PI guardado crea UNO (llave `pi-shipment-<id>`) y lo guarda con CAS; el perdedor
+   * cancela el suyo y reevalúa. Ningún fallo de Stripe escribe nada.
+   */
+  async resumePayment(userId: string, id: string): Promise<ShipmentPaymentDTO> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const row = await this.ownWithdrawalHead(userId, id);
+      if (!isOutbound(row) || row.orderId !== null || row.fulfillment !== 'ship' || row.status !== 'solicitado') {
+        throw this.notPayable(row.status);
+      }
+      const piId = row.stripePaymentIntentId;
+      if (!piId) {
+        const pi = await this.askStripe(() =>
+          this.stripe.createPaymentIntent({
+            amountCents: row.totalCents,
+            metadata: { shipmentId: row.id, userId, kind: 'shipment' },
+            idempotencyKey: `pi-shipment-${row.id}`,
+          }),
+        );
+        const claimed = await this.prisma.shipmentRequest.updateMany({
+          where: { id, status: 'solicitado', stripePaymentIntentId: null },
+          data: { stripePaymentIntentId: pi.id },
+        });
+        if (claimed.count !== 1) {
+          const cur = await this.prisma.shipmentRequest.findUnique({ where: { id }, select: { stripePaymentIntentId: true } });
+          if (cur?.stripePaymentIntentId !== pi.id) await this.discardPaymentIntent(pi.id);
+        }
+        continue;
+      }
+      const pi = await this.askStripe(() => this.stripe.retrievePaymentIntent(piId));
+      const base = { shipmentId: row.id, totalCents: row.totalCents, stripe: null };
+      const payable = { ...base, state: 'payable' as const, stripe: { paymentIntentId: pi.id, clientSecret: pi.clientSecret } };
+      switch (pi.status) {
+        case 'requires_payment_method':
+        case 'requires_confirmation':
+          return payable;
+        case 'requires_action': {
+          // `throwOnError`: «no pude leer la ficha» ⛔ nunca se trata como «no hay ficha» (pagaría dos veces).
+          const expires = await this.askStripe(() => this.stripe.getPendingVoucherExpiry(piId, { throwOnError: true }));
+          return expires ? { ...base, state: 'awaiting_voucher', voucherExpiresAt: expires.toISOString() } : payable;
+        }
+        case 'canceled':
+          if (await this.cancelUnpaidWithdrawal(id, userId, piId)) throw this.notPayable('cancelado');
+          continue;
+        default: // `processing`, `succeeded`, `requires_capture`: liquida el webhook
+          return { ...base, state: 'processing' };
+      }
+    }
+    throw BusinessException.retriable('PAYMENT_PROVIDER_UNAVAILABLE', 'The payment changed while reading it. Please retry.');
+  }
+
+  /**
+   * 💰 §RETIRO-PAGO §2 — el DUEÑO cancela su retiro. `pickup_lak` ⇒ `cancelPickup` sin cambios. Envío sin pagar: PRIMERO el PI (fuera
+   * de la tx) y luego CAS; ⛔ sin correo ni reembolso (no hubo cobro).
+   */
+  async cancelMine(userId: string, id: string): Promise<{ id: string; status: 'cancelado' }> {
+    let row = await this.ownWithdrawalHead(userId, id);
+    if (row.fulfillment === 'pickup_lak') {
+      const { won: _won, ...body } = await this.cancelPickup(id, { ownerId: userId });
+      return body;
+    }
+    const done = { id, status: 'cancelado' as const };
+    const notCancelable = (status: string) => BusinessException.conflict('SHIPMENT_NOT_CANCELABLE', 'This shipment cannot be cancelled', { status });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (!isOutbound(row) || row.orderId !== null) throw notCancelable(row.status);
+      if (row.status === 'cancelado') return done;
+      if (row.status !== 'solicitado') throw notCancelable(row.status);
+      const piId = row.stripePaymentIntentId;
+      if (piId) await this.cancelPaymentIntentOrThrow(piId, row.status);
+      if (await this.cancelUnpaidWithdrawal(id, userId, piId)) return done;
+      // CAS perdido: normalmente el webhook `canceled` de NUESTRA cancelación ganó y ya devolvió.
+      row = await this.ownWithdrawalHead(userId, id);
+      if (row.status === 'cancelado') return done;
+    }
+    throw notCancelable(row.status);
+  }
+
+  /** §RETIRO-PAGO: ajeno, inexistente, de invitado o de entrada (`userId` nulo) ⇒ `404`, sin llamar a Stripe. */
+  private async ownWithdrawalHead(userId: string, id: string): Promise<ShipmentRequest> {
+    const row = await this.prisma.shipmentRequest.findUnique({ where: { id } });
+    if (!row || row.userId !== userId) throw BusinessException.notFound('SHIPMENT_NOT_FOUND', 'Shipment not found');
+    return row;
+  }
+
+  /** §RETIRO-PAGO §2 paso 4: candado + CAS (`solicitado` ∧ el PI leído); solo el ganador devuelve los accesorios a custodia. */
+  private cancelUnpaidWithdrawal(id: string, userId: string, paymentIntentId: string | null): Promise<boolean> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        await lockShipmentWithBundles(tx, id);
+        const moved = await tx.shipmentRequest.updateMany({
+          where: { id, userId, status: 'solicitado', stripePaymentIntentId: paymentIntentId },
+          data: { status: 'cancelado' },
+        });
+        if (moved.count !== 1) return false;
+        await returnWithdrawnToCustody(tx, id, new Date());
+        return true;
+      },
+      { maxWait: 10_000, timeout: 30_000 },
+    );
+  }
+
+  private notPayable(status: string): BusinessException {
+    return BusinessException.conflict('SHIPMENT_NOT_PAYABLE', 'This shipment is not awaiting payment', { status });
+  }
+
+  /** §RETIRO-PAGO §1: cualquier fallo de Stripe ⇒ `503 PAYMENT_PROVIDER_UNAVAILABLE` (reintentable). */
+  private async askStripe<T>(call: () => Promise<T>): Promise<T> {
+    try {
+      return await call();
+    } catch (e) {
+      this.logger.warn(`retiro-pago: ${e instanceof Error ? e.message : String(e)}`);
+      throw BusinessException.retriable('PAYMENT_PROVIDER_UNAVAILABLE', 'Payment provider unavailable. Please retry.');
+    }
+  }
+
+  /** Cancela un PI que NO quedó guardado en ningún retiro. Best-effort: nadie tiene su secreto. */
+  private async discardPaymentIntent(paymentIntentId: string): Promise<void> {
+    try {
+      await this.stripe.cancelPaymentIntent(paymentIntentId);
+    } catch (e) {
+      this.logger.warn(`discardPaymentIntent ${paymentIntentId}: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
 
   /**
