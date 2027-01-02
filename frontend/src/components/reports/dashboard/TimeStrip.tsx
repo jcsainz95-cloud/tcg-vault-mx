@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import type { AppLocale } from '@/i18n/routing';
 import { monthLong, monthShort, moneyShort, dayLong } from '@/lib/reports/dashboard/format';
-import { addMonths, lastMonths, monthDiff, monthEnd, monthOf, monthsRange, monthsTouched, shiftRange, type Range } from '@/lib/reports/dashboard/state';
+import { addMonths, lastMonths, monthDiff, monthEnd, monthOf, monthsRange, shiftRange, type Range } from '@/lib/reports/dashboard/state';
 import type { MonthsResponse } from '@/types/reports-dashboard';
 import { formatCount } from '@/lib/format';
 import { fmtCompact } from '@/lib/reports/comparison';
@@ -51,7 +51,8 @@ export function rangeLabel(r: { from: string; to: string }, today: string, local
 /** El periodo de comparación de unos meses completos («los mismos días») se rotula por sus meses. */
 function compareLabel(c: { from: string; to: string }, r: Range, today: string, locale: AppLocale, join: (a: string, b: string) => string) {
   const months = r.from.endsWith('-01') && c.from.endsWith('-01');
-  return rangeLabel(months ? { from: c.from, to: monthEnd(monthOf(c.to)) } : c, today, locale, join).toLowerCase();
+  const text = rangeLabel(months ? { from: c.from, to: monthEnd(monthOf(c.to)) } : c, today, locale, join);
+  return locale === 'es' ? text.toLowerCase() : text;
 }
 
 /**
@@ -100,9 +101,17 @@ export function TimeStrip({ months, range, today, all, compare, onRange, onAll }
     return window_[Math.max(0, Math.min(window_.length - 1, i))];
   };
 
-  const n = monthsTouched(range.from, range.to);
   // Sin la lista de meses no se sabe dónde empieza la tienda: los atajos recortarían mal el periodo.
   const unknown = months.length === 0;
+  // Varios atajos pueden enseñar lo mismo (tienda joven): se marca uno solo, el que se tocó; si no, «Todo».
+  const [tapped, setTapped] = useState<number | 'all' | null>(null);
+  const shows = (k: number) => {
+    if (unknown) return false;
+    const r = lastMonths(k, range, first, today);
+    return r.from === range.from && r.to === range.to;
+  };
+  const everything = all || (!unknown && range.from === `${first}-01` && range.to === today);
+  const marked = tapped === 'all' ? (everything ? 'all' : null) : tapped !== null && shows(tapped) ? tapped : everything ? 'all' : ([1, 3, 6, 12].find(shows) ?? null);
   const atStart = unknown || from <= first;
   const atEnd = range.to >= today;
   const join = (a: string, b: string) => t('to', { from: a, to: b });
@@ -171,11 +180,17 @@ export function TimeStrip({ months, range, today, all, compare, onRange, onAll }
       </div>
       <div className="dash-presets" role="group" aria-label={t('presets')}>
         {[1, 3, 6, 12].map((k) => (
-          <button key={k} type="button" data-testid={`preset-${k}`} disabled={unknown} aria-pressed={!all && n === k} onClick={() => onRange(lastMonths(k, range, first, today))}>
+          <button key={k} type="button" data-testid={`preset-${k}`} disabled={unknown} aria-pressed={marked === k} onClick={() => {
+            setTapped(k);
+            onRange(lastMonths(k, range, first, today));
+          }}>
             {t('lastN', { count: k })}
           </button>
         ))}
-        <button type="button" data-testid="preset-all" aria-pressed={all} onClick={onAll}>
+        <button type="button" data-testid="preset-all" aria-pressed={marked === 'all'} onClick={() => {
+          setTapped('all');
+          onAll();
+        }}>
           {t('all')}
         </button>
       </div>

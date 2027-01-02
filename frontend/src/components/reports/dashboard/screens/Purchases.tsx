@@ -5,7 +5,7 @@ import type { AppLocale } from '@/i18n/routing';
 import { getPurchasesDashboard } from '@/lib/api/reports-dashboard';
 import { Banner } from '@/components/ui/Banner';
 import { PurchasesView } from '@/app/[locale]/(admin)/admin/reportes/PurchasesView';
-import { changeFromBps, moneyShort, monthLong } from '@/lib/reports/dashboard/format';
+import { changeFromBps, moneyShort, monthIn } from '@/lib/reports/dashboard/format';
 import { monthsTouched, type DashState as UrlState } from '@/lib/reports/dashboard/state';
 import type { PeriodNotice } from '@/lib/reports/period';
 import type { PurchasesDashboardResponse, PurchasesMetric } from '@/types/reports-dashboard';
@@ -92,7 +92,7 @@ export function PurchasesScreen({ initial, notice }: { initial: UrlState; notice
                 />
               </Card>
               <Card id="matrix" span={12} title={t('matrixTitle')} sub={t('matrixSub')}>
-                <Matrix months={data.matrix.months} rows={rows.lines(data.matrix, data.compare.basis, 'cents', 'paid', dash.state.line, pick)} heat="all" selected={[data.period.from.substring(0, 7), data.period.to.substring(0, 7)]} onMonth={(m) => openMonth(dash, m)} caption={`${t('matrixTitle')}, ${monthLong(data.period.to.substring(0, 7), locale)}`} />
+                <Matrix months={data.matrix.months} rows={rows.lines(data.matrix, data.compare.basis, 'cents', 'paid', dash.state.line, pick)} heat="all" selected={[data.period.from.substring(0, 7), data.period.to.substring(0, 7)]} onMonth={(m) => openMonth(dash, m)} caption={`${t('matrixTitle')}, ${monthIn(data.period.to.substring(0, 7), locale)}`} />
               </Card>
             </div>
           </>

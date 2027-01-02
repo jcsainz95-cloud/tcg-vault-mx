@@ -1854,7 +1854,7 @@
         "origin": "Origen",
         "allOrigins": "Todos",
         "remove": "Quitar filtro: {name}",
-        "yearFrom": "Habrá con qué comparar contra el año pasado desde {month}."
+        "yearOption": "Año pasado: desde {month}"
       },
       "line": {
         "sealed": "Sellado",
@@ -1910,7 +1910,7 @@
         "generating": "Generando…",
         "inProgress": "Se está generando otro archivo, intenta en unos segundos.",
         "retryIn": "Reintentar en {seconds} s",
-        "yearFrom": "Habrá con qué comparar contra el año pasado desde {month}.",
+        "yearOption": "Año pasado: desde {month}",
         "retry": "Reintentar",
         "download": "Descargar"
       },

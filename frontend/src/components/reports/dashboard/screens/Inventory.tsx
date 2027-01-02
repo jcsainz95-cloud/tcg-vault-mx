@@ -8,7 +8,7 @@ import { useRole } from '@/lib/role';
 import { formatCount } from '@/lib/format';
 import { StockView } from '@/app/[locale]/(admin)/admin/reportes/StockView';
 import type { BuyListUrlState } from '@/app/[locale]/(admin)/admin/m9/BuyListTab';
-import { changeFromBps, changeFromDiff, changeFromDiffBps, fmtValue, moneyShort, monthLong, pct } from '@/lib/reports/dashboard/format';
+import { changeFromBps, changeFromDiff, changeFromDiffBps, fmtValue, moneyShort, monthIn, pct } from '@/lib/reports/dashboard/format';
 import { monthsTouched, type DashState as UrlState } from '@/lib/reports/dashboard/state';
 import type { PeriodNotice } from '@/lib/reports/period';
 import type { InventoryDashboardResponse, InventoryMetric } from '@/types/reports-dashboard';
@@ -107,7 +107,7 @@ export function InventoryScreen({ initial, notice, buyList }: { initial: UrlStat
         {data && (
           <>
             <LeadBlock lead={title(data.titles.lead)} sub={data.fewData ? t('fewDataLong') : null} />
-            {missing.length > 0 && <Banner variant="warning" role="status">{t('unavailable', { months: missing.map((m) => monthLong(m, locale)).join(', ') })}</Banner>}
+            {missing.length > 0 && <Banner variant="warning" role="status">{t('unavailable', { months: missing.map((m) => monthIn(m, locale)).join(', ') })}</Banner>}
             {data.unexplainedPieces > 0 && <p className="dash-footnote">{t('unexplained', { count: data.unexplainedPieces })}</p>}
             {data.costMissingCount > 0 && isSuperAdmin && <p className="dash-footnote">{t('costMissing', { count: data.costMissingCount })}</p>}
             {!data.figures.costCents && data.figures.pendingPriceCount > 0 && (

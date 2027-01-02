@@ -339,12 +339,12 @@ describe('hallazgos de qa', () => {
       const spy = vi.spyOn(api, 'getFinanceDashboard');
       renderWithProviders(<SummaryScreen initial={state({ compare: 'year' })} notice={null} />, 'es');
       await ready();
-      const options = screen.getAllByRole('option', { name: 'Año pasado' }) as HTMLOptionElement[];
+      const options = screen.getAllByRole('option', { name: /^Año pasado: desde [a-z]{3} 2027$/ }) as HTMLOptionElement[];
       expect(options.every((o) => o.disabled && !o.selected)).toBe(true);
       expect(spy.mock.calls.every(([q]) => q.compare !== 'year')).toBe(true);
       expect(window.location.search).not.toContain('compare=year');
       const sheet = await openExport();
-      expect(within(sheet).getByRole('option', { name: 'Año pasado' })).toBeDisabled();
+      expect(within(sheet).getByRole('option', { name: /^Año pasado: desde [a-z]{3} 2027$/ })).toBeDisabled();
     });
   });
 
@@ -407,6 +407,17 @@ describe('hallazgos de qa', () => {
       await screen.findByTestId('card-statement', {}, { timeout: 12_000 });
       expect(container.textContent).not.toMatch(/admin\.dash/);
       expect(screen.getByTestId('card-statement')).not.toHaveTextContent('Cambio');
+    });
+  });
+
+  it('tienda joven: se marca un solo atajo, «Todo» o el que tocó la persona', async () => {
+    await young(async () => {
+      renderWithProviders(<SummaryScreen initial={state()} notice={null} />, 'es');
+      await ready();
+      const pressed = () => ['1', '3', '6', '12', 'all'].filter((k) => screen.getByTestId(`preset-${k}`).getAttribute('aria-pressed') === 'true');
+      expect(pressed()).toEqual(['all']);
+      fireEvent.click(screen.getByTestId('preset-12'));
+      expect(pressed()).toEqual(['12']);
     });
   });
 });

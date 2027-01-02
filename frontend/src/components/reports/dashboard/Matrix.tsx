@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import type { AppLocale } from '@/i18n/routing';
-import { fmtValue, monthLong, monthShort, per100FromBps, type Change, type Unit } from '@/lib/reports/dashboard/format';
+import { fmtValue, monthIn, monthShort, per100FromBps, type Change, type Unit } from '@/lib/reports/dashboard/format';
 import { ChangeText } from './parts';
 
 export interface MatrixLine {
@@ -51,7 +51,7 @@ export function Matrix({ months, rows, selected, heat = 'row', onMonth, caption 
             <td />
             {months.map((m, i) => (
               <th key={m} scope="col" className={m >= selected[0] && m <= selected[1] ? 'dash-in' : undefined}>
-                <button type="button" data-month={m} aria-label={t('matrix.open', { month: monthLong(m, locale) })} onClick={() => onMonth(m)}>
+                <button type="button" data-month={m} aria-label={t('matrix.open', { month: monthIn(m, locale) })} onClick={() => onMonth(m)}>
                   {monthShort(m, locale)}
                   {m.endsWith('-01') || i === 0 ? ` ${m.slice(2, 4)}` : ''}
                 </button>

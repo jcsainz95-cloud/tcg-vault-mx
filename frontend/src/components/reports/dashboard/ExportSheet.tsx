@@ -11,7 +11,7 @@ import { useRole } from '@/lib/role';
 import { isRealYmd } from '@/lib/reports/period';
 import { addMonths, groupAllowed, monthOf, monthsRange, monthsTouched, yearReady, type Range } from '@/lib/reports/dashboard/state';
 import type { DashCompare, DashGroupBy, ExportQuery, ExportReport } from '@/types/reports-dashboard';
-import { monthLong } from '@/lib/reports/dashboard/format';
+import { monthShort } from '@/lib/reports/dashboard/format';
 import { rangeLabel } from './TimeStrip';
 import type { Dash } from './useDash';
 import type { DashReport, FilterKind } from './Frame';
@@ -108,6 +108,7 @@ export function ExportSheet({ dash, report, filters, onClose }: { dash: Dash; re
 
   const withYear = valid && yearReady(range, dash.firstMonth);
   const compared: DashCompare = withYear ? compare : 'prev';
+  const yearStarts = addMonths(dash.firstMonth ?? monthOf(range.to), 12);
 
   useEffect(() => {
     if (!wait) return;
@@ -255,11 +256,10 @@ export function ExportSheet({ dash, report, filters, onClose }: { dash: Dash; re
             <select data-testid="export-compare" value={compared} onChange={(e) => change(() => setCompare(e.target.value as DashCompare))}>
               <option value="prev">{t('comparePrev')}</option>
               <option value="year" disabled={!withYear}>
-                {t('compareYear')}
+                {withYear || !valid ? t('compareYear') : t('yearOption', { month: `${monthShort(yearStarts, locale)} ${yearStarts.substring(0, 4)}` })}
               </option>
             </select>
           </label>
-          {valid && !withYear && <p className="dash-sheet-note">{t('yearFrom', { month: monthLong(addMonths(dash.firstMonth ?? monthOf(range.to), 12), locale) })}</p>}
           {hasFilters && (
             <label className="dash-radio">
               <input type="checkbox" checked={noFilters} onChange={(e) => change(() => setNoFilters(e.target.checked))} />

@@ -1854,7 +1854,7 @@
         "origin": "Source",
         "allOrigins": "All",
         "remove": "Remove filter: {name}",
-        "yearFrom": "Year-over-year comparison starts in {month}."
+        "yearOption": "Last year: from {month}"
       },
       "line": {
         "sealed": "Sealed",
@@ -1910,7 +1910,7 @@
         "generating": "Generating…",
         "inProgress": "Another file is being generated. Try again in a few seconds.",
         "retryIn": "Try again in {seconds} s",
-        "yearFrom": "Year-over-year comparison starts in {month}.",
+        "yearOption": "Last year: from {month}",
         "retry": "Try again",
         "download": "Download"
       },

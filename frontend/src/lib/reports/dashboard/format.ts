@@ -107,6 +107,8 @@ export const monthShort = (ym: string, l: AppLocale) => {
 };
 export const monthName = (ym: string, l: AppLocale) => fmt(utc(`${ym.substring(0, 7)}-01`), l, { month: 'long' });
 export const monthLong = (ym: string, l: AppLocale) => cap(`${monthName(ym, l)} ${ym.substring(0, 4)}`);
+/** Mes con año DENTRO de una frase: en español va en minúscula («enero 2027»); el inglés conserva la mayúscula. */
+export const monthIn = (ym: string, l: AppLocale) => `${monthName(ym, l)} ${ym.substring(0, 4)}`;
 export const dayMonth = (ymd: string, l: AppLocale) => fmt(utc(ymd), l, { day: 'numeric', month: 'short' });
 export const dayLong = (ymd: string, l: AppLocale) => fmt(utc(ymd), l, { day: 'numeric', month: 'long' });
 export const weekdayShort = (weekday: number, l: AppLocale) => fmt(utc(`2026-06-0${weekday}`), l, { weekday: 'short' });
