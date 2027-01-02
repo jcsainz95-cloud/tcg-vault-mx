@@ -65,6 +65,7 @@ import { markConfirming } from '@/lib/withdrawal-confirming';
 export function ShipmentsView() {
   const t = useTranslations('shipments');
   const tc = useTranslations('checkout');
+  const tCommon = useTranslations('common');
   const locale = useLocale() as AppLocale;
   const getMessage = useErrorMessage();
   const router = useRouter();
@@ -315,14 +316,46 @@ export function ShipmentsView() {
   const canRequest = hasPayload && (isPickup || (isMx && !!addressId && !recipientMissing && !incomplete));
   // §43.18 CA-5: las mismas palabras que la fila de la libreta (`addresses.incomplete.missing.*`).
   const missingText = missingWords(incompleteMissing);
+  // §RETIRO-PAGO RP-13: el botón apagado nunca queda sin motivo. Mientras carga (o falla) lo que decide el motivo,
+  // se dice eso y no un motivo que aún no se sabe.
+  const itemsKnown = holdingsQuery.isSuccess && accessoriesQuery.isSuccess;
+  const itemsFailed = holdingsQuery.isError || accessoriesQuery.isError;
+  const addressesKnown = isPickup || addressesQuery.isSuccess;
+  const addressesFailed = !isPickup && addressesQuery.isError;
+  const holdings = holdingsQuery.data?.data ?? [];
+  const nothingToPick = settledItems.length === 0 && accessoryRows.length === 0;
+  const itemsReason =
+    hasPayload || !itemsKnown
+      ? null
+      : !nothingToPick
+        ? 'pickCard'
+        : holdings.length > 0 && holdings.every((h) => h.shipmentState === 'solicitado')
+          ? 'allUnpaid'
+          : 'noneAvailable';
+  // Sin nada que marcar, pedir además una dirección solo estorba.
+  const needsAddress =
+    !isPickup && addressesQuery.isSuccess && !selectedAddress && itemsReason !== 'allUnpaid' && itemsReason !== 'noneAvailable';
+  const loadReason =
+    !hasPayload && itemsFailed
+      ? 'errorTitle'
+      : addressesFailed
+        ? 'errorTitle'
+        : (!hasPayload && !itemsKnown) || !addressesKnown
+          ? 'loading'
+          : null;
   // §43.18h.3 (CA-4): el botón apagado apunta a TODOS los motivos visibles, no solo al primero.
-  const disabledReasons =
-    [
-      selectedAddress && isMx && recipientMissing ? 'recipient-required' : null,
-      selectedAddress && isMx && incomplete ? 'address-incomplete' : null,
-    ]
-      .filter(Boolean)
-      .join(' ') || undefined;
+  const disabledReasons = canRequest
+    ? undefined
+    : [
+        loadReason ? 'withdraw-reason-load' : null,
+        itemsReason ? 'withdraw-reason-items' : null,
+        needsAddress ? 'withdraw-reason-address' : null,
+        !isPickup && selectedAddress && !isMx ? 'address-not-mx' : null,
+        !isPickup && selectedAddress && isMx && recipientMissing ? 'recipient-required' : null,
+        !isPickup && selectedAddress && isMx && incomplete ? 'address-incomplete' : null,
+      ]
+        .filter(Boolean)
+        .join(' ') || undefined;
 
   useEffect(() => {
     if (!focusRadioFor || incomplete || selectedAddress?.id !== focusRadioFor) return;
@@ -514,7 +547,7 @@ export function ShipmentsView() {
           </p>
 
           {selectedAddress && !isMx && (
-            <p className="rule-note mt-5 text-[13px] leading-[1.7] text-accent" role="alert">
+            <p id="address-not-mx" className="rule-note mt-5 text-[13px] leading-[1.7] text-accent" role="alert">
               {getMessage(new ApiClientError(422, { code: 'ADDRESS_NOT_MX', message: '' }))}
             </p>
           )}
@@ -617,6 +650,29 @@ export function ShipmentsView() {
             <p role="alert" className="mt-6 font-mono text-xs text-accent">
               {reqError}
             </p>
+          )}
+
+          {!canRequest && (loadReason || itemsReason || needsAddress) && (
+            <div role="status" data-testid="withdraw-reasons" className="mt-6 min-w-0 text-[13px] leading-[1.7] text-text">
+              {loadReason && <p id="withdraw-reason-load">{tCommon(loadReason)}</p>}
+              {itemsReason && (
+                <p id="withdraw-reason-items">
+                  {t(`reason.${itemsReason}`)}
+                  {itemsReason === 'allUnpaid' && (
+                    <>
+                      {' '}
+                      <Link
+                        href={VAULT_WITHDRAWALS_HREF}
+                        className="inline-block py-1 underline underline-offset-4 hover:text-accent focus-visible:shadow-focus"
+                      >
+                        {t('reason.goToList')}
+                      </Link>
+                    </>
+                  )}
+                </p>
+              )}
+              {needsAddress && <p id="withdraw-reason-address">{t('reason.pickAddress')}</p>}
+            </div>
           )}
 
           <Button

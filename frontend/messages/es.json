@@ -1104,6 +1104,13 @@
     }
   },
   "shipments": {
+    "reason": {
+      "pickCard": "Marca al menos una carta para continuar.",
+      "allUnpaid": "Tus cartas están en un retiro sin pagar. Págalo o cancélalo para pedirlas otra vez.",
+      "goToList": "Ver mis retiros",
+      "noneAvailable": "No tienes cartas disponibles para retirar.",
+      "pickAddress": "Elige una dirección de envío."
+    },
     "pay": {
       "button": "Pagar envío · {amount}",
       "buttonNoAmount": "Pagar envío",
@@ -1172,7 +1179,7 @@
       "hint": "Va en la etiqueta del paquete.",
       "save": "Guardar nombre"
     },
-    "subtitle": "Solicita el envío de tus cartas liquidadas a una dirección en México.",
+    "subtitle": "Solicita el envío de tus cartas a una dirección en México.",
     "shippingFee": "Tarifa de envío (con seguro)",
     "flatFeeNotice": "Tarifa fija por paquete, pagada antes de generar la solicitud.",
     "onlyMx": "Solo enviamos dentro de México.",

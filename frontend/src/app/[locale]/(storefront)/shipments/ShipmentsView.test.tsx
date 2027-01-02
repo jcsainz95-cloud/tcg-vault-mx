@@ -536,3 +536,73 @@ describe('§RETIRO-PAGO · ShipmentsView', () => {
     expect(screen.queryByRole('link', { name: /Pagar o cancelar · INV-001/ })).toBeNull();
   });
 });
+
+describe('RP-13 · el botón apagado dice qué falta', () => {
+  const button = () => screen.getByRole('button', { name: /Pagar envío y solicitar|Confirmar retiro en Lak/ });
+  const holdings = async (stages: ('solicitado' | 'enviado')[]) => {
+    const base = (await api.getHoldings()).data[0]!;
+    vi.spyOn(api, 'getHoldings').mockResolvedValue({
+      data: stages.map((stage, i) => ({
+        ...base,
+        inventoryItemId: `i${i}`,
+        folio: `INV-00${i}`,
+        shipmentState: stage,
+        activeShipmentId: `shp-${i}`,
+        withdrawable: false,
+        withdrawableReason: 'in_withdrawal' as const,
+      })),
+    } as never);
+    vi.spyOn(api, 'getVaultAccessories').mockResolvedValue({ data: [] });
+  };
+
+  it('sin marcar: «Marca al menos una carta», enlazado; desaparece al marcar', async () => {
+    renderWithProviders(<ShipmentsView />, 'es');
+    await screen.findByText(/Av\. Reforma 222/);
+    const reason = await screen.findByText('Marca al menos una carta para continuar.');
+    expect(button()).toBeDisabled();
+    expect(button()).toHaveAttribute('aria-describedby', reason.id);
+    fireEvent.click((await screen.findByText('Blastoise')).closest('label')!.querySelector('input')!);
+    await waitFor(() => expect(screen.queryByTestId('withdraw-reasons')).toBeNull());
+    expect(button()).not.toBeDisabled();
+    expect(button()).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('todo en retiros sin pagar: lo dice y liga a la lista', async () => {
+    await holdings(['solicitado', 'solicitado']);
+    renderWithProviders(<ShipmentsView />, 'es');
+    expect(await screen.findByText(/Tus cartas están en un retiro sin pagar\./)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver mis retiros' })).toHaveAttribute('href', '/vault?tab=retiros');
+    expect(screen.queryByText('Marca al menos una carta para continuar.')).toBeNull();
+  });
+
+  it('nada que marcar por otra causa', async () => {
+    await holdings(['solicitado', 'enviado']);
+    renderWithProviders(<ShipmentsView />, 'es');
+    expect(await screen.findByText('No tienes cartas disponibles para retirar.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Ver mis retiros' })).toBeNull();
+  });
+
+  it('sin dirección: «Elige una dirección de envío»; en Lak no se pide', async () => {
+    vi.spyOn(api, 'listAddresses').mockResolvedValue([]);
+    renderWithProviders(<ShipmentsView />, 'es');
+    const reason = await screen.findByText('Elige una dirección de envío.');
+    expect(button().getAttribute('aria-describedby')).toContain(reason.id);
+    fireEvent.click(screen.getByRole('radio', { name: 'Recoger en Lak (sin costo)' }));
+    expect(screen.queryByText('Elige una dirección de envío.')).toBeNull();
+    expect(await screen.findByText('Marca al menos una carta para continuar.')).toBeInTheDocument();
+  });
+
+  it('mientras cargan la bóveda y las direcciones no inventa un motivo', async () => {
+    vi.spyOn(api, 'getHoldings').mockReturnValue(new Promise(() => {}));
+    vi.spyOn(api, 'listAddresses').mockReturnValue(new Promise(() => {}));
+    renderWithProviders(<ShipmentsView />, 'es');
+    const box = await screen.findByTestId('withdraw-reasons');
+    expect(box).toHaveTextContent(/^Cargando/);
+    expect(box.textContent).not.toMatch(/Marca|Elige|No tienes|sin pagar/);
+  });
+
+  it('en inglés', async () => {
+    renderWithProviders(<ShipmentsView />, 'en');
+    expect(await screen.findByText('Check at least one card to continue.')).toBeInTheDocument();
+  });
+});

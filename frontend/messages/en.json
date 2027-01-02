@@ -1104,6 +1104,13 @@
     }
   },
   "shipments": {
+    "reason": {
+      "pickCard": "Check at least one card to continue.",
+      "allUnpaid": "Your cards are in an unpaid withdrawal. Pay or cancel it to request them again.",
+      "goToList": "See my withdrawals",
+      "noneAvailable": "You have no cards available to withdraw.",
+      "pickAddress": "Choose a shipping address."
+    },
     "pay": {
       "button": "Pay shipping · {amount}",
       "buttonNoAmount": "Pay shipping",
@@ -1172,7 +1179,7 @@
       "hint": "Printed on the shipping label.",
       "save": "Save name"
     },
-    "subtitle": "Request shipping of your settled cards to an address in Mexico.",
+    "subtitle": "Request shipping of your cards to an address in Mexico.",
     "shippingFee": "Shipping fee (insured)",
     "flatFeeNotice": "Flat fee per package, charged before creating the request.",
     "onlyMx": "We only ship within Mexico.",
