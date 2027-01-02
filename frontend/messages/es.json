@@ -1106,7 +1106,7 @@
   "shipments": {
     "reason": {
       "pickCard": "Marca al menos una carta para continuar.",
-      "allUnpaid": "Tus cartas están en un retiro sin pagar. Págalo o cancélalo para pedirlas otra vez.",
+      "allUnpaid": "Tienes cartas en un retiro sin pagar. Págalo o cancélalo para pedirlas otra vez.",
       "goToList": "Ver mis retiros",
       "noneAvailable": "No tienes cartas disponibles para retirar.",
       "pickAddress": "Elige una dirección de envío."

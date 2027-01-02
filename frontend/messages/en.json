@@ -1106,7 +1106,7 @@
   "shipments": {
     "reason": {
       "pickCard": "Check at least one card to continue.",
-      "allUnpaid": "Your cards are in an unpaid withdrawal. Pay or cancel it to request them again.",
+      "allUnpaid": "You have cards in an unpaid withdrawal. Pay or cancel it to request them again.",
       "goToList": "See my withdrawals",
       "noneAvailable": "You have no cards available to withdraw.",
       "pickAddress": "Choose a shipping address."

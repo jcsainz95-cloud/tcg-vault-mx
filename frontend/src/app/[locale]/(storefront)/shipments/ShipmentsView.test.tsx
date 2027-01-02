@@ -567,16 +567,19 @@ describe('RP-13 · el botón apagado dice qué falta', () => {
     expect(button()).not.toHaveAttribute('aria-describedby');
   });
 
-  it('todo en retiros sin pagar: lo dice y liga a la lista', async () => {
-    await holdings(['solicitado', 'solicitado']);
+  it.each([
+    [['solicitado', 'solicitado']],
+    [['solicitado', 'enviado']],
+  ] as const)('nada que marcar y alguna en retiro sin pagar (%s): lo dice y liga a la lista', async (stages) => {
+    await holdings([...stages]);
     renderWithProviders(<ShipmentsView />, 'es');
-    expect(await screen.findByText(/Tus cartas están en un retiro sin pagar\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Tienes cartas en un retiro sin pagar\./)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ver mis retiros' })).toHaveAttribute('href', '/vault?tab=retiros');
     expect(screen.queryByText('Marca al menos una carta para continuar.')).toBeNull();
   });
 
   it('nada que marcar por otra causa', async () => {
-    await holdings(['solicitado', 'enviado']);
+    await holdings(['enviado']);
     renderWithProviders(<ShipmentsView />, 'es');
     expect(await screen.findByText('No tienes cartas disponibles para retirar.')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Ver mis retiros' })).toBeNull();

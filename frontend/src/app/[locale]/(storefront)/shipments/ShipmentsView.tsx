@@ -329,7 +329,7 @@ export function ShipmentsView() {
       ? null
       : !nothingToPick
         ? 'pickCard'
-        : holdings.length > 0 && holdings.every((h) => h.shipmentState === 'solicitado')
+        : holdings.some((h) => h.shipmentState === 'solicitado')
           ? 'allUnpaid'
           : 'noneAvailable';
   // Sin nada que marcar, pedir además una dirección solo estorba.
