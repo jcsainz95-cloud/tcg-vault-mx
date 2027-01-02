@@ -28,7 +28,7 @@ function figures(p: Partial<SalesFigures>): SalesFigures {
     orders: 0,
     chargedCents: 0,
     netSalesCents: 0,
-    refunds: { count: 0, amountCents: 0, netCents: 0, byChannel: { card: { count: 0, amountCents: 0 }, spei: { count: 0, amountCents: 0 } } },
+    refunds: { count: 0, amountCents: 0, netCents: 0, byChannel: { card: { count: 0, amountCents: 0 }, spei: { count: 0, amountCents: 0 }, credit: { count: 0, amountCents: 0 } } },
     netSalesAfterRefundsCents: 0,
     pieces: 0,
     avgTicketCents: null,

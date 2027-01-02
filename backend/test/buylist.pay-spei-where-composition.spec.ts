@@ -69,6 +69,7 @@ function baseRow(over: Row = {}): Row {
     status: 'verificacion' as SellRequestStatus,
     receivedAt: RECIBIDA,
     verifiedAt: VERIFICADA,
+    payoutMethod: 'spei', // §CREDITO-TIENDA: default de la columna
     paidAt: null,
     closedAt: null,
     speiReference: null,

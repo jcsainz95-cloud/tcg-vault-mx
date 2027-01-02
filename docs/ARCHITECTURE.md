@@ -65,7 +65,8 @@ Zonas compartidas (un stream a la vez): `backend/src/common/`, `backend/src/conf
   `ShipmentCostAdjustment`, `ShipmentAddressRevision`, `ShipmentAccessoryLine`, `ShippingPackage`, `ShippingZoneRate`, `ShippingQuoteLog`, `Spend*`.
 - **Buylist**: `SellRequest`, `SellRequestItem`, `BuylistQuoteDailyCount`, `Dispute` (histórico; ya no se abren).
 - **Otros**: `Accessory*`, `Wishlist*`, `SealedRestockSubscription`, `MetaDeck*`, `Marketing*`, `Measurement*`, `CardShow*`,
-  `ConfigSetting` (diales M10), `AuditLog`. **Demanda (m112)**: `SearchDemandDaily` (carta×día, personas), `SearchDemandSeen` (dedupe carta×día×h), `DemandTermMatch` (término→cartas, re-evalúa a 30 d, máx. 5). Dueño: `modules/demand/`; excepción aceptada (patrón AL2-5): `marketing-search-miss.service.ts` hoy escribe `SearchDemandSeen`/`SearchDemandDaily` por SQL crudo (INSERT y purgas): viola la propiedad; backend debe moverlo a un servicio de `demand/` (decidido 2026-11-20, no se acepta como excepción).
+  `ConfigSetting` (diales M10), `AuditLog`. **Demanda (m112)**: `SearchDemandDaily` (carta×día, personas), `SearchDemandSeen` (dedupe carta×día×h), `DemandTermMatch` (término→cartas, re-evalúa a 30 d, máx. 5). Dueño: `modules/demand/` (única que escribe).
+- **Crédito en tienda** (`API_CONTRACT_CREDITO_TIENDA.md`): `StoreCredit{Account,Entry,Hold}`; libro solo-agrega, apartado por pedido; es forma de pago, no descuento.
 ## 5. Decisiones activas
 1. **Dinero**: enteros en centavos MXN (`*Cents`), `currency = "MXN"`; aritmética solo en `common/money.ts` y servicios;
    el frontend **nunca multiplica** precios (candado `frontend-never-multiplies.test.ts`).

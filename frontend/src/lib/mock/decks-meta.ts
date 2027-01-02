@@ -125,7 +125,7 @@ export function mockDeckMetaDetail(slug: string): DeckMetaDetailResponse {
 }
 
 export function mockDeckMetaPaste(text: string): DeckMetaPasteResponse {
-  return { groups: sampleGroups() };
+  return { groups: sampleGroups(), skippedLines: [], skippedCount: 0 };
 }
 
 /**

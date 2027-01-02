@@ -29,6 +29,8 @@ import { mockUnlinkedPrice, mockLinkRepair, mockLinkExceptions, mockLinkConfirm,
 import { registerLinkRepairMock } from './api/catalog-link-repair';
 import { registerLinkExceptionsMock, registerAutoLinkDialMock } from './api/catalog-link-exceptions';
 import { registerBountySuggestionsMock } from './api/bounty-suggestions';
+import { registerStoreCreditMock } from './api/store-credit';
+import * as mockCredit from './mock/store-credit';
 import { mockBountySuggestions, mockBountyPutFault, mockBountyRejection } from './mock/bounty-suggestions';
 import { registerFinishReviewMock } from './api/catalog-finish-review';
 import { registerLinkReviewMock } from './api/catalog-link-review';
@@ -83,6 +85,7 @@ import type {
   LiveSellerRowDTO,
   PendingPublishRowDTO,
   SellOfferResponseDTO,
+  SellPayoutMethod,
   ShipmentDTO,
   ShipmentQuoteResponse,
   ShipmentStatus,
@@ -443,6 +446,9 @@ import type {
  * `config.useMocks` sigue siendo el interruptor en runtime (las pruebas lo alternan).
  */
 const MOCKS_BUILD = process.env.NEXT_PUBLIC_USE_MOCKS === 'true';
+
+// §CREDITO-TIENDA: mismo cableado que abajo.
+registerStoreCreditMock(() => (MOCKS_BUILD && config.useMocks ? mockCredit.storeCreditMock : null));
 
 // §BOUNTY-SUGERENCIAS y §AUTO-ENLACE: sus `lib/api/*` no importan `lib/mock`; el mock se cablea aquí.
 registerBountySuggestionsMock((one) =>
@@ -1384,6 +1390,8 @@ export async function getCheckoutQuote(
   discountCode?: string,
   /** §BOVEDA-WA-ACC 2.1 (aditivo): accesorios y decks a bóveda. ⛔ Sin importes. Sin ellos, el cuerpo es el de hoy. */
   extras?: { accessoryLines?: AccessoryLineInput[]; deckPulls?: DeckPullInput[] },
+  /** §CREDITO-TIENDA §6: solo viaja cuando el cliente marca «Usar mi crédito». */
+  useStoreCredit?: boolean,
 ): Promise<CheckoutQuoteResponse> {
   if (!(MOCKS_BUILD && config.useMocks)) {
     // 💰 §DSC.6 / I-1: sin código el cuerpo es EXACTAMENTE el de hoy (la llave no viaja).
@@ -1394,6 +1402,7 @@ export async function getCheckoutQuote(
         ...(extras?.accessoryLines?.length ? { accessoryLines: extras.accessoryLines } : {}),
         ...(extras?.deckPulls?.length ? { deckPulls: extras.deckPulls } : {}),
         ...discountCodeField(discountCode),
+        ...(useStoreCredit ? { useStoreCredit: true } : {}),
       },
     });
   }
@@ -1426,7 +1435,7 @@ export async function getCheckoutQuote(
   // 💰 §DSC.4 (bóveda): `computeCartBreakdown(S')`; sin envío ⇒ un código de envío gratis da `NO_SHIPPING`.
   const dsc = mockVaultDiscount(items, discountCode, `user:${caller.kind === 'customer' ? caller.userId : 'anon'}`);
   const applied = dsc?.applied ?? null;
-  return delay({
+  return delay(mockCredit.checkoutQuote({
     // v1.51-b: `card` es un `OrderItemCardDTO` (§4) — snapshot congelado + `imageSmallUrl`
     // resuelta en lectura. Ya NO hace falta ningún `as unknown as`: el tipo del front y lo
     // que el backend sirve dicen por fin lo mismo.
@@ -1448,7 +1457,7 @@ export async function getCheckoutQuote(
     ownReservation: mockReservation.mockOwnReservation(inventoryItemIds, caller),
     // §DSC.6 / I-1: la llave solo existe si el request trajo código.
     ...(dsc ? { discount: dsc.dto } : {}),
-  });
+  }, !!useStoreCredit));
 }
 
 /** 💰 §DSC.6 / I-1 — el campo del request: ausente (ni `null` ni `''`) cuando no hay código. */
@@ -1505,6 +1514,11 @@ export function measurementBodyField(): { measurement?: NonNullable<ReturnType<t
   return m ? { measurement: m } : {};
 }
 
+/** §CREDITO-TIENDA §6: sin crédito el cuerpo es el de siempre. */
+function creditSessionField(expectedCreditCents: number | undefined) {
+  return expectedCreditCents != null ? { useStoreCredit: true, expectedCreditCents } : {};
+}
+
 /**
  * Crea la sesión de checkout (contrato POST /checkout/session, §4): reserva los items, crea la
  * `Order` en `pending` y el `PaymentIntent` de Stripe. Devuelve `{ orderId, breakdown, stripe:{
@@ -1519,7 +1533,13 @@ export async function createCheckoutSession(
   billingProfileId?: string,
   discountCode?: string,
   /** §LAK/§SPEI (aditivo): sin él, el cuerpo es el de hoy (`ship`/`card` por defecto en el servidor). */
-  options?: { paymentMethod?: PaymentMethodKind; accessoryLines?: AccessoryLineInput[]; deckPulls?: DeckPullInput[] },
+  options?: {
+    paymentMethod?: PaymentMethodKind;
+    accessoryLines?: AccessoryLineInput[];
+    deckPulls?: DeckPullInput[];
+    /** §CREDITO-TIENDA §6: el crédito que la pantalla MOSTRÓ; si el servidor calcula otro ⇒ `409 STORE_CREDIT_CHANGED`. */
+    expectedCreditCents?: number;
+  },
 ): Promise<CheckoutSessionResponse> {
   if (!(MOCKS_BUILD && config.useMocks)) {
     return apiRequest<CheckoutSessionResponse>('/checkout/session', {
@@ -1531,6 +1551,7 @@ export async function createCheckoutSession(
         ...(options?.accessoryLines?.length ? { accessoryLines: options.accessoryLines } : {}),
         ...(options?.deckPulls?.length ? { deckPulls: options.deckPulls } : {}),
         ...(options?.paymentMethod === 'spei' ? { paymentMethod: 'spei' } : {}),
+        ...creditSessionField(options?.expectedCreditCents),
         ...measurementBodyField(),
         ...visitOriginBodyField(),
         ...discountCodeField(discountCode),
@@ -1569,6 +1590,18 @@ export async function createCheckoutSession(
     if (!mockSpeiAvailable()) throw new ApiClientError(409, { code: 'SPEI_UNAVAILABLE', message: 'SPEI is not available' });
     const { stripe: _card, ...rest } = out;
     return delay({ ...rest, payment: mockSpeiPayment(out.breakdown.totalCents, out.orderNumber ?? 'TCG-000123'), ...(dsc?.applied ? { discount: dsc.dto } : {}) });
+  }
+  if (options?.expectedCreditCents != null) {
+    const credit = mockCredit.checkoutQuote({ items: out.breakdown ? items.map((l) => ({ unitPriceCents: l.displayPriceCents ?? 0 })) : [], breakdown: out.breakdown, unavailableItems: [] } as unknown as CheckoutQuoteResponse, true).storeCredit;
+    if (!credit || credit.appliedCents !== options.expectedCreditCents) {
+      throw new ApiClientError(409, { code: 'STORE_CREDIT_CHANGED', message: 'Store credit changed', details: { appliedCents: credit?.appliedCents ?? 0, cardCents: credit?.cardCents ?? out.breakdown.totalCents } });
+    }
+    const split = { appliedCents: credit.appliedCents, cardCents: credit.cardCents };
+    if (split.cardCents === 0) {
+      const { stripe: _paid, ...noCard } = out;
+      return delay({ ...noCard, storeCredit: split });
+    }
+    return delay({ ...out, storeCredit: split });
   }
   return delay(dsc?.applied ? { ...out, discount: dsc.dto } : out);
 }
@@ -3311,7 +3344,7 @@ export async function getBuylistQuote(input: BuylistQuoteInput): Promise<Buylist
     // Por-carta el error es HTTP (404 NOT_FOUND; 422 el resto, incl. PRODUCT_* de §4.29).
     throw new ApiClientError(res.code === 'NOT_FOUND' ? 404 : 422, { code: res.code, message: res.code });
   }
-  return delay(res.payload);
+  return delay(mockCredit.quoteLine(res.payload));
 }
 
 /** Cap de ítems por request de POST /buylist/quote/batch (contrato §6 · BUYLIST_QUOTE_BATCH_MAX). */
@@ -3358,7 +3391,7 @@ export async function batchQuote(items: BuylistQuoteItemDTO[]): Promise<BuylistB
     if (!res.ok) {
       return { index, cardId: item.cardId, ok: false, error: { code: res.code, message: errorMessage[res.code] } };
     }
-    return { index, cardId: item.cardId, ok: true, ...res.payload, ...(mockBuylistCardCap() === 0 ? { atCap: true } : {}) };
+    return { index, cardId: item.cardId, ok: true, ...mockCredit.quoteLine(res.payload), ...(mockBuylistCardCap() === 0 ? { atCap: true } : {}) };
   });
   return delay({ results });
 }
@@ -3377,7 +3410,7 @@ export async function batchQuote(items: BuylistQuoteItemDTO[]): Promise<BuylistB
 export async function getBuylistQuotePolicy(): Promise<BuylistQuotePolicyDTO> {
   if (!(MOCKS_BUILD && config.useMocks)) return apiRequest<BuylistQuotePolicyDTO>('/buylist/quote-policy');
   // MOCK: el dial sembrado hace de servidor falso (fixtures), no de default del cliente.
-  return delay({ ...fx.mockBuylistQuotePolicy });
+  return delay(mockCredit.policy({ ...fx.mockBuylistQuotePolicy }));
 }
 
 export async function getSellRequests(): Promise<SellRequestDTO[]> {
@@ -3420,7 +3453,7 @@ export async function getSellRequest(id: string): Promise<SellRequestDetailDTO> 
   const req = fx.mockSellRequests.find((r) => r.sellRequestId === id);
   if (!req) throw new ApiClientError(404, { code: 'NOT_FOUND', message: 'Sell request not found' });
   const ownerLocale = getStoredUser()?.locale === 'en' ? 'en' : 'es';
-  return delay(mockPatternSellerDetail(fx.mockSellRequestDetailDTO(req, ownerLocale)));
+  return delay(mockCredit.sellDetail(mockPatternSellerDetail(fx.mockSellRequestDetailDTO(req, ownerLocale))));
 }
 
 /**
@@ -3445,13 +3478,16 @@ export async function getSellRequest(id: string): Promise<SellRequestDetailDTO> 
 export async function respondToSellOffer(
   id: string,
   decision: 'accept' | 'reject',
+  /** §CREDITO-TIENDA §6: solo se manda si la oferta trae crédito (sin él, el cuerpo de siempre; default `spei`). */
+  payoutMethod?: SellPayoutMethod,
 ): Promise<SellOfferResponseDTO> {
   if (!(MOCKS_BUILD && config.useMocks)) {
     return apiRequest<SellOfferResponseDTO>(`/buylist/requests/${id}/offer-response`, {
       method: 'POST',
-      body: { decision },
+      body: { decision, ...(payoutMethod ? { payoutMethod } : {}) },
     });
   }
+  if (payoutMethod) mockCredit.setMethod(id, payoutMethod);
   // MOCK: replica la TABLA DE TRANSICIÓN del contrato §6, incluidos sus dos `409`. La rama del
   // plazo vencido la decide el SERVIDOR FALSO (no la pantalla): es exactamente el reparto de
   // responsabilidades del backend real.
@@ -5460,7 +5496,7 @@ export async function getPublicBounties(): Promise<PublicBountiesResponse> {
   if (!(MOCKS_BUILD && config.useMocks)) {
     return apiRequest<PublicBountiesResponse>('/buylist/bounties');
   }
-  return delay(fx.mockPublicBounties());
+  return delay(mockCredit.bounties(fx.mockPublicBounties()));
 }
 
 // ---------- v1.62/v1.62.1 · CONSOLA DE BOUNTIES (M2 › Bounties, §M2-B / §28) ----------
@@ -5843,7 +5879,7 @@ export async function getAdminBuylist(
   mockMesaVersion.mockMesaVersionSeed(fx.mockAdminBuylist);
   mockMesaAlza.mockMesaAlzaSeed(fx.mockAdminBuylist);
   let data = mockPatternAdminRows(
-    fx.mockAdminBuylist.map((r) => fx.mockAdminBuylistDTO({ ...r, seller: r.seller ?? mockSellerFor(r.userId) })),
+    fx.mockAdminBuylist.map((r) => mockCredit.adminRow(fx.mockAdminBuylistDTO({ ...r, seller: r.seller ?? mockSellerFor(r.userId) }))),
   );
   if (filters.status) {
     const set = new Set(filters.status.split(',').map((s) => s.trim()).filter(Boolean));
@@ -7820,9 +7856,9 @@ export async function resetUserPassword(id: string): Promise<ResetPasswordRespon
  * decide `hard` (borrado total, sin historial económico) o `soft` (anonimizado, conserva
  * historial). El front muestra el `mode` resultante. 409 CANNOT_DELETE_SELF si es uno mismo.
  */
-export async function deleteUser(id: string): Promise<DeleteUserResponse> {
+export async function deleteUser(id: string, opts?: { forfeitStoreCredit?: boolean }): Promise<DeleteUserResponse> {
   if (!(MOCKS_BUILD && config.useMocks)) {
-    return apiRequest<DeleteUserResponse>(`/admin/users/${id}`, { method: 'DELETE' });
+    return apiRequest<DeleteUserResponse>(`/admin/users/${id}${opts?.forfeitStoreCredit ? '?forfeitStoreCredit=true' : ''}`, { method: 'DELETE' });
   }
   // MOCK: un usuario con historial económico (órdenes/buylist) cae en soft; el resto hard.
   const detail = fx.mockAdminUserDetail(id);
@@ -8148,7 +8184,7 @@ export async function getPnl(range: FinanceRange = {}): Promise<PnlDTO> {
     return apiRequest<PnlDTO>('/admin/finance/pnl', { query: { from: range.from, to: range.to, kind: range.from && range.to ? range.kind : undefined } });
   }
   // Modo demo (F2a): servidor falso con `period/previousPeriod/comparison` del MISMO tramo (`mock/period-compare.ts`).
-  return delay(mockPnlWithComparison(fx.mockPnl, range));
+  return delay(mockCredit.pnl(mockPnlWithComparison(fx.mockPnl, range)));
 }
 
 /**

@@ -166,6 +166,9 @@ export const ORDER_FIELD_CLASS: Record<string, OrderFieldClass> = {
   discount: 'client',
   feeConvention: 'client', // §D9: lo usa el front hoy; ⛔ `stripeFeeCents` no sale
   shippingFeeCents: 'client',
+  storeCredit: 'client', // §CREDITO-TIENDA §6: cómo pagó (crédito / tarjeta)
+  refundTotals: 'excluded', // §CREDITO-TIENDA §6: solo panel (agregado de lo devuelto; el cliente lee `refunds[]`)
+  refundPreview: 'excluded', // §CREDITO-TIENDA §6: solo panel (lo que devolvería «Reembolsar»)
   paymentMethod: 'client',
   payment: 'client',
   speiReceivedCents: 'client',
@@ -277,10 +280,14 @@ export const ORDER_CLASS_BY_PATH: Record<string, Record<string, OrderFieldClass>
   // y `clientRefundOf` ya no los emite); un reembolso POSTERIOR a la entrega (`item_delivered`) no es faltante y conserva `kind`/`reason`.
   'items[].refund': {
     ...allClient('amountCents', 'refundedAt', 'kind', 'reason'),
+    // §CREDITO-TIENDA: lo trae el DTO del panel; el cliente lee el reparto en `refunds[]`.
+    creditCents: 'excluded',
+    cardCents: 'excluded',
     id: 'excluded', status: 'excluded', requestedAt: 'excluded', requestedBy: 'excluded', submittedAt: 'excluded', succeededAt: 'excluded', failedAt: 'excluded', failureCode: 'excluded', missingReason: 'excluded', deliveredReason: 'excluded',
   },
   'items[].replacement': { status: 'excluded', reason: 'excluded', refund: 'excluded' },
   'items[].replacement.refund': { amountCents: 'excluded', byTransferCents: 'excluded', transferStatus: 'excluded' },
+  storeCredit: allClient('appliedCents', 'cardCents'),
   payment: allClient('kind', 'clabe', 'bankName', 'reference', 'amountCents', 'amountRemainingCents', 'expiresAt', 'hostedInstructionsUrl'),
   pickup: allClient('address', 'whatsappUrl'),
   vaultStatus: allClient('status', 'label', 'cancelReason'),

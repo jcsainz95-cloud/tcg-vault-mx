@@ -27,6 +27,7 @@ import { PnlByLine } from './PnlByLine';
 import { Consolidated } from './Consolidated';
 import { FinanceQuestions } from './FinanceQuestions';
 import { CardShowIvaNote, CardShowSection, CardShowStatement } from './CardShowPnl';
+import { FinanceCredit } from '@/components/domain/store-credit/FinanceCredit';
 import { FixedCosts } from './FixedCosts';
 import { ReportHeadline } from '@/components/reports/ReportHeadline';
 import { PnlFigures } from '@/components/reports/PnlFigures';
@@ -226,6 +227,8 @@ export function M7View({ initialPeriod = periodFor('month'), initialNotice = nul
           </QueryState>
           {/* §CARDSHOW-BOLETOS E4 §5: a la vista, de la MISMA consulta `finance-pnl`; sin `cardShow` no pinta nada. */}
           <CardShowSection data={pnl.data?.cardShow} />
+          {/* §CREDITO-TIENDA §8: total pendiente y crédito del periodo; sin campos o en cero no pinta nada. */}
+          <FinanceCredit pnl={pnl.data} />
           <FinanceQuestions query={lines} />
           <Consolidated />
           <TableFold id="pnl-lines" label={tk('foldLines')}>

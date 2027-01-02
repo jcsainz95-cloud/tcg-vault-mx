@@ -492,6 +492,10 @@ export const mockReferenceByCardId: Record<string, number | null> = {
 
 // ---- M10: Config (diales). Va ANTES del catálogo porque el catálogo DERIVA de estos diales. ----
 export let mockSettings: SettingsDTO = {
+  // §CREDITO-TIENDA §5: semillas (nace apagado).
+  storeCreditEnabled: 'off',
+  storeCreditBonusPct: 10,
+  storeCreditScope: ['raw'],
   // §PRECIO-EVIDENCIA: mismo valor por defecto que el servidor.
   priceEvidenceMode: 'shadow',
   // MOCK §IDS.7: seed del contrato (75). El simulador no re-precia el español al moverlo (los precios de `c-ids-*` son literales).

@@ -41,6 +41,7 @@ import {
 import { SettingsService } from '../settings/settings.service';
 import { SettingKey } from '../settings/settings.constants';
 import { NON_FAILED, PaymentRefundDTO, RefundLedgerService } from '../payments/refunds/refund-ledger.service';
+import { refundCreditContext, splitSequence } from '../payments/refunds/refund-credit';
 import { ManualRefundDTO, ManualRefundService } from '../payments/refunds/manual-refund.service';
 import { assertCapturedAmountWithinLimits, refundConfirmationOf, refundReferenceOf } from '../payments/refunds/refund-reference';
 import { ShipPreparationStateDTO, ShipmentPrepService, CustomerRefDTO } from '../shipments/shipment-prep.service';
@@ -146,6 +147,8 @@ export interface CaseRefundPreviewDTO {
   shipmentFeeCents: number;
   stripeCents: number | null;
   manualCents: number | null;
+  /** §CREDITO-TIENDA §4: la parte de `amountCents` que vuelve como crédito (`stripeCents`/`manualCents` ya la excluyen). */
+  creditCents: number | null;
   closesShipment: boolean;
   customerHasClabe: boolean;
 }
@@ -706,9 +709,16 @@ export class ReplacementCaseService {
     return refundConfirmationOf(a, plan);
   }
 
-  private splitOf(a: number, plan: RefundPlan): { stripe: number; manual: number } {
-    const stripe = Math.min(a, plan.stripeAvailableCents);
-    return { stripe, manual: a - stripe };
+  /**
+   * Las dos FILAS (`stripeRow`, `manualRow`, montos totales) y, de cada una, lo que de verdad va a tarjeta (`stripe`) y a
+   * SPEI (`manual`); en una compra pagada con crédito el resto es `credit` (§CREDITO-TIENDA §4, el mismo reparto que
+   * hacen `createRows`/`createRow` al crear las filas).
+   */
+  private async splitOf(db: Db, orderId: string, a: number, plan: RefundPlan) {
+    const stripeRow = Math.min(a, plan.stripeAvailableCents);
+    const manualRow = a - stripeRow;
+    const [s, m] = splitSequence(await refundCreditContext(db as Tx, orderId), [stripeRow, manualRow]);
+    return { stripeRow, manualRow, stripe: s.cardCents, manual: m.cardCents, credit: s.creditCents + m.creditCents };
   }
 
   /** Previsualización: mismo cuerpo que el verbo hasta el paso 9, sin candados ni escrituras. */
@@ -738,15 +748,16 @@ export class ReplacementCaseService {
       customerHasClabe: plan.customerHasClabe,
     };
     if (amountCents === null) {
-      return { amountCents: null, confirmation: null, caseStripeCents: null, stripeCents: null, manualCents: null, ...base };
+      return { amountCents: null, confirmation: null, caseStripeCents: null, stripeCents: null, manualCents: null, creditCents: null, ...base };
     }
-    const split = this.splitOf(amountCents, plan);
+    const split = await this.splitOf(this.prisma, c.originOrderItem!.order.id, amountCents, plan);
     return {
       amountCents,
       confirmation: this.confirmationOf(amountCents, plan),
       caseStripeCents: split.stripe,
       stripeCents: split.stripe + plan.shipmentFeeCents,
       manualCents: split.manual,
+      creditCents: split.credit,
       ...base,
     };
   }
@@ -785,7 +796,7 @@ export class ReplacementCaseService {
       const A = body.amountCents;
       const confirmation = assertCapturedAmountWithinLimits(A, plan, body.confirmAboveReference);
       // 8. reparto y cierre.
-      const split = this.splitOf(A, plan);
+      const split = await this.splitOf(tx, c.originOrderItem!.order.id, A, plan);
       const stripeTotal = split.stripe + plan.shipmentFeeCents;
       // 9. lo que el súper-admin vio.
       if (body.expectedStripeCents !== stripeTotal || body.expectedManualCents !== split.manual) {
@@ -794,11 +805,11 @@ export class ReplacementCaseService {
       // 10. escrituras.
       const origin = c.originOrderItem!;
       const compA = caseRefundComponents(A, plan.ctx);
-      const compStripe = caseRefundComponents(split.stripe, plan.ctx);
+      const compStripe = caseRefundComponents(split.stripeRow, plan.ctx);
       const compManual: RefundComponents = subtractRefundComponents(compA, compStripe);
       const refundIds: string[] = [];
       let refundId: string | null = null;
-      if (split.stripe > 0) {
+      if (split.stripeRow > 0) {
         let rows: PaymentRefund[];
         try {
           rows = await this.ledger.createRows(
@@ -818,7 +829,7 @@ export class ReplacementCaseService {
       }
       const manualIds: string[] = [];
       let manualRefundId: string | null = null;
-      if (split.manual > 0) {
+      if (split.manualRow > 0) {
         try {
           const mr = await this.manual.createRow(
             tx,
@@ -862,6 +873,7 @@ export class ReplacementCaseService {
         aboveRefConfirmed: confirmation === 'reinforced',
         stripeCents: split.stripe,
         manualCents: split.manual,
+        ...(split.credit > 0 ? { creditCents: split.credit } : {}),
         shipmentFeeCents: plan.shipmentFeeCents,
         refundId,
         manualRefundId,

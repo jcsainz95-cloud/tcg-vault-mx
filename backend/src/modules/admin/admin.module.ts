@@ -31,6 +31,7 @@ import { DashboardShippingService } from './dashboard-shipping.service';
 import { SalesAnalyticsModule } from '../sales-analytics/sales-analytics.module';
 // v1.113⟨portada⟩ (§DYN.2.5): `dataHealth.featuredRotation` lee `FeaturedService`.
 import { CatalogModule } from '../catalog/catalog.module';
+import { StoreCreditModule } from '../store-credit/store-credit.module';
 
 @Module({
   // UploadsModule provee UploadsService para purgar la imagen de INE al borrar un usuario (M6).
@@ -41,7 +42,7 @@ import { CatalogModule } from '../catalog/catalog.module';
   // 💰 D2f (§19.13, §19.29.9): M10 «Envíos» (`AdminShippingController`: empaques, catálogos, saldo) con el puerto del
   // proveedor (`ShippingProviderModule`, solo `import`); `SpendAlertsModule` da además la lectura de saldo cacheada del tablero.
   // 💰 §AN (API_CONTRACT §15): `SalesAnalyticsModule` para las rutas `admin/reports/sales*`.
-  imports: [PricingModule, UploadsModule, AuthModule, ShipmentsModule, UsersModule, SpendAlertsModule, ShippingProviderModule, SalesAnalyticsModule, CatalogModule, MarketingModule],
+  imports: [PricingModule, UploadsModule, AuthModule, ShipmentsModule, UsersModule, SpendAlertsModule, ShippingProviderModule, SalesAnalyticsModule, CatalogModule, MarketingModule, StoreCreditModule],
   providers: [AdminService, ReportsFinanceService, FixedCostsService, ReportSettingsService, ReportsAService, HeadlineService, ShippingConfigService, DashboardShippingService, CustomerNotesService, CustomerOverviewService],
   // §LECTURA: `LecturaModule` llama a los MISMOS servicios del panel (paridad por construcción).
   exports: [AdminService, FixedCostsService],

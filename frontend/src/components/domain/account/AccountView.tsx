@@ -18,6 +18,7 @@ import { KycSection } from './KycSection';
 import { PasswordSection } from './PasswordSection';
 import { SessionSection } from './SessionSection';
 import { WishlistSection } from './WishlistSection';
+import { hasStoreCredit, StoreCreditAccountSection, useMyStoreCredit } from './StoreCreditSection';
 import { SectionError, type AccountSectionId } from './SectionShell';
 
 export type AccountSurface = 'storefront' | 'admin';
@@ -59,12 +60,16 @@ export function AccountView({ surface }: { surface: AccountSurface }) {
     retry: false,
   });
   const showWishlist = !!user && !staff;
+  // §CREDITO-TIENDA: sin saldo ni movimientos (o servidor anterior: 404) no hay sección.
+  const credit = useMyStoreCredit(ready && !!user && !staff);
+  const showCredit = !staff && hasStoreCredit(credit.data);
+  const tCredit = useTranslations('storeCredit.account');
   const sections = useMemo(() => {
     const base = sectionsForRole(staff, hasEmail);
     if (!showWishlist) return base;
     const i = base.indexOf('addresses');
-    return [...base.slice(0, i + 1), 'wishlist' as const, ...base.slice(i + 1)];
-  }, [staff, hasEmail, showWishlist]);
+    return [...base.slice(0, i + 1), 'wishlist' as const, ...(showCredit ? (['credit'] as const) : []), ...base.slice(i + 1)];
+  }, [staff, hasEmail, showWishlist, showCredit]);
   const [hash, setHash] = useState<string>('');
 
   // Anclajes (`#profile`, `#password`…): al llegar con hash la sección recibe el foco (tabIndex=-1,
@@ -113,7 +118,7 @@ export function AccountView({ surface }: { surface: AccountSurface }) {
                     active === id ? 'text-text' : 'text-muted hover:text-text',
                   )}
                 >
-                  {sectionTitle(id, t, tWishlist)}
+                  {id === 'credit' ? tCredit('title') : sectionTitle(id, t, tWishlist)}
                 </a>
               </li>
             ))}
@@ -149,6 +154,7 @@ export function AccountView({ surface }: { surface: AccountSurface }) {
               onRetry={() => wishlist.refetch()}
             />
           )}
+          {sections.includes('credit') && credit.data && <StoreCreditAccountSection first={credit.data} />}
           {sections.includes('billing') && <BillingSection accountEmail={user.email ?? ''} />}
           {sections.includes('kyc') && <KycSection />}
           {sections.includes('password') && <PasswordSection user={user} />}
@@ -160,7 +166,7 @@ export function AccountView({ surface }: { surface: AccountSurface }) {
 }
 
 function sectionTitle(
-  id: AccountSectionId,
+  id: Exclude<AccountSectionId, 'credit'>,
   t: ReturnType<typeof useTranslations<'account'>>,
   tWishlist: ReturnType<typeof useTranslations<'wishlist'>>,
 ): string {

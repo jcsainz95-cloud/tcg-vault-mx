@@ -46,6 +46,8 @@ export interface BuylistRequestItem {
 }
 
 export interface BuylistKycFormProps {
+  /** §CREDITO-TIENDA C2: `quote-policy` ofrece crédito ⇒ los textos de la CLABE no prometen solo SPEI. */
+  storeCreditOn?: boolean;
   /** items del carrito ya expandidos por cantidad (≥1). */
   items: BuylistRequestItem[];
   /** se invoca con el id de la solicitud creada (para refrescar la lista / cerrar). */
@@ -108,6 +110,7 @@ type FailureAnchor = 'clabe' | 'address' | 'notice';
  * muestra el aviso con CTA de reenvío y deshabilita el envío ANTES del 403.
  */
 export function BuylistKycForm({
+  storeCreditOn = false,
   items,
   pendingCardCount = 0,
   onCreated,
@@ -123,6 +126,7 @@ export function BuylistKycForm({
 }: BuylistKycFormProps) {
   const t = useTranslations('buylist');
   const tine = useTranslations('ine');
+  const tSell = useTranslations('storeCredit.sell');
   const tcap = useTranslations('buylistCap');
   const locale = useLocale() as AppLocale;
   const getErrorMessage = useErrorMessage();
@@ -420,7 +424,7 @@ export function BuylistKycForm({
         /* Un clic (de hecho cero): por defecto se reusa la CLABE ya registrada. */
         <div className="flex flex-col gap-2">
           <p className="eyebrow">{t('clabeSectionTitle')}</p>
-          <p className="text-sm text-text">{t('clabeStoredSelected', { masked: clabeMasked ?? '' })}</p>
+          <p className="text-sm text-text">{storeCreditOn ? tSell('clabeStoredSelected', { masked: clabeMasked ?? '' }) : t('clabeStoredSelected', { masked: clabeMasked ?? '' })}</p>
           <button
             type="button"
             onClick={() => setUseStoredClabe(false)}
@@ -433,7 +437,7 @@ export function BuylistKycForm({
         <div ref={clabeRef} tabIndex={-1} className="flex flex-col gap-2 outline-none">
           <Input
             label={t('clabeLabel')}
-            hint={clabeMasked ? t('clabeOnFileHint', { masked: clabeMasked }) : t('clabeHint')}
+            hint={clabeMasked ? t('clabeOnFileHint', { masked: clabeMasked }) : storeCreditOn ? tSell('clabeHint') : t('clabeHint')}
             error={clabeError ?? undefined}
             inputMode="numeric"
             maxLength={18}

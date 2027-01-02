@@ -33,6 +33,8 @@ import { SettingKey } from '../../settings/settings.constants';
 import { readFrozenCardFacts } from '../../orders/order-item-card';
 import { orderRefundedTemplate } from '../../orders/mail/order-notice.templates';
 import { FullRefundService } from './full-refund.service';
+import { StoreCreditService, storeCreditKeys } from '../../store-credit/store-credit.service';
+import { CHARGE_FULLY_REFUNDED_ACTION, paymentRefundChain, refundCreditContext, splitSequence, ungrantedCreditCents } from './refund-credit';
 import { Av12Params, refundNoticeTemplate } from './mail/refund-notice.templates';
 import { OrderAccessTokenService } from '../../orders/order-access-token.service';
 import { orderMailLinkOf, safeErrorTag } from '../../shipments/guest-mail-link';
@@ -154,6 +156,10 @@ export interface PaymentRefundDTO {
   kind: PaymentRefundKind;
   status: PaymentRefund['status'];
   amountCents: number;
+  /** §CREDITO-TIENDA §6: la parte de `amountCents` que vuelve como crédito (a Stripe va el resto). */
+  creditCents: number;
+  /** §CREDITO-TIENDA: `amountCents − creditCents`, lo que va a la tarjeta. */
+  cardCents: number;
   missingReason: MissingReason | null;
   /** v1.82 (§PNL.2, aditivo): por qué se reembolsó una carta YA ENTREGADA (`item_delivered`); `null` en los demás. */
   deliveredReason: ShippedRefundReason | null;
@@ -197,7 +203,45 @@ export class RefundLedgerService {
     // 🔒 v1.80.12.16 (§M4-SHIP.19.35.1): la liga del invitado en `AV-12` (token nuevo SIN rotar, el MISMO cuerpo que los avisos de
     // envío). `@Optional()` por los tests unitarios legacy; sin él el invitado va sin CTA.
     @Optional() private readonly orderTokens?: OrderAccessTokenService,
+    // §CREDITO-TIENDA: `@Optional()` solo por los unitarios legacy; abonar sin él LANZA (`grantCredit`).
+    @Optional() private readonly storeCredit?: StoreCreditService,
   ) {}
+
+  /**
+   * 💰 §CREDITO-TIENDA §4 — abona la parte en crédito de una fila, en la tx que la pasó a `submitted|succeeded`. Llave
+   * `refund:<id>`: repetir no abona dos veces (y la manual que sustituya a la fila usa la misma).
+   */
+  private async lockOrderForCredit(tx: Tx, row: Pick<PaymentRefund, 'orderId' | 'creditCents'>): Promise<void> {
+    // Orden de candados `Order` → cuenta de crédito: la entrada del libro referencia la orden, y tomar la cuenta antes que
+    // `Order` se interbloquea con el reembolso total. `FOR SHARE` basta y se toma ANTES del CAS de la fila.
+    if (!row.creditCents || !row.orderId) return;
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${row.orderId} FOR SHARE`;
+  }
+
+  private async grantCredit(tx: Tx, row: Pick<PaymentRefund, 'id' | 'orderId' | 'creditCents'>): Promise<void> {
+    if (!row.creditCents || !row.orderId) return;
+    if (!this.storeCredit) throw new Error('StoreCreditService no disponible: no se puede abonar el reembolso');
+    const order = await tx.order.findUniqueOrThrow({ where: { id: row.orderId }, select: { userId: true } });
+    await this.storeCredit.refund(tx, {
+      userId: order.userId as string,
+      // Lo que su cadena ya abonó (faltante re-ofrecido) no se abona otra vez.
+      amountCents: await ungrantedCreditCents(tx, row.orderId, row),
+      idempotencyKey: storeCreditKeys.paymentRefund(row.id),
+      orderId: row.orderId,
+      paymentRefundId: row.id,
+    });
+  }
+
+  /**
+   * (b) — una fila que falla DESPUÉS de que Stripe devolvió todo el cargo: el total no le devolvió su parte en crédito (la contaba
+   * como comprometida) ⇒ se abona aquí, con su llave `refund:<id>` (una sola vez; la manual que la sustituya la hereda).
+   */
+  private async grantCreditOfRowFailedAfterFullRefund(tx: Tx, row: PaymentRefund): Promise<void> {
+    if (!row.creditCents || !row.orderId) return;
+    await this.lockOrderForCredit(tx, row);
+    const full = await tx.auditLog.findFirst({ where: { action: CHARGE_FULLY_REFUNDED_ACTION, entityId: row.orderId }, select: { id: true } });
+    if (full) await this.grantCredit(tx, row);
+  }
 
   // ================================================================ el libro
 
@@ -214,8 +258,17 @@ export class RefundLedgerService {
         throw new Error(`createRows: amountCents must be a positive integer (${r.idempotencyKey})`);
       }
     }
+    // 💰 §CREDITO-TIENDA §4: el reparto, bajo el candado de `Order` de esta tx. Orden sin crédito ⇒ todo 0, como siempre.
+    const credit = new Map<string, number>();
+    for (const orderId of new Set(rows.map((r) => r.orderId).filter((x): x is string => !!x))) {
+      const own = rows.filter((r) => r.orderId === orderId);
+      const chains = own.map((r) => paymentRefundChain({ id: r.idempotencyKey, idempotencyKey: r.idempotencyKey }));
+      const ctx = await refundCreditContext(tx, orderId, { lock: true, reclaim: chains });
+      splitSequence(ctx, own.map((r) => r.components.amountCents), chains).forEach((s, i) => credit.set(own[i].idempotencyKey, s.creditCents));
+    }
     await tx.paymentRefund.createMany({
       data: rows.map((r) => ({
+        creditCents: credit.get(r.idempotencyKey) ?? 0,
         idempotencyKey: r.idempotencyKey,
         kind: r.kind,
         orderId: r.orderId ?? null,
@@ -261,10 +314,15 @@ export class RefundLedgerService {
     return created;
   }
 
-  /** Σ `amountCents` de las filas NO fallidas de una orden (el remanente reembolsable es `total − esto`). */
-  async refundedNonFailedCents(db: Tx | PrismaService, orderId: string): Promise<number> {
+  /**
+   * Lo ya devuelto o comprometido de una orden (el remanente reembolsable es `total − esto`): Σ filas NO fallidas y, en
+   * una orden pagada con crédito (§CREDITO-TIENDA §4), además las manuales vivas y el crédito ya abonado sin fila viva.
+   */
+  async refundedNonFailedCents(db: Tx | PrismaService, orderId: string, reclaim: readonly string[] = []): Promise<number> {
     const agg = await db.paymentRefund.aggregate({ where: { orderId, ...NON_FAILED }, _sum: { amountCents: true } });
-    return agg._sum.amountCents ?? 0;
+    // `reclaim`: el crédito ya abonado de la obligación que se va a reintentar no le resta remanente a ella misma.
+    const ctx = await refundCreditContext(db as Tx, orderId, { reclaim });
+    return (agg._sum.amountCents ?? 0) + (ctx?.extraRows.reduce((a, r) => a + r.amountCents, 0) ?? 0);
   }
 
   // ================================================================ el tope (§M4-SHIP.8)
@@ -338,6 +396,12 @@ export class RefundLedgerService {
       if (row.status !== 'requested') return { kind: 'not_requested', row };
       return { kind: 'in_progress', attemptStartedAt: row.attemptStartedAt ?? now };
     }
+    // 💰 §CREDITO-TIENDA §4: a Stripe va lo que NO es crédito. Parte Stripe 0 ⇒ sin llamada (ni PaymentIntent): la
+    // fila va `requested → succeeded` por la MISMA tx de confirmación.
+    const stripeCents = row.amountCents - (row.creditCents ?? 0);
+    if (stripeCents === 0) {
+      return { kind: 'done', row: await this.applyStripeOutcome(row, null, 'succeeded', actor) };
+    }
     const paymentIntentId = row.shipmentRequest?.stripePaymentIntentId ?? row.order?.stripePaymentIntentId ?? null;
     if (!paymentIntentId) {
       const failed = await this.markFailed(row.id, 'no_payment_intent', actor);
@@ -358,7 +422,7 @@ export class RefundLedgerService {
       if (!stripeId) {
         const created = await this.stripe.createRefund({
           paymentIntentId,
-          amountCents: row.amountCents,
+          amountCents: stripeCents,
           idempotencyKey: row.idempotencyKey,
           metadata: { paymentRefundId: row.id, key: row.idempotencyKey },
         });
@@ -392,17 +456,20 @@ export class RefundLedgerService {
    */
   private async applyStripeOutcome(
     row: PaymentRefund,
-    stripeId: string,
+    /** `null` ⇔ la fila no tiene parte Stripe (toda en crédito). */
+    stripeId: string | null,
     stripeStatus: string,
     actor: RefundActor | null,
   ): Promise<PaymentRefund> {
     const now = new Date();
     if (stripeStatus === 'failed' || stripeStatus === 'canceled') {
-      return this.markFailed(row.id, `stripe_${stripeStatus}`, actor, stripeId);
+      return this.markFailed(row.id, `stripe_${stripeStatus}`, actor, stripeId ?? undefined);
     }
     const succeeded = stripeStatus === 'succeeded';
     const closedShipmentIds: string[] = [];
     const result = await this.prisma.$transaction(async (tx) => {
+      // `order_full` no: su pasada toma envíos → piezas → `Order FOR UPDATE` y abona ya con ese candado.
+      if (row.kind !== 'order_full') await this.lockOrderForCredit(tx, row);
       const cas = await tx.paymentRefund.updateMany({
         where: { id: row.id, status: 'requested' },
         data: {
@@ -413,7 +480,12 @@ export class RefundLedgerService {
           attemptStartedAt: null,
         },
       });
-      if (cas.count !== 1 || row.kind !== 'order_full' || !row.orderId) return { notify: false };
+      if (cas.count !== 1) return { notify: false };
+      // §CREDITO-TIENDA: el abono va AL FINAL (orden de candados: filas del llamador → cuenta de crédito).
+      if (row.kind !== 'order_full' || !row.orderId) {
+        await this.grantCredit(tx, row);
+        return { notify: false };
+      }
       // 🔒 v1.80.7 (§M4-SHIP.18.2 M5, punto 17 · techlead) — EL ORDEN DEL WEBHOOK, un solo orden en los dos escritores:
       // (3) `onFullRefund` toma envíos → piezas → `Order FOR UPDATE` y sella; (4) `Order → refunded` BAJO ese mismo
       // candado. Antes (4) iba antes de (3): esta tx sostenía `Order` mientras pedía el retiro, y `prepared` de un
@@ -447,6 +519,7 @@ export class RefundLedgerService {
           );
         }
       }
+      await this.grantCredit(tx, row);
       return { notify: transitioned.count === 1 };
     });
     // 💰 §M4-SHIP.19.8: la guía de los envíos cerrados se cancela en Skydropx DESPUÉS del commit (best-effort).
@@ -483,6 +556,7 @@ export class RefundLedgerService {
       await reopenMissingOfferAfterFailure(tx, row.idempotencyKey);
       // §2.6j: un total M3 que falla no dejó obligaciones tras el total.
       if (row.kind === 'order_full' && row.orderId) await unmarkOwedAfterFailedTotal(tx, row.orderId);
+      await this.grantCreditOfRowFailedAfterFullRefund(tx, row);
     });
     // PROJECTION-EXEMPT: fila INTERNA del libro; todo caller proyecta con `toDtos` antes de responder.
     return this.prisma.paymentRefund.findUniqueOrThrow({ where: { id: refundId } });
@@ -500,9 +574,15 @@ export class RefundLedgerService {
     }
     const now = new Date();
     if (refund.status === 'succeeded') {
-      await this.prisma.paymentRefund.updateMany({
-        where: { id: refundId, status: { in: ['requested', 'submitted'] } },
-        data: { status: 'succeeded', stripeRefundId: refund.id, submittedAt: now, succeededAt: now, attemptStartedAt: null },
+      await this.prisma.$transaction(async (tx) => {
+        const pre = await tx.paymentRefund.findUnique({ where: { id: refundId }, select: { orderId: true, creditCents: true } });
+        if (pre) await this.lockOrderForCredit(tx, pre);
+        const cas = await tx.paymentRefund.updateMany({
+          where: { id: refundId, status: { in: ['requested', 'submitted'] } },
+          data: { status: 'succeeded', stripeRefundId: refund.id, submittedAt: now, succeededAt: now, attemptStartedAt: null },
+        });
+        if (cas.count !== 1) return;
+        await this.grantCredit(tx, await tx.paymentRefund.findUniqueOrThrow({ where: { id: refundId } }));
       });
       // BWA-94: el paso a `succeeded` es lo que dispara el AV-12 (sello `customerNotifiedAt`: una vez por reembolso; best-effort).
       await this.notifyCustomer([refundId]);
@@ -533,6 +613,7 @@ export class RefundLedgerService {
         });
         await reopenMissingOfferAfterFailure(tx, row.idempotencyKey);
         if (row.kind === 'order_full' && row.orderId) await unmarkOwedAfterFailedTotal(tx, row.orderId);
+        await this.grantCreditOfRowFailedAfterFullRefund(tx, row);
       });
     }
   }
@@ -789,6 +870,7 @@ export class RefundLedgerService {
           nothingShips,
           variant: isCase ? 'case_refund' : isDelivered ? 'item_delivered' : 'item_missing',
           totalCents: group.reduce((a, r) => a + r.amountCents, 0),
+          creditCents: group.reduce((a, r) => a + (r.creditCents ?? 0), 0),
           ...(first.order?.paymentMethod === 'spei' ? { viaSpei: true } : {}),
           // 🔒 v1.80.12.16 (§19.35.1): el CTA de un PEDIDO lo resuelve el MISMO cuerpo que los avisos de envío — sello ganado
           // (`customerNotifiedAt`) y destinatario presentes ⇒ registrado/reclamado `orders/<id>`, invitado token SIN rotar,
@@ -852,9 +934,12 @@ export class RefundLedgerService {
         this.logger.warn(`AV-3 omitido para ${orderId}: sin destinatario`);
         return;
       }
+      // §CREDITO-TIENDA §8: el desglose sale del libro de crédito (incluye parciales previos y el total del panel).
+      const back = await this.prisma.storeCreditEntry?.aggregate?.({ where: { orderId, kind: 'devolucion' }, _sum: { amountCents: true } });
+      const creditCents = Math.min(back?._sum.amountCents ?? 0, order.totalCents);
       await this.mail.send({
         ...orderRefundedTemplate(
-          { orderId, orderNumber: order.orderNumber ?? '', totalCents: order.totalCents, vault: order.fulfillmentMode === 'vault', viaSpei: order.paymentMethod === 'spei' },
+          { orderId, orderNumber: order.orderNumber ?? '', totalCents: order.totalCents, ...(creditCents > 0 ? { creditCents } : {}), vault: order.fulfillmentMode === 'vault', viaSpei: order.paymentMethod === 'spei' },
           recipient.locale,
         ),
         to: recipient.email,
@@ -879,6 +964,8 @@ export class RefundLedgerService {
       kind: r.kind,
       status: r.status,
       amountCents: r.amountCents,
+      creditCents: r.creditCents ?? 0,
+      cardCents: r.amountCents - (r.creditCents ?? 0),
       missingReason: r.missingReason,
       deliveredReason: r.deliveredReason ?? null,
       requestedAt: r.createdAt.toISOString(),

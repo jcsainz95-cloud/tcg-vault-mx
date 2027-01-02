@@ -42,6 +42,8 @@ export interface RefundRef {
   channel: 'card' | 'spei';
   status: 'requested' | 'submitted' | 'succeeded' | 'failed' | 'pending' | 'paid' | 'cancelled';
   amountCents: number;
+  /** §CREDITO-TIENDA: la parte de `amountCents` que vuelve como crédito (`channel` = por dónde va el resto). */
+  creditCents: number;
   orderId: string | null;
   createdAt: string;
 }
@@ -134,14 +136,14 @@ export class CustomerOverviewService {
           where: paymentRefundOfCustomer(userId),
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: REFUND_LIST,
-          select: { id: true, status: true, amountCents: true, orderId: true, createdAt: true },
+          select: { id: true, status: true, amountCents: true, creditCents: true, orderId: true, createdAt: true },
         }),
         mrGroups: await tx.manualRefund.groupBy({ by: ['status'], orderBy: { status: 'asc' }, where: { customerUserId: userId }, _count: { _all: true }, _sum: { amountCents: true } }),
         mrRows: await tx.manualRefund.findMany({
           where: { customerUserId: userId },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: REFUND_LIST,
-          select: { id: true, status: true, amountCents: true, orderId: true, createdAt: true },
+          select: { id: true, status: true, amountCents: true, creditCents: true, orderId: true, createdAt: true },
         }),
         // Misma regla que `ownedItems` de `GET /:id` (sin filtro de estado): el valor sale de la MISMA puerta de patrimonio.
         items: await tx.inventoryItem.findMany({
@@ -191,8 +193,8 @@ export class CustomerOverviewService {
     }
 
     const refundItems: RefundRef[] = [
-      ...prRows.map((r) => ({ id: r.id, channel: 'card' as const, status: r.status, amountCents: r.amountCents, orderId: r.orderId, createdAt: r.createdAt })),
-      ...mrRows.map((r) => ({ id: r.id, channel: 'spei' as const, status: r.status, amountCents: r.amountCents, orderId: r.orderId, createdAt: r.createdAt })),
+      ...prRows.map((r) => ({ id: r.id, channel: 'card' as const, status: r.status, amountCents: r.amountCents, creditCents: r.creditCents ?? 0, orderId: r.orderId, createdAt: r.createdAt })),
+      ...mrRows.map((r) => ({ id: r.id, channel: 'spei' as const, status: r.status, amountCents: r.amountCents, creditCents: r.creditCents ?? 0, orderId: r.orderId, createdAt: r.createdAt })),
     ]
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1))
       .slice(0, REFUND_LIST)

@@ -164,6 +164,11 @@ export function SalesSummary({ data }: { data: SalesReportDTO }) {
                       spei: fm(tt.refunds.byChannel.spei.amountCents),
                     })}
                   </span>
+                  {!!tt.refunds.byChannel.credit?.count && (
+                    <span data-testid="sales-refunds-credit">
+                      {t('card.refundsCredit', { amount: fm(tt.refunds.byChannel.credit.amountCents) })}
+                    </span>
+                  )}
                   <span>{t('card.refundsNet', { amount: fm(tt.refunds.netCents) })}</span>
                 </>
               )}

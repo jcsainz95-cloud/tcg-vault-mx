@@ -160,7 +160,7 @@ export class SalesAnalyticsService {
     const [orders, refunds, buylist, pnl] = await Promise.all([
       this.ordersIn(range),
       refundRowsInPeriod(this.prisma, range),
-      this.prisma.sellRequest.findMany({ where: { status: 'pagada', paidAt: range }, select: { paidAt: true, payoutNetCents: true } }),
+      this.prisma.sellRequest.findMany({ where: { status: 'pagada', paidAt: range }, select: { paidAt: true, payoutNetCents: true, payoutCreditNetCents: true } }),
       pnlBuckets(this.prisma, range, keyOf),
     ]);
     const buckets = bucketsOf(from, to, groupBy);
@@ -181,8 +181,10 @@ export class SalesAnalyticsService {
       addRefund(total, r);
     }
     for (const s of buylist) {
-      addBuylist(accOf(s.paidAt), s.payoutNetCents ?? null);
-      addBuylist(total, s.payoutNetCents ?? null);
+      // §CREDITO-TIENDA §3: lo entregado al vendedor = efectivo + crédito (`null` sigue contándose aparte).
+      const delivered = s.payoutNetCents == null ? null : s.payoutNetCents + (s.payoutCreditNetCents ?? 0);
+      addBuylist(accOf(s.paidAt), delivered);
+      addBuylist(total, delivered);
     }
     for (const b of buckets) accs.get(b.from)!.pnl = pnl.get(b.from) ?? zeroPnl();
     // TD-AN-6: la misma comprobación que `accOf` — una llave de `pnlBuckets` fuera de los cubos es un defecto nuestro, y el

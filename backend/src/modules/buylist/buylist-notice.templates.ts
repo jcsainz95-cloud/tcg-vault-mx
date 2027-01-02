@@ -371,5 +371,49 @@ export function sellPaidTemplate(
   };
 }
 
+export interface SellCreditGrantedParams {
+  folio: string;
+  /** La columna persistida `payoutCreditNetCents`: lo que entró al saldo. */
+  creditCents: number;
+  portalUrl?: string;
+}
+
+/** §CREDITO-TIENDA §8/§9 — «abonamos tu crédito». ⛔ Nunca habla de depósitos ni transferencias. */
+export function sellCreditGrantedTemplate(params: SellCreditGrantedParams, name: string, locale?: string | null): MailMessage {
+  const l = normalizeLocale(locale);
+  const en = l === 'en';
+  const amount = money(params.creditCents, l);
+  const title = en ? `We added ${amount} to your store credit` : `Abonamos ${amount} a tu crédito`;
+  const intro = en
+    ? "Your sell request is settled: the amount is now in your store credit. Store credit never expires and can't be exchanged for cash."
+    : 'Tu solicitud de venta quedó liquidada: el importe ya está en tu crédito en tienda. El crédito no vence y no se cambia por dinero.';
+  const netLabel = en ? 'ADDED TO YOUR CREDIT' : 'ABONADO A TU CRÉDITO';
+  const ctaLabel = en ? 'GO TO MY REQUEST' : 'IR A MI SOLICITUD';
+  const hello = `${en ? 'Hi' : 'Hola'} ${name}:`;
+  return {
+    to: '',
+    subject: `${BRAND} — ${title}`,
+    html: mailShell({
+      locale: l,
+      title,
+      preheader: `${netLabel}: ${amount}`,
+      blocks: [
+        eyebrowRow(en ? 'YOUR SELL REQUEST' : 'TU SOLICITUD DE VENTA', params.folio),
+        headingRow(title, 22),
+        spacerRow(24),
+        proseRow(hello),
+        spacerRow(16),
+        proseRow(intro),
+        spacerRow(24),
+        totalsRows([], { label: netLabel, amount }),
+        spacerRow(32),
+        ...(params.portalUrl ? [ctaRows(params.portalUrl, ctaLabel, 'ink')] : []),
+      ],
+      footerWhy: sellRequestFooterWhy(en),
+    }),
+    text: [hello, '', title, '', intro, '', `${netLabel}: ${amount}`, ...(params.portalUrl ? ['', params.portalUrl] : []), '', BRAND].join('\n'),
+  };
+}
+
 /** Re-export deliberado: los tres avisos usan el MISMO constructor de URL que los seis del ciclo. */
 export { buylistPortalUrl };

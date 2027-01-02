@@ -35,7 +35,7 @@ export class DecksMetaController {
 
   /**
    * Pega una lista: parsea+empareja+valora EN MEMORIA (no persiste) y devuelve la misma forma
-   * `groups`. Rate-limited (`429`). Texto sin líneas válidas ⇒ `422 DECK_LIST_UNPARSEABLE`.
+   * `groups`, más `skippedLines`/`skippedCount` (§PEGAR-LISTA). Rate-limited (`429`). Texto sin líneas válidas ⇒ `422 DECK_LIST_UNPARSEABLE`.
    */
   @Public()
   @Post('paste')

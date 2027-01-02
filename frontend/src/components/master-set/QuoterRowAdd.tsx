@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/Button';
 import { formatMoneyCents } from '@/lib/format';
+import { CreditQuoteLine } from '@/components/domain/store-credit/CreditQuoteLine';
 import type { AppLocale } from '@/i18n/routing';
 import type {
   CardDTO,
@@ -158,7 +159,7 @@ export function QuoterRowAdd({
           ? multi ? `${finishLabel} · ${t('rowInList', { n: enQty })}` : t('rowInList', { n: enQty })
           : multi ? t('rowFinishButton', { finish: finishLabel, price }) : t('rowAdd');
         return (
-          <div key={f.finish} ref={wrapRef} className="flex items-center gap-2" data-finish={f.finish}>
+          <div key={f.finish} ref={wrapRef} className="flex flex-wrap items-center gap-2" data-finish={f.finish}>
             <Button
               variant={enQty > 0 ? 'primary' : 'secondary'}
               size="sm"
@@ -177,6 +178,7 @@ export function QuoterRowAdd({
               {label}
             </Button>
             {enQty > 0 && removeButton(f, 'en')}
+            <CreditQuoteLine cents={f.quote.creditPriceCents} />
           </div>
         );
       })}
