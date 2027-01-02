@@ -93,6 +93,8 @@ describe('§GUIA-FUNCIONES — contenido', () => {
     expect(added).toHaveLength(2);
     const text = added.join(' ');
     expect(text.match(/\d+/g)).toEqual(['37']);
+    // El crédito tiene tope en el valor de mercado: el porcentaje se promete «hasta», nunca seco.
+    expect(text).toContain(locale === 'es' ? 'hasta 37 % más' : 'up to 37% more');
     const quoted = [...text.matchAll(locale === 'es' ? /«([^»]+)»/g : /“([^”]+)”/g)].map((m) => m[1]);
     expect(quoted).toHaveLength(1);
     for (const q of quoted) expect(screen.some((v) => v.includes(q)), q).toBe(true);

@@ -345,12 +345,12 @@ const creditToSell = (pct: number): GuideFeature =>
     [
       [
         'Al aceptar la oferta eliges transferencia o crédito en tienda.',
-        ...(pct > 0 ? [`En crédito recibes ${pct} % más; el monto exacto lo ves en tu oferta.`] : []),
+        ...(pct > 0 ? [`En crédito recibes hasta ${pct} % más; el monto exacto lo ves en tu oferta.`] : []),
         'El crédito no vence y no se cambia por dinero.',
       ].join(' '),
       [
         'When you accept the offer you choose bank transfer or store credit.',
-        ...(pct > 0 ? [`In store credit you get ${pct}% more; you will see the exact amount in your offer.`] : []),
+        ...(pct > 0 ? [`In store credit you get up to ${pct}% more; you will see the exact amount in your offer.`] : []),
         'Store credit never expires and can’t be exchanged for cash.',
       ].join(' '),
     ],

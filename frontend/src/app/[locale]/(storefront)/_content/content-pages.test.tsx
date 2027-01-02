@@ -194,8 +194,8 @@ describe('/como-funciona · crédito en tienda (§CREDITO-TIENDA)', () => {
   const feature = (c: HTMLElement, id: string) => c.querySelector(`[data-guide-feature="${id}"]`);
 
   it.each([
-    ['es', 'Cobra en crédito en tienda', 'Usa tu crédito al pagar', 'En crédito recibes 17 % más', 'Si eliges transferencia'],
-    ['en', 'Get paid in store credit', 'Pay with your store credit', 'In store credit you get 17% more', 'If you choose bank transfer'],
+    ['es', 'Cobra en crédito en tienda', 'Usa tu crédito al pagar', 'En crédito recibes hasta 17 % más', 'Si eliges transferencia'],
+    ['en', 'Get paid in store credit', 'Pay with your store credit', 'In store credit you get up to 17% more', 'If you choose bank transfer'],
   ])('%s encendido: salen vender y comprar con el porcentaje vivo', async (locale, sell, buy, pct, spei) => {
     const fetchSpy = policy({ bonusPct: 17 });
     vi.stubGlobal('fetch', fetchSpy);
