@@ -47,6 +47,7 @@ Las filas se identifican por el valor de su primera columna.
 `pantalla=f` ⇒ siempre `final:true`. Un reembolso o contracargo **no** mueve estas cifras: el pedido sigue en
 `settled|refunded|chargeback` (`marketing-analytics.service.ts:209`, `sales-analytics.service.ts:120`). `final:true`
 significa «ya no se espera cambio», no una garantía.
+**`final:true` no implica que todas las tablas tengan dato** (p. ej. GA4 caído): el lector mira `measured` por tabla y vuelve a pedir lo que falte antes de guardar el día.
 
 ## 5. Invariante
 Para una semana cerrada, la suma de sus 7 días = la semana, **en centavos y conteos**, medida sobre la misma BD:
@@ -54,9 +55,10 @@ Para una semana cerrada, la suma de sus 7 días = la semana, **en centavos y con
 **No** se exige a GA4 (`a5` sesiones y eventos), a promedios (`a2`) ni a personas únicas.
 
 ## 6. Privacidad
-- **Residual** (frase para la PR): «Marketing podrá ver el total de cada día pasado: si un día hubo un solo pedido o
-  una sola solicitud de venta, verá su monto; y restando los pedidos por anuncio, o comparando con las cifras semanales
-  por origen, a veces podrá deducir cuánto fue y de dónde llegó una compra, sin nombres ni datos de la persona». Incluye
+- **Residual** (frase para la PR; aprobado: HECHOS 2027-01-02 01:01 UTC): «Marketing podrá ver el total de cada día
+  pasado: si un día hubo un solo pedido, verá su monto, sus piezas (`a2`) y si quedó un pago sin terminar (`a6`), y lo
+  mismo con una solicitud de venta única; y restando los pedidos por anuncio, o comparando con las cifras semanales por
+  origen, a veces podrá deducir cuánto fue y de dónde llegó una compra, sin nombres ni datos de la persona». Incluye
   que en un día de un pedido, `a5` frente a «Compras (BD)» deja ver si ese comprador aceptó la analítica.
 - **Por qué no hay herencia día→semana:** por día no sale ninguna celda con dimensión (origen, pieza, estado, carta) ni
   ninguna «< 5»; solo totales cuya suma semanal ya era exacta. Las variables de un día no entran en ninguna ecuación con
