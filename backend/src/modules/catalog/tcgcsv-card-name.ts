@@ -4,7 +4,7 @@
  * Marca de origen: prefijo `tcgcsv:` en `externalId` (sin columna nueva; pokemontcg.io nunca usa `:`). ⛔ Ningún
  * `startsWith('tcgcsv:')` suelto en el código: todo pasa por `isTcgcsvOrigin`.
  */
-import { StampType } from '@prisma/client';
+import { Game, StampType } from '@prisma/client';
 import { normalizeMatchText } from '../../common/card-version';
 
 export const TCGCSV_ORIGIN_PREFIX = 'tcgcsv:';
@@ -14,8 +14,21 @@ export function isTcgcsvOrigin(externalId: string | null | undefined): boolean {
   return typeof externalId === 'string' && externalId.startsWith(TCGCSV_ORIGIN_PREFIX);
 }
 
-export const tcgcsvSetExternalId = (groupId: number): string => `${TCGCSV_ORIGIN_PREFIX}${groupId}`;
-export const tcgcsvCardExternalId = (productId: number): string => `${TCGCSV_ORIGIN_PREFIX}${productId}`;
+/**
+ * §MOTOR-CARTAS B1 — Pokémon conserva `tcgcsv:<id>`; los demás juegos producen `tcgcsv:<game>:<id>`: el `externalId` (único) no depende
+ * de que TCGplayer no repita números entre juegos.
+ */
+const originId = (id: number, game: Game): string => `${TCGCSV_ORIGIN_PREFIX}${game === 'pokemon' ? '' : `${game}:`}${id}`;
+export const tcgcsvSetExternalId = (groupId: number, game: Game = 'pokemon'): string => originId(groupId, game);
+export const tcgcsvCardExternalId = (productId: number, game: Game = 'pokemon'): string => originId(productId, game);
+
+/**
+ * §MOTOR-CARTAS B7 — set de PROMOS nacido de TCGCSV (lo puebla su importador y sus reglas de exclusión aplican). Una EXPANSIÓN nacida de
+ * TCGCSV (`tcgcsvKind='expansion'`) se comporta como un set normal. Todo consumidor debe seleccionar `tcgcsvKind` (requerido a propósito).
+ */
+export function isTcgcsvPromoSet(set: { externalId: string | null | undefined; tcgcsvKind: string | null | undefined }): boolean {
+  return isTcgcsvOrigin(set.externalId) && set.tcgcsvKind !== 'expansion';
+}
 
 export type TcgcsvSkipReason =
   | 'no_number'
@@ -257,3 +270,6 @@ export function parseTcgcsvCardName(
 
 /** Formato de un `setId` externo (única definición; hoja del grafo, sin ciclo entre `catalog-sync` y `card-link-repair`). */
 export const SET_ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** §MOTOR-CARTAS B3 — `sync` y `refresh-variants` aceptan además una expansión TCGCSV. */
+export const isSyncableSetId = (setId: string): boolean => SET_ID_PATTERN.test(setId) || /^tcgcsv:\d+$/.test(setId);

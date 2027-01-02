@@ -924,6 +924,14 @@ model PostalCode {
 
 // ============================= CATALOG =============================
 
+// §MOTOR-CARTAS lote 1 (B1): juego de una colección.
+enum Game {
+  pokemon
+  lorcana
+  one_piece
+  riftbound
+}
+
 model CardSet {
   promoLinks    PromoCollectionLink[] @relation("PromoLinkExpansion")
   id            String                @id @default(uuid())
@@ -962,6 +970,10 @@ model CardSet {
   logoUrl       String? // images.logo — el nombre del set dibujado. EL campo de la teja de selección.
   symbolUrl     String? // images.symbol — glifo cuadrado. Se PERSISTE y NO se expone en ningún DTO (§4.39.5).
   createdAt     DateTime              @default(now())
+  // §MOTOR-CARTAS lote 1 (B1): el juego vive SOLO aquí (toda `Card`/`SealedProduct` lo deriva de su set). Ningún DTO lo expone.
+  game          Game                  @default(pokemon)
+  // `null` = set nacido en pokemontcg.io | 'promo' | 'expansion' (los dos últimos nacidos de TCGCSV).
+  tcgcsvKind    String?
 
   cards               Card[]
   // v1.9-set-chart (M-20): serie diaria del valor de mercado agregado del set (gráfica pública del hero).
@@ -972,6 +984,8 @@ model CardSet {
   sealedProducts      SealedProduct[]
   // v1.113⟨portada⟩ (M-93, §DYN.4): bitácora de turnos PSA de este set.
   gradedEstimateScans GradedEstimateSetScan[]
+
+  @@index([game])
 }
 
 // v1.39-sealed-product-module (M-39, P-38, §4.34b): tabla de enlace set → grupo TCGCSV. Rompe el

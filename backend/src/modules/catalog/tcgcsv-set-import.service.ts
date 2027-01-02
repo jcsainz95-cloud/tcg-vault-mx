@@ -269,12 +269,13 @@ export class TcgcsvSetImportService {
       create: {
         ...(abbrKey && !keyTaken ? { ptcgoCode: abbrKey } : {}),
         externalId: tcgcsvSetExternalId(groupId),
+        tcgcsvKind: 'promo',
         name: group.name,
         releaseDate,
         pptSetId: String(groupId),
         tcgcsvGroupId: groupId,
       },
-      update: { name: group.name, ...(releaseDate ? { releaseDate } : {}), pptSetId: String(groupId), tcgcsvGroupId: groupId },
+      update: { tcgcsvKind: 'promo', name: group.name, ...(releaseDate ? { releaseDate } : {}), pptSetId: String(groupId), tcgcsvGroupId: groupId },
       select: { id: true },
     });
 
