@@ -265,11 +265,30 @@ const ofBps = (metric: MetricOf<'pct'>, d: { value: number | null; previous: num
 const filtersText = (t: Tr, f: { line: string; setName: string | null }) =>
   [f.line !== 'all' ? `${t('line')}: ${t(f.line as Key)}` : '', f.setName ? `${t('collection')}: ${f.setName}` : ''].filter(Boolean).join(' · ') || t('noFilters');
 
-/** Las pantallas rotulan sus columnas por semana; en un bloque mensual dicen «mes» (QA-TB-8). */
-const MONTH_LABELS: Record<string, string> = { 'Esta semana': 'Este mes', 'Semana anterior': 'Mes anterior' };
+/**
+ * Las pantallas redactan por semana; en un bloque mensual el libro dice «mes» (QA-TB-8). Solo en ESTE libro: se copia la carga,
+ * las exportaciones de marketing de hoy no cambian. El orden importa (concordancia); «fin de semana» no casa con ninguna.
+ */
+const MONTH_WORDING: [RegExp, string][] = [
+  [/esta semana y la anterior/g, 'este mes y el anterior'],
+  [/Esta semana/g, 'Este mes'],
+  [/esta semana/g, 'este mes'],
+  [/Semana anterior/g, 'Mes anterior'],
+  [/semana anterior/g, 'mes anterior'],
+  [/de la semana/g, 'del mes'],
+];
+const monthly = (v: string) => MONTH_WORDING.reduce((out, [from, to]) => out.replace(from, to), v);
 const monthLabels = (p: ScreenPayload): ScreenPayload => ({
   ...p,
-  tables: p.tables.map((table) => ({ ...table, columns: table.columns.map((c) => ({ ...c, labelEs: MONTH_LABELS[c.labelEs] ?? c.labelEs })) })),
+  tables: p.tables.map((table) => ({
+    ...table,
+    title: monthly(table.title),
+    columns: table.columns.map((c) => ({ ...c, labelEs: monthly(c.labelEs) })),
+    // Las celdas de texto de «Resumen» (r) son frases del servidor; las de otras pantallas pueden ser datos (utm) y no se tocan.
+    rows: p.screen === 'r' ? table.rows.map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v === 'string' ? monthly(v) : v]))) : table.rows,
+    ...(table.notes ? { notes: table.notes.map(monthly) } : {}),
+    ...(table.notMeasuredReason ? { notMeasuredReason: monthly(table.notMeasuredReason) } : {}),
+  })),
 });
 
 @Injectable()

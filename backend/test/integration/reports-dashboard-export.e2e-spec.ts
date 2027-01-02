@@ -14,6 +14,7 @@ import { AdminService } from '../../src/modules/admin/admin.service';
 import { MarketingDashboardService } from '../../src/modules/marketing/marketing-dashboard.service';
 import { MarketingAnalyticsService } from '../../src/modules/marketing/marketing-analytics.service';
 import { MarketingExternalSources } from '../../src/modules/marketing/marketing-external-sources';
+import { resolveMarketingPeriod } from '../../src/modules/marketing/marketing-period';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { Role } from '@prisma/client';
 
@@ -267,6 +268,24 @@ describe('§REPORTES-TABLERO-2 — exportación y Marketing (Postgres)', () => {
     expect(new Set(await labels('month'))).toEqual(new Set(['Este mes', 'Mes anterior']));
     expect(new Set(await labels('week'))).toEqual(new Set(['Esta semana', 'Semana anterior']));
     spy.mockRestore();
+  }, 120000);
+
+  it('QA-TB-8: con los textos REALES de las pantallas, la hoja mensual dice «mes» en títulos, columnas y notas (es/en) y la exportación de hoy no cambia', async () => {
+    const analytics = h.app.get(MarketingAnalyticsService);
+    const texts = async (locale: string, groupBy: string) =>
+      cells(await book((await exporter.build(owner, { report: 'marketing', ...RANGE, groupBy, locale }, NOW)).body))
+        .filter((x) => x.sheet === 'Marketing' && typeof x.value === 'string')
+        .map((x) => x.value as string);
+    const WEEK = /(esta|la) semana|semana anterior/i;
+    for (const locale of ['es', 'en']) {
+      const month = await texts(locale, 'month');
+      expect([locale, month.filter((v) => WEEK.test(v))]).toEqual([locale, []]);
+      expect(month.some((v) => v.endsWith('Cifras del mes'))).toBe(true);
+      expect(month).toEqual(expect.arrayContaining(['Este mes', 'Mes anterior']));
+      expect((await texts(locale, 'week')).some((v) => v.endsWith('Cifras de la semana'))).toBe(true);
+    }
+    const today = await analytics.screen('r', resolveMarketingPeriod({ month: '2021-03' }, NOW), NOW, 'small_cells');
+    expect(today.tables.some((table) => table.title === 'Cifras de la semana')).toBe(true);
   }, 120000);
 
   it('RT-S3: un `setId` con byte nulo o de control ⇒ 400, nunca 500', async () => {
