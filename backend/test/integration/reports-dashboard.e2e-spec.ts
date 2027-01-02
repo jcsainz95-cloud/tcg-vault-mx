@@ -101,7 +101,7 @@ describe('§REPORTES-TABLERO — tableros con dinero real (Postgres)', () => {
     await h?.close();
   });
 
-  const run = (q: Record<string, string>) => dash.dashboard(q, NOW);
+  const run = (q: Record<string, string | undefined>) => dash.dashboard(q, NOW);
 
   it('TB-1: sin filtros `total` = finance/pnl del rango (N = 200 rangos)', async () => {
     const r = rng(7);

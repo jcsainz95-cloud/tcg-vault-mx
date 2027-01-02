@@ -18,6 +18,6 @@ import { DemandMatchService } from './demand-match.service';
   providers: [DemandCardSignalsService, DemandGapsService, DemandMatchService],
   controllers: [DemandController],
   // `DemandCardSignalsService` lo usan las sugerencias de bounties; `DemandMatchService`, el planificador (`JobsModule`).
-  exports: [DemandCardSignalsService, DemandMatchService],
+  exports: [DemandCardSignalsService, DemandMatchService, DemandGapsService],
 })
 export class DemandModule {}

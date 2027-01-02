@@ -2,6 +2,10 @@ import { Module } from '@nestjs/common';
 import { AdminService } from './admin.service';
 import { AdminReportsDashboardController } from './reports-dashboard/dashboard.controller';
 import { FinanceDashboardService } from './reports-dashboard/finance-dashboard.service';
+import { InventoryDashboardService } from './reports-dashboard/inventory-dashboard.service';
+import { OperationsDashboardService } from './reports-dashboard/operations-dashboard.service';
+import { PurchasesDashboardService } from './reports-dashboard/purchases-dashboard.service';
+import { DemandModule } from '../demand/demand.module';
 import { AdminReportsFinanceController } from './reports-finance.controller';
 import { ReportsFinanceService } from './reports-finance.service';
 import { AdminReportsAController } from './reports-a/reports-a.controller';
@@ -44,8 +48,8 @@ import { StoreCreditModule } from '../store-credit/store-credit.module';
   // 💰 D2f (§19.13, §19.29.9): M10 «Envíos» (`AdminShippingController`: empaques, catálogos, saldo) con el puerto del
   // proveedor (`ShippingProviderModule`, solo `import`); `SpendAlertsModule` da además la lectura de saldo cacheada del tablero.
   // 💰 §AN (API_CONTRACT §15): `SalesAnalyticsModule` para las rutas `admin/reports/sales*`.
-  imports: [PricingModule, UploadsModule, AuthModule, ShipmentsModule, UsersModule, SpendAlertsModule, ShippingProviderModule, SalesAnalyticsModule, CatalogModule, MarketingModule, StoreCreditModule],
-  providers: [AdminService, ReportsFinanceService, FixedCostsService, ReportSettingsService, ReportsAService, HeadlineService, FinanceDashboardService, ShippingConfigService, DashboardShippingService, CustomerNotesService, CustomerOverviewService],
+  imports: [PricingModule, UploadsModule, AuthModule, ShipmentsModule, UsersModule, SpendAlertsModule, ShippingProviderModule, SalesAnalyticsModule, CatalogModule, MarketingModule, StoreCreditModule, DemandModule],
+  providers: [AdminService, ReportsFinanceService, FixedCostsService, ReportSettingsService, ReportsAService, HeadlineService, FinanceDashboardService, PurchasesDashboardService, InventoryDashboardService, OperationsDashboardService, ShippingConfigService, DashboardShippingService, CustomerNotesService, CustomerOverviewService],
   // §LECTURA: `LecturaModule` llama a los MISMOS servicios del panel (paridad por construcción).
   exports: [AdminService, FixedCostsService],
   controllers: [
