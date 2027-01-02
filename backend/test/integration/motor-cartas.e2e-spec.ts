@@ -14,6 +14,8 @@ import { TcgcsvHttpClient } from '../../src/modules/pricing/providers/tcgcsv-htt
 import { CatalogSyncService } from '../../src/modules/catalog/catalog-sync.service';
 import { TcgcsvExpansionService } from '../../src/modules/catalog/tcgcsv-expansion.service';
 import { CardProductResolverService } from '../../src/modules/catalog/card-product-resolver.service';
+import { TcgcsvSetImportService } from '../../src/modules/catalog/tcgcsv-set-import.service';
+import { TcgcsvGroupDiscoveryService } from '../../src/modules/catalog/tcgcsv-group-discovery.service';
 import { CatalogStaleAlertService } from '../../src/modules/catalog/catalog-stale-alert.service';
 import { CatalogAutoStateService } from '../../src/modules/catalog/catalog-auto-state.service';
 import { CatalogImageRepairService } from '../../src/modules/catalog/catalog-image-repair.service';
@@ -680,5 +682,123 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
     source.groups[source.groups.length - 1].name = 'ME9: <b>Dudosa</b>';
     await expand();
     expect((await setOf(24940))!.name).toBe('Dudosa');
+  });
+
+  const NOW_RUN = new Date('2027-01-02T12:00:00Z');
+  const discover = () => h.app.get(TcgcsvGroupDiscoveryService).discover(NOW_RUN);
+  const expansionsCreated = async () =>
+    (await h.prisma.cardSet.findMany({ where: { tcgcsvKind: 'expansion' }, orderBy: { externalId: 'asc' } })).map((s) => s.externalId);
+
+  /** El set del piso sin NINGUNA liga guardada; cada caso de C13 le pone una sola. */
+  async function unlinkedFloor(name = FIX.floorSet.name): Promise<{ id: string }> {
+    await baseCatalog();
+    return h.prisma.cardSet.update({
+      where: { externalId: FIX.floorSet.id },
+      data: { name, cardGroupId: null, cardGroupVia: null, tcgcsvGroupId: null, pptSetId: null },
+    });
+  }
+  const floorCard = (setId: string, over: Record<string, unknown> = {}) =>
+    h.prisma.card.create({ data: { externalId: 'me4-1', setId, name: 'Carta del Piso', number: '1', ...over } });
+  const FLOOR = FIX.floorSet.groupId as number;
+
+  const FLOOR_PATHS: [string, (setId: string) => Promise<unknown>, string?][] = [
+    ['tcgcsvGroupId', (id) => h.prisma.cardSet.update({ where: { id }, data: { tcgcsvGroupId: FLOOR } }), 'Nombre Sin Grupo'],
+    ['pptSetId', (id) => h.prisma.cardSet.update({ where: { id }, data: { pptSetId: String(FLOOR) } }), 'Nombre Sin Grupo'],
+    ['grupo de sellado set_main', (id) => h.prisma.sealedSetGroup.create({ data: { setId: id, tcgplayerGroupId: FLOOR, kind: 'set_main' } }), 'Nombre Sin Grupo'],
+    [
+      'CardProduct.sourceGroupId',
+      async (id) => {
+        const card = await floorCard(id);
+        await h.prisma.cardProduct.create({ data: { cardId: card.id, tcgplayerProductId: 7_000_001, name: 'Carta del Piso', kind: 'set_base', sourceGroupId: FLOOR } });
+      },
+      'Nombre Sin Grupo',
+    ],
+    ['SealedProduct.tcgplayerGroupId', (id) => h.prisma.sealedProduct.create({ data: { setId: id, tcgplayerProductId: 7_000_002, tcgplayerGroupId: FLOOR, name: 'Caja Inventada', subtype: 'etb' } }), 'Nombre Sin Grupo'],
+    ['solo el nombre', async () => undefined, FIX.floorSet.name],
+    [
+      'solo los productos ya ligados',
+      async (id) => {
+        source.products[FLOOR] = [{ productId: 7_000_003, name: 'Carta del Piso', extendedData: [{ name: 'Number', value: '001/086' }] }];
+        await floorCard(id, { tcgplayerId: '7000003' });
+      },
+      'Nombre Sin Grupo',
+    ],
+  ];
+
+  it.each(FLOOR_PATHS)('C13: el piso sale solo por «%s» y entran me5 y me6', async (_via, link, name) => {
+    const set = await unlinkedFloor(name);
+    await link(set.id);
+    await expand();
+    expect(await expansionsCreated()).toEqual([`tcgcsv:${ME5}`, `tcgcsv:${ME6}`]);
+  });
+
+  it('C13: sin ninguna vía ⇒ no_floor y cero sets', async () => {
+    await unlinkedFloor('Nombre Sin Grupo');
+    const rows = await expand();
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((r) => r.status === 'quarantined')).toBe(true);
+    const audits = await h.prisma.auditLog.findMany({ where: { action: 'catalog.tcgcsv_group_quarantined' }, select: { after: true } });
+    expect(audits).toHaveLength(rows.length);
+    expect(audits.every((a) => JSON.stringify(a.after).includes('no_floor'))).toBe(true);
+    expect(await expansionsCreated()).toEqual([]);
+  });
+
+  it('C14: el mismo nombre solo cubre con fecha cercana; un set local sin fecha deja la duda en cuarentena', async () => {
+    const run = async (releaseDate: string | null) => {
+      await baseCatalog();
+      source.groups = [];
+      addGroup(24950, 'ME9: Evolutions', '2027-01-01T00:00:00', 20);
+      await h.prisma.cardSet.create({ data: { externalId: 'xy12', name: 'Evolutions', series: 'XY', releaseDate } });
+      return (await expand()).map((r) => [r.groupId, r.status]);
+    };
+    expect(await run('2016/11/02')).toEqual([[24950, 'imported']]);
+    expect(await run('2026/12/02')).toEqual([[24950, 'covered']]);
+    expect(await expansionsCreated()).toEqual([]);
+    expect(await run(null)).toEqual([[24950, 'quarantined']]);
+    const audit = await h.prisma.auditLog.findFirstOrThrow({ where: { action: 'catalog.tcgcsv_group_quarantined' }, select: { after: true } });
+    expect(JSON.stringify(audit.after)).toContain('name_match_undated');
+    expect(await expansionsCreated()).toEqual([]);
+  });
+
+  it('C16: el descubrimiento no crea promos en o por debajo del piso; una por encima sí, y sin piso ninguna', async () => {
+    await baseCatalog();
+    source.groups = [];
+    addGroup(1453, 'Inventada Vieja Promos', '2026-01-01T00:00:00', 25);
+    addGroup(FLOOR, 'Inventada Del Piso Promos', '2026-01-01T00:00:00', 25);
+    addGroup(24960, 'Inventada Nueva Promos', '2026-01-01T00:00:00', 25);
+    expect((await discover()).eligible.map((g) => g.groupId)).toEqual([24960]);
+    await h.prisma.cardSet.updateMany({ data: { cardGroupId: null, cardGroupVia: null, pptSetId: null } });
+    const noFloor = await discover();
+    expect(noFloor.eligible).toEqual([]);
+    expect(noFloor.quarantined.map((g) => g.reasons)).toContainEqual(['no_floor']);
+  });
+
+  it('C16: en pokemontcg_first, publicar el equivalente de un set de promos `tcgcsv:` (con o sin fecha) no crea nada', async () => {
+    const svc = h.app.get(CatalogSyncService) as any;
+    for (const releaseDate of ['2026/12/01', null]) {
+      await baseCatalog();
+      await h.prisma.cardSet.create({ data: { externalId: 'tcgcsv:24960', name: 'Inventada Nueva Promos', tcgcsvKind: 'promo', releaseDate } });
+      await dial('catalog_source', 'pokemontcg_first');
+      const before = await counts();
+      const out = await svc.importSet({ id: 'zz9', name: 'Inventada Nueva Promos', series: 'Otra', releaseDate: '2026/12/10', printedTotal: 25, total: 25, ptcgoCode: null });
+      expect([releaseDate, out.outcome, out.cardsUpserted]).toEqual([releaseDate, 'noop', 0]);
+      expect(await counts()).toEqual(before);
+    }
+  });
+
+  it('C17: una expansión renombrada «… Promos» sigue siendo expansión, crece, y el importador de promos la rechaza', async () => {
+    await baseCatalog();
+    source.groups = [];
+    addGroup(24970, 'ME9: Renombrada', '2026-12-01T00:00:00', 20);
+    await expand();
+    source.groups = [];
+    addGroup(24970, 'ME9: Renombrada Black Star Promos', '2026-12-01T00:00:00', 30, 'ME9: Renombrada');
+    await expand();
+    await discover();
+    // la ruta HTTP solo admite la semilla; el camino que puede alcanzar a una expansión es el del barrido
+    const attempt = h.app.get(TcgcsvSetImportService).importGroup(24970, { kind: 'system', job: 'catalog-metadata-sync' }, { discovered: { name: 'ME9: Renombrada Black Star Promos' } });
+    await expect(attempt).rejects.toMatchObject({ code: 'TCGCSV_GROUP_COVERED', details: { reasons: ['set_is_expansion'] }, status: 409 });
+    const set = (await setOf(24970))!;
+    expect([set.tcgcsvKind, set.cards.length]).toEqual(['expansion', 30]);
   });
 });

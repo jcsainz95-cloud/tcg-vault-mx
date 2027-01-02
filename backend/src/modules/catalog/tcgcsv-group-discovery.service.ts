@@ -7,6 +7,7 @@ import { AuditService } from '../audit/audit.service';
 import { normalizeCardNumber } from './card-product-resolver.service';
 import { auditGroupQuarantine } from './catalog-identity';
 import { isTcgcsvOrigin, tcgcsvSetExternalId } from './tcgcsv-card-name';
+import { computeExpansionFloor } from './tcgcsv-floor';
 import { TCGCSV_IMPORTABLE_GROUPS } from './tcgcsv-importable-groups';
 import { parseTcgcsvCardName } from './tcgcsv-card-name';
 import { evaluateDiscoveryGroup, isLivePromoSet, isRenewedPublishedOn, MAX_NEW_GROUPS_PER_RUN, PROMO_NAME_PATTERN } from './tcgcsv-group-discovery';
@@ -118,13 +119,29 @@ export class TcgcsvGroupDiscoveryService {
     run.summary.scanned = groups.length;
     const firstSeen = await this.seen(groups, now);
     const seedIds = new Set(TCGCSV_IMPORTABLE_GROUPS.map((g) => g.groupId));
-    const candidates = groups.filter((g) => !seedIds.has(g.groupId) && PROMO_NAME_PATTERN.test(g.name));
-    run.summary.ignored = groups.length - candidates.length - seedIds.size;
+    // §MOTOR-CARTAS B6: lo ya creado lo decide lo GUARDADO (`tcgcsvKind`), no el nombre actual del grupo.
+    const local = await this.prisma.cardSet.findMany({
+      where: { externalId: { in: groups.map((g) => tcgcsvSetExternalId(g.groupId)) } },
+      select: { externalId: true, tcgcsvKind: true },
+    });
+    const kindOf = new Map(local.map((s) => [s.externalId, s.tcgcsvKind]));
+    const own = groups.filter((g) => !seedIds.has(g.groupId) && kindOf.has(tcgcsvSetExternalId(g.groupId)) && kindOf.get(tcgcsvSetExternalId(g.groupId)) !== 'expansion');
+    const candidates = groups.filter((g) => !seedIds.has(g.groupId) && !kindOf.has(tcgcsvSetExternalId(g.groupId)) && !g.nameTooLong && PROMO_NAME_PATTERN.test(g.name));
+    run.summary.ignored = groups.filter((g) => !seedIds.has(g.groupId)).length - candidates.length - own.length;
+    // §MOTOR-CARTAS B3: solo se CREAN grupos por encima del piso.
+    const floor = candidates.length > 0 ? await computeExpansionFloor(this.prisma, this.tcgcsv, groups) : null;
     const eligibleAll: { groupId: number; name: string }[] = [];
     for (const g of candidates) {
+      if (floor != null && g.groupId <= floor) {
+        run.summary.ignored += 1;
+        continue;
+      }
       try {
         const r = await this.evaluateGroup(g, liveSets, now, firstSeen);
-        if (r.verdict === 'eligible') eligibleAll.push({ groupId: g.groupId, name: g.name });
+        if (r.verdict === 'eligible' && floor == null) {
+          run.quarantined.push({ groupId: g.groupId, name: g.name, reasons: ['no_floor'] });
+          await auditGroupQuarantine(this.prisma, this.audit, g, ['no_floor']);
+        } else if (r.verdict === 'eligible') eligibleAll.push({ groupId: g.groupId, name: g.name });
         else if (r.verdict === 'quarantine') {
           run.quarantined.push({ groupId: g.groupId, name: g.name, reasons: r.reasons });
           await auditGroupQuarantine(this.prisma, this.audit, g, r.reasons);
@@ -135,21 +152,8 @@ export class TcgcsvGroupDiscoveryService {
       }
     }
     // Tope de seguridad: maximo N grupos NUEVOS por corrida (los ya importados se siguen actualizando).
-    const existing = await this.prisma.cardSet.findMany({
-      where: { externalId: { in: eligibleAll.map((g) => tcgcsvSetExternalId(g.groupId)) } },
-      select: { externalId: true },
-    });
-    const have = new Set(existing.map((e) => e.externalId));
-    let fresh = 0;
-    for (const g of eligibleAll) {
-      const isNew = !have.has(tcgcsvSetExternalId(g.groupId));
-      if (isNew) {
-        if (fresh >= MAX_NEW_GROUPS_PER_RUN) continue;
-        fresh += 1;
-      }
-      run.eligible.push(g);
-    }
-    run.summary.eligible = eligibleAll.length;
+    run.eligible = [...own.map((g) => ({ groupId: g.groupId, name: g.name })), ...eligibleAll.slice(0, MAX_NEW_GROUPS_PER_RUN)];
+    run.summary.eligible = own.length + eligibleAll.length;
     run.summary.quarantined = run.quarantined.length;
     return run;
   }

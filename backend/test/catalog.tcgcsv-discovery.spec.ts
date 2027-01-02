@@ -1,6 +1,9 @@
 import { evaluateDiscoveryGroup, MAX_NEW_GROUPS_PER_RUN, normalizePromoName } from '../src/modules/catalog/tcgcsv-group-discovery';
 import { TcgcsvGroupDiscoveryService } from '../src/modules/catalog/tcgcsv-group-discovery.service';
 
+// §MOTOR-CARTAS B3: el piso de groupId se prueba aparte (integración, C13); aquí es 0 para medir solo las reglas de AUTO-F.
+jest.mock('../src/modules/catalog/tcgcsv-floor', () => ({ computeExpansionFloor: jest.fn(async () => 0) }));
+
 /** AUTO-F (docs/specs/AUTO_CATALOGO.md §F). Casos tomados de la medicion real de la categoria 3 (2026-11-09). */
 const NOW = new Date('2026-11-09T12:00:00Z');
 const prods = (n: number, withNumber = n) =>

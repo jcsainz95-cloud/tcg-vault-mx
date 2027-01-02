@@ -10,6 +10,7 @@ import { normalizeMatchText } from '../../common/card-version';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { normalizeCardNumber } from './card-product-resolver.service';
+import { isRenewedPublishedOn } from './tcgcsv-group-discovery';
 
 /** Prefijo de era del nombre de un grupo: «ME05: », «SV: », «SWSH12pt5: ». */
 export const ERA_PREFIX_PATTERN = /^[A-Z]{2,5}\d{0,2}(pt5|\.5)?:\s+/;
@@ -106,15 +107,20 @@ export async function evaluateGroupIdentity(
     linked = ids.filter((p) => taken.has(String(p))).length / numbered.length;
   }
   if (linked >= IDENTITY_COVERED_FRACTION) return { verdict: 'covered', reasons: ['products_linked'] };
-  // I3 — mismo nombre.
+  // I3 — mismo nombre Y fecha a ±90 días («ME08: Evolutions» de 2027 no es Evolutions de 2016). Set sin fecha, o `publishedOn`
+  // renovado ⇒ duda. Con fecha fuera de la ventana, el nombre no cuenta.
   const key = setNameKey(group.name);
-  if (key !== '' && sets.some((s) => setNameKey(s.name) === key)) return { verdict: 'covered', reasons: ['name_equivalent'] };
+  const sameName = key !== '' ? sets.filter((s) => setNameKey(s.name) === key) : [];
+  const renewed = isRenewedPublishedOn(group.publishedOn);
+  if (!renewed && sameName.some((s) => withinDateWindow(s.releaseDate, group.publishedOn))) return { verdict: 'covered', reasons: ['name_equivalent'] };
+  const nameDoubt = sameName.length > 0 && (renewed || sameName.some((s) => !s.releaseDate));
   // I4 — mismas cartas en un set cercano en fecha.
   const near = sets.filter((s) => withinDateWindow(s.releaseDate, group.publishedOn)).map((s) => s.id);
   const keys = numbered.map((p) => identityKey(cardNameFromProduct(p.name, p.number), p.number!));
   const overlap = await bestContentOverlap(prisma, near, keys);
   if (overlap >= IDENTITY_COVERED_FRACTION) return { verdict: 'covered', reasons: ['content_equivalent'] };
   const reasons: string[] = [];
+  if (nameDoubt) reasons.push('name_match_undated');
   if (overlap >= IDENTITY_DOUBT_FRACTION) reasons.push('content_match_gray');
   // I2 en 1-29 % solo es duda si además algo del contenido coincide.
   if (linked > 0 && overlap > 0) reasons.push('products_linked_gray');

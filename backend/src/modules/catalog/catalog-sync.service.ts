@@ -20,14 +20,14 @@ import { FinishReconciler } from './finish-reconciler.service';
 import { lastLinkOutcomes } from './card-link-repair.service';
 import { CardProductResolverService } from './card-product-resolver.service';
 import { AuditService } from '../audit/audit.service';
-import { isSyncableSetId, isTcgcsvOrigin, isTcgcsvPromoSet, SET_ID_PATTERN, tcgcsvSetExternalId } from './tcgcsv-card-name';
+import { isSyncableSetId, isTcgcsvOrigin, isTcgcsvPromoSet, SET_ID_PATTERN, TCGCSV_ORIGIN_PREFIX, tcgcsvSetExternalId } from './tcgcsv-card-name';
 import { CatalogSourceMode, effectiveCatalogSource } from './catalog-source';
 import { importableGroupForPtcgSet, TCGCSV_IMPORTABLE_GROUPS } from './tcgcsv-importable-groups';
 import { PTCG_PROMO_GROUPS } from './promo-set-groups';
 import { TcgcsvSetImportService } from './tcgcsv-set-import.service';
 import { TcgcsvGroupDiscoveryService } from './tcgcsv-group-discovery.service';
 import { ExpansionActor, ExpansionRow, TcgcsvExpansionService } from './tcgcsv-expansion.service';
-import { bestContentOverlap, identityKey, IDENTITY_COVERED_FRACTION, setNameKey, withinDateWindow } from './catalog-identity';
+import { bestContentOverlap, identityKey, IDENTITY_DOUBT_FRACTION, setNameKey, withinDateWindow } from './catalog-identity';
 import { PromoCollectionLinkService, PromoGateState, PromoLinksSummary } from './promo-collection-link.service';
 import { CatalogAutoStateService, CATALOG_AUTO_KEYS } from './catalog-auto-state.service';
 import { allFailuresFromSource, isSourceOutageMessage } from './catalog-source-failure';
@@ -1704,7 +1704,7 @@ export class CatalogSyncService implements OnModuleInit {
   ): Promise<SetImportOutcome> {
     const shadow = await this.tcgcsvShadowOfPtcgSet(rs.id);
     if (shadow) return shadow;
-    if (await this.expansionShadowOfPtcgSet(rs, async () => (await this.client.getCardsBySet(rs.id, 1)).data ?? [])) {
+    if (await this.tcgcsvEquivalentOfPtcgSet(rs, async () => (await this.client.getCardsBySet(rs.id, 1)).data ?? [])) {
       return { outcome: 'noop', cardsUpserted: 0, cardsBefore: null };
     }
     const localSet = await this.upsertSet(rs);
@@ -1751,7 +1751,7 @@ export class CatalogSyncService implements OnModuleInit {
     const shadow = await this.tcgcsvShadowOfPtcgSet(setId);
     if (shadow) return shadow;
     const first = await this.withUpstreamGuard(() => this.client.getCardsBySet(setId, 1));
-    if (first.data?.length && (await this.expansionShadowOfPtcgSet(first.data[0].set, async () => first.data))) {
+    if (first.data?.length && (await this.tcgcsvEquivalentOfPtcgSet(first.data[0].set, async () => first.data))) {
       return { outcome: 'noop', cardsUpserted: 0, cardsBefore: null };
     }
     if (!first.data || first.data.length === 0) {
@@ -2168,25 +2168,25 @@ export class CatalogSyncService implements OnModuleInit {
   }
 
   /**
-   * §MOTOR-CARTAS B4, sentido inverso — un set de pokemontcg.io que AÚN no existe en local y coincide con una expansión TCGCSV (mismo
-   * nombre y fecha a ±90 días, o >= 30 % de sus cartas) NO se crea: noop auditado.
+   * §MOTOR-CARTAS B4, sentido inverso — un set de pokemontcg.io que AÚN no existe en local y coincide con CUALQUIER set `tcgcsv:`
+   * (expansión o promo) NO se crea: noop auditado. Coincide por nombre (I3) o por >= 10 % de sus cartas (I4, la duda también frena),
+   * con la fecha a ±90 días o el set `tcgcsv:` sin fecha.
    */
-  private async expansionShadowOfPtcgSet(rs: RemoteCardSet, cards: () => Promise<RemoteCard[]>): Promise<boolean> {
+  private async tcgcsvEquivalentOfPtcgSet(rs: RemoteCardSet, cards: () => Promise<RemoteCard[]>): Promise<boolean> {
     const rows = await this.prisma.cardSet.findMany({
-      where: { tcgcsvKind: 'expansion', game: 'pokemon' },
+      where: { externalId: { startsWith: TCGCSV_ORIGIN_PREFIX }, game: 'pokemon' },
       select: { id: true, externalId: true, name: true, releaseDate: true },
     });
-    // Toda expansión nació de TCGCSV (se comprueba además por el origen).
-    const expansions = rows.filter((e) => isTcgcsvOrigin(e.externalId));
-    if (expansions.length === 0) return false;
+    // El origen se comprueba además sobre la fila: toda fila considerada nació de TCGCSV.
+    const near = rows.filter((e) => isTcgcsvOrigin(e.externalId) && (!e.releaseDate || withinDateWindow(e.releaseDate, rs.releaseDate)));
+    if (near.length === 0) return false;
     if (await this.prisma.cardSet.findUnique({ where: { externalId: rs.id }, select: { id: true } })) return false;
     const key = setNameKey(rs.name);
-    const byName = expansions.find((e) => setNameKey(e.name) === key && withinDateWindow(e.releaseDate, rs.releaseDate));
-    let hit = byName ?? null;
+    let hit = near.find((e) => key !== '' && setNameKey(e.name) === key) ?? null;
     if (!hit) {
       const keys = (await cards()).map((c) => identityKey(c.name, c.number ?? ''));
-      for (const e of expansions) {
-        if ((await bestContentOverlap(this.prisma, [e.id], keys)) >= IDENTITY_COVERED_FRACTION) {
+      for (const e of near) {
+        if ((await bestContentOverlap(this.prisma, [e.id], keys)) >= IDENTITY_DOUBT_FRACTION) {
           hit = e;
           break;
         }

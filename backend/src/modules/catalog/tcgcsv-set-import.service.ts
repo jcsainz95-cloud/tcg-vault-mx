@@ -203,7 +203,16 @@ export class TcgcsvSetImportService {
   /** §MOTOR-CARTAS B4: si el set del grupo ya existe es una actualización; si no, identidad contra los sets locales. */
   private async assertNotCovered(group: TcgcsvGroupRef, ptcgSetIds: readonly string[], products: TcgcsvCardProductRef[]): Promise<void> {
     const groupId = group.groupId;
-    if (await this.prisma.cardSet.findUnique({ where: { externalId: tcgcsvSetExternalId(groupId) }, select: { id: true } })) return;
+    const existing = await this.prisma.cardSet.findUnique({ where: { externalId: tcgcsvSetExternalId(groupId) }, select: { tcgcsvKind: true } });
+    // §MOTOR-CARTAS B6: la ruta de un set existente la decide lo GUARDADO, no el nombre actual del grupo.
+    if (existing?.tcgcsvKind === 'expansion') {
+      throw BusinessException.conflict(
+        ErrorCode.TCGCSV_GROUP_COVERED,
+        `El grupo ${groupId} ("${group.name}") ya está en el catálogo como colección; no se escribió nada.`,
+        { groupId, reasons: ['set_is_expansion'] },
+      );
+    }
+    if (existing) return;
     // La semilla 24451: si el set equivalente (`mep`) ya está en local, está cubierto.
     const seeded = ptcgSetIds.length
       ? await this.prisma.cardSet.findFirst({ where: { externalId: { in: [...ptcgSetIds] } }, select: { externalId: true } })
@@ -250,7 +259,7 @@ export class TcgcsvSetImportService {
         pptSetId: String(groupId),
         tcgcsvGroupId: groupId,
       },
-      update: { tcgcsvKind: 'promo', ...(!group.nameInvalid && isWritableName(group.name) ? { name: group.name } : {}), ...(releaseDate ? { releaseDate } : {}), pptSetId: String(groupId), tcgcsvGroupId: groupId },
+      update: { ...(!group.nameInvalid && isWritableName(group.name) ? { name: group.name } : {}), ...(releaseDate ? { releaseDate } : {}), pptSetId: String(groupId), tcgcsvGroupId: groupId },
       select: { id: true },
     });
 

@@ -18,7 +18,6 @@ import {
   contentKeyFromProduct,
   eraLetters,
   EXPANSION_MIN_NUMBERED,
-  expansionFloor,
   expansionSetName,
   hasExpansionShape,
   isPromoOrSupplementName,
@@ -29,7 +28,8 @@ import {
   supertypeOf,
   todayMx,
 } from './tcgcsv-expansion';
-import { isLivePromoSet, isRenewedPublishedOn, releaseDateOf } from './tcgcsv-group-discovery';
+import { computeExpansionFloor } from './tcgcsv-floor';
+import { isRenewedPublishedOn, releaseDateOf } from './tcgcsv-group-discovery';
 import { TCGCSV_IMPORT_LOCK_KEY, TCGCSV_TX_OPTS } from './tcgcsv-set-import.service';
 
 export type ExpansionStatus = 'imported' | 'updated' | 'covered' | 'quarantined' | 'busy' | 'error';
@@ -130,9 +130,7 @@ export class TcgcsvExpansionService {
     }
 
     // 2) Expansiones nuevas (B5).
-    const floor = expansionFloor(
-      sets.filter((s) => !isTcgcsvOrigin(s.externalId) && !isLivePromoSet({ id: s.externalId, name: s.name, series: s.series ?? undefined })),
-    );
+    const floor = await computeExpansionFloor(this.prisma, this.tcgcsv, groups);
     const from = await this.settings.getString(SettingKey.CATALOG_SYNC_FROM_DATE);
     const today = todayMx(now);
     const candidates = groups
