@@ -5870,7 +5870,7 @@
         "setsEmpty": "No set is in the list yet.",
         "busyReason": "Wait for the running sweep to finish.",
         "syncAllForceConfirmTitle": "Sync the whole catalog (force)",
-        "syncAllForceConfirmBody": "Reprocesses every set, including already imported ones, in two phases: first cards and images, then variants and prices. Nothing is deleted: it is rewritten. It can take several minutes and it is best to leave this screen open. Continue?",
+        "syncAllForceConfirmBody": "Reprocesses every set, including already imported ones, in two phases: first cards and images, then variants. Nothing is deleted: it is rewritten. Prices are not changed: the price update does that, twice a day. It can take several minutes and it is best to leave this screen open. Continue?",
         "syncAllForceConfirmCta": "Yes, sync everything",
         "refreshVariantsAllPending": "{pending} product(s) were left without a price and remain in the pending queue.",
         "promosTitle": "Promos included in this run",
@@ -5951,7 +5951,7 @@
         },
         "unlinkedPrice": {
           "title": "{cards, plural, one {# card without a linked price} other {# cards without a linked price}} in {sets, plural, one {# set} other {# sets}}",
-          "lead": "These cards have no market price linked, which is why they show «No market». «Update this set» links the missing ones and updates their prices in one step",
+          "lead": "These cards have no market price linked, which is why they show «No market». «Update this set» links the missing ones and prices them. All other prices update on their own twice a day.",
           "row": "{unlinked} of {total} not linked",
           "collisions": "{n} doubtful matches",
           "omitted": "{n} skipped",
@@ -6063,7 +6063,8 @@
             "groupNotFound": "That group no longer exists in the price source. Refresh the list.",
             "upstream": "The price source did not respond; nothing was saved. Try again later.",
             "err": "Could not confirm the group for {name}."
-          }
+          },
+          "nextRefresh": "Prices for the new cards arrive with the next update, in under 12 hours."
         },
         "degradedTitle": "The list is incomplete",
         "degradedBody": "The list is incomplete because pokemontcg.io did not respond: only the sets already in your catalog are shown. It retries by itself; you can retry now if you want to see it right away.",
@@ -6084,19 +6085,19 @@
         },
         "forceAll": {
           "label": "Sync everything (force)",
-          "subtitle": "Two phases: first cards and images, then variants and prices. Nothing is deleted: it is rewritten.",
+          "subtitle": "Two phases: first cards and images, then variants. Nothing is deleted: it is rewritten. Prices arrive with the next update, in under 12 hours.",
           "phase1": "Phase 1 of 2 — cards and images… {done}/{total} sets.",
-          "phase2": "Phase 2 of 2 — variants and prices… {done}/{total} sets.",
+          "phase2": "Phase 2 of 2 — variants… {done}/{total} sets.",
           "phaseHint": "It runs in the background. Do not close this screen: the second half starts on its own as soon as the first one finishes.",
           "secondHalfMissing": "Second half missing",
-          "secondHalfBody": "The cards were brought in, but prices were not updated: the second half never ran.",
+          "secondHalfBody": "The cards were brought in, but variants were not updated: the second half never ran.",
           "secondHalfCta": "Finish the second half"
         },
         "repairSet": {
           "label": "Update this set",
-          "aria": "Update {name}: cards, images and prices",
+          "aria": "Update {name}: cards, images and price links",
           "phase1": "{name} — fetching the set's cards and images…",
-          "phase2": "{name} — linking cards and updating prices…"
+          "phase2": "{name} — linking cards to their price…"
         },
         "figure": {
           "context": "of {n} in the set",
@@ -6118,11 +6119,11 @@
             "failed": "The catalog source did not respond, so no new set was imported. Prices of what you already have were not touched. Try again in a few minutes."
           },
           "forceAll": {
-            "done": "<b>{variants} variants updated</b> · <b>{prices} prices written</b> · <b>{cards} cards written</b> <c>of {sets} sets queued</c>.",
-            "partial": "<b>{variants} variants updated</b> · <b>{prices} prices written</b>.",
-            "notDone": "The sweep finished and <b>not one price and not one variant were written</b>. Everything stayed as it was.",
+            "done": "<b>{variants} variants updated</b> · <b>{cards} cards written</b> <c>of {sets} sets queued</c>. Prices arrive with the next update, in under 12 hours.",
+            "partial": "<b>{variants} variants updated</b>. Prices arrive with the next update, in under 12 hours.",
+            "notDone": "The sweep finished and <b>no variant was updated</b>. Everything stayed as it was.",
             "unknown": "The system lost track and cannot say what was written: <b>—</b>. Check the set list; if one looks wrong, repair it from its row.",
-            "catalogPhaseFailed": "<b>New cards could not be brought in</b>: the catalog source did not respond. Prices and variants were updated.",
+            "catalogPhaseFailed": "<b>New cards could not be brought in</b>: the catalog source did not respond. Variants were updated.",
             "failed": "The sync could not be started, so nothing was written. Prices and cards stayed as they were."
           }
         },
@@ -6260,7 +6261,22 @@
           "undoUnavailable": "This function is not available on the server yet.",
           "undoRate": "Wait a few minutes before undoing this set again.",
           "undoErr": "Could not undo."
-        }
+        },
+        "expansionsPending": {
+          "title": "Collections not in your store yet",
+          "lead": "You do not need to do anything: the system retries every day.",
+          "row": "{days, plural, =0 {released today} one {released # day ago} other {released # days ago}}",
+          "reason": {
+            "too_few_cards": "the source still has fewer than 20 cards",
+            "quarantined": "it looks like a collection you already have, so we would rather not duplicate it",
+            "error": "the download has failed for several days",
+            "cap": "several are waiting in line",
+            "no_importable_cards": "the source does not have usable data yet",
+            "no_floor": "we could not confirm that it is new",
+            "other": "it has not been able to come in yet"
+          }
+        },
+        "promosStatusUnknown": "no detail"
       },
       "sealedSpreads": {
         "title": "Sealed sale spreads",
@@ -6599,7 +6615,7 @@
       "tcgcsvPromos": {
         "eyebrow": "Promos",
         "title": "Import TCGCSV promos",
-        "subtitle": "Promo groups (e.g. the 30th Celebration ones). Cards are created with the source name; those without a price stay as \"price pending\" and cannot be sold. Importing twice does not duplicate. These groups download by themselves with “Import new sets” and “Sync everything”; this panel is read-only.",
+        "subtitle": "Promo groups (e.g. the 30th Celebration ones). Cards are created with the source name; the price arrives with the next update, in under 12 hours; until then they stay as \"price pending\" and cannot be sold. Importing twice does not duplicate. These groups download by themselves with “Import new sets” and “Sync everything”; this panel is read-only.",
         "empty": "No pending promo groups.",
         "meta": "Group {id} · {products} products in the source (several are versions of the same card) · {count} cards imported",
         "imported": "already imported",

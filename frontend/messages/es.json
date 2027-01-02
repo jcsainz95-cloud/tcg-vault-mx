@@ -5870,7 +5870,7 @@
         "setsEmpty": "Aún no hay ningún set en la lista.",
         "busyReason": "Espera a que termine el barrido en curso.",
         "syncAllForceConfirmTitle": "Sincronizar todo el catálogo (forzar)",
-        "syncAllForceConfirmBody": "Reprocesa todos los sets, incluidos los que ya están importados, en dos fases: primero cartas e imágenes, después variantes y precios. No borra nada: reescribe. Puede tardar varios minutos y conviene dejar esta pantalla abierta. ¿Continuar?",
+        "syncAllForceConfirmBody": "Reprocesa todos los sets, incluidos los que ya están importados, en dos fases: primero cartas e imágenes, después variantes. No borra nada: reescribe. No cambia precios: eso lo hace la actualización de precios, dos veces al día. Puede tardar varios minutos y conviene dejar esta pantalla abierta. ¿Continuar?",
         "syncAllForceConfirmCta": "Sí, sincronizar todo",
         "refreshVariantsAllPending": "{pending} producto(s) quedaron sin precio y siguen en la cola de pendientes.",
         "promosTitle": "Promos incluidas en esta corrida",
@@ -5951,7 +5951,7 @@
         },
         "unlinkedPrice": {
           "title": "{cards, plural, one {# carta sin precio ligado} other {# cartas sin precio ligado}} en {sets, plural, one {# set} other {# sets}}",
-          "lead": "Estas cartas no tienen su precio de mercado ligado, por eso salen «Sin mercado». «Actualizar este set» liga las que faltan y actualiza los precios del set en un solo paso.",
+          "lead": "Estas cartas no tienen su precio de mercado ligado, por eso salen «Sin mercado». «Actualizar este set» liga las que faltan y les pone precio. Los demás precios se actualizan solos dos veces al día.",
           "row": "{unlinked} de {total} sin ligar",
           "collisions": "{n} coincidencias dudosas",
           "omitted": "{n} omitidos",
@@ -6063,7 +6063,8 @@
             "groupNotFound": "Ese grupo ya no existe en la fuente de precios. Actualiza la lista.",
             "upstream": "La fuente de precios no respondió; no se guardó nada. Intenta más tarde.",
             "err": "No se pudo confirmar el grupo de {name}."
-          }
+          },
+          "nextRefresh": "El precio de las cartas nuevas llega en la siguiente actualización, en menos de 12 horas."
         },
         "degradedTitle": "La lista está incompleta",
         "degradedBody": "La lista está incompleta porque pokemontcg.io no respondió: solo se muestran los sets que ya están en tu catálogo. Se vuelve a intentar sola; puedes reintentar ahora si quieres verla ya.",
@@ -6084,19 +6085,19 @@
         },
         "forceAll": {
           "label": "Sincronizar todo (forzar)",
-          "subtitle": "Dos fases: primero cartas e imágenes, después variantes y precios. No borra nada: reescribe.",
+          "subtitle": "Dos fases: primero cartas e imágenes, después variantes. No borra nada: reescribe. Los precios llegan en la siguiente actualización, en menos de 12 horas.",
           "phase1": "Fase 1 de 2 — cartas e imágenes… {done}/{total} sets.",
-          "phase2": "Fase 2 de 2 — variantes y precios… {done}/{total} sets.",
+          "phase2": "Fase 2 de 2 — variantes… {done}/{total} sets.",
           "phaseHint": "Corre en segundo plano. No cierres esta pantalla: la segunda mitad arranca sola en cuanto termina la primera.",
           "secondHalfMissing": "Falta la segunda mitad",
-          "secondHalfBody": "Se trajeron las cartas, pero los precios no se actualizaron: la segunda mitad no llegó a correr.",
+          "secondHalfBody": "Se trajeron las cartas, pero las variantes no se actualizaron: la segunda mitad no llegó a correr.",
           "secondHalfCta": "Terminar la segunda mitad"
         },
         "repairSet": {
           "label": "Actualizar este set",
-          "aria": "Actualizar {name}: cartas, imágenes y precios",
+          "aria": "Actualizar {name}: cartas, imágenes y enlaces de precio",
           "phase1": "{name} — trayendo cartas e imágenes del set…",
-          "phase2": "{name} — enlazando cartas y actualizando precios…"
+          "phase2": "{name} — enlazando cartas con su precio…"
         },
         "figure": {
           "context": "de {n} del set",
@@ -6118,11 +6119,11 @@
             "failed": "La fuente de catálogo no respondió, así que no se trajo ningún set nuevo. Los precios de lo que ya tienes no se tocaron. Vuelve a intentarlo en unos minutos."
           },
           "forceAll": {
-            "done": "<b>{variants} variantes actualizadas</b> · <b>{prices} precios escritos</b> · <b>{cards} cartas escritas</b> <c>de {sets} sets encolados</c>.",
-            "partial": "<b>{variants} variantes actualizadas</b> · <b>{prices} precios escritos</b>.",
-            "notDone": "El barrido terminó y <b>no se escribió ni un precio ni una variante</b>. Todo quedó como estaba.",
+            "done": "<b>{variants} variantes actualizadas</b> · <b>{cards} cartas escritas</b> <c>de {sets} sets encolados</c>. Los precios llegan en la siguiente actualización, en menos de 12 horas.",
+            "partial": "<b>{variants} variantes actualizadas</b>. Los precios llegan en la siguiente actualización, en menos de 12 horas.",
+            "notDone": "El barrido terminó y <b>no se actualizó ninguna variante</b>. Todo quedó como estaba.",
             "unknown": "El sistema perdió el rastro y no puede decir qué se escribió: <b>—</b>. Revisa la lista de sets; si alguno se ve mal, repáralo desde su fila.",
-            "catalogPhaseFailed": "<b>No se pudieron traer cartas nuevas</b>: la fuente de catálogo no respondió. Los precios y las variantes sí se actualizaron.",
+            "catalogPhaseFailed": "<b>No se pudieron traer cartas nuevas</b>: la fuente de catálogo no respondió. Las variantes sí se actualizaron.",
             "failed": "No se pudo arrancar la sincronización, así que no se escribió nada. Los precios y las cartas siguen como estaban."
           }
         },
@@ -6260,7 +6261,22 @@
           "undoUnavailable": "Esta función aún no está disponible en el servidor.",
           "undoRate": "Espera unos minutos antes de volver a deshacer este set.",
           "undoErr": "No se pudo deshacer."
-        }
+        },
+        "expansionsPending": {
+          "title": "Colecciones que todavía no entran a tu tienda",
+          "lead": "No tienes que hacer nada: el sistema lo vuelve a intentar cada día.",
+          "row": "{days, plural, =0 {salió hoy} one {salió hace # día} other {salió hace # días}}",
+          "reason": {
+            "too_few_cards": "la fuente aún trae menos de 20 cartas",
+            "quarantined": "se parece a una colección que ya tienes y preferimos no duplicarla",
+            "error": "la descarga falló varios días",
+            "cap": "hay varias en fila",
+            "no_importable_cards": "la fuente aún no trae datos que podamos usar",
+            "no_floor": "no pudimos confirmar que sea nueva",
+            "other": "todavía no ha podido entrar"
+          }
+        },
+        "promosStatusUnknown": "sin detalle"
       },
       "sealedSpreads": {
         "title": "Spreads de venta del sellado",
@@ -6599,7 +6615,7 @@
       "tcgcsvPromos": {
         "eyebrow": "Promos",
         "title": "Importar promos de TCGCSV",
-        "subtitle": "Grupos de promos (p. ej. las del 30 aniversario). Se crean con el nombre de la fuente; las que no traen precio quedan como «precio pendiente» y no se pueden vender. Importar dos veces no duplica. Estos grupos se descargan solos con «Importar sets nuevos» y «Sincronizar todo»; este panel es solo de lectura.",
+        "subtitle": "Grupos de promos (p. ej. las del 30 aniversario). Se crean con el nombre de la fuente; el precio llega en la siguiente actualización, en menos de 12 horas, y mientras tanto quedan como «precio pendiente» y no se pueden vender. Importar dos veces no duplica. Estos grupos se descargan solos con «Importar sets nuevos» y «Sincronizar todo»; este panel es solo de lectura.",
         "empty": "No hay grupos de promos pendientes.",
         "meta": "Grupo {id} · {products} productos en la fuente (varios son versiones de una misma carta) · {count} cartas importadas",
         "imported": "ya importado",

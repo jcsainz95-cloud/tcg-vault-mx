@@ -207,6 +207,28 @@ export function AutoStatusLine({ status, now }: { status: CatalogSyncStatusRespo
   );
 }
 
+/** §MOTOR-CARTAS B11: colecciones que no han entrado, una línea cada una. Vacío o ausente ⇒ nada. */
+export function ExpansionsPendingNotice({ items }: { items: CatalogSyncStatusResponse['expansionsPending'] }) {
+  const t = useTranslations('admin.m2.catalog.expansionsPending');
+  if (!items || items.length === 0) return null;
+  return (
+    <Banner variant="warning" role="status" title={t('title')}>
+      <ul className="list-disc pl-5" data-testid="expansions-pending">
+        {items.map((x) => (
+          <li key={x.groupId}>
+            <span lang="en" className="font-medium">{x.name}</span>
+            {' · '}
+            {t('row', { days: Math.max(0, x.days) })}
+            {' · '}
+            {t(t.has(`reason.${x.reason}`) ? `reason.${x.reason}` : 'reason.other')}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1">{t('lead')}</p>
+    </Banner>
+  );
+}
+
 /** Umbral de aciertos de la compuerta Black Star (AUTO_CATALOGO §B); solo para el rótulo «k de 30». */
 export const PROMO_GATE_NEEDED = 30;
 
@@ -233,6 +255,8 @@ export function PromoAutoFacts({ promos }: { promos: CatalogSyncPromos | undefin
 export function PromosSummary({ promos }: { promos: CatalogSyncPromos | undefined }) {
   const t = useTranslations('admin.m2.catalog');
   if (!promos) return null;
+  // Un estado que el front no conoce nunca se pinta como clave cruda.
+  const statusText = (key: string) => (t.has(key) ? t(key) : t('promosStatusUnknown'));
   if (promos.sets.length === 0 && promos.tcgcsv.length === 0) {
     return promos.gate || promos.discovery || promos.links ? (
       <div className="mt-2 flex flex-col gap-1" data-testid="promos-summary">
@@ -257,14 +281,14 @@ export function PromosSummary({ promos }: { promos: CatalogSyncPromos | undefine
         <ul className="list-disc pl-5">
           {problems.map((x) => (
             <li key={x.setId}>
-              <span className="tabular">{x.setId}</span> — {t(`promosSetStatus.${x.status}`)}
+              <span className="tabular">{x.setId}</span> — {statusText(`promosSetStatus.${x.status}`)}
             </li>
           ))}
           {promos.tcgcsv.map((g) => (
             <li key={String(g.groupId)}>
               {t('promosTcgcsvRow', {
                 groupId: String(g.groupId),
-                status: t(`promosTcgcsvStatus.${g.status}`),
+                status: statusText(`promosTcgcsvStatus.${g.status}`),
                 created: g.created,
                 updated: g.updated,
               })}
@@ -508,11 +532,11 @@ export function forceAllView(args: {
   }
   const measured = computeVerdict({
     nothingRan: false,
-    // ⭐ Las cifras que DECIDEN son las de la fase 2 —variantes y precios—, que es lo que la
-    // acción promete. La fase 1 entra por su FALLO (⇒ PARCIAL, regla dura 4) y por sus cartas en
-    // la frase. ⛔ Si la fase 2 escribió 0 y 0, ninguna cantidad de cartas de la fase 1 lo
+    // ⭐ La cifra que DECIDE es la de la fase 2 —variantes—. Los precios no cuentan: §MOTOR-CARTAS B9,
+    // ninguna acción de catálogo los escribe (`pricesUpserted` llega siempre 0). La fase 1 entra por su FALLO (⇒ PARCIAL, regla dura 4) y por sus cartas en
+    // la frase. ⛔ Si la fase 2 escribió 0, ninguna cantidad de cartas de la fase 1 lo
     // vuelve verde (§32.5b, fila «fase 2 escribió 0 y 0» ⇒ NO SE HIZO).
-    writes: [summary.cardProductsUpserted, summary.pricesUpserted],
+    writes: [summary.cardProductsUpserted],
     failedOrPending:
       summary.setsFailed > 0 ||
       summary.pending > 0 ||
@@ -525,7 +549,6 @@ export function forceAllView(args: {
   const verdict: Verdict = measured === 'done' && catalogSummary == null ? 'partial' : measured;
   const vars: Vars = {
     variants: summary.cardProductsUpserted,
-    prices: summary.pricesUpserted,
     cards: catalogSummary?.cardsUpserted ?? UNKNOWN_FIGURE,
     sets: summary.setsTotal,
     failed: summary.setsFailed,
@@ -887,6 +910,7 @@ export function CatalogSyncSection({ catalog }: { catalog: CatalogSync }) {
       {/* ── La tabla, y su acción de reparación por fila ── */}
       <AutoLinkSummary fallback={syncStatus.data?.autoLink} />
       <AutoStatusLine status={syncStatus.data} />
+      <ExpansionsPendingNotice items={syncStatus.data?.expansionsPending} />
       <UnlinkedPriceFallback report={syncStatus.data?.unlinkedPrice} />
       <FinishSweepNotice report={syncStatus.data?.finishSweep} />
       <ImageRepairNotice report={syncStatus.data?.imageRepair} />

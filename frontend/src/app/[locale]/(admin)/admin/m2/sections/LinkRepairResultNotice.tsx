@@ -55,6 +55,10 @@ export function LinkRepairResultNotice({
     ? result.reasons.filter((r) => r.key !== 'finishNotInProduct' && r.key !== 'nameMismatch')
     : [];
 
+  // §MOTOR-CARTAS B9: tras traer cartas nuevas, que no quede nada por ligar no es una falla: el precio llega solo.
+  const awaitingRefresh = !!result && (imported ?? 0) > 0 && result.linked === 0 && !(result.priced ?? 0) &&
+    !result.reason && result.reasons.every((r) => r.key === 'alreadyLinked' || r.key === 'other');
+
   return (
     <>
       {!hasError && linkSkipped && (
@@ -66,7 +70,9 @@ export function LinkRepairResultNotice({
       {!hasError && !linkSkipped && result && (
         <p role="status" className="mt-2 border-l-2 border-ink pl-2 text-sm" data-testid="unlinked-result">
           {imported != null && `${t('imported', { n: imported })} `}
-          {result.linked > 0
+          {awaitingRefresh
+            ? t('nextRefresh')
+            : result.linked > 0
             ? t('ok', { n: result.linked, name })
             : (result.priced ?? 0) > 0
               ? t('pricedOnly', { name })

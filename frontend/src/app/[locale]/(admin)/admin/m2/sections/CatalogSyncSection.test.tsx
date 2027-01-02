@@ -594,7 +594,7 @@ describe('§32.5b · «Sincronizar todo (forzar)» — dos fases, un veredicto',
 
     const notice = await findNotice(/NO SE HIZO/i);
     expectWarning(notice);
-    expect(notice.textContent).toMatch(/no se escribió ni un precio ni una variante/i);
+    expect(notice.textContent).toMatch(/no se actualizó ninguna variante/i);
     expect(notice.textContent).toMatch(/Todo quedó como estaba/i);
     // ⛔ La cifra que mentía no se pinta en ninguna forma.
     expect(notice.textContent).not.toMatch(/37\/37/);
@@ -647,7 +647,8 @@ describe('§32.5b · «Sincronizar todo (forzar)» — dos fases, un veredicto',
 
     const notice = await findNotice(/HECHO/i);
     expect(notice.className).toContain('border-success');
-    expect(notice.textContent).toMatch(/4100 precios escritos/);
+    expect(notice.textContent).not.toMatch(/precios escritos/);
+    expect(notice.textContent).toMatch(/Los precios llegan en la siguiente actualización/);
     expect(notice.textContent).toMatch(/900 cartas escritas/);
     // ⛔ El «cuántos toqué» NO es `setsOk`: si la cifra de cartas fuera 37, sería `setsOk`.
     expect(notice.textContent).not.toMatch(/37 cartas/);
@@ -711,7 +712,7 @@ describe('§32.5b · «Sincronizar todo (forzar)» — dos fases, un veredicto',
 
     const notice = await findNotice(/FALTA LA SEGUNDA MITAD/i);
     expectWarning(notice);
-    expect(notice.textContent).toMatch(/los precios no se actualizaron/i);
+    expect(notice.textContent).toMatch(/las variantes no se actualizaron/i);
     fireEvent.click(await screen.findByRole('button', { name: /Terminar la segunda mitad/ }));
     await waitFor(() => expect(phase2).toHaveBeenCalled());
   });

@@ -7211,6 +7211,16 @@ export interface CatalogSyncStatusResponse {
   lastTrigger?: 'job' | 'admin' | null;
   /** §AUTO: intento del job (1..6, backoff exponencial); >1 = reintento. */
   attempt?: number | null;
+  /** §MOTOR-CARTAS B11 (aditivo): colecciones que no han entrado. Vacío/ausente = ninguna. */
+  expansionsPending?: Array<{
+    groupId: number;
+    name: string;
+    /** `too_few_cards|quarantined|error|cap|no_floor`; un motivo desconocido se pinta genérico. */
+    reason: string;
+    releasedOn: string;
+    days: number;
+    alertedAt: string | null;
+  }>;
   /** §PRECIO-SIN-ENLACE (aditivo): cartas sin enlace a su producto de precio. Ausente = 0 cartas. */
   unlinkedPrice?: UnlinkedPriceReport;
   /** §ACABADO-CORRIGE.6 (aditivo): último barrido de acabados. Ausente = servidor anterior. */
