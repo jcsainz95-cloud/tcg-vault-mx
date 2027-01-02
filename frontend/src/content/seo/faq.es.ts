@@ -21,6 +21,8 @@
  * excepción nombrada en el trinquete «autentic-» de `seo-content.test.ts`.
  * ⛔ Nada del Card Show, sin precios, sin «disponible», sin emojis (§12.0 regla 4): lo vigila
  * `seo-content.test.ts`.
+ * ⚠️ P7 difiere del manual v9 por decisión del dueño (HECHOS 2026-10-04/05: sin disputas ni plazo); marketing debe copiarla.
+ * ⚠️ P24 también: sin cobro futuro de custodia (dueño, 2027-01-01: «Solo que hoy es gratis»); `legal` no lo menciona.
  */
 
 import { PUBLIC_CONTACT_EMAIL } from '@/lib/about';
@@ -141,7 +143,7 @@ export const PUBLIC_FAQS: readonly PublicFaq[] = [
     group: "Bóveda",
     question: "¿Cuánto cuesta guardar las cartas en la bóveda? ¿Hay límite?",
     answer:
-      "Hoy guardar tus cartas en la bóveda no tiene costo, ni límite de tiempo ni de cantidad. Los términos de tcghunt.mx reservan el derecho de la plataforma a cobrar custodia en el futuro.",
+      "Hoy guardar tus cartas en la bóveda no tiene costo, ni límite de tiempo ni de cantidad.",
     validThrough: '2027-01-22',
   },
   {
@@ -204,7 +206,7 @@ export const PUBLIC_FAQS: readonly PublicFaq[] = [
     group: "Cartas y condición",
     question: "¿Qué es NM? ¿Las cartas están en Near Mint aunque no haya foto?",
     answer:
-      "NM es Near Mint: una carta casi perfecta, sin rayones, dobleces ni desgaste visible en bordes y esquinas. Es la única condición de las cartas sueltas que vendemos y compramos. Cada carta se revisa en mano al entrar a la bóveda, por eso la ficha usa la imagen de catálogo y no fotos sueltas. Si una carta te llegara dañada o equivocada, tienes 7 días desde la entrega para abrir una disputa y te compensamos.",
+      "NM es Near Mint: una carta casi perfecta, sin rayones, dobleces ni desgaste visible en bordes y esquinas. Es la única condición de las cartas sueltas que vendemos y compramos. Cada carta se revisa en mano al entrar a la bóveda, por eso la ficha usa la imagen de catálogo y no fotos sueltas. Si una carta te llegara dañada o equivocada, escríbenos con tu número de pedido o de retiro y, si puedes, fotos: revisamos el caso y, si procede, te devolvemos el dinero de esa carta.",
     validThrough: '2027-01-22',
   },
   {
@@ -278,3 +280,10 @@ export const PUBLIC_FAQS: readonly PublicFaq[] = [
  * publica con el texto de v7/v8.
  */
 export const HELD_FAQS: readonly { id: string; reason: string }[] = [];
+
+/**
+ * P17 con crédito en tienda ENCENDIDO: esta frase va justo después de la primera de la respuesta. El porcentaje llega
+ * de `quote-policy` (API_CONTRACT_CREDITO_TIENDA §6): ⛔ fijo.
+ */
+export const storeCreditPayoutSentence = (pct: number): string =>
+  `O, si lo prefieres, en crédito en tienda, con hasta ${pct} % más por tus cartas.`;

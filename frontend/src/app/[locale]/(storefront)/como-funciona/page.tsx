@@ -4,7 +4,15 @@ import { getTranslations } from 'next-intl/server';
 import { JsonLd } from '@/components/seo/JsonLd';
 import { NONCE_HEADER } from '@/security/csp';
 import { organizationJsonLd, SITE_URL } from '@/lib/seo';
-import { breadcrumb, contentCanonical, howItWorksSections, webPageJsonLd } from '@/lib/seo-content';
+import {
+  breadcrumb,
+  contentCanonical,
+  howItWorksSections,
+  LIVE_CONTENT,
+  webPageJsonLd,
+  withStoreCredit,
+} from '@/lib/seo-content';
+import { fetchStoreCreditPctForContent } from '@/lib/api/store-credit-server';
 import { FAQ_LAST_REVIEW, FAQ_MANUAL_VERSION } from '@/content/seo/faq.es';
 import { ContentPage, EmptyContent, FaqGroups } from '../_content/ContentPage';
 import { RouteMessages } from '@/components/i18n/RouteMessages';
@@ -42,12 +50,16 @@ export default async function ComoFuncionaPage({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  const [t, tc, nonce] = await Promise.all([
+  const [t, tc, nonce, creditPct] = await Promise.all([
     getTranslations({ locale, namespace: 'seo' }),
     getTranslations({ locale, namespace: 'common' }),
     headers().then((h) => h.get(NONCE_HEADER) ?? undefined),
+    fetchStoreCreditPctForContent(),
   ]);
-  const sections = howItWorksSections();
+  const sections = howItWorksSections(new Date(), {
+    ...LIVE_CONTENT,
+    faqs: withStoreCredit(LIVE_CONTENT.faqs, creditPct),
+  });
   const url = contentCanonical(PATH);
   const jsonLd = {
     '@context': 'https://schema.org',

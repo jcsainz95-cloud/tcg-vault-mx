@@ -1661,7 +1661,12 @@
     "questionsBody": "For any question about these terms, write to {contact}.",
     "deliveryIssueTitle": "Exception: a card arrived in bad shape or the package didn't arrive",
     "deliveryIssueBody": "If a card reached you damaged or wrong, or the package didn't arrive, write to {contact} with your order or withdrawal number and, if you can, photos. We review the case and, if it applies, refund that card. You don't need to open anything in the store.",
-    "deliveryIssueOutcome": "If it applies, you keep the card: there's no product return."
+    "deliveryIssueOutcome": "If it applies, you keep the card: there's no product return.",
+    "storeCreditTitle": "Store credit for the cards you sell us",
+    "storeCreditChoiceBody": "When we offer store credit, you choose when you accept your offer whether we pay you by bank transfer or in credit. The offer shows both amounts. The credit can be higher than the transfer; if we have a market value for the card, the extra does not raise it beyond that value.",
+    "storeCreditGrantBody": "We add the credit to your account after receiving and verifying your cards. You can change your choice until we start processing your payment, as long as we are still offering credit.",
+    "storeCreditRulesBody": "Store credit does not expire, cannot be exchanged for cash and cannot be moved to another account. Today it can be used to buy single cards. It does not cover shipping or Card Show tickets, and it cannot be combined with discount codes. If it is not enough, the rest is paid by card, with a minimum of MX$10.",
+    "storeCreditRefundBody": "If we refund a purchase you paid for with credit, that part goes back to your credit."
   },
   "auth": {
     "loginTitle": "Sign in",
@@ -13578,7 +13583,8 @@
       "homeSellBody": "We quote your list using today’s market value as a reference. You ship, we verify Near Mint condition and pay you by bank transfer or in store credit.",
       "homeTrustPayout": "We pay you by bank transfer or store credit after receiving and verifying",
       "clabeHint": "If you are paid by bank transfer, the SPEI payment goes to this CLABE, which must be in your name. You can choose store credit when you accept the offer.",
-      "clabeStoredSelected": "If you are paid by bank transfer, the payment goes to your registered CLABE ({masked})."
+      "clabeStoredSelected": "If you are paid by bank transfer, the payment goes to your registered CLABE ({masked}).",
+      "accountClabeHint": "18 digits, in your name. That's where we pay your sales when you are paid by bank transfer."
     }
   }
 }

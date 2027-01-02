@@ -141,6 +141,43 @@ describe('⏳ R1 · caducidad de FAQ con el reloj real', () => {
   });
 });
 
+// HECHOS 2026-10-04/05: la tienda no tiene disputas ni plazo escrito para reclamar tras la entrega. Se mira la
+// respuesta ENTERA (partir la frase no la salva). El plazo de P13 es de la carta que TÚ vendes: no dispara.
+describe('FAQ: sin disputas ni plazo para reclamar tras la entrega', () => {
+  const DISPUTE = /disput/i;
+  const DEADLINE = /\bplazos?\b|(\d+|un|dos|tres|cinco|siete|diez|quince|treinta)\s+(d[íi]as?|horas?)(?![a-záéíóúñ])/i;
+  const CLAIM = /dañad|equivocad|reclam|no lleg|(desde|tras|después de) (la |su |tu )?entrega/i;
+  const claimsDeadline = (t: string) => DEADLINE.test(t) && CLAIM.test(t);
+  const texts = PUBLIC_FAQS.map((f) => `${f.question} ${f.answer}`);
+
+  it('ninguna FAQ menciona disputas ni un plazo para reclamar', () => {
+    expect(texts.filter((t) => DISPUTE.test(t))).toEqual([]);
+    expect(texts.filter(claimsDeadline)).toEqual([]);
+  });
+
+  it('canario: el texto retirado de P7 y sus variantes se detectan', () => {
+    const old = 'Si una carta te llegara dañada o equivocada, tienes 7 días desde la entrega para abrir una disputa.';
+    expect(DISPUTE.test(old)).toBe(true);
+    expect(claimsDeadline(old)).toBe(true);
+    expect(claimsDeadline('Si llegó dañada, escríbenos. Tienes siete días.')).toBe(true);
+    expect(claimsDeadline('Hay un plazo para reclamar.')).toBe(true);
+  });
+
+  // Un derecho «de los términos» a cobrar custodia solo se puede afirmar si `legal` (lo que ve /terminos) lo dice.
+  const custodyFeeRight = (t: string) =>
+    t.split(/(?<=\.)\s+/).some((s) => /t[ée]rminos|derecho|reserv/i.test(s) && /cobr|cargo|cuota/i.test(s) && /custodia|b[óo]veda|guardar/i.test(s));
+
+  it('ninguna FAQ atribuye a los términos un cobro de custodia que `legal` no contiene', () => {
+    const inLegal = Object.values(es.legal).some(custodyFeeRight);
+    expect(inLegal ? [] : texts.filter(custodyFeeRight)).toEqual([]);
+  });
+
+  it('canario: la frase retirada de P24 se detecta', () => {
+    expect(custodyFeeRight('Los términos reservan el derecho de la plataforma a cobrar custodia en el futuro.')).toBe(true);
+    expect(custodyFeeRight('Hoy guardar tus cartas en la bóveda no tiene costo.')).toBe(false);
+  });
+});
+
 describe('§E4 /como-funciona compone FAQ públicas por id', () => {
   it('cada id existe en PUBLIC_FAQS', () => {
     const ids = new Set(PUBLIC_FAQS.map((f) => f.id));

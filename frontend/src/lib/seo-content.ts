@@ -7,6 +7,7 @@ import {
   FAQ_GROUP_ORDER,
   FAQ_LAST_REVIEW,
   PUBLIC_FAQS,
+  storeCreditPayoutSentence,
   type FaqGroup,
   type PublicFaq,
 } from '@/content/seo/faq.es';
@@ -53,6 +54,17 @@ export function publishedFaqs(
 ): PublicFaq[] {
   const today = todayInMexico(now);
   return faqs.filter((f) => today <= f.validThrough);
+}
+
+/**
+ * Añade a P17 la opción de crédito en tienda. Sin porcentaje (apagado, sin dato, fallo) o con 0 % ⇒ el mismo arreglo.
+ * Se aplica ANTES de pintar y de armar el JSON-LD: ambos salen del resultado.
+ */
+export function withStoreCredit(faqs: readonly PublicFaq[], pct: number | null): readonly PublicFaq[] {
+  if (pct === null || !(pct > 0)) return faqs;
+  return faqs.map((f) =>
+    f.id === 'P17' ? { ...f, answer: f.answer.replace('. ', () => `. ${storeCreditPayoutSentence(pct)} `) } : f,
+  );
 }
 
 /** Las FAQ publicadas agrupadas en el orden del manual; grupos vacíos fuera. */
