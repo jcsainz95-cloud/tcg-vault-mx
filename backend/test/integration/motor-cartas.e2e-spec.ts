@@ -656,7 +656,8 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
     // tres grupos en los que TODOS los productos se omiten (número fuera de tope: nada que escribir) y uno bueno detrás
     for (const gid of [24920, 24921, 24922]) source.products[gid].forEach((p, i) => void (p.extendedData[0].value = `NUMERO-DEMASIADO-LARGO-${i}`));
     const rows = await expand();
-    expect(rows.map((r) => [r.groupId, r.status])).toEqual([[24920, 'error'], [24921, 'error'], [24922, 'error'], [24923, 'imported']]);
+    // §MOTOR-CARTAS B6: sin ninguna carta importable es cuarentena (dato de la fuente), no error
+    expect(rows.map((r) => [r.groupId, r.status])).toEqual([[24920, 'quarantined'], [24921, 'quarantined'], [24922, 'quarantined'], [24923, 'imported']]);
     expect(await h.prisma.cardSet.count({ where: { tcgcsvKind: 'expansion' } })).toBe(1);
   });
 
@@ -936,5 +937,76 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
     await h.app.get(CatalogAutoWatchService).run();
     expect(spy).toHaveBeenCalledTimes(1);
     spy.mockRestore();
+  });
+
+  /** Forma de expansión y 20 números, pero ningún producto deja carta: el número no cabe en su columna. */
+  function addUnusableGroup(groupId: number, name: string, publishedOn: string): void {
+    addGroup(groupId, name, publishedOn, 20);
+    source.products[groupId].forEach((p, i) => void (p.extendedData[0].value = `NUMERO-DEMASIADO-LARGO-${i}`));
+  }
+
+  it('C17: un set nuevo sin ninguna carta importable se revierte, sale en cuarentena, no frena el éxito y avisa', async () => {
+    await baseCatalog();
+    // la semilla de promos se queda: sin ella el barrido suma un error ajeno a esta prueba
+    source.groups = source.groups.filter((g) => g.groupId === 24451);
+    mails.length = 0;
+    addUnusableGroup(24990, 'ME9: Sin Cartas', '2026-12-10T00:00:00');
+    const status = await sweep();
+    expect(status.summary!.expansions!.map((r) => [r.groupId, r.status, r.reasons, r.created])).toEqual([[24990, 'quarantined', ['no_importable_cards'], 0]]);
+    expect(await setOf(24990)).toBeNull();
+    expect(await h.prisma.card.count({ where: { externalId: { startsWith: 'tcgcsv:24990' } } })).toBe(0);
+    expect(await h.prisma.sealedSetGroup.count({ where: { tcgplayerGroupId: 24990 } })).toBe(0);
+    expect(status.lastSuccessAt).toBe(status.finishedAt);
+    expect((await panel()).map((p) => [p.groupId, p.reason])).toEqual([[24990, 'no_importable_cards']]);
+    expect(await watch(14)).toBe('sent');
+    expect(pendingMails()[0].text).toContain('Motivo: la fuente aún no trae datos que podamos usar.');
+    await expand(day(15));
+    const audits = await h.prisma.auditLog.findMany({ where: { action: 'catalog.tcgcsv_group_quarantined' }, select: { after: true } });
+    expect(audits).toHaveLength(1);
+    expect(JSON.stringify(audits[0].after)).toContain('no_importable_cards');
+  });
+
+  /** Deja pendiente (y sin avisar) el grupo 24991 por traer pocas cartas. */
+  async function leavePending(): Promise<void> {
+    await baseCatalog();
+    source.groups = [];
+    mails.length = 0;
+    addGroup(24991, 'ME9: Pendiente', '2026-12-10T00:00:00', 5);
+    await expand(day(13));
+    expect((await panel()).map((p) => p.groupId)).toEqual([24991]);
+  }
+
+  it.each<[string, () => Promise<unknown>]>([
+    ['queda cubierto', () => h.prisma.cardSet.create({ data: { externalId: 'zz5', name: 'Pendiente', releaseDate: '2026/12/10' } }).then(() => {
+      source.groups = [];
+      addGroup(24991, 'ME9: Pendiente', '2026-12-10T00:00:00', 25);
+    })],
+    ['queda bajo el piso', () => h.prisma.cardSet.update({ where: { externalId: FIX.floorSet.id }, data: { cardGroupId: 24995, pptSetId: '24995' } })],
+    ['pierde la forma de expansión', async () => void (source.groups[0].name = 'Pendiente Sin Prefijo')],
+    ['pasa a ser promo', async () => void (source.groups[0].name = 'ME9: Pendiente Promo')],
+    ['queda antes del dial de fecha', () => dial('catalog_sync_from_date', '2026/12/20')],
+    ['pierde la fecha de salida', async () => void (source.groups[0].publishedOn = '2027-06-01T00:00:00')],
+  ])('B11: un pendiente que %s sale de la lista y no manda correo', async (_why, change) => {
+    await leavePending();
+    await change();
+    await expand(day(22));
+    expect(await panel()).toEqual([]);
+    expect(await watch(22)).toBe('nothing');
+    expect(pendingMails()).toHaveLength(0);
+  });
+
+  it('B11: una lectura caída, vacía o sin productos de la fuente no borra pendientes', async () => {
+    await leavePending();
+    const groups = clone(source.groups);
+    source.down = true;
+    await expand(day(14));
+    source.down = false;
+    source.groups = [];
+    await expand(day(14));
+    source.groups = groups;
+    source.groups[0].name = 'Pendiente Sin Prefijo';
+    source.products[24991] = [];
+    await expand(day(14));
+    expect((await panel()).map((p) => p.groupId)).toEqual([24991]);
   });
 });

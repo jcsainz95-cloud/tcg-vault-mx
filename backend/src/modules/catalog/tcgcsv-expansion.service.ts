@@ -47,6 +47,9 @@ export type ExpansionStatus =
   | 'not_expansion_shape'
   | 'busy'
   | 'error';
+/** §MOTOR-CARTAS B6: la colección nueva no dejó ni una carta. Revierte la transacción; es dato de la fuente, no fallo. */
+class NoImportableCardsError extends Error {}
+
 /** Renglón de `summary.expansions[]`. `groupId: 0` = falló el paso entero (p. ej. TCGCSV caído). */
 export interface ExpansionRow {
   groupId: number;
@@ -164,10 +167,11 @@ export class TcgcsvExpansionService {
     let created = 0;
     for (const g of candidates) {
       if (floor != null && g.groupId <= floor) {
+        updates.push({ groupId: g.groupId, entry: null }); // B11: bajo el piso ya no es de «Quién»
         if (opts.tally) opts.tally.belowFloor += 1;
         continue;
       }
-      const { row, shaped } = await this.consider(g, groups, sets, opts, { floor, from, today, capReached: created >= MAX_NEW_EXPANSIONS_PER_RUN });
+      const { row, shaped, unreadable } = await this.consider(g, groups, sets, opts, { floor, from, today, capReached: created >= MAX_NEW_EXPANSIONS_PER_RUN });
       // §MOTOR-CARTAS B5: solo gasta el tope la que de verdad escribió una colección.
       if (row.created > 0) created += 1;
       rows.push(row);
@@ -178,27 +182,35 @@ export class TcgcsvExpansionService {
       }
       const reason: PendingReason | null = row.reasons.includes('no_floor')
         ? 'no_floor'
-        : row.status === 'quarantined' || row.status === 'cap' || row.status === 'error' || row.status === 'too_few_cards'
+        : row.reasons.includes('no_importable_cards')
+          ? 'no_importable_cards'
+          : row.status === 'quarantined' || row.status === 'cap' || row.status === 'error' || row.status === 'too_few_cards'
           ? row.status
           : null;
       const released = releasedOn(g);
       // Sin productos legibles la forma no se sabe: vale el prefijo de era o haber estado ya pendiente.
       const shape = shaped ?? (ERA_PREFIX_PATTERN.test(g.name) || pending[String(g.groupId)] !== undefined);
-      if (reason && shape && !isPromoOrSupplementName(g.name) && released !== '' && released >= from && released <= today) {
+      const who = shape && !isPromoOrSupplementName(g.name) && released !== '' && released >= from && released <= today;
+      if (reason && who) {
         updates.push({ groupId: g.groupId, entry: { name: g.name, reason, detail: row.reasons, releasedOn: released.replace(/\//g, '-') } });
+      } else if (row.status !== 'busy' && !unreadable) {
+        updates.push({ groupId: g.groupId, entry: null }); // B11: dejó de cumplir «Quién»
       }
     }
     if (this.state) await applyPending(this.state, updates);
   }
 
-  /** Un grupo nuevo por encima del piso: entra, o sale con su motivo. `shaped` indefinido = no se llegaron a leer sus productos. */
+  /**
+   * Un grupo nuevo por encima del piso: entra, o sale con su motivo. `shaped` indefinido = no se llegaron a leer sus productos.
+   * `unreadable` = la lista de productos llegó vacía y el nombre no decide la forma: con eso no se borra un pendiente.
+   */
   private async consider(
     g: TcgcsvGroupRef,
     groups: TcgcsvGroupRef[],
     sets: LocalSet[],
     opts: ExpansionRunOptions,
     at: { floor: number | null; from: string; today: string; capReached: boolean },
-  ): Promise<{ row: ExpansionRow; shaped?: boolean }> {
+  ): Promise<{ row: ExpansionRow; shaped?: boolean; unreadable?: boolean }> {
     const out = (status: ExpansionStatus, reasons: string[] = [], shaped?: boolean) => ({
       row: { groupId: g.groupId, name: g.name, status, reasons, created: 0, updated: 0 },
       shaped,
@@ -213,7 +225,7 @@ export class TcgcsvExpansionService {
     try {
       const products = await this.tcgcsv.getCardProducts(g.groupId);
       shaped = hasExpansionShape(g.name, products);
-      if (!shaped) return out('not_expansion_shape', [], false);
+      if (!shaped) return { ...out('not_expansion_shape', [], false), unreadable: products.length === 0 };
       const numbered = products.filter((p) => (p.number ?? '').trim() !== '');
       if (numbered.length > 0 && numbered.every((p) => supertypeOf(p) === 'Energy')) return out('promo_or_supplement', ['energy_only'], false);
       // 20 CARTAS (números distintos): varios productos del mismo número son una carta (Mega Evolution Energies trae 20 de 16).
@@ -250,6 +262,10 @@ export class TcgcsvExpansionService {
       await this.resolver.resolveCardProductsForSet(done.setId);
       row.status = done.created > 0 ? 'imported' : 'updated';
     } catch (e) {
+      if (e instanceof NoImportableCardsError) {
+        await auditGroupQuarantine(this.prisma, this.audit, group, ['no_importable_cards']);
+        return { ...row, status: 'quarantined', reasons: ['no_importable_cards'] };
+      }
       this.logger.warn(`expansiones: import del grupo ${group.groupId} falló: ${(e as Error).message}`);
     }
     return row;
@@ -408,7 +424,7 @@ export class TcgcsvExpansionService {
     }
     // §MOTOR-CARTAS B5: una colección NUEVA sin una sola carta no se escribe (y no gasta el tope).
     if (res.created === 0 && (await tx.card.count({ where: { setId: set.id } })) === 0) {
-      throw new Error(`grupo ${groupId}: ningún producto importable; no se escribe la colección`);
+      throw new NoImportableCardsError(`grupo ${groupId}: ningún producto importable; no se escribe la colección`);
     }
     return res;
   }

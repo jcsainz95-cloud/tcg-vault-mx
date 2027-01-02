@@ -51,6 +51,7 @@ export function pendingMotive(e: Pick<PendingEntry, 'reason' | 'detail'>): strin
   if (e.reason === 'too_few_cards') return 'la fuente aún trae menos de 20 cartas';
   if (e.reason === 'error') return 'la descarga falló varios días';
   if (e.reason === 'cap') return 'hay varias en fila';
+  if (e.reason === 'no_importable_cards') return 'la fuente aún no trae datos que podamos usar';
   const similar = e.reason === 'quarantined' && !e.detail.some((d) => d === 'published_on_renewed' || d === 'field_too_long');
   return similar ? 'se parece a una colección que ya tienes y preferimos no duplicarla' : 'no pudimos confirmar que sea nueva';
 }

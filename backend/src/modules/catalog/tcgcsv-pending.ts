@@ -1,11 +1,12 @@
 /**
  * §MOTOR-CARTAS lote 1 · B11 — colecciones que deberían haber entrado y no han entrado. Estado persistido en
- * `ConfigSetting` (`catalog.auto.expansionsPending`): una entrada sale solo cuando el grupo entra o queda cubierto.
+ * `ConfigSetting` (`catalog.auto.expansionsPending`): una entrada sale cuando el grupo entra,
+ * queda cubierto o deja de calificar (B11 «Quién»); nunca por una lectura caída o vacía de la fuente.
  */
 import { CatalogAutoStateService, CATALOG_AUTO_KEYS } from './catalog-auto-state.service';
 import { todayMx } from './tcgcsv-expansion';
 
-export type PendingReason = 'quarantined' | 'no_floor' | 'cap' | 'error' | 'too_few_cards';
+export type PendingReason = 'quarantined' | 'no_floor' | 'cap' | 'error' | 'too_few_cards' | 'no_importable_cards';
 /** «Más de 3 días» desde la salida sin entrar: el aviso sale el día 4. */
 export const PENDING_ALERT_AFTER_DAYS = 3;
 
@@ -20,7 +21,7 @@ export interface PendingEntry {
 }
 export type PendingMap = Record<string, PendingEntry>;
 
-/** Lo que una corrida del paso de expansiones sabe de un grupo: `entry: null` ⇒ entró o quedó cubierto. */
+/** Lo que una corrida del paso de expansiones sabe de un grupo: `entry: null` ⇒ entró, quedó cubierto o dejó de calificar. */
 export interface PendingUpdate {
   groupId: number;
   entry: Pick<PendingEntry, 'name' | 'reason' | 'detail' | 'releasedOn'> | null;
