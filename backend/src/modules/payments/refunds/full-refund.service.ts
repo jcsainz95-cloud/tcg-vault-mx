@@ -342,6 +342,35 @@ export class FullRefundService {
     return out;
   }
 
+  /**
+   * 💰 §RETIRO-PAGO §7 — al deshacer una compra (reembolso total, contracargo), los retiros SIN PAGAR que llevan una carta que esta tx le
+   * quita al cliente se cancelan ENTEROS. El llamador ya tiene sus candados (paquete → retiro). Devuelve los ids cerrados (post-commit:
+   * `afterAutoCloseVia`, que anula su PaymentIntent).
+   */
+  async closeUnpaidWithdrawals(
+    tx: Tx,
+    takenItemIds: readonly string[],
+    trigger: FullRefundTrigger,
+    actorUserId: string | null,
+    reason: 'emptied_by_refund' | 'emptied_by_chargeback',
+  ): Promise<string[]> {
+    const out: string[] = [];
+    for (const sid of await this.unpaidWithdrawalIds(tx, takenItemIds)) {
+      if (await this.cancelShipment(tx, sid, trigger, actorUserId, { shipmentRequestId: sid }, [], true, reason)) out.push(sid);
+    }
+    return out;
+  }
+
+  /** Los retiros `solicitado` que contienen alguna de esas piezas, id asc. (orden único de candados). */
+  async unpaidWithdrawalIds(tx: Tx, pieceIds: readonly string[]): Promise<string[]> {
+    if (pieceIds.length === 0) return [];
+    const rows = await tx.shipmentItem.findMany({
+      where: { inventoryItemId: { in: [...pieceIds] }, shipmentRequest: { status: 'solicitado', orderId: null } },
+      select: { shipmentRequestId: true },
+    });
+    return [...new Set(rows.map((r) => r.shipmentRequestId))].sort();
+  }
+
   /** El CAS `picking|guia → cancelado` de un envío + su bitácora; en un directo, junta sus piezas congeladas. */
   private async cancelShipment(
     tx: Tx,
@@ -578,6 +607,8 @@ export class FullRefundService {
         if (await this.cancelShipment(tx, sid, trigger, actorUserId, { shipmentRequestId: sid }, [], true)) emptiedClosed.push(sid);
       }
     }
+    // 💰 §RETIRO-PAGO §7: DESPUÉS de `restockVaultCustody` (también `unprepared`/`reclaim`): cartas que se le quitaron ⇒ su retiro sin pagar se cierra.
+    emptiedClosed.push(...(await this.closeUnpaidWithdrawals(tx, reclaimedNow, trigger, actorUserId, 'emptied_by_refund')));
     await tx.order.updateMany({
       where: { id: orderId },
       data: {

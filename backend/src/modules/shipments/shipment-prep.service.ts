@@ -13,6 +13,8 @@ import { versionInternalLineOf } from '../../common/card-version';
 import { isPickupShipment, PICKUP_HAS_NO_LABEL } from './pickup-shipment';
 import type { OutboundAdminShipmentKind } from './label-subject';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
+import { afterAutoCloseVia } from './label-auto-close';
 import { customerEmailOrBlank } from '../../common/customer-email';
 import {
   InventoryStatus,
@@ -173,6 +175,8 @@ export class ShipmentPrepService {
     @Optional() @Inject(MAIL_PORT) private readonly mail?: MailPort,
     // §LAK A.3: «listo para recoger» al «Preparado» de un pedido `pickup_lak` (UN correo por pedido; la red de seguridad es el job `pickup-reminder`).
     @Optional() private readonly pickup?: PickupService,
+    // §RETIRO-PAGO §7: post-commit de los retiros sin pagar que cierra un reclamo al deshacer el preparado.
+    @Optional() private readonly moduleRef?: ModuleRef,
   ) {}
 
   // ================================================================ lecturas comunes
@@ -1236,6 +1240,7 @@ export class ShipmentPrepService {
   async unprepare(shipmentId: string, actor: RefundActor) {
     const head = await this.prisma.shipmentRequest.findUnique({ where: { id: shipmentId }, select: { id: true } });
     if (!head) throw BusinessException.notFound();
+    const closedShipmentIds: string[] = [];
     const res = await this.prisma.$transaction(
       async (tx) => {
         await this.lockShipment(tx, shipmentId);
@@ -1267,6 +1272,7 @@ export class ShipmentPrepService {
             const o = await tx.order.findUnique({ where: { id: orderId }, select: { fulfillmentMode: true, fullRefundClosedAt: true } });
             if (!o || o.fulfillmentMode !== 'vault' || o.fullRefundClosedAt === null) continue;
             const pass = await this.fullRefund.onFullRefund(tx, { orderId }, 'unprepared', actor.id, { onlyItemIds: byOrder.get(orderId) });
+            closedShipmentIds.push(...(pass.closedShipmentIds ?? []));
             if (pass.reclaimedItemIds.length > 0) reclaimed.push({ orderId, inventoryItemIds: pass.reclaimedItemIds });
           }
         }
@@ -1275,6 +1281,7 @@ export class ShipmentPrepService {
       },
       { maxWait: 10_000, timeout: 30_000 },
     );
+    await afterAutoCloseVia(this.moduleRef, closedShipmentIds);
     return {
       outcome: res.outcome,
       shipment: this.shipmentSummary(res.view),

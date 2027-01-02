@@ -385,6 +385,7 @@ export class OrderRefundService {
       },
       { maxWait: 10_000, timeout: 30_000 },
     );
+    await afterAutoCloseVia(this.moduleRef, pass.closedShipmentIds ?? []);
     return {
       orderId,
       reclaimed: pass.reclaimedItemIds,

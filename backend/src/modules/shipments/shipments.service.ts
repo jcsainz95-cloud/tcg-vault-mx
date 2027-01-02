@@ -88,6 +88,7 @@ import { ManualRefundService } from '../payments/refunds/manual-refund.service';
 import { PaymentRefundDTO, RefundLedgerService } from '../payments/refunds/refund-ledger.service';
 import { customerDisplayName } from '../vault/customer-display-name';
 import { originsBeingRefunded } from '../payments/refunds/origin';
+import { withdrawalCardsVerdict } from './withdrawal-cards';
 import { assertAddressComplete, assertAddressRecipientName } from '../users/address-rules';
 import { ShipmentAddressMissingField, shipmentAddressMissing } from './shipment-address-missing';
 import { NeighborhoodCheck, PostalCodeService } from '../shipping-provider/geo/postal-code';
@@ -824,19 +825,17 @@ export class ShipmentsService {
     }
 
     try {
-      // §RETIRO-PAGO: con el PI aún nulo. Si `POST :id/payment` ganó en medio, manda el suyo (⛔ dos PI vivos del mismo retiro).
+      // 💰 §RETIRO-PAGO §7: CAS (`solicitado` ∧ PI nulo o el mismo). Si pierde, el retiro se canceló o ya cobra con otro PI mientras
+      // Stripe respondía: ⛔ no se entrega `clientSecret`.
       await this.prisma.shipmentRequest.update({
-        where: { id: shipment.id, AND: [{ stripePaymentIntentId: null }] },
+        where: { id: shipment.id, status: 'solicitado', AND: [{ OR: [{ stripePaymentIntentId: null }, { stripePaymentIntentId: pi.id }] }] },
         data: { stripePaymentIntentId: pi.id },
       });
     } catch (e) {
       if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025')) throw e;
       const cur = await this.prisma.shipmentRequest.findUniqueOrThrow({ where: { id: shipment.id } });
-      if (cur.stripePaymentIntentId && cur.stripePaymentIntentId !== pi.id) {
-        await this.discardPaymentIntent(pi.id);
-        const stored = await this.stripe.retrievePaymentIntent(cur.stripePaymentIntentId);
-        pi = { id: stored.id, clientSecret: stored.clientSecret };
-      }
+      await this.discardPaymentIntent(pi.id);
+      throw this.notPayable(cur.status);
     }
 
     return {
@@ -1028,6 +1027,8 @@ export class ShipmentsService {
       ivaCents: s.ivaCents,
       processingFeeCents: s.processingFeeCents,
       totalCents: s.totalCents,
+      // §RETIRO-PAGO §8: la convención de la FILA; el detalle deduce con ella la tasa y la leyenda de IVA.
+      priceConvention: s.priceConvention,
       carrier: s.carrier,
       trackingNumber: s.trackingNumber,
       // Timestamps por etapa que existen en el modelo (no hay guiaAt; la etapa `guia`
@@ -2123,7 +2124,8 @@ export class ShipmentsService {
       });
     }
     const allowed = isPickup && shipment.status === 'picking' ? ['cancelado' as ShipmentStatus] : (ShipmentsService.TRANSITIONS[shipment.status] ?? []);
-    if (!allowed.includes(to)) {
+    // §RETIRO-PAGO §7: la arista `solicitado → picking` de la máquina es SOLO del cobro (o del alta sin costo); el panel solo cancela.
+    if (!allowed.includes(to) || (shipment.status === 'solicitado' && to !== 'cancelado')) {
       throw BusinessException.conflict(
         'CONFLICT',
         `Invalid transition ${shipment.status} -> ${to}`,
@@ -2230,6 +2232,11 @@ export class ShipmentsService {
       if (!isOutbound(row) || row.orderId !== null || row.fulfillment !== 'ship' || row.status !== 'solicitado') {
         throw this.notPayable(row.status);
       }
+      // §7: antes de Stripe, las cartas siguen siendo retirables (la compra pudo deshacerse después del alta).
+      const verdict = await this.closeIfUnwithdrawable(row, userId);
+      if (verdict === 'closed') throw this.notPayable('cancelado');
+      if (verdict === 'processing') return { shipmentId: row.id, totalCents: row.totalCents, stripe: null, state: 'processing' };
+      if (verdict === 'changed') continue;
       const piId = row.stripePaymentIntentId;
       if (!piId) {
         const pi = await this.askStripe(() =>
@@ -2297,6 +2304,64 @@ export class ShipmentsService {
     throw notCancelable(row.status);
   }
 
+  /**
+   * 💰 §RETIRO-PAGO §7 — UN cuerpo para `POST …/payment` y el barrido: si alguna carta del retiro sin pagar ya no es retirable, anula el
+   * PI y cancela el retiro entero. PI ya cobrado o en proceso ⇒ `processing` sin escribir (lo resuelve el webhook). Fallo de Stripe ⇒
+   * `503`, sin escribir (el barrido reintenta en la siguiente corrida).
+   */
+  private async closeIfUnwithdrawable(row: ShipmentRequest, userId: string): Promise<'ok' | 'closed' | 'processing' | 'changed'> {
+    const cards = await withdrawalCardsVerdict(this.prisma, row.id, userId);
+    if (!cards.blocked) return 'ok';
+    const piId = row.stripePaymentIntentId;
+    if (piId) {
+      const captured = (status: string) => status === 'processing' || status === 'succeeded' || status === 'requires_capture';
+      let { status } = await this.askStripe(() => this.stripe.retrievePaymentIntent(piId));
+      if (captured(status)) return 'processing';
+      if (status !== 'canceled') {
+        status = await this.askStripe(async () => {
+          try {
+            return (await this.stripe.cancelPaymentIntent(piId)).status;
+          } catch (e) {
+            const now = await this.stripe.getPaymentIntentStatus(piId);
+            if (now !== null && (now === 'canceled' || captured(now))) return now;
+            throw e;
+          }
+        });
+        if (captured(status)) return 'processing';
+        if (status !== 'canceled') return 'processing';
+      }
+    }
+    const done = await this.cancelUnpaidWithdrawal(row.id, userId, piId, cards.purchaseUndone ? 'emptied_by_refund' : null);
+    return done ? 'closed' : 'changed';
+  }
+
+  /**
+   * 💰 §RETIRO-PAGO §7 — retiros ya atorados y vías no previstas: el barrido `order-reservation-sweep` (cada 15 min) cierra los envíos
+   * `solicitado` con cartas no retirables. Un retiro sano no se toca (solo lecturas, sin Stripe).
+   */
+  async sweepUnwithdrawableWithdrawals(): Promise<{ closed: number; failed: number }> {
+    let closed = 0;
+    let failed = 0;
+    let after = '';
+    for (;;) {
+      const rows = await this.prisma.shipmentRequest.findMany({
+        where: { ...OUTBOUND_ONLY, status: 'solicitado', fulfillment: 'ship', orderId: null, userId: { not: null }, id: { gt: after } },
+        orderBy: { id: 'asc' },
+        take: 200,
+      });
+      for (const row of rows) {
+        try {
+          if ((await this.closeIfUnwithdrawable(row, row.userId as string)) === 'closed') closed++;
+        } catch (e) {
+          failed++;
+          this.logger.warn(`sweepUnwithdrawableWithdrawals ${row.id}: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+      if (rows.length < 200) return { closed, failed };
+      after = rows[rows.length - 1].id;
+    }
+  }
+
   /** §RETIRO-PAGO: ajeno, inexistente, de invitado o de entrada (`userId` nulo) ⇒ `404`, sin llamar a Stripe. */
   private async ownWithdrawalHead(userId: string, id: string): Promise<ShipmentRequest> {
     const row = await this.prisma.shipmentRequest.findUnique({ where: { id } });
@@ -2305,13 +2370,13 @@ export class ShipmentsService {
   }
 
   /** §RETIRO-PAGO §2 paso 4: candado + CAS (`solicitado` ∧ el PI leído); solo el ganador devuelve los accesorios a custodia. */
-  private cancelUnpaidWithdrawal(id: string, userId: string, paymentIntentId: string | null): Promise<boolean> {
+  private cancelUnpaidWithdrawal(id: string, userId: string, paymentIntentId: string | null, cancelReason: 'emptied_by_refund' | null = null): Promise<boolean> {
     return this.prisma.$transaction(
       async (tx) => {
         await lockShipmentWithBundles(tx, id);
         const moved = await tx.shipmentRequest.updateMany({
           where: { id, userId, status: 'solicitado', stripePaymentIntentId: paymentIntentId },
-          data: { status: 'cancelado' },
+          data: { status: 'cancelado', ...(cancelReason ? { cancelReason } : {}) },
         });
         if (moved.count !== 1) return false;
         await returnWithdrawnToCustody(tx, id, new Date());

@@ -152,7 +152,7 @@ describe('💰 §RETIRO-PAGO — pagar, cancelar y reintentar un retiro pendient
     expect(report('RP-4', outcomes, (o) => o === 'ok')).toBe(N);
   });
 
-  it('RP-4: reanudar mientras el alta aún espera a Stripe (con `Idempotency-Key` propia) ⇒ el alta adopta el PI guardado y cancela el suyo', async () => {
+  it('RP-4: reanudar mientras el alta aún espera a Stripe (con `Idempotency-Key` propia) ⇒ el alta pierde el CAS: 409 sin `clientSecret` y cancela el suyo', async () => {
     const w = await world();
     const release = h.stripe.holdNextCreate();
     const before = h.stripe.createdIntents.length;
@@ -165,10 +165,10 @@ describe('💰 §RETIRO-PAGO — pagar, cancelar y reintentar un retiro pendient
     const resumed = await pay(id!, w.c.token);
     release();
     const created = await alta;
-    expect(created.status).toBe(201);
+    expect(code(created)).toBe('409:SHIPMENT_NOT_PAYABLE');
+    expect(JSON.stringify(created.body)).not.toContain('_secret');
     const stored = (await row(id!)).stripePaymentIntentId!;
     expect(resumed.body.stripe.paymentIntentId).toBe(stored);
-    expect(created.body.stripe).toEqual({ paymentIntentId: stored, clientSecret: `${stored}_secret_e2e` });
     const alive = h.stripe.createdIntents.slice(before).filter((p) => !h.stripe.canceledIntents.includes(p.id));
     expect(alive.map((p) => p.id)).toEqual([stored]);
   });
@@ -200,6 +200,27 @@ describe('💰 §RETIRO-PAGO — pagar, cancelar y reintentar un retiro pendient
     expect(code(gone.r)).toBe('409:SHIPMENT_NOT_PAYABLE');
     expect((await row(s.id)).stripePaymentIntentId).toBeNull();
     expect(h.stripe.canceledIntents).toContain(gone.mine);
+  });
+
+  it('RP-17: si el retiro se cancela mientras el alta espera a Stripe ⇒ 409 sin `clientSecret`, PI anulado y sin guardar', async () => {
+    const w = await world();
+    const release = h.stripe.holdNextCreate();
+    const before = h.stripe.createdIntents.length;
+    const alta = h.api('POST', '/shipments', { token: w.c.token, json: w.body });
+    let id: string | undefined;
+    for (let i = 0; i < 200 && !id; i++) {
+      id = (await h.prisma.shipmentRequest.findFirst({ where: { userId: w.c.user.id } }))?.id;
+      if (!id) await new Promise((r) => setTimeout(r, 25));
+    }
+    expect((await cancel(id!, w.c.token)).status).toBe(200);
+    release();
+    const created = await alta;
+    expect(code(created)).toBe('409:SHIPMENT_NOT_PAYABLE');
+    expect(created.body.error.details).toEqual({ status: 'cancelado' });
+    expect(JSON.stringify(created.body)).not.toContain('_secret');
+    expect((await row(id!)).stripePaymentIntentId).toBeNull();
+    expect(h.stripe.canceledIntents).toContain(h.stripe.createdIntents[before].id);
+    expect(await w.custody()).toBe(3);
   });
 
   it('RP-5: cancelar cancela PRIMERO el PI; cobrado, en proceso o desconocido ⇒ 409 y nada cambia', async () => {

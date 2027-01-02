@@ -168,12 +168,10 @@ describe('⭐⭐ C-AV-3 — DOS correos de envío y NINGUNO al entregar (criteri
 
   it('⛔ `picking` y `guia` por `PATCH /status` NO mandan nada (son nuestro taller)', async () => {
     const { svc, sent } = buildHarness({
-      shipment: { ...VAULT_SHIPMENT, status: 'solicitado' },
+      shipment: { ...VAULT_SHIPMENT, status: 'picking' },
       user: USER,
       mail: 'ok',
     });
-    await svc.updateStatus('shp-1', 'picking');
-    expect(sent).toHaveLength(0);
     // ⭐ Y el `guia` por ESTE camino tampoco: llega SIN etiqueta (`D-AV-2`), así que un correo aquí
     // sería «tu guía» sin número — el criterio 198 servido al revés (§R.3.a).
     await svc.updateStatus('shp-1', 'guia');

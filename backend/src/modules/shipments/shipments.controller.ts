@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Headers, HttpCode, Ip, Param, Post, Res } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { Response } from 'express';
 import { retryAfterOf } from '../discounts/discounts.service';
 import { Role } from '@prisma/client';
@@ -55,6 +56,7 @@ export class ShipmentsController {
   /** §RETIRO-PAGO §1 — reanudar el cobro de un retiro sin pagar (mismo PaymentIntent, monto congelado; sin body). */
   @Post(':id/payment')
   @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   payment(@CurrentUser('id') userId: string, @Param('id') id: string) {
     return this.shipments.resumePayment(userId, id);
   }
