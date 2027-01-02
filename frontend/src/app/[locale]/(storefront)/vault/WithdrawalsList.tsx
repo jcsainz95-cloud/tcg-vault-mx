@@ -9,6 +9,7 @@ import { formatDateTimeMx, formatMoneyCents } from '@/lib/format';
 import { getDisputes, getShipments } from '@/lib/api';
 import { canCustomerCancelPickup, cancelMyPickup } from '@/lib/api/shipments-cancel';
 import { useErrorMessage } from '@/components/ui/QueryState';
+import { CancelledEmptiedNote } from '@/components/domain/CancelledEmptiedNote';
 import { PendingWithdrawalActions } from '@/components/domain/PendingWithdrawalActions';
 import { CONFIRMING_POLL_MS, isConfirming } from '@/lib/withdrawal-confirming';
 import { ApiClientError } from '@/lib/api-client';
@@ -177,6 +178,7 @@ export function WithdrawalsList() {
                     </div>
                   )}
 
+                  <CancelledEmptiedNote shipment={s} className="mt-2 text-[13px] leading-[1.7] text-text" />
                   <PendingWithdrawalActions shipment={s} className="mt-3" />
 
                   {s.fulfillment === 'pickup_lak' && (

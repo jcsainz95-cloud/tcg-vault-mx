@@ -1199,7 +1199,7 @@
     "itemsInWithdrawal": "Cartas en este retiro",
     "accessoriesInWithdrawal": "Accesorios en este retiro",
     "accRefunded": "Reembolsada · {amount}",
-    "cancelledEmptied": "Cancelado: el retiro quedó sin productos por un reembolso, así que ya no sale.",
+    "cancelledEmptied": "Cancelado: se reembolsó la compra de una o más cartas de este retiro. Si tenías otras, siguen en tu bóveda y puedes pedirlas de nuevo.",
     "cancelledEmptiedRefunded": "Cancelado: el retiro quedó sin productos por un reembolso. Te devolvimos el envío: {amount}.",
     "cancelledEmptiedRefundedNoAmount": "Cancelado: el retiro quedó sin productos por un reembolso. Te devolvimos el envío.",
     "shippingAddress": "Dirección de envío",

@@ -178,6 +178,31 @@ describe('textos', () => {
   });
 });
 
+describe('RP-Q4 · motivo del retiro cancelado por reembolso, en la lista', () => {
+  const emptied = (extra: Partial<ShipmentDTO>) => ({ ...ship('a', 'cancelado'), cancelReason: 'emptied_by_refund', ...extra });
+
+  it('sin monto: dice el motivo y no afirma que no se cobró', async () => {
+    list([emptied({})]);
+    renderWithProviders(<WithdrawalsList />, 'es');
+    const note = await screen.findByTestId('cancelled-emptied-note');
+    expect(note).toHaveTextContent('se reembolsó la compra de una o más cartas de este retiro');
+    expect(note).not.toHaveTextContent(/cobr/);
+  });
+
+  it('con monto devuelto usa la variante con el importe', async () => {
+    list([emptied({ refundedCents: 21350 })]);
+    renderWithProviders(<WithdrawalsList />, 'es');
+    expect(await screen.findByTestId('cancelled-emptied-note')).toHaveTextContent('MX$213.50');
+  });
+
+  it('cancelado por otra causa no lo muestra', async () => {
+    list([ship('a', 'cancelado')]);
+    renderWithProviders(<WithdrawalsList />, 'es');
+    await screen.findByRole('link', { name: 'a' });
+    expect(screen.queryByTestId('cancelled-emptied-note')).toBeNull();
+  });
+});
+
 describe('§2 · cancelar con confirmación', () => {
   const openConfirm = async () => fireEvent.click(await screen.findByRole('button', { name: 'Cancelar retiro' }));
 

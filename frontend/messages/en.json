@@ -1199,7 +1199,7 @@
     "itemsInWithdrawal": "Cards in this withdrawal",
     "accessoriesInWithdrawal": "Accessories in this withdrawal",
     "accRefunded": "Refunded · {amount}",
-    "cancelledEmptied": "Cancelled: the withdrawal was left with no items after a refund, so it will not ship.",
+    "cancelledEmptied": "Cancelled: the purchase of one or more cards in this withdrawal was refunded. If you had others, they're still in your vault and you can request them again.",
     "cancelledEmptiedRefunded": "Cancelled: the withdrawal was left with no items after a refund. We refunded the shipping: {amount}.",
     "cancelledEmptiedRefundedNoAmount": "Cancelled: the withdrawal was left with no items after a refund. We refunded the shipping.",
     "shippingAddress": "Shipping address",

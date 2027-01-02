@@ -20,6 +20,7 @@ import { OrderItemStatusLine } from '@/components/domain/OrderItemStatusLine';
 import { SupportContact } from '@/components/domain/SupportContact';
 import { useSupportContact } from '@/hooks/useSupportContact';
 import { useShipmentClientSteps } from '@/lib/pipelines';
+import { CancelledEmptiedNote } from '@/components/domain/CancelledEmptiedNote';
 import { PendingWithdrawalActions } from '@/components/domain/PendingWithdrawalActions';
 import { CONFIRMING_POLL_MS, clearConfirming, isConfirming, markConfirming } from '@/lib/withdrawal-confirming';
 
@@ -153,13 +154,7 @@ export function ShipmentDetailView({ shipmentId }: { shipmentId: string }) {
             {/* Etapa legible (tabla §5) + línea de tiempo del rastreo. */}
             <div className="gutter border-t border-border pb-8 pt-6">
               <p className="font-serif text-[18px] leading-tight text-text">{ts(query.data.status)}</p>
-              {query.data.status === 'cancelado' && query.data.cancelReason === 'emptied_by_refund' && (
-                <p className="mt-2 text-[14px] text-text" data-testid="cancelled-emptied-note">
-                  {(query.data.refundedCents ?? 0) > 0
-                    ? t('cancelledEmptiedRefunded', { amount: formatMoneyCents(query.data.refundedCents ?? 0, locale) })
-                    : t('cancelledEmptied')}
-                </p>
-              )}
+              <CancelledEmptiedNote shipment={query.data} className="mt-2 text-[14px] text-text" />
               {query.data.status === 'enviado' && (
                 <p className="mt-2 text-[14px] text-muted" data-testid="left-vault-note">
                   {t('leftVaultNote')}
