@@ -467,6 +467,8 @@ export interface ApiResponse<T = any> {
   status: number;
   body: T;
   text: string;
+  /** Los bytes tal cual (un binario, p. ej. `.xlsx`, no sobrevive a `text`). */
+  raw: Buffer;
   headers: http.IncomingHttpHeaders;
 }
 
@@ -597,16 +599,18 @@ export class E2EHarness {
       const req = http.request(
         { hostname: url.hostname, port: url.port, path: url.pathname + url.search, method, headers },
         (res) => {
-          let chunks = '';
-          res.on('data', (c) => (chunks += c));
+          const parts: Buffer[] = [];
+          res.on('data', (c: Buffer) => parts.push(c));
           res.on('end', () => {
+            const raw = Buffer.concat(parts);
+            const chunks = raw.toString('utf8');
             let body: unknown;
             try {
               body = chunks ? JSON.parse(chunks) : undefined;
             } catch {
               body = undefined;
             }
-            resolve({ status: res.statusCode ?? 0, body: body as T, text: chunks, headers: res.headers });
+            resolve({ status: res.statusCode ?? 0, body: body as T, text: chunks, raw, headers: res.headers });
           });
         },
       );

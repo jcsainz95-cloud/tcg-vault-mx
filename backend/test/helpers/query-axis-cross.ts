@@ -118,6 +118,19 @@ export const NO_ENUM_TRANSVERSAL: readonly string[] = [
  * no hereda esta exención — hay que medir la ruta nueva y escribirla aquí a mano.
  */
 export const NO_ENUM_POR_RUTA: readonly string[] = [
+  // §REPORTES-TABLERO: `from`/`to` (fecha `YYYY-MM-DD`, formato estricto) de los cinco tableros y del export; no son un conjunto de tokens.
+  'GET /admin/reports/finance/dashboard::from',
+  'GET /admin/reports/finance/dashboard::to',
+  'GET /admin/reports/purchases/dashboard::from',
+  'GET /admin/reports/purchases/dashboard::to',
+  'GET /admin/reports/inventory/dashboard::from',
+  'GET /admin/reports/inventory/dashboard::to',
+  'GET /admin/reports/operations/dashboard::from',
+  'GET /admin/reports/operations/dashboard::to',
+  'GET /admin/reports/marketing/dashboard::from',
+  'GET /admin/reports/marketing/dashboard::to',
+  'GET /admin/reports/export.xlsx::from',
+  'GET /admin/reports/export.xlsx::to',
   // §CREDITO-TIENDA §7: bandera estricta `true|false` (otro valor ⇒ 400 {field}); no es un conjunto de tokens.
   'DELETE /admin/users/:id::forfeitStoreCredit',
   'GET /admin/audit-log::action',

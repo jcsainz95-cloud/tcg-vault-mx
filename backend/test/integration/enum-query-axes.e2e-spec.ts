@@ -122,6 +122,11 @@ import {
   QUERY_SIN_NOMBRE,
   SIN_CLASE_DECLARADA,
 } from '../helpers/query-axis-cross';
+import * as ExcelJS from 'exceljs';
+import { DASH_COMPARE_VALUES, DASH_GROUP_BY_VALUES } from '../../src/modules/admin/reports-dashboard/dashboard-period';
+import { DASH_LINE_VALUES } from '../../src/modules/admin/reports-dashboard/dashboard-common';
+import { EXPORT_REPORT_VALUES } from '../../src/modules/admin/reports-dashboard/dashboard-export.service';
+import { DASH_ORIGINS } from '../../src/modules/marketing/marketing-dashboard.service';
 import { ACCEPTED_RAW_CONDITIONS } from '../../src/common/business-rules';
 import { BOUNTY_STATE_VALUES } from '../../src/modules/pricing/bounty-state';
 import { ADMIN_BOUNTY_SORT_VALUES } from '../../src/modules/pricing/admin-bounties.service';
@@ -651,6 +656,28 @@ interface Ctx {
  * **deriva** del enum de Prisma (§0-Q punto 3), que es la diferencia entre este registro y el censo
  * que la v1.73 retiró.
  */
+/** §REPORTES-TABLERO — el tablero entero (determinista: sin marcas de hora; el eco del filtro es campo del contrato). */
+const OBS_DASH: Obs = {
+  huella: (res) => JSON.stringify(res.body),
+  hayDatos: (res) => ((res.body as unknown as { period?: unknown })?.period ?? null) !== null,
+};
+
+/** El `.xlsx` del export de reportes, leído celda a celda (sin la hora de generación): el tamaño en bytes no distingue dos ejes. */
+const readBook = async (_h: E2EHarness, res: ApiRes): Promise<ApiRes> => {
+  if (res.status !== 200) return res;
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load((res as unknown as { raw: Buffer }).raw as never);
+  const rows: unknown[] = [];
+  wb.eachSheet((ws) => ws.eachRow((r) => {
+    if (!/^(Generado|Generated) /.test(String(r.getCell(1).value))) rows.push([ws.name, r.values]);
+  }));
+  return { ...res, body: { rows } } as unknown as ApiRes;
+};
+const OBS_BOOK: Obs = {
+  huella: (res) => JSON.stringify(res.body),
+  hayDatos: (res) => ((res.body as unknown as { rows?: unknown[] })?.rows?.length ?? 0) > 0,
+};
+
 const REGISTRO: readonly AxisRow[] = [
   { route: 'GET /admin/orders', param: 'status', clazz: 'E', allowed: Object.values(OrderStatus), valid: 'pending', alterno: 'settled', auth: 'admin', echoValue: false },
   { route: 'GET /admin/disputes', param: 'status', clazz: 'E', allowed: Object.values(DisputeStatus), valid: 'abierta', alterno: 'resuelta_recompra', auth: 'admin', echoValue: false },
@@ -1033,6 +1060,27 @@ const REGISTRO: readonly AxisRow[] = [
   { route: 'GET /admin/reports/buylist/series', param: 'groupBy', clazz: 'L', allowed: BUYLIST_SERIES_GROUP_BY_VALUES, valid: 'week', alterno: 'day', obs: OBS_FIN_SERIES, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-14' },
   { route: 'GET /admin/reports/sales/export.csv', param: 'preset', clazz: 'L', allowed: SALES_PRESET_VALUES, valid: 'last30', alterno: 'today', obs: OBS_SALES_CSV, auth: 'admin', echoValue: false },
   { route: 'GET /admin/reports/sales/export.csv', param: 'groupBy', clazz: 'L', allowed: SALES_GROUP_BY_VALUES, valid: 'week', alterno: 'month', obs: OBS_SALES_CSV, auth: 'admin', echoValue: false, extra: () => 'from=2021-01-20&to=2021-03-10' },
+
+  // 💰 §REPORTES-TABLERO (API_CONTRACT_REPORTES_TABLERO §1 y _2 §4/§7): ejes de dominio cerrado de los tableros y del export. Clase L.
+  { route: 'GET /admin/reports/finance/dashboard', param: 'groupBy', clazz: 'L', allowed: DASH_GROUP_BY_VALUES, valid: 'week', alterno: 'day', obs: OBS_DASH, auth: 'admin', echoValue: false, extra: () => 'from=2021-01-20&to=2021-03-10' },
+  { route: 'GET /admin/reports/finance/dashboard', param: 'compare', clazz: 'L', allowed: DASH_COMPARE_VALUES, valid: 'year', alterno: 'prev', obs: OBS_DASH, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-31' },
+  { route: 'GET /admin/reports/finance/dashboard', param: 'line', clazz: 'L', allowed: DASH_LINE_VALUES, valid: 'raw', alterno: 'sealed', obs: OBS_DASH, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-31' },
+  { route: 'GET /admin/reports/purchases/dashboard', param: 'groupBy', clazz: 'L', allowed: DASH_GROUP_BY_VALUES, valid: 'week', alterno: 'day', obs: OBS_DASH, auth: 'admin', echoValue: false, extra: () => 'from=2021-01-20&to=2021-03-10' },
+  { route: 'GET /admin/reports/purchases/dashboard', param: 'compare', clazz: 'L', allowed: DASH_COMPARE_VALUES, valid: 'year', alterno: 'prev', obs: OBS_DASH, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-31' },
+  { route: 'GET /admin/reports/purchases/dashboard', param: 'line', clazz: 'L', allowed: DASH_LINE_VALUES, valid: 'raw', alterno: 'sealed', obs: OBS_DASH, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-31' },
+  { route: 'GET /admin/reports/inventory/dashboard', param: 'groupBy', clazz: 'L', allowed: DASH_GROUP_BY_VALUES, valid: 'week', alterno: 'day', obs: OBS_DASH, auth: 'admin', echoValue: false, extra: () => 'from=2021-01-20&to=2021-03-10' },
+  { route: 'GET /admin/reports/inventory/dashboard', param: 'compare', clazz: 'L', allowed: DASH_COMPARE_VALUES, valid: 'year', alterno: 'prev', obs: OBS_DASH, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-31' },
+  { route: 'GET /admin/reports/inventory/dashboard', param: 'line', clazz: 'L', allowed: DASH_LINE_VALUES, valid: 'raw', alterno: 'sealed', obs: OBS_DASH, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-31' },
+  { route: 'GET /admin/reports/operations/dashboard', param: 'groupBy', clazz: 'L', allowed: DASH_GROUP_BY_VALUES, valid: 'week', alterno: 'day', obs: OBS_DASH, auth: 'admin', echoValue: false, extra: () => 'from=2021-01-20&to=2021-03-10' },
+  { route: 'GET /admin/reports/operations/dashboard', param: 'compare', clazz: 'L', allowed: DASH_COMPARE_VALUES, valid: 'year', alterno: 'prev', obs: OBS_DASH, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-31' },
+  { route: 'GET /admin/reports/marketing/dashboard', param: 'groupBy', clazz: 'L', allowed: DASH_GROUP_BY_VALUES, valid: 'week', alterno: 'day', obs: OBS_DASH, auth: 'admin', echoValue: false, extra: () => 'from=2021-01-20&to=2021-03-10' },
+  { route: 'GET /admin/reports/marketing/dashboard', param: 'compare', clazz: 'L', allowed: DASH_COMPARE_VALUES, valid: 'year', alterno: 'prev', obs: OBS_DASH, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-31' },
+  { route: 'GET /admin/reports/marketing/dashboard', param: 'origin', clazz: 'L', allowed: [...DASH_ORIGINS, 'all'], valid: 'google', alterno: 'ai', obs: OBS_DASH, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-31' },
+  { route: 'GET /admin/reports/export.xlsx', param: 'report', clazz: 'L', allowed: EXPORT_REPORT_VALUES, valid: 'finance', alterno: 'operations', obs: OBS_BOOK, observa: readBook, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-31' },
+  { route: 'GET /admin/reports/export.xlsx', param: 'groupBy', clazz: 'L', allowed: DASH_GROUP_BY_VALUES, valid: 'week', alterno: 'day', obs: OBS_BOOK, observa: readBook, auth: 'admin', echoValue: false, extra: () => 'from=2021-01-20&to=2021-03-10' },
+  { route: 'GET /admin/reports/export.xlsx', param: 'compare', clazz: 'L', allowed: DASH_COMPARE_VALUES, valid: 'year', alterno: 'prev', obs: OBS_BOOK, observa: readBook, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-31' },
+  { route: 'GET /admin/reports/export.xlsx', param: 'line', clazz: 'L', allowed: DASH_LINE_VALUES, valid: 'raw', alterno: 'sealed', obs: OBS_BOOK, observa: readBook, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-31&report=finance' },
+  { route: 'GET /admin/reports/export.xlsx', param: 'locale', clazz: 'L', allowed: ['es', 'en'], valid: 'en', alterno: 'es', obs: OBS_BOOK, observa: readBook, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-31' },
 
   // ==========================================================================================
   // 💰 rev v1.86⟨accesorios⟩ (§AC.3 «`category` ∈ enum, si no ⇒ `400 VALIDATION_ERROR`»; §AC.11 `?category=`) — clase **E**
@@ -2465,7 +2513,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // Unión de boletos (E3, +9) con lo publicado (§LECTURA-2 +3, ya contado por los dos lados; bounty-suggestions +1): 142 + 1 + 9 = **152**.
     // §CARDSHOW-PUERTA E6 (§8) — 152 → **151**: se retiró `GET /card-show/mostrador/search?day=` con la ruta; el `q` de
     // `GET /card-show/mostrador/tickets` es transversal (sin fila).
-    expect(REGISTRO.length).toBe(151);
+    // §REPORTES-TABLERO — 151 → **170**: `groupBy`, `compare`, `line`, `origin`, `report`, `locale` de los tableros y del export (clase L).
+    expect(REGISTRO.length).toBe(170);
     expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(26);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
     // Medido el 2026-09-13 (`D-EQ-2`): 22 ejes de dominio cerrado sin clase en §0-Q, y 2 rutas con
@@ -2575,7 +2624,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // `GET /admin/marketing/paid-orders` (formatos y prohibidos, igual que `aggregates`); ninguno es un conjunto de tokens.
     // ⭐ §SURTIDO — 187 → **188**: `seed` de `GET /accessories/suggestions` (entero acotado; no es un conjunto de tokens).
     // ⭐ §CREDITO-TIENDA — 188 → **189** (⚠️ PENDIENTE de ratificar por el arquitecto): `forfeitStoreCredit` de `DELETE /admin/users/:id`.
-    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(189);
+    // §REPORTES-TABLERO — 189 → **201** (⚠️ PENDIENTE de ratificar por el arquitecto): `from`/`to` de los cinco tableros y del export.
+    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(201);
     // ⭐⭐ `R2a` — LA QUINTA PUERTA, que era la única sin techo Y la única que cruza por NOMBRE.
     //
     // `QA-M5` lo demostró con mutación (no leyendo): endpoint nuevo con `@Query('q')` + `@Query('date')`

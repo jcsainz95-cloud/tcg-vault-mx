@@ -7,7 +7,7 @@ import { Role } from '@prisma/client';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { AuditedSuperAdmin, AuditedSuperAdminGuard } from '../admin/audited-super-admin.guard';
 import { MarketingAccessLogService } from './marketing-access-log.service';
-import { MarketingDashboardQuery, MarketingDashboardService } from './marketing-dashboard.service';
+import { MarketingDashboardService } from './marketing-dashboard.service';
 
 @Controller('admin/reports/marketing')
 @Roles(Role.vault_operator, Role.super_admin)
@@ -21,8 +21,15 @@ export class MarketingDashboardController {
   @AuditedSuperAdmin('finance_report')
   @UseGuards(AuditedSuperAdminGuard)
   @Header('Cache-Control', 'no-store')
-  async dashboard(@Req() req: { user: { id: string } }, @Query() q: Record<string, unknown>) {
-    const body = await this.svc.dashboard(q as MarketingDashboardQuery);
+  async dashboard(
+    @Req() req: { user: { id: string } },
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('groupBy') groupBy?: string,
+    @Query('compare') compare?: string,
+    @Query('origin') origin?: string,
+  ) {
+    const body = await this.svc.dashboard({ from, to, groupBy, compare, origin });
     await this.accessLog.record({
       actorUserId: req.user.id,
       tokenId: null,

@@ -18,7 +18,7 @@ import { InventoryDashboardService } from './inventory-dashboard.service';
 import { OperationsDashboardService } from './operations-dashboard.service';
 import { PurchasesDashboardService } from './purchases-dashboard.service';
 
-type Q = Record<string, unknown>;
+// Las llaves se leen UNA A UNA (no `@Query()` entero): así el censo de ejes de `enum-query-axes` las ve.
 
 @Controller('admin/reports')
 @Roles(Role.vault_operator, Role.super_admin)
@@ -38,14 +38,26 @@ export class AdminReportsDashboardController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @UseGuards(ActorThrottlerGuard)
   @Header('Cache-Control', 'no-store')
-  async exportXlsx(@Req() req: { user: { id: string; role: Role } }, @Res() res: Response, @Query() q: Q) {
+  async exportXlsx(
+    @Req() req: { user: { id: string; role: Role } },
+    @Res() res: Response,
+    @Query('report') reportRaw?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('groupBy') groupBy?: string,
+    @Query('compare') compare?: string,
+    @Query('line') line?: string,
+    @Query('setId') setId?: string,
+    @Query('locale') locale?: string,
+  ) {
+    const q: ExportQueryInput = { report: reportRaw, from, to, groupBy, compare, line, setId, locale };
     const { id, role } = req.user;
-    const report = this.exporter.readReport(q.report);
+    const report = this.exporter.readReport(reportRaw);
     if (role !== Role.super_admin && !OPERATOR_REPORTS.includes(report)) {
       await this.audit.log({ actorUserId: id, actorRole: role, action: 'user.admin_action_denied', entityType: 'Report', after: { attempted: 'finance_report' } });
       throw BusinessException.forbidden('FORBIDDEN', 'Insufficient role for this action');
     }
-    const out = await this.exporter.build(role, q as ExportQueryInput);
+    const out = await this.exporter.build(role, q);
     await this.audit.log({
       actorUserId: id,
       actorRole: role,
@@ -71,27 +83,55 @@ export class AdminReportsDashboardController {
   @AuditedSuperAdmin('finance_report')
   @UseGuards(AuditedSuperAdminGuard)
   @Header('Cache-Control', 'no-store')
-  financeDashboard(@Query() q: Q) {
-    return this.finance.dashboard(q as DashboardQuery);
+  financeDashboard(
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('groupBy') groupBy?: string,
+    @Query('compare') compare?: string,
+    @Query('line') line?: string,
+    @Query('setId') setId?: string,
+  ) {
+    return this.finance.dashboard({ from, to, groupBy, compare, line, setId });
   }
 
   @Get('purchases/dashboard')
   @AuditedSuperAdmin('finance_report')
   @UseGuards(AuditedSuperAdminGuard)
   @Header('Cache-Control', 'no-store')
-  purchasesDashboard(@Query() q: Q) {
-    return this.purchases.dashboard(q as DashboardQuery);
+  purchasesDashboard(
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('groupBy') groupBy?: string,
+    @Query('compare') compare?: string,
+    @Query('line') line?: string,
+    @Query('setId') setId?: string,
+  ) {
+    return this.purchases.dashboard({ from, to, groupBy, compare, line, setId });
   }
 
   @Get('inventory/dashboard')
   @Header('Cache-Control', 'no-store')
-  inventoryDashboard(@Req() req: { user: { role: Role } }, @Query() q: Q) {
-    return this.inventory.dashboard(req.user.role, q as DashboardQuery);
+  inventoryDashboard(
+    @Req() req: { user: { role: Role } },
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('groupBy') groupBy?: string,
+    @Query('compare') compare?: string,
+    @Query('line') line?: string,
+    @Query('setId') setId?: string,
+  ) {
+    return this.inventory.dashboard(req.user.role, { from, to, groupBy, compare, line, setId });
   }
 
   @Get('operations/dashboard')
   @Header('Cache-Control', 'no-store')
-  operationsDashboard(@Req() req: { user: { role: Role } }, @Query() q: Q) {
-    return this.operations.dashboard(req.user.role, q as DashboardQuery);
+  operationsDashboard(
+    @Req() req: { user: { role: Role } },
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('groupBy') groupBy?: string,
+    @Query('compare') compare?: string,
+  ) {
+    return this.operations.dashboard(req.user.role, { from, to, groupBy, compare });
   }
 }
