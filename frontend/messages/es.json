@@ -1630,9 +1630,9 @@
     "deliveryIssueBody": "Si una carta te llegó dañada o equivocada, o el paquete no llegó, escríbenos a {contact} con tu número de pedido o de retiro y, si puedes, fotos. Revisamos el caso y, si procede, te devolvemos el dinero de esa carta. No tienes que abrir nada en la tienda.",
     "deliveryIssueOutcome": "Si procede, conservas la carta: no hay devolución del producto.",
     "storeCreditTitle": "Crédito en tienda por las cartas que nos vendes",
-    "storeCreditChoiceBody": "Cuando ofrecemos crédito en tienda, al aceptar tu oferta eliges si te pagamos por transferencia o con crédito. La oferta muestra las dos cantidades. El crédito puede ser mayor que la transferencia, pero el extra no lo sube más allá del valor de mercado de cada carta.",
-    "storeCreditGrantBody": "Abonamos el crédito a tu cuenta después de recibir y verificar tus cartas. Puedes cambiar tu elección hasta que empecemos a procesar tu pago.",
-    "storeCreditRulesBody": "El crédito no vence, no se cambia por dinero y no se puede pasar a otra cuenta. Hoy sirve para comprar cartas sueltas. No cubre envíos ni boletos del Card Show, y no se combina con códigos de descuento. Si no alcanza, el resto se paga con tarjeta.",
+    "storeCreditChoiceBody": "Cuando ofrecemos crédito en tienda, al aceptar tu oferta eliges si te pagamos por transferencia o con crédito. La oferta muestra las dos cantidades. El crédito puede ser mayor que la transferencia; si tenemos un valor de mercado para la carta, el extra no lo sube más allá de ese valor.",
+    "storeCreditGrantBody": "Abonamos el crédito a tu cuenta después de recibir y verificar tus cartas. Puedes cambiar tu elección hasta que empecemos a procesar tu pago, mientras sigamos ofreciendo crédito.",
+    "storeCreditRulesBody": "El crédito no vence, no se cambia por dinero y no se puede pasar a otra cuenta. Hoy sirve para comprar cartas sueltas. No cubre envíos ni boletos del Card Show, y no se combina con códigos de descuento. Si no alcanza, el resto se paga con tarjeta, con un mínimo de MX$10.",
     "storeCreditRefundBody": "Si te reembolsamos una compra que pagaste con crédito, esa parte regresa a tu crédito."
   },
   "auth": {
