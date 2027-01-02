@@ -6566,7 +6566,7 @@
       "tcgcsvPromos": {
         "eyebrow": "Promos",
         "title": "Import TCGCSV promos",
-        "subtitle": "Promo groups that are not in pokemontcg.io (e.g. the 30th Celebration ones). Cards are created with the source name; those without a price stay as \"price pending\" and cannot be sold. Importing twice does not duplicate. These groups download by themselves with “Import new sets” and “Sync everything”; this panel is read-only.",
+        "subtitle": "Promo groups (e.g. the 30th Celebration ones). Cards are created with the source name; those without a price stay as \"price pending\" and cannot be sold. Importing twice does not duplicate. These groups download by themselves with “Import new sets” and “Sync everything”; this panel is read-only.",
         "empty": "No pending promo groups.",
         "meta": "Group {id} · {products} products in the source (several are versions of the same card) · {count} cards imported",
         "imported": "already imported",
@@ -12308,7 +12308,7 @@
     "BOUNTY_BELOW_RULE": "A bounty must pay more than the current rate ({suggested}).",
     "SET_NOT_IMPORTED": "That set is not imported yet; import it before refreshing its variants.",
     "TCGCSV_GROUP_UNKNOWN": "That TCGCSV group does not exist. Refresh the list.",
-    "TCGCSV_GROUP_COVERED": "That group is already covered by a pokemontcg.io set: use the normal import.",
+    "TCGCSV_GROUP_COVERED": "That group is already in your catalog.",
     "UPSTREAM_ERROR": "TCGCSV is unavailable right now. Please try again in a few minutes.",
     "SEALED_PRODUCT_NOT_FOUND": "That sealed product no longer exists or is inactive; sync the catalog again.",
     "MANUAL_MARKET_NOT_ALLOWED": "This presentation already has a market price; the manual price only applies when there is no market.",

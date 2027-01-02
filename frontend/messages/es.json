@@ -6566,7 +6566,7 @@
       "tcgcsvPromos": {
         "eyebrow": "Promos",
         "title": "Importar promos de TCGCSV",
-        "subtitle": "Grupos de promos que no están en pokemontcg.io (p. ej. las del 30 aniversario). Se crean con el nombre de la fuente; las que no traen precio quedan como «precio pendiente» y no se pueden vender. Importar dos veces no duplica. Estos grupos se descargan solos con «Importar sets nuevos» y «Sincronizar todo»; este panel es solo de lectura.",
+        "subtitle": "Grupos de promos (p. ej. las del 30 aniversario). Se crean con el nombre de la fuente; las que no traen precio quedan como «precio pendiente» y no se pueden vender. Importar dos veces no duplica. Estos grupos se descargan solos con «Importar sets nuevos» y «Sincronizar todo»; este panel es solo de lectura.",
         "empty": "No hay grupos de promos pendientes.",
         "meta": "Grupo {id} · {products} productos en la fuente (varios son versiones de una misma carta) · {count} cartas importadas",
         "imported": "ya importado",
@@ -12308,7 +12308,7 @@
     "BOUNTY_BELOW_RULE": "Un bounty tiene que pagar más que la tarifa vigente ({suggested}).",
     "SET_NOT_IMPORTED": "Ese set aún no está importado; impórtalo antes de refrescar sus variantes.",
     "TCGCSV_GROUP_UNKNOWN": "Ese grupo de TCGCSV no existe. Actualiza la lista.",
-    "TCGCSV_GROUP_COVERED": "Ese grupo ya está cubierto por un set de pokemontcg.io: usa la importación normal.",
+    "TCGCSV_GROUP_COVERED": "Ese grupo ya está en tu catálogo.",
     "UPSTREAM_ERROR": "TCGCSV no está disponible en este momento. Inténtalo de nuevo en unos minutos.",
     "SEALED_PRODUCT_NOT_FOUND": "Ese producto sellado ya no existe o está inactivo; vuelve a sincronizar el catálogo.",
     "MANUAL_MARKET_NOT_ALLOWED": "Esta presentación ya tiene precio de mercado; el precio manual solo aplica cuando no hay mercado.",

@@ -20,8 +20,8 @@ function pick(sp: RawParams, key: string): string | undefined {
   return first == null ? undefined : first;
 }
 
-/** `setId`: el id de set de TCGCSV/pokemontcg (alfanumérico, guion). Cualquier otra cosa se ignora. */
-const SET_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/;
+/** `setId`: el id de set (local, de pokemontcg o `tcgcsv:<n>`, §MOTOR-CARTAS). Cualquier otra cosa se ignora. */
+const SET_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,39}$/;
 
 export function parseSealedSearchParams(sp: RawParams): SealedFilters {
   const out: SealedFilters = {};
