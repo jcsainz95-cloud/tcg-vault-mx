@@ -54,6 +54,7 @@ Botones solo si `status='solicitado'` ∧ `fulfillment≠'pickup_lak'`:
 - **Cerrar la ventana sin pagar** (al crear): ir a la lista de retiros con el aviso «saved»; se invalidan retiros, bóveda y accesorios.
 - **Recién pagado, sin webhook** (`onConfirmed`): marca `shipmentId` en `sessionStorage`; lista y detalle muestran «confirming» sin botones y se refrescan cada pocos segundos (tope 1 min; después vuelven los botones y §1 sigue respondiendo `processing`).
 - **Retorno con redirección:** `return_url` = URL absoluta con idioma de `/shipments/<id>` (al crear y al reanudar). `redirect_status=succeeded|pending` ⇒ «confirming»; `failed` ⇒ «declined». Después se quitan de la URL todos los parámetros de Stripe (incluyen el `client_secret`).
+- **Botón apagado con motivo** (pantalla de solicitar): junto a «Pagar envío y solicitar» / «Confirmar retiro en Lak» se lee qué falta, enlazado con `aria-describedby`. Sin cartas ni accesorios marcados: «Marca al menos una carta para continuar.»; si no hay nada que marcar porque todo está en retiros sin pagar: «Tus cartas están en un retiro sin pagar. Págalo o cancélalo para pedirlas otra vez.» con liga a la lista de retiros; si no hay nada que marcar por otra causa: «No tienes cartas disponibles para retirar.»; falta dirección: «Elige una dirección de envío.» Los avisos existentes (destinatario, dirección incompleta) se conservan.
 - **390 px y 320 px:** en «no elegibles», folio y nombre en un renglón y estado/liga debajo (`flex-wrap`, `min-w-0`); sin corte ni scroll horizontal.
 
 | Clave | ES | EN |
@@ -85,6 +86,8 @@ Botones solo si `status='solicitado'` ∧ `fulfillment≠'pickup_lak'`:
 - **RP-10** Lista, detalle y «no elegibles» ofrecen las acciones solo en retiros pagables.
 - **RP-11** Tras cerrar la ventana se ve «saved»; tras pagar, o volver por redirección, «confirming» sin botón de pago y la URL sin parámetros de Stripe.
 - **RP-12** A 390 y 320 px no hay texto cortado; ninguna clave de §4 en ES contiene «settled».
+
+- **RP-13** El botón de solicitar nunca está apagado sin un motivo visible; el motivo cambia o desaparece al marcar cartas o elegir dirección. Sin desborde horizontal de la página a 390 ni 320 px con dos direcciones guardadas.
 
 ## 6. Reparto
 - **backend:** §1, §2, §3, `SHIPMENT_NOT_PAYABLE` en `error-codes.ts`, pruebas RP-1..9.
