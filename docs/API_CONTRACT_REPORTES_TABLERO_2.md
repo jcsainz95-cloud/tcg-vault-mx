@@ -15,13 +15,11 @@
 - Respuesta: `figures{paidCents, paidCreditCents, pieces, replenishPer100Cents}`, `buckets`, `byLine[{line,paidCents,previous,series}]`, `matrix.rows` = líneas (pagado), `titles` (`buy.over|under|equal|empty`). Debajo: ganancia de compras, tarifa vs guías y **CSV**, como hoy.
 
 ## 2. Inventario
-**Medido** (`schema.prisma` `InventoryItem`, `InventoryMovement`): no hay fotos históricas. Hay `createdAt` de cada pieza, movimientos con `fromStatus/toStatus` y fecha (venta/liquidación, extraviada, dañada, retiro, ajuste, regreso por contracargo o reembolso) y no se vio borrado de piezas. Límites: (a) que TODO cambio de estado deje movimiento NO está probado (hay más sitios que actualizan que sitios que registran); (b) el costo puede corregirse después, y el pasado se ve con el costo de hoy; (c) el precio de venta histórico no se guarda por pieza.
-
-**Decisión: reconstruir con autocomprobación, sin schema.**
+No hay fotos históricas: se **reconstruye con autocomprobación, sin schema**, desde `createdAt` y los movimientos. Límites: el pasado usa el costo de hoy y no hay precio de venta histórico.
 - En existencia al cierre del día D = plataforma, `createdAt` ≤ D y estado a D ∈ `in_stock|listed|reserved`, con estado a D = `toStatus` del último movimiento ≤ D (si no hay, `fromStatus` del primero posterior; si no hay movimientos, el actual).
 - **Autocomprobación** por pieza: el recorrido completo debe terminar en su condición actual (en existencia o no). Si no, queda fuera de TODA la historia y se cuenta (`unexplainedPieces`, visible). Si en un mes pasan de 1 % de las piezas de entonces ⇒ ese mes `null` = «no disponible».
 - Antes de la primera alta ⇒ `null`. **El valor de hoy es la foto viva** (`inventory-value`), nunca la reconstrucción.
-- Candado qa: recorrer cada flujo que cambia estado y exigir su movimiento; el que falte lo agrega backend (sin schema).
+- **Bóveda reembolsada `recuperada`** (no escribe movimiento, §M4-SHIP.18.5, se respeta): la entrada se infiere de `AuditLog` `action='order.chargeback_inventory'`, `after.outcome='recuperada'`: para cada id de `after.inventoryItemIds` sin movimiento propio de esa vuelta, hecho `picking→listed` con la fecha del registro (el primero), si la pieza venía de un `refund_return`. Sin registro ⇒ `unexplainedPieces`. ⛔ No usar la fecha del reembolso (hasta recuperarse no estaba en existencia).
 
 - Cifras: **a costo** (fin del periodo; serie y matriz), **parado > `idleDays`** (antigüedad desde `createdAt` a esa fecha; serie), **meses de inventario** (`costo / (costo vendido de los 90 días previos / 3)`, `null` sin ventas; «pocos datos» si hay < 90 días), **ganancia si se vende** y valor a precio de venta: **solo hoy**, sin serie ni variación.
 - `byLine` (valor con serie, meses, parado), `aging.buckets` de hoy (`_RA` §6.2), `demand` = primeras `rankingSize` filas de `reports/demand-gaps` (solo `super_admin`; clientes que la guardaron y búsquedas; hoy).
@@ -45,30 +43,15 @@
 ## 5. Criterios de aceptación (además de TB-1..16)
 - **TB-17** Σ pagado por línea = total = `memo.inventoryPurchasesCents`; Σ cubos = total; razón por $100 exacta con alta manual y sin ventas (`null`).
 - **TB-18** Inventario con historia sembrada (venta, baja, ajuste, contracargo, reembolso) ⇒ cierres exactos (N ≥ 100); pieza sin movimiento que explique su estado ⇒ contada en `unexplainedPieces`; 1 % ⇒ mes `null`; hoy = `inventory-value`.
-- **TB-19** Cada ruta que cambia estado de pieza deja movimiento (lista completa en el informe, k/N).
+- **TB-19** Todo cambio que mete o saca una pieza de «en existencia» queda fechado: movimiento o la inferencia de §2 (lista en el informe, k/N).
 - **TB-20** Entran/salen = conteo directo; horas con pago 23:30 MX; retiro de bóveda incluido.
 - **TB-21** Marketing: operador, `marketing:read` sin ser dueño, cliente y token ⇒ 403/401; auditor de cruces y candados de privacidad existentes verdes sin editarse.
 - **TB-22** GA4 caído: la pantalla responde, sin ceros falsos.
 - **TB-23** p95 < 1 s en inventario con 6 000 piezas y 24 meses; marketing < 1 s más la respuesta de GA4 (tope 5 s y luego `measured:false`).
 
 ## 6. Cifra de la muestra → qué pasa
-| Muestra | Estado |
-|---|---|
-| Ventas, ganancia, margen, resultado, pedidos, piezas, puentes, matrices, cuadrante, día×hora | Existe |
-| Ticket promedio | Se ajusta: lo que pagó el cliente, no venta neta ÷ pedidos |
-| Resumen: fila «Visitas» | Se quita de ahí; está en Marketing |
-| Filtro de línea/colección sobre resultado | Se ajusta: «antes de gastos fijos» |
-| Pagado a vendedores, piezas compradas | Existe (pagado = efectivo; crédito aparte) |
-| Repuesto por cada $100 | Se ajusta: todo lo que entró al inventario, no solo lo pagado |
-| Inventario a costo, parado, meses, por mes | Se ajusta: reconstruido; «no disponible» donde no cierre; sin accesorios |
-| Ganancia si se vende | Se ajusta: solo hoy |
-| Lo más pedido sin existencia, antigüedad | Existe (hoy) |
-| Pedidos que entran/salen | Se ajusta: envíos |
-| Horas para enviar, lo que deja el envío | Existe |
-| Visitas, embudo, «compran de cada 100» | Se ajusta: solo quien aceptó cookies |
-| Orígenes «Instagram/Anuncios/Google/Directo» | Se ajusta: los cinco del panel |
-| Compran de cada 100 por origen | Se quita |
-| Anuncios por pedido / gasto | Se quita: no hay gasto registrado |
+- **Se ajusta:** ticket = lo que pagó el cliente; con filtro, «antes de gastos fijos»; repuesto = todo lo que entró; inventario reconstruido, sin accesorios; «ganancia si se vende» solo hoy; envíos en vez de pedidos; visitas y embudo solo con cookies; los cinco orígenes del panel.
+- **Se quita:** fila «Visitas» en Resumen, «compran de cada 100» por origen y anuncios/gasto (no hay gasto registrado). El resto existe tal cual.
 
 ## 7. Exportar a Excel (los 7; dueño 2027-01-01 22:40)
 **Botón «Exportar»** en cada reporte → hoja desde abajo: qué (este reporte / los 7); periodo propio, precargado con el de pantalla y sin cambiarla (lo que veo · este mes · mes pasado · 3/6/12 meses · este año · desde/hasta); detalle día/semana/mes; comparar; filtros activos, con «exportar sin filtros».
@@ -91,3 +74,13 @@
 - **TB-28** Marketing: mismas celdas ocultas que la exportación de hoy para ese periodo; auditor de cruces verde; 0 filas diarias o de rango libre.
 - **TB-29** GA4 caído: el libro de los 7 sale; topes rebasados ⇒ 400 sin archivo; `null` nunca sale 0.
 - **TB-30** iPhone real (Safari): el archivo se guarda y abre en Excel/Numbers (verificación manual declarada).
+
+## 8. Variación por fila, §0-Q y desviaciones (2027-01-02)
+Variación (`number|null`, regla de `…_TABLERO.md` §2):
+- Compras `byLine[].changeBps` (pagado).
+- Inventario `byLine[].costChangeBps` (operador `null`), `.piecesChangeBps`.
+- Marketing `byOrigin[].changeBps` (visitas), `.paidOrdersChangeBps`; `funnel[].changeBps` y `funnel[].passBps` (paso ÷ anterior; `null` en el primero o si el anterior es 0). TB-10 incluye estos.
+
+**§0-Q, RATIFICADO** (clase L, 19 ejes): `groupBy` y `compare` en los 5 `…/dashboard`; `line` en finance, purchases, inventory; `origin` en marketing; `report`, `groupBy`, `compare`, `line`, `locale` en `export.xlsx`. `from`/`to` de esas 6 rutas en `NO_ENUM_POR_RUTA` (189→201). `setId` es identificador (404).
+**Formas RATIFICADAS:** métrica `contribution` (la que se dibuja con filtro); `setRows` `setId:null` + `name:null` = «Otras» (incluye sin colección); ruleIds `inv.empty|noBase|same|more|less` y `mkt.unmeasured|empty|noBase|same|more|less`.
+**Desviaciones:** aceptadas: meses de 30 px a 390 (como la muestra; las flechas son la vía alterna) y Operación sin las gráficas de flujo anteriores. El detalle plegado de Ventas usa el `groupBy` de la pantalla (si no lo hace, frontend lo conecta). «antes X» se sustituye por el % de arriba. Navegación: `…_TABLERO.md` §5. La rama sin `embedded` de `M7View`/`SalesTab` sale cuando sus pruebas migren.

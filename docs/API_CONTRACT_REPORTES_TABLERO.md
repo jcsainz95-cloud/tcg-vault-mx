@@ -39,6 +39,7 @@ Recorte de día inexistente y `basis` (`complete|partial|none`, `dataSince`): `_
   titles:{ lead, sub, <tarjeta>: {ruleId,vars} }, costMissingCount, stripeFeeEstimatedOrders, allocationMismatchOrders }
 ```
 `Delta` = `{cents|value, previous…, deltaCents|deltaValue, deltaBps|null}`. Métricas de cubo: `netSales, grossProfit, marginBps, result, orders, avgTicket, pieces`.
+- **Variación por fila** (del servidor, `number|null`; fórmula de `deltaBps`; `null` si el anterior es 0/`null` o `basis:'none'`): `byLine[].changeBps` (ventas netas), `.grossProfitChangeBps`, `.marginDiffBps`; `products[].changeBps`; `customers.returningChangeBps`, `.newChangeBps`. Resto: `…_2` §8.
 - **Matriz**: los 12 meses que terminan en el mes de `to` (solo desde el primer mes con datos), con los filtros de línea/colección y sin depender del largo del periodo. `change` = periodo elegido contra su comparación. Filas: `netSales, grossProfit, marginBps, result, orders, avgTicket, purchasesPaid` (Resumen) y `netSales, cogs, grossProfit, paymentFee, shipping, fixedCosts, result, resultBps` (estado de resultados). `setRows`: 10 colecciones con más venta en esos meses + «Otras» (`setId:null`).
 - **Puente de ventas** (anterior → actual): sin filtro de línea, un paso por línea (≠ 0, de mayor a menor |Δ|); con `line`, por colección: 3 mayores + «Otras» (y «Sin colección» si aplica). Σ pasos = Δ de ventas netas, al centavo.
 - **Puente pedidos/ticket** (Ventas): con `S` ventas netas y `N` pedidos, `orders = round_half_away((N1−N0)·S0/N0)` (BigInt) y `ticket = (S1−S0) − orders`: cierra siempre. Se rotula «más/menos pedidos» y «más/menos venta neta por pedido» (no es el «ticket promedio»). `N0=0` o `N1=0` ⇒ `null`.
@@ -69,6 +70,7 @@ Función pura `dashboard-titles.ts` (mismo patrón que `headline`, `_RA` §2.1; 
 El cubo en curso no compite por mejor/peor. Empates: gana el más antiguo. En métricas «menor es mejor» se invierte. Negativos: «menor pérdida», nunca «mejor ganancia». Operador: ninguna `vars` con dinero.
 
 ## 5. Pantallas
+Orden en las 7: barra de reportes, tira, (solo Marketing: sus pestañas), filtros y contenido. En las otras 8 pestañas de Marketing no hay tira (usan su selector).
 Bajo la tira: Comparar, Línea, Colección, fichas quitables; todo en la URL (`preset,from,to,groupBy,compare,line,setId,metric`). Tocar una cifra cambia la gráfica principal; cada gráfica tiene su tabla; arriba de la gráfica el valor, abajo la variación por cubo (en `year`, columna gris del año pasado).
 
 | Pantalla | Cifras | Tarjetas | Se conserva debajo, plegado |
