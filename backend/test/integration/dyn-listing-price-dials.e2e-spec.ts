@@ -84,6 +84,9 @@ function specific(key: SettingKeyType, v: unknown): unknown[] {
       return [['9'], ['10', '9']];
     case SettingKey.GRADING_COST_TIERS:
       return [DEFAULT_GRADING_COST_TIERS.map((t) => ({ ...t, costMxnCents: t.costMxnCents * 2 }))];
+    // §MOTOR-CARTAS B2: dial de texto de dos valores; cambia de dónde sale el catálogo, no lo que se exhibe.
+    case SettingKey.CATALOG_SOURCE:
+      return ['pokemontcg_first'];
     default:
       return [];
   }
