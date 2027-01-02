@@ -183,7 +183,7 @@ import { afterAutoCloseVia } from '../shipments/label-auto-close';
 import { GuideClockDials, guideDueFieldsOf, personaDueAtOf } from './guide-clock';
 import { PERSONA_ABSORB_GUIDE_COST, PERSONA_DEADLINE_DEFAULT_DAYS, personaPayoutOf } from './buylist-persona';
 import { sellRequestPersonaMarkedTemplate } from './buylist-persona-mail.templates';
-import { loadSellerMailPay, SellerMailPay } from './buylist-mail-pay';
+import { loadSellerMailPay, SellerMailPay, UNKNOWN_SELLER_MAIL_PAY } from './buylist-mail-pay';
 import { PersonaMailKind, PersonaMailParams, recordPersonaMail, shortMailError } from './buylist-persona-mail-log';
 import { openGuideTaskIfCancelUnconfirmed } from './inbound-cancel-task';
 import { resyncInboundAddress } from './inbound-address-sync';
@@ -1155,6 +1155,19 @@ export class BuylistService implements OnModuleInit {
   /** §CREDITO-TIENDA §8.1: cómo cobra, releído en CADA correo. Se llama dentro del `try` del envío. */
   private async mailPayOf(sellRequestId: string, itemId?: string): Promise<SellerMailPay | null> {
     return loadSellerMailPay(this.prisma, sellRequestId, (await this.storeCreditConfig()).enabled, itemId);
+  }
+
+  /**
+   * Para los correos SIN reintento: si la lectura falla, salen con la redacción neutra en vez de perderse. El de «entrega en
+   * persona» usa `mailPayOf` a secas porque el barrido lo reintenta.
+   */
+  private async mailPayOrNeutral(sellRequestId: string, itemId?: string): Promise<SellerMailPay | null> {
+    try {
+      return await this.mailPayOf(sellRequestId, itemId);
+    } catch (e) {
+      this.logger.error(`buylist mail pay form unreadable for ${sellRequestId}: ${e instanceof Error ? e.message : String(e)}`);
+      return UNKNOWN_SELLER_MAIL_PAY;
+    }
   }
 
   /** Porcentaje que se congela/ofrece HOY: `null` con el interruptor apagado (§1.5). */
@@ -10050,7 +10063,7 @@ export class BuylistService implements OnModuleInit {
           card: { cardName: item.card?.name ?? '', setName: item.card?.set?.name ?? '', cardNumber: item.card?.number ?? '', finish: item.finish ?? 'normal' },
           offeredCents: item.offeredPriceCents ?? 0,
           portalUrl: buylistPortalUrl(item.sellRequestId, user.locale),
-          pay: await this.mailPayOf(item.sellRequestId, item.id),
+          pay: await this.mailPayOrNeutral(item.sellRequestId, item.id),
         },
         user.name ?? '',
         user.locale,
@@ -10499,7 +10512,7 @@ export class BuylistService implements OnModuleInit {
       let msg: MailMessage;
       if (code === 'not_received') {
         msg = sellItemNotReceivedTemplate(
-          { folio: sellRequestId, card: cards[0], cards, requestClosed, hasShippingFee: (req?.offerShippingFeeCents ?? 0) > 0, pay: await this.mailPayOf(sellRequestId) },
+          { folio: sellRequestId, card: cards[0], cards, requestClosed, hasShippingFee: (req?.offerShippingFeeCents ?? 0) > 0, pay: await this.mailPayOrNeutral(sellRequestId) },
           user.name ?? '',
           user.locale,
         );
@@ -10681,7 +10694,7 @@ export class BuylistService implements OnModuleInit {
       let msg: MailMessage;
       if (code === 'not_received') {
         msg = sellItemNotReceivedTemplate(
-          { folio: item.sellRequestId, card, requestClosed, hasShippingFee: (item.sellRequest?.offerShippingFeeCents ?? 0) > 0, pay: await this.mailPayOf(item.sellRequestId) },
+          { folio: item.sellRequestId, card, requestClosed, hasShippingFee: (item.sellRequest?.offerShippingFeeCents ?? 0) > 0, pay: await this.mailPayOrNeutral(item.sellRequestId) },
           user.name ?? '',
           user.locale,
         );
@@ -11647,7 +11660,7 @@ export class BuylistService implements OnModuleInit {
           payCents: plan.breakdown?.finalOfferCents as number,
           versionName: names.received,
           portalUrl: buylistPortalUrl(full.sellRequestId, u.locale),
-          pay: await this.mailPayOf(full.sellRequestId, plan.item.id),
+          pay: await this.mailPayOrNeutral(full.sellRequestId, plan.item.id),
         },
         u.name ?? '',
         u.locale,
@@ -12018,7 +12031,7 @@ export class BuylistService implements OnModuleInit {
           ...(o.reminder ? { remainingDays: remainingDaysOf(revisionExpiresAt(o.proposedAt), o.now ?? new Date()) } : {}),
           portalUrl: buylistPortalUrl(item.sellRequestId, user.locale),
           reminder: o.reminder,
-          pay: await this.mailPayOf(item.sellRequestId, item.id),
+          pay: await this.mailPayOrNeutral(item.sellRequestId, item.id),
         },
         user.name ?? '',
         user.locale,

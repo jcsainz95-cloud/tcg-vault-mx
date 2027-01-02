@@ -214,7 +214,15 @@ export function sellItemNotReceivedTemplate(params: SellItemNotReceivedParams, n
     ? en
       ? "We did not include it in the payment. As we didn't accept any card, your request is closed and there is no payment."
       : 'No la incluimos en el pago. Como no aceptamos ninguna carta, tu solicitud queda cerrada y no hay pago.'
-    : params.pay?.form === 'credit'
+    : params.pay?.form === 'unknown'
+      ? params.hasShippingFee
+        ? en
+          ? 'We did not include it in the payment. The shipping you accepted is still deducted.'
+          : 'No la incluimos en el pago. El envío que aceptaste se sigue descontando.'
+        : en
+          ? 'We did not include it in the payment.'
+          : 'No la incluimos en el pago.'
+      : params.pay?.form === 'credit'
       ? params.hasShippingFee
         ? en
           ? 'We did not include it in the payment: the rest will be added to your store credit, minus the shipping you accepted.'
@@ -452,7 +460,11 @@ export function sellItemRevisionCancelledTemplate(params: SellItemRevisionCancel
     : `Retiramos la propuesta de nuevo precio por ${card} (solicitud ${params.folio}). No necesitas responderla.`;
   const lineCredit = params.pay?.form === 'credit' ? params.pay.lineCreditCents : null;
   const pay =
-    params.pay?.form !== 'credit'
+    params.pay?.form === 'unknown'
+      ? en
+        ? 'Your original price stands for this card.'
+        : 'Se respeta tu precio original por esta carta.'
+      : params.pay?.form !== 'credit'
       ? en ? `We will pay your original offer price: ${orig}.` : `Se paga tu precio original: ${orig}.`
       : lineCredit == null
         ? en
@@ -512,8 +524,13 @@ export function sellItemVersionHigherTemplate(params: SellItemVersionHigherParam
   const card = cardLabel(params.card);
   // §8.1: en crédito no se asegura «más» (el tope de mercado puede dejarlo igual).
   const credit = params.pay?.form === 'credit';
+  const unknown = params.pay?.form === 'unknown';
   const lineCredit = credit ? params.pay!.lineCreditCents : null;
-  const line = !credit
+  const line = unknown
+    ? en
+      ? `We confirmed the version of your ${card} (${params.versionName}); you can see the detail in your request.`
+      : `Confirmamos la versión de tu ${card} (${params.versionName}); el detalle está en tu solicitud.`
+    : !credit
     ? en
       ? `We pay ${money(params.payCents, l)} for your ${card} (${params.versionName}).`
       : `Te pagamos ${money(params.payCents, l)} por tu ${card} (${params.versionName}).`
@@ -524,7 +541,7 @@ export function sellItemVersionHigherTemplate(params: SellItemVersionHigherParam
       : en
         ? `We will add ${money(lineCredit, l)} to your store credit for your ${card} (${params.versionName}).`
         : `Te abonamos ${money(lineCredit, l)} en crédito en tienda por tu ${card} (${params.versionName}).`;
-  const title = credit
+  const title = credit || unknown
     ? en ? "We confirmed your card's version" : 'Confirmamos la versión de tu carta'
     : en ? 'We pay more for your card' : 'Te pagamos más por tu carta';
   const eyebrow = en ? 'VERSION CONFIRMED' : 'VERSIÓN CONFIRMADA';
@@ -554,7 +571,7 @@ export function sellItemVersionHigherTemplate(params: SellItemVersionHigherParam
   const text = `${en ? `Hi ${name},` : `Hola ${name}:`}\n\n${eyebrow} · ${params.folio}\n\n${title}\n\n${intro}\n${line}\n${params.portalUrl ? `\n${params.portalUrl}\n` : ''}\n${BRAND}`;
   return {
     to: '',
-    subject: credit
+    subject: credit || unknown
       ? en ? 'We confirmed the version of a card in your sell request' : 'Confirmamos la versión de una carta de tu solicitud'
       : en ? 'We pay more for a card in your sell request' : 'Te pagamos más por una carta de tu solicitud',
     html: mailShell({ locale: l, title, preheader: intro, blocks, footerWhy: sellRequestFooterWhy(en) }),

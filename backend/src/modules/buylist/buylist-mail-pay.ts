@@ -12,9 +12,10 @@ import { creditNetIfAccepted, CreditSourceLine, sellStoreCreditOf, StoreCreditRo
  * - `undecided`: oferta enviada con porcentaje y sin aceptar (`payoutMethod='spei'` es el valor por omisión, no una elección).
  * - `unsent`: oferta pendiente de autorizar con el interruptor encendido.
  * - `transfer`: lo demás; el correo queda como siempre.
+ * - `unknown`: no se pudo leer la solicitud; el correo sale sin afirmar forma de pago ni cifra.
  */
 export interface SellerMailPay {
-  form: 'transfer' | 'credit' | 'undecided' | 'unsent';
+  form: 'transfer' | 'credit' | 'undecided' | 'unsent' | 'unknown';
   /** Neto en crédito (`storeCredit.netCents`). */
   netCents: number | null;
   /** Neto en efectivo vigente (solo lo usa el reintento del correo «en persona»). */
@@ -24,6 +25,14 @@ export interface SellerMailPay {
   /** `revision.creditNetIfAcceptedCents` de la línea pedida. */
   netIfAcceptedCents: number | null;
 }
+
+export const UNKNOWN_SELLER_MAIL_PAY: SellerMailPay = {
+  form: 'unknown',
+  netCents: null,
+  cashNetCents: 0,
+  lineCreditCents: null,
+  netIfAcceptedCents: null,
+};
 
 type MailPayRow = StoreCreditRow & {
   acceptedAt?: Date | null;

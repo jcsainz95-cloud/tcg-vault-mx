@@ -261,21 +261,57 @@ describe('quien llama pasa la forma vigente y un fallo no sale de ahí', () => {
     expect(w.sent[0].text).toContain(expected);
   });
 
-  it.each(CALLERS.filter((c) => !c[0].startsWith('no llegó (lote)')))('%s: si la lectura falla, ni lanza ni manda la cifra en efectivo', async (_name, _r, call) => {
-    const w = world(new Error('db caída'));
+  const NEUTRAL: Record<string, string> = {
+    propuesta: 'Precio que te proponemos: $200.00',
+    retirada: 'Se respeta tu precio original por esta carta.',
+    versión: 'Confirmamos la versión de tu Charizard (Base · #4) (B); el detalle está en tu solicitud.',
+    'no llegó (lote)': 'No la incluimos en el pago.',
+    'no llegó (carta)': 'No la incluimos en el pago.',
+  };
+  it.each(CALLERS)('%s: si la lectura falla, sale igual, sin afirmar forma de pago ni cifra', async (name, r, call) => {
+    const w = world(r());
+    // El lote lee la solicitud una vez antes (destinatario): falla solo la lectura de la forma de pago.
+    const findUnique = (w.service as unknown as { prisma: { sellRequest: { findUnique: jest.Mock } } }).prisma.sellRequest.findUnique;
+    if (name === 'no llegó (lote)') findUnique.mockImplementationOnce(async () => r());
+    findUnique.mockImplementation(async () => {
+      throw new Error('db caída');
+    });
     await expect(call(w)).resolves.toBeUndefined();
-    expect(w.sent).toHaveLength(0);
+    expect(w.sent).toHaveLength(1);
+    expect(w.sent[0].text).toContain(NEUTRAL[name]);
+    expect(w.sent[0].text).not.toMatch(/crédito|SPEI|transferencia|se te deposita|se te abona|te pagamos|se paga/i);
+    // La propuesta conserva sus dos precios (son de la carta, no de la forma de cobro); los demás no llevan monto.
+    if (name !== 'propuesta') expect(w.sent[0].text).not.toMatch(/\$\d/);
     expect(w.logger.error).toHaveBeenCalled();
   });
 
-  it('recordatorio de envío del barrido, en crédito', async () => {
+  it.each(LOCALES)('redacción neutra en %s', (l) => {
+    const unknown = pay({ form: 'unknown', netCents: null, lineCreditCents: null, netIfAcceptedCents: null });
+    for (const k of Object.keys(MAILS).filter((k) => k !== 'persona' && k !== 'reminderShip')) {
+      expect(MAILS[k](unknown, l).text).not.toMatch(/store credit|crédito|bank transfer|transferencia|we pay|te pagamos|you will be paid|se te deposita/i);
+    }
+  });
+
+  const ship = async (batch: string, fresh: string | Error) => {
     const now = new Date('2026-09-09T18:00:00Z');
     const sent: { text: string }[] = [];
+    const base = (payoutMethod: string) => ({
+      ...row({ payoutMethod, offerNetCents: 70_000 }),
+      shipDeadlineAt: new Date(now.getTime() + 20 * 3600 * 1000),
+      shipmentCarrier: null,
+      shipmentTrackingNumber: null,
+      user: { email: 'a@e2e.local', name: 'Ash', locale: 'es' },
+    });
+    const updateMany = jest.fn(async () => ({ count: 1 }));
     const sweep = Object.assign(Object.create(BuylistSweepJobService.prototype), {
       prisma: {
         sellRequest: {
-          findMany: async () => [{ ...row(), shipDeadlineAt: new Date(now.getTime() + 20 * 3600 * 1000), shipmentCarrier: null, shipmentTrackingNumber: null, user: { email: 'a@e2e.local', name: 'Ash', locale: 'es' } }],
-          updateMany: async () => ({ count: 1 }),
+          findMany: async () => [base(batch)],
+          findUnique: async () => {
+            if (fresh instanceof Error) throw fresh;
+            return base(fresh);
+          },
+          updateMany,
         },
       },
       mail: { send: async (m: { text: string }) => void sent.push(m) },
@@ -283,7 +319,26 @@ describe('quien llama pasa la forma vigente y un fallo no sale de ahí', () => {
       settings: { getString: async () => 'off' },
     }) as { sendShipReminders(n: Date): Promise<number> };
     await sweep.sendShipReminders(now);
+    return { sent, updateMany };
+  };
+
+  it('recordatorio de envío del barrido, en crédito', async () => {
+    const { sent } = await ship('store_credit', 'store_credit');
     expect(sent[0].text).toContain('CRÉDITO EN TIENDA: $770.00');
     expect(sent[0].text).not.toMatch(/TRANSFERENCIA/);
+  });
+
+  it('cambia de método entre la lectura del lote y el envío: sale con la forma VIGENTE', async () => {
+    const toCredit = await ship('spei', 'store_credit');
+    expect(toCredit.sent[0].text).toContain('CRÉDITO EN TIENDA: $770.00');
+    expect(toCredit.sent[0].text).not.toMatch(/SE TE DEPOSITAN|TRANSFERENCIA/);
+    const toCash = await ship('store_credit', 'spei');
+    expect(toCash.sent[0].text).toMatch(/SE TE DEPOSITAN|POR TRANSFERENCIA/);
+  });
+
+  it('si la relectura falla: no lanza, no sella y queda para la siguiente pasada', async () => {
+    const { sent, updateMany } = await ship('store_credit', new Error('db caída'));
+    expect(sent).toHaveLength(0);
+    expect(updateMany).not.toHaveBeenCalled();
   });
 });

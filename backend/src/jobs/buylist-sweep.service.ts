@@ -355,6 +355,18 @@ export class BuylistSweepJobService {
         continue;
       }
       if (!due) continue;
+      // §CREDITO-TIENDA §8.1: la forma de pago se relee POR FILA (el lote pudo leerse antes de que cambiara). Va antes del
+      // sello: si la lectura falla no se marca nada y la siguiente pasada lo reintenta.
+      let row = req;
+      if (kind === 'ship') {
+        try {
+          const fresh = await this.prisma.sellRequest.findUnique({ where: { id: req.id }, include: { items: true } });
+          if (fresh) row = { ...req, ...fresh, user: req.user };
+        } catch (e) {
+          this.logger.error(`buylist-sweep: recordatorio ship pospuesto para ${req.id} (lectura): ${(e as Error).message}`);
+          continue;
+        }
+      }
       const sealed = await this.prisma.sellRequest.updateMany({
         where: { id: req.id, [sealField]: null },
         data: { [sealField]: now },
@@ -362,20 +374,20 @@ export class BuylistSweepJobService {
       if (sealed.count !== 1) continue; // otra corrida ganó: NO se manda un segundo correo.
       n += 1;
       // §CREDITO-TIENDA §8.1: eligió crédito ⇒ el de envío dice solo la cifra en crédito.
-      const creditOnly = kind === 'ship' && req.payoutMethod === 'store_credit';
+      const creditOnly = kind === 'ship' && row.payoutMethod === 'store_credit';
       await this.sendMail(req.id, req.user, () =>
         sellOfferReminderTemplate(
           {
             creditOnly,
             creditNetCents: creditOnly
-              ? sellerMailPayOf(req, creditEnabled, now).netCents
-              : (sellStoreCreditOf(req, req.items, creditEnabled)?.netCents ?? null),
+              ? sellerMailPayOf(row, creditEnabled, now).netCents
+              : (sellStoreCreditOf(row, row.items, creditEnabled)?.netCents ?? null),
             kind,
             folio: req.id,
-            buyLineCount: req.items.filter((i) => i.offerDecision === 'buy').length,
+            buyLineCount: row.items.filter((i) => i.offerDecision === 'buy').length,
             // SOLO el neto: es el único monto vinculante, y repetir la resta lo volvería una oferta
             // nueva (la propiedad que este ciclo más protege).
-            netCents: req.offerNetCents ?? 0,
+            netCents: row.offerNetCents ?? 0,
             deadlineAt: deadline,
             carrier: req.shipmentCarrier,
             trackingNumber: req.shipmentTrackingNumber,
