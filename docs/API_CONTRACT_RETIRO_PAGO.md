@@ -42,7 +42,7 @@ Fallo de Stripe ⇒ `PAYMENT_PROVIDER_UNAVAILABLE` (reintentable); no escribe na
 ## 3. Webhooks (solo retiros; pedidos y Card Show no cambian)
 - `payment_intent.payment_failed` sobre un envío: **no escribe nada** (queda `solicitado`, pagable, piezas y accesorios siguen reservados).
 - `payment_intent.canceled`: igual que hoy (`cancelado` + accesorios a custodia). Cubre el voucher que Stripe cancele; un voucher vencido llega como `payment_failed` y el retiro queda pagable.
-- Sin caducidad: un retiro sin pagar solo retiene cosas de ese cliente, que lo paga o cancela; el panel conserva su cancelar.
+- Sin caducidad por tiempo: lo paga o cancela el cliente (o el panel). Si la compra de sus cartas se deshace, el sistema lo cierra (§7).
 - A ajustar: `backend/test/integration/boveda-acc.e2e-spec.ts` (~375) espera `cancelado` tras `payment_failed`; censo `bsd.reader-census.spec.ts` si nacen lectores/escritores.
 - Revisado, sin cambio: cola y contadores del admin, espejo de pedido («Retiro solicitado»), bóveda y `ACCESSORY_UNITS_IN_OPEN_WITHDRAWAL` ya tratan `solicitado` como abierto; ahora los rechazados permanecen ahí.
 
@@ -54,7 +54,7 @@ Botones solo si `status='solicitado'` ∧ `fulfillment≠'pickup_lak'`:
 - **Cerrar la ventana sin pagar** (al crear): ir a la lista de retiros con el aviso «saved»; se invalidan retiros, bóveda y accesorios.
 - **Recién pagado, sin webhook** (`onConfirmed`): marca `shipmentId` en `sessionStorage`; lista y detalle muestran «confirming» sin botones y se refrescan cada pocos segundos (tope 1 min; después vuelven los botones y §1 sigue respondiendo `processing`).
 - **Retorno con redirección:** `return_url` = URL absoluta con idioma de `/shipments/<id>` (al crear y al reanudar). `redirect_status=succeeded|pending` ⇒ «confirming»; `failed` ⇒ «declined». Después se quitan de la URL todos los parámetros de Stripe (incluyen el `client_secret`).
-- **Botón apagado con motivo** (pantalla de solicitar): junto a «Pagar envío y solicitar» / «Confirmar retiro en Lak» se lee qué falta, enlazado con `aria-describedby`. Sin cartas ni accesorios marcados: «Marca al menos una carta para continuar.»; si no hay nada que marcar y al menos una carta está en un retiro sin pagar: «Tienes cartas en un retiro sin pagar. Págalo o cancélalo para pedirlas otra vez.» con liga a la lista de retiros; si no hay nada que marcar por otra causa: «No tienes cartas disponibles para retirar.»; falta dirección: «Elige una dirección de envío.» Los avisos existentes (destinatario, dirección incompleta) se conservan.
+- **Botón apagado con motivo** (pantalla de solicitar): junto a «Pagar envío y solicitar» / «Confirmar retiro en Lak» se lee qué falta, enlazado con `aria-describedby`. Nada marcado: solo hay cartas marcables ⇒ «Marca al menos una carta para continuar.»; solo accesorios ⇒ «Elige al menos un accesorio para continuar.»; ambos ⇒ «Marca al menos una carta o accesorio para continuar.»; si no hay nada que marcar (ni accesorios) y al menos una carta está en un retiro sin pagar: «Tienes cartas en un retiro sin pagar. Págalo o cancélalo para pedirlas otra vez.» con liga a la lista de retiros; si no hay nada que marcar por otra causa: «No tienes cartas disponibles para retirar.»; falta dirección: «Elige una dirección de envío.» Los avisos existentes (destinatario, dirección incompleta) se conservan.
 - **390 px y 320 px:** en «no elegibles», folio y nombre en un renglón y estado/liga debajo (`flex-wrap`, `min-w-0`); sin corte ni scroll horizontal.
 
 | Clave | ES | EN |
@@ -89,6 +89,27 @@ Botones solo si `status='solicitado'` ∧ `fulfillment≠'pickup_lak'`:
 
 - **RP-13** El botón de solicitar nunca está apagado sin un motivo visible; el motivo cambia o desaparece al marcar cartas o elegir dirección. Sin desborde horizontal de la página a 390 ni 320 px con dos direcciones guardadas.
 
+- **RP-14** Reembolso total o contracargo con una carta en retiro sin pagar ⇒ retiro `cancelado` en la misma tx, PI anulado, accesorios en su sitio una sola vez; las demás cartas se pueden volver a pedir.
+- **RP-15** Retiro ya atorado (compra deshecha antes): §1 responde 409 y lo cancela; sin clic, lo cierra el barrido en su siguiente corrida.
+- **RP-16** `succeeded` sobre un retiro con una carta que ya no es del cliente ⇒ un solo reembolso completo, nunca `picking`.
+- **RP-17** El alta de un retiro que dejó de estar `solicitado` no entrega `clientSecret`; más de 10 llamadas/min a §1 ⇒ 429.
+- **RP-18** `PATCH …/status {to:'picking'}` sobre `solicitado` ⇒ `409 CONFLICT`.
+- **RP-19** El detalle dice la misma tasa y leyenda de IVA que la pantalla de solicitar, también en retiros viejos.
+
 ## 6. Reparto
-- **backend:** §1, §2, §3, `SHIPMENT_NOT_PAYABLE` en `error-codes.ts`, pruebas RP-1..9.
-- **frontend:** §4 (`ShipmentsView`, `WithdrawalsList`, `ShipmentDetailView`, mensajes ES/EN, cliente API y fixtures), RP-10..12.
+- **backend:** §1, §2, §3, §7, `SHIPMENT_NOT_PAYABLE` en `error-codes.ts`, `priceConvention` en `ShipmentDTO`, pruebas RP-1..9 y 14..18.
+- **frontend:** §4 (`ShipmentsView`, `WithdrawalsList`, `ShipmentDetailView`, mensajes ES/EN, cliente API y fixtures), §8, RP-10..13 y 19.
+
+## 7. El retiro sin pagar sigue a la compra
+«Carta retirable» = la regla del alta (`classifyItems`: del cliente, liquidada, en custodia, origen sin reembolsar).
+- **Al deshacer la compra** (pasada de reembolso total, también `unprepared`/`reclaim`; contracargo de bóveda): todo retiro `solicitado` con una carta que esa tx le quita al cliente se cancela **entero** con `cancelShipment(…, emptied=true)` / `closeEmptiedByChargeback` (`cancelReason` `emptied_by_refund|chargeback`, accesorios no devueltos a custodia). En el total, después de `restockVaultCustody`. El PI se anula post-commit por `afterAutoCloseVia` (ya existe; si falla, cubre la red de abajo). Orden de candados §2.6i: esos retiros entran en el candado inicial (paquetes → retiros → piezas → `Order`). Un vaciado solo de accesorios sigue como hoy (§2.6d). Si el reembolso falla después de marcado, el retiro sigue cancelado: no hubo cobro. Reposiciones: cuenta la pieza vigente de la cadena. Reembolso por carta: no quita piezas de un retiro sin pagar (backend lo confirma; si alguna vía lo hace, misma regla).
+- **§1, antes de Stripe:** si alguna carta no es retirable ⇒ anula el PI, cancela (§2 paso 4) y `409 SHIPMENT_NOT_PAYABLE { status:'cancelado' }`; `cancelReason='emptied_by_refund'` si la causa es compra deshecha, nulo si no. PI ya cobrado o en proceso ⇒ `processing`, sin escribir.
+- **Retiros ya existentes y vías no previstas:** el barrido `order-reservation-sweep` (cada 15 min) aplica ese mismo cuerpo a los `solicitado` de envío con cartas no retirables; si Stripe falla, reintenta en la siguiente corrida.
+- **Red de cobro** (extiende BWA-34, `settleLatePaymentOfDeadShipment`): `succeeded` sobre un `solicitado` con una carta que **ya no es del cliente o cuyo origen se deshizo** ⇒ `cancelado`, `returnWithdrawnToCustody` (con `lockShipmentWithBundles`) y reembolso completo `ship-empty-fee:<id>`; nunca `picking`. Una carta perdida o dañada que sigue siendo del cliente **no** reembolsa: sigue el flujo de preparación y reposición.
+- SPEI: los retiros no se cobran por SPEI.
+- **Alta (`create`):** guarda el PI con CAS (`solicitado` ∧ PI nulo o el mismo). Si pierde, anula el suyo y responde `409 SHIPMENT_NOT_PAYABLE { status }`, sin `clientSecret`.
+- **Tope:** §1 lleva `@Throttle({ default: { limit: 10, ttl: 60_000 } })`.
+- **Panel:** desde `solicitado`, `PATCH …/status` solo admite `cancelado`; `picking` lo escribe únicamente el cobro (o el alta sin costo). `POST …/tracking` ya responde 409 en `solicitado`. Ajustar `backend/test/avisos.shipments.spec.ts` (~175) si parte de `solicitado`.
+
+## 8. IVA en el detalle
+`ShipmentDTO` gana `priceConvention: 'IVA_INCLUSIVE'|'IVA_EXCLUSIVE'` (columna de la fila). El detalle: `ivaIncluded = priceConvention==='IVA_INCLUSIVE'`; base = `ivaIncluded ? shippingFeeCents − ivaCents : shippingFeeCents`; `ivaRatePct = base>0 ? round(ivaCents×100/base) : 16`. Los importes no cambian.
