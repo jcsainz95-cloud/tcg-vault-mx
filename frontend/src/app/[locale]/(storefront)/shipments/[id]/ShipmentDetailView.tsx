@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { getShipment } from '@/lib/api';
@@ -19,6 +20,46 @@ import { OrderItemStatusLine } from '@/components/domain/OrderItemStatusLine';
 import { SupportContact } from '@/components/domain/SupportContact';
 import { useSupportContact } from '@/hooks/useSupportContact';
 import { useShipmentClientSteps } from '@/lib/pipelines';
+import { CancelledEmptiedNote } from '@/components/domain/CancelledEmptiedNote';
+import { PendingWithdrawalActions } from '@/components/domain/PendingWithdrawalActions';
+import { CONFIRMING_POLL_MS, clearConfirming, isConfirming, markConfirming } from '@/lib/withdrawal-confirming';
+
+/** Parámetros que Stripe añade a `return_url`; incluyen el `client_secret`. */
+const STRIPE_RETURN_PARAMS = [
+  'payment_intent',
+  'payment_intent_client_secret',
+  'setup_intent',
+  'setup_intent_client_secret',
+  'redirect_status',
+  'redirect_pm_type',
+  'source',
+  'source_type',
+  'source_redirect_slug',
+];
+
+const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
+/**
+ * §RETIRO-PAGO §4, retorno con redirección: `succeeded|pending` ⇒ «confirming»; `failed` ⇒ «declined». Después quita
+ * de la URL todos los parámetros de Stripe, antes de cualquier efecto que pida datos (como `useStripTokenFromUrl`).
+ */
+function useStripeReturn(shipmentId: string): { declined: boolean } {
+  const [declined, setDeclined] = useState(false);
+  useIsoLayoutEffect(() => {
+    const url = new URL(window.location.href);
+    const present = STRIPE_RETURN_PARAMS.filter((k) => url.searchParams.has(k));
+    if (present.length === 0) return;
+    const status = url.searchParams.get('redirect_status');
+    if (status === 'succeeded' || status === 'pending') markConfirming(shipmentId);
+    if (status === 'failed') {
+      clearConfirming(shipmentId);
+      setDeclined(true);
+    }
+    present.forEach((k) => url.searchParams.delete(k));
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  }, [shipmentId]);
+  return { declined };
+}
 
 /** Lee un campo string de un `addressSnapshot` de forma tolerante (forma abierta del contrato §5). */
 function addrField(snapshot: ShipmentDTO['addressSnapshot'], key: keyof AddressDTO): string | undefined {
@@ -28,38 +69,30 @@ function addrField(snapshot: ShipmentDTO['addressSnapshot'], key: keyof AddressD
 }
 
 /**
- * Construye la vista del desglose (para AmountBreakdown, variante envío) a partir de los montos del
- * retiro (contrato §5: `shippingFeeCents` = subtotal). `ivaRatePct` no viaja en el DTO de rastreo →
- * se deriva de iva/fee (default 16 si no se puede). Devuelve null si el retiro no trae montos (p. ej.
- * aún `solicitado` sin desglose).
- *
- * ⚠️⚠️ **`priceConvention` / `ivaIncluded` VAN AUSENTES A PROPÓSITO — hueco de contrato, §M10-IVA.4.**
- * `ShipmentDTO` (contrato §5) **no trae la convención de precio**, y este objeto lo compone el
- * cliente: **no hay ningún campo del que leerla**. ⛔ No se inventa ninguna de las dos —rellenar
- * `IVA_EXCLUSIVE` sería cierto hoy y falso tras el encendido; `IVA_INCLUSIVE` sería falso para todo
- * retiro ya cobrado (criterio **190**)— y `AmountBreakdown` responde a la ausencia **no afirmando
- * ninguna convención**.
- *
- * ⛔ **Y NO se deduce de la aritmética.** Sería tentador mirar si `total == subtotal + iva + fee`
- * (exclusivo) o `total == subtotal + fee` (inclusivo) y decidir; **eso es inventar una regla que el
- * contrato no tiene**, con un importe fiscal de por medio y sin nada que la ponga roja si cambia el
- * gross-up.
- *
- * ⇒ **SOLICITUD AL ARQUITECTO**: `priceConvention` (o `ivaIncluded`) en `ShipmentDTO`.
- * Registrada en `docs/FRONTEND_NOTES.md`. `// MOCK: pendiente de contrato`
+ * Vista del desglose de un retiro a partir de sus montos (contrato §5). §RETIRO-PAGO §8 (RP-19): la convención la
+ * dice la fila (`priceConvention`): con IVA incluido la tarifa ya lo trae dentro y la base es `tarifa − IVA`.
+ * Sin el campo (servidor anterior) ⛔ no se afirma convención ni tasa: el renglón dice solo «IVA».
+ * Devuelve null si el retiro no trae montos. Los importes son los del servidor, sin cambios.
  */
 function shipmentBreakdown(s: ShipmentDTO): BreakdownView | null {
   if (s.totalCents == null) return null;
   const subtotalCents = s.shippingFeeCents ?? 0;
   const ivaCents = s.ivaCents ?? 0;
-  const ivaRatePct = subtotalCents > 0 ? Math.round((ivaCents / subtotalCents) * 100) : 16;
-  return {
+  const amounts = {
     subtotalCents,
     ivaCents,
-    ivaRatePct,
     processingFeeCents: s.processingFeeCents ?? 0,
     totalCents: s.totalCents,
-    currency: 'MXN',
+    currency: 'MXN' as const,
+  };
+  if (!s.priceConvention) return amounts;
+  const ivaIncluded = s.priceConvention === 'IVA_INCLUSIVE';
+  const base = ivaIncluded ? subtotalCents - ivaCents : subtotalCents;
+  return {
+    ...amounts,
+    priceConvention: s.priceConvention,
+    ivaIncluded,
+    ivaRatePct: base > 0 ? Math.round((ivaCents * 100) / base) : 16,
   };
 }
 
@@ -75,9 +108,12 @@ export function ShipmentDetailView({ shipmentId }: { shipmentId: string }) {
   const locale = useLocale() as AppLocale;
   const steps = useShipmentClientSteps();
   const support = useSupportContact();
+  const { declined } = useStripeReturn(shipmentId);
   const query = useQuery({
     queryKey: ['shipment', shipmentId],
     queryFn: () => getShipment(shipmentId),
+    refetchInterval: (q) =>
+      q.state.data?.status === 'solicitado' && isConfirming(shipmentId) ? CONFIRMING_POLL_MS : false,
   });
 
   return (
@@ -118,18 +154,13 @@ export function ShipmentDetailView({ shipmentId }: { shipmentId: string }) {
             {/* Etapa legible (tabla §5) + línea de tiempo del rastreo. */}
             <div className="gutter border-t border-border pb-8 pt-6">
               <p className="font-serif text-[18px] leading-tight text-text">{ts(query.data.status)}</p>
-              {query.data.status === 'cancelado' && query.data.cancelReason === 'emptied_by_refund' && (
-                <p className="mt-2 text-[14px] text-text" data-testid="cancelled-emptied-note">
-                  {(query.data.refundedCents ?? 0) > 0
-                    ? t('cancelledEmptiedRefunded', { amount: formatMoneyCents(query.data.refundedCents ?? 0, locale) })
-                    : t('cancelledEmptied')}
-                </p>
-              )}
+              <CancelledEmptiedNote shipment={query.data} className="mt-2 text-[14px] text-text" />
               {query.data.status === 'enviado' && (
                 <p className="mt-2 text-[14px] text-muted" data-testid="left-vault-note">
                   {t('leftVaultNote')}
                 </p>
               )}
+              <PendingWithdrawalActions shipment={query.data} declined={declined} className="mt-4" />
               <div className="mt-5">
                 <PipelineStepper
                   steps={steps}
@@ -161,23 +192,30 @@ export function ShipmentDetailView({ shipmentId }: { shipmentId: string }) {
                         <CardImage src={it.card.imageSmallUrl} alt={it.card.name} className="p-1" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[15px] text-text" lang="en" data-testid="shipment-item-name">
+                        <p className="break-words text-[15px] text-text" lang="en" data-testid="shipment-item-name">
                           {it.card.name}
                         </p>
                         {/* v1.94.1⟨sellado-display⟩: `card.number` es el del SINGLE ANCLA; para un sellado
                             NO identifica la pieza, así que se oculta (espejo de GuestTrackingItemDTO §4-G).
                             `name`/`imageSmallUrl` YA vienen resueltos server-side (contrato §5): no se
                             deriva identidad en el cliente. El `setName` (= set del sellado) sí es legítimo. */}
-                        <p className="mt-1 truncate font-mono text-[11px] text-muted" lang="en" data-testid="shipment-item-meta">
+                        <p className="mt-1 break-words font-mono text-[11px] text-muted" lang="en" data-testid="shipment-item-meta">
                           {it.productType === 'sealed'
                             ? it.card.setName
                             : `${it.card.setName} · ${it.card.number}`}
                         </p>
                         {/* `_4` §4.1: solo «Reembolsada · MX$X» (reembolso ejecutado); reemplazo y faltante en curso no se ven. */}
                         <OrderItemStatusLine refund={it.refund} className="mt-1.5" />
+                        {/* En móvil acabado y folio bajan de renglón para no estrujar el nombre. */}
+                        <div className="mt-1.5 flex flex-wrap items-center gap-2 sm:hidden">
+                          {it.finish && <FinishBadge finish={it.finish} />}
+                          <span className="tabular font-mono text-[11px] text-muted">{it.folio}</span>
+                        </div>
                       </div>
-                      {it.finish && <FinishBadge finish={it.finish} />}
-                      <span className="tabular shrink-0 font-mono text-[11px] text-muted">{it.folio}</span>
+                      <div className="hidden shrink-0 items-center gap-4 sm:flex">
+                        {it.finish && <FinishBadge finish={it.finish} />}
+                        <span className="tabular font-mono text-[11px] text-muted">{it.folio}</span>
+                      </div>
                     </div>
                   ))}
                 </div>

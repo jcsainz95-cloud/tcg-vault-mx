@@ -111,6 +111,20 @@ describe('AN-B-13 💰 — M7 da lo mismo antes y después de pnl-core (Postgres
     }
   });
 
+  it('ivaReport y su CSV salen en orden total (`settledAt`, `id`): reescribir una fila sin cambiarla no mueve ningún renglón', async () => {
+    // Sin rango: Postgres recorre la tabla (no hay índice que ordene por casualidad), así que el orden solo puede venir de la consulta.
+    const before = { iva: await admin.ivaReport(), csv: await admin.exportCsv('iva') };
+    expect(before.iva.byOrder.length).toBeGreaterThan(1);
+    // En Postgres un UPDATE escribe una versión nueva de la fila (al final de la tabla): sin `orderBy`, la lectura cambia de orden.
+    for (const o of before.iva.byOrder.slice(0, -1)) {
+      await h.prisma.$executeRaw`UPDATE "Order" SET "ivaCents" = "ivaCents" WHERE id = ${o.orderId}`;
+      expect((await admin.ivaReport()).byOrder).toEqual(before.iva.byOrder);
+    }
+    expect(await admin.exportCsv('iva')).toBe(before.csv);
+    const key = (o: { settledAt: Date | null; orderId: string }) => `${o.settledAt?.toISOString() ?? '~'} ${o.orderId}`;
+    expect(before.iva.byOrder.map(key)).toEqual(before.iva.byOrder.map(key).sort());
+  });
+
   it('CONTROL: la fixture mueve las cifras (una instantánea de ceros no probaría nada)', async () => {
     const p = await admin.pnl('2021-02-01', '2021-03-31');
     expect(p.incomeCents).toBeGreaterThan(0);
