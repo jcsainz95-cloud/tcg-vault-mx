@@ -300,6 +300,56 @@ model StoreCreditHold {
   `inventoryPurchasesCreditCents`, `storeCreditBonusCents` (Σ crédito neto − equivalente en efectivo).
 - Medición (GA4/Meta): el valor de la compra no cambia. Panel y lectura de marketing: §14.
 - Correos (es/en): oferta (dos cantidades), crédito abonado, confirmación de pedido (desglose), reembolso (desglose).
+  Los demás correos a quien vende: §8.1.
+
+### 8.1 Correos a quien vende según su forma de pago (dueño 2027-01-02: dejar de decir que solo pagamos por transferencia)
+
+**Forma, leída de la fila en cada envío y reintento** (nunca de parámetros guardados):
+- **crédito** ⇔ `payoutMethod = store_credit`.
+- **aún sin elegir** ⇔ `acceptedAt = null` y `sellStoreCreditOf ≠ null` (oferta enviada con porcentaje). `payoutMethod` vale
+  `spei` por omisión: antes de aceptar **no** significa que eligió.
+- **transferencia** ⇔ lo demás. El correo queda **byte a byte como hoy** (asunto, HTML y texto).
+
+**Cifras:** las de la solicitud que ve la persona (`sellStoreCreditOf` sobre las líneas de la vista del vendedor, §6):
+`{neto}` = `storeCredit.netCents`, `{línea}` = `storeCredit.lines[itemId].creditCents`, `{netoSiAcepta}` =
+`revision.creditNetIfAcceptedCents`. `{efectivo}` = la cifra que hoy lleva el correo. Ninguna plantilla calcula ni dice porcentaje.
+
+| Correo (plantilla · quién lo manda) | Crédito: es / en | Aún sin elegir: es / en |
+|---|---|---|
+| **Entrega en persona**, 3er párrafo (`buylist-persona-mail.templates.ts:38-40`; `buylist.service.ts:8175`, reintento `buylist-sweep.service.ts:747`) | «Te abonamos el total acordado {neto} en crédito en tienda tras verificar.» / «We will add the agreed total {neto} to your store credit after we verify your cards.» | «Tras verificar te pagamos como elijas al aceptar la oferta: {efectivo} por transferencia o {neto} en crédito en tienda.» / «After we verify your cards, you get paid the way you choose when you accept the offer: {efectivo} by bank transfer or {neto} in store credit.» |
+| **Recordatorio de envío** (`kind='ship'`; `buylist-mail.templates.ts:986-991,1057-1058`; `buylist-sweep.service.ts:364`) | Una sola cifra, en caja y texto plano: «CRÉDITO EN TIENDA: {neto}» / «STORE CREDIT: {neto}»; sin el renglón «POR TRANSFERENCIA» | No aplica (ya aceptó). El de aceptación (`'accept'`) no cambia: ya lleva las dos |
+| **Carta que no llegó**, con envío descontado (`buylist-flujo-mail.templates.ts:214-217`; `buylist.service.ts:10494,10676`) | «No la incluimos en el pago: se te abona el resto en crédito en tienda, menos el envío que aceptaste.» / «We did not include it in the payment: the rest will be added to your store credit, minus the shipping you accepted.» | No aplica (ya recibimos) |
+| Ídem, sin envío (`:218-220`) | «No la incluimos en el pago: se te abona el resto en crédito en tienda.» / «We did not include it in the payment: the rest will be added to your store credit.» | No aplica |
+| **Versión que vale más**, renglón del monto (`:477-479`; `buylist.service.ts:11636`) | «Te abonamos {línea} en crédito en tienda por tu {carta} ({versión}).» / «We will add {línea} to your store credit for your {carta} ({versión}).» Titular: «Confirmamos la versión de tu carta» / «We confirmed your card's version». Asunto: «Confirmamos la versión de una carta de tu solicitud» / «We confirmed the version of a card in your sell request» (con tope de mercado no se puede asegurar «más») | No aplica |
+| **Propuesta retirada** (`:429`; `buylist.service.ts:10041`) | «Se respeta tu precio original: por esta carta se te abonan {línea} en crédito en tienda.» / «Your original price stands: {línea} will be added to your store credit for this card.» | No aplica |
+| **Propuesta de nuevo precio y su recordatorio** (`:352-353,385-397`; `buylist.service.ts:11997`) | Los dos precios se quedan (la pantalla también los muestra); **se añade** debajo: «Si aceptas, tu crédito quedaría en {netoSiAcepta}.» / «If you accept, your store credit would be {netoSiAcepta}.» | No aplica |
+
+- **Oferta sin enviar** (persona marcada con `offerState = pending_authorization`) y `store_credit_enabled = on`: «Te pagamos
+  tras verificar; los montos y las formas de pago van en tu oferta.» / «We will pay you after we verify your cards; your offer
+  shows the amounts and how you can be paid.» Apagado: como hoy.
+- **AUTO:** mismos disparadores y reintentos de hoy; sin job, columna, dato manual ni tabla nueva. Crédito elegido sin cifra
+  calculable ⇒ nunca la de efectivo: persona «Te abonamos el total acordado en crédito en tienda tras verificar; el monto está
+  en tu solicitud.» / «We will add the agreed total to your store credit after we verify your cards; you can see the amount in
+  your request.»; versión «Tu {carta} ({versión}) se abona en crédito en tienda; el monto está en tu solicitud.» / «Your
+  {carta} ({versión}) will be added to your store credit; you can see the amount in your request.»; retirada «Se respeta tu
+  precio original; se abona en crédito en tienda.» / «Your original price stands; it will be added to your store credit.»;
+  recordatorio y propuesta omiten el renglón del monto.
+- **Sin cambio** (ya cubren crédito o no dicen cómo se paga): oferta, «Te pagamos» (solo transferencia, §3), crédito abonado,
+  guía («tu pago»), recibido, INE, rechazos y «tus cartas te esperan» (precios de cartas que no se compran), vencida,
+  cancelada, no continuamos, cierre de entrega en persona.
+
+**Criterios (es y en):**
+
+38. Forma transferencia: los correos de la tabla son byte a byte los de hoy, con el interruptor encendido o apagado.
+39. Forma crédito: ninguno contiene «SPEI», «transferencia», «deposit» / «depósito» ni la cifra de efectivo como lo que se
+    paga; toda cifra en crédito es igual al centavo a la del `GET /buylist/requests/:id` del vendedor.
+40. Persona sin aceptar ⇒ las dos cantidades. Si acepta crédito antes del reintento, el reintento sale con crédito; si vuelve
+    a transferencia, con el texto de hoy. El reintento usa el neto vigente, no el guardado en la bitácora.
+41. Persona con oferta sin enviar y encendido ⇒ sin cifra y sin «SPEI».
+42. Recordatorio de envío en crédito ⇒ solo el crédito; recordatorio de aceptación y de envío en transferencia, sin cambio.
+43. Apagar el interruptor tras elegir crédito no cambia ningún texto de esa solicitud.
+44. Ningún correo dice un porcentaje; con mercado 730 y efectivo 700 la cifra es 730, no 770.
+45. Crédito sin cifra calculable ⇒ variante sin monto; nunca la cifra en efectivo.
 
 ## 9. Textos (namespace `storeCredit`)
 
