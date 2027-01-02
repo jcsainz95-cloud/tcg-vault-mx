@@ -340,7 +340,7 @@ function tablesFor(screen: MarketingScreen, kind: 'week' | 'month', from: string
           ],
           measured: true,
           notes: [
-            'Pedidos creados en el periodo que llegaron a cobro (pulsaron PAGAR y se abrió el pago); «De esos, pagados»: los mismos pedidos que ya se pagaron, aunque sea después del periodo. Todos los compradores, sin cookies.',
+            'Pedidos creados en el periodo que llegaron a pagar (pulsaron PAGAR: se abrió el pago o el crédito en tienda cubrió todo el total); «De esos, pagados»: los mismos pedidos que ya se pagaron, aunque sea después del periodo. Todos los compradores, sin cookies.',
           ],
         },
       ];

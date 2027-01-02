@@ -298,7 +298,7 @@ model StoreCreditHold {
 - Compra pagada con crédito: costo de la pieza = `creditLine`; no cuenta como salida de efectivo.
 - `GET /admin/finance/pnl` +`storeCreditOutstandingCents` (deuda, a la fecha), `storeCreditRedeemedCents` (periodo),
   `inventoryPurchasesCreditCents`, `storeCreditBonusCents` (Σ crédito neto − equivalente en efectivo).
-- Medición (GA4/Meta): el valor de la compra no cambia.
+- Medición (GA4/Meta): el valor de la compra no cambia. Panel y lectura de marketing: §14.
 - Correos (es/en): oferta (dos cantidades), crédito abonado, confirmación de pedido (desglose), reembolso (desglose).
 
 ## 9. Textos (namespace `storeCredit`)
@@ -308,9 +308,11 @@ model StoreCreditHold {
 | `choose.title` | ¿Cómo quieres tu pago? | How do you want to be paid? |
 | `choose.cash` | Transferencia: {amount} | Bank transfer: {amount} |
 | `choose.credit` | Crédito en tienda: {amount} | Store credit: {amount} |
-| `choose.badge` | {pct} % más | {pct}% more |
+| `choose.badge` | hasta {pct} % más | up to {pct}% more |
 | `choose.note` | El crédito no vence y no se cambia por dinero. Puedes cambiar tu elección hasta que te paguemos. | Store credit never expires and can't be exchanged for cash. You can change your choice until we pay you. |
 | `quote.credit` | O {amount} en crédito | Or {amount} in store credit |
+| `quote.banner` | Cobra en transferencia o en crédito en tienda (hasta {pct} % más). Eliges al aceptar la oferta. | Get paid by bank transfer or in store credit (up to {pct}% more). You choose when you accept the offer. |
+| `quote.total` | En crédito en tienda recibes hasta {pct} % más. El monto exacto lo ves en tu oferta. | In store credit you get up to {pct}% more. You will see the exact amount in your offer. |
 | `checkout.use` | Usar mi crédito ({balance}) | Use my store credit ({balance}) |
 | `checkout.applied` | Crédito en tienda | Store credit |
 | `checkout.card` | Pagas con tarjeta | You pay by card |
@@ -330,6 +332,8 @@ model StoreCreditHold {
 
 El porcentaje y el alcance se pintan desde la respuesta: ⛔ «10 %» o «cartas sueltas» fijos (si el alcance cambia, el texto
 `checkout.scope` se elige por los tipos). Error sin clave propia ⇒ genérico existente.
+El extra se promete siempre como **«hasta»**: el tope de mercado (§1) puede dejarlo por debajo de `{pct}`, incluso en 0.
+Ningún texto de cliente ni correo promete el porcentaje completo; los montos exactos salen del servidor.
 
 ## 10. Criterios de aceptación
 
@@ -396,6 +400,62 @@ nuevo al final; nombre de migración distinto). `AccessoryPhoto` no se toca. Che
 - **Qué haría mal el servidor anterior** con datos de crédito: no liquida pagos mixtos (cobrado ≠ total); deja apartados
   atrapados (no sabe liberarlos); reembolsa a tarjeta lo que se pagó con crédito; paga por SPEI ventas elegidas en crédito.
   Además los saldos quedan sin poder gastarse.
+
+## 14. Qué ve marketing (QA-CRED-1, QA-CRED-2, MKTI-S4; antes de encender)
+
+**Regla:** marketing ve el **valor de la venta**, igual con tarjeta, mixto o 100 % crédito. ⛔ Ninguna cifra, fila, campo o
+nota condicional que separe o reste la parte en crédito, ni por día ni por anuncio (con un pedido lo delata). Todo texto
+de esta sección es **constante**: sale igual con el crédito apagado o sin uso. El crédito del periodo lo ve solo el dueño
+(`storeCreditRedeemedCents`, §8). Sin schema, migración, job ni dato a mano.
+
+**14.1 a6** (`marketing-analytics.service.ts` `a6Payments`). Población «Pagos iniciados»: `createdAt` en el periodo y
+(`stripePaymentIntentId` no nulo **o** [`stripePaymentIntentId` nulo y `creditAppliedCents = totalCents > 0`]), cualquier
+estado. Un mixto sin PaymentIntent (Stripe falló al abrirlo) no entra. «De esos, pagados»: como hoy, sobre esa población.
+Título, columnas y filas no cambian. Actualizar el comentario de población (`marketing-populations.ts:20`). Nota de a6:
+
+> Pedidos creados en el periodo que llegaron a pagar (pulsaron PAGAR: se abrió el pago o el crédito en tienda cubrió todo el total); «De esos, pagados»: los mismos pedidos que ya se pagaron, aunque sea después del periodo. Todos los compradores, sin cookies.
+
+**14.2 Nota de monto**, una constante (`SALE_VALUE_NOTE`) añadida al final de `notes`:
+
+> Los MX$ de ventas son el valor de lo vendido, se pague como se pague (también con crédito en tienda); no son el dinero cobrado.
+
+- Tablas medidas `a1`, `a2` (hoy sin `notes`), `b1`, `b2`, `b3`, `d1`, `g1` y `r1` (con ellas, panel, exports y correo
+  que ya pintan notas).
+- `aggregates?day=&pantalla=a`: las tablas siguen sin `notes` (§MKT.I §3); la constante va al final del `notes`
+  **de la respuesta**. `pantalla=f` no lleva montos: sin cambio.
+
+**14.3 `paid-orders`:** campo nuevo de nivel raíz, siempre presente: `amountBasis: 'sale_value'`. `collectedCents` conserva
+nombre y cálculo (Σ`totalCents`): significa valor de venta, **no** dinero recibido.
+
+**14.4 a3 «pagado»:** mismo criterio: valor de lo pagado a quien vendió, Σ(`payoutNetCents` + `payoutCreditNetCents`), sin
+separar (cada solicitud tiene solo uno mayor que 0, `buylist.service.ts:12822`). Cálculo y celdas sin cambio. Su primera
+nota pasa a ser:
+
+> «MX$ ofertado» = suma de lo cotizado al enviar; «pagado» = valor neto de las solicitudes pagadas en el periodo, por transferencia o en crédito en tienda (con su extra); no es solo dinero que salió de caja.
+
+**Criterios** (montos inventados, centavos):
+
+31. Tres pedidos pagados del mismo anuncio: tarjeta 1000, mixto 2000 (crédito 500), 100 % crédito 3000 ⇒ `a1` 3 pedidos y
+    MX$ de 6000; `a6` 3 y 3 (100 %); `paid-orders` 3 y `collectedCents` 6000.
+32. Día con un solo pedido: las respuestas de `aggregates?day` (a y f) y `paid-orders?day` son idénticas si fue con tarjeta,
+    mixto o 100 % crédito con el mismo total y los demás datos iguales. Se comprueba **también con un doble de GA4 que
+    trae eventos** (1 de cada `view_item`, `add_to_cart`, `begin_checkout`, `add_payment_info`, `purchase`), no solo vacío.
+33. 100 % crédito `pending` (aún sin liquidar) o `failed` ⇒ `a6` 1 y 0, como una tarjeta sin completar. Sin PaymentIntent y
+    crédito 0, o menor que el total ⇒ 0 y 0.
+34. Las notas y `amountBasis` son iguales con el crédito apagado, sin pedidos y con pedidos en crédito.
+35. Ninguna respuesta de marketing trae la parte en crédito ni la de tarjeta de un pedido, día o anuncio.
+36. `a3` pagadas: una en efectivo 1000 y una en crédito 1100 suman 2100, cada una contada una vez (vista exacta del dueño).
+
+**14.5 Eventos del navegador** (`CheckoutView.tsx`, checkout con cuenta). El 100 % crédito emite `add_payment_info`
+**una vez por pedido** (`orderId`; no hay PaymentIntent) **antes** de `purchase`, con `trackAddPaymentInfo` igual que con
+tarjeta: `items`, `value` = total de la sesión, `currency`; ⛔ sin `payment_type` ni dato que indique la forma de pago
+(en Meta, `AddPaymentInfo`). Sin él, un día con un pedido delata el crédito en `a5`. Tarjeta y mixto, sin cambio.
+
+37. Con el mismo carrito, tarjeta confirmada, mixto y 100 % crédito mandan a GA4 y Meta los mismos `begin_checkout` →
+    `add_payment_info` → `purchase`, uno de cada uno y con los mismos parámetros (salvo ids); repetir la respuesta de la
+    sesión no duplica.
+
+**Frontend:** §14.5; lo demás pinta las `notes` del servidor. NO MEDIDO: recepción real en GA4 (criterio 17).
 
 ## Preguntas para JC (ya resueltas con lo más prudente; cambiarlas es barato antes de encender)
 
