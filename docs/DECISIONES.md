@@ -1480,3 +1480,6 @@ Fixtures: «Shrouded Fable», «Ascended Heroes», «151», «30th Celebration»
 
 ## §PEGAR-LISTA · Ninguna carta se pierde sin aviso (2027-01-01; contrato `API_CONTRACT_DECKS_META.md` §4; `decks-meta` toca el piso de precio ⇒ qa + seguridad-lead)
 El código de set admite dígitos y guion (`30C`, `PR-SV`). Clave compartida: desempata solo el nombre exacto; si no, `ambiguous`. Pegar lista devuelve las líneas que no pudo leer.
+
+## §MOTOR-CARTAS lote 1 · Expansiones desde TCGCSV y juego por colección (2027-01-02, «Empieza»; contrato `API_CONTRACT_MOTOR_CARTAS.md`; `catalog`/`pricing` ⇒ qa + seguridad-lead)
+`game` vive en `CardSet`. `catalog_source=tcgcsv` por defecto; desde el 2027-03-01 pokemontcg.io queda retirado solo. Identidad contra la base local; «nueva» = `groupId` sobre un piso derivado, no `publishedOn`. El importador no escribe precios: usa el mismo resolver que los demás sets.
