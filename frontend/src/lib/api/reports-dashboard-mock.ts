@@ -4,6 +4,7 @@
  * Escenarios (`localStorage['tcg.mock.dashboard']`): por omisión 24 meses · `young` (primera venta 2026-10-10) · `empty`
  * · `noga4`. El rol sale del interruptor «Ver como» (`tcg.role`).
  */
+import { ApiClientError } from '@/lib/api-client';
 import type { BlobResponse } from '../api-client';
 import { addDays, spanDays, todayMx } from '../reports/period';
 import { addMonths, monthEnd, monthOf, monthsTouched } from '../reports/dashboard/state';
@@ -466,6 +467,7 @@ export function mockInventory(q: DashQuery): InventoryDashboardResponse {
       monthsOfInventory: op ? null : { value: cur.monthsOfInventory, previous: p(prev.monthsOfInventory), diff: has && cur.monthsOfInventory !== null && prev.monthsOfInventory !== null ? Math.round((cur.monthsOfInventory - prev.monthsOfInventory) * 10) / 10 : null },
       saleValueCents: hide(Math.round(((cur.cost ?? 0) * 19) / 10)),
       potentialProfitCents: hide(Math.round(((cur.cost ?? 0) * 9) / 10)),
+      pendingPriceCount: scenario() === 'empty' ? 0 : 37,
     },
     fewData: !!f.first && spanDays(f.first, q.to) < 90,
     buckets,
@@ -594,5 +596,6 @@ export function mockMarketing(q: DashQuery): MarketingDashboardResponse {
 /** Archivo de ejemplo: solo dice qué se pidió (el libro real lo arma el servidor). */
 export function mockExport(q: ExportQuery): BlobResponse {
   if (scenario() === 'exportfail') throw new Error('mock');
+  if (scenario() === 'exportbusy') throw new ApiClientError(429, { code: 'EXPORT_IN_PROGRESS', message: 'mock', details: { retryAfterSeconds: 3 } });
   return { blob: new Blob([JSON.stringify(q)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), filename: `tcghunt-${q.report === 'all' ? 'todos' : q.report}-${q.from}_${q.to}.xlsx` };
 }

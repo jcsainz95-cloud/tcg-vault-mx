@@ -44,7 +44,7 @@ function OrdersBridge({ data }: { data: FinanceDashboardResponse }) {
   }
   return (
     <Card id="orders-bridge" span={5} title={title(data.titles.ordersBridge)} sub={t('sub')} table={none ? undefined : { head: [tb('concept'), tb('amount')], rows: steps.map((s) => [s.label, s.id === 'before' ? moneyFull(m.previousCents!, locale) : s.id === 'now' ? moneyFull(m.cents!, locale) : moneyFull(parts!.find((p) => p.key === s.id)!.cents, locale)]) }}>
-      {none ? <p className="dash-none">{tb('noBase')}</p> : <BridgeChart steps={steps} ariaLabel={t('aria')} />}
+      {none ? data.titles.ordersBridge.ruleId !== 'ordersBridge.noBase' && <p className="dash-none">{tb('noBase')}</p> : <BridgeChart steps={steps} ariaLabel={t('aria')} />}
     </Card>
   );
 }

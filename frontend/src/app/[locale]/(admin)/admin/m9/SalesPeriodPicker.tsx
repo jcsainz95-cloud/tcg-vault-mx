@@ -51,7 +51,7 @@ export function SalesPeriodPicker({
  * Rótulo del periodo (criterio 286) — SIEMPRE de `period`/`previousPeriod` de la RESPUESTA (AN-4 / UX-AN-5): mientras
  * carga un periodo nuevo se ve el rótulo viejo con las cifras viejas, ⛔ nunca el rótulo nuevo sobre cifras viejas.
  */
-export function SalesPeriodLabel({ data }: { data: SalesReportDTO }) {
+export function SalesPeriodLabel({ data, plain = false }: { data: SalesReportDTO; plain?: boolean }) {
   const t = useTranslations('admin.m9.sales');
   const locale = useLocale() as AppLocale;
   const { period, previousPeriod } = data;
@@ -70,7 +70,7 @@ export function SalesPeriodLabel({ data }: { data: SalesReportDTO }) {
     <div aria-live="polite" data-testid="sales-period-label" data-from={period.from} data-to={period.to}>
       <p className="text-sm font-medium text-text">{main}</p>
       {/* F2a: contra qué se compara (mismo tramo, «contra lo que hay», «sin periodo anterior»), de la RESPUESTA. */}
-      <ComparisonNote period={period} previous={previousPeriod} comparison={data.comparison} testId="sales-compare" />
+      {!plain && <ComparisonNote period={period} previous={previousPeriod} comparison={data.comparison} testId="sales-compare" />}
     </div>
   );
 }

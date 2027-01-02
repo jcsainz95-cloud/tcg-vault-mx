@@ -108,7 +108,7 @@ export function SalesBridge({ data }: { data: FinanceDashboardResponse }) {
       sub={data.filters.line === 'all' ? t('subLine') : t('subSet')}
       table={none ? undefined : { head: [t('concept'), t('amount')], rows: [[steps[0].label, moneyFull(m.previousCents!, locale)], ...data.salesBridge.map((s) => [name(s), moneyFull(s.cents, locale)]), [t('now'), moneyFull(m.cents!, locale)]] }}
     >
-      {none ? <p className="dash-none">{t('noBase')}</p> : <BridgeChart steps={steps} ariaLabel={t('aria')} />}
+      {none ? data.titles.bridge.ruleId !== 'bridge.noBase' && <p className="dash-none">{t('noBase')}</p> : <BridgeChart steps={steps} ariaLabel={t('aria')} />}
     </Card>
   );
 }

@@ -29,7 +29,8 @@ export function KpiGrid({ items, selected, onPick }: { items: Kpi[]; selected?: 
             <span className="dash-kpi-label">{k.label}</span>
             <b>{k.value}</b>
             <span className="dash-kpi-foot">
-              {(k.change || !k.note) && <ChangeText change={k.change} />}
+              {/* Sin periodo anterior no se pinta un «—» bajo cada cifra: la cifra va sola. */}
+              {k.change && <ChangeText change={k.change} />}
               {k.before != null && ` ${t('before', { value: k.before })}`}
               {k.note && (k.change || k.before != null ? ` · ${k.note}` : k.note)}
             </span>

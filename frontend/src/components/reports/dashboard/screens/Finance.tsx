@@ -55,7 +55,7 @@ function Statement({ dash, data }: { dash: Dash; data: FinanceDashboardResponse 
     .filter((r): r is NonNullable<typeof r> => !!r && (data.fixedCosts.applied || !['fixedCosts', 'result', 'resultBps'].includes(r.id)))
     .map((r) => ({ ...r, total: r.id === 'netSales' || r.id === 'grossProfit' || r.id === 'result', negate: r.id === 'cogs' || r.id === 'paymentFee' || r.id === 'fixedCosts' }));
   return (
-    <Card id="statement" span={12} title={t('title')} sub={data.fixedCosts.applied ? t('sub') : t('subFiltered')}>
+    <Card id="statement" span={12} title={t('title')} sub={!data.fixedCosts.applied ? t('subFiltered') : data.compare.basis === 'none' ? t('subNoBase') : t('sub')}>
       <Matrix months={data.matrix.months} rows={lines} heat="none" selected={[data.period.from.substring(0, 7), data.period.to.substring(0, 7)]} onMonth={(m) => openMonth(dash, m)} caption={t('title')} />
     </Card>
   );

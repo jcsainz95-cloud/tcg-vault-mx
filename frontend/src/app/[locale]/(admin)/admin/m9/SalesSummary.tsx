@@ -107,13 +107,15 @@ export function NoData() {
 }
 
 /** Las ocho celdas del periodo (`§AN-UX.3`), cada cifra tal cual del DTO. */
-export function SalesSummary({ data }: { data: SalesReportDTO }) {
+export function SalesSummary({ data, plain = false }: { data: SalesReportDTO; plain?: boolean }) {
   const t = useTranslations('admin.m9.sales');
   const locale = useLocale() as AppLocale;
   const { totals: tt, previousTotals: pt, comparison: c, customers } = data;
   const po = pt.orders;
   const co = tt.orders;
   const fm = (n: number) => formatMoneyCents(n, locale);
+  // `plain`: dentro de un tablero, sin comparación propia (manda la de arriba).
+  const Delta = plain ? () => null : SalesDelta;
 
   const cell = (key: string, value: React.ReactNode) => <span data-testid={`sales-card-${key}`}>{value}</span>;
 
@@ -126,7 +128,7 @@ export function SalesSummary({ data }: { data: SalesReportDTO }) {
         <StatCard
           label={t('card.orders')}
           value={cell('orders', tt.orders)}
-          sub={<SalesDelta delta={c.orders} unit="orders" prevOrders={po} currOrders={co} basis={c.basis} testId="sales-delta-orders" />}
+          sub={<Delta delta={c.orders} unit="orders" prevOrders={po} currOrders={co} basis={c.basis} testId="sales-delta-orders" />}
         />
         <StatCard
           label={t('card.charged')}
@@ -134,7 +136,7 @@ export function SalesSummary({ data }: { data: SalesReportDTO }) {
           sub={
             <span className="flex flex-col gap-0.5">
               <span>{t('card.chargedHelp')}</span>
-              <SalesDelta delta={c.chargedCents} unit="money" prevOrders={po} currOrders={co} basis={c.basis} testId="sales-delta-chargedCents" />
+              <Delta delta={c.chargedCents} unit="money" prevOrders={po} currOrders={co} basis={c.basis} testId="sales-delta-chargedCents" />
             </span>
           }
         />
@@ -144,7 +146,7 @@ export function SalesSummary({ data }: { data: SalesReportDTO }) {
           sub={
             <span className="flex flex-col gap-0.5">
               <span>{t('card.netSalesHelp')}</span>
-              <SalesDelta delta={c.netSalesCents} unit="money" prevOrders={po} currOrders={co} basis={c.basis} testId="sales-delta-netSalesCents" />
+              <Delta delta={c.netSalesCents} unit="money" prevOrders={po} currOrders={co} basis={c.basis} testId="sales-delta-netSalesCents" />
             </span>
           }
         />
@@ -172,7 +174,7 @@ export function SalesSummary({ data }: { data: SalesReportDTO }) {
                   <span>{t('card.refundsNet', { amount: fm(tt.refunds.netCents) })}</span>
                 </>
               )}
-              <SalesDelta delta={c.refundsAmountCents} unit="money" prevOrders={po} currOrders={co} basis={c.basis} testId="sales-delta-refundsAmountCents" />
+              <Delta delta={c.refundsAmountCents} unit="money" prevOrders={po} currOrders={co} basis={c.basis} testId="sales-delta-refundsAmountCents" />
             </span>
           }
         />
@@ -183,7 +185,7 @@ export function SalesSummary({ data }: { data: SalesReportDTO }) {
             <span className="flex flex-col gap-0.5">
               <span>{t('card.netAfterRefundsHelp')}</span>
               {tt.netSalesAfterRefundsCents < 0 && <span>{t('card.netAfterRefundsNegative')}</span>}
-              <SalesDelta
+              <Delta
                 delta={c.netSalesAfterRefundsCents}
                 unit="money"
                 prevOrders={po}
@@ -200,7 +202,7 @@ export function SalesSummary({ data }: { data: SalesReportDTO }) {
           sub={
             <span className="flex flex-col gap-0.5">
               <span>{t('card.avgTicketHelp')}</span>
-              <SalesDelta
+              <Delta
                 delta={c.avgTicketCents}
                 unit="money"
                 prevOrders={po}
@@ -218,7 +220,7 @@ export function SalesSummary({ data }: { data: SalesReportDTO }) {
           sub={
             <span className="flex flex-col gap-0.5">
               <span>{t('card.pieces', { count: tt.pieces })}</span>
-              <SalesDelta
+              <Delta
                 delta={c.piecesPerOrder}
                 unit="ppo"
                 prevOrders={po}

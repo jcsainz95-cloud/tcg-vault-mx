@@ -24,7 +24,7 @@ type ColKey = PnlLineKey | 'total';
  * cada importe, margen y variación es del servidor. En celular se ve UNA línea a la vez junto al Total (selector arriba);
  * desde `md` van todas las columnas, con la primera columna fija y desplazamiento horizontal si no caben.
  */
-export function PnlByLine({ query }: { query: Pick<UseQueryResult<PnlReportDTO>, 'data' | 'isLoading' | 'isError' | 'error' | 'refetch'> }) {
+export function PnlByLine({ query, plain = false }: { plain?: boolean; query: Pick<UseQueryResult<PnlReportDTO>, 'data' | 'isLoading' | 'isError' | 'error' | 'refetch'> }) {
   const t = useTranslations('admin.m7.lines');
   const tk = useTranslations('admin.reports.kit');
   const locale = useLocale() as AppLocale;
@@ -32,7 +32,7 @@ export function PnlByLine({ query }: { query: Pick<UseQueryResult<PnlReportDTO>,
   const d = query.data;
   const rl = resultLabelOf(d?.total.resultCents != null, d?.fixedCosts);
   const resultText = tk(rl.key, { n: rl.n });
-  const cmp = d?.comparison ?? null;
+  const cmp = plain ? null : d?.comparison ?? null;
   const basis = cmp?.basis;
   const fixed = d?.total.fixedCostsCents;
 

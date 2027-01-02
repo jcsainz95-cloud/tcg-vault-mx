@@ -164,7 +164,7 @@ export function TimeStrip({ months, range, today, all, compare, onRange, onAll }
               }}
             >
               <i style={{ height: `${Math.round((30 * height(m)) / max)}px` }} />
-              <span>{m.endsWith('-01') ? <strong>{m.substring(0, 4)}</strong> : monthShort(m, locale)}</span>
+              <span>{m.endsWith('-01') ? <strong>{`${monthShort(m, locale)} ${m.substring(2, 4)}`}</strong> : monthShort(m, locale)}</span>
             </button>
           );
         })}

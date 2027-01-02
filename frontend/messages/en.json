@@ -1875,13 +1875,16 @@
         "done": "File ready.",
         "share": "Save or share",
         "generating": "Generating…",
+        "inProgress": "Another file is being generated. Try again in a few seconds.",
+        "retryIn": "Try again in {seconds} s",
+        "yearFrom": "Year-over-year comparison starts in {month}.",
         "retry": "Try again",
         "download": "Download"
       },
       "matrix": {
         "open": "Open {month}",
         "change": "Change",
-        "summaryTitle": "Twelve months at a glance",
+        "summaryTitle": "Month by month, at a glance",
         "summarySub": "Darker means higher within that row. Tap a month to see it by day."
       },
       "group": {
@@ -1932,7 +1935,7 @@
         "visits": "Visits",
         "conversion": "Buy out of every 100",
         "paidOrders": "Paid orders",
-        "matrixOps": "Twelve months of operations",
+        "matrixOps": "Operations, month by month",
         "matrixOpsSub": "Darker means higher within that row. Tap a month to see it by day."
       },
       "quad": {
@@ -2001,6 +2004,7 @@
         "aria": "From sales to result"
       },
       "statement": {
+        "subNoBase": "Tap a month to see it by day.",
         "title": "Income statement, month by month",
         "sub": "The “Change” column compares the chosen period with the comparison one. Tap a month to see it by day.",
         "subFiltered": "With a filter, fixed costs are not allocated: it stops before fixed costs."
@@ -2058,9 +2062,11 @@
         "costMissing": "{count, plural, one {1 item has no captured cost.} other {# items have no captured cost.}}"
       },
       "inventory": {
+        "pendingPrice": "{count, plural, one {{countText} unpriced piece, left out} other {{countText} unpriced pieces, left out}}",
+        "pendingPriceAlone": "{count, plural, one {{countText} piece without a sale price.} other {{countText} pieces without a sale price.}}",
         "potential": "Profit if sold",
         "todayOnly": "today only",
-        "fewData": "· little data",
+        "fewData": "little data",
         "stale": "Stale over {days} days",
         "staleShare": "Stale share",
         "saleValue": "Value at sale price",
@@ -2115,7 +2121,7 @@
         "noVisits": "No visit data.",
         "ordersTitle": "Where orders come from",
         "ordersSub": "Paid orders, only from people who accepted analytics. Tap one to filter.",
-        "matrixTitle": "Twelve months of marketing",
+        "matrixTitle": "Marketing, month by month",
         "matrixSub": "Darker means higher within that row. Tap a month to see it by day."
       },
       "title": {
@@ -2136,7 +2142,7 @@
         "chart": {
           "empty": "{metric}: no data in this period",
           "single": "{metric}: {value}",
-          "onlyClosed": "{metric}: {value} in {period}, the only closed {grain, select, month {month} week {week} other {day}}",
+          "onlyClosed": "{partial, select, yes {{metric}: {value} from {period} {fromDay} to month end, the only closed stretch} other {{metric}: {value} in {period}, the only closed {grain, select, month {month} week {week} other {day}}}}",
           "flat": "{metric}: flat, {value} every {grain, select, month {month} week {week} other {day}}",
           "leastBad": "{metric}: the smallest loss was {grain, select, week {the week of {best}} other {{best}}}, at {bestValue}",
           "peak": "{metric}: the peak was {grain, select, week {the week of {best}} other {{best}}}, at {bestValue}",

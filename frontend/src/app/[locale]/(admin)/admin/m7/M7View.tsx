@@ -168,7 +168,8 @@ export function M7View({ initialPeriod = periodFor('month'), initialNotice = nul
   const tk = useTranslations('admin.reports.kit');
   const iva = useQuery({ queryKey: ['finance-iva', range], queryFn: () => getIvaReport(range) });
   // §REPORTES-CEO F2a: contra el MISMO tramo del periodo anterior. Todo lo manda el servidor; `null` («Todo») ⇒ sin columnas.
-  const cmp = pnl.data?.comparison ?? null;
+  // §5: el bloque plegado del tablero va SIN comparación propia (sus fechas de comparar no son las de arriba).
+  const cmp = embedded ? null : pnl.data?.comparison ?? null;
   const cell = (k: keyof PnlComparisonDTO['figures']) => (cmp ? <CompareCells d={cmp.figures[k]} basis={cmp.basis} /> : undefined);
 
   const exportMutation = useMutation({
@@ -242,7 +243,7 @@ export function M7View({ initialPeriod = periodFor('month'), initialNotice = nul
           {!embedded && <FinanceQuestions query={lines} />}
           <Consolidated />
           <TableFold id="pnl-lines" label={tk('foldLines')}>
-            <PnlByLine query={lines} />
+            <PnlByLine query={lines} plain={!!embedded} />
           </TableFold>
         </div>
       )}

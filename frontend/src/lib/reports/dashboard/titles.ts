@@ -67,6 +67,10 @@ export function titleArgs(title: AnyTitle, ctx: TitleCtx): Args {
     const value = (x: unknown) => fmtValue(x as number, u, l);
     if ('value' in vars) a.value = value(vars.value);
     if ('from' in vars) a.period = periodName(String(vars.from), grain, l);
+    // Un mes recortado por el periodo («7 días» a caballo de dos meses) no es «diciembre»: se dice desde qué día.
+    const day = grain === 'month' && 'from' in vars ? Number(String(vars.from).substring(8, 10)) : 1;
+    a.partial = day > 1 ? 'yes' : 'no';
+    a.fromDay = day;
     if ('bestFrom' in vars) {
       a.best = periodName(String(vars.bestFrom), grain, l);
       a.Best = cap(String(a.best));

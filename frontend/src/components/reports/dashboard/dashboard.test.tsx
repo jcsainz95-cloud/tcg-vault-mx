@@ -8,6 +8,7 @@ import * as api from '@/lib/api/reports-dashboard';
 import * as legacyApi from '@/lib/api';
 import { mockFinance, mockMonths } from '@/lib/api/reports-dashboard-mock';
 import { dashSearch, DEFAULT_STATE, parseDashState } from '@/lib/reports/dashboard/state';
+import { titleArgs } from '@/lib/reports/dashboard/titles';
 import { SummaryScreen } from './screens/Summary';
 import { FinanceScreen } from './screens/Finance';
 import { SalesScreen } from './screens/Sales';
@@ -310,5 +311,102 @@ describe('vacío y tienda joven', () => {
     } finally {
       window.localStorage.removeItem('tcg.mock.dashboard');
     }
+  });
+});
+
+describe('hallazgos de qa', () => {
+  const young = async (run: () => Promise<void>) => {
+    window.localStorage.setItem('tcg.mock.dashboard', 'young');
+    try {
+      await run();
+    } finally {
+      window.localStorage.removeItem('tcg.mock.dashboard');
+    }
+  };
+  const openExport = async () => {
+    fireEvent.click(screen.getByTestId('export-button'));
+    return screen.findByTestId('export-sheet');
+  };
+
+  it.each([{ preset: 'zzz' }, { preset: 'custom', from: '2027-03-01', to: '2027-03-31' }])('QA-TB-3 · %o avisa «Este mes» y es el mes que enseña', (sp) => {
+    const { state: s, notice } = parseDashState(sp as Record<string, string>, TODAY);
+    expect(notice).not.toBeNull();
+    expect(s).toMatchObject({ mode: 'range', from: '2026-12-01', to: TODAY });
+  });
+
+  it('QA-TB-4 · tienda joven: «Año pasado» desactivado en filtros y archivo, aun con compare=year en el enlace', async () => {
+    await young(async () => {
+      const spy = vi.spyOn(api, 'getFinanceDashboard');
+      renderWithProviders(<SummaryScreen initial={state({ compare: 'year' })} notice={null} />, 'es');
+      await ready();
+      const options = screen.getAllByRole('option', { name: 'Año pasado' }) as HTMLOptionElement[];
+      expect(options.every((o) => o.disabled && !o.selected)).toBe(true);
+      expect(spy.mock.calls.every(([q]) => q.compare !== 'year')).toBe(true);
+      expect(window.location.search).not.toContain('compare=year');
+      const sheet = await openExport();
+      expect(within(sheet).getByRole('option', { name: 'Año pasado' })).toBeDisabled();
+    });
+  });
+
+  it('429 EXPORT_IN_PROGRESS: lo dice, espera lo que pide el servidor y deja reintentar', async () => {
+    window.localStorage.setItem('tcg.mock.dashboard', 'exportbusy');
+    try {
+      renderWithProviders(<SummaryScreen initial={state()} notice={null} />, 'es');
+      await ready();
+      const sheet = await openExport();
+      fireEvent.click(within(sheet).getByTestId('export-run'));
+      expect(await within(sheet).findByRole('alert')).toHaveTextContent('Se está generando otro archivo, intenta en unos segundos');
+      expect(within(sheet).getByTestId('export-run')).toBeDisabled();
+      expect(within(sheet).getByTestId('export-run')).toHaveTextContent('Reintentar en 3 s');
+      await waitFor(() => expect(within(sheet).getByTestId('export-run')).toBeEnabled(), { timeout: 6_000 });
+      expect(within(sheet).getByTestId('export-run')).toHaveTextContent('Reintentar');
+    } finally {
+      window.localStorage.removeItem('tcg.mock.dashboard');
+    }
+  });
+
+  it('QA-TB-5 · el detalle plegado de Ventas no trae comparación propia', async () => {
+    renderWithProviders(<SalesScreen initial={state({ preset: 'custom', from: '2026-07-01', to: '2026-10-31' })} notice={null} />, 'es');
+    await ready();
+    const fold = (await screen.findByTestId('fold-legacy')) as HTMLDetailsElement;
+    fold.open = true;
+    fireEvent(fold, new Event('toggle'));
+    await within(fold).findByTestId('sales-period-label', {}, { timeout: 12_000 });
+    await within(fold).findByTestId('sales-card-orders', {}, { timeout: 12_000 });
+    expect(within(fold).queryByTestId('sales-compare')).toBeNull();
+    expect(fold.querySelector('[data-testid^="sales-delta-"]')).toBeNull();
+  });
+
+  it('ganancia si se vende: dice cuántas piezas quedaron fuera por no tener precio (dueño y operador)', async () => {
+    const first = renderWithProviders(<InventoryScreen initial={state()} notice={null} />, 'es');
+    await ready();
+    expect(screen.getByTestId('kpi-potential')).toHaveTextContent('37 piezas sin precio, fuera del cálculo');
+    first.unmount();
+    role.isSuperAdmin = false;
+    window.localStorage.setItem('tcg.role', 'vault_operator');
+    try {
+      renderWithProviders(<InventoryScreen initial={state()} notice={null} />, 'es');
+      expect(await screen.findByTestId('pending-price', {}, { timeout: 12_000 })).toHaveTextContent('37 piezas sin precio de venta.');
+      expect(screen.queryByTestId('kpi-potential')).toBeNull();
+    } finally {
+      window.localStorage.removeItem('tcg.role');
+    }
+  });
+
+  it('QA-TB-9 · un mes recortado por el periodo se dice desde qué día, no «el mes»', () => {
+    const title = { ruleId: 'chart.onlyClosed' as const, vars: { metric: 'netSales', grain: 'month' as const, unit: 'cents' as const, from: '2026-12-27', to: '2026-12-31', value: 100 } };
+    const ctx = { locale: 'es' as const, metric: (m: string) => m, line: (k: string) => k };
+    expect(titleArgs(title, ctx)).toMatchObject({ partial: 'yes', fromDay: 27 });
+    expect(titleArgs({ ...title, vars: { ...title.vars, from: '2026-12-01' } }, ctx)).toMatchObject({ partial: 'no' });
+  });
+
+  it('tienda joven: ninguna pantalla enseña claves sin traducir ni la columna «Cambio» vacía', async () => {
+    await young(async () => {
+      const { container } = renderWithProviders(<FinanceScreen initial={state()} notice={null} />, 'es');
+      await ready();
+      await screen.findByTestId('card-statement', {}, { timeout: 12_000 });
+      expect(container.textContent).not.toMatch(/admin\.dash/);
+      expect(screen.getByTestId('card-statement')).not.toHaveTextContent('Cambio');
+    });
   });
 });

@@ -35,7 +35,11 @@ function useKpis() {
       out.push({ id, label, value: fmtValue(m.cents, 'cents', locale), change: none ? null : changeFromBps(m.deltaBps, locale, polarity), before: none || m.previousCents === null ? null : moneyShort(m.previousCents, locale) });
     if (f.costCents) moneyKpi('cost', tm('cost'), f.costCents, 'neutral');
     else out.push({ id: 'pieces', label: tm('inventoryPieces'), value: fmtValue(f.pieces.value, 'count', locale), change: none ? null : changeFromBps(f.pieces.deltaBps, locale, 'neutral'), before: none || f.pieces.previousValue === null ? null : formatCount(f.pieces.previousValue, locale) });
-    if (f.potentialProfitCents !== null) out.push({ id: 'potential', label: t('inventory.potential'), value: moneyShort(f.potentialProfitCents, locale), change: null, before: null, note: t('inventory.todayOnly') });
+    // §_TABLERO-2 §6: la ganancia es solo de piezas con precio; cuántas quedan fuera lo dice el servidor.
+    if (f.costCents) {
+      const note = f.pendingPriceCount > 0 ? t('inventory.pendingPrice', { count: f.pendingPriceCount, countText: formatCount(f.pendingPriceCount, locale) }) : t('inventory.todayOnly');
+      out.push({ id: 'potential', label: t('inventory.potential'), value: f.potentialProfitCents === null ? '—' : moneyShort(f.potentialProfitCents, locale), change: null, before: null, note });
+    }
     const m = f.monthsOfInventory;
     if (m) out.push({ id: 'monthsOfInventory', label: tm('monthsOfInventory'), value: fmtValue(m.value, 'months', locale), change: none ? null : changeFromDiff(m.diff, 'months', locale), before: none || m.previous === null ? null : fmtValue(m.previous, 'months', locale), note: d.fewData ? t('inventory.fewData') : undefined });
     if (f.staleCostCents) moneyKpi('stalePieces', t('inventory.stale', { days: d.idleDays }), f.staleCostCents, 'less');
@@ -79,6 +83,9 @@ export function InventoryScreen({ initial, notice, buyList }: { initial: UrlStat
   const rows = useMatrixRows();
   const kpis = useKpis();
   const money = !!data?.figures.costCents;
+  // El mes en curso se dibuja con la foto viva: no se anuncia «No disponible» encima de su propia barra.
+  const drawn = new Set((data?.buckets ?? []).filter((b) => b.values.pieces !== null).map((b) => b.from.substring(0, 7)));
+  const missing = (data?.unavailableMonths ?? []).filter((m) => !drawn.has(m));
   const picked = dash.state.metric && (CHARTABLE as string[]).includes(dash.state.metric) ? (dash.state.metric as InventoryMetric) : money ? 'cost' : 'pieces';
   const metric: InventoryMetric = !money && (picked === 'cost' || picked === 'monthsOfInventory') ? 'pieces' : picked;
   const pick = (id: string) => dash.update({ line: dash.state.line === id ? null : (id as typeof dash.state.line) });
@@ -100,9 +107,12 @@ export function InventoryScreen({ initial, notice, buyList }: { initial: UrlStat
         {data && (
           <>
             <LeadBlock lead={title(data.titles.lead)} sub={data.fewData ? t('fewDataLong') : null} />
-            {data.unavailableMonths.length > 0 && <Banner variant="warning" role="status">{t('unavailable', { months: data.unavailableMonths.map((m) => monthLong(m, locale)).join(', ') })}</Banner>}
+            {missing.length > 0 && <Banner variant="warning" role="status">{t('unavailable', { months: missing.map((m) => monthLong(m, locale)).join(', ') })}</Banner>}
             {data.unexplainedPieces > 0 && <p className="dash-footnote">{t('unexplained', { count: data.unexplainedPieces })}</p>}
             {data.costMissingCount > 0 && isSuperAdmin && <p className="dash-footnote">{t('costMissing', { count: data.costMissingCount })}</p>}
+            {!data.figures.costCents && data.figures.pendingPriceCount > 0 && (
+              <p className="dash-footnote" data-testid="pending-price">{t('pendingPriceAlone', { count: data.figures.pendingPriceCount, countText: formatCount(data.figures.pendingPriceCount, locale) })}</p>
+            )}
             <KpiGrid items={kpis(data)} selected={metric} onPick={(id) => (CHARTABLE as string[]).includes(id) && dash.update({ metric: id })} />
             <div className="dash-grid">
               <Trend dash={dash} data={data} metric={metric} />

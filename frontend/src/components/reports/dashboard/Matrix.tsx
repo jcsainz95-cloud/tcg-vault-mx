@@ -39,6 +39,8 @@ export function Matrix({ months, rows, selected, heat = 'row', onMonth, caption 
   useEffect(() => {
     if (scroll.current) scroll.current.scrollLeft = scroll.current.scrollWidth;
   }, [months]);
+  // Sin periodo anterior (tienda joven) la columna «Cambio» sería solo rayas: no se pinta.
+  const withChange = rows.some((r) => r.change);
   const all = Math.max(1e-9, ...rows.flatMap((r) => r.values.map((v) => v ?? 0)));
   return (
     <div ref={scroll} className="dash-scroll" tabIndex={0} role="group" aria-label={caption}>
@@ -55,9 +57,11 @@ export function Matrix({ months, rows, selected, heat = 'row', onMonth, caption 
                 </button>
               </th>
             ))}
-            <th scope="col" className="dash-change-col">
-              {t('matrix.change')}
-            </th>
+            {withChange && (
+              <th scope="col" className="dash-change-col">
+                {t('matrix.change')}
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -88,9 +92,11 @@ export function Matrix({ months, rows, selected, heat = 'row', onMonth, caption 
                     </td>
                   );
                 })}
-                <td className="dash-change-col">
-                  <ChangeText change={r.change} />
-                </td>
+                {withChange && (
+                  <td className="dash-change-col">
+                    <ChangeText change={r.change} />
+                  </td>
+                )}
               </tr>
             );
           })}

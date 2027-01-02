@@ -10,7 +10,7 @@ import { getSets } from '@/lib/api';
 import { PeriodNoticeBanner } from '@/components/domain/PeriodSelector';
 import { useRole } from '@/lib/role';
 import { monthLong } from '@/lib/reports/dashboard/format';
-import { addMonths, DASH_LINES, DASH_ORIGINS, monthOf } from '@/lib/reports/dashboard/state';
+import { addMonths, DASH_LINES, DASH_ORIGINS, monthOf, yearReady } from '@/lib/reports/dashboard/state';
 import type { DashBasis, DashCompare, DashLine, DashOrigin } from '@/types/reports-dashboard';
 import type { ExportKey } from '@/lib/api/reports-dashboard';
 import { TimeStrip } from './TimeStrip';
@@ -68,7 +68,7 @@ function Filters({ dash, kinds, setName }: { dash: Dash; kinds: FilterKind[]; se
   const { state, update, range, firstMonth } = dash;
   const sets = useQuery({ queryKey: ['dash-sets'], queryFn: getSets, staleTime: 5 * 60_000, enabled: kinds.includes('set'), retry: false });
   // «Año pasado» solo se puede cuando ya hay algo un año atrás.
-  const yearReady = addMonths(monthOf(range.to), -12) >= (firstMonth ?? monthOf(range.to));
+  const withYear = yearReady(range, firstMonth);
   const options = (sets.data ?? []).map((s) => ({ id: s.id, name: s.name })).sort((a, b) => a.name.localeCompare(b.name));
   if (state.setId && !options.some((o) => o.id === state.setId)) options.unshift({ id: state.setId, name: setName ?? t('thisSet') });
   const chips: { id: string; label: string; clear: () => void }[] = [];
@@ -82,7 +82,7 @@ function Filters({ dash, kinds, setName }: { dash: Dash; kinds: FilterKind[]; se
         {t('compare')}
         <select value={state.compare} className={state.compare === 'year' ? 'dash-active' : undefined} onChange={(e) => update({ compare: e.target.value as DashCompare })}>
           <option value="prev">{t('prev')}</option>
-          <option value="year" disabled={!yearReady && state.compare !== 'year'}>
+          <option value="year" disabled={!withYear}>
             {t('year')}
           </option>
         </select>
@@ -136,7 +136,7 @@ function Filters({ dash, kinds, setName }: { dash: Dash; kinds: FilterKind[]; se
           ))}
         </div>
       )}
-      {!yearReady && <p className="dash-hint">{t('yearFrom', { month: monthLong(addMonths(firstMonth ?? monthOf(range.to), 12), locale) })}</p>}
+      {!withYear && <p className="dash-hint">{t('yearFrom', { month: monthLong(addMonths(firstMonth ?? monthOf(range.to), 12), locale) })}</p>}
     </div>
   );
 }

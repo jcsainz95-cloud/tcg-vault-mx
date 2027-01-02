@@ -1875,13 +1875,16 @@
         "done": "Archivo listo.",
         "share": "Guardar o compartir",
         "generating": "Generando…",
+        "inProgress": "Se está generando otro archivo, intenta en unos segundos.",
+        "retryIn": "Reintentar en {seconds} s",
+        "yearFrom": "Habrá con qué comparar contra el año pasado desde {month}.",
         "retry": "Reintentar",
         "download": "Descargar"
       },
       "matrix": {
         "open": "Ver {month}",
         "change": "Cambio",
-        "summaryTitle": "Doce meses de un vistazo",
+        "summaryTitle": "Mes por mes, de un vistazo",
         "summarySub": "Más oscuro, más alto en ese renglón. Toca un mes para verlo por día."
       },
       "group": {
@@ -1932,7 +1935,7 @@
         "visits": "Visitas",
         "conversion": "Compran de cada 100",
         "paidOrders": "Pedidos pagados",
-        "matrixOps": "Doce meses de operación",
+        "matrixOps": "Operación, mes por mes",
         "matrixOpsSub": "Más oscuro, más alto en ese renglón. Toca un mes para verlo por día."
       },
       "quad": {
@@ -2001,6 +2004,7 @@
         "aria": "De la venta al resultado"
       },
       "statement": {
+        "subNoBase": "Toca un mes para verlo por día.",
         "title": "Estado de resultados, mes por mes",
         "sub": "La columna «Cambio» compara el periodo elegido contra el de comparación. Toca un mes para verlo por día.",
         "subFiltered": "Con filtro no se reparten gastos fijos: llega hasta «antes de gastos fijos»."
@@ -2058,9 +2062,11 @@
         "costMissing": "{count, plural, one {1 pieza sin costo capturado.} other {# piezas sin costo capturado.}}"
       },
       "inventory": {
+        "pendingPrice": "{count, plural, one {{countText} pieza sin precio, fuera del cálculo} other {{countText} piezas sin precio, fuera del cálculo}}",
+        "pendingPriceAlone": "{count, plural, one {{countText} pieza sin precio de venta.} other {{countText} piezas sin precio de venta.}}",
         "potential": "Ganancia si se vende",
         "todayOnly": "solo hoy",
-        "fewData": "· pocos datos",
+        "fewData": "pocos datos",
         "stale": "Parado más de {days} días",
         "staleShare": "Porcentaje parado",
         "saleValue": "Valor a precio de venta",
@@ -2115,7 +2121,7 @@
         "noVisits": "Sin datos de visitas.",
         "ordersTitle": "De dónde llegan los pedidos",
         "ordersSub": "Pedidos pagados, solo de quien aceptó la analítica. Toca uno para filtrar.",
-        "matrixTitle": "Doce meses de marketing",
+        "matrixTitle": "Marketing, mes por mes",
         "matrixSub": "Más oscuro, más alto en ese renglón. Toca un mes para verlo por día."
       },
       "title": {
@@ -2136,7 +2142,7 @@
         "chart": {
           "empty": "{metric}: sin datos en este periodo",
           "single": "{metric}: {value}",
-          "onlyClosed": "{metric}: {value} en {period}, {grain, select, month {el único mes ya cerrado} week {la única semana ya cerrada} other {el único día ya cerrado}}",
+          "onlyClosed": "{partial, select, yes {{metric}: {value} del {fromDay} al final de {period}, lo único ya cerrado} other {{metric}: {value} en {period}, {grain, select, month {el único mes ya cerrado} week {la única semana ya cerrada} other {el único día ya cerrado}}}}",
           "flat": "{metric}: sin cambios, {value} cada {grain, select, month {mes} week {semana} other {día}}",
           "leastBad": "{metric}: {grain, select, week {la menor pérdida fue la semana del {best}} other {la menor pérdida fue {best}}}, con {bestValue}",
           "peak": "{metric}: {grain, select, week {el punto más alto fue la semana del {best}} other {el punto más alto fue {best}}}, con {bestValue}",

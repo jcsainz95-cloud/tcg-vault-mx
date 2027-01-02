@@ -145,7 +145,7 @@ export function SalesTab({ initial, initialNotice = null, embedded = false }: { 
         <PeriodNoticeBanner notice={notice} maxDays={SALES_MAX_DAYS} />
           </>
         )}
-        {shown && <SalesPeriodLabel data={shown} />}
+        {shown && <SalesPeriodLabel data={shown} plain={embedded} />}
       </div>
 
       {forbidden && (
@@ -189,7 +189,7 @@ export function SalesTab({ initial, initialNotice = null, embedded = false }: { 
           {!embedded && <SalesReportHead data={shown} />}
           <TableFold id="sales-daily" label={t('fold.daily')}>
             <div className="flex flex-col gap-10">
-              <SalesSummary data={shown} />
+              <SalesSummary data={shown} plain={embedded} />
               <SalesBarChart
                 data={shown}
                 metric={state.chart}

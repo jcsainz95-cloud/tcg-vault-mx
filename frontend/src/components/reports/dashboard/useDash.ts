@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getDashboardMonths } from '@/lib/api/reports-dashboard';
 import { todayMx, type PeriodNotice } from '@/lib/reports/period';
 import { setCurrentPeriod } from '@/lib/reports/period-store';
-import { dashSearch, groupAllowed, mergeSearch, monthOf, resolveRange, type DashState, type Range } from '@/lib/reports/dashboard/state';
+import { dashSearch, groupAllowed, mergeSearch, monthOf, resolveRange, yearReady, type DashState, type Range } from '@/lib/reports/dashboard/state';
 
 export interface Dash {
   state: DashState;
@@ -38,9 +38,12 @@ export function useDash(initial: DashState, initialNotice: PeriodNotice | null =
   const list = months.data?.months ?? [];
   const firstMonth = list[0]?.month ?? null;
   const range = resolveRange(state, firstMonth, today);
-  const ready = state.mode === 'range' || !months.isLoading;
+  // Un enlace con `compare=year` en tienda joven no deja «Año pasado» puesto: se compara con el periodo anterior.
+  const noYear = state.compare === 'year' && !!months.data && !yearReady(range, firstMonth);
+  const shown = noYear ? { ...state, compare: 'prev' as const } : state;
+  const ready = (state.mode === 'range' && state.compare !== 'year') || !months.isLoading;
 
-  const search = dashSearch(state);
+  const search = dashSearch(shown);
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const url = new URL(window.location.href);
@@ -59,5 +62,5 @@ export function useDash(initial: DashState, initialNotice: PeriodNotice | null =
     setState((s) => ({ ...s, mode: 'range', from: r.from, to: r.to, groupBy: s.groupBy && groupAllowed(s.groupBy, r) ? s.groupBy : null }));
   }, []);
 
-  return { state, range, today, ready, months: list, firstMonth: firstMonth ?? monthOf(today), notice, update, setRange, search };
+  return { state: shown, range, today, ready, months: list, firstMonth: firstMonth ?? monthOf(today), notice, update, setRange, search };
 }

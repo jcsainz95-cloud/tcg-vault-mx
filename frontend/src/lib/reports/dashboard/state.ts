@@ -48,8 +48,14 @@ export function parseDashState(sp: Raw, today: string = todayMx()): { state: Das
   if (preset === 'all') return { state: { ...state, mode: 'all' }, notice: null };
   if (!preset && !from && !to) return { state, notice: null };
   const p = parsePeriodNotice(sp, today);
-  if (p.notice) return { state, notice: p.notice };
+  // El aviso dice qué se muestra («Este mes»): la pantalla enseña justo ese periodo, no el de fábrica.
+  if (p.notice) return { state: { ...state, mode: 'range', from: p.period.from, to: p.period.to }, notice: p.notice };
   return { state: { ...state, mode: 'range', from: p.period.from, to: p.period.to }, notice: null };
+}
+
+/** §6: «Año pasado» solo existe si el mismo periodo de un año antes ya tiene datos. */
+export function yearReady(r: Range, firstMonth: string | null): boolean {
+  return addMonths(monthOf(r.to), -12) >= (firstMonth ?? monthOf(r.to));
 }
 
 export function dashSearch(s: DashState): string {

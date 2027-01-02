@@ -5,11 +5,13 @@ import { useLocale, useTranslations } from 'next-intl';
 import { X } from 'lucide-react';
 import type { AppLocale } from '@/i18n/routing';
 import { exportDashboardXlsx } from '@/lib/api/reports-dashboard';
+import { ApiClientError } from '@/lib/api-client';
 import { BodyPortal } from '@/components/ui/BodyPortal';
 import { useRole } from '@/lib/role';
 import { isRealYmd } from '@/lib/reports/period';
-import { addMonths, groupAllowed, monthOf, monthsRange, monthsTouched, type Range } from '@/lib/reports/dashboard/state';
+import { addMonths, groupAllowed, monthOf, monthsRange, monthsTouched, yearReady, type Range } from '@/lib/reports/dashboard/state';
 import type { DashCompare, DashGroupBy, ExportQuery, ExportReport } from '@/types/reports-dashboard';
+import { monthLong } from '@/lib/reports/dashboard/format';
 import { rangeLabel } from './TimeStrip';
 import type { Dash } from './useDash';
 import type { DashReport, FilterKind } from './Frame';
@@ -79,6 +81,8 @@ export function ExportSheet({ dash, report, filters, onClose }: { dash: Dash; re
   const [noFilters, setNoFilters] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  // 429 EXPORT_IN_PROGRESS: el servidor arma un libro a la vez; segundos que pide esperar antes de reintentar.
+  const [wait, setWait] = useState<number | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [done, setDone] = useState(false);
   const dialog = useRef<HTMLDivElement>(null);
@@ -102,6 +106,15 @@ export function ExportSheet({ dash, report, filters, onClose }: { dash: Dash; re
   const wanted = group ?? (valid && monthsTouched(range.from, range.to) === 1 ? 'day' : 'month');
   const groupBy = allowed(wanted) ? wanted : 'month';
 
+  const withYear = valid && yearReady(range, dash.firstMonth);
+  const compared: DashCompare = withYear ? compare : 'prev';
+
+  useEffect(() => {
+    if (!wait) return;
+    const id = setTimeout(() => setWait(wait - 1), 1000);
+    return () => clearTimeout(id);
+  }, [wait]);
+
   const hasMarketing = what === 'marketing' || what === 'all';
   const usesLine = filters.includes('line') && !!state.line;
   const usesSet = filters.includes('set') && !!state.setId;
@@ -112,6 +125,7 @@ export function ExportSheet({ dash, report, filters, onClose }: { dash: Dash; re
     setFile(null);
     setDone(false);
     setFailed(false);
+    setWait(null);
   };
 
   async function share(f: File) {
@@ -127,8 +141,9 @@ export function ExportSheet({ dash, report, filters, onClose }: { dash: Dash; re
   async function run() {
     setBusy(true);
     setFailed(false);
+    setWait(null);
     setDone(false);
-    const q: ExportQuery = { report: what, from: range.from, to: range.to, groupBy, compare, locale };
+    const q: ExportQuery = { report: what, from: range.from, to: range.to, groupBy, compare: compared, locale };
     if (!noFilters && usesLine) q.line = state.line!;
     if (!noFilters && usesSet) q.setId = state.setId!;
     try {
@@ -143,8 +158,12 @@ export function ExportSheet({ dash, report, filters, onClose }: { dash: Dash; re
         download(blob, name);
         setDone(true);
       }
-    } catch {
-      if (alive.current) setFailed(true);
+    } catch (e) {
+      if (!alive.current) return;
+      if (e instanceof ApiClientError && e.status === 429 && e.code === 'EXPORT_IN_PROGRESS') {
+        const s = Number(e.details?.retryAfterSeconds);
+        setWait(Number.isFinite(s) && s > 0 ? Math.ceil(s) : 10);
+      } else setFailed(true);
     } finally {
       if (alive.current) setBusy(false);
     }
@@ -233,11 +252,14 @@ export function ExportSheet({ dash, report, filters, onClose }: { dash: Dash; re
           </label>
           <label>
             {t('compare')}
-            <select value={compare} onChange={(e) => change(() => setCompare(e.target.value as DashCompare))}>
+            <select data-testid="export-compare" value={compared} onChange={(e) => change(() => setCompare(e.target.value as DashCompare))}>
               <option value="prev">{t('comparePrev')}</option>
-              <option value="year">{t('compareYear')}</option>
+              <option value="year" disabled={!withYear}>
+                {t('compareYear')}
+              </option>
             </select>
           </label>
+          {valid && !withYear && <p className="dash-sheet-note">{t('yearFrom', { month: monthLong(addMonths(dash.firstMonth ?? monthOf(range.to), 12), locale) })}</p>}
           {hasFilters && (
             <label className="dash-radio">
               <input type="checkbox" checked={noFilters} onChange={(e) => change(() => setNoFilters(e.target.checked))} />
@@ -250,6 +272,11 @@ export function ExportSheet({ dash, report, filters, onClose }: { dash: Dash; re
               {t('failed')}
             </p>
           )}
+          {wait !== null && (
+            <p role="alert" className="dash-sheet-error">
+              {t('inProgress')}
+            </p>
+          )}
           {done && (
             <p role="status" className="dash-sheet-note">
               {t('done')}
@@ -260,8 +287,8 @@ export function ExportSheet({ dash, report, filters, onClose }: { dash: Dash; re
               {t('share')}
             </button>
           ) : (
-            <button type="button" className="dash-primary" data-testid="export-run" disabled={busy || !valid} aria-busy={busy} onClick={run}>
-              {busy ? t('generating') : failed ? t('retry') : t('download')}
+            <button type="button" className="dash-primary" data-testid="export-run" disabled={busy || !valid || !!wait} aria-busy={busy} onClick={run}>
+              {busy ? t('generating') : wait ? t('retryIn', { seconds: wait }) : failed || wait === 0 ? t('retry') : t('download')}
             </button>
           )}
         </div>

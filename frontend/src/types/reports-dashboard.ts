@@ -332,7 +332,10 @@ export interface InventoryDashboardResponse {
     monthsOfInventory: { value: number | null; previous: number | null; diff: number | null } | null;
     /** Solo hoy (sin serie ni variación). `null` para operador. */
     saleValueCents: number | null;
+    /** Σ (referencia − costo) SOLO de piezas con precio; `null` si ninguna lo tiene (y para operador). */
     potentialProfitCents: number | null;
+    /** Piezas de hoy (con los filtros) sin precio de venta, fuera de la ganancia; también para operador. */
+    pendingPriceCount: number;
   };
   /** `true` si hay menos de 90 días de datos antes de `to` («pocos datos»). */
   fewData: boolean;
