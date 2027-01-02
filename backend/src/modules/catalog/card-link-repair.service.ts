@@ -531,9 +531,10 @@ export class CardLinkRepairService implements OnApplicationBootstrap, OnModuleDe
         res.collisions = r.collisions ?? 0;
         res.conflicts = r.conflicts ?? 0;
         res.omitted = Object.entries(r.reasonCounts ?? {})
-          .filter(([reason]) => reason !== 'collision' && reason !== 'owner_conflict')
+          .filter(([reason]) => reason !== 'collision' && reason !== 'owner_conflict' && reason !== 'foreign_product')
           .map(([reason, count]) => ({ reason, count }));
-        res.examples = r.examples ?? [];
+        // El panel conoce este caso como «el producto ya es de otra carta» (`owner_conflict`).
+        res.examples = (r.examples ?? []).map((x) => (x.reason === 'foreign_product' ? { ...x, reason: 'owner_conflict' } : x));
         res.held = r.held ?? 0;
         res.finishesAdded = r.finishesAdded ?? 0;
         res.sanity = r.sanity;

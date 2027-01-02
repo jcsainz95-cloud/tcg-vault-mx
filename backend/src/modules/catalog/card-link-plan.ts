@@ -69,7 +69,8 @@ export function planCardLinks(
   const miss = (productId: number, reason: UnlinkedReason): void => {
     unlinked.push({ productId, reason });
     if (reason === 'collision') collisions += 1;
-    else if (reason === 'owner_conflict') conflicts += 1;
+    // Un producto de otro set es un conflicto de dueño: cuenta como tal (y en `reasonCounts` con su motivo propio).
+    else if (reason === 'owner_conflict' || reason === 'foreign_product') conflicts += 1;
     else if (reason !== 'skipped_linked') omitted += 1;
   };
 
