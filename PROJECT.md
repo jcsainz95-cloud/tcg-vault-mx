@@ -64,7 +64,7 @@ Cartas y sellado de Pokémon en México con **precio derivado del mercado** y **
 - Avisos y topes sobre lo que cuesta dinero. Todo AUTO; lo manual es excepción con costo. **Excepción (`…_FRENO_RETENCION.md` §5):** un cambio grande sin retener lo revisa el dueño (correo 8:00).
 - Aviso de privacidad y términos mínimos; en vivo sin datos fiscales (se regulariza). PII (INE, CLABE, RFC) cifrada y enmascarada; INE con retención acotada.
 **Specs `docs/specs/` (HECHOS 2026-11-06/10):** P-PROMOS, §PSA-ACABADO, §PROMOS-MASTERSET, §AUTO (sync diario con reintento, duda ⇒ cuarentena; manual solo KYC, SPEI, empaque, guías sin rastreo).
-**§REPORTES-CEO (HECHOS 2026-11-22/23; `…_REPORTES.md`; gates qa + seg.; solo `super_admin` ve dinero):** junta por áreas.
+**§REPORTES-CEO (HECHOS 2026-11-22/23; `…_REPORTES.md`; gates qa + seg.; solo `super_admin` ve dinero):** junta por áreas. Tablero BI (2027-01-01, **propuesto**): `…_REPORTES_TABLERO.md`, TB-1..14.
 **§D9** (HECHOS 2026-11-09; `docs/specs/D9_COMISION.md`): el precio exhibido ya incluye la comisión (≈4.4 %), sin decirlo; el precio final del dueño no se toca.
 **§WSH (HECHOS 2026-11-08):** lista de deseos siempre activa. **§PROV (HECHOS 2026-11-12; `…_PROVEEDORES.md`; qa + seg.):** mayoreo con tiendas aliadas (mín. 1 case); rol `supplier` aislado; **tope duro 100 % del mercado**; automatismos APAGADOS al arrancar. **§MARKETPLACE-PROV** (2026-11-22): por invitación, ≥15 proveedores, margen neto ≥3 %.
 **§PISO-COSTO** (HECHOS 2026-11-28; `…_PISO_COSTO.md`, PC-1..38; qa + seg.): SKU con costo neto promedio ≥ MX$50 que perdería al precio de mercado se OCULTA solo; el dueño lo libera con precio MÍNIMO; `shadow`, `on` tras medir.
