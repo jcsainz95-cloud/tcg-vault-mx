@@ -10,7 +10,9 @@ import {
   faqPageJsonLd,
   groupFaqs,
   publishedFaqs,
+  withStoreCredit,
 } from '@/lib/seo-content';
+import { fetchStoreCreditPctForContent } from '@/lib/api/store-credit-server';
 import { FAQ_LAST_REVIEW, FAQ_MANUAL_VERSION } from '@/content/seo/faq.es';
 import { ContentPage, EmptyContent, FaqGroups } from '../_content/ContentPage';
 import { RouteMessages } from '@/components/i18n/RouteMessages';
@@ -45,12 +47,13 @@ export async function generateMetadata({
 
 export default async function PreguntasPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
-  const [t, tc, nonce] = await Promise.all([
+  const [t, tc, nonce, creditPct] = await Promise.all([
     getTranslations({ locale, namespace: 'seo' }),
     getTranslations({ locale, namespace: 'common' }),
     headers().then((h) => h.get(NONCE_HEADER) ?? undefined),
+    fetchStoreCreditPctForContent(),
   ]);
-  const faqs = publishedFaqs();
+  const faqs = withStoreCredit(publishedFaqs(), creditPct);
   const url = contentCanonical(PATH);
   const jsonLd = {
     '@context': 'https://schema.org',

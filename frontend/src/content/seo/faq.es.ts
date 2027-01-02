@@ -280,3 +280,10 @@ export const PUBLIC_FAQS: readonly PublicFaq[] = [
  * publica con el texto de v7/v8.
  */
 export const HELD_FAQS: readonly { id: string; reason: string }[] = [];
+
+/**
+ * P17 con crédito en tienda ENCENDIDO: esta frase va justo después de la primera de la respuesta. El porcentaje llega
+ * de `quote-policy` (API_CONTRACT_CREDITO_TIENDA §6): ⛔ fijo.
+ */
+export const storeCreditPayoutSentence = (pct: number): string =>
+  `O, si lo prefieres, en crédito en tienda, con ${pct} % más por tus cartas.`;
