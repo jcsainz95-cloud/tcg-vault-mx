@@ -26,6 +26,11 @@ export class CatalogAutoWatchService {
     } catch (e) {
       this.logger.warn(`catalog-auto-watch: vigilancia fallo (${(e as Error).message}).`);
     }
+    try {
+      await this.stale.checkPendingExpansions();
+    } catch (e) {
+      this.logger.warn(`catalog-auto-watch: aviso de colecciones pendientes fallo (${(e as Error).message}).`);
+    }
     return { backfill: bf, stale: st };
   }
 }

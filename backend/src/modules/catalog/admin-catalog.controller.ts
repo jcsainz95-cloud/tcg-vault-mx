@@ -1,3 +1,5 @@
+import { CatalogAutoStateService } from './catalog-auto-state.service';
+import { pendingView, readPending } from './tcgcsv-pending';
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { IsBoolean, IsInt, IsOptional, IsString, IsUUID, Min } from 'class-validator';
 import { Role } from '@prisma/client';
@@ -112,6 +114,7 @@ export class AdminCatalogController {
     private readonly autoAdmin: AutoLinkAdminService,
     private readonly finishSweep: FinishSweepService,
     private readonly imageRepair: CatalogImageRepairService,
+    private readonly autoState: CatalogAutoStateService,
   ) {}
 
   @Get('remote-sets')
@@ -146,6 +149,8 @@ export class AdminCatalogController {
       finishSweep: await this.finishSweep.lastReport(),
       // §IMAGENES-REPARA 2e: imágenes faltantes / reparadas en la última corrida (aditivo; `null` si nunca corrió).
       imageRepair: await this.imageRepair.lastReport(),
+      // §MOTOR-CARTAS B11: colecciones que no han entrado (persistido; sobrevive a un reinicio).
+      expansionsPending: pendingView(await readPending(this.autoState), new Date()),
     };
   }
 

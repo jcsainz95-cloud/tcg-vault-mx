@@ -5,6 +5,7 @@ import { MAIL_PORT, MailPort } from '../mail/mail.port';
 import { ownerRecipients } from '../spend-alerts/spend-mail.service';
 import { AuditService } from '../audit/audit.service';
 import { CatalogAutoStateService, CATALOG_AUTO_KEYS } from './catalog-auto-state.service';
+import { daysSince, PENDING_ALERT_AFTER_DAYS, PendingEntry, readPending } from './tcgcsv-pending';
 
 /** Spec AUTO_CATALOGO: alerta si pasan > 48 h sin un barrido del catalogo terminado sin fallos. */
 export const CATALOG_STALE_AFTER_MS = 48 * 60 * 60 * 1000;
@@ -40,6 +41,19 @@ export function sweepDetail(sweep: LastSweep | null | undefined): string {
 }
 
 export type StaleCheck = 'fresh' | 'already_alerted' | 'sent' | 'no_recipient' | 'mail_failed';
+export type PendingCheck = 'nothing' | 'sent' | 'no_recipient' | 'mail_failed';
+
+const PENDING_SUBJECT = 'TCG HUNT: una colección nueva no ha entrado a tu tienda';
+const PENDING_CLOSING = 'No tienes que hacer nada: el sistema lo vuelve a intentar cada día. Tu tienda funciona normal. Si quieres que se revise, reenvía este correo al equipo.';
+
+/** Motivo en llano para el dueño (B11). */
+export function pendingMotive(e: Pick<PendingEntry, 'reason' | 'detail'>): string {
+  if (e.reason === 'too_few_cards') return 'la fuente aún trae menos de 20 cartas';
+  if (e.reason === 'error') return 'la descarga falló varios días';
+  if (e.reason === 'cap') return 'hay varias en fila';
+  const similar = e.reason === 'quarantined' && !e.detail.some((d) => d === 'published_on_renewed' || d === 'field_too_long');
+  return similar ? 'se parece a una colección que ya tienes y preferimos no duplicarla' : 'no pudimos confirmar que sea nueva';
+}
 
 /**
  * Alerta por correo al DUENO (mecanismo de spend-alerts: `ownerRecipients` + `MAIL_PORT`) cuando el catalogo lleva > 48 h sin exito.
@@ -105,6 +119,46 @@ export class CatalogStaleAlertService {
     }
     await this.state.set(CATALOG_AUTO_KEYS.staleAlert, { since: ref, sentTo: [...alreadySent], sentAt: now.toISOString() });
     await this.audit?.log({ action: 'catalog.stale_alert', entityType: 'CardSet', after: { since: ref, hours } }).catch(() => undefined);
+    return 'sent';
+  }
+
+  /**
+   * §MOTOR-CARTAS B11 — un correo con las colecciones que llevan más de 3 días sin entrar. UNA vez por (grupo, motivo);
+   * si el envío falla no se marca y sale en la siguiente pasada.
+   */
+  async checkPendingExpansions(now = new Date()): Promise<PendingCheck> {
+    const pending = await readPending(this.state);
+    const due = Object.values(pending).filter((e) => daysSince(e.releasedOn, now) > PENDING_ALERT_AFTER_DAYS && !e.sent[e.reason]?.at);
+    if (due.length === 0) return 'nothing';
+    const owners = await ownerRecipients(this.prisma);
+    if (owners.length === 0) {
+      this.logger.warn('catalog pending: hay colecciones sin entrar y no hay dueño con correo; se reintenta.');
+      return 'no_recipient';
+    }
+    const save = () => this.state.set(CATALOG_AUTO_KEYS.expansionsPending, pending);
+    for (const o of owners) {
+      const mine = due.filter((e) => !e.sent[e.reason]?.to.includes(o.email));
+      if (mine.length === 0) continue;
+      const lines = mine.map((e) => `${e.name}: salió el ${e.releasedOn}, hace ${daysSince(e.releasedOn, now)} días. Motivo: ${pendingMotive(e)}.`);
+      const html = mailShell({
+        locale: 'es',
+        title: PENDING_SUBJECT,
+        preheader: 'Tu tienda funciona normal; el sistema reintenta solo.',
+        blocks: [headingRow(PENDING_SUBJECT, 22), spacerRow(24), ...[...lines, PENDING_CLOSING].flatMap((t) => [proseRow(t), spacerRow(16)])],
+        footerWhy: 'Recibes este aviso porque eres el dueno de la tienda.',
+      });
+      try {
+        await this.mail.send({ to: o.email, subject: PENDING_SUBJECT, html, text: [...lines, PENDING_CLOSING].join('\n') });
+      } catch (e) {
+        this.logger.warn(`catalog pending: no se pudo enviar el correo (${(e as Error).message}); se reintenta.`);
+        return 'mail_failed';
+      }
+      for (const e of mine) (e.sent[e.reason] ??= { to: [] }).to.push(o.email);
+      await save();
+    }
+    for (const e of due) (e.sent[e.reason] ??= { to: [] }).at = now.toISOString();
+    await save();
+    await this.audit?.log({ action: 'catalog.expansions_pending_alert', entityType: 'CardSet', after: { groups: due.map((e) => e.name) } }).catch(() => undefined);
     return 'sent';
   }
 }

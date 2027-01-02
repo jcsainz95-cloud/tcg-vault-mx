@@ -17,6 +17,7 @@ import { CardProductResolverService } from '../../src/modules/catalog/card-produ
 import { TcgcsvSetImportService } from '../../src/modules/catalog/tcgcsv-set-import.service';
 import { TcgcsvGroupDiscoveryService } from '../../src/modules/catalog/tcgcsv-group-discovery.service';
 import { CatalogStaleAlertService } from '../../src/modules/catalog/catalog-stale-alert.service';
+import { CatalogAutoWatchService } from '../../src/modules/catalog/catalog-auto-watch.service';
 import { CatalogAutoStateService } from '../../src/modules/catalog/catalog-auto-state.service';
 import { CatalogImageRepairService } from '../../src/modules/catalog/catalog-image-repair.service';
 import { CatalogContentKeyBackfillService } from '../../src/modules/catalog/catalog-content-key-backfill.service';
@@ -176,7 +177,9 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
     const created = await h.prisma.cardSet.findMany({ where: { tcgcsvKind: 'expansion' }, orderBy: { externalId: 'asc' } });
     // 24461 (Mega Evolution Energies) trae 20 productos numerados pero 16 cartas; 24955 no trae ninguna.
     expect(created.map((s) => s.externalId)).toEqual([`tcgcsv:${ME5}`, `tcgcsv:${ME6}`]);
-    expect(status.summary!.expansions!.map((r) => [r.groupId, r.status])).toEqual([[ME5, 'imported'], [ME6, 'imported']]);
+    expect(status.summary!.expansions!.map((r) => [r.groupId, r.status])).toEqual([[ME5, 'imported'], [ME6, 'imported'], [24955, 'not_released']]);
+    // B11: lo de igual o menor piso solo se cuenta: 24461 y 24655 (24451 ya es un set local cuando corre el paso)
+    expect(status.summary!.expansionsBelowFloor).toBe(2);
     for (const [gid, id] of [[ME5, 'me5'], [ME6, 'me6']] as const) {
       const a = FIX.archive[id];
       const set = (await setOf(gid))!;
@@ -225,9 +228,14 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
     addGroup(24902, 'ME: Black Star Promo Inventado', '2026-12-01T00:00:00', 30);
     addGroup(24903, 'ME9: Casi Completa', '2026-12-01T00:00:00', 19);
     addGroup(24904, 'ME10: Futura Inventada', '2027-01-10T00:00:00', 20);
-    expect(await expand()).toEqual([]);
+    expect((await expand()).map((r) => [r.groupId, r.status, r.reasons])).toEqual([
+      [24901, 'promo_or_supplement', []],
+      [24902, 'promo_or_supplement', []],
+      [24903, 'too_few_cards', []],
+      [24904, 'not_released', ['future']],
+    ]);
     expect(await h.prisma.cardSet.count({ where: { tcgcsvKind: 'expansion' } })).toBe(0);
-    expect((await expand(new Date('2027-01-10T18:00:00Z'))).map((r) => [r.groupId, r.status, r.created])).toEqual([[24904, 'imported', 20]]);
+    expect((await expand(new Date('2027-01-10T18:00:00Z'))).filter((r) => r.status === 'imported').map((r) => [r.groupId, r.created])).toEqual([[24904, 20]]);
   });
 
   it('B5: tope de 3 por corrida, y un grupo que falla no detiene a los demás', async () => {
@@ -236,7 +244,7 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
     for (const [i, gid] of [24920, 24921, 24922, 24923, 24924].entries()) addGroup(gid, `ME9: Colección ${i}`, '2026-12-01T00:00:00', 20);
     const good = source.products[24920];
     Object.defineProperty(source.products, 24920, { configurable: true, get: () => { throw new Error('grupo roto (simulado)'); } });
-    expect((await expand()).map((r) => [r.groupId, r.status])).toEqual([[24920, 'error'], [24921, 'imported'], [24922, 'imported'], [24923, 'imported']]);
+    expect((await expand()).map((r) => [r.groupId, r.status])).toEqual([[24920, 'error'], [24921, 'imported'], [24922, 'imported'], [24923, 'imported'], [24924, 'cap']]);
     Object.defineProperty(source.products, 24920, { configurable: true, writable: true, value: good });
     const next = await expand();
     expect(next.filter((r) => r.status === 'imported').map((r) => r.groupId)).toEqual([24920, 24924]);
@@ -290,7 +298,8 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
       await archiveSet('me6', linked ? ME6 : undefined);
       const before = await counts();
       const rows = await expand();
-      expect(rows.filter((r) => r.status !== 'covered')).toEqual([]);
+      // 24955 (aún sin salir) es el único renglón que no es «ya lo tienes»
+      expect(rows.filter((r) => r.status !== 'covered').map((r) => [r.groupId, r.status])).toEqual([[24955, 'not_released']]);
       expect(await counts()).toEqual(before);
     }
   });
@@ -662,7 +671,7 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
     ext(ps[22], 'Number', '023/99999999999999999999');
     ps[23].productId = 99_999_999_999;
     const first = await expand();
-    expect(first).toEqual([{ groupId: 24940, status: 'imported', created: 21, updated: 0 }]);
+    expect(first).toEqual([{ groupId: 24940, name: 'ME9: Dudosa', status: 'imported', reasons: [], created: 21, updated: 0 }]);
     const set = (await setOf(24940))!;
     expect([set.printedTotal, set.cards.length]).toEqual([100, 21]);
     const audit = await h.prisma.auditLog.findFirstOrThrow({ where: { action: 'catalog.tcgcsv_import', entityId: set.id } });
@@ -735,10 +744,10 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
   it('C13: sin ninguna vía ⇒ no_floor y cero sets', async () => {
     await unlinkedFloor('Nombre Sin Grupo');
     const rows = await expand();
-    expect(rows.length).toBeGreaterThan(0);
-    expect(rows.every((r) => r.status === 'quarantined')).toBe(true);
+    const held = rows.filter((r) => r.status === 'quarantined');
+    expect(held.map((r) => [r.groupId, r.reasons])).toEqual([[ME5, ['no_floor']], [ME6, ['no_floor']]]);
     const audits = await h.prisma.auditLog.findMany({ where: { action: 'catalog.tcgcsv_group_quarantined' }, select: { after: true } });
-    expect(audits).toHaveLength(rows.length);
+    expect(audits).toHaveLength(held.length);
     expect(audits.every((a) => JSON.stringify(a.after).includes('no_floor'))).toBe(true);
     expect(await expansionsCreated()).toEqual([]);
   });
@@ -800,5 +809,132 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
     await expect(attempt).rejects.toMatchObject({ code: 'TCGCSV_GROUP_COVERED', details: { reasons: ['set_is_expansion'] }, status: 409 });
     const set = (await setOf(24970))!;
     expect([set.tcgcsvKind, set.cards.length]).toEqual(['expansion', 30]);
+  });
+
+  const SUBJECT = 'TCG HUNT: una colección nueva no ha entrado a tu tienda';
+  const day = (d: number) => new Date(`2026-12-${String(d).padStart(2, '0')}T18:00:00Z`);
+  const watch = (d: number) => h.app.get(CatalogStaleAlertService).checkPendingExpansions(day(d));
+  const pendingMails = () => (mails as any[][]).map((a) => a[0]).filter((m) => m.subject === SUBJECT);
+  const panel = async () => (await h.api<any>('GET', '/admin/catalog/sync-status', { token: admin })).body.expansionsPending as any[];
+
+  /** Un grupo (salida 10-dic) que no entra por el motivo pedido; devuelve cómo destrabarlo para que entre. */
+  const STUCK: [string, string, () => Promise<() => Promise<void>>][] = [
+    [
+      'too_few_cards',
+      'la fuente aún trae menos de 20 cartas',
+      async () => {
+        addGroup(24980, 'ME9: Atorada', '2026-12-10T00:00:00', 5);
+        return async () => {
+          source.groups = [];
+          addGroup(24980, 'ME9: Atorada', '2026-12-10T00:00:00', 25);
+        };
+      },
+    ],
+    [
+      'quarantined',
+      'se parece a una colección que ya tienes y preferimos no duplicarla',
+      async () => {
+        addGroup(24980, 'ME9: Atorada', '2026-12-10T00:00:00', 25);
+        await h.prisma.cardSet.create({ data: { externalId: 'zz7', name: 'Atorada', releaseDate: null } });
+        return async () => void (await h.prisma.cardSet.delete({ where: { externalId: 'zz7' } }));
+      },
+    ],
+    [
+      'no_floor',
+      'no pudimos confirmar que sea nueva',
+      async () => {
+        addGroup(24980, 'ME9: Atorada', '2026-12-10T00:00:00', 25);
+        const floor = await h.prisma.cardSet.update({ where: { externalId: FIX.floorSet.id }, data: { name: 'Nombre Sin Grupo', cardGroupId: null, cardGroupVia: null, pptSetId: null } });
+        return async () => void (await h.prisma.cardSet.update({ where: { id: floor.id }, data: { cardGroupId: FLOOR, cardGroupVia: 'auto' } }));
+      },
+    ],
+    [
+      'error',
+      'la descarga falló varios días',
+      async () => {
+        addGroup(24980, 'ME9: Atorada', '2026-12-10T00:00:00', 25);
+        const good = source.products[24980];
+        Object.defineProperty(source.products, 24980, { configurable: true, get: () => { throw new Error('grupo roto (simulado)'); } });
+        return async () => void Object.defineProperty(source.products, 24980, { configurable: true, writable: true, value: good });
+      },
+    ],
+    [
+      'cap',
+      'hay varias en fila',
+      async () => {
+        for (const gid of [24975, 24976, 24977, 24980]) addGroup(gid, gid === 24980 ? 'ME9: Atorada' : `ME9: Antes ${gid}`, '2026-12-10T00:00:00', 20);
+        // sin escritura en la corrida anterior al aviso, las tres de antes entran y la cuarta queda en fila
+        return async () => undefined;
+      },
+    ],
+  ];
+
+  it.each(STUCK)('C15: motivo «%s» — día 3 no avisa, día 4 un correo, después ninguno; el panel lo lista y se vacía al entrar', async (reason, motive, stick) => {
+    await baseCatalog();
+    source.groups = [];
+    mails.length = 0;
+    const release = await stick();
+    const rows = await expand(day(13));
+    expect(rows.find((r) => r.groupId === 24980)).toBeDefined();
+    expect(await watch(13)).toBe('nothing');
+    expect(pendingMails()).toEqual([]);
+    expect(await panel()).toEqual([expect.objectContaining({ groupId: 24980, name: 'ME9: Atorada', reason, releasedOn: '2026-12-10', alertedAt: null })]);
+    expect(await watch(14)).toBe('sent');
+    const sent = pendingMails();
+    expect(new Set(sent.map((m) => m.to)).size).toBe(sent.length);
+    expect(sent.length).toBeGreaterThan(0);
+    for (const m of sent) {
+      expect(m.text).toContain(`ME9: Atorada: salió el 2026-12-10, hace 4 días. Motivo: ${motive}.`);
+      expect(m.text).toContain('No tienes que hacer nada');
+    }
+    expect(await watch(15)).toBe('nothing');
+    expect(await watch(20)).toBe('nothing');
+    expect(pendingMails()).toHaveLength(sent.length);
+    expect((await panel())[0].alertedAt).toBe(day(14).toISOString());
+    await release();
+    await expand(day(21));
+    expect(await panel()).toEqual([]);
+    expect(await watch(22)).toBe('nothing');
+  });
+
+  it('C15: cambio de motivo avisa una vez más; con el correo caído no se marca y sale después; el nombre va escapado', async () => {
+    await baseCatalog();
+    source.groups = [];
+    mails.length = 0;
+    addGroup(24981, 'ME9: <i>Rara</i> & Co', '2026-12-10T00:00:00', 5);
+    await expand(day(13));
+    const send = jest.spyOn(h.app.get<MailPort>(MAIL_PORT), 'send').mockRejectedValueOnce(new Error('correo caído (simulado)'));
+    expect(await watch(14)).toBe('mail_failed');
+    expect((await panel())[0].alertedAt).toBeNull();
+    send.mockImplementation(async (msg) => {
+      mails.push([msg]);
+      return {};
+    });
+    expect(await watch(15)).toBe('sent');
+    const first = pendingMails().length;
+    expect(pendingMails()[0].html).toContain('&lt;i&gt;Rara&lt;/i&gt; &amp; Co');
+    expect(pendingMails()[0].html).not.toContain('<i>Rara');
+    source.groups = [];
+    addGroup(24981, 'ME9: <i>Rara</i> & Co', '2026-12-10T00:00:00', 25);
+    await h.prisma.cardSet.create({ data: { externalId: 'zz7', name: '<i>Rara</i> & Co', releaseDate: null } });
+    await expand(day(16));
+    expect((await panel())[0].reason).toBe('quarantined');
+    expect(await watch(16)).toBe('sent');
+    expect(pendingMails()).toHaveLength(first * 2);
+    expect(await watch(17)).toBe('nothing');
+  });
+
+  it('B11: cubierto no avisa ni queda pendiente y se anota una vez; el vigilante diario llama al aviso', async () => {
+    await baseCatalog();
+    source.groups = [];
+    addGroup(24982, 'ME9: Repetida', '2026-12-10T00:00:00', 20);
+    await h.prisma.cardSet.create({ data: { externalId: 'zz6', name: 'Repetida', releaseDate: '2026/12/10' } });
+    for (let i = 0; i < 2; i += 1) expect((await expand(day(13))).map((r) => [r.status, r.reasons])).toEqual([['covered', ['name_equivalent']]]);
+    expect(await panel()).toEqual([]);
+    expect(await h.prisma.auditLog.count({ where: { action: 'catalog.tcgcsv_group_covered' } })).toBe(1);
+    const spy = jest.spyOn(h.app.get(CatalogStaleAlertService), 'checkPendingExpansions');
+    await h.app.get(CatalogAutoWatchService).run();
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
   });
 });

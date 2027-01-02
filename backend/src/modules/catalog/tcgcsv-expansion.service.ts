@@ -29,14 +29,31 @@ import {
   todayMx,
 } from './tcgcsv-expansion';
 import { computeExpansionFloor } from './tcgcsv-floor';
+import { CatalogAutoStateService } from './catalog-auto-state.service';
+import { applyPending, PendingReason, PendingUpdate, readPending } from './tcgcsv-pending';
+import { ERA_PREFIX_PATTERN } from './catalog-identity';
 import { isRenewedPublishedOn, releaseDateOf } from './tcgcsv-group-discovery';
 import { TCGCSV_IMPORT_LOCK_KEY, TCGCSV_TX_OPTS } from './tcgcsv-set-import.service';
 
-export type ExpansionStatus = 'imported' | 'updated' | 'covered' | 'quarantined' | 'busy' | 'error';
+export type ExpansionStatus =
+  | 'imported'
+  | 'updated'
+  | 'covered'
+  | 'quarantined'
+  | 'cap'
+  | 'too_few_cards'
+  | 'not_released'
+  | 'promo_or_supplement'
+  | 'not_expansion_shape'
+  | 'busy'
+  | 'error';
 /** Renglón de `summary.expansions[]`. `groupId: 0` = falló el paso entero (p. ej. TCGCSV caído). */
 export interface ExpansionRow {
   groupId: number;
+  name: string;
   status: ExpansionStatus;
+  /** Detalle del descarte (p. ej. `no_floor`, `content_doubt`, `future`). */
+  reasons: string[];
   created: number;
   updated: number;
 }
@@ -48,6 +65,8 @@ export interface ExpansionRunOptions {
   now?: Date;
   /** Solo estos grupos (segunda pasada y `sync` de una expansión). */
   only?: ReadonlySet<number>;
+  /** Salida: grupos en o por debajo del piso (solo se cuentan). */
+  tally?: { belowFloor: number };
 }
 
 interface LocalSet {
@@ -74,6 +93,7 @@ export class TcgcsvExpansionService {
     private readonly settings: SettingsService,
     private readonly resolver: CardProductResolverService,
     @Optional() private readonly audit?: AuditService,
+    @Optional() private readonly state?: CatalogAutoStateService,
   ) {}
 
   /** Una corrida. Un grupo que falla queda en `error` y no aborta a los demás; este método no lanza. */
@@ -83,7 +103,7 @@ export class TcgcsvExpansionService {
       await this.runInto(rows, opts);
     } catch (e) {
       this.logger.warn(`expansiones: el paso falló (${(e as Error).message}); no se escribió nada más.`);
-      rows.push({ groupId: 0, status: 'error', created: 0, updated: 0 });
+      rows.push({ groupId: 0, name: '', status: 'error', reasons: [], created: 0, updated: 0 });
     }
     return rows;
   }
@@ -133,50 +153,94 @@ export class TcgcsvExpansionService {
     const floor = await computeExpansionFloor(this.prisma, this.tcgcsv, groups);
     const from = await this.settings.getString(SettingKey.CATALOG_SYNC_FROM_DATE);
     const today = todayMx(now);
-    const candidates = groups
-      .filter((g) => {
-        if (byExternalId.has(tcgcsvSetExternalId(g.groupId)) || !wanted(g)) return false;
-        if (floor != null && g.groupId <= floor) return false;
-        if (g.nameTooLong || isPromoOrSupplementName(g.name)) return false;
-        const published = (g.publishedOn ?? '').slice(0, 10).replace(/-/g, '/');
-        return published !== '' && published >= from && published <= today;
-      })
-      .sort((a, b) => a.groupId - b.groupId);
+    const pending = this.state ? await readPending(this.state) : {};
+    const firstSeen = this.state ? await this.state.recordFirstSeen(groups.filter((g) => isRenewedPublishedOn(g.publishedOn)).map((g) => g.groupId), now) : {};
+    /** Salida (B11): `publishedOn`; si la fuente lo re-fechó, la primera vez que vimos el grupo. `YYYY/MM/DD` o vacío. */
+    const releasedOn = (g: TcgcsvGroupRef): string =>
+      (isRenewedPublishedOn(g.publishedOn) ? (firstSeen[String(g.groupId)] ?? now.toISOString()) : (g.publishedOn ?? '')).slice(0, 10).replace(/-/g, '/');
+
+    const updates: PendingUpdate[] = groups.filter((g) => byExternalId.has(tcgcsvSetExternalId(g.groupId))).map((g) => ({ groupId: g.groupId, entry: null }));
+    const candidates = groups.filter((g) => !byExternalId.has(tcgcsvSetExternalId(g.groupId)) && wanted(g)).sort((a, b) => a.groupId - b.groupId);
     let created = 0;
     for (const g of candidates) {
-      try {
-        const products = await this.tcgcsv.getCardProducts(g.groupId);
-        if (!hasExpansionShape(g.name, products)) continue;
-        // 20 CARTAS (números distintos): varios productos del mismo número son una carta (Mega Evolution Energies trae 20 de 16).
-        if (new Set(products.filter((p) => (p.number ?? '').trim() !== '').map((p) => normalizeCardNumber(p.number!))).size < EXPANSION_MIN_NUMBERED) continue;
-        let doubt: string[] | null = floor == null ? ['no_floor'] : isRenewedPublishedOn(g.publishedOn) ? ['published_on_renewed'] : null;
-        if (!doubt) {
-          const identity = await evaluateGroupIdentity(this.prisma, g, products);
-          if (identity.verdict === 'covered') {
-            rows.push({ groupId: g.groupId, status: 'covered', created: 0, updated: 0 });
-            continue;
-          }
-          if (identity.verdict === 'quarantine') doubt = identity.reasons;
-        }
-        if (doubt) {
-          await auditGroupQuarantine(this.prisma, this.audit, g, doubt);
-          rows.push({ groupId: g.groupId, status: 'quarantined', created: 0, updated: 0 });
-          continue;
-        }
-        if (created >= MAX_NEW_EXPANSIONS_PER_RUN) continue; // el resto, mañana
-        const row = await this.importRow(g, groups, sets, opts);
-        // §MOTOR-CARTAS B5: solo gasta el tope la que de verdad escribió una colección.
-        if (row.created > 0) created += 1;
-        rows.push(row);
-      } catch (e) {
-        this.logger.warn(`expansiones: grupo ${g.groupId} falló: ${(e as Error).message}`);
-        rows.push({ groupId: g.groupId, status: 'error', created: 0, updated: 0 });
+      if (floor != null && g.groupId <= floor) {
+        if (opts.tally) opts.tally.belowFloor += 1;
+        continue;
       }
+      const { row, shaped } = await this.consider(g, groups, sets, opts, { floor, from, today, capReached: created >= MAX_NEW_EXPANSIONS_PER_RUN });
+      // §MOTOR-CARTAS B5: solo gasta el tope la que de verdad escribió una colección.
+      if (row.created > 0) created += 1;
+      rows.push(row);
+
+      if (row.created > 0 || row.status === 'covered' || row.status === 'updated') {
+        updates.push({ groupId: g.groupId, entry: null });
+        continue;
+      }
+      const reason: PendingReason | null = row.reasons.includes('no_floor')
+        ? 'no_floor'
+        : row.status === 'quarantined' || row.status === 'cap' || row.status === 'error' || row.status === 'too_few_cards'
+          ? row.status
+          : null;
+      const released = releasedOn(g);
+      // Sin productos legibles la forma no se sabe: vale el prefijo de era o haber estado ya pendiente.
+      const shape = shaped ?? (ERA_PREFIX_PATTERN.test(g.name) || pending[String(g.groupId)] !== undefined);
+      if (reason && shape && !isPromoOrSupplementName(g.name) && released !== '' && released >= from && released <= today) {
+        updates.push({ groupId: g.groupId, entry: { name: g.name, reason, detail: row.reasons, releasedOn: released.replace(/\//g, '-') } });
+      }
+    }
+    if (this.state) await applyPending(this.state, updates);
+  }
+
+  /** Un grupo nuevo por encima del piso: entra, o sale con su motivo. `shaped` indefinido = no se llegaron a leer sus productos. */
+  private async consider(
+    g: TcgcsvGroupRef,
+    groups: TcgcsvGroupRef[],
+    sets: LocalSet[],
+    opts: ExpansionRunOptions,
+    at: { floor: number | null; from: string; today: string; capReached: boolean },
+  ): Promise<{ row: ExpansionRow; shaped?: boolean }> {
+    const out = (status: ExpansionStatus, reasons: string[] = [], shaped?: boolean) => ({
+      row: { groupId: g.groupId, name: g.name, status, reasons, created: 0, updated: 0 },
+      shaped,
+    });
+    if (g.nameTooLong) return out('quarantined', ['field_too_long']);
+    if (isPromoOrSupplementName(g.name)) return out('promo_or_supplement');
+    const published = (g.publishedOn ?? '').slice(0, 10).replace(/-/g, '/');
+    if (published === '') return out('not_released', ['no_release_date']);
+    if (published > at.today) return out('not_released', ['future']);
+    if (published < at.from) return out('not_released', ['before_from_date']);
+    let shaped: boolean | undefined;
+    try {
+      const products = await this.tcgcsv.getCardProducts(g.groupId);
+      shaped = hasExpansionShape(g.name, products);
+      if (!shaped) return out('not_expansion_shape', [], false);
+      const numbered = products.filter((p) => (p.number ?? '').trim() !== '');
+      if (numbered.length > 0 && numbered.every((p) => supertypeOf(p) === 'Energy')) return out('promo_or_supplement', ['energy_only'], false);
+      // 20 CARTAS (números distintos): varios productos del mismo número son una carta (Mega Evolution Energies trae 20 de 16).
+      if (new Set(numbered.map((p) => normalizeCardNumber(p.number!))).size < EXPANSION_MIN_NUMBERED) return out('too_few_cards', [], true);
+      let doubt: string[] | null = at.floor == null ? ['no_floor'] : isRenewedPublishedOn(g.publishedOn) ? ['published_on_renewed'] : null;
+      if (!doubt) {
+        const identity = await evaluateGroupIdentity(this.prisma, g, products);
+        if (identity.verdict === 'covered') {
+          await auditGroupQuarantine(this.prisma, this.audit, g, identity.reasons, 'catalog.tcgcsv_group_covered');
+          return out('covered', identity.reasons, true);
+        }
+        if (identity.verdict === 'quarantine') doubt = identity.reasons;
+      }
+      if (doubt) {
+        await auditGroupQuarantine(this.prisma, this.audit, g, doubt);
+        return out('quarantined', doubt, true);
+      }
+      if (at.capReached) return out('cap', [], true); // el resto, mañana
+      return { row: await this.importRow(g, groups, sets, opts), shaped: true };
+    } catch (e) {
+      this.logger.warn(`expansiones: grupo ${g.groupId} falló: ${(e as Error).message}`);
+      return out('error', [], shaped);
     }
   }
 
   private async importRow(group: TcgcsvGroupRef, groups: TcgcsvGroupRef[], sets: LocalSet[], opts: ExpansionRunOptions): Promise<ExpansionRow> {
-    const row: ExpansionRow = { groupId: group.groupId, status: 'error', created: 0, updated: 0 };
+    const row: ExpansionRow = { groupId: group.groupId, name: group.name, status: 'error', reasons: [], created: 0, updated: 0 };
     try {
       const done = await this.importExpansion(group, groups, sets, opts.actor);
       if (done === 'busy') return { ...row, status: 'busy' };

@@ -133,13 +133,14 @@ export async function auditGroupQuarantine(
   audit: AuditService | undefined,
   group: { groupId: number; name: string },
   reasons: string[],
+  action: 'catalog.tcgcsv_group_quarantined' | 'catalog.tcgcsv_group_covered' = 'catalog.tcgcsv_group_quarantined',
 ): Promise<void> {
   if (!audit) return;
   const key = `${group.groupId}:${[...reasons].sort().join(',')}`;
-  const seen = await prisma.auditLog.findFirst({ where: { action: 'catalog.tcgcsv_group_quarantined', entityId: key }, select: { id: true } });
+  const seen = await prisma.auditLog.findFirst({ where: { action, entityId: key }, select: { id: true } });
   if (seen) return;
   await audit.log({
-    action: 'catalog.tcgcsv_group_quarantined',
+    action,
     entityType: 'TcgcsvGroup',
     entityId: key,
     after: { metadata: { groupId: group.groupId, name: group.name, reasons } },

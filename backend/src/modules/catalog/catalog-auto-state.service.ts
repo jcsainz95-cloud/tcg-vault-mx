@@ -12,6 +12,8 @@ export const CATALOG_AUTO_KEYS = {
   promoGate: 'catalog.auto.promoGate',
   /** Resumen del ÚLTIMO barrido terminado (éxito o no): lo lee la alerta de 48 h para decirle al dueño qué falló y de quién es la causa. */
   lastSweep: 'catalog.auto.lastSweep',
+  /** §MOTOR-CARTAS B11: colecciones que no han entrado y a quién se le avisó (`tcgcsv-pending.ts`). */
+  expansionsPending: 'catalog.auto.expansionsPending',
 } as const;
 
 /** Lectura/escritura minima del estado AUTO en `ConfigSetting` (tabla existente: sin migracion). */

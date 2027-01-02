@@ -274,6 +274,8 @@ export type SyncAllSummary = SetSweepTally & {
   promos: PromosSummary;
   /** §MOTOR-CARTAS B6: resultado por expansión TCGCSV (reimportadas y candidatas). */
   expansions?: ExpansionRow[];
+  /** §MOTOR-CARTAS B11: grupos en o por debajo del piso (no llevan renglón). */
+  expansionsBelowFloor?: number;
   /**
    * SEGUNDA PASADA paciente (decisión del dueño 2026-11-13): solo sobre lo que falló en la primera, tras una pausa y con backoff largo.
    * `setsFailed`/`failures`/promos en `error` ya reflejan SOLO lo que falló también aquí (el criterio de éxito sigue siendo UNO).
@@ -1466,7 +1468,9 @@ export class CatalogSyncService implements OnModuleInit {
       actor.kind === 'system'
         ? { kind: 'system', job: actor.job, jobId: ctx.jobId ?? actor.jobId, attempt: actor.attempt }
         : { id: actor.id, role: actor.role };
-    const rows = await this.expansions.run({ actor: who, only });
+    const tally = { belowFloor: 0 };
+    const rows = await this.expansions.run({ actor: who, only, tally });
+    if (!only) summary.expansionsBelowFloor = tally.belowFloor;
     const kept = only ? (summary.expansions ?? []).filter((r) => r.groupId !== 0 && !rows.some((n) => n.groupId === r.groupId)) : [];
     summary.expansions = [...kept, ...rows];
   }
