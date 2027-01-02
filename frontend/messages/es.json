@@ -12681,7 +12681,11 @@
       "submit": "Ver disponibilidad",
       "clear": "Limpiar",
       "emptyTitle": "Pega una lista para empezar",
-      "emptyBody": "Aún no has pegado nada. Copia tu lista y pégala arriba."
+      "emptyBody": "Aún no has pegado nada. Copia tu lista y pégala arriba.",
+      "skippedTitle": "{count, plural, one {No pudimos leer # línea} other {No pudimos leer # líneas}}",
+      "skippedBody": "Lo que ves abajo no incluye esas líneas. Escribe cada carta así: cantidad, nombre, código del set y número. Por ejemplo: 4 Dragapult ex TWM 130. Corrígelas y vuelve a ver la disponibilidad.",
+      "skippedLine": "Línea {line}: {text}",
+      "skippedMore": "{count, plural, one {Y # línea más.} other {Y # líneas más.}}"
     },
     "energy": {
       "name": "Energía {type}",

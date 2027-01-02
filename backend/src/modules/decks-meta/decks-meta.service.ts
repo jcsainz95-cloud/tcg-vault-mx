@@ -97,6 +97,9 @@ type StoredLine = {
   matchedCard: (Card & { set: CardSet }) | null;
 };
 
+/** §PEGAR-LISTA 4.3: cuántas líneas no leídas viajan en la respuesta de `paste` (`skippedCount` es el total). */
+const MAX_SKIPPED_LINES = 50;
+
 @Injectable()
 export class DecksMetaService {
   constructor(
@@ -354,7 +357,7 @@ export class DecksMetaService {
 
   /** `POST /decks-meta/paste` — mismo motor, en memoria, sin persistir. Sin líneas ⇒ 422. */
   async paste(text: string): Promise<MetaPasteResponseDTO> {
-    const { lines } = parseDeckList(text ?? '');
+    const { lines, skipped } = parseDeckList(text ?? '');
     if (lines.length === 0) {
       throw BusinessException.validation('DECK_LIST_UNPARSEABLE', 'la lista no tiene ninguna línea de carta válida');
     }
@@ -362,7 +365,8 @@ export class DecksMetaService {
     const stored: StoredLine[] = matched.map(fromMatchedLine);
     // §AC.8 / P-EN-7: «Pegar lista» liga las energías por línea, pero ⛔ NO emite `pullToken` ni `energyBundle`.
     const groups = await this.buildGroups(stored, await this.loadEnergyProducts(this.prisma));
-    return { groups };
+    // §PEGAR-LISTA 4.3: el texto no se guarda ni se registra; solo vuelve al que lo pegó.
+    return { groups, skippedLines: skipped.slice(0, MAX_SKIPPED_LINES), skippedCount: skipped.length };
   }
 
   // ────────────────────────────────────────────────────────────────────────────────────────────

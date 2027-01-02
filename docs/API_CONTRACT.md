@@ -223,9 +223,13 @@
 
 #### §MKT.G · Pedidos pagados por anuncio, EXACTOS (única excepción a «< 5»; `DECISIONES.md` §MKT-PAGADOS)
 - **Auth** igual que `aggregates` (`@Public` + `MarketingApiTokenGuard`; 401/429; nunca 403); `no-store`; `MarketingAccessLog` `screen:'paid-orders'`.
-- **Query** `week`|`weekStart`|`month`, solo cerrados, misma validación (400 sin periodo, rango o día). Sin `pantalla`.
-- **200** `{period:{kind,from,to,label}, timezone:'America/Mexico_City', utmMedium:'paid', measured, rows:[{utmContent:string|null, paidOrders:int, collectedCents:int}], totals:{paidOrders,collectedCents}}`. Sin más campos.
-- **Población** = g1: `settledAt` en el periodo, estado `settled|refunded|chargeback`, origen efectivo (`firstUtm*` si hay `firstUtmSource`; si no `visit*`) con medium `paid`, sin tráfico propio. `collectedCents` = Σ`totalCents` (envío y comisión incluidos; no resta reembolsos). `totals` = g1 exacto.
+- **Query:** exactamente uno de `week`|`weekStart`|`month` (solo cerrados, como `aggregates`) o `day=YYYY-MM-DD` (día CDMX 00:00-23:59, hoy o anterior). 400: ninguno, dos, formato o fecha inexistente, `day` futuro, `from`/`to`/`preset`. Sin `pantalla`. `day` solo aquí: `aggregates`, panel y exports lo siguen rechazando.
+- **200** `{period:{kind,from,to,label}, timezone:'America/Mexico_City', utmMedium:'paid', measured, rows:[{utmContent:string|null, paidOrders:int, collectedCents:int}], totals:{paidOrders,collectedCents}}`. Sin más campos. Con `day`: `period:{kind:'day', from:day, to:day, complete}` (sin `label`); `measured` se evalúa del lunes de esa semana al `day`.
+- **Hoy** (`complete:false`): solo pedidos con `settledAt` anterior al último corte CDMX 00:00, 06:00, 12:00 o 18:00 (antes de las 06:00 ⇒ `rows:[]`). Día anterior: completo, `complete:true`. La suma de los 7 días cerrados = `weekStart` de esa semana, total y por `utmContent`.
+- **Límite:** los 60/h del token, compartidos con `aggregates`. `MarketingAccessLog.filters` `{period:day, kind:'day'}`.
+- **Atribución de pedidos y solicitudes** (NORMATIVA; dueño 2027-01-01; una sola `effectiveOrigin`; se calcula al leer, sin schema ni backfill), en orden: (1) gana la **visita** completa (source, medium, content; ⛔ nunca se mezclan campos) si hay `visitUtmSource`, `visitUtmMedium='paid'`, y ni ella ni el primer origen (si lo hay) son tráfico propio; (2) si no, el primer origen si hay `firstUtmSource` (un primer origen `paid` sigue contando aunque la visita sea otra cosa); (3) si no, la visita (`visitUtmSource` o `visitReferrer`). Después se excluye el tráfico propio por la fuente ganadora. Visita `paid` sin `utm_content` ⇒ `null` (no hereda el del primer origen); sin `utm_source` válido no gana. Cambia el reparto, nunca qué pedidos tienen origen.
+  - **Aplica a** b1 (ganadora por visita: prefijo «visita · »), b2, b3, g1, `paid-orders` y sus deltas, avisos, panel, exports, `aggregates`, weekly-excel y correo. **No cambia:** f3 (cubetas por dato guardado, no por atribución), tablas GA4/Search Console, envíos a GA4/Meta ni b5/b6.
+- **Población** = g1: `settledAt` en el periodo, estado `settled|refunded|chargeback`, origen efectivo con medium `paid`, sin tráfico propio. `collectedCents` = Σ`totalCents` (envío y comisión incluidos; no resta reembolsos). `totals` = g1 exacto.
 - `utmContent`: revalidado con `parseFirstUtm` (`[a-z0-9._-]{1,64}`); ausente o inválido ⇒ `null`. Orden: pedidos desc, clave asc, `null` al final. Sin filas ⇒ `[]`.
 - **Dato personal en `utm_content`:** quitando `._-`, racha de 10-14 dígitos (teléfono) o CURP completa ⇒ clave fija `(oculto)` (suma pedidos y MX$; `totals` igual). Mismo helper en la clave de b3 y en `paidByPiece`.
 - Tipo propio: no usa `CellPrivacy` ni `ExactPrivacy`; no entra en `aggregates`, `panel`, exports ni correo.
@@ -389,6 +393,11 @@
 - Función pura de (seed, candidatos, N). Categorías ordenadas por `SHA-256("seed:category")`; dentro de cada una, los `suggested` y luego el resto, cada grupo por `SHA-256("seed:id")`. Se reparte por vueltas: uno por categoría; otra vuelta solo si faltan para N. `items` sale en ese orden. Ventas no influyen.
 - Front: una `seed` al azar por visita al checkout (ni cambiar destino ni iniciar sesión la regeneran), parte de la clave de caché.
 - Con sesión también se muestra; lo agregado va en `accessoryLines` (bóveda, `_BOVEDA_WA_ACC` §2.1).
+
+## §DYN.7 DYN-D1 · Meta de velocidad de la portada en celular (prórroga: pase del arquitecto 2027-01-01)
+- Dueño 2027-01-01 (`HECHOS.md`, «Sí, prórroga al 31 de marzo»). La meta 936 en celular (LCP ≤ 2.5 s) sigue en **solo reporte hasta el 2027-03-31 inclusive**; `home-perf-mobile-goal-expiry` es **rojo desde el 2027-04-01** (`FECHA_LIMITE="2027-04-01"`) si celular sigue en trinquete.
+- Trinquete, umbrales y portada (opción A) **sin cambio**; `mobile-ratchet.json` no se toca y este pase **no** autoriza subirlo.
+- Antes de caducar, el orquestador vuelve a preguntar al dueño con una medición nueva (opción B con su número). Otra prórroga exige otro sí en `HECHOS.md` y otro pase. Detalle original (v1.114.2): `docs/archive/API_CONTRACT.md` §DYN.7.
 
 ## 2. Alta rápida y cajón del binder ⇒ `DECISIONES.md` §MOVIDOS-CONTRATO
 

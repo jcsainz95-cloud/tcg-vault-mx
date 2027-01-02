@@ -12681,7 +12681,11 @@
       "submit": "Check availability",
       "clear": "Clear",
       "emptyTitle": "Paste a list to get started",
-      "emptyBody": "You haven't pasted anything yet. Copy your list and paste it above."
+      "emptyBody": "You haven't pasted anything yet. Copy your list and paste it above.",
+      "skippedTitle": "{count, plural, one {We couldn't read # line} other {We couldn't read # lines}}",
+      "skippedBody": "The results below don't include them. Write each card like this: quantity, name, set code and number. For example: 4 Dragapult ex TWM 130. Fix them and check availability again.",
+      "skippedLine": "Line {line}: {text}",
+      "skippedMore": "{count, plural, one {And # more line.} other {And # more lines.}}"
     },
     "energy": {
       "name": "{type} Energy",
