@@ -86,6 +86,9 @@ describe('E2E — §IMAGENES-REPARA reparación diaria de imágenes', () => {
     await seedE2E(h.prisma);
     admin = await h.login(E2E_USERS.admin.email, E2E_USERS.admin.password);
     svc = h.app.get(CatalogImageRepairService);
+    // §MOTOR-CARTAS B3: la fuente de imágenes pokemontcg.io solo corre con la reversa `pokemontcg_first` (antes del apagón);
+    // esta suite mide ese camino.
+    await h.prisma.configSetting.upsert({ where: { key: 'catalog_source' }, create: { key: 'catalog_source', valueJson: 'pokemontcg_first' }, update: { valueJson: 'pokemontcg_first' } });
     // Aparta las cartas ajenas sin imagen (se restauran en afterAll).
     const others = await h.prisma.card.findMany({ where: { OR: [{ imageSmallUrl: null }, { imageSmallUrl: '' }] }, select: { id: true } });
     parked = others.map((c) => c.id);
@@ -95,6 +98,7 @@ describe('E2E — §IMAGENES-REPARA reparación diaria de imágenes', () => {
     if (h) {
       await cleanMine();
       await h.prisma.card.updateMany({ where: { id: { in: parked } }, data: { imageSmallUrl: null } });
+      await h.prisma.configSetting.deleteMany({ where: { key: 'catalog_source' } });
       await h.close();
     }
   });
