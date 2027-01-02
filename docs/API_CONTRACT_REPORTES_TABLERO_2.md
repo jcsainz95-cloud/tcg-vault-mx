@@ -49,9 +49,8 @@ No hay fotos históricas: se **reconstruye con autocomprobación, sin schema**, 
 - **TB-22** GA4 caído: la pantalla responde, sin ceros falsos.
 - **TB-23** p95 < 1 s en inventario con 6 000 piezas y 24 meses; marketing < 1 s más la respuesta de GA4 (tope 5 s y luego `measured:false`).
 
-## 6. Cifra de la muestra → qué pasa
-- **Se ajusta:** ticket = lo que pagó el cliente; con filtro, «antes de gastos fijos»; repuesto = todo lo que entró; inventario reconstruido, sin accesorios; «ganancia si se vende» solo hoy; envíos en vez de pedidos; visitas y embudo solo con cookies; los cinco orígenes del panel.
-- **Se quita:** fila «Visitas» en Resumen, «compran de cada 100» por origen y anuncios/gasto (no hay gasto registrado). El resto existe tal cual.
+## 6. Ganancia si se vende (QA-TB)
+`figures.potentialProfitCents` = Σ (referencia − costo) **solo de piezas con precio**; `figures.saleValueCents` no cambia; `figures.pendingPriceCount` (nombre de `inventory-value`, respeta filtros; operador también) se muestra junto a la cifra: «N piezas sin precio, fuera del cálculo». Sin piezas con precio ⇒ `null`. Misma corrección en `inventory-value.potentialCents` (y sus `breakdown` no cambian); `atCostCents` sigue con TODAS las piezas. Estimada, antes de comisiones e impuestos.
 
 ## 7. Exportar a Excel (los 7; dueño 2027-01-01 22:40)
 **Botón «Exportar»** en cada reporte → hoja desde abajo: qué (este reporte / los 7); periodo propio, precargado con el de pantalla y sin cambiarla (lo que veo · este mes · mes pasado · 3/6/12 meses · este año · desde/hasta); detalle día/semana/mes; comparar; filtros activos, con «exportar sin filtros».
@@ -64,6 +63,8 @@ No hay fotos históricas: se **reconstruye con autocomprobación, sin schema**, 
 - **Marketing NO copia la pantalla** (el archivo se comparte, y `marketing-period.ts` prohíbe rango libre y día fuera de pantalla porque restando dos rangos se despejan cifras ocultas): usa las lecturas de las exportaciones de hoy (`screen('r'|'b', …, 'small_cells')`), un bloque por **mes cerrado completo** dentro del periodo (`groupBy=month`) o por **semana cerrada** (`day|week`). Sin días, sin `origin`, sin `compare=year`; lo no cerrado o parcial no entra y la Portada lo dice (sin ninguno ⇒ hoja «no disponible»).
 - **Topes**: `day` ≤ 366 días (más que en pantalla), `week` ≤ 742, `month` ≤ 120; Marketing ≤ 12 meses o 26 semanas. Rebasar ⇒ `400 VALIDATION_ERROR {field:'groupBy', allowed}` antes de generar; en Marketing se toman los más recientes y la Portada lo dice. Nunca recorte silencioso de los demás.
 - **GA4 caído o lento** (5 s por consulta, 20 s en total): 200; lo de GA4 sale «no disponible» con nota y el resto del libro completo. Un fallo de la base sí es error: no se entrega un libro a medias.
+- **Un libro a la vez por proceso**, sus reportes en serie. Si hay otro, espera hasta 5 s; luego `429 EXPORT_IN_PROGRESS`, `Retry-After: 10`, `details.retryAfterSeconds` ⇒ «se está generando otro archivo» (distinto de `429 RATE_LIMITED`). El turno se libera también si falla.
+- **Uso interno** (`report=all`): la Portada dice «Uso interno. Para compartir con Marketing, exporta solo el reporte de Marketing» (solo esa hoja protege celdas pequeñas; ninguna lleva datos de clientes).
 - **iPhone**: se descarga como blob autenticado; con `navigator.canShare({files})` se ofrece «Guardar o compartir» (segundo toque si se perdió el gesto), si no, enlace `download`. Botón con estado «generando» y reintento.
 
 **Criterios**
@@ -83,4 +84,4 @@ Variación (`number|null`, regla de `…_TABLERO.md` §2):
 
 **§0-Q, RATIFICADO** (clase L, 19 ejes): `groupBy` y `compare` en los 5 `…/dashboard`; `line` en finance, purchases, inventory; `origin` en marketing; `report`, `groupBy`, `compare`, `line`, `locale` en `export.xlsx`. `from`/`to` de esas 6 rutas en `NO_ENUM_POR_RUTA` (189→201). `setId` es identificador (404).
 **Formas RATIFICADAS:** métrica `contribution` (la que se dibuja con filtro); `setRows` `setId:null` + `name:null` = «Otras» (incluye sin colección); ruleIds `inv.empty|noBase|same|more|less` y `mkt.unmeasured|empty|noBase|same|more|less`.
-**Desviaciones:** aceptadas: meses de 30 px a 390 (como la muestra; las flechas son la vía alterna) y Operación sin las gráficas de flujo anteriores. El detalle plegado de Ventas usa el `groupBy` de la pantalla (si no lo hace, frontend lo conecta). «antes X» se sustituye por el % de arriba. Navegación: `…_TABLERO.md` §5. La rama sin `embedded` de `M7View`/`SalesTab` sale cuando sus pruebas migren.
+El detalle plegado de Ventas usa el `groupBy` de la pantalla.

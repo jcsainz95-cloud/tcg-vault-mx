@@ -48,7 +48,7 @@ scripts/  security/  .github/workflows/   # devops: stack local, candados de CI,
 | Órdenes y dinero 💰 | `orders`, `payments`, `shipments`, `shipping-provider`, `disputes`, `discounts`, `accessories`, `spend-alerts` |
 | Inventario y bóveda 💰 | `inventory`, `vault`, `uploads` |
 | Cuentas y acceso | `auth`, `users`, `settings`, `mail` |
-| Admin, auditoría y marketing | `admin`, `audit`, `health`, `sales-analytics`, `marketing`, `measurement`, `card-show`, `demand` (§DEMANDA F1+F2: huecos de catálogo por búsquedas sin resultado; job `demand-match` diario 04:30 UTC, idempotente, 3 intentos con backoff exponencial; cuarentena/expiración solas, 0 intervención del dueño) |
+| Admin, auditoría y marketing | `admin` (con `reports-dashboard/`: 7 tableros y `export.xlsx`, solo lectura, sin schema; marketing en `marketing/`; contrato `_REPORTES_TABLERO{,_2}`), `audit`, `health`, `sales-analytics`, `marketing`, `measurement`, `card-show`, `demand` (§DEMANDA F1+F2: huecos de catálogo por búsquedas sin resultado; job `demand-match` diario 04:30 UTC, idempotente, 3 intentos con backoff exponencial; cuarentena/expiración solas, 0 intervención del dueño) |
 Zonas compartidas (un stream a la vez): `backend/src/common/`, `backend/src/config/`, `backend/prisma/`,
 `frontend/src/components/`, `frontend/src/lib/`, `frontend/src/hooks/`, `docs/API_CONTRACT.md`.
 ## 4. Esquema de BD (resumen por dominio; fuente: `backend/prisma/schema.prisma`)
