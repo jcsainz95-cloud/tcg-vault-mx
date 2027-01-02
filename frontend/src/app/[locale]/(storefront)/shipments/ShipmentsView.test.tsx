@@ -476,3 +476,63 @@ describe('ShipmentsView · Recoger en Lak (§BOVEDA-LAK)', () => {
     expect(screen.getByTestId('pickup-info')).toHaveTextContent(/WhatsApp.*55 6489 3921/);
   });
 });
+
+describe('§RETIRO-PAGO · ShipmentsView', () => {
+  const created = {
+    shipmentId: 'shp-9',
+    status: 'solicitado' as const,
+    breakdown: { subtotalCents: 17500, ivaCents: 2800, ivaRatePct: 16, processingFeeCents: 1050, totalCents: 21350, currency: 'MXN' as const },
+    stripe: { paymentIntentId: 'pi_9', clientSecret: 'pi_9_secret_q' },
+  };
+
+  async function openPayment() {
+    createShipmentMock.mockResolvedValue(created);
+    renderWithProviders(<ShipmentsView />, 'es');
+    const row = (await screen.findByText('Blastoise')).closest('label')!;
+    await screen.findByText(/Av\. Reforma 222/);
+    fireEvent.click(row.querySelector('input[type="checkbox"]')!);
+    const button = screen.getByRole('button', { name: 'Pagar envío y solicitar' });
+    await waitFor(() => expect(button).not.toBeDisabled());
+    fireEvent.click(button);
+    await screen.findByRole('dialog');
+  }
+
+  it('RP-11 · cerrar la ventana sin pagar va a la lista de retiros y deja «saved» (solo el id)', async () => {
+    await openPayment();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(routerPush).toHaveBeenCalledWith('/vault?tab=retiros');
+    expect(window.sessionStorage.getItem('tcg.vault.withdrawalRequested')).toBe('saved:shp-9');
+    expect(JSON.stringify({ ...window.sessionStorage })).not.toContain('secret');
+  });
+
+  it('RP-11 · pagar marca «confirming» para ese retiro; cerrar a media confirmación no hace nada', async () => {
+    await openPayment();
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: /213\.50/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(routerPush).not.toHaveBeenCalled();
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith('/vault?tab=retiros'), { timeout: 3000 });
+    expect(window.sessionStorage.getItem('tcg.vault.withdrawalRequested')).toBe('1');
+    expect(window.sessionStorage.getItem('tcg.shipments.confirming')).toContain('shp-9');
+  });
+
+  it('RP-10 · no elegibles: «Retiro sin pagar» + «Pagar o cancelar» solo en solicitado', async () => {
+    const base = (await api.getHoldings()).data[0]!;
+    vi.spyOn(api, 'getHoldings').mockResolvedValue({
+      data: (['solicitado', 'picking'] as const).map((stage, i) => ({
+        ...base,
+        inventoryItemId: `i${i}`,
+        folio: `INV-00${i}`,
+        shipmentState: stage,
+        activeShipmentId: `shp-${i}`,
+        withdrawable: false,
+        withdrawableReason: 'in_withdrawal' as const,
+      })),
+    } as never);
+    renderWithProviders(<ShipmentsView />, 'es');
+    const link = await screen.findByRole('link', { name: 'Pagar o cancelar · INV-000' });
+    expect(link).toHaveAttribute('href', '/shipments/shp-0');
+    expect(screen.getByText('Retiro sin pagar')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Pagar o cancelar · INV-001/ })).toBeNull();
+  });
+});

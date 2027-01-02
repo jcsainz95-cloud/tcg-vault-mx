@@ -319,9 +319,9 @@ function AddressRow({
             </button>
           </p>
         ) : (
-          <p className="truncate text-sm text-text">{t('recipientLine', { name: address.recipientName ?? '' })}</p>
+          <p className="break-words text-sm text-text">{t('recipientLine', { name: address.recipientName ?? '' })}</p>
         )}
-        <p id={lineId} className="mt-0.5 truncate text-sm text-text">
+        <p id={lineId} className="mt-0.5 break-words text-sm text-text">
           {line}
         </p>
         {incomplete && (

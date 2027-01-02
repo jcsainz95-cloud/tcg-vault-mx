@@ -9,6 +9,8 @@ import { formatDateTimeMx, formatMoneyCents } from '@/lib/format';
 import { getDisputes, getShipments } from '@/lib/api';
 import { canCustomerCancelPickup, cancelMyPickup } from '@/lib/api/shipments-cancel';
 import { useErrorMessage } from '@/components/ui/QueryState';
+import { PendingWithdrawalActions } from '@/components/domain/PendingWithdrawalActions';
+import { CONFIRMING_POLL_MS, isConfirming } from '@/lib/withdrawal-confirming';
 import { ApiClientError } from '@/lib/api-client';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -63,7 +65,13 @@ export function WithdrawalsList() {
   const locale = useLocale() as AppLocale;
   const shipmentSteps = useShipmentSteps();
 
-  const shipmentsQuery = useQuery({ queryKey: ['shipments'], queryFn: getShipments });
+  const shipmentsQuery = useQuery({
+    queryKey: ['shipments'],
+    queryFn: getShipments,
+    // §RETIRO-PAGO: mientras un pago se confirma, se vuelve a preguntar (tope 1 min, lo fija la marca).
+    refetchInterval: (q) =>
+      q.state.data?.some((s) => s.status === 'solicitado' && isConfirming(s.id)) ? CONFIRMING_POLL_MS : false,
+  });
   // Lectura en transición (PNL-1): solo para pintar «Mis disputas» si el cliente tiene alguna.
   const disputesQuery = useQuery({ queryKey: ['disputes'], queryFn: getDisputes });
   const disputes = disputesQuery.data ?? [];
@@ -169,6 +177,8 @@ export function WithdrawalsList() {
                     </div>
                   )}
 
+                  <PendingWithdrawalActions shipment={s} className="mt-3" />
+
                   {s.fulfillment === 'pickup_lak' && (
                     <div className="rule-note mt-3" data-testid={`pickup-block-${s.id}`}>
                       {s.pickupDeliveredAt ? (
@@ -224,7 +234,7 @@ export function WithdrawalsList() {
                           className="flex flex-wrap items-center gap-3 border-t border-border py-3 text-[13px] first:border-t-0"
                         >
                           <span className="tabular font-mono text-[11px] text-muted">{it.folio}</span>
-                          <span className="min-w-0 flex-1 truncate text-text" lang="en">
+                          <span className="min-w-0 flex-1 break-words text-text" lang="en">
                             {it.card.name}
                           </span>
                           {/* §37.7 / §37.8f / §60.2: la carta que no salió, se repone o se reembolsó lo dice aquí. */}

@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { getShipment } from '@/lib/api';
@@ -19,6 +20,45 @@ import { OrderItemStatusLine } from '@/components/domain/OrderItemStatusLine';
 import { SupportContact } from '@/components/domain/SupportContact';
 import { useSupportContact } from '@/hooks/useSupportContact';
 import { useShipmentClientSteps } from '@/lib/pipelines';
+import { PendingWithdrawalActions } from '@/components/domain/PendingWithdrawalActions';
+import { CONFIRMING_POLL_MS, clearConfirming, isConfirming, markConfirming } from '@/lib/withdrawal-confirming';
+
+/** Parámetros que Stripe añade a `return_url`; incluyen el `client_secret`. */
+const STRIPE_RETURN_PARAMS = [
+  'payment_intent',
+  'payment_intent_client_secret',
+  'setup_intent',
+  'setup_intent_client_secret',
+  'redirect_status',
+  'redirect_pm_type',
+  'source',
+  'source_type',
+  'source_redirect_slug',
+];
+
+const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
+/**
+ * §RETIRO-PAGO §4, retorno con redirección: `succeeded|pending` ⇒ «confirming»; `failed` ⇒ «declined». Después quita
+ * de la URL todos los parámetros de Stripe, antes de cualquier efecto que pida datos (como `useStripTokenFromUrl`).
+ */
+function useStripeReturn(shipmentId: string): { declined: boolean } {
+  const [declined, setDeclined] = useState(false);
+  useIsoLayoutEffect(() => {
+    const url = new URL(window.location.href);
+    const present = STRIPE_RETURN_PARAMS.filter((k) => url.searchParams.has(k));
+    if (present.length === 0) return;
+    const status = url.searchParams.get('redirect_status');
+    if (status === 'succeeded' || status === 'pending') markConfirming(shipmentId);
+    if (status === 'failed') {
+      clearConfirming(shipmentId);
+      setDeclined(true);
+    }
+    present.forEach((k) => url.searchParams.delete(k));
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  }, [shipmentId]);
+  return { declined };
+}
 
 /** Lee un campo string de un `addressSnapshot` de forma tolerante (forma abierta del contrato §5). */
 function addrField(snapshot: ShipmentDTO['addressSnapshot'], key: keyof AddressDTO): string | undefined {
@@ -75,9 +115,12 @@ export function ShipmentDetailView({ shipmentId }: { shipmentId: string }) {
   const locale = useLocale() as AppLocale;
   const steps = useShipmentClientSteps();
   const support = useSupportContact();
+  const { declined } = useStripeReturn(shipmentId);
   const query = useQuery({
     queryKey: ['shipment', shipmentId],
     queryFn: () => getShipment(shipmentId),
+    refetchInterval: (q) =>
+      q.state.data?.status === 'solicitado' && isConfirming(shipmentId) ? CONFIRMING_POLL_MS : false,
   });
 
   return (
@@ -130,6 +173,7 @@ export function ShipmentDetailView({ shipmentId }: { shipmentId: string }) {
                   {t('leftVaultNote')}
                 </p>
               )}
+              <PendingWithdrawalActions shipment={query.data} declined={declined} className="mt-4" />
               <div className="mt-5">
                 <PipelineStepper
                   steps={steps}
@@ -161,23 +205,30 @@ export function ShipmentDetailView({ shipmentId }: { shipmentId: string }) {
                         <CardImage src={it.card.imageSmallUrl} alt={it.card.name} className="p-1" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[15px] text-text" lang="en" data-testid="shipment-item-name">
+                        <p className="break-words text-[15px] text-text" lang="en" data-testid="shipment-item-name">
                           {it.card.name}
                         </p>
                         {/* v1.94.1⟨sellado-display⟩: `card.number` es el del SINGLE ANCLA; para un sellado
                             NO identifica la pieza, así que se oculta (espejo de GuestTrackingItemDTO §4-G).
                             `name`/`imageSmallUrl` YA vienen resueltos server-side (contrato §5): no se
                             deriva identidad en el cliente. El `setName` (= set del sellado) sí es legítimo. */}
-                        <p className="mt-1 truncate font-mono text-[11px] text-muted" lang="en" data-testid="shipment-item-meta">
+                        <p className="mt-1 break-words font-mono text-[11px] text-muted" lang="en" data-testid="shipment-item-meta">
                           {it.productType === 'sealed'
                             ? it.card.setName
                             : `${it.card.setName} · ${it.card.number}`}
                         </p>
                         {/* `_4` §4.1: solo «Reembolsada · MX$X» (reembolso ejecutado); reemplazo y faltante en curso no se ven. */}
                         <OrderItemStatusLine refund={it.refund} className="mt-1.5" />
+                        {/* En móvil acabado y folio bajan de renglón para no estrujar el nombre. */}
+                        <div className="mt-1.5 flex flex-wrap items-center gap-2 sm:hidden">
+                          {it.finish && <FinishBadge finish={it.finish} />}
+                          <span className="tabular font-mono text-[11px] text-muted">{it.folio}</span>
+                        </div>
                       </div>
-                      {it.finish && <FinishBadge finish={it.finish} />}
-                      <span className="tabular shrink-0 font-mono text-[11px] text-muted">{it.folio}</span>
+                      <div className="hidden shrink-0 items-center gap-4 sm:flex">
+                        {it.finish && <FinishBadge finish={it.finish} />}
+                        <span className="tabular font-mono text-[11px] text-muted">{it.folio}</span>
+                      </div>
                     </div>
                   ))}
                 </div>
