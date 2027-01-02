@@ -135,9 +135,10 @@ export function trackBeginCheckout(
 }
 
 /**
- * `add_payment_info` (v1.116, C-F11): la sesión respondió con `clientSecret` y se abre el modal de Stripe. `value` =
- * total de la SESIÓN (lo que cobra el modal), `items` de la cotización. ⛔ Sin `payment_type`: el método aún no se
- * eligió. Quien llama garantiza «una vez por `paymentIntentId`». Misma barrera que `trackPurchase`.
+ * `add_payment_info` (v1.116, C-F11): la sesión respondió con `clientSecret` y se abre el modal de Stripe, o el crédito
+ * en tienda cubrió todo y no hay modal (§CREDITO-TIENDA §14.5). `value` = total de la SESIÓN, `items` de la cotización.
+ * ⛔ Sin `payment_type` ni dato alguno que indique la forma de pago. Quien llama garantiza «una vez por
+ * `paymentIntentId`» (100 % crédito: por `orderId`). Misma barrera que `trackPurchase`.
  */
 export function trackAddPaymentInfo(
   sessionBreakdown: BreakdownDTO,

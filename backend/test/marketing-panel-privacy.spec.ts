@@ -67,7 +67,7 @@ function build(sales: Sale[], opts: { paid?: { n: number; cents: number } } = {}
     // v1.109 (MKT-MEDIR-CS): b5/b6 leen los preregistros confirmados del Card Show; sin filas ⇒ ceros.
     cardShowLead: { findMany: jest.fn(async () => []) },
     cardShowPlayerSignup: { findMany: jest.fn(async () => []) },
-    order: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
+    order: { fields: { totalCents: 'totalCents' }, findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
     marketingBannerConsentCounter: { count: jest.fn().mockResolvedValue(0) },
   } as never;
   const analytics = new MarketingAnalyticsService(prisma, { report: m.report } as never, { forPeriod: jest.fn().mockResolvedValue([]) } as never);

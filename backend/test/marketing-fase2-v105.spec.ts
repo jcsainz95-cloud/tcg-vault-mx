@@ -101,7 +101,7 @@ function build(opts: { mode?: string; ga4?: boolean; failDims?: string; consentR
       count: jest.fn(async () => opts.counterRows ?? 0),
       groupBy: jest.fn(async () => [{ response: 'accept', device: 'móvil', _sum: { count: 3 } }]),
     },
-    order: {
+    order: { fields: { totalCents: 'totalCents' },
       count: orderCount,
       aggregate: jest.fn(async () => ({ _count: { _all: 6 }, _sum: { totalCents: 600000 } })),
       findMany: jest.fn(async ({ select }: { select: Record<string, unknown> }) =>

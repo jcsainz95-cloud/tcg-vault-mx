@@ -116,7 +116,7 @@ function build(): Built {
     cardShowLead: { findMany: jest.fn(async () => []) },
     cardShowPlayerSignup: { findMany: jest.fn(async () => []) },
     // v1.105 (§MKT.H.9): «¿el periodo tiene datos de medición?» (pedidos con consentimiento / filas del contador) ⇒ 0.
-    order: { findMany: m.orderFindMany, count: jest.fn().mockResolvedValue(0) },
+    order: { fields: { totalCents: 'totalCents' }, findMany: m.orderFindMany, count: jest.fn().mockResolvedValue(0) },
     marketingBannerConsentCounter: { count: jest.fn().mockResolvedValue(0) },
   } as never;
   const analytics = new MarketingAnalyticsService(prisma, { report: m.report } as never, { forPeriod: m.forPeriod } as never);

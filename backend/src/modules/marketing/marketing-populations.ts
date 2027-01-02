@@ -17,7 +17,8 @@ export const MARKETING_POPULATIONS = {
   /** `Order.settledAt` en el periodo y `status ∈ {settled, refunded, chargeback}`. Sujeto: pedido. */
   PAID: { subject: 'pedido', source: 'BD' },
   /**
-   * v1.116 (a6): `Order` con `stripePaymentIntentId IS NOT NULL` y `createdAt` en el periodo (CDMX), todo `status`, cuenta e
+   * v1.116 (a6): `Order` con `createdAt` en el periodo (CDMX) y `stripePaymentIntentId IS NOT NULL`, o sin él con
+   * `creditAppliedCents = totalCents > 0` (§CREDITO-TIENDA §14.1); todo `status`, cuenta e
    * invitado (un reintento §4-R que sustituye la orden cuenta otra vez; el reuso no). Sujeto: pedido.
    */
   PI_START: { subject: 'pedido', source: 'BD' },

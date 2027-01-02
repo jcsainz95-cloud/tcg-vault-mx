@@ -72,7 +72,7 @@ function build(mode: 'on' | 'off') {
   ];
   const prisma = {
     marketingBannerConsentCounter: { count: jest.fn(async () => 0), groupBy: jest.fn(async () => [{ response: 'accept', device: 'móvil', _sum: { count: 3 } }]) },
-    order: {
+    order: { fields: { totalCents: 'totalCents' },
       // `mode=off` sin pedidos con consentimiento ⇒ Fase 0 (b1-b3, f3, g1 «NO MEDIDO»).
       count: jest.fn(async () => (mode === 'on' ? 7 : 0)),
       aggregate: jest.fn(async () => ({ _count: { _all: 6 }, _sum: { totalCents: 60000 } })),
