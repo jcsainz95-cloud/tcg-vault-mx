@@ -35,6 +35,6 @@ describe('ShipmentDetailView · accesorios faltantes y retiro vacío (§2.6d)', 
   it('retiro cancelado por quedar vacío: lo dice y menciona el envío reembolsado', async () => {
     vi.spyOn(api, 'getShipment').mockResolvedValue({ ...base, status: 'cancelado', cancelReason: 'emptied_by_refund', refundedCents: 20300 });
     renderWithProviders(<ShipmentDetailView shipmentId="shp-V" />, 'es');
-    expect(await screen.findByTestId('cancelled-emptied-note')).toHaveTextContent(/quedó sin productos.*devolvimos el envío/);
+    expect(await screen.findByTestId('cancelled-emptied-note')).toHaveTextContent(/se reembolsó la compra.*devolvimos el envío.*siguen en tu bóveda/);
   });
 });

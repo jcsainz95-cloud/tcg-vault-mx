@@ -12,6 +12,8 @@ export interface WithdrawalBadgeProps {
   /** Id de la ShipmentRequest activa; si viene, el badge hace deep-link al rastreo. */
   activeShipmentId?: string | null;
   className?: string;
+  /** §RETIRO-PAGO: texto de etapa propio de la superficie (p. ej. «Retiro sin pagar» en no elegibles). */
+  stageLabel?: string;
 }
 
 /**
@@ -24,9 +26,9 @@ export interface WithdrawalBadgeProps {
  * `outline` conserva la regla de 1px acento). El estado nunca se cifra solo en color: la etiqueta
  * "EN RETIRO" + la etapa son texto siempre visible.
  */
-export function WithdrawalBadge({ stage, activeShipmentId, className }: WithdrawalBadgeProps) {
+export function WithdrawalBadge({ stage, activeShipmentId, className, stageLabel: label }: WithdrawalBadgeProps) {
   const t = useTranslations();
-  const stageLabel = t(`shipmentStage.${stage}`);
+  const stageLabel = label ?? t(`shipmentStage.${stage}`);
   const inner = (
     <span className={cn('inline-flex flex-wrap items-center gap-x-2 gap-y-1', className)}>
       <Badge tone="accent" shape="outline">

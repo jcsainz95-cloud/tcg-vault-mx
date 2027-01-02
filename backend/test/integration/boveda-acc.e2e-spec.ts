@@ -367,20 +367,24 @@ describe('💰 §BOVEDA-WA-ACC — accesorios en bóveda y WhatsApp (Postgres re
   });
 
   describe('BWA-11 retiro cancelado antes de salir devuelve las unidades; ya enviado, no', () => {
-    it('pago fallido del retiro y cancelación de un `solicitado` ⇒ vuelven a custodyQty (una sola vez); un retiro enviado no se cancela', async () => {
+    it('PI cancelado del retiro y cancelación de un `solicitado` ⇒ vuelven a custodyQty (una sola vez); un retiro enviado no se cancela', async () => {
       const w = await custodyWorld(3);
       const addr = await fx.address(w.c.user.id);
       const body = (q: number) => ({ addressId: addr.id, accessories: [{ accessoryId: w.a.id, quantity: q }] });
       const custody = async () => (await fx.accessoryItems(w.orderId))[0].custodyQty;
-      // (1) el pago falla ⇒ webhook `payment_failed` cancela el envío y devuelve.
+      // (1) §RETIRO-PAGO §3: `payment_failed` no cancela; el PI cancelado (`payment_intent.canceled`) sí, y devuelve.
       const r1 = await fx.withdraw(w.c.token, body(2));
       expect(r1.status).toBe(201);
       expect(await custody()).toBe(1);
       const failed = await fx.acc.failPayment(r1.body.stripe.paymentIntentId);
       expect(failed.status).toBe(200);
+      expect((await h.prisma.shipmentRequest.findUniqueOrThrow({ where: { id: r1.body.shipmentId } })).status).toBe('solicitado');
+      expect(await custody()).toBe(1);
+      const cancelPi = () => h.sendStripeWebhook({ type: 'payment_intent.canceled', data: { object: { id: r1.body.stripe.paymentIntentId, object: 'payment_intent' } } });
+      expect((await cancelPi()).status).toBe(200);
       expect((await h.prisma.shipmentRequest.findUniqueOrThrow({ where: { id: r1.body.shipmentId } })).status).toBe('cancelado');
       expect(await custody()).toBe(3);
-      await fx.acc.failPayment(r1.body.stripe.paymentIntentId); // reintento del webhook ⇒ no devuelve dos veces
+      await cancelPi(); // reintento del webhook ⇒ no devuelve dos veces
       expect(await custody()).toBe(3);
       // (2) cancelación a mano de un `solicitado`.
       const r2 = await fx.withdraw(w.c.token, body(3));
@@ -595,7 +599,8 @@ describe('💰 §BOVEDA-WA-ACC — accesorios en bóveda y WhatsApp (Postgres re
       expect(await h.prisma.paymentRefund.count({ where: { orderId: paid.orderId, kind: 'item_delivered' } })).toBe(0);
       expect((await h.prisma.orderAccessoryLine.findUniqueOrThrow({ where: { id: line.id } })).refundedQty).toBe(0);
       // Devolver el retiro (cancelado antes de salir) deja el paquete íntegro: ahora SÍ, sujeto a P-EN-5 (el deck primero).
-      await fx.acc.failPayment(wd.body.stripe.paymentIntentId);
+      // §RETIRO-PAGO §3: devuelve el PI cancelado, ya no el pago rechazado.
+      await h.sendStripeWebhook({ type: 'payment_intent.canceled', data: { object: { id: wd.body.stripe.paymentIntentId, object: 'payment_intent' } } });
       expect(items.map((i) => i.custodyQty).sort()).toEqual([4, 8]);
       const r2 = await fx.acc.refundAccDelivered(paid.orderId, line.id, body);
       expect(code(r2)).toBe('409:BUNDLE_REFUND_REQUIRES_DECK');

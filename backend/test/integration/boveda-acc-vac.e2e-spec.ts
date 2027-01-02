@@ -387,7 +387,9 @@ describe('💰 §BOVEDA-WA-ACC — VAC-1, B2, I3 y faltante en retiro (Postgres 
       const s0 = await stock(w.a.id);
       const id = wd.body.shipmentId as string;
       const cancel = () => h.api('PATCH', `/admin/shipments/${id}/status`, { token: fx.vp.opToken, json: { to: 'cancelado' } });
-      await Promise.all([cancel(), cancel(), fx.acc.failPayment(wd.body.stripe.paymentIntentId), fx.acc.failPayment(wd.body.stripe.paymentIntentId), cancel()]);
+      // §RETIRO-PAGO §3: la vía del webhook es el PI cancelado (un pago rechazado ya no cancela).
+      const piCanceled = () => h.sendStripeWebhook({ type: 'payment_intent.canceled', data: { object: { id: wd.body.stripe.paymentIntentId, object: 'payment_intent' } } });
+      await Promise.all([cancel(), cancel(), piCanceled(), piCanceled(), cancel()]);
       expect(await cust(w.orderId)).toBe(3); // 1 + 2 devueltas, una vez
       expect(await stock(w.a.id)).toEqual(s0); // y NADA se repuso a existencias por un segundo intento
       expect(await h.prisma.shipmentVaultAccessoryAllocation.count({ where: { vaultItem: { placement: { orderId: w.orderId } }, returnedAt: null } })).toBe(0);

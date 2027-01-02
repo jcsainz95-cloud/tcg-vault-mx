@@ -18,6 +18,8 @@
  *  - El TOPE del operador (§M4-SHIP.8): `lockOperatorRefundGate` + `usedCents` en 24 h rodantes.
  */
 import { ModuleRef } from '@nestjs/core';
+import { lockShipmentWithBundles, returnWithdrawnToCustody } from '../../orders/vault-accessory-stock';
+import { withdrawalCardsVerdict } from '../../shipments/withdrawal-cards';
 import { afterAutoCloseVia } from '../../shipments/label-auto-close';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { MissingReason, PaymentRefund, PaymentRefundKind, Prisma, Role, ShippedRefundReason } from '@prisma/client';
@@ -627,7 +629,7 @@ export class RefundLedgerService {
   async settleLatePaymentOfDeadShipment(shipmentId: string): Promise<boolean> {
     const created = await this.prisma.$transaction(
       async (tx) => {
-        await tx.$queryRaw`SELECT id FROM "ShipmentRequest" WHERE id = ${shipmentId} FOR UPDATE`;
+        await lockShipmentWithBundles(tx, shipmentId); // §2.6i: paquete → retiro
         const row = await tx.shipmentRequest.findUnique({ where: { id: shipmentId } });
         if (!row) return null;
         let dead = row.status === 'cancelado' && row.pickingAt === null;
@@ -640,6 +642,13 @@ export class RefundLedgerService {
             const cas = await tx.shipmentRequest.updateMany({ where: { id: shipmentId, status: 'solicitado' }, data: { status: 'cancelado', cancelReason: 'emptied_by_refund' } });
             dead = cas.count === 1;
           }
+        }
+        // 💰 §RETIRO-PAGO §7 (red de cobro): cobro de un retiro sin pagar con una carta que ya no es del cliente o cuya compra se deshizo
+        // ⇒ `cancelado` + reembolso completo, nunca `picking`. Una perdida/dañada que sigue siendo suya ⛔ no reembolsa.
+        if (!dead && row.status === 'solicitado' && row.orderId === null && row.userId !== null && (await withdrawalCardsVerdict(tx, shipmentId, row.userId)).purchaseUndone) {
+          const cas = await tx.shipmentRequest.updateMany({ where: { id: shipmentId, status: 'solicitado' }, data: { status: 'cancelado', cancelReason: 'emptied_by_refund' } });
+          dead = cas.count === 1;
+          if (dead) await returnWithdrawnToCustody(tx, shipmentId, new Date());
         }
         if (!dead) return null;
         return { refundId: await ensureEmptyShipmentFeeRow(tx, row) };

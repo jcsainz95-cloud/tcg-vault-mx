@@ -495,6 +495,7 @@
     "capturedOn": "actualizado {date}"
   },
   "checkout": {
+    "ivaNoRate": "IVA",
     "updatingTotal": "Actualizando…",
     "address": {
       "required": "Agrega tu dirección para continuar; no se cobró nada.",
@@ -1104,6 +1105,38 @@
     }
   },
   "shipments": {
+    "reason": {
+      "pickAccessory": "Elige al menos un accesorio para continuar.",
+      "pickEither": "Marca al menos una carta o accesorio para continuar.",
+      "pickCard": "Marca al menos una carta para continuar.",
+      "allUnpaid": "Tienes cartas en un retiro sin pagar. Págalo o cancélalo para pedirlas otra vez.",
+      "goToList": "Ver mis retiros",
+      "noneAvailable": "No tienes cartas disponibles para retirar.",
+      "pickAddress": "Elige una dirección de envío."
+    },
+    "pay": {
+      "button": "Pagar envío · {amount}",
+      "buttonNoAmount": "Pagar envío",
+      "cancel": "Cancelar retiro",
+      "cancelTitle": "Cancelar retiro",
+      "cancelBody": "¿Cancelar este retiro? No se te cobra nada y tus cosas siguen en tu bóveda.",
+      "cancelKeep": "No, conservarlo",
+      "cancelConfirm": "Sí, cancelar retiro",
+      "saved": "Tu retiro quedó guardado sin pagar. Págalo o cancélalo aquí.",
+      "confirming": "Estamos confirmando tu pago. No vuelvas a pagar.",
+      "declined": "Tu pago no pasó. Puedes intentar otra vez.",
+      "voucher": "Tienes una ficha de pago pendiente. Vence el {date}.",
+      "voucherNoDate": "Tienes una ficha de pago pendiente.",
+      "cancelled": "Retiro cancelado. No se te cobró nada.",
+      "ineligibleStage": "Retiro sin pagar",
+      "ineligibleLink": "Pagar o cancelar",
+      "errors": {
+        "PAID_SHIPMENT_NOT_CANCELLABLE": "Tu pago ya entró o está en proceso; ya no se puede cancelar.",
+        "SHIPMENT_NOT_PAYABLE": "Este retiro ya no está pendiente de pago.",
+        "SHIPMENT_NOT_CANCELABLE": "Este retiro ya no se puede cancelar. No se cambió nada.",
+        "SHIPMENT_NOT_FOUND": "No encontramos ese retiro. Actualiza la página."
+      }
+    },
     "pickup": {
       "cancel": "Cancelar retiro",
       "cancelTitle": "¿Cancelar este retiro?",
@@ -1149,11 +1182,11 @@
       "hint": "Va en la etiqueta del paquete.",
       "save": "Guardar nombre"
     },
-    "subtitle": "Solicita el envío de tus cartas liquidadas a una dirección en México.",
+    "subtitle": "Solicita el envío de tus cartas a una dirección en México.",
     "shippingFee": "Tarifa de envío (con seguro)",
     "flatFeeNotice": "Tarifa fija por paquete, pagada antes de generar la solicitud.",
     "onlyMx": "Solo enviamos dentro de México.",
-    "onlySettledNotice": "Solo se incluyen cartas con titularidad liquidada (settled); las pendientes se excluyen.",
+    "onlySettledNotice": "Solo puedes pedir cartas cuyo pago ya está confirmado.",
     "selectAddress": "Dirección de envío",
     "requestWithdrawal": "Pagar envío y solicitar",
     "myShipments": "Mis retiros",
@@ -1166,9 +1199,9 @@
     "itemsInWithdrawal": "Cartas en este retiro",
     "accessoriesInWithdrawal": "Accesorios en este retiro",
     "accRefunded": "Reembolsada · {amount}",
-    "cancelledEmptied": "Cancelado: el retiro quedó sin productos por un reembolso, así que ya no sale.",
-    "cancelledEmptiedRefunded": "Cancelado: el retiro quedó sin productos por un reembolso. Te devolvimos el envío: {amount}.",
-    "cancelledEmptiedRefundedNoAmount": "Cancelado: el retiro quedó sin productos por un reembolso. Te devolvimos el envío.",
+    "cancelledEmptied": "Cancelado: se reembolsó la compra de una o más cartas de este retiro. Si tenías otras, siguen en tu bóveda y puedes pedirlas de nuevo.",
+    "cancelledEmptiedRefunded": "Cancelado: se reembolsó la compra de una o más cartas de este retiro. Te devolvimos el envío: {amount}. Si tenías otras, siguen en tu bóveda y puedes pedirlas de nuevo.",
+    "cancelledEmptiedRefundedNoAmount": "Cancelado: se reembolsó la compra de una o más cartas de este retiro. Te devolvimos el envío. Si tenías otras, siguen en tu bóveda y puedes pedirlas de nuevo.",
     "shippingAddress": "Dirección de envío",
     "addressUnavailable": "Dirección no disponible",
     "withdrawalTotal": "Total del retiro",
@@ -12254,7 +12287,7 @@
     "PRICE_PENDING": "Esta carta tiene precio pendiente y aún no se puede comprar.",
     "PRICE_PENDING_WITH_DETAILS": "La versión {version} de tu carrito ya no tiene precio. Quítala del carrito; no te cobramos otra versión.",
     "ITEM_UNAVAILABLE": "Esta carta ya no está disponible.",
-    "ITEM_NOT_SETTLED": "Solo puedes retirar cartas liquidadas (settled).",
+    "ITEM_NOT_SETTLED": "Solo puedes retirar cartas cuyo pago ya está confirmado.",
     "ADDRESS_NOT_MX": "Solo enviamos a direcciones dentro de México.",
     "ITEM_IN_ANOTHER_SHIPMENT": "Esta carta ya está en otro envío.",
     "BUYLIST_LIMIT_EXCEEDED": "Esta cotización pasa el máximo que te podemos comprar en un mes. Quita algunas cartas y vuelve a intentar; el tope se renueva cada mes.",

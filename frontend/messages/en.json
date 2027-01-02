@@ -495,6 +495,7 @@
     "capturedOn": "updated {date}"
   },
   "checkout": {
+    "ivaNoRate": "VAT",
     "updatingTotal": "Updating…",
     "address": {
       "required": "Add your address to continue; nothing was charged.",
@@ -1104,6 +1105,38 @@
     }
   },
   "shipments": {
+    "reason": {
+      "pickAccessory": "Choose at least one accessory to continue.",
+      "pickEither": "Check at least one card or accessory to continue.",
+      "pickCard": "Check at least one card to continue.",
+      "allUnpaid": "You have cards in an unpaid withdrawal. Pay or cancel it to request them again.",
+      "goToList": "See my withdrawals",
+      "noneAvailable": "You have no cards available to withdraw.",
+      "pickAddress": "Choose a shipping address."
+    },
+    "pay": {
+      "button": "Pay shipping · {amount}",
+      "buttonNoAmount": "Pay shipping",
+      "cancel": "Cancel withdrawal",
+      "cancelTitle": "Cancel withdrawal",
+      "cancelBody": "Cancel this withdrawal? You won't be charged and your items stay in your vault.",
+      "cancelKeep": "No, keep it",
+      "cancelConfirm": "Yes, cancel withdrawal",
+      "saved": "Your withdrawal is saved but unpaid. Pay or cancel it here.",
+      "confirming": "We're confirming your payment. Don't pay again.",
+      "declined": "Your payment didn't go through. You can try again.",
+      "voucher": "You have a payment voucher pending. It expires on {date}.",
+      "voucherNoDate": "You have a payment voucher pending.",
+      "cancelled": "Withdrawal cancelled. You weren't charged.",
+      "ineligibleStage": "Unpaid withdrawal",
+      "ineligibleLink": "Pay or cancel",
+      "errors": {
+        "PAID_SHIPMENT_NOT_CANCELLABLE": "Your payment went through or is processing; it can't be cancelled now.",
+        "SHIPMENT_NOT_PAYABLE": "This withdrawal is no longer awaiting payment.",
+        "SHIPMENT_NOT_CANCELABLE": "This withdrawal can no longer be cancelled. Nothing changed.",
+        "SHIPMENT_NOT_FOUND": "We could not find that withdrawal. Refresh the page."
+      }
+    },
     "pickup": {
       "cancel": "Cancel withdrawal",
       "cancelTitle": "Cancel this withdrawal?",
@@ -1149,11 +1182,11 @@
       "hint": "Printed on the shipping label.",
       "save": "Save name"
     },
-    "subtitle": "Request shipping of your settled cards to an address in Mexico.",
+    "subtitle": "Request shipping of your cards to an address in Mexico.",
     "shippingFee": "Shipping fee (insured)",
     "flatFeeNotice": "Flat fee per package, charged before creating the request.",
     "onlyMx": "We only ship within Mexico.",
-    "onlySettledNotice": "Only settled cards are included; pending ones are excluded.",
+    "onlySettledNotice": "You can only request cards whose payment is confirmed.",
     "selectAddress": "Shipping address",
     "requestWithdrawal": "Pay shipping and request",
     "myShipments": "My withdrawals",
@@ -1166,9 +1199,9 @@
     "itemsInWithdrawal": "Cards in this withdrawal",
     "accessoriesInWithdrawal": "Accessories in this withdrawal",
     "accRefunded": "Refunded · {amount}",
-    "cancelledEmptied": "Cancelled: the withdrawal was left with no items after a refund, so it will not ship.",
-    "cancelledEmptiedRefunded": "Cancelled: the withdrawal was left with no items after a refund. We refunded the shipping: {amount}.",
-    "cancelledEmptiedRefundedNoAmount": "Cancelled: the withdrawal was left with no items after a refund. We refunded the shipping.",
+    "cancelledEmptied": "Cancelled: the purchase of one or more cards in this withdrawal was refunded. If you had others, they're still in your vault and you can request them again.",
+    "cancelledEmptiedRefunded": "Cancelled: the purchase of one or more cards in this withdrawal was refunded. We refunded the shipping: {amount}. If you had others, they're still in your vault and you can request them again.",
+    "cancelledEmptiedRefundedNoAmount": "Cancelled: the purchase of one or more cards in this withdrawal was refunded. We refunded the shipping. If you had others, they're still in your vault and you can request them again.",
     "shippingAddress": "Shipping address",
     "addressUnavailable": "Address unavailable",
     "withdrawalTotal": "Withdrawal total",
@@ -12254,7 +12287,7 @@
     "PRICE_PENDING": "This card has a pending price and can't be purchased yet.",
     "PRICE_PENDING_WITH_DETAILS": "The {version} version in your cart no longer has a price. Remove it from your cart; we won't charge you for another version.",
     "ITEM_UNAVAILABLE": "This card is no longer available.",
-    "ITEM_NOT_SETTLED": "You can only withdraw settled cards.",
+    "ITEM_NOT_SETTLED": "You can only withdraw cards whose payment is confirmed.",
     "ADDRESS_NOT_MX": "We only ship to addresses within Mexico.",
     "ITEM_IN_ANOTHER_SHIPMENT": "This card is already in another shipment.",
     "BUYLIST_LIMIT_EXCEEDED": "This quote goes over the most we can buy from you in one month. Remove a few cards and try again; the limit resets every month.",

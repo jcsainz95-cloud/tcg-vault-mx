@@ -342,6 +342,7 @@
 - POST `/shipments` · cuenta
 - GET `/shipments` · cuenta
 - GET `/shipments/:id` · cuenta
+- POST `/shipments/:id/payment` y `/shipments/:id/cancel` · cuenta · §RETIRO-PAGO (`API_CONTRACT_RETIRO_PAGO.md`)
 
 ### shipping-provider
 - GET `/geo/postal-codes/:cp` · público
