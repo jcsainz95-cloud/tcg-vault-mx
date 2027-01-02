@@ -96,7 +96,7 @@ describe('CatalogSyncService.remoteSets — degradación con gracia', () => {
 describe('CatalogSyncService.sync single — localSetId', () => {
   it('devuelve el UUID del CardSet (match por externalId, el mismo del import)', async () => {
     const prisma: any = {
-      cardSet: { upsert: jest.fn(async () => ({ id: 'uuid-sv8', externalId: 'sv8' })) },
+      cardSet: { findMany: jest.fn(async () => []), upsert: jest.fn(async () => ({ id: 'uuid-sv8', externalId: 'sv8' })) },
       card: { upsert: jest.fn(async () => ({})), count: jest.fn(async () => 0) },
     };
     const client = {
@@ -111,7 +111,7 @@ describe('CatalogSyncService.sync single — localSetId', () => {
 describe('CatalogSyncService — import robusto por carta', () => {
   function prismaWithCardUpsert(upsertImpl: (args: any) => Promise<any>) {
     return {
-      cardSet: { upsert: jest.fn(async () => ({ id: 'local-sv8', externalId: 'sv8' })) },
+      cardSet: { findMany: jest.fn(async () => []), upsert: jest.fn(async () => ({ id: 'local-sv8', externalId: 'sv8' })) },
       card: { upsert: jest.fn(upsertImpl), count: jest.fn(async () => 0) },
     } as any;
   }

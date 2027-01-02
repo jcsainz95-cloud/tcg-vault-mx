@@ -26,11 +26,11 @@ import { releaseTcgcsvRow } from '../pricing/providers/tcgcsv-group-match';
 import { FxService } from '../pricing/fx.service';
 import { sanitizeSealedImageUrl, upgradeSealedImageUrl } from '../inventory/sealed-image-host';
 import { FinishReconciler } from './finish-reconciler.service';
-import { PokemonTcgIoClient } from './pokemontcg-io.client';
 import { normalizeCardNumber } from './card-product-resolver.service';
 import { AuditService } from '../audit/audit.service';
 import { lockPriceWriteShared } from '../pricing/price-write-lock';
 import { findImportableGroup, TCGCSV_IMPORTABLE_GROUPS } from './tcgcsv-importable-groups';
+import { auditGroupQuarantine, evaluateGroupIdentity } from './catalog-identity';
 import {
   TcgcsvSkipReason,
   exceedsFieldLimits,
@@ -42,13 +42,10 @@ import {
 /** Mismo tope de cordura que el barrido diario (tcgcsv-singles-bulk.provider.ts): un `market` mayor es dato corrupto. */
 const MAX_SANE_MARKET_USD = 50_000;
 /** Candado consultivo por grupo: `pg_try_advisory_xact_lock(hashtext(KEY), groupId)`; sin espera (2.º clic ⇒ 409). */
-const TCGCSV_IMPORT_LOCK_KEY = 'tcgcsv-import';
-/** La lista viva de pokemontcg.io no puede colgar la petición (fail-closed ⇒ 503). */
-// Debe ser MAYOR que el presupuesto del cliente (20 s): si no, el timer gana la carrera y la caché de respaldo nunca llega a usarse.
-const PTCG_TIMEOUT_MS = 22_000;
+export const TCGCSV_IMPORT_LOCK_KEY = 'tcgcsv-import';
 /** `$transaction` interactiva: 1 sola conexión por petición; espera máx. 5 s por conexión y 60 s de trabajo. */
 // IMP-1 (qa): la transacción toma el candado de precios COMPARTIDO y puede esperar al lote exclusivo del job (≤ 60 s) antes de escribir.
-const TX_OPTS = { maxWait: 5_000, timeout: 120_000 } as const;
+export const TCGCSV_TX_OPTS = { maxWait: 5_000, timeout: 120_000 } as const;
 
 type Db = Prisma.TransactionClient;
 
@@ -85,7 +82,6 @@ export class TcgcsvSetImportService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly tcgcsv: TcgcsvCatalogClient,
-    private readonly ptcg: PokemonTcgIoClient,
     private readonly finishReconciler: FinishReconciler,
     private readonly pricing: PricingService,
     private readonly fx: FxService,
@@ -128,29 +124,6 @@ export class TcgcsvSetImportService {
     return rows.sort((a, b) => (b.publishedOn ?? '').localeCompare(a.publishedOn ?? '') || a.groupId - b.groupId);
   }
 
-  /** Lista VIVA de pokemontcg.io (no los sets locales). Sin respuesta/timeout ⇒ 503 `POKEMONTCG_UNAVAILABLE` (fail-closed). */
-  private async liveSetsOrFail(): Promise<{ id: string; name: string }[]> {
-    let timer: NodeJS.Timeout | undefined;
-    try {
-      const sets = await Promise.race([
-        this.ptcg.getSetsBounded(),
-        new Promise<never>((_, rej) => {
-          timer = setTimeout(() => rej(new Error('timeout')), PTCG_TIMEOUT_MS);
-        }),
-      ]);
-      if (!Array.isArray(sets)) throw new Error('payload inválido');
-      return sets;
-    } catch (e) {
-      this.logger.warn(`tcgcsv-import: pokemontcg.io no respondió (${(e as Error).message}); el import NO procede.`);
-      throw BusinessException.retriable(
-        ErrorCode.POKEMONTCG_UNAVAILABLE,
-        'No se pudo consultar pokemontcg.io para comprobar que el set no existe ahí; no se escribió nada. Reintenta en unos minutos.',
-      );
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-  }
-
   /** POST /admin/catalog/import-tcgcsv-set — todo-o-nada, idempotente; un segundo import simultáneo ⇒ 409 inmediato. */
   async importGroup(
     groupId: number,
@@ -170,26 +143,17 @@ export class TcgcsvSetImportService {
         `El grupo ${groupId} no está en la lista de grupos importables.`,
       );
     }
-    // Fail-closed: lista VIVA de pokemontcg.io ANTES de cualquier escritura.
-    const live = await this.liveSetsOrFail();
     const groups = await this.guard(() => this.tcgcsv.listGroups());
     const group = groups.find((g) => g.groupId === groupId);
     if (!group) {
       throw new BusinessException(ErrorCode.TCGCSV_GROUP_UNKNOWN, HttpStatus.NOT_FOUND, `El grupo ${groupId} no existe en TCGCSV.`);
     }
-    const groupName = normalizeMatchText(group.name);
-    const covering = live.find((r) => entry.ptcgSetIds.includes(r?.id) || (r?.name != null && normalizeMatchText(r.name) === groupName));
-    if (covering) {
-      throw BusinessException.conflict(
-        ErrorCode.TCGCSV_GROUP_COVERED,
-        `El grupo ${groupId} ("${group.name}") ya corresponde al set "${covering.id}" de pokemontcg.io; se importa con POST /admin/catalog/sync.`,
-        { groupId, ptcgSetId: covering.id },
-      );
-    }
     // Todo el fetch remoto ANTES de abrir la transacción (fallo ⇒ 502 y nada escrito; la conexión no espera a la red).
     const [products, prices] = await this.guard(() =>
       Promise.all([this.tcgcsv.getCardProducts(groupId), this.tcgcsv.getPrices(groupId)]),
     );
+    // §MOTOR-CARTAS B4: la guardia es contra la base local (ya no se consulta pokemontcg.io).
+    await this.assertNotCovered(group, entry.ptcgSetIds, products);
     const fxSnap = await this.fx.getCurrent();
     const variantEnabled = await patternClassifyEnabled(this.settings);
 
@@ -228,7 +192,7 @@ export class TcgcsvSetImportService {
           tx,
         );
         return res;
-      }, TX_OPTS);
+      }, TCGCSV_TX_OPTS);
       await this.manualMerge?.runAllSafe();
       return imported;
     } catch (e) {
@@ -240,6 +204,24 @@ export class TcgcsvSetImportService {
         { groupId },
       );
     }
+  }
+
+  /** §MOTOR-CARTAS B4: si el set del grupo ya existe es una actualización; si no, identidad contra los sets locales. */
+  private async assertNotCovered(group: TcgcsvGroupRef, ptcgSetIds: readonly string[], products: TcgcsvCardProductRef[]): Promise<void> {
+    const groupId = group.groupId;
+    if (await this.prisma.cardSet.findUnique({ where: { externalId: tcgcsvSetExternalId(groupId) }, select: { id: true } })) return;
+    // La semilla 24451: si el set equivalente (`mep`) ya está en local, está cubierto.
+    const seeded = ptcgSetIds.length
+      ? await this.prisma.cardSet.findFirst({ where: { externalId: { in: [...ptcgSetIds] } }, select: { externalId: true } })
+      : null;
+    const identity = seeded ? { verdict: 'covered' as const, reasons: ['seed_equivalent'] } : await evaluateGroupIdentity(this.prisma, group, products);
+    if (identity.verdict === 'new') return;
+    if (identity.verdict === 'quarantine') await auditGroupQuarantine(this.prisma, this.audit, group, identity.reasons);
+    throw BusinessException.conflict(
+      ErrorCode.TCGCSV_GROUP_COVERED,
+      `El grupo ${groupId} ("${group.name}") ya está en el catálogo o no se puede distinguir de un set existente; no se escribió nada.`,
+      { groupId, reasons: identity.reasons, ...(seeded ? { ptcgSetId: seeded.externalId } : {}) },
+    );
   }
 
   private async runImport(

@@ -26,6 +26,8 @@ import { importableGroupForPtcgSet, TCGCSV_IMPORTABLE_GROUPS } from './tcgcsv-im
 import { PTCG_PROMO_GROUPS } from './promo-set-groups';
 import { TcgcsvSetImportService } from './tcgcsv-set-import.service';
 import { TcgcsvGroupDiscoveryService } from './tcgcsv-group-discovery.service';
+import { ExpansionActor, ExpansionRow, TcgcsvExpansionService } from './tcgcsv-expansion.service';
+import { bestContentOverlap, identityKey, IDENTITY_COVERED_FRACTION, setNameKey, withinDateWindow } from './catalog-identity';
 import { PromoCollectionLinkService, PromoGateState, PromoLinksSummary } from './promo-collection-link.service';
 import { CatalogAutoStateService, CATALOG_AUTO_KEYS } from './catalog-auto-state.service';
 import { allFailuresFromSource, isSourceOutageMessage } from './catalog-source-failure';
@@ -71,13 +73,18 @@ export interface PromosSummary {
 export function syncAllPromoErrors(summary: SyncAllSummary): number {
   return summary.promos.sets.filter((x) => x.status === 'error').length + summary.promos.tcgcsv.filter((x) => x.status === 'error').length;
 }
+/** §MOTOR-CARTAS B6: expansiones que terminaron en `error` (`covered`/`quarantined`/`busy` no lo son). */
+export function syncAllExpansionErrors(summary: SyncAllSummary): number {
+  return summary.expansions?.filter((x) => x.status === 'error').length ?? 0;
+}
 /**
- * UN solo criterio de «el barrido salio mal» (AUTO-S1): `lastSuccessAt` y `awaitSyncAll` (reintento del job) lo comparten, asi que la
+ * UN solo criterio de «el barrido salio mal" (AUTO-S1): `lastSuccessAt` y `awaitSyncAll` (reintento del job) lo comparten, asi que la
  * alerta de >48 h salta aunque TCGCSV falle SIEMPRE mientras `setsFailed` sea 0.
  */
 export function syncAllErrorCount(summary: SyncAllSummary): number {
-  const tcgcsv = summary.promos.tcgcsv.filter((x) => x.status === 'error').length;
-  if (tcgcsv > 0) return summary.setsFailed + syncAllPromoErrors(summary);
+  const expansions = syncAllExpansionErrors(summary);
+  const tcgcsv = summary.promos.tcgcsv.filter((x) => x.status === 'error').length + expansions;
+  if (tcgcsv > 0) return summary.setsFailed + syncAllPromoErrors(summary) + expansions;
   // §MOTOR-CARTAS B3: si el paso TCGCSV no falló, ningún fallo de pokemontcg.io cuenta (la fuente se está retirando).
   const outage = new Set(summary.failures.filter((f) => isSourceOutageMessage(f.message)).map((f) => f.setId));
   const own = Math.max(0, summary.setsFailed - outage.size);
@@ -254,6 +261,8 @@ export type SyncAllSummary = SetSweepTally & {
   setsSkippedUnknownDate: number;
   /** PROMOS-MASTERSET: resultado por promo vieja y por grupo TCGCSV de la lista. */
   promos: PromosSummary;
+  /** §MOTOR-CARTAS B6: resultado por expansión TCGCSV (reimportadas y candidatas). */
+  expansions?: ExpansionRow[];
   /**
    * SEGUNDA PASADA paciente (decisión del dueño 2026-11-13): solo sobre lo que falló en la primera, tras una pausa y con backoff largo.
    * `setsFailed`/`failures`/promos en `error` ya reflejan SOLO lo que falló también aquí (el criterio de éxito sigue siendo UNO).
@@ -433,6 +442,8 @@ export class CatalogSyncService implements OnModuleInit {
     @Optional() private readonly promoLinks?: PromoCollectionLinkService,
     // AUTO: `lastSuccessAt` persistido (sobrevive a un reinicio).
     @Optional() private readonly autoState?: CatalogAutoStateService,
+    // §MOTOR-CARTAS lote 1 (B5/B6).
+    @Optional() private readonly expansions?: TcgcsvExpansionService,
   ) {}
 
   /** Rehidrata `lastSuccessAt` desde la base al arrancar (best-effort: sin base no se inventa nada). */
@@ -644,6 +655,8 @@ export class CatalogSyncService implements OnModuleInit {
     const remote = mode === 'tcgcsv' ? [] : await this.client.getSets();
     const toImport = remote.filter((s) => isWithinCatalogFromDate(s, from));
     const results: SetImportOutcome[] = [];
+    // §MOTOR-CARTAS B3: en modo `tcgcsv` lo nuevo son las expansiones TCGCSV.
+    if (mode === 'tcgcsv') results.push(...(await this.expansionOutcomes()));
     for (const s of toImport) {
       results.push(await this.importSet(s, { force }));
     }
@@ -689,8 +702,21 @@ export class CatalogSyncService implements OnModuleInit {
     };
   }
 
-  private async reimportExpansion(_setId: string, _kind: string | null, _cardsBefore: number): Promise<SetImportOutcome> {
-    return { outcome: 'noop', cardsUpserted: 0, cardsBefore: null };
+  /** `sync` de una expansión: reimporta SOLO su grupo. Un set de promos TCGCSV se importa con su endpoint ⇒ noop. */
+  private async reimportExpansion(setId: string, kind: string | null, cardsBefore: number): Promise<SetImportOutcome> {
+    if (kind !== 'expansion' || !this.expansions) return { outcome: 'noop', cardsUpserted: 0, cardsBefore };
+    const groupId = Number(setId.slice(setId.lastIndexOf(':') + 1));
+    const [row] = await this.expansions.run({ only: new Set([groupId]) });
+    const written = row && row.status !== 'error' ? row.created + row.updated : 0;
+    return CatalogSyncService.outcomeOf(cardsBefore, written);
+  }
+
+  /** §MOTOR-CARTAS B3: `sync` por fecha y `backfill` corren el paso de expansiones. Cada expansión escrita cuenta como un set. */
+  private async expansionOutcomes(): Promise<SetImportOutcome[]> {
+    const rows = (await this.expansions?.run()) ?? [];
+    return rows
+      .filter((r) => r.status === 'imported' || r.status === 'updated')
+      .map((r) => ({ outcome: r.status === 'imported' ? ('imported' as const) : ('refreshed' as const), cardsUpserted: r.created + r.updated, cardsBefore: r.updated }));
   }
 
   /**
@@ -850,7 +876,8 @@ export class CatalogSyncService implements OnModuleInit {
    */
   async backfill(batchSize = 10, untilYear?: number, force = false) {
     const size = batchSize > 0 ? batchSize : 10;
-    const remote = (await this.sourceMode()) === 'tcgcsv' ? [] : await this.client.getSets();
+    const tcgcsvMode = (await this.sourceMode()) === 'tcgcsv';
+    const remote = tcgcsvMode ? [] : await this.client.getSets();
     // Predicado «el set existe localmente» (fila CardSet, con o sin cartas) — el criterio
     // histórico de los candidatos de backfill; se conserva TAL CUAL (cambiarlo es una decisión de
     // alcance, no de honestidad de contadores).
@@ -872,6 +899,7 @@ export class CatalogSyncService implements OnModuleInit {
     /** Aditivo: sets que YA estaban y esta corrida sólo re-upserteó (no son imports). */
     const refreshed: { id: string; name: string; releaseDate: string | null; cardCount: number }[] = [];
     const results: SetImportOutcome[] = [];
+    if (tcgcsvMode) results.push(...(await this.expansionOutcomes()));
     for (const s of batch) {
       // v1.26 (§4.24a): con force se re-resuelve también la composición estructural (repara).
       const res = await this.importSet(s, { force });
@@ -899,7 +927,7 @@ export class CatalogSyncService implements OnModuleInit {
     // Candidatos que siguen sin atender: los que no entraron en el lote MÁS los que se intentaron
     // y no dejaron nada escrito (`noop`). Antes se restaba `imported.length`, que con el literal
     // `imported:true` era siempre el tamaño del lote — la resta salía bien por accidente.
-    const remaining = candidates.length - tally.setsWritten;
+    const remaining = Math.max(0, candidates.length - tally.setsWritten);
     return { imported, refreshed, newBoundary, remaining, ...tally };
   }
 
@@ -1180,7 +1208,7 @@ export class CatalogSyncService implements OnModuleInit {
               setsFailed: sum.setsFailed,
               setsTotal: sum.setsTotal,
               // Culpa a la fuente SOLO si todos los fallos son de SU cliente y no hay grupos TCGCSV en `error` por causa propia.
-              sourceDown: allFailuresFromSource(sum.failures) && !sum.promos.tcgcsv.some((r) => r.status === 'error'),
+              sourceDown: allFailuresFromSource(sum.failures) && !sum.promos.tcgcsv.some((r) => r.status === 'error') && syncAllExpansionErrors(sum) === 0,
               retry: sum.retry ?? null,
             })
             .catch((e: Error) => this.logger.warn(`sync-all: no se pudo persistir lastSweep (${e.message}).`))
@@ -1237,6 +1265,7 @@ export class CatalogSyncService implements OnModuleInit {
     }
     if ((await this.sourceMode()) === 'tcgcsv') await this.refreshOldPromoVariants(summary);
     await this.runTcgcsvGroups(summary, ctx);
+    await this.runExpansions(summary, ctx);
     // SEGUNDA PASADA paciente solo sobre lo que falló (la dispara `syncAll`; las llamadas directas de pruebas no la usan).
     if (ctx.retryFailures) await this.retryFailedPass(summary, sets, force, ctx);
     // AUTO-B: la liga se recalcula SIEMPRE al final (determinista); un fallo aqui no tumba el barrido.
@@ -1307,7 +1336,8 @@ export class CatalogSyncService implements OnModuleInit {
     const failedIds = new Set(summary.failures.map((f) => f.setId));
     // `TCGCSV_IMPORT_UNAVAILABLE` (el servicio no está cableado) no se arregla reintentando.
     const tcgRows = summary.promos.tcgcsv.filter((r) => r.status === 'error' && r.errorCode !== 'TCGCSV_IMPORT_UNAVAILABLE');
-    if (failedIds.size === 0 && tcgRows.length === 0) return;
+    const failedExpansions = (summary.expansions ?? []).filter((r) => r.status === 'error').map((r) => r.groupId);
+    if (failedIds.size === 0 && tcgRows.length === 0 && failedExpansions.length === 0) return;
     const startedMs = Date.parse(this.syncAllStatus.startedAt ?? '') || Date.now();
     const budgetEnd = startedMs + this.sweepBudgetMs;
     const pause = this.retryPauseMs;
@@ -1366,6 +1396,16 @@ export class CatalogSyncService implements OnModuleInit {
         if (/presupuesto del barrido agotado/.test((e as Error).message)) outOfBudget = true;
       }
     }
+    if (failedExpansions.length > 0 && !outOfBudget && Date.now() < budgetEnd) {
+      retry.attempted += failedExpansions.length;
+      try {
+        // `0` = falló el paso entero ⇒ se repite completo.
+        await withinBudget(() => this.runExpansions(summary, ctx, new Set(failedExpansions)));
+        retry.recovered += Math.max(0, failedExpansions.length - syncAllExpansionErrors(summary));
+      } catch (e) {
+        this.logger.warn(`sync-all: las expansiones volvieron a fallar en la segunda pasada: ${(e as Error).message}`);
+      }
+    }
     retry.stillFailing = syncAllErrorCount(summary);
     summary.retry = retry;
     this.logger.log(`sync-all: segunda pasada: intentados=${retry.attempted}, recuperados=${retry.recovered}, siguen fallando=${retry.stillFailing}.`);
@@ -1401,6 +1441,20 @@ export class CatalogSyncService implements OnModuleInit {
         this.logger.warn(`sync-all: grupo TCGCSV ${row.groupId} fallo (${code}): ${(e as Error).message}`);
       }
     }
+  }
+
+  /** §MOTOR-CARTAS B5/B6: paso de expansiones del barrido. Solo en modo `tcgcsv`; mismos permisos que el paso de promos. */
+  private async runExpansions(summary: SyncAllSummary, ctx: { actor?: SyncActor; jobId?: string }, only?: ReadonlySet<number>): Promise<void> {
+    const actor = ctx.actor;
+    const allowed = actor?.kind === 'system' || (actor?.kind === 'user' && actor.role === 'super_admin');
+    if (!allowed || !this.expansions || (await this.sourceMode()) !== 'tcgcsv') return;
+    const who: ExpansionActor =
+      actor.kind === 'system'
+        ? { kind: 'system', job: actor.job, jobId: ctx.jobId ?? actor.jobId, attempt: actor.attempt }
+        : { id: actor.id, role: actor.role };
+    const rows = await this.expansions.run({ actor: who, only });
+    const kept = only ? (summary.expansions ?? []).filter((r) => r.groupId !== 0 && !rows.some((n) => n.groupId === r.groupId)) : [];
+    summary.expansions = [...kept, ...rows];
   }
 
   /**
@@ -1635,6 +1689,9 @@ export class CatalogSyncService implements OnModuleInit {
   ): Promise<SetImportOutcome> {
     const shadow = await this.tcgcsvShadowOfPtcgSet(rs.id);
     if (shadow) return shadow;
+    if (await this.expansionShadowOfPtcgSet(rs, async () => (await this.client.getCardsBySet(rs.id, 1)).data ?? [])) {
+      return { outcome: 'noop', cardsUpserted: 0, cardsBefore: null };
+    }
     const localSet = await this.upsertSet(rs);
     // Universo PREVIO del set (predicado «cartas locales de un set», fuente ÚNICA
     // `countLocalCardsInSet`). Se calcula SIEMPRE porque de él salen DOS hechos distintos: el gate
@@ -1679,6 +1736,9 @@ export class CatalogSyncService implements OnModuleInit {
     const shadow = await this.tcgcsvShadowOfPtcgSet(setId);
     if (shadow) return shadow;
     const first = await this.withUpstreamGuard(() => this.client.getCardsBySet(setId, 1));
+    if (first.data?.length && (await this.expansionShadowOfPtcgSet(first.data[0].set, async () => first.data))) {
+      return { outcome: 'noop', cardsUpserted: 0, cardsBefore: null };
+    }
     if (!first.data || first.data.length === 0) {
       // El remoto no trae cartas ⇒ no se escribió NADA. `cardsBefore: null` porque ni siquiera se
       // consultó el universo local (dato AUSENTE, no 0 de relleno).
@@ -2090,6 +2150,41 @@ export class CatalogSyncService implements OnModuleInit {
       this.logger.warn(`sync: no se pudo auditar tcgcsv_shadowed (${(e as Error).message}).`);
     }
     return { outcome: 'noop', cardsUpserted: 0, cardsBefore: null, shadowedBy: { ptcgSetId, groupId: group.groupId } };
+  }
+
+  /**
+   * §MOTOR-CARTAS B4, sentido inverso — un set de pokemontcg.io que AÚN no existe en local y coincide con una expansión TCGCSV (mismo
+   * nombre y fecha a ±90 días, o >= 30 % de sus cartas) NO se crea: noop auditado.
+   */
+  private async expansionShadowOfPtcgSet(rs: RemoteCardSet, cards: () => Promise<RemoteCard[]>): Promise<boolean> {
+    const rows = await this.prisma.cardSet.findMany({
+      where: { tcgcsvKind: 'expansion', game: 'pokemon' },
+      select: { id: true, externalId: true, name: true, releaseDate: true },
+    });
+    // Toda expansión nació de TCGCSV (se comprueba además por el origen).
+    const expansions = rows.filter((e) => isTcgcsvOrigin(e.externalId));
+    if (expansions.length === 0) return false;
+    if (await this.prisma.cardSet.findUnique({ where: { externalId: rs.id }, select: { id: true } })) return false;
+    const key = setNameKey(rs.name);
+    const byName = expansions.find((e) => setNameKey(e.name) === key && withinDateWindow(e.releaseDate, rs.releaseDate));
+    let hit = byName ?? null;
+    if (!hit) {
+      const keys = (await cards()).map((c) => identityKey(c.name, c.number ?? ''));
+      for (const e of expansions) {
+        if ((await bestContentOverlap(this.prisma, [e.id], keys)) >= IDENTITY_COVERED_FRACTION) {
+          hit = e;
+          break;
+        }
+      }
+    }
+    if (!hit) return false;
+    this.logger.warn(`sync: el set ${rs.id} de pokemontcg.io ya está como ${hit.externalId}; NO se crea.`);
+    try {
+      await this.audit?.log({ action: 'catalog.tcgcsv_shadowed', entityType: 'CardSet', entityId: hit.id, after: { pokemontcgIoSetId: rs.id } });
+    } catch (e) {
+      this.logger.warn(`sync: no se pudo auditar tcgcsv_shadowed (${(e as Error).message}).`);
+    }
+    return true;
   }
 
   /** Conteo de cartas locales agrupado por externalId del set (para remote-sets). */

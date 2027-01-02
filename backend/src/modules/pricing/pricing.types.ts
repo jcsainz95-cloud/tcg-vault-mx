@@ -606,6 +606,12 @@ export interface TcgcsvCardProductRef {
   number: string | null;
   rarity: string | null;
   imageUrl: string | null;
+  /** §MOTOR-CARTAS B6 — `extendedData` de carta (`HP`, `Card Type`, `Stage`, `CardText`, `Attack 1..4`). Ausente ⇒ no viaja. */
+  hp?: string | null;
+  cardType?: string | null;
+  stage?: string | null;
+  cardText?: string | null;
+  attacks?: string[];
 }
 
 /**

@@ -30,6 +30,7 @@ import { FinishSweepService } from './finish-sweep.service';
 import { CatalogImageRepairService } from './catalog-image-repair.service';
 import { TcgcsvSetImportService } from './tcgcsv-set-import.service';
 import { TcgcsvGroupDiscoveryService } from './tcgcsv-group-discovery.service';
+import { TcgcsvExpansionService } from './tcgcsv-expansion.service';
 import { SetSearchKeyService } from './set-search-key.service';
 import { CatalogAutoStateService } from './catalog-auto-state.service';
 import { CatalogContentKeyBackfillService } from './catalog-content-key-backfill.service';
@@ -87,6 +88,8 @@ import { CatalogPriceSyncJobService } from '../../jobs/catalog-price-sync.servic
     // P-PROMOS (§5.12): import de cartas desde un grupo TCGCSV que pokemontcg.io no tiene.
     TcgcsvSetImportService,
     TcgcsvGroupDiscoveryService,
+    // §MOTOR-CARTAS lote 1 (B5/B6): expansiones nuevas desde TCGCSV.
+    TcgcsvExpansionService,
     SetSearchKeyService,
     PromoCollectionLinkService,
     CatalogAutoStateService,

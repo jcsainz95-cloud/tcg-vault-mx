@@ -5,6 +5,7 @@ import { TcgcsvCatalogClient } from '../pricing/providers/tcgcsv-singles.provide
 import { CatalogAutoStateService } from './catalog-auto-state.service';
 import { AuditService } from '../audit/audit.service';
 import { normalizeCardNumber } from './card-product-resolver.service';
+import { auditGroupQuarantine } from './catalog-identity';
 import { isTcgcsvOrigin, tcgcsvSetExternalId } from './tcgcsv-card-name';
 import { TCGCSV_IMPORTABLE_GROUPS } from './tcgcsv-importable-groups';
 import { parseTcgcsvCardName } from './tcgcsv-card-name';
@@ -126,7 +127,7 @@ export class TcgcsvGroupDiscoveryService {
         if (r.verdict === 'eligible') eligibleAll.push({ groupId: g.groupId, name: g.name });
         else if (r.verdict === 'quarantine') {
           run.quarantined.push({ groupId: g.groupId, name: g.name, reasons: r.reasons });
-          await this.auditQuarantine(g.groupId, g.name, r.reasons);
+          await auditGroupQuarantine(this.prisma, this.audit, g, r.reasons);
         } else run.summary.ignored += 1;
       } catch (e) {
         run.summary.ignored += 1; // grupo ilegible o demasiado grande: no se importa, no aborta
@@ -152,23 +153,4 @@ export class TcgcsvGroupDiscoveryService {
     run.summary.quarantined = run.quarantined.length;
     return run;
   }
-
-  /** `AuditLog catalog.tcgcsv_group_quarantined`: UNA vez por (grupo, motivos) nuevo, no por corrida. */
-  private async auditQuarantine(groupId: number, name: string, reasons: string[]): Promise<void> {
-    if (!this.audit) return;
-    const key = `${groupId}:${[...reasons].sort().join(',')}`;
-    try {
-      const seen = await this.prisma.auditLog.findFirst({ where: { action: 'catalog.tcgcsv_group_quarantined', entityId: key }, select: { id: true } });
-      if (seen) return;
-      await this.audit.log({
-        action: 'catalog.tcgcsv_group_quarantined',
-        entityType: 'TcgcsvGroup',
-        entityId: key,
-        after: { metadata: { groupId, name, reasons } },
-      });
-    } catch (e) {
-      this.logger.warn(`discovery: no se pudo auditar la cuarentena de ${groupId}: ${(e as Error).message}`);
-    }
-  }
 }
-

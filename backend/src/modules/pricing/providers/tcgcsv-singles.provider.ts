@@ -111,6 +111,7 @@ export class TcgcsvCatalogClient extends TcgcsvHttpClient {
         number: extractNumber(p.extendedData),
         rarity: extractExtended(p.extendedData, 'Rarity'),
         imageUrl: typeof p.imageUrl === 'string' && p.imageUrl.trim() !== '' ? p.imageUrl.trim() : null,
+        ...extractCardFields(p.extendedData),
       });
     }
     return out;
@@ -153,6 +154,27 @@ function extractExtended(
   const v = ext.find((e) => e?.name === key)?.value;
   return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
 }
+
+/** §MOTOR-CARTAS B6 — campos de carta de `extendedData` (texto externo, acotado). Solo viajan los presentes. */
+function extractCardFields(
+  ext: { name?: string; value?: unknown }[] | null | undefined,
+): Pick<TcgcsvCardProductRef, 'hp' | 'cardType' | 'stage' | 'cardText' | 'attacks'> {
+  const get = (key: string): string | null => extractExtended(ext, key)?.slice(0, CARD_FIELD_MAX_LENGTH) ?? null;
+  const hp = get('HP');
+  const cardType = get('Card Type');
+  const stage = get('Stage');
+  const cardText = get('CardText');
+  const attacks = [1, 2, 3, 4].map((n) => get(`Attack ${n}`)).filter((a): a is string => a != null);
+  return {
+    ...(hp != null ? { hp } : {}),
+    ...(cardType != null ? { cardType } : {}),
+    ...(stage != null ? { stage } : {}),
+    ...(cardText != null ? { cardText } : {}),
+    ...(attacks.length > 0 ? { attacks } : {}),
+  };
+}
+
+const CARD_FIELD_MAX_LENGTH = 4_000;
 
 /** Lee `extendedData` y devuelve el valor de la entrada `Number` como string, o `null`. */
 function extractNumber(

@@ -4,7 +4,7 @@
  * 2026-11-07); lo demás (guards, DTO, Prisma, candado consultivo, reconciliador, escritor de precio) es el real.
  *
  *  - Acceso: sin sesión 401, cliente 403. Lista explícita: SOLO 24451 se lista/importa; 22872 y 24722 y cualquier otro ⇒ 404.
- *  - Fail-closed: pokemontcg.io caído ⇒ 503 POKEMONTCG_UNAVAILABLE y 0 filas. Set publicado allí (por id o por nombre) ⇒ 409 COVERED.
+ *  - §MOTOR-CARTAS B4: guardia contra la base local (pokemontcg.io no se consulta). Set ya local (semilla `mep` o nombre) ⇒ 409 COVERED.
  *  - Sellos: `(30th Celebration)` se queda en el nombre; `[Staff]`/`(Prerelease)`/`(Winner)` ⇒ producto aparte; otro paréntesis o
  *    corchete ⇒ `unknown_stamp`; campos pasados de tope ⇒ `field_too_long`.
  *  - Atomicidad: fallo a mitad ⇒ 0 filas (503 TCGCSV_IMPORT_FAILED); candado ocupado ⇒ 409 inmediato; N=30 simultáneos con pool 5
@@ -177,6 +177,10 @@ describe('E2E — P-PROMOS opción C (2.ª ronda): import de cartas desde un gru
     expect(await h.prisma.auditLog.count({ where: { action: 'catalog.tcgcsv_import' } })).toBe(0);
   };
 
+  /** §MOTOR-CARTAS B2: las pruebas del camino pokemontcg.io corren con el dial de reversa, por el PUT real. */
+  const catalogSource = async (value: 'tcgcsv' | 'pokemontcg_first') =>
+    expect((await h.api('PUT', '/admin/settings', { token: admin, json: { catalogSource: value } })).status).toBe(200);
+
   async function wipe() {
     const sets = await h.prisma.cardSet.findMany({
       where: { externalId: { in: [SET_EXT, 'tcgcsv:22872', 'tcgcsv:24722', 'tcgcsv:424242', 'mep', otherExt] } },
@@ -250,30 +254,34 @@ describe('E2E — P-PROMOS opción C (2.ª ronda): import de cartas desde un gru
     expect(await h.prisma.cardSet.count({ where: { externalId: { in: ['tcgcsv:22872', 'tcgcsv:24722', 'tcgcsv:424242'] } } })).toBe(0);
   });
 
-  it('fail-closed: pokemontcg.io caído ⇒ 503 POKEMONTCG_UNAVAILABLE y 0 filas', async () => {
+  it('§MOTOR-CARTAS B4: pokemontcg.io caído ya no frena el import (guardia local, 0 llamadas)', async () => {
     ptcg.down = true;
+    const spy = jest.spyOn(ptcg, 'getSets');
     try {
-      const r = await importG();
-      expect(r.status).toBe(503);
-      expect(codeOf(r)).toBe('POKEMONTCG_UNAVAILABLE');
-      await expectNothingWritten();
+      expect((await importG()).status).toBe(200);
+      expect(spy).not.toHaveBeenCalled();
     } finally {
       ptcg.down = false;
+      spy.mockRestore();
+      await wipe();
     }
   });
 
-  it('PROMO-B4: pokemontcg.io ya publica el set (por id o por nombre) ⇒ 409 TCGCSV_GROUP_COVERED y 0 filas', async () => {
-    for (const sets of [
-      [{ id: 'mep', name: 'Otro nombre' }],
-      [{ id: 'zz-no-mep', name: 'ME: Mega Evolution Promo' }],
+  it('PROMO-B4 (§MOTOR-CARTAS B4): el set ya está en la base (por la semilla `mep` o por nombre) ⇒ 409 TCGCSV_GROUP_COVERED y 0 filas', async () => {
+    for (const local of [
+      { externalId: 'mep', name: 'Otro nombre' },
+      { externalId: otherExt, name: 'Mega Evolution Promo' },
     ]) {
-      ptcg.sets = sets;
-      const r = await importG();
-      expect(r.status).toBe(409);
-      expect(codeOf(r)).toBe('TCGCSV_GROUP_COVERED');
-      await expectNothingWritten();
+      await h.prisma.cardSet.create({ data: local });
+      try {
+        const r = await importG();
+        expect(r.status).toBe(409);
+        expect(codeOf(r)).toBe('TCGCSV_GROUP_COVERED');
+        await expectNothingWritten();
+      } finally {
+        await h.prisma.cardSet.delete({ where: { externalId: local.externalId } });
+      }
     }
-    ptcg.sets = [];
   });
 
   it('TCGCSV caído ⇒ 502 y no se escribe nada', async () => {
@@ -469,6 +477,11 @@ describe('E2E — P-PROMOS opción C (2.ª ronda): import de cartas desde un gru
   it('PROMO-B5: remote-sets (remoto y degradado) no lista `tcgcsv:`; sync-all no toca estos sets', async () => {
     const snapshot = async () => JSON.stringify([(await cardsOfSet()).map((c) => [c.id, c.name, c.number, c.imageLargeUrl]), (await productsOfSet()).map((p) => [p.id, p.kind, p.cardId])]);
     const before = await snapshot();
+    // Modo `tcgcsv` (default): lista LOCAL, sin los sets de promos TCGCSV y sin modo degradado.
+    const local = await h.api<any>('GET', '/admin/catalog/remote-sets', { token: admin });
+    expect([local.body.degraded, local.body.source]).toEqual([false, 'local']);
+    expect(local.body.data.some((s: any) => s.id.startsWith('tcgcsv:'))).toBe(false);
+    await catalogSource('pokemontcg_first');
     ptcg.sets = [{ id: 'zzremote', name: 'Zz Remote', releaseDate: '2026/01/01', printedTotal: 1 }];
     const remote = await h.api<any>('GET', '/admin/catalog/remote-sets', { token: admin });
     expect(remote.status).toBe(200);
@@ -486,9 +499,14 @@ describe('E2E — P-PROMOS opción C (2.ª ronda): import de cartas desde un gru
     expect(all.status).toBe(202);
     expect(all.body.setsQueued).toBe(0);
     expect(await snapshot()).toBe(before);
-    expect((await h.api('POST', '/admin/catalog/refresh-variants', { token: admin, json: { setId: SET_EXT } })).status).toBeGreaterThanOrEqual(400);
+    // §MOTOR-CARTAS B7: el id `tcgcsv:<n>` se acepta, pero el resolver sigue sin recorrer un set de PROMOS.
+    const rv = await h.api<any>('POST', '/admin/catalog/refresh-variants', { token: admin, json: { setId: SET_EXT } });
+    expect(rv.status).toBeLessThan(300);
+    expect(rv.body.cardsProcessed).toBe(0);
+    expect(await snapshot()).toBe(before);
     const queue: string[] = await (h.app.get(CatalogSyncService) as any).localSetExternalIdsWithCards();
     expect(queue.some((id) => id.startsWith('tcgcsv:'))).toBe(false);
+    await catalogSource('tcgcsv');
   });
 
   it('PROMO-B5: el resolver de variantes NO recorre un set `tcgcsv:` (un `stamped` no pasa a `promo`)', async () => {
@@ -507,6 +525,7 @@ describe('E2E — P-PROMOS opción C (2.ª ronda): import de cartas desde un gru
       { id: 'mep-1', name: 'Meganium', number: '1', set: setBody },
       { id: 'mep-2', name: 'Otra', number: '2', set: setBody },
     ];
+    await catalogSource('pokemontcg_first');
     const snap = async () => JSON.stringify([(await cardsOfSet()).map((c) => [c.id, c.name]), (await productsOfSet()).map((p) => [p.id, p.cardId])]);
     const before = await snap();
     await h.prisma.auditLog.deleteMany({ where: { action: 'catalog.sync_claim', entityId: 'mep' } }); // AE-3: 1 sync por set cada 10 min; estado propio de la prueba
@@ -541,6 +560,7 @@ describe('E2E — P-PROMOS opción C (2.ª ronda): import de cartas desde un gru
     expect(ok.body.shadowed).toBeUndefined();
     expect(await h.prisma.card.count({ where: { externalId: `${otherExt}-1` } })).toBe(1);
     ptcg.sets = [];
+    await catalogSource('tcgcsv');
   });
 
   it('NO MEDIDO: el barrido de precios resuelve estos sets por pptSetId y escribe por productId (también el sello)', async () => {
