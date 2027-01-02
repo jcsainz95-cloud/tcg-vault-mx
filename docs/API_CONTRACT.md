@@ -405,4 +405,4 @@
 
 ## 3-6. D9, PSA-ACABADO, PROMOS-MASTERSET y AUTO ⇒ `DECISIONES.md` §MOVIDOS-CONTRATO
 Crédito en tienda: `API_CONTRACT_CREDITO_TIENDA.md` (`/users/me/store-credit`, `…/requests/:id/payout-method`, `/admin/buylist/:id/pay-credit`, `/admin/**/store-credit*`).
-Aparte: mesa `API_CONTRACT_BUYLIST_MESA.md`; celular `_CELULAR`, `_CONTACTO`; `_FICHA_CLIENTE`; flujo `_BUYLIST_FLUJO`; `_MARKETPLACE`; `_REPORTES`; `_REPORTES_A` (`/admin/reports/*`); `_REPORTES_TABLERO` (propuesto: `reports/finance/dashboard`); `_FOTO` (`/admin/photo/*`); `_FOTO_STOCK` (existencias, topes); `visitOrigin` `_ORIGEN`, `_BITACORA`, `_M5_VIVAS`, `_FOLIO_FICHA` (prefijo `API_CONTRACT`).
+Aparte: mesa `API_CONTRACT_BUYLIST_MESA.md`; celular `_CELULAR`, `_CONTACTO`; `_FICHA_CLIENTE`; flujo `_BUYLIST_FLUJO`; `_MARKETPLACE`; `_REPORTES`; `_REPORTES_A` (`/admin/reports/*`); `_REPORTES_TABLERO`, `_TABLERO_2` (`reports/months`, `reports/*/dashboard`); `_FOTO` (`/admin/photo/*`); `_FOTO_STOCK` (existencias, topes); `visitOrigin` `_ORIGEN`, `_BITACORA`, `_M5_VIVAS`, `_FOLIO_FICHA` (prefijo `API_CONTRACT`).
