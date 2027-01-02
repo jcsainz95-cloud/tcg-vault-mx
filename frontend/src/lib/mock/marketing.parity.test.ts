@@ -53,7 +53,13 @@ for (const m of SERVICE.matchAll(/this\.notMeasured\('(\w+)',\s*'([^']*)',\s*'(\
   e.sources.add(m[3]);
   e.reasons.add(constOf(m[4]));
 }
-for (const m of SERVICE.matchAll(/id: '(\w+)',\s*title: '([^']*)',\s*source: '(\w+)'/g)) {
+// §MKT.I: un título que cambia en `?day=` es una plantilla con ternario por `period.kind` (a1). El panel solo pide
+// semana y mes ⇒ se lee la rama que NO es `day`. Otra forma de plantilla no se reconoce y la tabla queda «sin título».
+const PANEL_SERVICE = SERVICE.replace(
+  /title: `((?:(?!\$\{)[^`'])*)\$\{period\.kind === 'day' \? '[^']*' : '([^']*)'\}((?:(?!\$\{)[^`'])*)`/g,
+  (_, pre: string, panel: string, post: string) => `title: '${pre}${panel}${post}'`,
+);
+for (const m of PANEL_SERVICE.matchAll(/id: '(\w+)',\s*title: '([^']*)',\s*source: '(\w+)'/g)) {
   const e = entry(m[1]);
   e.titles.add(m[2]);
   e.sources.add(m[3]);

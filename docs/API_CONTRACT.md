@@ -223,7 +223,7 @@
 
 #### §MKT.G · Pedidos pagados por anuncio, EXACTOS (única excepción a «< 5»; `DECISIONES.md` §MKT-PAGADOS)
 - **Auth** igual que `aggregates` (`@Public` + `MarketingApiTokenGuard`; 401/429; nunca 403); `no-store`; `MarketingAccessLog` `screen:'paid-orders'`.
-- **Query:** exactamente uno de `week`|`weekStart`|`month` (solo cerrados, como `aggregates`) o `day=YYYY-MM-DD` (día CDMX 00:00-23:59, hoy o anterior). 400: ninguno, dos, formato o fecha inexistente, `day` futuro, `from`/`to`/`preset`. Sin `pantalla`. `day` solo aquí: `aggregates`, panel y exports lo siguen rechazando.
+- **Query:** exactamente uno de `week`|`weekStart`|`month` (solo cerrados, como `aggregates`) o `day=YYYY-MM-DD` (día CDMX 00:00-23:59, hoy o anterior). 400: ninguno, dos, formato o fecha inexistente, `day` futuro, `from`/`to`/`preset`. Sin `pantalla`. `day` también en `aggregates` (solo cerrados, §MKT.I); panel y exports lo siguen rechazando.
 - **200** `{period:{kind,from,to,label}, timezone:'America/Mexico_City', utmMedium:'paid', measured, rows:[{utmContent:string|null, paidOrders:int, collectedCents:int}], totals:{paidOrders,collectedCents}}`. Sin más campos. Con `day`: `period:{kind:'day', from:day, to:day, complete}` (sin `label`); `measured` se evalúa del lunes de esa semana al `day`.
 - **Hoy** (`complete:false`): solo pedidos con `settledAt` anterior al último corte CDMX 00:00, 06:00, 12:00 o 18:00 (antes de las 06:00 ⇒ `rows:[]`). Día anterior: completo, `complete:true`. La suma de los 7 días cerrados = `weekStart` de esa semana, total y por `utmContent`.
 - **Límite:** los 60/h del token, compartidos con `aggregates`. `MarketingAccessLog.filters` `{period:day, kind:'day'}`.
@@ -236,6 +236,8 @@
 - **Anti-despeje** (`small_cells`): CONOCIDAS al planificar solo g1, b2 «Promoción» (≡ `totals`) y b3 solo-paid. b1 `fuente / paid` es celda normal (<5 ⇒ oculta, incógnita, puede ser tapadera). b3 mixta con `0 < total − paid < 5` se oculta.
 
 #### §MKT.H · Accesorios y mazos ⇒ `DECISIONES.md` §MOVIDOS-CONTRATO
+
+#### §MKT.I · `aggregates?pantalla=a|f&day=` (día CDMX cerrado, lista blanca) ⇒ `API_CONTRACT_MKT_DIA.md`
 
 ### measurement
 - POST `/admin/measurement/meta-test-event` · admin

@@ -17,10 +17,17 @@
  */
 import * as registry from '../src/modules/marketing/marketing-populations';
 import { MarketingAnalyticsService } from '../src/modules/marketing/marketing-analytics.service';
-import { resolvePaidOrdersPeriod, type MarketingPeriod, type MarketingScreen } from '../src/modules/marketing/marketing-period';
+import {
+  resolveAggregatesPeriod,
+  resolvePaidOrdersPeriod,
+  type MarketingAggregatesDay,
+  type MarketingPeriod,
+  type MarketingScreen,
+} from '../src/modules/marketing/marketing-period';
 import { MarketingPaidOrdersService } from '../src/modules/marketing/marketing-paid-orders.service';
 import type { Ga4ReportSpec } from '../src/modules/marketing/marketing-external-sources';
 import {
+  AUDIT_HIDDEN_VALUES,
   auditDetermined,
   auditDisclosure,
   type AuditCsRow,
@@ -644,4 +651,84 @@ describe('MKT-TL2 · 40 semillas fijas en febrero 2027 (mes + sus cuatro semanas
     }
     expect(bad).toEqual([]);
   }, 300_000);
+});
+
+// ──────────────────────────────── §MKT.I §6 · las cifras por día ────────────────────────────────
+
+/** Lo que `aggregates?day=` publica (pantallas a y f). El `label` de la auditoría es el día. */
+async function publishedDay(w: AuditWorld, day: string): Promise<AuditPeriod> {
+  const svc = serviceOf(w);
+  const period = resolveAggregatesPeriod({ day }, 'a', NOW) as MarketingAggregatesDay;
+  const tables = [];
+  for (const s of ['a', 'f'] as const) tables.push(...(await svc.screen(s, period, NOW, 'small_cells')).tables);
+  return { label: day, range: { from: day, to: day }, tables };
+}
+const FEB_ALL_DAYS = Array.from({ length: 28 }, (_, i) => `2027-02-${String(i + 1).padStart(2, '0')}`);
+const figure = (p: AuditPeriod, table: string, key: string, column: string): number => {
+  const t = p.tables.find((x) => x.id === table)!;
+  const v = t.rows.find((r) => Object.values(r)[0] === key)![column];
+  expect(typeof v).toBe('number');
+  return v as number;
+};
+/** Las cifras del invariante §5 (dinero en centavos). */
+const DAY_FIGURES: readonly [string, string, string, number][] = [
+  ['a1', 'Periodo actual', 'pedidos', 1],
+  ['a3', 'Solicitudes enviadas (generate_lead)', 'n', 1],
+  ['a3', 'Solicitudes enviadas (generate_lead)', 'mxn', 100],
+  ['a5', 'Compras (BD)', 'n', 1],
+  ['a6', 'Pagos iniciados', 'n', 1],
+  ['a6', 'De esos, pagados', 'n', 1],
+  ['f3', 'Pedidos pagados del periodo', 'pedidos', 1],
+];
+
+async function auditWithDays(w: AuditWorld, whole: readonly MarketingPeriod[], days: readonly string[], opts: Parameters<typeof auditDisclosure>[3] = {}) {
+  const ps = await Promise.all(whole.map((p) => published(w, p)));
+  const ds = await Promise.all(days.map((d) => publishedDay(w, d)));
+  const daysOf = whole.map((p) => ({ period: p.label, days: days.filter((d) => d >= p.from && d <= p.to) }));
+
+  // Por día solo salen totales: ninguna celda oculta y ninguna fila fuera de las aceptadas.
+  for (const d of ds) {
+    expect(d.tables.flatMap((t) => t.rows.map((r) => `${t.id}|${Object.values(r)[0]}`)).filter((k) => k.startsWith('a3'))).toEqual([
+      'a3|Solicitudes enviadas (generate_lead)',
+    ]);
+    expect(d.tables.map((t) => t.id)).toEqual(['a1', 'a2', 'a3', 'a5', 'a6', 'f3']);
+    expect(d.tables.flatMap((t) => t.rows.flatMap((r) => Object.values(r))).filter((v) => AUDIT_HIDDEN_VALUES.has(v))).toEqual([]);
+    // día a1 = a5 «Compras (BD)» = f3; lo pagado por anuncio del día no lo supera.
+    const a1 = figure(d, 'a1', 'Periodo actual', 'pedidos');
+    expect([figure(d, 'a5', 'Compras (BD)', 'n'), figure(d, 'f3', 'Pedidos pagados del periodo', 'pedidos')]).toEqual([a1, a1]);
+    const paid = await new MarketingPaidOrdersService(prismaOf(w) as never, serviceOf(w)).report(resolvePaidOrdersPeriod({ day: d.label }, NOW));
+    expect(paid.totals.paidOrders).toBeLessThanOrEqual(a1);
+  }
+  // Σ días = semana y Σ días = mes, en conteos y centavos.
+  for (const [i, p] of ps.entries()) {
+    const mine = ds.filter((d) => daysOf[i].days.includes(d.label));
+    for (const [table, key, column, scale] of DAY_FIGURES) {
+      const sum = mine.reduce((n, d) => n + Math.round(figure(d, table, key, column) * scale), 0);
+      expect([table, key, column, sum]).toEqual([table, key, column, Math.round(figure(p, table, key, column) * scale)]);
+    }
+  }
+  const without = auditDisclosure(w, ps, EQUATIONS, opts);
+  const withDays = auditDisclosure(w, [...ps, ...ds], EQUATIONS, { ...opts, daysOf });
+  return { without, withDays };
+}
+
+describe('MKT-DIA · con las cifras diarias no se despeja nada más (§MKT.I §6)', () => {
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])('semilla %i (2026-W41): mismos hallazgos y mismo X1 con días y sin días', async (seed) => {
+    const { without, withDays } = await auditWithDays(seeded(seed), [W41], W41_DAYS);
+    expect(withDays.findings).toEqual([]);
+    expect([...withDays.x1].sort()).toEqual([...without.x1].sort());
+  });
+
+  it.each([1001, 1002])('semilla %i (febrero 2027: mes, sus cuatro semanas y sus 28 días)', async (seed) => {
+    const opts = { monthOfWeeks: { month: FEB27.label, weeks: FEB_WEEKS.map((p) => p.label) } };
+    const { without, withDays } = await auditWithDays(seeded(seed, FEB_ALL_DAYS), [FEB27, ...FEB_WEEKS], FEB_ALL_DAYS, opts);
+    expect(withDays.findings).toEqual([]);
+    expect([...withDays.x1].sort()).toEqual([...without.x1].sort());
+  }, 120_000);
+
+  it('el mes con semanas partidas (enero 2027): Σ de sus 31 días = el mes', async () => {
+    const days = Array.from({ length: 31 }, (_, i) => `2027-01-${String(i + 1).padStart(2, '0')}`);
+    const { withDays } = await auditWithDays(seeded(7, days), [JAN27], days);
+    expect(withDays.findings).toEqual([]);
+  }, 120_000);
 });
