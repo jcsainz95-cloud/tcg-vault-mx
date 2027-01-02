@@ -289,6 +289,19 @@ export interface PurchasesDashboardResponse {
 }
 
 // ── GET /admin/reports/inventory/dashboard (staff) ──
+/** Fila de `reports/demand-gaps` (mismos nombres de campo). */
+export interface DashDemandRow {
+  key: string;
+  kind: 'card' | 'term' | 'pokemon';
+  cardId: string | null;
+  cardName: string;
+  setName: string | null;
+  finish: string | null;
+  imageSmallUrl: string | null;
+  signals: { kind: 'wishlist' | 'search'; count: number; unit: 'clientes' | 'personas'; windowDays: number | null; days?: number }[];
+  score: number;
+  lowSignal: boolean;
+}
 export type InventoryMetric = 'cost' | 'pieces' | 'stalePieces' | 'monthsOfInventory';
 export type InventoryLeadTitle =
   | { ruleId: 'inv.empty'; vars: Record<string, never> }
@@ -331,12 +344,12 @@ export interface InventoryDashboardResponse {
     pieceSeries: (number | null)[];
   }[];
   /** Antigüedad de HOY (`_RA` §6.2, respeta filtros). `valueCents: null` para operador. */
-  aging: { buckets: { key: '0_30' | '31_60' | '61_90' | '91_plus'; pieces: number; costCents: number | null; valueCents: number | null }[] };
+  aging: { buckets: { key: '0-30' | '31-60' | '61-90' | '91-180' | '181+'; pieces: number; costCents: number | null; valueCents: number | null }[] };
   /** Accesorios en existencia hoy (fuera del valor). */
   accessoryUnits: number;
   excluded: ['accessory'];
   /** Primeras filas de `reports/demand-gaps`; `null` para operador. */
-  demand: unknown[] | null;
+  demand: DashDemandRow[] | null;
   /** Filas por línea + `total`: a costo (dueño) o en piezas (operador) — ver `matrixUnit`. */
   matrix: DashMatrix<DashLine | 'total'>;
   matrixUnit: 'cents' | 'count';
