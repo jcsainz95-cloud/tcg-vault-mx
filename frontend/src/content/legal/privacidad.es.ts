@@ -24,6 +24,9 @@
  * ✏ 2026-12-30: `updatedAt` sube con la frase de medición de accesorios y mazos (sí del dueño, HECHOS.md); `version`
  * del aviso no cambia: lo que vuelve a preguntar es `measurement-disclosure.ts`.
  *
+ * ✏ 2027-01-02: crédito en tienda en §2, §3 (b, d) y §6, textos aprobados por el dueño; `version` no cambia
+ * (ningún formulario que registra consentimiento con ella cambia lo consentido).
+ *
  * Vive aquí y no en `messages/*.json` (§4.63.7): es largo, se valida palabra por palabra, no pasa
  * por la paridad de traducciones y no choca con las ramas que editan `messages/`.
  * Formato mínimo de los textos: `**negrita**` y `[marcador]`.
@@ -103,7 +106,7 @@ export const PROVISIONAL_FISCAL_TEXT =
 export const privacyNoticeEs: LegalDocument = {
   version: '0.8-provisional-2026-12-09',
   pendingOwnerData: ['razonSocial', 'rfc', 'domicilio'],
-  updatedAt: '30 de diciembre de 2026',
+  updatedAt: '2 de enero de 2027',
   measurementDisclosure: MEASUREMENT_DISCLOSURE,
   title: 'Aviso de privacidad integral — TCG HUNT',
   sections: [
@@ -133,7 +136,8 @@ export const privacyNoticeEs: LegalDocument = {
             '**Si compras sin cuenta:** correo, nombre de quien recibe, teléfono y dirección (también si recoges en persona, para coordinar la entrega).',
             '**Al pagar:** **no recibimos ni guardamos los datos de tu tarjeta**; los capturas directamente en el formulario de nuestro procesador de pagos, Stripe. Solo conservamos la marca de la tarjeta y sus últimos 4 dígitos.',
             '**Si pides factura:** RFC, nombre o razón social, régimen fiscal, uso de CFDI, código postal y correo de facturación.',
-            '**Si nos vendes cartas:** tu **CLABE** interbancaria y tu **nombre legal** (para pagarte a tu nombre) y, cuando el monto lo requiere, **imagen de tu INE por ambos lados**.',
+            '**Si nos vendes cartas:** tu **CLABE** interbancaria y tu **nombre legal** (para pagarte a tu nombre; la CLABE se pide aunque elijas cobrar en crédito en tienda) y, cuando el monto lo requiere, **imagen de tu INE por ambos lados**.',
+            '**Si eliges cobrar en crédito en tienda:** tu **saldo de crédito** y el **historial de sus movimientos** (abonos, usos, devoluciones y ajustes, con su fecha, monto y el pedido o la solicitud de venta relacionados).',
             '**Si pides que te avisemos cuando un producto vuelva:** tu correo.',
             '**Si te registras para el Card Show o te preinscribes a un torneo:** tu correo y tu tipo de interés (asistir, vender o patrocinar); y, para la preinscripción al torneo, el nombre del jugador, el Player ID y, si el jugador es menor de edad, el consentimiento de su padre, madre o tutor.',
             '**Si te registras como vendedor o patrocinador del Card Show:** nombre, apellidos, celular, correo y nombre de tu negocio (y, si lo eliges, el juego que vendes), para contactarte sobre mesas o patrocinio del Card Show.',
@@ -156,9 +160,9 @@ export const privacyNoticeEs: LegalDocument = {
           type: 'list',
           items: [
             'a) Crear y administrar tu cuenta y tu acceso.',
-            'b) Procesar tus compras, cobrarlas a través de Stripe y enviarte confirmaciones.',
+            'b) Procesar tus compras, cobrarlas a través de Stripe o con tu crédito en tienda y enviarte confirmaciones.',
             'c) Guardar tus cartas en tu bóveda y entregarte tus pedidos y retiros a domicilio.',
-            'd) Cotizar, recibir, verificar y **pagarte por SPEI** las cartas que nos vendes.',
+            'd) Cotizar, recibir, verificar y **pagarte** las cartas que nos vendes (por SPEI o en crédito en tienda, según elijas), y administrar tu saldo de crédito y sus movimientos.',
             'e) Verificar tu identidad cuando nos vendes por encima de cierto monto y cotejarla con la dirección de recolección o entrega, para prevenir fraudes.',
             'f) Atender reembolsos, aclaraciones y lo que nos escribas a soporte.',
             'g) Emitir tus facturas (CFDI) cuando las pidas, y cumplir obligaciones fiscales y legales.',
@@ -273,7 +277,7 @@ export const privacyNoticeEs: LegalDocument = {
           type: 'list',
           items: [
             '**Imagen de la INE:** la borramos **180 días** después de que se cierre tu última venta con nosotros, si no tienes otra abierta.',
-            '**Datos de tu cuenta:** mientras tengas cuenta. Si pides borrarla, la eliminamos; si ya hiciste operaciones, **anonimizamos** tus datos de contacto y borramos tus direcciones, datos de factura, CLABE e INE, y **conservamos** solo los registros de tus compras y ventas (incluida la dirección de entrega, datos fiscales y la CLABE cifrada de esas operaciones) **por el plazo que exigen las disposiciones fiscales aplicables**.',
+            '**Datos de tu cuenta:** mientras tengas cuenta. Si pides borrarla, la eliminamos; si ya hiciste operaciones, **anonimizamos** tus datos de contacto y borramos tus direcciones, datos de factura, CLABE e INE, y **conservamos** solo los registros de tus compras y ventas (incluida la dirección de entrega, datos fiscales y la CLABE cifrada de esas operaciones) y los movimientos de tu crédito en tienda **por el plazo que exigen las disposiciones fiscales aplicables**.',
             '**Pedidos sin cuenta y solicitudes que no se cerraron:** los conservamos mientras sean necesarios para atender aclaraciones y cumplir obligaciones legales; publicaremos aquí el plazo concreto.',
             '**Card Show y torneo:** el correo del registro de avisos lo conservamos hasta que te des de baja; los datos de preinscripción al torneo, el tiempo necesario para gestionar tu participación y cumplir obligaciones legales (publicaremos aquí el plazo concreto).',
             '**Medición (solo si la aceptaste):** Google Analytics guarda los datos de visitas y compras **14 meses** y después los borra. En nuestros servidores, los identificadores de Google y de Meta de tu navegador se borran a los **7 días**. Con tu pedido o tu solicitud de venta guardamos tu elección y, si aceptaste la analítica, de qué publicación llegaste, por el mismo plazo que ese pedido o solicitud. Meta conserva lo que recibe según su propio aviso. Los plazos de las cookies están en el punto 8.',

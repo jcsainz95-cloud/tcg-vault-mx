@@ -44,7 +44,8 @@ describe('824 · párrafo «Lista de deseos» literal de PROJECT §WSH.5', () =>
     // ✏ 2026-12-08: sube con la finalidad «Avisos de próximos Card Show» y su baja (§4, Card Show E2).
     // ✏ 2026-12-09: sube con vendedor/patrocinador en «Avísame» (§CS-RECUPERA CSR-20): celular, nombre y negocio.
     // ✏ 2026-12-30: solo la fecha, por la frase de medición de accesorios y mazos (la versión no cambia).
+    // ✏ 2027-01-02: solo la fecha, por el crédito en tienda (la versión no cambia).
     expect(privacyNoticeEs.version).toBe('0.8-provisional-2026-12-09');
-    expect(privacyNoticeEs.updatedAt).toBe('30 de diciembre de 2026');
+    expect(privacyNoticeEs.updatedAt).toBe('2 de enero de 2027');
   });
 });
