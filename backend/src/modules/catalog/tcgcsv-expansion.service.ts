@@ -14,6 +14,7 @@ import { CardProductResolverService, normalizeCardNumber } from './card-product-
 import { candidateSetKey } from './set-search-key.service';
 import { exceedsFieldLimits, isTcgcsvOrigin, tcgcsvCardExternalId, tcgcsvSetExternalId } from './tcgcsv-card-name';
 import {
+  catalogCardName,
   contentKeyFromProduct,
   eraLetters,
   EXPANSION_MIN_NUMBERED,
@@ -148,7 +149,8 @@ export class TcgcsvExpansionService {
       try {
         const products = await this.tcgcsv.getCardProducts(g.groupId);
         if (!hasExpansionShape(g.name, products)) continue;
-        if (products.filter((p) => (p.number ?? '').trim() !== '').length < EXPANSION_MIN_NUMBERED) continue;
+        // 20 CARTAS (números distintos): varios productos del mismo número son una carta (Mega Evolution Energies trae 20 de 16).
+        if (new Set(products.filter((p) => (p.number ?? '').trim() !== '').map((p) => normalizeCardNumber(p.number!))).size < EXPANSION_MIN_NUMBERED) continue;
         let doubt: string[] | null = floor == null ? ['no_floor'] : isRenewedPublishedOn(g.publishedOn) ? ['published_on_renewed'] : null;
         if (!doubt) {
           const identity = await evaluateGroupIdentity(this.prisma, g, products);
@@ -291,7 +293,7 @@ export class TcgcsvExpansionService {
     const res = { setId: set.id, created: 0, updated: 0, skipped: [] as { productId: number; reason: string }[] };
     for (const [number, candidates] of byNumber) {
       const p = pickBaseProduct(candidates);
-      const name = cardNameFromProduct(p.name, p.number);
+      const name = catalogCardName(cardNameFromProduct(p.name, p.number), p.cardType);
       if (name === '' || exceedsFieldLimits({ name, number, rarity: p.rarity })) {
         res.skipped.push({ productId: p.productId, reason: name === '' ? 'empty_name' : 'field_too_long' });
         continue;

@@ -152,6 +152,21 @@ export function pickBaseProduct<T extends { productId: number; name: string }>(p
   return [...products].sort((a, b) => rank(a) - rank(b) || a.productId - b.productId)[0];
 }
 
+const ENERGY_NAME = / \[?([GRWLPFDM])\]? Energy$/;
+/**
+ * Nombre de carta como lo escribe el catálogo: TCGCSV abrevia el tipo en las energías especiales («Nitro R Energy») y
+ * escribe «Nidoran F/M» sin el signo. Solo esos dos casos; el resto queda igual.
+ */
+export function catalogCardName(name: string, cardType: string | null | undefined): string {
+  if (name === 'Nidoran F') return 'Nidoran♀';
+  if (name === 'Nidoran M') return 'Nidoran♂';
+  const letter = ENERGY_NAME.exec(name);
+  const type = letter ? ENERGY_LETTERS[letter[1]] : null;
+  // Solo si el «Card Type» confirma la letra: «Nitro R Energy» es `Special Fire Energy`.
+  if (!type || !(cardType ?? '').includes(`${type} Energy`)) return name;
+  return name.replace(ENERGY_NAME, ` ${type} Energy`);
+}
+
 export const expansionSetName = (groupName: string): string => stripEraPrefix(groupName);
 
 /** Hoy en CDMX, `yyyy/MM/dd` (mismo formato que `releaseDate`). */

@@ -22,7 +22,7 @@ import {
 // de ESTRUCTURA sin el arreglo del prefijo (P-46) que la de PRECIO sí tenía.
 import { releaseTcgcsvRow, resolveTcgcsvGroupForSet, scoreGroupCandidates, type GroupCandidate, type RetainedPriceRow } from '../pricing/providers/tcgcsv-group-match';
 import { priorRefKey, priorTcgcsvRefKeys } from '../pricing/providers/tcgcsv-prior-refs';
-import { isTcgcsvOrigin } from './tcgcsv-card-name';
+import { isTcgcsvPromoSet } from './tcgcsv-card-name';
 import { planCardLinks } from './card-link-plan';
 import { promoGroupFor } from './promo-set-groups';
 import { PromoSetProductsService } from './promo-set-products.service';
@@ -145,12 +145,12 @@ export class CardProductResolverService {
   } | null> {
     const set = await this.prisma.cardSet.findUnique({
       where: { id: localSetId },
-      select: { id: true, name: true, pptSetId: true, externalId: true, series: true, releaseDate: true, printedTotal: true, cardGroupId: true, cardGroupVia: true },
+      select: { id: true, name: true, pptSetId: true, externalId: true, series: true, releaseDate: true, printedTotal: true, cardGroupId: true, cardGroupVia: true, tcgcsvKind: true },
     });
     if (!set) return null;
-    // P-PROMOS (§5.12): los sets `tcgcsv:` los puebla SU importador (cartas, sellos y precios por productId). Este
+    // P-PROMOS (§5.12) y §MOTOR-CARTAS B7: los sets `tcgcsv:` de PROMOS los puebla SU importador (cartas, sellos y precios por productId). Este
     // resolver uniría por número y pisaría un `CardProduct stamped` como `promo` ⇒ NO los recorre (refresh-variants).
-    if (isTcgcsvOrigin(set.externalId)) return null;
+    if (isTcgcsvPromoSet(set)) return null;
 
     const resolved = await this.resolveGroup(set, opts.groups);
     if (resolved == null) return null;

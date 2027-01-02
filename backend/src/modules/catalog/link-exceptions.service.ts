@@ -12,7 +12,6 @@ import { CardLinkRepairService, LINK_REPAIR_GATE_NAMESPACE, LINK_REPAIR_MANUAL_C
 import { countsInUnlinkedCards, nextAutoLinkRun, piecesBySet, unlinkedBySet, untryableReason, utcDayStart, type UnlinkedSetRow } from './auto-link-stats';
 import { TcgcsvGroupsCache } from './tcgcsv-groups-cache';
 import { candidateForGroup, resolveTcgcsvGroupForSet, scoreGroupCandidates, type GroupCandidate } from '../pricing/providers/tcgcsv-group-match';
-import { isTcgcsvOrigin } from './tcgcsv-card-name';
 import { FinishReviewService } from './finish-review.service';
 import { safeErrorTag } from '../shipments/guest-mail-link';
 
@@ -138,13 +137,13 @@ export class LinkExceptionsService {
    * `b3Published` (variantes ya con referencia TCGCSV) y `b3Held` (variantes enlazadas aún sin referencia TCGCSV = retenidas por §12.1).
    * La vía sale de la MISMA función del resolver sobre el `listGroups` cacheado (0 llamadas); sin caché, de la vía del último intento.
    */
-  private async b3States(): Promise<Map<string, { published: number; held: number; groupId: number | null; set: { id: string; name: string; externalId: string } }>> {
-    const out = new Map<string, { published: number; held: number; groupId: number | null; set: { id: string; name: string; externalId: string } }>();
+  private async b3States(): Promise<Map<string, { published: number; held: number; groupId: number | null; set: { id: string; name: string; externalId: string; tcgcsvKind: string | null } }>> {
+    const out = new Map<string, { published: number; held: number; groupId: number | null; set: { id: string; name: string; externalId: string; tcgcsvKind: string | null } }>();
     const sets = await this.prisma.cardSet.findMany({
       where: { OR: [{ cardGroupVia: null }, { cardGroupVia: { not: 'confirmed' } }] },
-      select: { id: true, name: true, externalId: true, pptSetId: true, series: true, releaseDate: true, cardGroupId: true, cardGroupVia: true },
+      select: { id: true, name: true, externalId: true, pptSetId: true, tcgcsvKind: true, series: true, releaseDate: true, cardGroupId: true, cardGroupVia: true },
     });
-    const cand = sets.filter((x) => !isTcgcsvOrigin(x.externalId) && untryableReason(x) === null);
+    const cand = sets.filter((x) => untryableReason(x) === null);
     if (cand.length === 0) return out;
     // §14.3(iii): se ESPERA el veredicto (la 1.ª lectura con caché fría = la 2.ª); solo si el proveedor falla se cae a la vía del último intento.
     let groups = this.groupsCache.peek();
@@ -199,7 +198,7 @@ export class LinkExceptionsService {
     }
     for (const x of cand) {
       if (!b3.has(x.id)) continue;
-      const st = { published: published.get(x.id)?.size ?? 0, groupId: b3Group.get(x.id) ?? null, held: held.get(x.id)?.size ?? 0, set: { id: x.id, name: x.name, externalId: x.externalId } };
+      const st = { published: published.get(x.id)?.size ?? 0, groupId: b3Group.get(x.id) ?? null, held: held.get(x.id)?.size ?? 0, set: { id: x.id, name: x.name, externalId: x.externalId, tcgcsvKind: x.tcgcsvKind } };
       if (st.published > 0 || st.held > 0) out.set(x.id, st);
     }
     return out;
@@ -214,7 +213,7 @@ export class LinkExceptionsService {
     const b3Only = [...b3.values()].filter((x) => !have.has(x.set.id));
     const b3Totals = b3Only.length ? await this.prisma.card.groupBy({ by: ['setId'], where: { setId: { in: b3Only.map((x) => x.set.id) } }, _count: { _all: true } }) : [];
     const totalOf = new Map(b3Totals.map((t) => [t.setId, t._count._all]));
-    const rows: UnlinkedSetRow[] = [...unlinkedRows, ...b3Only.map((x) => ({ setId: x.set.id, name: x.set.name, externalId: x.set.externalId, unlinked: 0, total: totalOf.get(x.set.id) ?? 0 }))];
+    const rows: UnlinkedSetRow[] = [...unlinkedRows, ...b3Only.map((x) => ({ setId: x.set.id, name: x.set.name, externalId: x.set.externalId, tcgcsvKind: x.set.tcgcsvKind, unlinked: 0, total: totalOf.get(x.set.id) ?? 0 }))];
     const setMeta = await this.prisma.cardSet.findMany({
       where: { id: { in: rows.map((r) => r.setId) } },
       select: { id: true, series: true, releaseDate: true, cardGroupId: true, cardGroupVia: true },
@@ -314,7 +313,7 @@ export class LinkExceptionsService {
    * liga y precia el set en la misma llamada. 404 set · 422 `GROUP_NOT_FOUND` · 429 (1 por set cada 10 min) · 503 `UPSTREAM_ERROR` (no persiste nada).
    */
   async confirm(setId: string, groupId: number, user: { id: string; role: Role }): Promise<ConfirmResult> {
-    const set = await this.prisma.cardSet.findUnique({ where: { id: setId }, select: { id: true, cardGroupId: true, cardGroupVia: true, externalId: true } });
+    const set = await this.prisma.cardSet.findUnique({ where: { id: setId }, select: { id: true, cardGroupId: true, cardGroupVia: true, externalId: true, tcgcsvKind: true } });
     if (!set) throw BusinessException.notFound();
     // El grupo debe existir en `listGroups` (no hace falta que sea candidato): caché ≤ 24 h; si no está, UNA relectura antes de decir que no existe.
     let groups;

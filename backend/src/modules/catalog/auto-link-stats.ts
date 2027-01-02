@@ -1,5 +1,5 @@
 import { PrismaService } from '../../prisma/prisma.service';
-import { isTcgcsvOrigin } from './tcgcsv-card-name';
+import { isTcgcsvPromoSet } from './tcgcsv-card-name';
 import { promoGroupFor } from './promo-set-groups';
 
 /** Cartas sin ningún `CardProduct`, por set (consulta LOCAL, una sola). */
@@ -7,6 +7,7 @@ export interface UnlinkedSetRow {
   setId: string;
   name: string;
   externalId: string;
+  tcgcsvKind: string | null;
   unlinked: number;
   total: number;
 }
@@ -16,23 +17,23 @@ export async function unlinkedBySet(prisma: Pick<PrismaService, '$queryRaw'>): P
   // (FILTER + HAVING), ≈ 2× más lento a ~24 000 cartas (medido: 67 ms → 30 ms en caliente; `sync-status` se consulta por sondeo desde M2).
   return prisma.$queryRaw<UnlinkedSetRow[]>`
     WITH linked AS (SELECT DISTINCT "cardId" FROM "CardProduct")
-    SELECT s."id" AS "setId", s."name", s."externalId",
+    SELECT s."id" AS "setId", s."name", s."externalId", s."tcgcsvKind",
            (COUNT(*) - COUNT(l."cardId"))::int AS "unlinked",
            COUNT(*)::int AS "total"
     FROM "Card" c JOIN "CardSet" s ON s."id" = c."setId"
     LEFT JOIN linked l ON l."cardId" = c."id"
-    GROUP BY s."id", s."name", s."externalId"
+    GROUP BY s."id", s."name", s."externalId", s."tcgcsvKind"
     HAVING COUNT(*) > COUNT(l."cardId")`;
 }
 
 /** Sets con ≥ 1 carta y TODAS ligadas (candidatos al barrido de acabados de §10.2). Consulta local, una pasada. */
-export async function fullyLinkedSets(prisma: Pick<PrismaService, '$queryRaw'>): Promise<{ setId: string; name: string; externalId: string }[]> {
-  return prisma.$queryRaw<{ setId: string; name: string; externalId: string }[]>`
+export async function fullyLinkedSets(prisma: Pick<PrismaService, '$queryRaw'>): Promise<{ setId: string; name: string; externalId: string; tcgcsvKind: string | null }[]> {
+  return prisma.$queryRaw<{ setId: string; name: string; externalId: string; tcgcsvKind: string | null }[]>`
     WITH linked AS (SELECT DISTINCT "cardId" FROM "CardProduct")
-    SELECT s."id" AS "setId", s."name", s."externalId"
+    SELECT s."id" AS "setId", s."name", s."externalId", s."tcgcsvKind"
     FROM "Card" c JOIN "CardSet" s ON s."id" = c."setId"
     LEFT JOIN linked l ON l."cardId" = c."id"
-    GROUP BY s."id", s."name", s."externalId"
+    GROUP BY s."id", s."name", s."externalId", s."tcgcsvKind"
     HAVING COUNT(*) = COUNT(l."cardId")`;
 }
 
@@ -48,15 +49,15 @@ export function isNotInProviderSet(name: string): boolean {
 }
 
 /** Motivo fijo (sin llamar a nadie) por el que la tanda NO intenta un set; `null` = reparable por el job. */
-export function untryableReason(set: { name: string; externalId: string }): 'tcgcsv_source' | 'promo_route' | 'not_in_provider' | null {
-  if (isTcgcsvOrigin(set.externalId)) return 'tcgcsv_source';
+export function untryableReason(set: { name: string; externalId: string; tcgcsvKind?: string | null }): 'tcgcsv_source' | 'promo_route' | 'not_in_provider' | null {
+  if (isTcgcsvPromoSet({ externalId: set.externalId, tcgcsvKind: set.tcgcsvKind })) return 'tcgcsv_source';
   if (promoGroupFor(set.externalId)) return 'promo_route';
   if (isNotInProviderSet(set.name)) return 'not_in_provider';
   return null;
 }
 
 /** Cartas sin ligar que SÍ cuentan en el contador (excluye `tcgcsv_source` y `not_in_provider`, que salen aparte y sin botón). */
-export function countsInUnlinkedCards(set: { name: string; externalId: string }): boolean {
+export function countsInUnlinkedCards(set: { name: string; externalId: string; tcgcsvKind?: string | null }): boolean {
   const r = untryableReason(set);
   return r !== 'tcgcsv_source' && r !== 'not_in_provider';
 }

@@ -6,7 +6,7 @@ import { AuditService } from '../audit/audit.service';
 import { BusinessException } from '../../common/business.exception';
 import { isSchedulerDisabled } from '../../config/test-env';
 import { CardProductResolverService } from './card-product-resolver.service';
-import { isTcgcsvOrigin, SET_ID_PATTERN } from './tcgcsv-card-name';
+import { isSyncableSetId, isTcgcsvPromoSet } from './tcgcsv-card-name';
 import { isNotInProviderSet } from './auto-link-stats';
 import { safeErrorTag } from '../shipments/guest-mail-link';
 import { BudgetExhaustedError, CircuitOpenError, DeadlineError, TcgcsvCallBudget } from './tcgcsv-call-budget';
@@ -250,7 +250,7 @@ export class CardLinkRepairService implements OnApplicationBootstrap, OnModuleDe
     const unlinkedBy = await this.prisma.card.groupBy({ by: ['setId'], where: { cardProducts: { none: {} } }, _count: { _all: true } });
     const ids = unlinkedBy.map((g) => g.setId);
     const [sets, attempts, noGroup, recent] = await Promise.all([
-      this.prisma.cardSet.findMany({ where: { id: { in: ids } }, select: { id: true, externalId: true } }),
+      this.prisma.cardSet.findMany({ where: { id: { in: ids } }, select: { id: true, externalId: true, tcgcsvKind: true } }),
       this.prisma.auditLog.groupBy({ by: ['entityId'], where: { action: ACTION, entityId: { in: ids } }, _max: { createdAt: true } }),
       // «Sin grupo» vigente: último intento con ese motivo en los últimos 7 días (luego se reintenta: el grupo puede aparecer).
       this.prisma.auditLog.findMany({
@@ -271,7 +271,7 @@ export class CardLinkRepairService implements OnApplicationBootstrap, OnModuleDe
         failures.set(a.entityId, f);
       } else closed.add(a.entityId);
     }
-    const ext = new Map(sets.map((x) => [x.id, x.externalId]));
+    const promoOrigin = new Set(sets.filter((x) => isTcgcsvPromoSet(x)).map((x) => x.id));
     const lastAttempt = new Map<string, Date>();
     for (const a of attempts) if (a.entityId && a._max.createdAt) lastAttempt.set(a.entityId, a._max.createdAt);
     const lastNoGroup = new Map<string, NotLinkableReason>();
@@ -282,7 +282,7 @@ export class CardLinkRepairService implements OnApplicationBootstrap, OnModuleDe
     const notLinkable: { setId: string; unlinked: number; reason: NotLinkableReason }[] = [];
     for (const g of unlinkedBy) {
       const unlinked = g._count._all;
-      if (isTcgcsvOrigin(ext.get(g.setId))) notLinkable.push({ setId: g.setId, unlinked, reason: 'tcgcsv_source' });
+      if (promoOrigin.has(g.setId)) notLinkable.push({ setId: g.setId, unlinked, reason: 'tcgcsv_source' });
       else if (lastNoGroup.has(g.setId)) notLinkable.push({ setId: g.setId, unlinked, reason: lastNoGroup.get(g.setId)! });
       else repairable.push({ setId: g.setId, unlinked });
     }
@@ -450,7 +450,7 @@ export class CardLinkRepairService implements OnApplicationBootstrap, OnModuleDe
    * `runForSet` (misma NAMESPACE, llave `sync:<setId>`). Devuelve el id del reclamo para devolverlo si el proveedor falla.
    */
   async claimSync(externalSetId: string, actorUserId: string): Promise<string> {
-    if (!SET_ID_PATTERN.test(externalSetId)) throw BusinessException.validation('VALIDATION_ERROR', 'Invalid setId format');
+    if (!isSyncableSetId(externalSetId)) throw BusinessException.validation('VALIDATION_ERROR', 'Invalid setId format');
     const now = Date.now();
     let claimId = '';
     const wait = await this.prisma.$transaction(async (tx) => {
@@ -500,13 +500,13 @@ export class CardLinkRepairService implements OnApplicationBootstrap, OnModuleDe
     const blank = (name: string): LinkRepairSetResult => ({
       setId, name, linked: 0, collisions: 0, conflicts: 0, omitted: [], notLinkable: null, priced: 0, groupUsed: null, reason: null, availableAgainAt: null, nextAttemptAt: null, piecesCorrected: 0, piecesExcluded: [], examples: [], held: 0, finishesAdded: 0, samples: [], linkedCardIds: [],
     });
-    const set = await this.prisma.cardSet.findUnique({ where: { id: setId }, select: { name: true, externalId: true } });
+    const set = await this.prisma.cardSet.findUnique({ where: { id: setId }, select: { name: true, externalId: true, tcgcsvKind: true } });
     if (!set) return { ...blank(setId), error: 'not_found' };
     const res = blank(set.name);
     try {
-      const r = isTcgcsvOrigin(set.externalId) ? null : await this.resolver.resolveCardProductsForSet(setId, { onlyUnlinked: true, budget: ctx?.budget, groups: ctx?.groups, maxLinks: ctx?.maxLinks, finishBudget: ctx?.finishBudget });
+      const r = isTcgcsvPromoSet(set) ? null : await this.resolver.resolveCardProductsForSet(setId, { onlyUnlinked: true, budget: ctx?.budget, groups: ctx?.groups, maxLinks: ctx?.maxLinks, finishBudget: ctx?.finishBudget });
       if (!r) {
-        if (isTcgcsvOrigin(set.externalId)) {
+        if (isTcgcsvPromoSet(set)) {
           res.notLinkable = 'tcgcsv_source';
           res.reason = 'tcgcsv_source';
         } else {

@@ -15,7 +15,7 @@ import { priorRefKey, priorTcgcsvRefKeys } from '../pricing/providers/tcgcsv-pri
 import { CardProductResolverService, normalizeCardNumber } from './card-product-resolver.service';
 import { CardLinkRepairService, LINK_REPAIR_GATE_NAMESPACE } from './card-link-repair.service';
 import { planCardLinks } from './card-link-plan';
-import { isTcgcsvOrigin } from './tcgcsv-card-name';
+import { isTcgcsvPromoSet } from './tcgcsv-card-name';
 import { TcgcsvGroupsCache } from './tcgcsv-groups-cache';
 import { AutoLinkPriceGate } from '../pricing/auto-link-price-gate.service';
 
@@ -84,10 +84,10 @@ export class CardLinkConfirmService {
 
   /** Candidatos por carta SIN enlace que el plan NO liga solo (nombre/número en conflicto). Solo lectura local + payload del grupo. */
   private async compute(setId: string): Promise<{ items: CardToConfirm[]; derived: DerivedCardProduct[]; groupId: number | null; via: string | null; set: { id: string; externalId: string } }> {
-    const set = await this.prisma.cardSet.findUnique({ where: { id: setId }, select: { id: true, externalId: true } });
+    const set = await this.prisma.cardSet.findUnique({ where: { id: setId }, select: { id: true, externalId: true, tcgcsvKind: true } });
     if (!set) throw BusinessException.notFound();
     const empty = { items: [], derived: [], groupId: null, via: null, set };
-    if (isTcgcsvOrigin(set.externalId)) return empty;
+    if (isTcgcsvPromoSet(set)) return empty;
     let groupId: number | null;
     let via: string | null = null;
     let derived: DerivedCardProduct[];

@@ -1,0 +1,405 @@
+/**
+ * §MOTOR-CARTAS lote 1 — criterios C1-C10 de `docs/API_CONTRACT_MOTOR_CARTAS.md` contra la app y Postgres reales, SIN red:
+ * TCGCSV sale de un fixture recortado (descarga 2027-01-02, `test/fixtures/motor-cartas/`) y cualquier `fetch` fuera de
+ * localhost falla. Usa una base PROPIA (se crea y se borra aquí): el piso de `groupId` depende de qué sets existen y la
+ * base compartida de la suite lo contaminaría.
+ */
+import { execFileSync } from 'child_process';
+import * as fs from 'fs';
+import * as path from 'path';
+import { PrismaClient } from '@prisma/client';
+import { E2EHarness } from './helpers/e2e-app';
+import { E2E_USERS } from '../../prisma/e2e-fixtures';
+import { TcgcsvHttpClient } from '../../src/modules/pricing/providers/tcgcsv-http.client';
+import { CatalogSyncService } from '../../src/modules/catalog/catalog-sync.service';
+import { TcgcsvExpansionService } from '../../src/modules/catalog/tcgcsv-expansion.service';
+import { CardProductResolverService } from '../../src/modules/catalog/card-product-resolver.service';
+import { CatalogStaleAlertService } from '../../src/modules/catalog/catalog-stale-alert.service';
+import { CatalogAutoStateService } from '../../src/modules/catalog/catalog-auto-state.service';
+import { CatalogImageRepairService } from '../../src/modules/catalog/catalog-image-repair.service';
+import { CatalogContentKeyBackfillService } from '../../src/modules/catalog/catalog-content-key-backfill.service';
+import { SetValueService } from '../../src/modules/catalog/set-value.service';
+import { untryableReason } from '../../src/modules/catalog/auto-link-stats';
+import { PromoCollectionLinkService } from '../../src/modules/catalog/promo-collection-link.service';
+import { PriceIngestJobService } from '../../src/jobs/price-ingest.service';
+import { SetPriceSyncJobService } from '../../src/jobs/set-price-sync.service';
+import { MAIL_PORT, MailPort } from '../../src/modules/mail/mail.port';
+import { deriveNumberParts } from '../../src/common/card-order';
+import { normalizeRarity } from '../../src/common/rarity-catalog';
+import { normalizeMatchText } from '../../src/common/card-version';
+import { tcgcsvSubTypeToFinish } from '../../src/modules/pricing/pricing.types';
+
+jest.setTimeout(180_000);
+
+const FIX = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/motor-cartas/tcgcsv-2027-01-02.json'), 'utf8'));
+const ME5 = 24688;
+const ME6 = 24831;
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+const numberOf = (p: any): string | undefined => p.extendedData?.find((e: any) => e.name === 'Number')?.value?.split('/')[0].replace(/^0+/, '');
+
+/** Fuente simulada y mutable: lo que TCGCSV «publica» en cada prueba. */
+let source: { groups: any[]; products: Record<number, any[]>; prices: Record<number, any[]>; down: boolean };
+let ptcgCalls = 0;
+
+function resetSource(): void {
+  source = { groups: clone(FIX.groupList), products: {}, prices: {}, down: false };
+  for (const [gid, v] of Object.entries<any>(FIX.groups)) {
+    source.products[Number(gid)] = clone(v.products);
+    source.prices[Number(gid)] = clone(v.prices);
+  }
+  source.products[FIX.energyGroup.groupId] = clone(FIX.energyGroup.products);
+  // La semilla de promos de producción (24451) siempre se intenta en el barrido.
+  addGroup(24451, 'ME: Mega Evolution Promo', '2026-01-01T00:00:00', 3, 'semilla');
+}
+
+const letters = (i: number): string => String.fromCharCode(65 + (i % 26), 65 + Math.floor(i / 26));
+
+/** Grupo inventado con forma de expansión: `n` cartas numeradas, todas con nombre que no existe en ningún set. */
+function addGroup(groupId: number, name: string, publishedOn: string, n: number, tag = name): void {
+  source.groups.push({ groupId, name, abbreviation: null, publishedOn });
+  source.products[groupId] = Array.from({ length: n }, (_x, i) => ({
+    productId: groupId * 1000 + i + 1,
+    name: `Carta Inventada ${tag} ${letters(i)}`,
+    extendedData: [
+      { name: 'Number', value: `${String(i + 1).padStart(3, '0')}/100` },
+      { name: 'Rarity', value: 'Common' },
+      { name: 'Card Type', value: 'Grass' },
+      { name: 'HP', value: '60' },
+      { name: 'Attack 1', value: `[G] Golpe Inventado ${i + 1} (10)` },
+    ],
+  }));
+  source.prices[groupId] = source.products[groupId].map((p) => ({ productId: p.productId, subTypeName: 'Normal', marketPrice: 1 }));
+}
+
+const BASE_DB = process.env.DATABASE_URL!;
+const OWN_DB = 'e2e_motor_cartas';
+
+describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
+  let h: E2EHarness;
+  let admin: string;
+  const mails: unknown[] = [];
+  const envSunset = process.env.POKEMONTCG_SUNSET_DATE;
+
+  beforeAll(async () => {
+    const owner = new PrismaClient({ datasources: { db: { url: BASE_DB } } });
+    await owner.$executeRawUnsafe(`DROP DATABASE IF EXISTS ${OWN_DB} WITH (FORCE)`);
+    await owner.$executeRawUnsafe(`CREATE DATABASE ${OWN_DB}`);
+    await owner.$disconnect();
+    const url = new URL(BASE_DB);
+    url.pathname = `/${OWN_DB}`;
+    process.env.DATABASE_URL = url.toString();
+    execFileSync('npx', ['prisma', 'migrate', 'deploy'], { cwd: path.join(__dirname, '../..'), env: process.env, stdio: 'pipe' });
+
+    resetSource();
+    jest.spyOn(TcgcsvHttpClient.prototype as any, 'getJson').mockImplementation(async (...a: any[]) => {
+      if (source.down) throw new Error('TCGCSV caído (simulado)');
+      const p = String(a[0]);
+      if (/\/3\/groups$/.test(p)) return { success: true, errors: [], results: clone(source.groups) };
+      const m = /\/3\/(\d+)\/(products|prices)$/.exec(p);
+      if (!m) throw new Error(`ruta TCGCSV no prevista: ${p}`);
+      return { success: true, errors: [], results: clone(source[m[2] as 'products' | 'prices'][Number(m[1])] ?? []) };
+    });
+    const real = globalThis.fetch;
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async (input: any, init?: any) => {
+      const u = String(input?.url ?? input);
+      if (/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(u)) return real(input, init);
+      if (u.includes('api.pokemontcg.io')) ptcgCalls += 1;
+      throw new Error(`sin internet en la suite: ${u}`);
+    });
+    h = await E2EHarness.create();
+    admin = await h.login(E2E_USERS.admin.email, E2E_USERS.admin.password);
+    const port = h.app.get<MailPort>(MAIL_PORT) as any;
+    for (const k of Object.getOwnPropertyNames(Object.getPrototypeOf(port))) {
+      if (k !== 'constructor' && typeof port[k] === 'function') jest.spyOn(port, k).mockImplementation(async (...a: unknown[]) => void mails.push(a));
+    }
+  });
+
+  afterAll(async () => {
+    await h?.close();
+    jest.restoreAllMocks();
+    if (envSunset === undefined) delete process.env.POKEMONTCG_SUNSET_DATE;
+    else process.env.POKEMONTCG_SUNSET_DATE = envSunset;
+    process.env.DATABASE_URL = BASE_DB;
+    const owner = new PrismaClient({ datasources: { db: { url: BASE_DB } } });
+    await owner.$executeRawUnsafe(`DROP DATABASE IF EXISTS ${OWN_DB} WITH (FORCE)`);
+    await owner.$disconnect();
+  });
+
+  const dial = (key: string, value: unknown) =>
+    h.prisma.configSetting.upsert({ where: { key }, create: { key, valueJson: value as never }, update: { valueJson: value as never } });
+
+  /** Catálogo vacío + el set de la era anterior que fija el piso (ME04, de pokemontcg.io, ligado a su grupo). */
+  async function baseCatalog(): Promise<void> {
+    await h.prisma.$executeRawUnsafe('TRUNCATE "CardSet", "AuditLog" CASCADE');
+    await h.prisma.configSetting.deleteMany({ where: { key: { startsWith: 'catalog.' } } });
+    await dial('catalog_sync_from_date', '2026/01/01');
+    await dial('catalog_source', 'tcgcsv');
+    resetSource();
+    const f = FIX.floorSet;
+    await h.prisma.cardSet.create({
+      data: { externalId: f.id, name: f.name, series: f.series, releaseDate: f.releaseDate, printedTotal: f.printedTotal, ptcgoCode: f.ptcgoCode, cardGroupId: f.groupId, cardGroupVia: 'auto', pptSetId: String(f.groupId) },
+    });
+  }
+
+  /** Un set como lo habría dejado pokemontcg.io (archivo público recortado). */
+  async function archiveSet(id: 'me5' | 'me6', groupId?: number): Promise<string> {
+    const a = FIX.archive[id];
+    const set = await h.prisma.cardSet.create({
+      data: { externalId: a.set.id, name: a.set.name, series: a.set.series, releaseDate: a.set.releaseDate, printedTotal: a.set.printedTotal, ptcgoCode: a.set.ptcgoCode, ...(groupId ? { cardGroupId: groupId, cardGroupVia: 'auto', pptSetId: String(groupId) } : {}) },
+    });
+    const pid = new Map<string, number>();
+    if (groupId) for (const p of source.products[groupId]) {
+      const n = numberOf(p);
+      if (n && (!pid.has(n) || pid.get(n)! > p.productId)) pid.set(n, p.productId);
+    }
+    await h.prisma.card.createMany({
+      data: a.cards.map((c: any) => ({ externalId: c.id, setId: set.id, name: c.name, number: c.number, numberSort: deriveNumberParts(c.number).numberSort, rarity: c.rarity, rarityCanonical: normalizeRarity(c.rarity), supertype: c.supertype, tcgplayerId: pid.has(c.number) ? String(pid.get(c.number)) : null })),
+    });
+    return set.id;
+  }
+
+  const expand = (now = new Date('2027-01-02T12:00:00Z')) => h.app.get(TcgcsvExpansionService).run({ actor: { kind: 'system', job: 'catalog-metadata-sync' }, now });
+  const sweep = async () => {
+    const svc = h.app.get(CatalogSyncService);
+    await svc.syncAll({ actor: { kind: 'system', job: 'catalog-metadata-sync' } });
+    await svc.awaitSyncAll(150_000);
+    return svc.getSyncStatus();
+  };
+  const setOf = (gid: number) => h.prisma.cardSet.findUnique({ where: { externalId: `tcgcsv:${gid}` }, include: { sealedGroups: true, cards: { include: { cardProducts: true } } } });
+  const counts = async () => ({ sets: await h.prisma.cardSet.count(), cards: await h.prisma.card.count() });
+
+  it('C1: sin me5 ni me6, el barrido diario crea exactamente esas dos expansiones', async () => {
+    await baseCatalog();
+    const status = await sweep();
+    const created = await h.prisma.cardSet.findMany({ where: { tcgcsvKind: 'expansion' }, orderBy: { externalId: 'asc' } });
+    // 24461 (Mega Evolution Energies) trae 20 productos numerados pero 16 cartas; 24955 no trae ninguna.
+    expect(created.map((s) => s.externalId)).toEqual([`tcgcsv:${ME5}`, `tcgcsv:${ME6}`]);
+    expect(status.summary!.expansions!.map((r) => [r.groupId, r.status])).toEqual([[ME5, 'imported'], [ME6, 'imported']]);
+    for (const [gid, id] of [[ME5, 'me5'], [ME6, 'me6']] as const) {
+      const a = FIX.archive[id];
+      const set = (await setOf(gid))!;
+      expect([set.name, set.series === null ? null : set.series, set.releaseDate, set.printedTotal, set.ptcgoCode, set.game]).toEqual(
+        [a.set.name, a.set.series, a.set.releaseDate, a.set.printedTotal, a.set.ptcgoCode, 'pokemon'],
+      );
+      expect(set.sealedGroups.map((g) => [g.tcgplayerGroupId, g.kind])).toEqual([[gid, 'set_main']]);
+      expect(set.cards.map((c) => c.number).sort()).toEqual(a.cards.map((c: any) => c.number).sort());
+      for (const ref of a.cards) {
+        const card = set.cards.find((c) => c.number === ref.number)!;
+        expect([ref.number, normalizeMatchText(card.name), card.rarityCanonical, card.supertype]).toEqual([ref.number, normalizeMatchText(ref.name), normalizeRarity(ref.rarity), ref.supertype]);
+        const bases = card.cardProducts.filter((p) => p.kind === 'set_base' || p.kind === 'other').map((p) => p.tcgplayerProductId);
+        const want = [...new Set(source.prices[gid].filter((r) => bases.includes(r.productId)).map((r) => tcgcsvSubTypeToFinish(r.subTypeName)!))].sort();
+        expect([ref.number, [...card.availableFinishes].sort()]).toEqual([ref.number, want]);
+      }
+      expect(await h.prisma.priceReference.count({ where: { card: { setId: set.id } } })).toBeGreaterThan(0);
+    }
+    expect(ptcgCalls).toBe(0);
+  });
+
+  it('C3: la segunda corrida no crea nada; un grupo que crece de 25 a 60 suma 35 y no borra', async () => {
+    await baseCatalog();
+    addGroup(24900, 'ME9: Expansión Inventada', '2026-12-01T00:00:00', 25);
+    const first = await expand();
+    expect(first.find((r) => r.groupId === 24900)).toMatchObject({ status: 'imported', created: 25 });
+    const before = await counts();
+    expect((await expand()).reduce((n, r) => n + r.created, 0)).toBe(0);
+    expect(await counts()).toEqual(before);
+    const ids = (await setOf(24900))!.cards.map((c) => c.id).sort();
+    source.groups = source.groups.filter((g) => g.groupId !== 24900);
+    addGroup(24900, 'ME9: Expansión Inventada', '2026-12-01T00:00:00', 60);
+    expect((await expand()).find((r) => r.groupId === 24900)).toMatchObject({ created: 35 });
+    const after = (await setOf(24900))!.cards.map((c) => c.id);
+    expect(after).toHaveLength(60);
+    expect(ids.every((id) => after.includes(id))).toBe(true);
+  });
+
+  it('C4: viejo, deck, promo, 19 cartas o salida futura no entran; el día de salida con 20, sí', async () => {
+    await baseCatalog();
+    source.groups = [];
+    addGroup(1000, 'ME: Grupo Viejo', '2027-01-02T00:00:00', 30);
+    addGroup(24901, 'ME: Battle Deck Inventado', '2026-12-01T00:00:00', 30);
+    addGroup(24902, 'ME: Black Star Promo Inventado', '2026-12-01T00:00:00', 30);
+    addGroup(24903, 'ME9: Casi Completa', '2026-12-01T00:00:00', 19);
+    addGroup(24904, 'ME10: Futura Inventada', '2027-01-10T00:00:00', 20);
+    expect(await expand()).toEqual([]);
+    expect(await h.prisma.cardSet.count({ where: { tcgcsvKind: 'expansion' } })).toBe(0);
+    expect((await expand(new Date('2027-01-10T18:00:00Z'))).map((r) => [r.groupId, r.status, r.created])).toEqual([[24904, 'imported', 20]]);
+  });
+
+  it('C2: con me5 y me6 ya cargados (ligados o sin ligar) no se crea ni un set ni una carta', async () => {
+    for (const linked of [true, false]) {
+      await baseCatalog();
+      await archiveSet('me5', linked ? ME5 : undefined);
+      await archiveSet('me6', linked ? ME6 : undefined);
+      const before = await counts();
+      const rows = await expand();
+      expect(rows.filter((r) => r.status !== 'covered')).toEqual([]);
+      expect(await counts()).toEqual(before);
+    }
+  });
+
+  it('C5: en pokemontcg_first, un set de pokemontcg.io equivalente a una expansión ya importada no se crea', async () => {
+    await baseCatalog();
+    await expand();
+    await dial('catalog_source', 'pokemontcg_first');
+    const svc = h.app.get(CatalogSyncService) as any;
+    const before = await counts();
+    const a = FIX.archive.me5;
+    const out = await svc.importSet({ id: a.set.id, name: a.set.name, series: a.set.series, releaseDate: a.set.releaseDate, printedTotal: a.set.printedTotal, total: a.cards.length, ptcgoCode: a.set.ptcgoCode });
+    expect(out).toMatchObject({ outcome: 'noop', cardsUpserted: 0 });
+    expect(await counts()).toEqual(before);
+  });
+
+  it('C6: con pokemontcg.io apagado, ningún camino lo llama, nada falla por eso y no sale ningún correo', async () => {
+    await baseCatalog();
+    process.env.POKEMONTCG_SUNSET_DATE = '2020-01-01';
+    await dial('catalog_source', 'pokemontcg_first');
+    await archiveSet('me5', ME5);
+    ptcgCalls = 0;
+    mails.length = 0;
+    const svc = h.app.get(CatalogSyncService);
+    const state = h.app.get(CatalogAutoStateService);
+    const status = await sweep();
+    expect(status.summary!.setsFailed).toBe(0);
+    expect(await state.getLastSuccessAt()).not.toBeNull();
+    await svc.sync('me4');
+    await svc.sync(undefined, '2026/01/01');
+    await svc.backfill(5);
+    await svc.remoteSets();
+    await h.app.get(CatalogImageRepairService).run('manual');
+    await h.app.get(SetPriceSyncJobService).run();
+    await h.app.get(PriceIngestJobService).run('me5');
+    await h.app.get(CatalogContentKeyBackfillService).run();
+    const imp = await h.api('POST', '/admin/catalog/import-tcgcsv-set', { token: admin, json: { groupId: 24451 } });
+    expect(imp.status).toBe(200);
+    expect(ptcgCalls).toBe(0);
+    expect(mails).toEqual([]);
+    delete process.env.POKEMONTCG_SUNSET_DATE;
+  });
+
+  it('C7: TCGCSV caído no escribe nada, cuenta como error y avisa solo pasadas 48 h', async () => {
+    await baseCatalog();
+    await sweep();
+    const state = h.app.get(CatalogAutoStateService);
+    const ok = (await state.getLastSuccessAt())!;
+    const before = await counts();
+    source.down = true;
+    mails.length = 0;
+    await expect(sweep()).rejects.toThrow(/termino con errores/);
+    expect(await counts()).toEqual(before);
+    expect(await state.getLastSuccessAt()).toBe(ok);
+    const alert = h.app.get(CatalogStaleAlertService);
+    expect(await alert.check(new Date(Date.parse(ok) + 47 * 3_600_000))).toBe('fresh');
+    expect(mails).toEqual([]);
+    await h.prisma.user.updateMany({ where: { email: E2E_USERS.admin.email }, data: { isOwner: true, emailVerified: true } });
+    expect(await alert.check(new Date(Date.parse(ok) + 49 * 3_600_000))).toBe('sent');
+    expect(mails.length).toBeGreaterThan(0);
+  });
+
+  it('C8: la expansión nueva funciona como cualquier set (y no es destino de promo)', async () => {
+    await baseCatalog();
+    await expand();
+    const me6 = (await setOf(ME6))!;
+    const me5 = (await setOf(ME5))!;
+    // portada: la más reciente
+    expect((await h.app.get(SetValueService).resolveFeaturedSet())!.id).toBe(me6.id);
+    // Master Set y filtros por set, por fecha
+    const master = await h.api<any>('GET', '/admin/inventory/master-sets', { token: admin });
+    expect(master.status).toBe(200);
+    expect(master.text).toContain(me5.id);
+    const sets = await h.api<any>('GET', '/buylist/sets');
+    const names: string[] = (sets.body.data ?? sets.body).map((x: any) => x.name);
+    expect(names.slice(0, 2)).toEqual(['Delta Reign', 'Pitch Black']);
+    // buscador por «número/total» y pegar lista
+    const card = me5.cards.find((c) => c.number === '4')!;
+    const found = await h.api<any>('GET', `/buylist/cards?q=${encodeURIComponent('4/84')}`);
+    expect(found.text).toContain(card.id);
+    const pasted = await h.api<any>('POST', '/decks-meta/paste', { json: { text: `1 ${card.name} PBL 4` } });
+    expect(pasted.text).toContain(card.id);
+    // autoenlace: es un set intentable; un set de promos `tcgcsv:` no
+    expect(untryableReason(me5)).toBeNull();
+    expect(untryableReason({ name: 'x', externalId: 'tcgcsv:1', tcgcsvKind: 'promo' })).toBe('tcgcsv_source');
+    // no es set de promos: es DESTINO de liga para una promo con el mismo contenido
+    const promo = await h.prisma.cardSet.create({ data: { externalId: 'tcgcsv:99999', name: 'Promos Inventadas', tcgcsvKind: 'promo' } });
+    const pc = await h.prisma.card.create({ data: { externalId: 'tcgcsv:1-promo', setId: promo.id, name: card.name, number: '1', contentKey: card.contentKey } });
+    await h.app.get(PromoCollectionLinkService).recompute();
+    expect((await h.prisma.promoCollectionLink.findUnique({ where: { promoCardId: pc.id } }))?.expansionSetId).toBe(me5.id);
+    // resolver y barrido diario de precios recorren la expansión
+    const res = await h.app.get(CardProductResolverService).resolveCardProductsForSet(me5.id);
+    expect(res).not.toBeNull();
+    await h.prisma.priceReference.deleteMany({ where: { card: { setId: me5.id } } });
+    await h.app.get(PriceIngestJobService).run(me5.externalId);
+    expect(await h.prisma.priceReference.count({ where: { card: { setId: me5.id } } })).toBeGreaterThan(0);
+  });
+
+  it('C9: dos cartas iguales salvo el origen reciben el mismo precio, cotización, tope y revisión', async () => {
+    await baseCatalog();
+    addGroup(24910, 'ME9: Gemela Nueva', '2026-12-01T00:00:00', 20, 'gemela');
+    addGroup(24911, 'ME: Gemela Vieja', '2026-12-01T00:00:00', 0);
+    // mismas cartas y mismas entradas de precio, otros productId; el grupo viejo queda por debajo del piso para el import
+    source.groups = source.groups.filter((g) => g.groupId !== 24911);
+    source.groups.push({ groupId: 100, name: 'ME: Gemela Vieja', abbreviation: null, publishedOn: '2026-12-01T00:00:00' });
+    source.products[100] = source.products[24910].map((p, i) => ({ ...clone(p), productId: 100_000 + i }));
+    const priceBoth = (usd: number) => {
+      for (const g of [24910, 100]) source.prices[g] = source.products[g].map((p) => ({ productId: p.productId, subTypeName: 'Normal', marketPrice: usd }));
+    };
+    priceBoth(10);
+    // carta «de pokemontcg.io»: existe antes, la precia el mismo resolver
+    const old = await h.prisma.cardSet.create({ data: { externalId: 'zz9', name: 'Gemela Previa', series: 'Mega Evolution', releaseDate: '2020/01/01', cardGroupId: 100, cardGroupVia: 'auto', pptSetId: '100' } });
+    const oldCard = await h.prisma.card.create({ data: { externalId: 'zz9-1', setId: old.id, name: 'Carta Inventada gemela AA', number: '1', rarity: 'Common', rarityCanonical: normalizeRarity('Common'), supertype: 'Pokémon' } });
+    const resolver = h.app.get(CardProductResolverService);
+    await resolver.resolveCardProductsForSet(old.id);
+    const snapshot = () => h.prisma.priceReference.findMany({ where: { cardId: oldCard.id }, select: { id: true, priceMxnCents: true, finish: true, source: true }, orderBy: { id: 'asc' } });
+    const previous = await snapshot();
+    expect(previous.length).toBeGreaterThan(0);
+
+    // corrida de expansiones: nace la gemela y NINGÚN precio previo cambia
+    await expand();
+    const fresh = (await setOf(24910))!;
+    const newCard = fresh.cards.find((c) => c.number === '1')!;
+    expect(await snapshot()).toEqual(previous);
+
+    const pieces: Record<string, string> = {};
+    for (const [k, cardId] of [['old', oldCard.id], ['new', newCard.id]] as const) {
+      const piece = await h.prisma.inventoryItem.create({ data: { folio: `MC-${k}`, cardId, productType: 'raw', rawCondition: 'NM', finish: 'normal', ownerType: 'platform', status: 'listed', acquisitionType: 'compra', acquisitionCostCents: 100 } });
+      pieces[k] = piece.id;
+    }
+    const measure = async (k: 'old' | 'new') => {
+      const cardId = k === 'old' ? oldCard.id : newCard.id;
+      const listing = await h.api<any>('GET', `/catalog/listings/${pieces[k]}`);
+      const quote = await h.api<any>('POST', '/buylist/quote', { json: { cardId, productType: 'raw', rawCondition: 'NM', finish: 'normal' } });
+      const refs = await h.prisma.priceReference.findMany({ where: { cardId }, select: { priceMxnCents: true, priceUsdCents: true, finish: true, source: true, refKind: true, isManualOverride: true }, orderBy: [{ capturedDate: 'asc' }, { finish: 'asc' }, { source: 'asc' }] });
+      const cases = await h.prisma.priceReviewCase.findMany({ where: { cardId }, select: { axis: true, status: true, finish: true, proposedMxnCents: true, baselineMxnCents: true, jumpFactorMilli: true }, orderBy: [{ axis: 'asc' }, { finish: 'asc' }] });
+      const strip = (b: any) => { const { cardId: _c, productId: _p, ...rest } = b ?? {}; return rest; };
+      return { sale: [listing.status, listing.body?.displayPriceCents ?? null], quote: [quote.status, strip(quote.body)], refs, cases };
+    };
+    const ingest = h.app.get(PriceIngestJobService);
+    // primer precio (sin referencia previa)
+    const first = [await measure('old'), await measure('new')];
+    expect(first[1]).toEqual(first[0]);
+    expect(first[0].sale[1]).toEqual(expect.any(Number));
+    // salto anómalo ×300 contra la referencia de AYER (la de hoy se sobreescribiría sin base contra la cual medir)
+    await h.prisma.priceReference.updateMany({ where: { cardId: { in: [oldCard.id, newCard.id] } }, data: { capturedDate: new Date(Date.now() - 86_400_000) } });
+    priceBoth(3000);
+    await ingest.run(old.externalId);
+    await ingest.run(fresh.externalId);
+    const second = [await measure('old'), await measure('new')];
+
+    expect(second[1]).toEqual(second[0]);
+  });
+
+  it('C10: la migración deja `game=pokemon` y el catálogo público no expone ni cambia por los campos nuevos', async () => {
+    await baseCatalog();
+    await archiveSet('me5', ME5);
+    expect((await h.prisma.cardSet.findMany()).every((s) => s.game === 'pokemon')).toBe(true);
+    const sql = fs.readFileSync(path.join(__dirname, '../../prisma/migrations/20270131000000_cardset_game_tcgcsv_kind/migration.sql'), 'utf8');
+    expect(sql).not.toMatch(/\b(DROP|DELETE|TRUNCATE)\b/i);
+    const card = await h.prisma.card.findFirstOrThrow({ where: { number: '4' } });
+    await h.prisma.inventoryItem.create({ data: { folio: 'MC-c10', cardId: card.id, productType: 'raw', rawCondition: 'NM', finish: 'normal', ownerType: 'platform', status: 'listed', listPriceCents: 1000, acquisitionType: 'compra', acquisitionCostCents: 100 } });
+    for (const url of ['/catalog/sets', '/catalog/cards', '/catalog/facets', '/buylist/sets']) {
+      const res = await h.api('GET', url);
+      expect([url, res.status]).toEqual([url, 200]);
+      expect(res.text).toContain('Pitch Black');
+      expect(res.text).not.toMatch(/"(game|tcgcsvKind)"/);
+    }
+  });
+});

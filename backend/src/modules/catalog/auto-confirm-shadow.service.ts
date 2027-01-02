@@ -8,7 +8,6 @@ import { TcgcsvCatalogClient } from '../pricing/providers/tcgcsv-singles.provide
 import type { TcgcsvGroupRef } from '../pricing/pricing.types';
 import { resolveTcgcsvGroupForSet, scoreGroupCandidates } from '../pricing/providers/tcgcsv-group-match';
 import { TcgcsvCallBudget } from './tcgcsv-call-budget';
-import { isTcgcsvOrigin } from './tcgcsv-card-name';
 import { unlinkedBySet, untryableReason, utcDayStart } from './auto-link-stats';
 import { AC_ECHO_MAX_AGE_DAYS, AC_HIGH_VALUE_DEFAULT_CENTS, evaluateAutoConfirm, type AcEcho, type AcGroupData, type AcVerdict } from './auto-confirm-verdict';
 
@@ -98,9 +97,9 @@ export class AutoConfirmShadowService {
     const only = onlySetIds ? new Set(onlySetIds) : null;
     const sets = await this.prisma.cardSet.findMany({
       where: { OR: [{ cardGroupVia: null }, { cardGroupVia: { not: 'confirmed' } }] },
-      select: { id: true, name: true, externalId: true, pptSetId: true, series: true, releaseDate: true, cardGroupId: true, cardGroupVia: true },
+      select: { id: true, name: true, externalId: true, pptSetId: true, tcgcsvKind: true, series: true, releaseDate: true, cardGroupId: true, cardGroupVia: true },
     });
-    const cand = sets.filter((s) => !isTcgcsvOrigin(s.externalId) && untryableReason(s) === null && (!only || only.has(s.id)));
+    const cand = sets.filter((s) => untryableReason(s) === null && (!only || only.has(s.id)));
     if (cand.length === 0) return [];
     const unl = new Map((await unlinkedBySet(this.prisma)).map((r) => [r.setId, r.unlinked]));
     const waiting: { id: string; unlinked: number; via: string | null }[] = [];
@@ -180,7 +179,7 @@ export class AutoConfirmShadowService {
   async evaluateSet(setId: string, groups: readonly TcgcsvGroupRef[], budget: TcgcsvCallBudget, ctx: { unlinked?: number; via?: string | null; record?: boolean } = {}): Promise<AcVerdict> {
     const set = await this.prisma.cardSet.findUniqueOrThrow({
       where: { id: setId },
-      select: { id: true, name: true, externalId: true, pptSetId: true, series: true, releaseDate: true, cardGroupId: true, cardGroupVia: true, cards: { select: { id: true, name: true, number: true, tcgplayerId: true, availableFinishes: true } } },
+      select: { id: true, name: true, externalId: true, pptSetId: true, tcgcsvKind: true, series: true, releaseDate: true, cardGroupId: true, cardGroupVia: true, cards: { select: { id: true, name: true, number: true, tcgplayerId: true, availableFinishes: true } } },
     });
     const ids = new Set<number>(scoreGroupCandidates(set, groups, AUTO_CONFIRM_SHADOW_MAX_CANDIDATES).map((c) => c.groupId));
     if (set.cardGroupId != null) ids.add(set.cardGroupId);

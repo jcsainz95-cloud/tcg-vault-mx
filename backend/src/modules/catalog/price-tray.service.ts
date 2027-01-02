@@ -65,7 +65,7 @@ export class PriceTrayService {
     const latest = new Map<string, { createdAt: Date; after: Record<string, unknown> }>();
     for (const v of verdictRows) if (v.entityId && !latest.has(v.entityId)) latest.set(v.entityId, { createdAt: v.createdAt, after: (v.after ?? {}) as Record<string, unknown> });
     const sets = latest.size
-      ? await this.prisma.cardSet.findMany({ where: { id: { in: [...latest.keys()] } }, select: { id: true, name: true, externalId: true, cardGroupVia: true } })
+      ? await this.prisma.cardSet.findMany({ where: { id: { in: [...latest.keys()] } }, select: { id: true, name: true, externalId: true, tcgcsvKind: true, cardGroupVia: true } })
       : [];
     const rows: (TrayRow & { ageAt: number })[] = [];
     const groupSetIds = new Set<string>();

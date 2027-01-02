@@ -4,6 +4,7 @@ import { AuditService } from '../audit/audit.service';
 import { CATALOG_AUTO_KEYS, CatalogAutoStateService } from './catalog-auto-state.service';
 import { backtestBlackStarGate, inferPromoLinks } from './promo-collection-link';
 import { PTCG_PROMO_GROUPS } from './promo-set-groups';
+import { isTcgcsvPromoSet } from './tcgcsv-card-name';
 
 /** Candado consultivo del recalculo de la liga (un solo escritor; sin espera). Valor propio en el censo de claves. */
 export const PROMO_LINK_LOCK_KEY = 91_130_104;
@@ -52,9 +53,10 @@ export class PromoCollectionLinkService {
 
   async recompute(): Promise<PromoLinksSummary | null> {
     const promoExternal = PTCG_PROMO_GROUPS.map((g) => g.ptcgSetId);
-    const sets = await this.prisma.cardSet.findMany({ select: { id: true, externalId: true } });
-    const isPromoSet = (ext: string) => promoExternal.includes(ext) || ext.startsWith('tcgcsv:');
-    const promoSetIds = new Set(sets.filter((s) => isPromoSet(s.externalId)).map((s) => s.id));
+    const sets = await this.prisma.cardSet.findMany({ select: { id: true, externalId: true, tcgcsvKind: true } });
+    // §MOTOR-CARTAS B7: una expansión `tcgcsv:` es destino de liga como cualquier otra.
+    const isPromoSet = (s: (typeof sets)[number]) => promoExternal.includes(s.externalId) || isTcgcsvPromoSet(s);
+    const promoSetIds = new Set(sets.filter((s) => isPromoSet(s)).map((s) => s.id));
     const cards = await this.prisma.card.findMany({
       where: { OR: [{ setId: { in: [...promoSetIds] } }, { contentKey: { not: null } }] },
       select: { id: true, setId: true, contentKey: true },

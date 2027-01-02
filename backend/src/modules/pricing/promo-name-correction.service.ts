@@ -2,7 +2,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { CardProductKind, Finish, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { runSerializable } from '../../common/serializable-retry';
-import { isTcgcsvOrigin } from '../catalog/tcgcsv-card-name';
+import { isTcgcsvPromoSet } from '../catalog/tcgcsv-card-name';
 import { promoGroupFor } from '../catalog/promo-set-groups';
 import { FinishReconciler } from '../catalog/finish-reconciler.service';
 import { AuditService } from '../audit/audit.service';
@@ -36,11 +36,11 @@ export class PromoNameCorrectionService {
   async run(): Promise<{ corrected: number }> {
     const rows = await this.prisma.cardProduct.findMany({
       where: { kind: 'promo', sourceGroupId: null, OR: PROPER_NAME_WORDS.map((w) => ({ name: { contains: w, mode: 'insensitive' as const } })) },
-      select: { id: true, cardId: true, tcgplayerProductId: true, name: true, card: { select: { set: { select: { externalId: true } } } } },
+      select: { id: true, cardId: true, tcgplayerProductId: true, name: true, card: { select: { set: { select: { externalId: true, tcgcsvKind: true } } } } },
       orderBy: { tcgplayerProductId: 'asc' },
     });
     const candidates = rows.filter(
-      (r) => classifyCardProductKind(r.name) === 'set_base' && !isTcgcsvOrigin(r.card.set.externalId) && !promoGroupFor(r.card.set.externalId),
+      (r) => classifyCardProductKind(r.name) === 'set_base' && !isTcgcsvPromoSet(r.card.set) && !promoGroupFor(r.card.set.externalId),
     );
     const cardIds: string[] = [];
     for (const c of candidates) {
