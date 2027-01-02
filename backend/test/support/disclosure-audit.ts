@@ -404,6 +404,8 @@ export function auditDisclosure(
   equations: readonly AuditEquation[],
   opts: {
     monthOfWeeks?: { month: string; weeks: readonly string[] };
+    /** §MKT.I §6: añade T (semana o mes = Σ sus días publicados por `aggregates?day=`) en las tablas que salgan en ambos. */
+    daysOf?: readonly { period: string; days: readonly string[] }[];
     /**
      * X3 (§MKT.H.14): columnas que el atacante conoce por fuera del panel (el contador público del torneo ⇒ `b5.torneo`). Sus
      * celdas son CONSTANTES aunque salgan ocultas; lo que se audita es que, aun así, nada más se despeje.
@@ -495,13 +497,14 @@ export function auditDisclosure(
       );
     }
     const mw = opts.monthOfWeeks;
-    if (mw) {
-      const month = ctxs.get(mw.month)!;
-      const weeks = mw.weeks.map((w) => ctxs.get(w)!);
+    const wholes = [...(mw ? [{ whole: mw.month, parts: mw.weeks }] : []), ...(opts.daysOf ?? []).map((d) => ({ whole: d.period, parts: d.days }))];
+    for (const { whole, parts } of wholes) {
+      const total = ctxs.get(whole)!;
+      const pieces = parts.map((p) => ctxs.get(p)!);
       for (const [t, spec] of Object.entries(AUDIT_TABLES)) {
-        if (![month, ...weeks].every((c) => measured(c, t))) continue;
-        for (const k of month.oracle.get(t)!.keys()) {
-          for (const col of Object.values(spec.parts).flat()) push(cell(month, t, k, col, allUnknown), weeks.flatMap((w) => cell(w, t, k, col, allUnknown)));
+        if (![total, ...pieces].every((c) => measured(c, t))) continue;
+        for (const k of total.oracle.get(t)!.keys()) {
+          for (const col of Object.values(spec.parts).flat()) push(cell(total, t, k, col, allUnknown), pieces.flatMap((w) => cell(w, t, k, col, allUnknown)));
         }
       }
     }

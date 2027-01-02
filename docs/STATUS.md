@@ -132,9 +132,9 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2027-01-01 · §MKT.G `paid-orders?day=` + «Atribución» (visita `paid` gana; contrato `a5ce3fc`) · rama `claude/project-thread-ltqwty`, sin push · atribución pendiente qa + seguridad-lead
-- Hecho: día CDMX; hoy solo hasta el corte de 6 h (`complete:false`, `PAID_ORDERS_OPEN_DAY=true`). Una sola `effectiveOrigin` (pedidos y solicitudes); rótulo g1 «Pedidos de anuncio pagado (utm_medium=paid)»; auditor con segunda implementación y `visit*`. Sin migración ni backfill.
-- Medido (Postgres/Redis propios, Node 22): `npm test` 12363/12363; integración `marketing|enum-query|lectura|origen-visita` 1393/1393; tsc y lint 0; auditoría 200 semillas W41 + 40 feb limpia; 6/6 mutaciones rojas y restauradas. NO MEDIDO: integración completa, CI, Node 24, producción.
+## Backend (backend) — 2027-01-02 · §MKT.I `aggregates?day=` (contrato `5794dc0`) · rama `claude/project-thread-ltqwty`, sin push · pendiente qa + seguridad-lead
+- Hecho: `resolveAggregatesPeriod` (solo `aggregates`); lista blanca `DAY_ALLOWED` al final de `screen()`; `final`/`notFinalReasons`; auditor con días (`daysOf`). Sin migración. Previo §MKT.G (`day` en `paid-orders`, visita `paid` gana) sin cambios.
+- Medido (Postgres/Redis propios, Node 22): jest 12409/12409; integración `marketing|enum-query|lectura` 1403/1403; tsc y lint 0; 11/11 mutaciones rojas. NO MEDIDO: integración completa, CI, Node 24, GA4 real, producción. Para arquitecto (MKTD-Q2): con medición `off`, f3 de un día puede salir `measured:false` aunque la semana mida (`originMeasured`).
 - ABIERTO previos: §SURTIDO (`ee67eb6`; `::seed`, tope 188 por ratificar); `ivaReport` de la tienda, pedido devuelto entero ⇒ neto −1600; NL-S2..S6, L3-S-2, L3-S-5, QA-L3-2; `versions[]` liga/patrón sin ancla; `GET …/master-sets` cuenta patrón/español en `totalPieces`.
 
 ## Frontend (frontend) — 2026-12-31 · **§SURTIDO** en rama `claude/project-thread-r26iyf`, unida con production `7f05e75` · **§FOTOS-TIENDA** publicada (PR 247)

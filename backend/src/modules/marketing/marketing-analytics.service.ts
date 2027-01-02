@@ -12,7 +12,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { OrderStatus, ProductType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SalesAnalyticsService } from '../sales-analytics/sales-analytics.service';
-import { addDays, daysBetween, isoWeekday, mxRange, type Ymd } from '../sales-analytics/sales-period';
+import { addDays, daysBetween, isoWeekday, mxRange, todayMx, type Ymd } from '../sales-analytics/sales-period';
 // v1.102⟨mkt-fase2⟩ (§MKT.H.9): f1/f3/g1 con Fase 2 y la lectura de GA4 / Search Console.
 import { MeasurementService } from '../measurement/measurement.service';
 import { BANNER_RESPONSES } from '../measurement/banner-response.service';
@@ -112,8 +112,8 @@ import {
 import { maskUtmContent } from './marketing-utm-content';
 import { MarketingAnnotationsService, type EmbeddedAnnotation } from './marketing-annotations.service';
 import { B2_DOORS, enforceFamily, type FamilyCell } from './marketing-populations';
-import { weeksTouchingMonth, type DayRange, type MarketingPeriod, type MarketingScreen } from './marketing-period';
-import type { AggTable, Cell, ScreenPayload } from './marketing-aggregates.types';
+import { weeksTouchingMonth, type DayRange, type MarketingAggregatesDay, type MarketingPeriod, type MarketingScreen } from './marketing-period';
+import type { AggTable, Cell, DayScreenPayload, NotFinalReason, ScreenPayload } from './marketing-aggregates.types';
 
 /*
  * Motivos «NO MEDIDO — …» (API_CONTRACT §MKT.G.4). La pantalla los pinta TAL CUAL ⇒ ⛔ sin códigos internos
@@ -244,6 +244,46 @@ export function sealHiddenRows(t: AggTable): AggTable {
       return out;
     }),
   };
+}
+
+/** Periodo con el que se calcula una pantalla: semana o mes cerrados, o (solo `aggregates`, §MKT.I) un día cerrado. */
+type ScreenPeriod = MarketingPeriod | MarketingAggregatesDay;
+
+/** Lo que arma `screenRaw`: `period` de una de las dos formas; `screen()` las separa por `kind`. */
+type RawScreenPayload = Omit<ScreenPayload, 'period'> & { period: ScreenPayload['period'] | DayScreenPayload['period'] };
+
+/**
+ * 🔒 §MKT.I §3 — LISTA BLANCA de `aggregates?day=` (NORMATIVA): pantalla → tabla → filas, identificadas por el valor de su
+ * primera columna. Lo que no está aquí NO sale, incluida toda tabla o fila futura. Añadir una entrada exige cambiar el contrato.
+ */
+const DAY_ALLOWED: Partial<Record<MarketingScreen, Record<string, readonly string[]>>> = {
+  a: {
+    a1: ['Periodo actual', 'Periodo anterior'],
+    a2: ['Periodo actual', 'Periodo anterior'],
+    a3: ['Solicitudes enviadas (generate_lead)'],
+    a5: ['Sesiones', ...FUNNEL_EVENTS, 'Compras (BD)'],
+    a6: ['Pagos iniciados', 'De esos, pagados'],
+  },
+  f: { f3: ['Pedidos pagados del periodo'] },
+};
+
+/** El filtro único del día: tablas y filas de `DAY_ALLOWED`, sin `notes` (las de la semana citan filas que aquí no van). */
+function allowDayTables(screen: MarketingScreen, tables: AggTable[]): AggTable[] {
+  const allowed = DAY_ALLOWED[screen] ?? {};
+  return tables
+    .filter((t) => Object.prototype.hasOwnProperty.call(allowed, t.id))
+    .map(({ notes: _notes, ...t }) => ({ ...t, rows: t.rows.filter((r) => allowed[t.id].includes(r[t.columns[0].key] as string)) }));
+}
+
+/** §MKT.I §4: N = días entre `day` y hoy CDMX (≥1). Solo la pantalla a tiene cifras que aún se mueven. */
+const GA4_PROCESSING_DAYS = 3;
+const LATE_PAYMENT_DAYS = 7;
+function dayFinality(screen: MarketingScreen, day: Ymd, now: Date): { final: boolean; notFinalReasons: NotFinalReason[] } {
+  const n = daysBetween(day, todayMx(now));
+  const notFinalReasons: NotFinalReason[] = [];
+  if (screen === 'a' && n <= GA4_PROCESSING_DAYS) notFinalReasons.push('ga4_processing');
+  if (screen === 'a' && n <= LATE_PAYMENT_DAYS) notFinalReasons.push('late_payments');
+  return { final: notFinalReasons.length === 0, notFinalReasons };
 }
 
 /** Nota de régimen en exact (vista del dueño): las notas «N<umbral ⇒ «< 5»» solo son verdad en `small_cells`. */
@@ -506,7 +546,7 @@ export class MarketingAnalyticsService {
    */
   private async ga4SafeRows(
     spec: Ga4ReportSpec,
-    period: MarketingPeriod,
+    period: ScreenPeriod,
     now: Date,
     privacy: CellPrivacy,
     compute: (rows: Ga4Row[]) => DimensionRow[] | Promise<DimensionRow[]>,
@@ -542,13 +582,13 @@ export class MarketingAnalyticsService {
   }
 
   /** f1 (§MKT.H.9): con `on`, **o** con `off` si el contador tiene alguna fila de las semanas del periodo. */
-  private async bannerMeasured(period: MarketingPeriod): Promise<boolean> {
+  private async bannerMeasured(period: ScreenPeriod): Promise<boolean> {
     if (this.measurement?.mode === 'on') return true;
     const n = await this.prisma.marketingBannerConsentCounter.count({ where: { weekStart: this.bannerWeeks(period) } });
     return n > 0;
   }
 
-  private bannerWeeks(period: MarketingPeriod): { gte: Date; lte: Date } {
+  private bannerWeeks(period: ScreenPeriod): { gte: Date; lte: Date } {
     return { gte: new Date(`${mondayOf(period.from)}T00:00:00.000Z`), lte: new Date(`${period.to}T00:00:00.000Z`) };
   }
 
@@ -558,17 +598,26 @@ export class MarketingAnalyticsService {
    * valor por defecto** (API_CONTRACT v1.103 §MKT.G.2 / ARCHITECTURE §13.7 D-MKT-PANEL-2): una salida nueva no
    * puede nacer exacta por olvido. Es un parámetro del MISMO cálculo, no un segundo camino.
    */
-  async screen(screen: MarketingScreen, period: MarketingPeriod, now: Date, privacy: CellPrivacy, opts: { forEmail?: boolean } = {}): Promise<ScreenPayload> {
+  screen(screen: MarketingScreen, period: MarketingPeriod, now: Date, privacy: CellPrivacy, opts?: { forEmail?: boolean }): Promise<ScreenPayload>;
+  /** §MKT.I: el mismo cálculo para un día cerrado, con la lista blanca al final. Siempre `small_cells`. */
+  screen(screen: MarketingScreen, period: MarketingAggregatesDay, now: Date, privacy: 'small_cells'): Promise<DayScreenPayload>;
+  async screen(screen: MarketingScreen, period: ScreenPeriod, now: Date, privacy: CellPrivacy, opts: { forEmail?: boolean } = {}): Promise<ScreenPayload | DayScreenPayload> {
     const payload = await this.screenRaw(screen, period, now, privacy, opts);
-    return { ...payload, tables: payload.tables.map(sealHiddenRows) };
+    const tables = payload.tables.map(sealHiddenRows);
+    if (period.kind !== 'day') return { ...(payload as ScreenPayload), tables };
+    return { ...(payload as Omit<DayScreenPayload, 'final' | 'notFinalReasons'>), tables: allowDayTables(screen, tables), ...dayFinality(screen, period.from, now) };
   }
 
-  private async screenRaw(screen: MarketingScreen, period: MarketingPeriod, now: Date, privacy: CellPrivacy, opts: { forEmail?: boolean } = {}): Promise<ScreenPayload> {
+  private async screenRaw(screen: MarketingScreen, period: ScreenPeriod, now: Date, privacy: CellPrivacy, opts: { forEmail?: boolean } = {}): Promise<RawScreenPayload> {
     // Anotaciones del periodo: EMBEBIDAS en toda pantalla (pintan a/b/c y la hoja «Info»), h1/§13.4.6.
     const annotations = await this.annotations.forPeriod(period.from, period.to);
     const base = {
       screen,
-      period: { kind: period.kind, from: period.from, to: period.to, label: period.label, timezone: 'America/Mexico_City' as const },
+      // Un día (§MKT.I §2) sale sin `label`.
+      period:
+        period.kind === 'day'
+          ? { kind: period.kind, from: period.from, to: period.to, complete: true as const, timezone: 'America/Mexico_City' as const }
+          : { kind: period.kind, from: period.from, to: period.to, label: period.label, timezone: 'America/Mexico_City' as const },
       sourceLegend: SOURCE_LEGEND,
       annotations,
       notes: [this.measurement?.mode === 'on' ? COVERAGE_NOTE_ON : COVERAGE_NOTE],
@@ -583,7 +632,7 @@ export class MarketingAnalyticsService {
     // Catálogo y ORDEN de tablas: API_CONTRACT §MKT.G.4 (candado `marketing-panel.spec.ts`, §MKT.G.9 (6)).
     switch (screen) {
       case 'r':
-        return { ...base, previousPeriod: period.prev, tables: await this.screenR(period, now, privacy, fam, opts) };
+        return { ...base, previousPeriod: period.prev, tables: await this.screenR(period as MarketingPeriod, now, privacy, fam, opts) };
       case 'a':
         return { ...base, previousPeriod: period.prev, tables: await this.screenA(period, now, privacy, fam) };
       case 'b':
@@ -605,7 +654,7 @@ export class MarketingAnalyticsService {
 
   // ──────────────────────────────── Pantalla (a) Resumen ────────────────────────────────
 
-  private async screenA(period: MarketingPeriod, now: Date, privacy: CellPrivacy, fam: Fam): Promise<AggTable[]> {
+  private async screenA(period: ScreenPeriod, now: Date, privacy: CellPrivacy, fam: Fam): Promise<AggTable[]> {
     // a1/a2: TOTALES SIN DIMENSIÓN ⇒ exactos (§5.2). Reusa `sales-analytics` (ARCHITECTURE §13.4.5),
     // cuyo «periodo anterior» es de IGUAL DURACIÓN inmediatamente antes (= semana/mes previo).
     const report = await this.sales.report({ preset: 'custom', from: period.from, to: period.to, groupBy: 'day' }, now);
@@ -614,7 +663,7 @@ export class MarketingAnalyticsService {
 
     const a1: AggTable = {
       id: 'a1',
-      title: 'Ventas de la semana (nº de pedidos pagados y MX$ con IVA)',
+      title: `Ventas ${period.kind === 'day' ? 'del día' : 'de la semana'} (nº de pedidos pagados y MX$ con IVA)`,
       source: 'BD',
       columns: [
         { key: 'periodo', labelEs: 'Periodo', kind: 'text' },
@@ -659,7 +708,7 @@ export class MarketingAnalyticsService {
    * (`PI_START_PAID`), para que el % sea una proporción honesta. Total sin dimensión ⇒ exacto (§MKT.H.14 «Total aceptado»);
    * fuera de toda ecuación. ⛔ Sin MX$. ⛔ No se manda a GA4/Meta (el aviso solo declara compras y solicitudes, §14.10).
    */
-  private async a6Payments(period: MarketingPeriod): Promise<AggTable> {
+  private async a6Payments(period: ScreenPeriod): Promise<AggTable> {
     const started = { createdAt: mxRange(period.from, period.to), stripePaymentIntentId: { not: null } };
     const [n, paid] = await Promise.all([
       this.prisma.order.count({ where: started }),
@@ -708,7 +757,7 @@ export class MarketingAnalyticsService {
    * a5 (§MKT.H.9) — embudo: sesiones y los cinco eventos en orden, con % sobre el paso anterior, y «Compras (BD)» para
    * cuadrar. Totales sin dimensión ⇒ exactos. Un paso sin evento ⇒ celda `null` con nota.
    */
-  private async a5Funnel(period: MarketingPeriod, now: Date): Promise<AggTable> {
+  private async a5Funnel(period: ScreenPeriod, now: Date): Promise<AggTable> {
     const title = 'Embudo sesiones → compra';
     const events = await this.ga4(GA4_SPECS.events, period, now);
     const sessions = events ? await this.ga4(GA4_SPECS.funnelSessions, period, now) : null;
@@ -743,7 +792,7 @@ export class MarketingAnalyticsService {
   }
 
   /** a3 — buylist: solicitudes ENVIADAS + MX$ ofertado (exacto); aceptadas/pagadas con celdas pequeñas. */
-  private async a3Buylist(period: MarketingPeriod, privacy: CellPrivacy): Promise<AggTable> {
+  private async a3Buylist(period: ScreenPeriod, privacy: CellPrivacy): Promise<AggTable> {
     const range = mxRange(period.from, period.to);
     // generate_lead = solicitud enviada (POST /buylist/requests) ⇒ creada en el periodo.
     const submitted = await this.prisma.sellRequest.aggregate({
@@ -796,7 +845,7 @@ export class MarketingAnalyticsService {
    * En `exact` no aplica ni la regla ni la coherencia.
    */
   private async safeRows(
-    period: MarketingPeriod,
+    period: ScreenPeriod,
     privacy: CellPrivacy,
     dimsOf: (p: DayRange) => Promise<DimensionRow[]>,
     /** Filas del periodo ya calculadas por el llamador (evita repetir la consulta). */
@@ -816,7 +865,7 @@ export class MarketingAnalyticsService {
    * su oculto FINAL en cada semana (la familia de la semana ya resuelta), por (tabla, clave, componente). En `exact`, solo las
    * filas crudas.
    */
-  private async family(g: FamilyGroup, period: MarketingPeriod, now: Date, privacy: CellPrivacy): Promise<FamilyResult> {
+  private async family(g: FamilyGroup, period: ScreenPeriod, now: Date, privacy: CellPrivacy): Promise<FamilyResult> {
     const dims = await this.familyDims(g, period, period, now);
     if (privacy === 'exact') return { dims, forced: new Map(), hidden: new Map() };
     // b5 en un mes: cada fila (un día) es la misma de su semana ⇒ su estado lo fija la semana (R2), no el mes (§MKT.H.14 R4).
@@ -846,7 +895,7 @@ export class MarketingAnalyticsService {
   }
 
   /** Filas crudas de una familia en el rango `p`; `period` (el pedido) decide qué se mide. */
-  private async familyDims(g: FamilyGroup, p: DayRange, period: MarketingPeriod, now: Date): Promise<FamilyDims> {
+  private async familyDims(g: FamilyGroup, p: DayRange, period: ScreenPeriod, now: Date): Promise<FamilyDims> {
     const d: FamilyDims = { parts: {}, one: {}, unmeasured: [] };
     if (g === 'origin') {
       if (!(await this.originMeasured(period))) {
@@ -890,7 +939,7 @@ export class MarketingAnalyticsService {
 
   // ──────────────────────────────── Pantalla (d) Catálogo ────────────────────────────────
 
-  private async screenD(period: MarketingPeriod, now: Date, privacy: CellPrivacy): Promise<AggTable[]> {
+  private async screenD(period: ScreenPeriod, now: Date, privacy: CellPrivacy): Promise<AggTable[]> {
     // d1 (vistas) y d2 comparten la MISMA consulta de GA4 por `itemId` (§MKT.H.9).
     const res = this.ga4Live() && this.external ? await this.ga4Raw(GA4_SPECS.items, period, now) : null;
     const views = res?.ok ? itemViews(res.rows) : null;
@@ -902,7 +951,7 @@ export class MarketingAnalyticsService {
   }
 
   /** d1 — por carta: unidades vendidas / MX$ (celdas pequeñas) / unidades a la venta hoy. Vistas=GA4. */
-  private async d1Cards(period: MarketingPeriod, privacy: CellPrivacy, views: Map<string, { views: number; carts: number }> | null): Promise<AggTable> {
+  private async d1Cards(period: ScreenPeriod, privacy: CellPrivacy, views: Map<string, { views: number; carts: number }> | null): Promise<AggTable> {
     const byCard = await this.d1Sold(period);
     // `itemId` canónico de GA4 por fila (§MKT.H.4): la MISMA función que el drenador.
     const itemIdOfKey = new Map([...byCard.values()].map((e) => [e.key, measurementItemOf({ cardId: e.cardId, productType: 'raw' })?.item_id ?? '']));
@@ -987,7 +1036,7 @@ export class MarketingAnalyticsService {
   }
 
   /** d2 (§MKT.H.9) — productos con ≥ 20 vistas en GA4 y 0 ventas en BD en el periodo, con % carrito/vista. */
-  private async d2ViewsNoSale(period: MarketingPeriod, privacy: CellPrivacy, views: Map<string, { views: number; carts: number }> | null): Promise<AggTable> {
+  private async d2ViewsNoSale(period: ScreenPeriod, privacy: CellPrivacy, views: Map<string, { views: number; carts: number }> | null): Promise<AggTable> {
     const title = 'Vistas sin venta';
     if (!views) return this.notMeasured('d2', title, 'mixed', this.ga4Reason());
     const sold = await this.soldIdsOf(period);
@@ -1103,7 +1152,7 @@ export class MarketingAnalyticsService {
   }
 
   /** d3 — agotado con demanda: stock 0 HOY + altas de lista de deseos por carta en el periodo (celdas pequeñas). */
-  private async d3SoldOut(period: MarketingPeriod, privacy: CellPrivacy): Promise<AggTable> {
+  private async d3SoldOut(period: ScreenPeriod, privacy: CellPrivacy): Promise<AggTable> {
     const main = await this.d3Dims(period);
     const safe = await this.safeRows(period, privacy, (p) => this.d3Dims(p), main);
     return {
@@ -1164,7 +1213,7 @@ export class MarketingAnalyticsService {
   }
 
   /** d4 — nº de cálculos del cotizador por carta (conteo anónimo de servidor; sin usuario ni IP). */
-  private async d4QuoteCounts(period: MarketingPeriod): Promise<AggTable> {
+  private async d4QuoteCounts(period: ScreenPeriod): Promise<AggTable> {
     const grouped = await this.prisma.buylistQuoteDailyCount.groupBy({
       by: ['cardId'],
       where: { day: { gte: new Date(`${period.from}T00:00:00.000Z`), lte: new Date(`${period.to}T00:00:00.000Z`) } },
@@ -1201,7 +1250,7 @@ export class MarketingAnalyticsService {
    * distintas, no líneas: una solicitud ≈ una persona, que es lo que protege la celda pequeña.
    * ⛔ Sin MX$. N<5 ⇒ «< 5» con supresión complementaria.
    */
-  private async d4bRequested(period: MarketingPeriod, privacy: CellPrivacy): Promise<AggTable> {
+  private async d4bRequested(period: ScreenPeriod, privacy: CellPrivacy): Promise<AggTable> {
     const safe = await this.safeRows(period, privacy, (p) => this.d4bDims(p));
     return {
       id: 'd4b',
@@ -1240,7 +1289,7 @@ export class MarketingAnalyticsService {
 
   // ──────────────────────────────── Pantalla (c) Comportamiento ────────────────────────────────
 
-  private async screenC(period: MarketingPeriod, now: Date, privacy: CellPrivacy, fam: Fam): Promise<AggTable[]> {
+  private async screenC(period: ScreenPeriod, now: Date, privacy: CellPrivacy, fam: Fam): Promise<AggTable[]> {
     return [
       await this.scoped(() => this.c1Pages(period, now, privacy)),
       // Diferidas (§MKT.H.9): su motivo literal, en cualquier modo.
@@ -1256,7 +1305,7 @@ export class MarketingAnalyticsService {
   }
 
   /** c1 (§MKT.H.9) — 50 primeras páginas por vistas; ficha ⇒ nombre y set desde BD; celdas pequeñas sobre usuarios. */
-  private async c1Pages(period: MarketingPeriod, now: Date, privacy: CellPrivacy): Promise<AggTable> {
+  private async c1Pages(period: ScreenPeriod, now: Date, privacy: CellPrivacy): Promise<AggTable> {
     const title = 'Páginas y fichas más vistas';
     const safe = await this.ga4SafeRows(GA4_SPECS.pages, period, now, privacy, async (rows) => {
       const labels = await this.fichaLabels(rows.map((r) => r.dimensions[0]));
@@ -1324,7 +1373,7 @@ export class MarketingAnalyticsService {
    * Pasa por `safeRows` como toda tabla con dimensión (techlead D1, 2026-10-18): hereda umbral, régimen y supresión
    * complementaria de `small-cells.ts` — ⛔ sin camino propio de celdas pequeñas.
    */
-  private async c7ByState(period: MarketingPeriod, privacy: CellPrivacy, fam: Fam): Promise<AggTable> {
+  private async c7ByState(period: ScreenPeriod, privacy: CellPrivacy, fam: Fam): Promise<AggTable> {
     const columns = [
       { key: 'estado', labelEs: 'Estado', kind: 'text' as const },
       { key: 'pedidos', labelEs: 'Pedidos', kind: 'count' as const },
@@ -1399,7 +1448,7 @@ export class MarketingAnalyticsService {
    * anónimo sin fila por visita ⇒ no identifica a persona ⇒ sin celdas pequeñas (como d4). Semanas cuyo lunes cae en el
    * periodo (o es el lunes de su primer día).
    */
-  private async f1Banner(period: MarketingPeriod): Promise<AggTable> {
+  private async f1Banner(period: ScreenPeriod): Promise<AggTable> {
     if (!(await this.bannerMeasured(period))) return this.notMeasured('f1', 'Tasa de aceptación del banner', 'Srv', BANNER_OFF);
     const grouped = await this.prisma.marketingBannerConsentCounter.groupBy({
       by: ['response', 'device'],
@@ -1443,7 +1492,7 @@ export class MarketingAnalyticsService {
   }
 
   /** f3 — cobertura: pedidos pagados con origen (`firstUtmSource`), con analítica aceptada y «antes de Fase 2». Totales exactos. */
-  private async f3Coverage(period: MarketingPeriod): Promise<AggTable> {
+  private async f3Coverage(period: ScreenPeriod): Promise<AggTable> {
     if (!(await this.originMeasured(period))) return this.notMeasured('f3', 'Cobertura: % de pedidos con origen', 'BD', ORIGIN_OFF);
     const where = { settledAt: mxRange(period.from, period.to), status: { in: SOLD_STATUSES } };
     const paid = await this.prisma.order.count({ where });
@@ -1518,7 +1567,7 @@ export class MarketingAnalyticsService {
    * (b) Origen (§MKT.H.9). b1-b3: SOLO columnas de BD (pedidos pagados y MX$, solicitudes y MX$ ofertado por `first_utm_*`;
    * `dm` en una sola fila); se miden cuando `originMeasured`. b4: GA4.
    */
-  private async screenB(period: MarketingPeriod, now: Date, privacy: CellPrivacy, fam: Fam): Promise<AggTable[]> {
+  private async screenB(period: ScreenPeriod, now: Date, privacy: CellPrivacy, fam: Fam): Promise<AggTable[]> {
     const t1 = 'Origen por utm_*';
     const t2 = 'Instagram por puerta (bio, story, promoción, mensaje directo)';
     const t3 = 'Por pieza (utm_content)';
@@ -1726,7 +1775,7 @@ export class MarketingAnalyticsService {
   }
 
   /** (e) Buscadores e IA — e1 de Search Console (no depende del aviso), e3 de GA4. */
-  private async screenE(period: MarketingPeriod, now: Date, privacy: CellPrivacy, fam: Fam): Promise<AggTable[]> {
+  private async screenE(period: ScreenPeriod, now: Date, privacy: CellPrivacy, fam: Fam): Promise<AggTable[]> {
     return [await this.e1SearchConsole(period, now, privacy), await this.e2Pages(period, now, privacy), await this.famNoted(fam, 'e3', () => this.e3Ai(privacy, fam))];
   }
 
@@ -1754,7 +1803,7 @@ export class MarketingAnalyticsService {
    * conectar» (§MKT.H.9). Tabla con dimensión (una consulta puede ser un nombre propio) ⇒ celdas pequeñas sobre los clics
    * y coherencia mes↔semanas (§MKT.G.10) como cualquier otra. La consulta es texto de fuera: el export la sanea.
    */
-  private async e1SearchConsole(period: MarketingPeriod, now: Date, privacy: CellPrivacy): Promise<AggTable> {
+  private async e1SearchConsole(period: ScreenPeriod, now: Date, privacy: CellPrivacy): Promise<AggTable> {
     const ext = this.external;
     if (!ext?.searchConsoleConfigured()) return this.notMeasured('e1', 'Consultas de Google', 'SC', SC_UNCONNECTED);
     const dimsOf = async (p: DayRange): Promise<DimensionRow[]> => {
@@ -1797,7 +1846,7 @@ export class MarketingAnalyticsService {
   }
 
   /** (g) g1 — compras pagadas con `first_utm_medium = paid` (Fase 2). N<5 ⇒ «< 5» sin MX$ (como a3 pagadas). */
-  private async screenG(period: MarketingPeriod, privacy: CellPrivacy, fam: Fam): Promise<AggTable[]> {
+  private async screenG(period: ScreenPeriod, privacy: CellPrivacy, fam: Fam): Promise<AggTable[]> {
     if (!(await this.originMeasured(period))) {
       return [this.notMeasured('g1', 'Compras atribuidas a promociones (utm_medium=paid)', 'BD', ORIGIN_OFF)];
     }
@@ -2098,7 +2147,7 @@ export class MarketingAnalyticsService {
   // ──────────────────────────────── Tablas nuevas de c, e (MKT-V2 §5-§6) ────────────────────────────────
 
   /** c2 (§6.1) — tiempo medio por TIPO de página. */
-  private async c2PageTypes(period: MarketingPeriod, now: Date, privacy: CellPrivacy): Promise<AggTable> {
+  private async c2PageTypes(period: ScreenPeriod, now: Date, privacy: CellPrivacy): Promise<AggTable> {
     const title = 'Dónde pasan más tiempo';
     const safe = await this.ga4SafeRows(GA4_SPECS.pages, period, now, privacy, (rows) => c2Rows(rows));
     if (!safe) return this.notMeasured('c2', title, 'GA4', this.ga4Reason());
@@ -2119,7 +2168,7 @@ export class MarketingAnalyticsService {
   }
 
   /** c3 / c8 (§6.2) — por tipo de página de aterrizaje: sesiones y abandono = 1 − sesiones con interacción / sesiones. */
-  private async landingTable(id: 'c3' | 'c8', title: string, spec: Ga4ReportSpec, period: MarketingPeriod, now: Date, privacy: CellPrivacy): Promise<AggTable> {
+  private async landingTable(id: 'c3' | 'c8', title: string, spec: Ga4ReportSpec, period: ScreenPeriod, now: Date, privacy: CellPrivacy): Promise<AggTable> {
     const safe = await this.ga4SafeRows(spec, period, now, privacy, (rows) => landingRows(rows));
     if (!safe) return this.notMeasured(id, title, 'GA4', this.ga4Reason());
     return {
@@ -2138,7 +2187,7 @@ export class MarketingAnalyticsService {
   }
 
   /** c4 (§6.3) — % de fichas vistas donde el botón COMPRAR se vio. Totales sin dimensión ⇒ exactos (como a5). */
-  private async c4BuyButton(period: MarketingPeriod, now: Date): Promise<AggTable> {
+  private async c4BuyButton(period: ScreenPeriod, now: Date): Promise<AggTable> {
     const title = '% de fichas donde el botón COMPRAR se ve';
     const events = await this.ga4(GA4_SPECS.events, period, now);
     if (!events) return this.notMeasured('c4', title, 'GA4', this.ga4Reason());
@@ -2165,7 +2214,7 @@ export class MarketingAnalyticsService {
   }
 
   /** c6 (§6.4, §7) — búsquedas sin resultado (registro propio, sin identificador): término con ≥ 5 en ≥ 2 días. */
-  private async c6SearchMiss(period: MarketingPeriod): Promise<AggTable> {
+  private async c6SearchMiss(period: ScreenPeriod): Promise<AggTable> {
     const title = 'Búsquedas sin resultado';
     if (!(await this.flagOn(SEARCH_LOG_FLAG))) return this.notMeasured('c6', title, 'Srv', SEARCH_LOG_OFF);
     const terms = await this.searchMisses(period);
@@ -2208,7 +2257,7 @@ export class MarketingAnalyticsService {
   }
 
   /** c9 (§5) — usuarios por estado (sin ciudad). */
-  private async c9Regions(period: MarketingPeriod, now: Date, privacy: CellPrivacy): Promise<AggTable> {
+  private async c9Regions(period: ScreenPeriod, now: Date, privacy: CellPrivacy): Promise<AggTable> {
     const [t, m] = await this.tracked(() => this.c9Build(period, now, privacy));
     if (!t.measured) return t;
     // El pliegue complementario mezcla `region` con `funnelSessions`: deben haber salido con el MISMO estado de filtro.
@@ -2219,7 +2268,7 @@ export class MarketingAnalyticsService {
     return this.noted(t, this.anyUnf(m));
   }
 
-  private async c9Build(period: MarketingPeriod, now: Date, privacy: CellPrivacy): Promise<AggTable> {
+  private async c9Build(period: ScreenPeriod, now: Date, privacy: CellPrivacy): Promise<AggTable> {
     const title = 'Estados de quienes visitan';
     const safe = await this.ga4SafeRows(GA4_SPECS.region, period, now, privacy, (rows) => regionRows(rows));
     if (!safe) return this.notMeasured('c9', title, 'GA4', this.ga4Reason());
@@ -2249,7 +2298,7 @@ export class MarketingAnalyticsService {
   }
 
   /** e2 (§5) — páginas en Google (Search Console): clics, impresiones, CTR y posición por página. */
-  private async e2Pages(period: MarketingPeriod, now: Date, privacy: CellPrivacy): Promise<AggTable> {
+  private async e2Pages(period: ScreenPeriod, now: Date, privacy: CellPrivacy): Promise<AggTable> {
     const title = 'Páginas en Google';
     const ext = this.external;
     if (!ext?.searchConsoleConfigured()) return this.notMeasured('e2', title, 'SC', SC_UNCONNECTED);
