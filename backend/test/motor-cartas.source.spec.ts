@@ -39,12 +39,17 @@ describe('§MOTOR-CARTAS B2: modo efectivo', () => {
     await expect(client.getSets()).rejects.toThrow(/retirado/);
     await expect(client.getCardsBySet('sv8', 1)).rejects.toThrow(/retirado/);
     await expect(client.runPatient(() => client.getSets())).rejects.toThrow(/retirado/);
-    await expect(client.getSetsBounded()).rejects.toThrow(/retirado/);
     const provider = new PokemonTcgIoProvider(config);
     expect(await provider.fetchPrice({ card: { externalId: 'sv8-1' }, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal' } as never)).toBeNull();
     expect(await provider.fetchFreshForCards([{ cardId: 'c', externalId: 'sv8-1', finishes: ['normal'] } as never])).toEqual({ rows: [], requestOk: false, dailyLimited: false });
     expect(net).not.toHaveBeenCalled();
     expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('QA-PRM-EMPTY: un 200 sin `data` en la lista de sets no es una respuesta', async () => {
+    delete process.env.POKEMONTCG_SUNSET_DATE;
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, status: 200, headers: new Headers(), json: async () => ({ data: [] }) } as unknown as Response);
+    await expect(new PokemonTcgIoClient(config).getSets()).rejects.toThrow(/sin datos/);
   });
 
   it('B3: una carta `tcgcsv:` nunca se consulta en pokemontcg.io, tampoco antes del apagón', async () => {

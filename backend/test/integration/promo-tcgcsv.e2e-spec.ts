@@ -143,10 +143,6 @@ class FakePtcg {
     if (this.down) throw new Error('pokemontcg.io down');
     return this.sets;
   }
-  /** El import usa la lista acotada (reintentos/caché viven en el cliente real). */
-  async getSetsBounded() {
-    return this.getSets();
-  }
   async getCardsBySet(setId: string) {
     const data = this.cards[setId] ?? [];
     return { data, page: 1, pageSize: 250, count: data.length, totalCount: data.length };

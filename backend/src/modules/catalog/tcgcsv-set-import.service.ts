@@ -1,5 +1,5 @@
+import { upsertTcgcsvSet } from './tcgcsv-set-upsert';
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
-import { candidateSetKey } from './set-search-key.service';
 import { Role, StampType } from '@prisma/client';
 import { Prisma } from '@prisma/client';
 import { ManualVersionMergeService } from '../pricing/manual-version-merge.service';
@@ -243,24 +243,9 @@ export class TcgcsvSetImportService {
     }
 
     const releaseDate = releaseDateOf(group.publishedOn);
-    // §BUSCADOR-CARTAS §3: clave impresa = `abbreviation` del grupo, solo si ningún otro set ya la usa (sin repetidas).
-    const abbrKey = candidateSetKey(group.abbreviation);
-    const keyTaken = abbrKey
-      ? (await tx.cardSet.findFirst({ where: { ptcgoCode: { equals: abbrKey, mode: 'insensitive' }, NOT: { externalId: tcgcsvSetExternalId(groupId) } }, select: { id: true } })) != null
-      : true;
-    const set = await tx.cardSet.upsert({
-      where: { externalId: tcgcsvSetExternalId(groupId) },
-      create: {
-        ...(abbrKey && !keyTaken ? { ptcgoCode: abbrKey } : {}),
-        externalId: tcgcsvSetExternalId(groupId),
-        tcgcsvKind: 'promo',
-        name: group.name,
-        releaseDate,
-        pptSetId: String(groupId),
-        tcgcsvGroupId: groupId,
-      },
-      update: { ...(!group.nameInvalid && isWritableName(group.name) ? { name: group.name } : {}), ...(releaseDate ? { releaseDate } : {}), pptSetId: String(groupId), tcgcsvGroupId: groupId },
-      select: { id: true },
+    const set = await upsertTcgcsvSet(tx, group, {
+      create: { tcgcsvKind: 'promo', name: group.name, releaseDate },
+      update: { ...(!group.nameInvalid && isWritableName(group.name) ? { name: group.name } : {}), ...(releaseDate ? { releaseDate } : {}) },
     });
 
     const res: TcgcsvImportResult = { setId: set.id, created: 0, updated: 0, stamped: 0, noPrice: 0, skipped: [] };

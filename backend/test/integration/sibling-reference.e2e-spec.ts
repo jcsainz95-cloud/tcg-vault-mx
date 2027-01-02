@@ -90,7 +90,7 @@ describe('E2E — §REFERENCIA-HERMANA: el precio de la normal no sale de otra v
   let folio = 0;
 
   beforeAll(async () => {
-    h = await E2EHarness.create((b) => withFakes(feed, ppt)(b).overrideProvider(PokemonTcgIoClient).useValue({ getSetsBounded: async () => [] }));
+    h = await E2EHarness.create((b) => withFakes(feed, ppt)(b).overrideProvider(PokemonTcgIoClient).useValue({}));
     await seedE2E(h.prisma);
     importer = h.app.get(TcgcsvSetImportService);
     ingest = h.app.get(PriceIngestService);

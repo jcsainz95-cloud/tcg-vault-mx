@@ -1,3 +1,4 @@
+import { upsertTcgcsvSet } from './tcgcsv-set-upsert';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { deriveNumberParts } from '../../common/card-order';
@@ -11,7 +12,6 @@ import { SettingKey } from '../settings/settings.constants';
 import { SettingsService } from '../settings/settings.service';
 import { auditGroupQuarantine, cardNameFromProduct, evaluateGroupIdentity, stripEraPrefix } from './catalog-identity';
 import { CardProductResolverService, normalizeCardNumber } from './card-product-resolver.service';
-import { candidateSetKey } from './set-search-key.service';
 import { exceedsFieldLimits, isTcgcsvOrigin, isWritableName, tcgcsvCardExternalId, tcgcsvSetExternalId } from './tcgcsv-card-name';
 import {
   catalogCardName,
@@ -313,13 +313,8 @@ export class TcgcsvExpansionService {
     series: string | null,
   ): Promise<{ setId: string; created: number; updated: number; skipped: { productId: number; reason: string }[] }> {
     const groupId = group.groupId;
-    const externalId = tcgcsvSetExternalId(groupId);
     const releaseDate = releaseDateOf(group.publishedOn);
     const printedTotal = printedTotalOf(products.map((p) => p.number));
-    const abbrKey = candidateSetKey(group.abbreviation);
-    const keyTaken = abbrKey
-      ? (await tx.cardSet.findFirst({ where: { ptcgoCode: { equals: abbrKey, mode: 'insensitive' }, NOT: { externalId } }, select: { id: true } })) != null
-      : true;
     // No-degradación: en `update`, un dato vacío no viaja; un nombre inválido no pisa el que hay.
     const setName = expansionSetName(group.name) || group.name;
     const data = {
@@ -327,15 +322,11 @@ export class TcgcsvExpansionService {
       ...(releaseDate ? { releaseDate } : {}),
       ...(printedTotal != null ? { printedTotal } : {}),
       ...(series ? { series } : {}),
-      ...(abbrKey && !keyTaken ? { ptcgoCode: abbrKey } : {}),
-      pptSetId: String(groupId),
-      tcgcsvGroupId: groupId,
     };
-    const set = await tx.cardSet.upsert({
-      where: { externalId },
-      create: { externalId, tcgcsvKind: 'expansion', cardGroupId: groupId, cardGroupVia: 'auto', ...data },
+    const set = await upsertTcgcsvSet(tx, group, {
+      create: { tcgcsvKind: 'expansion', cardGroupId: groupId, cardGroupVia: 'auto', ...data },
       update: { ...data, ...(!group.nameInvalid && isWritableName(setName) ? {} : { name: undefined }) },
-      select: { id: true },
+      keyOnUpdate: true,
     });
     await tx.sealedSetGroup.upsert({
       where: { setId_tcgplayerGroupId: { setId: set.id, tcgplayerGroupId: groupId } },
