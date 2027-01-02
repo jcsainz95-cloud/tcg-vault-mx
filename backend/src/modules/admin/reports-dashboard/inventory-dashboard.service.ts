@@ -11,7 +11,7 @@ import { firstDataDay } from '../../sales-analytics/first-data-day';
 import { addDays, daysBetween, type Ymd } from '../../sales-analytics/sales-period';
 import { DemandGapsService } from '../../demand/demand-gaps.service';
 import { AdminService } from '../admin.service';
-import { bpsOf, LineKey } from '../pnl-allocation';
+import { bpsOf, LineKey, PNL_LINES } from '../pnl-allocation';
 import { collectionsOf } from '../pnl-lines';
 import { ReportSettingsService } from '../reports-a/report-settings.service';
 import { ReportsAService } from '../reports-a/reports-a.service';
@@ -24,7 +24,8 @@ import type { DashboardQuery } from './finance-dashboard.service';
 import type { DashDemandRow, DashLine, InventoryDashboardResponse, InventoryMetric, Unit } from './dashboard.types';
 
 const METRICS: Record<InventoryMetric, Unit> = { cost: 'cents', pieces: 'count', stalePieces: 'count', monthsOfInventory: 'months' };
-const PIECE_LINES = ['sealed', 'raw', 'graded'] as const;
+/** Las líneas de PIEZA (de `ProductType`, sin lista a mano). */
+const PIECE_LINES = PNL_LINES.filter((l): l is Exclude<LineKey, 'accessory' | 'unassigned'> => l !== 'accessory' && l !== 'unassigned');
 const DAYS_OF_SALES = 90;
 
 interface Piece extends PieceHistory {

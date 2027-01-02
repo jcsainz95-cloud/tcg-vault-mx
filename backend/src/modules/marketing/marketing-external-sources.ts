@@ -12,6 +12,7 @@
  * Search Console NO depende del aviso de privacidad (no toca al visitante): se lee en cuanto haya credenciales, con
  * cualquier `MEASUREMENT_MODE`. GA4 sí: con el modo apagado no hay datos que leer y su motivo es «GA4 sin encender».
  */
+import { AsyncLocalStorage } from 'async_hooks';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { classifySourceError, isGa4IncompatibleQueryError } from './marketing-source-error';
@@ -261,6 +262,29 @@ export class MarketingExternalSources {
 
   /** GA4 Data API `runReport`. Las consultas de cada tabla viven en `marketing-ga4.ts` (API_CONTRACT v1.105 §MKT.H.9). */
   async ga4Report(spec: Ga4ReportSpec, from: string, to: string, now = new Date()): Promise<SourceResult<Ga4Row>> {
+    const budget = this.budget.getStore();
+    if (!budget) return this.ga4Read(spec, from, to, now);
+    const wait = Math.min(budget.perQueryMs, budget.until - Date.now());
+    if (wait <= 0) return { ok: false };
+    let timer: NodeJS.Timeout | undefined;
+    const slow = new Promise<SourceResult<Ga4Row>>((resolve) => {
+      timer = setTimeout(() => resolve({ ok: false }), wait);
+    });
+    try {
+      return await Promise.race([this.ga4Read(spec, from, to, now), slow]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private readonly budget = new AsyncLocalStorage<{ perQueryMs: number; until: number }>();
+
+  /** §REPORTES-TABLERO-2 §7: dentro de `fn`, cada consulta de GA4 tiene tope y hay un tope total; agotado ⇒ `{ ok: false }`. */
+  withGa4Deadline<T>(perQueryMs: number, totalMs: number, fn: () => Promise<T>): Promise<T> {
+    return this.budget.run({ perQueryMs, until: Date.now() + totalMs }, fn);
+  }
+
+  private async ga4Read(spec: Ga4ReportSpec, from: string, to: string, now: Date): Promise<SourceResult<Ga4Row>> {
     if (!this.key || !this.ga4Property) return { ok: false };
     const key = this.key;
     const prop = this.ga4Property;

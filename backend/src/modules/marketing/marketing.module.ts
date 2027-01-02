@@ -24,13 +24,15 @@ import { MarketingSearchMissController } from './marketing-search-miss.controlle
 import { MarketingSearchMissService } from './marketing-search-miss.service';
 import { MarketingSearchVocabulary } from './marketing-search-vocabulary';
 import { MarketingWeeklyDigestService } from './marketing-weekly-digest.service';
+import { MarketingDashboardController } from './marketing-dashboard.controller';
+import { MarketingDashboardService } from './marketing-dashboard.service';
 import { MarketingExportService } from './export/marketing-export.service';
 // v1.102⟨mkt-fase2⟩ (§MKT.H.9): lectura de GA4 Data API / Search Console (fail-closed sin credenciales).
 import { GOOGLE_READ_PORT, MarketingExternalSources, googleAuthReadPort } from './marketing-external-sources';
 
 @Module({
   imports: [SalesAnalyticsModule, CatalogModule, DemandCoreModule],
-  controllers: [MarketingController, MarketingAnnotationsController, MarketingTokensController, MarketingSearchMissController],
+  controllers: [MarketingController, MarketingAnnotationsController, MarketingTokensController, MarketingSearchMissController, MarketingDashboardController],
   providers: [
     MarketingAnalyticsService,
     MarketingAnnotationsService,
@@ -43,6 +45,7 @@ import { GOOGLE_READ_PORT, MarketingExternalSources, googleAuthReadPort } from '
     MarketingSearchVocabulary,
     MarketingWeeklyDigestService,
     MarketingExportService,
+    MarketingDashboardService,
     MarketingExternalSources,
     IndexInspectionService,
     { provide: GOOGLE_READ_PORT, useValue: googleAuthReadPort },
@@ -50,6 +53,6 @@ import { GOOGLE_READ_PORT, MarketingExternalSources, googleAuthReadPort } from '
   // `MarketingQuoteCounterService` lo usa el controller de buylist (d4); `MarketingAccessLogService` lo usa el
   // planificador (retención de 12 meses, §13.4.4); el resto es interno.
   // `MarketingTokenService`: lo reutiliza `LecturaModule` (§LECTURA) con otro alcance, sin duplicar la puerta.
-  exports: [MarketingTokenService, MarketingAnalyticsService, MarketingQuoteCounterService, MarketingAccessLogService, MarketingSearchMissService, MarketingWeeklyDigestService, IndexInspectionService],
+  exports: [MarketingExportService, MarketingExternalSources, MarketingTokenService, MarketingAnalyticsService, MarketingQuoteCounterService, MarketingAccessLogService, MarketingSearchMissService, MarketingWeeklyDigestService, IndexInspectionService],
 })
 export class MarketingModule {}

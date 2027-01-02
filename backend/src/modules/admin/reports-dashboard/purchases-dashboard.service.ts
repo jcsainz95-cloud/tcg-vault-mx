@@ -55,8 +55,7 @@ export class PurchasesDashboardService {
     /** «Por cada $100 de costo vendido entraron $N» (centavos = puntos base); `null` sin venta. Sin accesorios. */
     const replenish = (r: Range): number | null => {
       if (sel.line === 'accessory') return null;
-      const sold = (['sealed', 'raw', 'graded'] as const)
-        .filter((l) => sel.line === 'all' || sel.line === l)
+      const sold = PNL_LINES.filter((l) => l !== 'accessory' && l !== 'unassigned' && (sel.line === 'all' || sel.line === l))
         .reduce((s, line) => s + sumCells(cells, r, { line, setId: sel.setId }).cogsCents, 0);
       if (sold <= 0) return null;
       let cost = 0;

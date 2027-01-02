@@ -491,7 +491,7 @@ export class MarketingAnalyticsService {
   }
 
   /** ¿Se puede consultar GA4? Solo con `on` y credenciales (§MKT.H.9). */
-  private ga4Live(): boolean {
+  ga4Live(): boolean {
     return this.measurement?.mode === 'on' && this.external?.ga4Configured() === true;
   }
 

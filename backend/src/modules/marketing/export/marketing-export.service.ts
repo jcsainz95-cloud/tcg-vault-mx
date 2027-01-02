@@ -89,7 +89,8 @@ export class MarketingExportService {
     return Buffer.from(out);
   }
 
-  private writeScreenSheet(ws: ExcelJS.Worksheet, payload: ScreenPayload): void {
+  /** §REPORTES-TABLERO-2 §7: el export de reportes escribe las tablas de Marketing con ESTE mismo cuerpo (mismas celdas ocultas). */
+  writeScreenSheet(ws: ExcelJS.Worksheet, payload: ScreenPayload): void {
     for (const table of payload.tables) {
       this.writeTextRow(ws, [`[${table.id}] ${table.title}`]);
       if (!table.measured) {

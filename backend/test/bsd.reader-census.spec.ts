@@ -35,6 +35,10 @@ const K = 'by_key' as const;
 /** La tabla. ⛔ Clasificar un sitio nuevo es una DECISIÓN: si dudas entre `all_kinds` y `outbound_only`, es `outbound_only`. */
 const CENSUS: Record<string, readonly [Clase, string]> = {
   // ---------------------------------------------------------------- admin
+  // §REPORTES-TABLERO-2 §3: los envíos que entran y salen son SOLO de salida (`OUTBOUND_ONLY`).
+  'src/modules/admin/reports-dashboard/operations-dashboard.service.ts dashboard#findFirst#1': [O, 'tablero de Operación: primer envío de salida (desde cuándo hay datos)'],
+  'src/modules/admin/reports-dashboard/operations-dashboard.service.ts dashboard#findMany#1': [O, 'tablero de Operación: envíos que entran (`requestedAt`)'],
+  'src/modules/admin/reports-dashboard/operations-dashboard.service.ts dashboard#findMany#2': [O, 'tablero de Operación: envíos que salen (`shippedAt`) y horas para enviar'],
   'src/modules/admin/admin.service.ts deleteUser#count#1': [K, 'userId: la fila de entrada lleva userId NULL (CHECK); el vendedor cuenta por sellRequest.count'],
   // 💰 Fusión analítica + #78: el cuerpo de `pnl()` vive en `pnl-core.ts` (`pnlBuckets`, §AN fase B); M7 y la analítica lo leen.
   // §REPORTES-CEO F2b: el P&L por línea lee los MISMOS envíos de venta que `pnlBuckets` (`OUTBOUND_ONLY`) y busca por id el `orderId` de un reembolso.
