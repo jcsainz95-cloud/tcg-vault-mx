@@ -114,6 +114,19 @@ export function useTitle(scope = '') {
 }
 
 /** Barras de la gráfica principal a partir de los cubos del servidor. */
+export interface RowChange {
+  name: string;
+  value: string;
+  before?: string | null;
+  change?: Change | null;
+}
+
+/** Tabla de una tarjeta por filas: aquí queda el «antes»; en pantalla va la variación del servidor. */
+export function useRowTable() {
+  const t = useTranslations('admin.dash.cols');
+  return (rows: RowChange[]) => ({ head: [t('item'), t('value'), t('before'), t('change')], rows: rows.map((r) => [r.name, r.value, r.before ?? '—', r.change?.text ?? '—']) });
+}
+
 export function useTrendBars() {
   const t = useTranslations('admin.dash');
   const locale = useLocale() as AppLocale;

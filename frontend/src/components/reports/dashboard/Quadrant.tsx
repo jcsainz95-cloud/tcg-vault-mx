@@ -15,9 +15,6 @@ export interface QuadPoint {
 }
 
 /** Venta (horizontal) contra margen (vertical). Las líneas punteadas son los promedios que manda el servidor. */
-/** Rótulos que caben sin encimarse en 390 px (los demás puntos se tocan). */
-const MAX_LABELS = 8;
-
 export function Quadrant({ points, avgX, avgY, selected, onPick }: { points: QuadPoint[]; avgX: number | null; avgY: number | null; selected: string | null; onPick: (id: string) => void }) {
   const t = useTranslations('admin.dash.quad');
   const locale = useLocale() as AppLocale;
@@ -34,10 +31,10 @@ export function Quadrant({ points, avgX, avgY, selected, onPick }: { points: Qua
   const maxSize = Math.max(1, ...points.map((p) => p.size));
   const radius = (p: QuadPoint) => 6 + 14 * Math.sqrt(p.size / maxSize);
   const used = points.map((p) => ({ id: p.id, x0: X(p.x) - radius(p), y0: Y(p.y) - radius(p), x1: X(p.x) + radius(p), y1: Y(p.y) + radius(p) }));
-  // Solo se rotulan las que más venden: con decenas de colecciones los nombres se encimarían.
+  // Toda burbuja se identifica: con su nombre si cabe sin encimarse; si no, con un número y la leyenda de abajo.
   const ordered = [...points].sort((a, z) => z.x - a.x);
   const labels = new Map<string, { x: number; y: number; right: boolean }>();
-  for (const p of ordered.slice(0, MAX_LABELS)) {
+  for (const p of ordered) {
     const r = radius(p);
     const cx = X(p.x);
     const cy = Y(p.y);
@@ -51,6 +48,7 @@ export function Quadrant({ points, avgX, avgY, selected, onPick }: { points: Qua
     used.push({ id: p.id, x0: free.x, y0: free.y - 11, x1: free.x + tw, y1: free.y + 2 });
     labels.set(p.id, { right: free.right, y: free.y, x: free.right ? free.x : free.x + tw });
   }
+  const numbered = ordered.filter((p) => !labels.has(p.id));
   const ax = avgX ?? 0;
   const ay = avgY ?? (y0 + y1) / 2;
   return (
@@ -74,7 +72,7 @@ export function Quadrant({ points, avgX, avgY, selected, onPick }: { points: Qua
         </text>
         {[y0 + 300, ay, y1 - 300].map((v, i) => (
           <text key={i} x={l - 5} y={Y(v) + 4} textAnchor="end">
-            {pct(Math.round(v / 100) * 100, locale).replace('.0 ', '').replace('.0 ', '')}
+            {pct(Math.round(v / 100) * 100, locale).replace('.0%', '%')}
           </text>
         ))}
         <text x={l} y={h - 10}>
@@ -88,6 +86,11 @@ export function Quadrant({ points, avgX, avgY, selected, onPick }: { points: Qua
           return (
             <g key={p.id} opacity={selected && selected !== p.id ? 0.35 : 1}>
               <circle cx={X(p.x)} cy={Y(p.y)} r={radius(p)} className="dash-dot" />
+              {!label && (
+                <text className="dash-dot-number" x={X(p.x)} y={Y(p.y) + 4} textAnchor="middle">
+                  {numbered.indexOf(p) + 1}
+                </text>
+              )}
               {label && (
                 <text className="dash-value" x={label.x} y={label.y} textAnchor={label.right ? 'start' : 'end'}>
                   {p.name}
@@ -117,6 +120,13 @@ export function Quadrant({ points, avgX, avgY, selected, onPick }: { points: Qua
           );
         })}
       </svg>
+      {numbered.length > 0 && (
+        <ol className="dash-quad-legend" data-testid="quad-legend">
+          {numbered.map((p) => (
+            <li key={p.id}>{p.name}</li>
+          ))}
+        </ol>
+      )}
     </div>
   );
 }

@@ -8,7 +8,7 @@ import { cn } from '@/lib/cn';
 import { Banner } from '@/components/ui/Banner';
 import { FixedCosts } from '@/app/[locale]/(admin)/admin/m7/FixedCosts';
 import { M7View } from '@/app/[locale]/(admin)/admin/m7/M7View';
-import { moneyFull, moneyShort, pct } from '@/lib/reports/dashboard/format';
+import { changeFromBps, changeFromDiffBps, moneyFull, moneyShort, pct } from '@/lib/reports/dashboard/format';
 import type { DashState as UrlState } from '@/lib/reports/dashboard/state';
 import type { PeriodNotice } from '@/lib/reports/period';
 import type { FinanceDashboardResponse, FinanceMetric } from '@/types/reports-dashboard';
@@ -18,7 +18,7 @@ import { Card, KpiGrid, Ranking, type RankRow } from '../parts';
 import { Matrix } from '../Matrix';
 import { BridgeChart, type BridgeStep } from '../BridgeChart';
 import { LegacyBlock } from '../legacy/LegacyBlock';
-import { DashState, useDashQuery, useMatrixRows, useTitle } from './common';
+import { DashState, useDashQuery, useMatrixRows, useTitle, useRowTable } from './common';
 import { LeadBlock, MainTrend, useFinanceKpis, type FinanceKpiId } from './financeCards';
 import { openMonth, useScope } from './Summary';
 
@@ -68,6 +68,7 @@ function ByLine({ dash, data, field }: { dash: Dash; data: FinanceDashboardRespo
   const line = useLineName();
   const text = (v: number | null) => (v === null ? '—' : field === 'marginBps' ? pct(v, locale) : moneyShort(v, locale));
   const none = data.compare.basis === 'none';
+  const table = useRowTable();
   const rows: RankRow[] = [...data.byLine]
     .sort((a, b) => (b[field] ?? 0) - (a[field] ?? 0))
     .map((b) => ({
@@ -76,10 +77,11 @@ function ByLine({ dash, data, field }: { dash: Dash; data: FinanceDashboardRespo
       value: b[field] ?? 0,
       previous: none ? null : b.previous[field],
       valueText: text(b[field]),
-      sub: !none && b.previous[field] !== null ? tb('was', { value: text(b.previous[field]) }) : undefined,
+      change: none ? undefined : field === 'marginBps' ? changeFromDiffBps(b.marginDiffBps, locale) : changeFromBps(b.grossProfitChangeBps, locale),
+      before: none || b.previous[field] === null ? null : text(b.previous[field]),
     }));
   return (
-    <Card id={`byline-${field}`} title={t('title')} sub={t('sub')}>
+    <Card id={`byline-${field}`} title={t('title')} sub={t('sub')} table={table(rows.map((r) => ({ name: r.name, value: r.valueText, before: r.before, change: r.change })))}>
       <Ranking rows={rows} selected={dash.state.line} mark={data.compare.mode === 'year' ? tb('chart.yearAgo') : tb('chart.previous')} onPick={(id) => dash.update({ line: dash.state.line === id ? null : (id as typeof dash.state.line) })} />
     </Card>
   );

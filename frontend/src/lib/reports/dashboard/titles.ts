@@ -93,7 +93,7 @@ export function titleArgs(title: AnyTitle, ctx: TitleCtx): Args {
       const bps = v.deltaBps as number | null;
       const ratio = v.ratio as number | undefined;
       a.size = ratio !== undefined ? 'ratio' : bps === null ? 'money' : 'pct';
-      a.delta = ratio !== undefined ? ratioText(ratio) : bps === null ? moneyShort(v.deltaCents as number, l) : `${Math.round(bps / 100)} %`;
+      a.delta = ratio !== undefined ? ratioText(ratio) : bps === null ? moneyShort(v.deltaCents as number, l) : `${Math.round(bps / 100)}%`;
       break;
     }
     case 'sub.noBase':
@@ -114,7 +114,7 @@ export function titleArgs(title: AnyTitle, ctx: TitleCtx): Args {
     case 'bridge.partOf':
     case 'bridge.drives': {
       a.name = (v.label as string | null) ?? ctx.line(String(v.key));
-      a.share = typeof v.shareBps === 'number' ? `${Math.round((v.shareBps as number) / 100)} %` : 'none';
+      a.share = typeof v.shareBps === 'number' ? `${Math.round((v.shareBps as number) / 100)}%` : 'none';
       break;
     }
     case 'ordersBridge.byOrders':
@@ -157,7 +157,7 @@ export function titleArgs(title: AnyTitle, ctx: TitleCtx): Args {
     case 'mkt.less': {
       const bps = v.deltaBps as number | null;
       a.size = bps === null ? 'count' : bps >= 90_000 ? 'ratio' : 'pct';
-      a.delta = bps === null ? String(v.delta) : bps >= 90_000 ? ratioText(bps / 10_000 + 1) : `${Math.round(Math.abs(bps) / 100)} %`;
+      a.delta = bps === null ? String(v.delta) : bps >= 90_000 ? ratioText(bps / 10_000 + 1) : `${Math.round(Math.abs(bps) / 100)}%`;
       break;
     }
   }

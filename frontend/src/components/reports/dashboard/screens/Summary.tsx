@@ -19,7 +19,7 @@ import { useDash, type Dash } from '../useDash';
 import { Card, KpiGrid, Ranking } from '../parts';
 import { SmallMultiples } from '../SmallMultiples';
 import { Matrix } from '../Matrix';
-import { DashState, useDashQuery, useMatrixRows, useTitle } from './common';
+import { DashState, useDashQuery, useMatrixRows, useTitle, useRowTable } from './common';
 import { changeFromBps, moneyShort } from '@/lib/reports/dashboard/format';
 import { LeadBlock, MainTrend, SalesBridge, useFinanceKpis, type FinanceKpiId } from './financeCards';
 
@@ -61,21 +61,23 @@ function Lines({ dash, data }: { dash: Dash; data: FinanceDashboardResponse }) {
   const locale = useLocale() as AppLocale;
   const line = useLineName();
   const selected = dash.state.line;
+  const table = useRowTable();
+  const none = data.compare.basis === 'none';
+  const rows = data.byLine.map((b) => ({
+    id: b.line,
+    name: line(b.line),
+    value: moneyShort(b.netSalesCents, locale),
+    before: none || b.previous.netSalesCents === null ? null : moneyShort(b.previous.netSalesCents, locale),
+    change: none ? undefined : changeFromBps(b.changeBps, locale),
+    series: b.series,
+  }));
   return (
-    <Card id="lines" span={12} title={selected ? t('only', { line: line(selected) }) : t('title')} sub={t('sub')} table={{ head: [t('line'), t('sales'), t('before')], rows: data.byLine.map((b) => [line(b.line), moneyShort(b.netSalesCents, locale), b.previous.netSalesCents === null ? '—' : moneyShort(b.previous.netSalesCents, locale)]) }}>
+    <Card id="lines" span={12} title={selected ? t('only', { line: line(selected) }) : t('title')} sub={t('sub')} table={table(rows)}>
       <SmallMultiples
         inProgress={data.buckets.map((b) => b.inProgress)}
         selected={selected}
         onPick={(id) => dash.update({ line: selected === id ? null : (id as typeof selected) })}
-        items={data.byLine.map((b) => ({
-          id: b.line,
-          name: line(b.line),
-          valueText: moneyShort(b.netSalesCents, locale),
-          // `byLine` no trae la variación: ⛔ no se calcula aquí. La línea filtrada ES la cifra de arriba y usa la suya.
-          change: data.filters.line === b.line && data.compare.basis !== 'none' ? changeFromBps(data.figures.netSalesCents.deltaBps, locale) : undefined,
-          note: data.compare.basis !== 'none' && b.previous.netSalesCents !== null ? tb('was', { value: moneyShort(b.previous.netSalesCents, locale) }) : undefined,
-          series: b.series,
-        }))}
+        items={rows.map((r) => ({ id: r.id, name: r.name, valueText: r.value, change: r.change, series: r.series }))}
       />
     </Card>
   );

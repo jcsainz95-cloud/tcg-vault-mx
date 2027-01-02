@@ -121,6 +121,8 @@ const bps = (cur: number, prev: number) => (prev === 0 ? null : Math.round(((cur
 const ratioBps = (n: number, d: number) => (d === 0 ? null : Math.round((n * 10_000) / d));
 const money = (cur: number | null, prev: number | null): MoneyDelta => ({ cents: cur, previousCents: prev, deltaCents: cur === null || prev === null ? null : cur - prev, deltaBps: cur === null || prev === null ? null : bps(cur, prev) });
 const count = (cur: number | null, prev: number | null): CountDelta => ({ value: cur, previousValue: prev, deltaValue: cur === null || prev === null ? null : cur - prev, deltaBps: cur === null || prev === null ? null : bps(cur, prev) });
+/** Variación por fila, como la manda el servidor: `null` sin anterior o con anterior 0. */
+const chg = (cur: number | null, prev: number | null) => (cur === null || !prev ? null : bps(cur, prev));
 const hide = <T>(v: T) => (operator() ? null : v);
 
 // ── Periodo, comparación y cubos ──
@@ -365,12 +367,12 @@ export function mockFinance(q: DashQuery): FinanceDashboardResponse {
     byLine: LINES.map((line) => {
       const a = sum(q.from, q.to, { line, setId: q.setId });
       const b = sum(f.prev.from, f.prev.to, { line, setId: q.setId });
-      return { line, netSalesCents: a.net, grossProfitCents: a.net - a.cogs, marginBps: ratioBps(a.net - a.cogs, a.net), previous: { netSalesCents: p(b.net), grossProfitCents: p(b.net - b.cogs), marginBps: p(ratioBps(b.net - b.cogs, b.net)) }, series: f.buckets.map((k) => (k.beforeData ? null : sum(k.from, k.to, { line, setId: q.setId }).net)) };
+      return { line, changeBps: chg(a.net, p(b.net)), grossProfitChangeBps: chg(a.net - a.cogs, p(b.net - b.cogs)), marginDiffBps: !b.net || !a.net || p(1) === null ? null : ratioBps(a.net - a.cogs, a.net)! - ratioBps(b.net - b.cogs, b.net)!, netSalesCents: a.net, grossProfitCents: a.net - a.cogs, marginBps: ratioBps(a.net - a.cogs, a.net), previous: { netSalesCents: p(b.net), grossProfitCents: p(b.net - b.cogs), marginBps: p(ratioBps(b.net - b.cogs, b.net)) }, series: f.buckets.map((k) => (k.beforeData ? null : sum(k.from, k.to, { line, setId: q.setId }).net)) };
     }),
     collections: { points, avgNetSalesCents: points.length ? Math.round(points.reduce((a, x2) => a + x2.netSalesCents, 0) / points.length) : null, avgMarginBps: ratioBps(cur.grossProfit, cur.net) },
-    products,
+    products: products.map((x) => ({ ...x, changeBps: chg(x.netSalesCents, x.previousNetSalesCents) })),
     hours,
-    customers: { returningOrders: cur.orders - newOrders, newOrders, previousReturningOrders: prevNew === null ? null : prev.orders - prevNew, previousNewOrders: prevNew, returningBps },
+    customers: { returningOrders: cur.orders - newOrders, newOrders, previousReturningOrders: prevNew === null ? null : prev.orders - prevNew, previousNewOrders: prevNew, returningBps, returningChangeBps: chg(cur.orders - newOrders, prevNew === null ? null : prev.orders - prevNew), newChangeBps: chg(newOrders, prevNew) },
     purchasesPaidCents: money(cur.paid, p(prev.paid)),
     matrix: { ...matrix, setRows },
     titles: {
@@ -410,7 +412,7 @@ export function mockPurchases(q: DashQuery): PurchasesDashboardResponse {
     firstDataDay: f.first,
     figures: { paidCents: money(cur.paid, p(prev.paid)), paidCreditCents: money(cur.paidCredit, p(prev.paidCredit)), pieces: count(cur.pieces, p(prev.pieces)), replenishPer100Cents: money(per, p(prev.replenishPer100)) },
     buckets,
-    byLine: LINES.map((line) => ({ line, paidCents: sum(q.from, q.to, { line, setId: q.setId }).paid, previousPaidCents: p(sum(f.prev.from, f.prev.to, { line, setId: q.setId }).paid), series: f.buckets.map((k) => (k.beforeData ? null : sum(k.from, k.to, { line, setId: q.setId }).paid)) })).filter((b) => b.paidCents || b.previousPaidCents),
+    byLine: LINES.map((line) => ({ line, changeBps: chg(sum(q.from, q.to, { line, setId: q.setId }).paid, p(sum(f.prev.from, f.prev.to, { line, setId: q.setId }).paid)), paidCents: sum(q.from, q.to, { line, setId: q.setId }).paid, previousPaidCents: p(sum(f.prev.from, f.prev.to, { line, setId: q.setId }).paid), series: f.buckets.map((k) => (k.beforeData ? null : sum(k.from, k.to, { line, setId: q.setId }).paid)) })).filter((b) => b.paidCents || b.previousPaidCents),
     matrix: matrixOf<DashLine | 'total'>(f, [...LINES, 'total'], (a, b) => Object.fromEntries([...LINES.map((l) => [l, sum(a, b, { line: l, setId: q.setId }).paid]), ['total', sum(a, b, sel).paid]]) as Record<DashLine | 'total', number>),
     titles: {
       lead: per === null ? { ruleId: 'buy.empty', vars: {} } : { ruleId: per > 10_000 ? 'buy.over' : per < 10_000 ? 'buy.under' : 'buy.equal', vars: { perHundredCents: per } },
@@ -469,6 +471,8 @@ export function mockInventory(q: DashQuery): InventoryDashboardResponse {
     buckets,
     byLine: lines.map((line) => ({
       line,
+      costChangeBps: op ? null : chg(value(line, q.to), p(value(line, f.prev.to))),
+      piecesChangeBps: chg(Math.round(value(line, q.to) / 21_000), p(Math.round(value(line, f.prev.to) / 21_000))),
       costCents: hide(value(line, q.to)),
       previousCostCents: hide(p(value(line, f.prev.to))),
       pieces: Math.round(value(line, q.to) / 21_000),
@@ -571,8 +575,14 @@ export function mockMarketing(q: DashQuery): MarketingDashboardResponse {
     processingFrom: addDays(f.today, -2),
     figures: { visits: count(cur.visits, p(prev.visits)), conversionBps: { value: cur.conversion, previous: p(prev.conversion), diffBps: has && cur.conversion !== null && prev.conversion !== null ? cur.conversion - prev.conversion : null }, paidOrders: count(cur.paidOrders, p(prev.paidOrders)) },
     buckets,
-    funnel: STEPS.map(([step, share]) => ({ step, count: total.visits === null ? null : Math.round((total.visits * share) / 100), previous: p(totalPrev.visits === null ? null : Math.round((totalPrev.visits * share) / 100)) })),
-    byOrigin: ORIGINS.map((o) => ({ origin: o, visits: read(q.from, q.to, o).visits, previousVisits: p(read(f.prev.from, f.prev.to, o).visits), paidOrders: read(q.from, q.to, o).paidOrders, previousPaidOrders: p(read(f.prev.from, f.prev.to, o).paidOrders), series: f.buckets.map((b) => read(b.from, b.to, o).visits) })),
+    funnel: STEPS.map(([step, share], i) => {
+      const at = (v: number | null, sh: number) => (v === null ? null : Math.round((v * sh) / 100));
+      const count = at(total.visits, share);
+      const previous = p(at(totalPrev.visits, share));
+      const before = i ? at(total.visits, STEPS[i - 1][1]) : null;
+      return { step, count, previous, changeBps: chg(count, previous), passBps: count === null || !before ? null : ratioBps(count, before) };
+    }),
+    byOrigin: ORIGINS.map((o) => ({ origin: o, changeBps: chg(read(q.from, q.to, o).visits, p(read(f.prev.from, f.prev.to, o).visits)), paidOrdersChangeBps: chg(read(q.from, q.to, o).paidOrders, p(read(f.prev.from, f.prev.to, o).paidOrders)), visits: read(q.from, q.to, o).visits, previousVisits: p(read(f.prev.from, f.prev.to, o).visits), paidOrders: read(q.from, q.to, o).paidOrders, previousPaidOrders: p(read(f.prev.from, f.prev.to, o).paidOrders), series: f.buckets.map((b) => read(b.from, b.to, o).visits) })),
     matrix: matrixOf<(typeof metrics)[number]>(f, [...metrics], (a, b) => read(a, b), ['conversion']),
     titles: {
       lead: !measured ? { ruleId: 'mkt.unmeasured', vars: {} } : !cur.visits ? { ruleId: 'mkt.empty', vars: {} } : delta === null ? { ruleId: 'mkt.noBase', vars: { visits: cur.visits } } : { ruleId: Math.abs(delta) < 100 ? 'mkt.same' : delta > 0 ? 'mkt.more' : 'mkt.less', vars: { visits: cur.visits, delta: Math.abs(cur.visits - (prev.visits ?? 0)), deltaBps: Math.abs(delta), compare: f.mode, partial: f.compare.basis === 'partial' ? 'yes' : 'no' } },

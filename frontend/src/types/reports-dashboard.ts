@@ -231,16 +231,21 @@ export interface FinanceDashboardResponse {
     previous: { netSalesCents: number | null; grossProfitCents: number | null; marginBps: number | null };
     /** Ventas netas por cubo (alineado con `buckets`; `null` = antes del primer dato). */
     series: (number | null)[];
+    /** Variación por fila (fórmula de `deltaBps`; `null` si el anterior es 0/`null` o `basis: 'none'`): ventas netas. */
+    changeBps: number | null;
+    grossProfitChangeBps: number | null;
+    /** Margen actual − anterior, en puntos base; `null` si falta alguno. */
+    marginDiffBps: number | null;
   }[];
   collections: {
     points: { setId: string; name: string; netSalesCents: number; marginBps: number | null; pieces: number }[];
     avgNetSalesCents: number | null;
     avgMarginBps: number | null;
   };
-  products: { key: string; name: string; setName: string | null; line: DashLine; pieces: number; netSalesCents: number; previousNetSalesCents: number | null }[];
+  products: { key: string; name: string; setName: string | null; line: DashLine; pieces: number; netSalesCents: number; previousNetSalesCents: number | null; changeBps: number | null }[];
   /** 56 celdas: `weekday` 1..7 (1 = lunes), `block` 0..7 (bloques de 3 h: 0 = 00–03). */
   hours: { weekday: number; block: number; orders: number }[];
-  customers: { returningOrders: number; newOrders: number; previousReturningOrders: number | null; previousNewOrders: number | null; returningBps: number | null };
+  customers: { returningOrders: number; newOrders: number; previousReturningOrders: number | null; previousNewOrders: number | null; returningBps: number | null; returningChangeBps: number | null; newChangeBps: number | null };
   purchasesPaidCents: MoneyDelta;
   matrix: {
     months: Ym[];
@@ -283,7 +288,7 @@ export interface PurchasesDashboardResponse {
   };
   buckets: DashBucket<PurchasesMetric>[];
   /** Solo líneas con algo (periodo o comparación). `series` = pagado en efectivo por cubo. */
-  byLine: { line: DashLine; paidCents: number; previousPaidCents: number | null; series: (number | null)[] }[];
+  byLine: { line: DashLine; paidCents: number; previousPaidCents: number | null; series: (number | null)[]; changeBps: number | null }[];
   matrix: DashMatrix<DashLine | 'total'>;
   titles: { lead: BuyTitle; chart: Record<PurchasesMetric, ChartTitle> };
   costMissingCount: number;
@@ -343,6 +348,9 @@ export interface InventoryDashboardResponse {
     monthsOfInventory: number | null;
     costSeries: (number | null)[];
     pieceSeries: (number | null)[];
+    /** Variación del costo (`null` para operador) y de las piezas; `null` sin anterior. */
+    costChangeBps: number | null;
+    piecesChangeBps: number | null;
   }[];
   /** Antigüedad de HOY (`_RA` §6.2, respeta filtros). `valueCents: null` para operador. */
   aging: { buckets: { key: '0-30' | '31-60' | '61-90' | '91-180' | '181+'; pieces: number; costCents: number | null; valueCents: number | null }[] };
@@ -416,9 +424,9 @@ export interface MarketingDashboardResponse {
   };
   buckets: DashBucket<MarketingMetric>[];
   /** Embudo TOTAL (no respeta `origin`). */
-  funnel: { step: FunnelStep; count: number | null; previous: number | null }[];
+  funnel: { step: FunnelStep; count: number | null; previous: number | null; changeBps: number | null; /** Paso ÷ el anterior; `null` en el primero o si el anterior es 0. */ passBps: number | null }[];
   /** `paidOrders`: BD, solo quien aceptó la analítica. */
-  byOrigin: { origin: DashOrigin; visits: number | null; previousVisits: number | null; paidOrders: number; previousPaidOrders: number | null; series: (number | null)[] }[];
+  byOrigin: { origin: DashOrigin; visits: number | null; previousVisits: number | null; paidOrders: number; previousPaidOrders: number | null; series: (number | null)[]; changeBps: number | null; paidOrdersChangeBps: number | null }[];
   matrix: DashMatrix<MarketingMetric>;
   titles: { lead: MarketingLeadTitle; chart: Record<MarketingMetric, ChartTitle> };
 }

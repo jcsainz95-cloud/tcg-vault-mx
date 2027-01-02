@@ -129,9 +129,31 @@ describe('TB-10 · la pantalla escribe lo que manda el servidor, sin recalcular 
     await ready();
     expect(screen.getByTestId('kpi-netSales')).toHaveTextContent('$111');
     expect(screen.getByTestId('kpi-netSales')).toHaveTextContent('77.7%');
-    expect(screen.getByTestId('kpi-marginBps')).toHaveTextContent('43.2 %');
+    expect(screen.getByTestId('kpi-marginBps')).toHaveTextContent('43.2%');
     // Sube 11 % según las cifras, pero el servidor dice «menos»: manda el servidor.
-    expect(screen.getByTestId('lead')).toHaveTextContent('33 % menos');
+    expect(screen.getByTestId('lead')).toHaveTextContent('33% menos');
+  });
+
+  it('el % de cada fila es el del servidor, no el que saldría de las cifras', async () => {
+    const real = mockFinance({ from: '2026-07-01', to: TODAY });
+    vi.spyOn(api, 'getFinanceDashboard').mockResolvedValue({ ...real, byLine: real.byLine.map((b) => ({ ...b, changeBps: 7770 })) });
+    renderWithProviders(<SummaryScreen initial={state()} notice={null} />, 'es');
+    await ready();
+    const row = await screen.findByTestId('multiple-sealed');
+    expect(row).toHaveTextContent('+77.7%');
+    expect(row).not.toHaveTextContent('antes');
+    // El «antes» queda en la tabla de la tarjeta.
+    expect(within(screen.getByTestId('card-lines')).getByRole('columnheader', { name: 'Antes', hidden: true })).toBeInTheDocument();
+  });
+
+  it('Ventas: el detalle plegado usa la agrupación de la pantalla', async () => {
+    const sales = vi.spyOn(legacyApi, 'getSalesReport');
+    renderWithProviders(<SalesScreen initial={state({ preset: 'custom', from: '2026-07-01', to: '2026-10-31', groupBy: 'month' })} notice={null} />, 'es');
+    await ready();
+    const fold = (await screen.findByTestId('fold-legacy')) as HTMLDetailsElement;
+    fold.open = true;
+    fireEvent(fold, new Event('toggle'));
+    await waitFor(() => expect(sales).toHaveBeenCalledWith(expect.objectContaining({ groupBy: 'month' })));
   });
 
   const walk = (d: string, out: string[] = []): string[] => {

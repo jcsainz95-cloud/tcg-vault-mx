@@ -76,11 +76,14 @@ export function MarketingView({ initial, dash = DEFAULT_STATE }: { initial: MktU
   return (
     <ForbiddenCtx.Provider value={report}>
       <div className="flex flex-col gap-6">
-        <header className="flex flex-col gap-1">
-          <h1 className="text-h1 font-bold">{tModules('marketing')}</h1>
-          {!forbidden && <p className="text-sm text-muted">{t('lede')}</p>}
-        </header>
-        {forbidden ? <ForbiddenState /> : <Panel initial={initial} dash={dash} isSuperAdmin={isSuperAdmin} />}
+        {forbidden ? (
+          <>
+            <h1 className="text-h1 font-bold">{tModules('marketing')}</h1>
+            <ForbiddenState />
+          </>
+        ) : (
+          <Panel initial={initial} dash={dash} isSuperAdmin={isSuperAdmin} />
+        )}
       </div>
     </ForbiddenCtx.Provider>
   );
@@ -105,6 +108,7 @@ export function ForbiddenState() {
 
 function Panel({ initial, dash, isSuperAdmin }: { initial: MktUrlState; dash: DashUrlState; isSuperAdmin: boolean }) {
   const t = useTranslations('admin.marketing');
+  const tModules = useTranslations('admin.modules');
   const locale = useLocale() as AppLocale;
   const report = useReportForbidden();
   const views: MktView[] = useMemo(() => (isSuperAdmin ? [...MKT_SCREENS, 'acceso'] : [...MKT_SCREENS]), [isSuperAdmin]);
@@ -166,7 +170,16 @@ function Panel({ initial, dash, isSuperAdmin }: { initial: MktUrlState; dash: Da
     }
   }, [view, sel.kind, sel.week, resolved?.week, resolved?.month]);
 
-  function selectView(next: MktView) {
+  // Las pestañas cambian de sitio al entrar o salir del tablero (se vuelven a montar): el foco se repone tras pintar.
+  const focusNext = useRef<'tab' | 'select' | null>(null);
+  const selectRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focusNext.current === 'tab') tabRefs.current[view]?.focus();
+    if (focusNext.current === 'select') selectRef.current?.querySelector('select')?.focus();
+    focusNext.current = null;
+  }, [view]);
+  function selectView(next: MktView, from: 'tab' | 'select' = 'tab') {
+    focusNext.current = from;
     setView(next);
   }
   function onTabKeyDown(e: React.KeyboardEvent<HTMLButtonElement>, current: MktView) {
@@ -179,7 +192,6 @@ function Panel({ initial, dash, isSuperAdmin }: { initial: MktUrlState; dash: Da
     if (!next) return;
     e.preventDefault();
     selectView(next);
-    tabRefs.current[next]?.focus();
   }
   const label = (v: MktView) => (v === 'acceso' ? t('tabs.access') : t(`tabs.${v}`));
 
@@ -192,7 +204,10 @@ function Panel({ initial, dash, isSuperAdmin }: { initial: MktUrlState; dash: Da
     if (data) setLastPrivacy(data.privacy === 'exact' ? 'exact' : 'small_cells');
   }, [data]);
 
-  return (
+  // §REPORTES-TABLERO: el dueño ve el tablero en «Resumen»; ahí la barra de reportes y la tira van ARRIBA de estas pestañas.
+  const onDashboard = view === 'r' && isSuperAdmin;
+  const lede = <p className="text-sm text-muted">{t('lede')}</p>;
+  const tabs = (
     <>
       {/* Escritorio (≥ md): tablist APG con wrap (⛔ scroll oculto). Móvil: Select nativo «Pantalla». */}
       <div className="hidden flex-wrap items-end gap-x-5 border-b border-border md:flex" role="tablist" aria-label={t('tabs.label')} data-testid="mkt-tablist">
@@ -223,20 +238,35 @@ function Panel({ initial, dash, isSuperAdmin }: { initial: MktUrlState; dash: Da
           );
         })}
       </div>
-      <div className="md:hidden" data-testid="mkt-screen-select">
+      <div ref={selectRef} className="md:hidden" data-testid="mkt-screen-select">
         <Select
           label={t('tabs.select')}
           value={view}
           options={views.map((v) => ({ value: v, label: label(v) }))}
-          onChange={(e) => selectView(e.target.value as MktView)}
+          onChange={(e) => selectView(e.target.value as MktView, 'select')}
           className="min-h-[44px]"
         />
       </div>
+    </>
+  );
+
+  return (
+    <>
+      {onDashboard ? (
+        <MarketingDashboard initial={dash} title={tModules('marketing')} tabs={tabs} />
+      ) : (
+        <>
+          <header className="flex flex-col gap-1">
+            <h1 className="text-h1 font-bold">{tModules('marketing')}</h1>
+            {lede}
+          </header>
+          {tabs}
+        </>
+      )}
 
       <div role="tabpanel" id="mkt-panel" aria-labelledby={`mkt-tab-${view}`} className="flex flex-col gap-6">
-        {/* §REPORTES-TABLERO_2 §4: el dueño ve el tablero; lo de siempre (periodo, descargas y tablas) queda plegado. */}
-        {view === 'r' && isSuperAdmin && <MarketingDashboard initial={dash} />}
-        <ResumenFold fold={view === 'r' && isSuperAdmin}>
+        {/* §REPORTES-TABLERO_2 §4: bajo el tablero, lo de siempre (periodo, descargas y tablas) queda plegado. */}
+        <ResumenFold fold={onDashboard}>
         {view === 'acceso' ? (
           <AnalystAccessPanel />
         ) : (

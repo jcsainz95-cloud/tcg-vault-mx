@@ -19,7 +19,7 @@ import { TrendChart } from '../TrendChart';
 import { SmallMultiples } from '../SmallMultiples';
 import { Matrix } from '../Matrix';
 import { LegacyBlock } from '../legacy/LegacyBlock';
-import { DashState, GroupSelector, TrendKey, useDashQuery, useMatrixRows, useTitle, useTrendBars, useTrendSub, useTrendTable, valueText } from './common';
+import { DashState, GroupSelector, TrendKey, useDashQuery, useMatrixRows, useTitle, useTrendBars, useTrendSub, useTrendTable, valueText, useRowTable } from './common';
 import { LeadBlock } from './financeCards';
 import { openMonth } from './Summary';
 
@@ -85,6 +85,15 @@ export function InventoryScreen({ initial, notice, buyList }: { initial: UrlStat
   const months = data ? [...data.byLine].filter((b) => b.monthsOfInventory !== null).sort((a, b) => b.monthsOfInventory! - a.monthsOfInventory!) : [];
   const demand = data?.demand ?? null;
 
+  const table = useRowTable();
+  const lineRows = (d: InventoryDashboardResponse) => {
+    const none = d.compare.basis === 'none';
+    return d.byLine.map((b) => {
+      const prev = money ? b.previousCostCents : b.previousPieces;
+      const text = (v: number) => (money ? moneyShort(v, locale) : formatCount(v, locale));
+      return { id: b.line, name: line(b.line), value: text(money ? (b.costCents ?? 0) : b.pieces), before: none || prev === null ? null : text(prev), change: none ? undefined : changeFromBps(money ? b.costChangeBps : b.piecesChangeBps, locale, 'neutral'), series: money ? b.costSeries : b.pieceSeries };
+    });
+  };
   return (
     <DashFrame dash={dash} report="inventory" title={tm('reportsStock')} filters={['line', 'set']} compare={data?.compare} setName={data?.filters.setName ?? null}>
       <DashState query={q} hasData={!!data}>
@@ -102,16 +111,12 @@ export function InventoryScreen({ initial, notice, buyList }: { initial: UrlStat
                   <Ranking selected={dash.state.line} onPick={pick} rows={months.map((b) => ({ id: b.line, name: line(b.line), value: b.monthsOfInventory!, valueText: fmtValue(b.monthsOfInventory, 'months', locale) }))} />
                 </Card>
               ) : null}
-              <Card id="lines" span={12} title={money ? t('linesTitle') : t('linesTitleUnits')} sub={t('linesSub')}>
+              <Card id="lines" span={12} title={money ? t('linesTitle') : t('linesTitleUnits')} sub={t('linesSub')} table={table(lineRows(data))}>
                 <SmallMultiples
                   inProgress={data.buckets.map((b) => b.inProgress)}
                   selected={dash.state.line}
                   onPick={pick}
-                  items={data.byLine.map((b) => {
-                    const prev = money ? b.previousCostCents : b.previousPieces;
-                    const text = (v: number) => (money ? moneyShort(v, locale) : formatCount(v, locale));
-                    return { id: b.line, name: line(b.line), valueText: text(money ? (b.costCents ?? 0) : b.pieces), note: data.compare.basis !== 'none' && prev !== null ? tb('was', { value: text(prev) }) : undefined, series: money ? b.costSeries : b.pieceSeries };
-                  })}
+                  items={lineRows(data).map((r) => ({ id: r.id, name: r.name, valueText: r.value, change: r.change, series: r.series }))}
                 />
               </Card>
               <Card id="aging" title={t('agingTitle')} sub={money ? t('agingSub') : t('agingSubUnits')}>
@@ -130,6 +135,7 @@ export function InventoryScreen({ initial, notice, buyList }: { initial: UrlStat
               {demand && (
                 <Card id="demand" title={t('demandTitle')} sub={t('demandSub')}>
                   <Ranking
+                    stacked
                     rows={demand.map((d) => {
                       const wish = d.signals.find((s) => s.kind === 'wishlist')?.count ?? 0;
                       const search = d.signals.find((s) => s.kind === 'search')?.count ?? 0;

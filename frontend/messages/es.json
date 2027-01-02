@@ -1768,6 +1768,12 @@
   },
   "admin": {
     "dash": {
+      "cols": {
+        "item": "Concepto",
+        "value": "Valor",
+        "before": "Antes",
+        "change": "Cambio"
+      },
       "before": "antes {value}",
       "was": "antes {value}",
       "partialNote": "(contra lo que hay)",
@@ -2053,7 +2059,7 @@
       },
       "inventory": {
         "potential": "Ganancia si se vende",
-        "todayOnly": "· solo hoy",
+        "todayOnly": "solo hoy",
         "fewData": "· pocos datos",
         "stale": "Parado más de {days} días",
         "staleShare": "Porcentaje parado",
@@ -2089,6 +2095,7 @@
         "costMissing": "{count, plural, one {1 pieza sin costo capturado.} other {# piezas sin costo capturado.}}"
       },
       "marketing": {
+          "pass": "{pct} del paso anterior",
         "title": "Marketing",
         "consent": "Visitas y pasos de compra: solo de quien aceptó las cookies.",
         "unmeasured": "Sin datos de visitas en este momento. Los pedidos siguen aquí; vuelve a abrir para reintentar.",

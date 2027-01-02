@@ -150,6 +150,7 @@ export function DashFrame({
   compare,
   setName = null,
   showExport = true,
+  tabs,
   children,
 }: {
   dash: Dash;
@@ -160,6 +161,8 @@ export function DashFrame({
   compare?: { from: string; to: string; basis: DashBasis } | null;
   setName?: string | null;
   showExport?: boolean;
+  /** Pestañas propias de la pantalla (Marketing): entre la tira y los filtros (`_TABLERO` §5). */
+  tabs?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const t = useTranslations('admin.dash');
@@ -189,6 +192,7 @@ export function DashFrame({
             </button>
           )}
         </div>
+        {tabs}
         <Filters dash={dash} kinds={filters} setName={setName} />
         {children}
       </div>

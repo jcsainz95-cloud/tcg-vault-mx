@@ -9,14 +9,16 @@ export type Unit = 'cents' | 'count' | 'bps' | 'hours' | 'months' | 'per100';
 
 const tag = (l: AppLocale) => (l === 'en' ? 'en-US' : 'es-MX');
 const MINUS = '−';
+/** Espacio que no parte: «$404 mil» y «12.0 h» van juntos en un renglón. */
+const NB = '\u00a0';
 const num = (v: number, l: AppLocale, digits = 0) => new Intl.NumberFormat(tag(l), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v);
 
 /** «$1.53 M», «$542 mil» / «$542K», «$845». `tight` (etiquetas angostas) usa «k». */
 export function moneyShort(cents: number, l: AppLocale, tight = false): string {
   const a = Math.abs(cents) / 100;
   const s = cents < 0 ? MINUS : '';
-  if (a >= 999_500) return `${s}$${num(a / 1e6, l, 2)}${tight || l === 'en' ? 'M' : ' M'}`;
-  if (a >= 1e3) return `${s}$${num(a / 1e3, l, a < 9_950 ? 1 : 0)}${tight ? 'k' : l === 'en' ? 'K' : ' mil'}`;
+  if (a >= 999_500) return `${s}$${num(a / 1e6, l, 2)}${tight || l === 'en' ? 'M' : `${NB}M`}`;
+  if (a >= 1e3) return `${s}$${num(a / 1e3, l, a < 9_950 ? 1 : 0)}${tight ? 'k' : l === 'en' ? 'K' : `${NB}mil`}`;
   return `${s}$${num(Math.round(a), l)}`;
 }
 
@@ -27,8 +29,8 @@ export function moneyWhole(cents: number, l: AppLocale): string {
 
 export const moneyFull = (cents: number, l: AppLocale) => formatMoneyCents(cents, l);
 
-/** «35.5 %». */
-export const pct = (bps: number, l: AppLocale) => `${bps < 0 ? MINUS : ''}${num(Math.abs(bps) / 100, l, 1)} %`;
+/** «35.5%». */
+export const pct = (bps: number, l: AppLocale) => `${bps < 0 ? MINUS : ''}${num(Math.abs(bps) / 100, l, 1)}%`;
 
 export type ValueStyle = 'short' | 'tight' | 'full';
 
@@ -43,7 +45,7 @@ export function fmtValue(v: number | null | undefined, unit: Unit, l: AppLocale,
     case 'bps':
       return pct(v, l);
     case 'hours':
-      return style === 'tight' ? `${num(Math.round(v), l)}h` : `${num(v, l, v >= 100 ? 0 : 1)} h`;
+      return style === 'tight' ? `${num(Math.round(v), l)}h` : `${num(v, l, v >= 100 ? 0 : 1)}${NB}h`;
     case 'months':
       return num(v, l, 1);
     default:

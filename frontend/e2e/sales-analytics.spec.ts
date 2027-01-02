@@ -13,7 +13,7 @@ test.describe('admin · Reportes › Ventas', () => {
   test('el detalle por día sigue debajo: una barra por fila y CSV del mismo periodo', async ({ page }) => {
     await loginAs(page, 'admin');
     const day = (back: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date(Date.now() - back * 86_400_000));
-    await page.goto(`/es/admin/m9?preset=custom&from=${day(6)}&to=${day(0)}`);
+    await page.goto(`/es/admin/m9?preset=custom&from=${day(6)}&to=${day(0)}&groupBy=day`);
     await expect(page.getByRole('heading', { level: 1, name: t('es', 'admin.modules.m9') })).toBeVisible();
     await page.getByTestId('fold-legacy').locator('summary').first().click();
     // criterio 605/609: 7 días ⇒ 7 filas y 7 barras, también las de cero.

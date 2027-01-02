@@ -23,7 +23,7 @@ export interface MatrixLine {
 
 const cellText = (v: number | null, unit: Unit, l: AppLocale, negate: boolean) => {
   if (v === null) return '—';
-  const raw = fmtValue(v, unit, l, unit === 'cents' || unit === 'count' ? 'tight' : 'short').replace(' %', '%');
+  const raw = fmtValue(v, unit, l, unit === 'cents' || unit === 'count' ? 'tight' : 'short');
   const text = raw.replace('M', ' M').replace(/^(−?)\$(?=.*k$)/, '$1');
   return negate && v > 0 ? `−${text}` : text;
 };

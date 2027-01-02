@@ -201,23 +201,34 @@ describe('UX-MKT-11 · pestañas APG y Select en móvil', () => {
   it('role=tab + aria-selected; flechas, Home y End mueven la selección y el foco', async () => {
     view();
     await screen.findByTestId('mkt-screen-a');
-    const list = screen.getByTestId('mkt-tablist');
-    const tabs = within(list).getAllByRole('tab');
+    // Entre «Resumen» (bajo la tira del tablero) y las demás, las pestañas cambian de sitio: se vuelven a buscar.
+    const list = () => screen.getByTestId('mkt-tablist');
+    const tabs = within(list()).getAllByRole('tab');
     expect(tabs.map((t) => t.textContent)).toEqual([
       'Resumen', 'Ventas', 'Origen', 'Comportamiento', 'Catálogo', 'Buscadores e IA', 'Cookies', 'Promociones', 'Anotaciones', 'Acceso del analista',
     ]);
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
     expect(tabs[1]).toHaveAttribute('aria-selected', 'false');
     fireEvent.keyDown(tabs[0], { key: 'ArrowRight' });
-    expect(within(list).getByRole('tab', { name: 'Ventas' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(list()).getByRole('tab', { name: 'Ventas' })).toHaveAttribute('aria-selected', 'true');
     fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowRight' });
-    expect(within(list).getByRole('tab', { name: 'Origen' })).toHaveAttribute('aria-selected', 'true');
-    expect(document.activeElement).toBe(within(list).getByRole('tab', { name: 'Origen' }));
+    expect(within(list()).getByRole('tab', { name: 'Origen' })).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(within(list()).getByRole('tab', { name: 'Origen' }));
     fireEvent.keyDown(document.activeElement as Element, { key: 'End' });
-    expect(within(list).getByRole('tab', { name: 'Acceso del analista' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(list()).getByRole('tab', { name: 'Acceso del analista' })).toHaveAttribute('aria-selected', 'true');
     fireEvent.keyDown(document.activeElement as Element, { key: 'Home' });
-    expect(within(list).getByRole('tab', { name: 'Resumen' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(list()).getByRole('tab', { name: 'Resumen' })).toHaveAttribute('aria-selected', 'true');
     await waitFor(() => expect(api.getMarketingPanel).toHaveBeenCalledWith('b', { weekStart: '2026-10-05' }));
+  });
+
+  it('en «Resumen» el orden es barra de reportes, tira, pestañas; en las demás no hay tira', async () => {
+    view();
+    const strip = await screen.findByTestId('time-strip');
+    const tabs = screen.getByTestId('mkt-tablist');
+    expect(strip.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(within(tabs).getByRole('tab', { name: 'Ventas' }));
+    expect(screen.queryByTestId('time-strip')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Marketing');
   });
 
   it('< md: un Select con label «Pantalla» y el tablist oculto por CSS (display:none fuera de md)', () => {

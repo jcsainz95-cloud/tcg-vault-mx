@@ -16,7 +16,7 @@ import { TrendChart } from '../TrendChart';
 import { SmallMultiples } from '../SmallMultiples';
 import { Matrix } from '../Matrix';
 import { LegacyBlock } from '../legacy/LegacyBlock';
-import { DashState, GroupSelector, TrendKey, useDashQuery, useMatrixRows, useTitle, useTrendBars, useTrendSub, useTrendTable, valueText } from './common';
+import { DashState, GroupSelector, TrendKey, useDashQuery, useMatrixRows, useTitle, useTrendBars, useTrendSub, useTrendTable, valueText, useRowTable } from './common';
 import { LeadBlock } from './financeCards';
 import { openMonth } from './Summary';
 
@@ -67,6 +67,11 @@ export function PurchasesScreen({ initial, notice }: { initial: UrlState; notice
   const picked = (dash.state.metric && (KPIS as readonly string[]).includes(dash.state.metric) ? dash.state.metric : 'paid') as PurchasesMetric;
   const pick = (id: string) => dash.update({ line: dash.state.line === id ? null : (id as typeof dash.state.line) });
 
+  const table = useRowTable();
+  const lineRows = (d: PurchasesDashboardResponse) => {
+    const none = d.compare.basis === 'none';
+    return d.byLine.map((b) => ({ id: b.line, name: line(b.line), value: moneyShort(b.paidCents, locale), before: none || b.previousPaidCents === null ? null : moneyShort(b.previousPaidCents, locale), change: none ? undefined : changeFromBps(b.changeBps, locale, 'neutral'), series: b.series }));
+  };
   return (
     <DashFrame dash={dash} report="purchases" title={tmod('reportsPurchases')} filters={['line', 'set']} compare={data?.compare} setName={data?.filters.setName ?? null}>
       <DashState query={q} hasData={!!data}>
@@ -78,12 +83,12 @@ export function PurchasesScreen({ initial, notice }: { initial: UrlState; notice
             <div className="dash-grid">
               <Trend dash={dash} data={data} metric={picked} id="trend" selector />
               {picked !== 'replenishPer100' && <Trend dash={dash} data={data} metric="replenishPer100" id="replenish" />}
-              <Card id="lines" span={12} title={t('linesTitle')} sub={t('linesSub')}>
+              <Card id="lines" span={12} title={t('linesTitle')} sub={t('linesSub')} table={table(lineRows(data))}>
                 <SmallMultiples
                   inProgress={data.buckets.map((b) => b.inProgress)}
                   selected={dash.state.line}
                   onPick={pick}
-                  items={data.byLine.map((b) => ({ id: b.line, name: line(b.line), valueText: moneyShort(b.paidCents, locale), note: data.compare.basis !== 'none' && b.previousPaidCents !== null ? tb('was', { value: moneyShort(b.previousPaidCents, locale) }) : undefined, series: b.series }))}
+                  items={lineRows(data).map((r) => ({ id: r.id, name: r.name, valueText: r.value, change: r.change, series: r.series }))}
                 />
               </Card>
               <Card id="matrix" span={12} title={t('matrixTitle')} sub={t('matrixSub')}>

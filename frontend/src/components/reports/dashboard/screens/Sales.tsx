@@ -8,7 +8,7 @@ import { SalesTab } from '@/app/[locale]/(admin)/admin/m9/SalesTab';
 import { SalesTodayCard } from '@/app/[locale]/(admin)/admin/SalesTodayCard';
 import { SALES_DEFAULTS } from '@/app/[locale]/(admin)/admin/m9/salesParams';
 import { spanDays, SALES_MAX_DAYS, addDays, type PeriodNotice } from '@/lib/reports/period';
-import { moneyFull, moneyShort, pct, weekdayShort } from '@/lib/reports/dashboard/format';
+import { changeFromBps, moneyFull, moneyShort, pct, weekdayShort } from '@/lib/reports/dashboard/format';
 import type { DashState as UrlState } from '@/lib/reports/dashboard/state';
 import type { FinanceDashboardResponse, FinanceMetric } from '@/types/reports-dashboard';
 import { DashFrame, useLineName } from '../Frame';
@@ -18,7 +18,7 @@ import { Matrix } from '../Matrix';
 import { Quadrant } from '../Quadrant';
 import { BridgeChart, chainSteps, type BridgeStep } from '../BridgeChart';
 import { LegacyBlock } from '../legacy/LegacyBlock';
-import { DashState, changeOf, useDashQuery, useTitle } from './common';
+import { DashState, changeOf, useDashQuery, useTitle, useRowTable } from './common';
 import { LeadBlock, MainTrend, useFinanceKpis, type FinanceKpiId } from './financeCards';
 import { openMonth, useScope } from './Summary';
 
@@ -78,21 +78,20 @@ function Products({ data }: { data: FinanceDashboardResponse }) {
   const locale = useLocale() as AppLocale;
   const line = useLineName();
   const title = useTitle();
+  const table = useRowTable();
   const none = data.compare.basis === 'none';
+  const rows = data.products.map((p) => ({
+    id: p.key,
+    name: p.name,
+    sub: [p.setName ?? line(p.line), t('pieces', { count: p.pieces, countText: formatCount(p.pieces, locale) })].join(' · '),
+    value: p.netSalesCents,
+    previous: none ? null : p.previousNetSalesCents,
+    valueText: moneyShort(p.netSalesCents, locale),
+    change: none ? undefined : changeFromBps(p.changeBps, locale),
+  }));
   return (
-    <Card id="products" title={title(data.titles.products)} sub={t('sub')}>
-      <Ranking
-        testid="products"
-        mark={data.compare.mode === 'year' ? tb('chart.yearAgo') : tb('chart.previous')}
-        rows={data.products.map((p) => ({
-          id: p.key,
-          name: p.name,
-          sub: [p.setName ?? line(p.line), t('pieces', { count: p.pieces, countText: formatCount(p.pieces, locale) }), !none && p.previousNetSalesCents !== null ? tb('was', { value: moneyShort(p.previousNetSalesCents, locale) }) : null].filter(Boolean).join(' · '),
-          value: p.netSalesCents,
-          previous: none ? null : p.previousNetSalesCents,
-          valueText: moneyShort(p.netSalesCents, locale),
-        }))}
-      />
+    <Card id="products" title={title(data.titles.products)} sub={t('sub')} table={table(rows.map((r) => ({ name: `${r.name} (${r.sub})`, value: r.valueText, before: r.previous === null ? null : moneyShort(r.previous, locale), change: r.change })))}>
+      <Ranking testid="products" stacked mark={data.compare.mode === 'year' ? tb('chart.yearAgo') : tb('chart.previous')} rows={rows} />
     </Card>
   );
 }
@@ -134,17 +133,19 @@ function Customers({ data }: { data: FinanceDashboardResponse }) {
   const title = useTitle();
   const c = data.customers;
   const none = data.compare.basis === 'none';
-  const row = (id: 'returning' | 'fresh', value: number, previous: number | null) => ({
+  const table = useRowTable();
+  const row = (id: 'returning' | 'fresh', value: number, previous: number | null, bps: number | null) => ({
     id,
     name: t(id),
     value,
     previous: none ? null : previous,
     valueText: formatCount(value, locale),
-    sub: !none && previous !== null ? tb('was', { value: formatCount(previous, locale) }) : undefined,
+    change: none ? undefined : changeFromBps(bps, locale),
   });
+  const rows = [row('returning', c.returningOrders, c.previousReturningOrders, c.returningChangeBps), row('fresh', c.newOrders, c.previousNewOrders, c.newChangeBps)];
   return (
-    <Card id="customers" title={title(data.titles.customers)} sub={t('sub')}>
-      <Ranking mark={data.compare.mode === 'year' ? tb('chart.yearAgo') : tb('chart.previous')} rows={[row('returning', c.returningOrders, c.previousReturningOrders), row('fresh', c.newOrders, c.previousNewOrders)]} />
+    <Card id="customers" title={title(data.titles.customers)} sub={t('sub')} table={table(rows.map((r) => ({ name: r.name, value: r.valueText, before: r.previous === null ? null : formatCount(r.previous, locale), change: r.change })))}>
+      <Ranking mark={data.compare.mode === 'year' ? tb('chart.yearAgo') : tb('chart.previous')} rows={rows} />
     </Card>
   );
 }
@@ -188,7 +189,7 @@ export function SalesScreen({ initial, notice }: { initial: UrlState; notice: Pe
           <SalesTodayCard />
         </div>
         {capped && <p className="text-sm text-muted">{t('salesCapped', { days: SALES_MAX_DAYS })}</p>}
-        {dash.ready && <SalesTab key={`${legacy.from}|${legacy.to}`} embedded initial={{ ...SALES_DEFAULTS, preset: 'custom', ...legacy }} />}
+        {dash.ready && data && <SalesTab key={`${legacy.from}|${legacy.to}|${data.period.groupBy}`} embedded initial={{ ...SALES_DEFAULTS, preset: 'custom', groupBy: data.period.groupBy, ...legacy }} />}
       </LegacyBlock>
     </DashFrame>
   );

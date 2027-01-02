@@ -5,7 +5,7 @@ import type { AppLocale } from '@/i18n/routing';
 import { getMarketingDashboard } from '@/lib/api/reports-dashboard';
 import { Banner } from '@/components/ui/Banner';
 import { formatCount } from '@/lib/format';
-import { changeFromBps, changeFromDiffBps, dayLong, per100FromBps } from '@/lib/reports/dashboard/format';
+import { pct, changeFromBps, changeFromDiffBps, dayLong, per100FromBps } from '@/lib/reports/dashboard/format';
 import { monthsTouched, type DashState as UrlState } from '@/lib/reports/dashboard/state';
 import type { MarketingDashboardResponse, MarketingMetric } from '@/types/reports-dashboard';
 import { DashFrame } from '../Frame';
@@ -14,7 +14,7 @@ import { Card, KpiGrid, Ranking, type Kpi } from '../parts';
 import { TrendChart } from '../TrendChart';
 import { SmallMultiples } from '../SmallMultiples';
 import { Matrix } from '../Matrix';
-import { DashState, GroupSelector, TrendKey, useDashQuery, useMatrixRows, useTitle, useTrendBars, useTrendSub, useTrendTable } from './common';
+import { DashState, GroupSelector, TrendKey, useDashQuery, useMatrixRows, useTitle, useTrendBars, useTrendSub, useTrendTable, useRowTable } from './common';
 import { LeadBlock } from './financeCards';
 import { openMonth } from './Summary';
 
@@ -49,7 +49,7 @@ function Trend({ dash, data, metric }: { dash: Dash; data: MarketingDashboardRes
 }
 
 /** Marketing › Resumen del súper-admin (parte 2 §4). Visitas y embudo: solo quien aceptó cookies. */
-export function MarketingScreen({ initial }: { initial: UrlState }) {
+export function MarketingScreen({ initial, title: heading, tabs }: { initial: UrlState; title?: string; tabs?: React.ReactNode }) {
   const t = useTranslations('admin.dash.marketing');
   const tb = useTranslations('admin.dash');
   const tm = useTranslations('admin.dash.metric');
@@ -65,8 +65,34 @@ export function MarketingScreen({ initial }: { initial: UrlState }) {
   const none = data?.compare.basis === 'none';
   const mark = data?.compare.mode === 'year' ? tb('chart.yearAgo') : tb('chart.previous');
 
+  const table = useRowTable();
+  const funnel = (data?.funnel ?? []).map((f) => ({
+    id: f.step,
+    name: t(`step.${f.step}`),
+    sub: f.passBps === null ? undefined : t('pass', { pct: pct(f.passBps, locale) }),
+    value: f.count ?? 0,
+    previous: none ? null : f.previous,
+    valueText: f.count === null ? '—' : formatCount(f.count, locale),
+    change: none ? undefined : changeFromBps(f.changeBps, locale),
+  }));
+  const origins = (data?.byOrigin ?? []).map((o) => ({
+    id: o.origin,
+    name: to(o.origin),
+    value: o.visits === null ? '—' : formatCount(o.visits, locale),
+    before: none || o.previousVisits === null ? null : formatCount(o.previousVisits, locale),
+    change: none ? undefined : changeFromBps(o.changeBps, locale),
+    series: o.series,
+  }));
+  const orders = (data?.byOrigin ?? []).map((o) => ({
+    id: o.origin,
+    name: to(o.origin),
+    value: o.paidOrders,
+    previous: none ? null : o.previousPaidOrders,
+    valueText: formatCount(o.paidOrders, locale),
+    change: none ? undefined : changeFromBps(o.paidOrdersChangeBps, locale),
+  }));
   return (
-    <DashFrame dash={dash} report="marketing" filters={['origin']} compare={data?.compare}>
+    <DashFrame dash={dash} report="marketing" title={heading} tabs={tabs} filters={['origin']} compare={data?.compare}>
       <DashState query={q} hasData={!!data}>
         {data && (
           <>
@@ -76,35 +102,36 @@ export function MarketingScreen({ initial }: { initial: UrlState }) {
             <KpiGrid items={kpisOf(data, (k) => tm(k), locale)} selected={picked} onPick={(id) => dash.update({ metric: id })} />
             <div className="dash-grid">
               <Trend dash={dash} data={data} metric={picked} />
-              <Card id="funnel" span={5} title={t('funnelTitle')} sub={data.filters.origin === 'all' ? t('funnelSub') : t('funnelSubTotal')}>
+              <Card id="funnel" span={5} title={t('funnelTitle')} sub={data.filters.origin === 'all' ? t('funnelSub') : t('funnelSubTotal')} table={data.measured ? table(funnel.map((r) => ({ name: r.name, value: r.valueText, before: r.previous === null ? null : formatCount(r.previous, locale), change: r.change }))) : undefined}>
                 {data.measured ? (
                   <Ranking
+                    stacked
                     mark={mark}
-                    rows={data.funnel.map((f) => ({ id: f.step, name: t(`step.${f.step}`), value: f.count ?? 0, previous: none ? null : f.previous, valueText: f.count === null ? '—' : formatCount(f.count, locale), sub: !none && f.previous !== null ? tb('was', { value: formatCount(f.previous, locale) }) : undefined }))}
+                    rows={funnel}
                   />
                 ) : (
                   <p className="dash-none">{t('noVisits')}</p>
                 )}
               </Card>
-              <Card id="origins" span={12} title={t('originsTitle')} sub={t('originsSub')}>
+              <Card id="origins" span={12} title={t('originsTitle')} sub={t('originsSub')} table={data.measured ? table(origins) : undefined}>
                 {data.measured ? (
                   <SmallMultiples
                     inProgress={data.buckets.map((b) => b.inProgress)}
                     selected={dash.state.origin}
                     onPick={pick}
-                    items={data.byOrigin.map((o) => ({ id: o.origin, name: to(o.origin), valueText: o.visits === null ? '—' : formatCount(o.visits, locale), note: !none && o.previousVisits !== null ? tb('was', { value: formatCount(o.previousVisits, locale) }) : undefined, series: o.series }))}
+                    items={origins.map((r) => ({ id: r.id, name: r.name, valueText: r.value, change: r.change, series: r.series }))}
                   />
                 ) : (
                   <p className="dash-none">{t('noVisits')}</p>
                 )}
               </Card>
-              <Card id="origin-orders" span={12} title={t('ordersTitle')} sub={t('ordersSub')}>
+              <Card id="origin-orders" span={12} title={t('ordersTitle')} sub={t('ordersSub')} table={table(orders.map((r) => ({ name: r.name, value: r.valueText, before: r.previous === null ? null : formatCount(r.previous, locale), change: r.change })))}>
                 <Ranking
                   testid="origin-orders"
                   selected={dash.state.origin}
                   onPick={pick}
                   mark={mark}
-                  rows={data.byOrigin.map((o) => ({ id: o.origin, name: to(o.origin), value: o.paidOrders, previous: none ? null : o.previousPaidOrders, valueText: formatCount(o.paidOrders, locale), sub: !none && o.previousPaidOrders !== null ? tb('was', { value: formatCount(o.previousPaidOrders, locale) }) : undefined }))}
+                  rows={orders}
                 />
               </Card>
               <Card id="matrix" span={12} title={t('matrixTitle')} sub={t('matrixSub')}>

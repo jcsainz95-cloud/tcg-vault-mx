@@ -31,7 +31,7 @@ export function KpiGrid({ items, selected, onPick }: { items: Kpi[]; selected?: 
             <span className="dash-kpi-foot">
               {(k.change || !k.note) && <ChangeText change={k.change} />}
               {k.before != null && ` ${t('before', { value: k.before })}`}
-              {k.note && ` ${k.note}`}
+              {k.note && (k.change || k.before != null ? ` · ${k.note}` : k.note)}
             </span>
           </>
         );
@@ -79,6 +79,8 @@ export interface RankRow {
   id: string;
   name: string;
   sub?: string;
+  /** «Antes» ya escrito: va a la tabla, no a la fila. */
+  before?: string | null;
   value: number;
   previous?: number | null;
   valueText: string;
@@ -87,13 +89,13 @@ export interface RankRow {
 }
 
 /** Barras ordenadas con la marca del periodo anterior. Tocar una filtra (si hay `onPick`). */
-export function Ranking({ rows, selected, onPick, mark, testid }: { rows: RankRow[]; selected?: string | null; onPick?: (id: string) => void; mark?: string; testid?: string }) {
+export function Ranking({ rows, selected, onPick, mark, testid, stacked }: { rows: RankRow[]; selected?: string | null; onPick?: (id: string) => void; mark?: string; testid?: string; /** Nombre y detalle en su propia línea, la barra debajo. */ stacked?: boolean }) {
   const t = useTranslations('admin.dash');
   if (!rows.length) return <p className="dash-none">{t('noData')}</p>;
   const max = Math.max(1e-9, ...rows.flatMap((r) => [r.value, r.previous ?? 0]));
   const hasPrev = rows.some((r) => r.previous);
   return (
-    <div data-testid={testid}>
+    <div data-testid={testid} className={stacked ? 'dash-stacked' : undefined}>
       {rows.map((r) => {
         const body = (
           <>

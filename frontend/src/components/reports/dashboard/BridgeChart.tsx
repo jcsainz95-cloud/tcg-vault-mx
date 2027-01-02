@@ -22,13 +22,8 @@ export function chainSteps(start: number, steps: { cents: number }[]): { from: n
   });
 }
 
-function wrap(label: string, chars: number): string[] {
-  const words = label.split(' ');
-  const first: string[] = [words.shift() ?? ''];
-  while (words.length && `${first.join(' ')} ${words[0]}`.length <= chars) first.push(words.shift()!);
-  const lines = [first.join(' '), words.join(' ')];
-  return lines.map((l) => (l.length > chars ? `${l.slice(0, Math.max(1, chars - 1))}…` : l));
-}
+/** Con menos ancho por paso que esto, los rótulos no caben enteros: el puente se dibuja en renglones. */
+const MIN_SLOT = 92;
 
 export function BridgeChart({ steps, ariaLabel, height = 258 }: { steps: BridgeStep[]; ariaLabel: string; height?: number }) {
   const [ref, width] = useWidth();
@@ -38,8 +33,23 @@ export function BridgeChart({ steps, ariaLabel, height = 258 }: { steps: BridgeS
   const min = Math.min(0, ...steps.flatMap((s) => [s.from, s.to]));
   const y = (v: number) => pt + ((height - pt - pb) * (max - v)) / (max - min);
   const slot = width / Math.max(steps.length, 1);
-  const size = slot < 64 ? 11 : 12;
-  const chars = Math.max(6, Math.floor(slot / (size * 0.55)));
+  const size = 12;
+  if (slot < MIN_SLOT) {
+    const at = (v: number) => ((v - min) / (max - min)) * 100;
+    return (
+      <div ref={ref} className="dash-chart" role="img" aria-label={ariaLabel}>
+        {steps.map((s) => (
+          <div key={s.id} className="dash-step" data-testid="bridge-step">
+            <span className="dash-step-name">{s.label}</span>
+            <b className={`dash-step-value dash-step-${s.kind}`}>{s.text}</b>
+            <span className="dash-step-track">
+              <i className={`dash-bar fill-step-${s.kind}`} style={{ left: `${at(Math.min(s.from, s.to))}%`, width: `${Math.max(0.6, Math.abs(at(s.to) - at(s.from)))}%` }} />
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <div ref={ref} className="dash-chart">
       <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={ariaLabel}>
@@ -55,11 +65,9 @@ export function BridgeChart({ steps, ariaLabel, height = 258 }: { steps: BridgeS
               <text className={total ? 'dash-value' : `dash-change dash-change-${s.kind}`} x={x + slot * 0.4} y={top - 5} textAnchor="middle" fontSize={size}>
                 {s.text}
               </text>
-              {wrap(s.label, chars).map((line, j) => (
-                <text key={j} x={x + slot * 0.4} y={height - 23 + j * 14} textAnchor="middle" fontSize={size}>
-                  {line}
-                </text>
-              ))}
+              <text x={x + slot * 0.4} y={height - 23} textAnchor="middle" fontSize={size}>
+                {s.label}
+              </text>
               <rect className="dash-hit" x={slot * i} y={0} width={slot} height={height}>
                 <title>{`${s.label}: ${s.text}`}</title>
               </rect>

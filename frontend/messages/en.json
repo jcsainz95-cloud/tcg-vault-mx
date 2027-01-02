@@ -1768,6 +1768,12 @@
   },
   "admin": {
     "dash": {
+      "cols": {
+        "item": "Item",
+        "value": "Value",
+        "before": "Before",
+        "change": "Change"
+      },
       "before": "was {value}",
       "was": "was {value}",
       "partialNote": "(against what there is)",
@@ -2053,7 +2059,7 @@
       },
       "inventory": {
         "potential": "Profit if sold",
-        "todayOnly": "· today only",
+        "todayOnly": "today only",
         "fewData": "· little data",
         "stale": "Stale over {days} days",
         "staleShare": "Stale share",
@@ -2089,6 +2095,7 @@
         "costMissing": "{count, plural, one {1 item has no captured cost.} other {# items have no captured cost.}}"
       },
       "marketing": {
+          "pass": "{pct} of the previous step",
         "title": "Marketing",
         "consent": "Visits and purchase steps: only from people who accepted cookies.",
         "unmeasured": "No visit data right now. Orders are still here; reopen to retry.",
