@@ -6,11 +6,13 @@ import {
   TcgcsvSingleProductRef,
   TcgcsvCardProductRef,
   TcgcsvPriceRow,
+  TcgcsvRejectReason,
   deriveStructuralFinishes,
   tcgcsvSubTypeToFinish,
   TCGCSV_ALIAS_SUBTYPES,
 } from '../pricing.types';
 import { TcgcsvHttpClient } from './tcgcsv-http.client';
+import { NUMBER_SORT_CLAMP } from '../../../common/card-order';
 
 interface TcgcsvRawGroup {
   groupId?: number;
@@ -53,6 +55,12 @@ export const TCGCSV_IMPORT_MAX_BYTES = 5 * 1024 * 1024;
 export const TCGCSV_IMPORT_MAX_PRODUCTS = 2000;
 /** AUTO-S3: tope de longitud del nombre de un grupo (va a `CardSet.name`/AuditLog) y de las listas externas (grupos/productos). */
 export const TCGCSV_GROUP_NAME_MAX_LENGTH = 120;
+/** §MOTOR-CARTAS B6 — topes del texto de la fuente, medidos ANTES de cualquier expresión regular o normalización. */
+export const TCGCSV_FIELD_MAX = 200;
+export const TCGCSV_ATTACK_MAX = 2_000;
+export const TCGCSV_CARD_TEXT_MAX = 8_000;
+const TCGCSV_PUBLISHED_ON_MAX = 64;
+const TCGCSV_IMAGE_URL_MAX = 2_048;
 
 @Injectable()
 export class TcgcsvCatalogClient extends TcgcsvHttpClient {
@@ -62,12 +70,21 @@ export class TcgcsvCatalogClient extends TcgcsvHttpClient {
     const groups: TcgcsvGroupRef[] = [];
     for (const g of body.results ?? []) {
       // AUTO-S3: entrada externa NO confiable ⇒ `name` debe ser string no vacio (un numero/objeto se descarta) y se acota.
-      if (typeof g?.groupId !== 'number' || !Number.isInteger(g.groupId) || typeof g?.name !== 'string' || g.name.trim() === '') continue;
+      if (!isDbId(g?.groupId) || typeof g?.name !== 'string') continue;
+      // §MOTOR-CARTAS B6: la longitud se mide ANTES de cualquier expresión; el byte nulo y demás controles no llegan a la BD.
+      const tooLong = g.name.length > TCGCSV_FIELD_MAX;
+      const invalid = tooLong || hasControlChars(g.name);
+      const name = stripControlChars(g.name.slice(0, TCGCSV_FIELD_MAX)).trim();
+      if (name === '') continue;
+      const abbreviation = shortText(g.abbreviation, TCGCSV_FIELD_MAX);
+      const publishedOn = shortText(g.publishedOn, TCGCSV_PUBLISHED_ON_MAX);
       groups.push({
         groupId: g.groupId,
-        name: g.name.trim().slice(0, TCGCSV_GROUP_NAME_MAX_LENGTH),
-        ...(g.abbreviation ? { abbreviation: g.abbreviation } : {}),
-        ...(g.publishedOn ? { publishedOn: g.publishedOn } : {}),
+        name: name.slice(0, TCGCSV_GROUP_NAME_MAX_LENGTH),
+        ...(abbreviation ? { abbreviation } : {}),
+        ...(publishedOn ? { publishedOn } : {}),
+        ...(tooLong ? { nameTooLong: true as const } : {}),
+        ...(invalid ? { nameInvalid: true as const } : {}),
       });
     }
     return groups;
@@ -86,8 +103,10 @@ export class TcgcsvCatalogClient extends TcgcsvHttpClient {
     );
     const out: TcgcsvSingleProductRef[] = [];
     for (const p of body.results ?? []) {
-      if (typeof p?.productId !== 'number' || !Number.isInteger(p.productId) || !p?.name) continue;
-      out.push({ productId: p.productId, name: p.name, number: extractNumber(p.extendedData) });
+      if (!isDbId(p?.productId) || typeof p?.name !== 'string' || !p.name) continue;
+      const number = extractNumber(p.extendedData);
+      if (rejectReason(p.name, number, null)) continue; // §MOTOR-CARTAS B6: ninguna expresión ve un dato hostil
+      out.push({ productId: p.productId, name: p.name, number });
     }
     return out;
   }
@@ -104,13 +123,21 @@ export class TcgcsvCatalogClient extends TcgcsvHttpClient {
     }
     const out: TcgcsvCardProductRef[] = [];
     for (const p of body.results ?? []) {
-      if (typeof p?.productId !== 'number' || !Number.isInteger(p.productId) || !p?.name) continue;
+      if (!isDbId(p?.productId) || typeof p?.name !== 'string' || !p.name) continue;
+      const number = extractNumber(p.extendedData);
+      const rarity = extractExtended(p.extendedData, 'Rarity');
+      const reject = rejectReason(p.name, number, rarity);
+      if (reject) {
+        out.push({ productId: p.productId, name: '', number: null, rarity: null, imageUrl: null, reject });
+        continue;
+      }
+      const imageUrl = shortText(p.imageUrl, TCGCSV_IMAGE_URL_MAX)?.trim();
       out.push({
         productId: p.productId,
         name: p.name,
-        number: extractNumber(p.extendedData),
-        rarity: extractExtended(p.extendedData, 'Rarity'),
-        imageUrl: typeof p.imageUrl === 'string' && p.imageUrl.trim() !== '' ? p.imageUrl.trim() : null,
+        number,
+        rarity: rarity != null && hasControlChars(rarity) ? null : rarity,
+        imageUrl: imageUrl ? imageUrl : null,
         ...extractCardFields(p.extendedData),
       });
     }
@@ -130,10 +157,10 @@ export class TcgcsvCatalogClient extends TcgcsvHttpClient {
     );
     const out: TcgcsvPriceRow[] = [];
     for (const r of body.results ?? []) {
-      if (typeof r?.productId !== 'number' || !Number.isInteger(r.productId)) continue;
+      if (!isDbId(r?.productId)) continue;
       out.push({
         productId: r.productId,
-        subTypeName: r.subTypeName ?? null,
+        subTypeName: shortText(r.subTypeName, TCGCSV_FIELD_MAX) ?? null,
         marketPrice: typeof r.marketPrice === 'number' ? r.marketPrice : null,
         // §PRECIO-EVIDENCIA PE-1: low/mid/high del MISMO renglón (solo números finitos; lo demás ⇒ null).
         ...(typeof r.lowPrice === 'number' && Number.isFinite(r.lowPrice) ? { lowPrice: r.lowPrice } : {}),
@@ -155,26 +182,53 @@ function extractExtended(
   return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
 }
 
-/** §MOTOR-CARTAS B6 — campos de carta de `extendedData` (texto externo, acotado). Solo viajan los presentes. */
+/** §MOTOR-CARTAS B6 — campos de carta de `extendedData` (texto externo). Lo que excede su tope se IGNORA (nunca se recorta). */
 function extractCardFields(
   ext: { name?: string; value?: unknown }[] | null | undefined,
-): Pick<TcgcsvCardProductRef, 'hp' | 'cardType' | 'stage' | 'cardText' | 'attacks'> {
-  const get = (key: string): string | null => extractExtended(ext, key)?.slice(0, CARD_FIELD_MAX_LENGTH) ?? null;
-  const hp = get('HP');
-  const cardType = get('Card Type');
-  const stage = get('Stage');
-  const cardText = get('CardText');
-  const attacks = [1, 2, 3, 4].map((n) => get(`Attack ${n}`)).filter((a): a is string => a != null);
+): Pick<TcgcsvCardProductRef, 'hp' | 'cardType' | 'stage' | 'cardText' | 'attacks' | 'textTooLong'> {
+  let tooLong = false;
+  const get = (key: string, max: number): string | null => {
+    const v = extractExtended(ext, key);
+    if (v == null) return null;
+    if (v.length > max) {
+      tooLong = true;
+      return null;
+    }
+    return stripControlChars(v);
+  };
+  const hp = get('HP', TCGCSV_FIELD_MAX);
+  const cardType = get('Card Type', TCGCSV_FIELD_MAX);
+  const stage = get('Stage', TCGCSV_FIELD_MAX);
+  const cardText = get('CardText', TCGCSV_CARD_TEXT_MAX);
+  const attacks = [1, 2, 3, 4].map((n) => get(`Attack ${n}`, TCGCSV_ATTACK_MAX)).filter((a): a is string => a != null);
   return {
     ...(hp != null ? { hp } : {}),
     ...(cardType != null ? { cardType } : {}),
     ...(stage != null ? { stage } : {}),
     ...(cardText != null ? { cardText } : {}),
     ...(attacks.length > 0 ? { attacks } : {}),
+    ...(tooLong ? { textTooLong: true as const } : {}),
   };
 }
 
-const CARD_FIELD_MAX_LENGTH = 4_000;
+/** Entero positivo que cabe en un `INTEGER` de Postgres. */
+const isDbId = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0 && v <= 2_147_483_647;
+/** C0, DEL y C1 (incluido el byte nulo, que Postgres rechaza). Clase de un solo carácter: lineal. */
+const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/g;
+const hasControlChars = (s: string): boolean => s.search(CONTROL_CHARS) >= 0;
+const stripControlChars = (s: string): string => s.replace(CONTROL_CHARS, ' ');
+/** Texto externo dentro de tope y sin controles; si no, ausente. */
+const shortText = (v: unknown, max: number): string | undefined => (typeof v === 'string' && v !== '' && v.length <= max && !hasControlChars(v) ? v : undefined);
+
+/** §MOTOR-CARTAS B6: por qué un producto se descarta antes de tocarlo (`null` = sirve). */
+function rejectReason(name: string, number: string | null, rarity: string | null): TcgcsvRejectReason | null {
+  if (name.length > TCGCSV_FIELD_MAX || (number?.length ?? 0) > TCGCSV_FIELD_MAX || (rarity?.length ?? 0) > TCGCSV_FIELD_MAX) return 'field_too_long';
+  if (hasControlChars(name) || (number != null && hasControlChars(number))) return 'invalid_text';
+  // La parte de la carta (antes de «/») debe caber en las columnas de orden.
+  const digits = (number ?? '').split('/')[0].replace(/\D/g, '');
+  if (digits !== '' && Number(digits) > NUMBER_SORT_CLAMP) return 'number_out_of_range';
+  return null;
+}
 
 /** Lee `extendedData` y devuelve el valor de la entrada `Number` como string, o `null`. */
 function extractNumber(

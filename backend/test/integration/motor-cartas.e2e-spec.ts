@@ -637,4 +637,48 @@ describe('§MOTOR-CARTAS lote 1 (C1-C10)', () => {
 
     expect(await snapshot()).toEqual(before);
   });
+
+  it('C17: el tope de 3 no lo gastan las colecciones que no escriben nada', async () => {
+    await baseCatalog();
+    source.groups = [];
+    for (const [i, gid] of [24920, 24921, 24922, 24923].entries()) addGroup(gid, `ME9: Colección ${i}`, '2026-12-01T00:00:00', 20);
+    // tres grupos en los que TODOS los productos se omiten (número fuera de tope: nada que escribir) y uno bueno detrás
+    for (const gid of [24920, 24921, 24922]) source.products[gid].forEach((p, i) => void (p.extendedData[0].value = `NUMERO-DEMASIADO-LARGO-${i}`));
+    const rows = await expand();
+    expect(rows.map((r) => [r.groupId, r.status])).toEqual([[24920, 'error'], [24921, 'error'], [24922, 'error'], [24923, 'imported']]);
+    expect(await h.prisma.cardSet.count({ where: { tcgcsvKind: 'expansion' } })).toBe(1);
+  });
+
+  it('C17: dato dudoso: se omite por producto; sobre lo existente no pisan nombre vacío, con etiquetas ni rareza desconocida', async () => {
+    await baseCatalog();
+    source.groups = [];
+    addGroup(24940, 'ME9: Dudosa', '2026-12-01T00:00:00', 24);
+    const ps = source.products[24940];
+    const ext = (p: any, name: string, value: string) => void (p.extendedData.find((e: any) => e.name === name).value = value);
+    ext(ps[20], 'Number', '99999999999999/100');
+    ps[21].name = 'Con\u0000Nulo';
+    ext(ps[22], 'Number', '023/99999999999999999999');
+    ps[23].productId = 99_999_999_999;
+    const first = await expand();
+    expect(first).toEqual([{ groupId: 24940, status: 'imported', created: 21, updated: 0 }]);
+    const set = (await setOf(24940))!;
+    expect([set.printedTotal, set.cards.length]).toEqual([100, 21]);
+    const audit = await h.prisma.auditLog.findFirstOrThrow({ where: { action: 'catalog.tcgcsv_import', entityId: set.id } });
+    expect((audit.after as any).skipped.map((x: any) => x.reason).sort()).toEqual(['invalid_text', 'number_out_of_range']);
+
+    const card = (n: string) => h.prisma.card.findFirstOrThrow({ where: { setId: set.id, number: n } });
+    const before = [await card('1'), await card('2'), await card('3')].map((c) => [c.name, c.rarity, c.rarityCanonical]);
+    ps[0].name = '   ';
+    ps[1].name = '<img src=x> Carta';
+    ext(ps[2], 'Rarity', 'Rareza Que No Existe');
+    await expand();
+    expect([await card('1'), await card('2'), await card('3')].map((c) => [c.name, c.rarity, c.rarityCanonical])).toEqual(before);
+    ext(ps[2], 'Rarity', 'Ultra Rare');
+    await expand();
+    expect((await card('3')).rarity).toBe('Ultra Rare');
+    // el nombre del set tampoco lo pisa uno con etiquetas
+    source.groups[source.groups.length - 1].name = 'ME9: <b>Dudosa</b>';
+    await expand();
+    expect((await setOf(24940))!.name).toBe('Dudosa');
+  });
 });

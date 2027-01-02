@@ -572,6 +572,10 @@ export interface TcgcsvGroupRef {
   name: string;
   abbreviation?: string;
   publishedOn?: string;
+  /** §MOTOR-CARTAS B6: el nombre crudo excede su tope ⇒ no se crea ningún set de este grupo. */
+  nameTooLong?: true;
+  /** §MOTOR-CARTAS B6: nombre crudo fuera de tope o con caracteres de control ⇒ nunca pisa un nombre existente. */
+  nameInvalid?: true;
 }
 
 /** Producto SELLADO de un grupo TCGCSV para el explorador de curación M2. */
@@ -612,7 +616,13 @@ export interface TcgcsvCardProductRef {
   stage?: string | null;
   cardText?: string | null;
   attacks?: string[];
+  /** §MOTOR-CARTAS B6: producto descartado por dato hostil o no representable; viaja SIN nombre ni número (inerte) para poder reportarlo. */
+  reject?: TcgcsvRejectReason;
+  /** §MOTOR-CARTAS B6: algún texto largo excede su tope y se ignoró ⇒ `contentKey` nulo. */
+  textTooLong?: true;
 }
+
+export type TcgcsvRejectReason = 'field_too_long' | 'invalid_text' | 'number_out_of_range';
 
 /**
  * v1.26 (§4.24a) — Fila de PRECIO cruda de TCGCSV que aporta ESTRUCTURA vía su `subTypeName`. El

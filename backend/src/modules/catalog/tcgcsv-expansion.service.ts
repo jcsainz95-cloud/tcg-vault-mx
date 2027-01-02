@@ -1,7 +1,7 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { deriveNumberParts } from '../../common/card-order';
-import { normalizeRarity } from '../../common/rarity-catalog';
+import { isRarityMapped, normalizeRarity } from '../../common/rarity-catalog';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { sanitizeSealedImageUrl, upgradeSealedImageUrl } from '../inventory/sealed-image-host';
@@ -12,7 +12,7 @@ import { SettingsService } from '../settings/settings.service';
 import { auditGroupQuarantine, cardNameFromProduct, evaluateGroupIdentity, stripEraPrefix } from './catalog-identity';
 import { CardProductResolverService, normalizeCardNumber } from './card-product-resolver.service';
 import { candidateSetKey } from './set-search-key.service';
-import { exceedsFieldLimits, isTcgcsvOrigin, tcgcsvCardExternalId, tcgcsvSetExternalId } from './tcgcsv-card-name';
+import { exceedsFieldLimits, isTcgcsvOrigin, isWritableName, tcgcsvCardExternalId, tcgcsvSetExternalId } from './tcgcsv-card-name';
 import {
   catalogCardName,
   contentKeyFromProduct,
@@ -139,7 +139,7 @@ export class TcgcsvExpansionService {
       .filter((g) => {
         if (byExternalId.has(tcgcsvSetExternalId(g.groupId)) || !wanted(g)) return false;
         if (floor != null && g.groupId <= floor) return false;
-        if (isPromoOrSupplementName(g.name)) return false;
+        if (g.nameTooLong || isPromoOrSupplementName(g.name)) return false;
         const published = (g.publishedOn ?? '').slice(0, 10).replace(/-/g, '/');
         return published !== '' && published >= from && published <= today;
       })
@@ -166,8 +166,10 @@ export class TcgcsvExpansionService {
           continue;
         }
         if (created >= MAX_NEW_EXPANSIONS_PER_RUN) continue; // el resto, mañana
-        created += 1;
-        rows.push(await this.importRow(g, groups, sets, opts));
+        const row = await this.importRow(g, groups, sets, opts);
+        // §MOTOR-CARTAS B5: solo gasta el tope la que de verdad escribió una colección.
+        if (row.created > 0) created += 1;
+        rows.push(row);
       } catch (e) {
         this.logger.warn(`expansiones: grupo ${g.groupId} falló: ${(e as Error).message}`);
         rows.push({ groupId: g.groupId, status: 'error', created: 0, updated: 0 });
@@ -256,9 +258,10 @@ export class TcgcsvExpansionService {
     const keyTaken = abbrKey
       ? (await tx.cardSet.findFirst({ where: { ptcgoCode: { equals: abbrKey, mode: 'insensitive' }, NOT: { externalId } }, select: { id: true } })) != null
       : true;
-    // No-degradación: en `update`, un dato vacío no viaja.
+    // No-degradación: en `update`, un dato vacío no viaja; un nombre inválido no pisa el que hay.
+    const setName = expansionSetName(group.name) || group.name;
     const data = {
-      name: expansionSetName(group.name),
+      name: setName,
       ...(releaseDate ? { releaseDate } : {}),
       ...(printedTotal != null ? { printedTotal } : {}),
       ...(series ? { series } : {}),
@@ -269,7 +272,7 @@ export class TcgcsvExpansionService {
     const set = await tx.cardSet.upsert({
       where: { externalId },
       create: { externalId, tcgcsvKind: 'expansion', cardGroupId: groupId, cardGroupVia: 'auto', ...data },
-      update: data,
+      update: { ...data, ...(!group.nameInvalid && isWritableName(setName) ? {} : { name: undefined }) },
       select: { id: true },
     });
     await tx.sealedSetGroup.upsert({
@@ -280,6 +283,8 @@ export class TcgcsvExpansionService {
 
     const pricesByProduct = new Map<number, TcgcsvPriceRow[]>();
     for (const r of prices) pricesByProduct.set(r.productId, [...(pricesByProduct.get(r.productId) ?? []), r]);
+    const res = { setId: set.id, created: 0, updated: 0, skipped: [] as { productId: number; reason: string }[] };
+    for (const p of products) if (p.reject) res.skipped.push({ productId: p.productId, reason: p.reject });
     // Una carta por número.
     const byNumber = new Map<string, TcgcsvCardProductRef[]>();
     for (const p of products) {
@@ -290,7 +295,6 @@ export class TcgcsvExpansionService {
     const existing = await tx.card.findMany({ where: { setId: set.id }, select: { id: true, number: true, tcgplayerId: true } });
     const existingByNumber = new Map(existing.map((c) => [normalizeCardNumber(c.number), c]));
 
-    const res = { setId: set.id, created: 0, updated: 0, skipped: [] as { productId: number; reason: string }[] };
     for (const [number, candidates] of byNumber) {
       const p = pickBaseProduct(candidates);
       const name = catalogCardName(cardNameFromProduct(p.name, p.number), p.cardType);
@@ -314,8 +318,14 @@ export class TcgcsvExpansionService {
         ...(small ? { imageSmallUrl: small, imageLargeUrl: upgradeSealedImageUrl(small) } : {}),
       };
       if (match) {
-        // Nunca se renumera; un ancla `tcgplayerId` previa se conserva.
-        await tx.card.update({ where: { id: match.id }, data: { ...fields, ...(match.tcgplayerId ? {} : { tcgplayerId: String(p.productId) }) } });
+        // Nunca se renumera; un ancla `tcgplayerId` previa se conserva. §MOTOR-CARTAS B6: sobre un valor existente solo entra uno bueno.
+        const { name: newName, rarity, rarityCanonical, ...rest } = fields;
+        const safe = {
+          ...rest,
+          ...(isWritableName(newName) ? { name: newName } : {}),
+          ...(isRarityMapped(rarity) ? { rarity, rarityCanonical } : {}),
+        };
+        await tx.card.update({ where: { id: match.id }, data: { ...safe, ...(match.tcgplayerId ? {} : { tcgplayerId: String(p.productId) }) } });
         res.updated += 1;
         continue;
       }
@@ -342,6 +352,10 @@ export class TcgcsvExpansionService {
         },
       });
       res.created += 1;
+    }
+    // §MOTOR-CARTAS B5: una colección NUEVA sin una sola carta no se escribe (y no gasta el tope).
+    if (res.created === 0 && (await tx.card.count({ where: { setId: set.id } })) === 0) {
+      throw new Error(`grupo ${groupId}: ningún producto importable; no se escribe la colección`);
     }
     return res;
   }

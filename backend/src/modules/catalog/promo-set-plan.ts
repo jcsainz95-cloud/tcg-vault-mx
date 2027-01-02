@@ -15,7 +15,7 @@ import { TcgcsvCardProductRef } from '../pricing/pricing.types';
 import { parseTcgcsvCardName } from './tcgcsv-card-name';
 import { promoNumberKey } from './promo-set-groups';
 
-export type PromoSkipReason = 'no_card' | 'unknown_stamp' | 'ambiguous_base' | 'ambiguous_number' | 'field_too_long' | 'stale_in_use' | 'foreign_product';
+export type PromoSkipReason = 'no_card' | 'unknown_stamp' | 'ambiguous_base' | 'ambiguous_number' | 'field_too_long' | 'stale_in_use' | 'foreign_product' | 'invalid_text' | 'number_out_of_range';
 export interface PromoSkipped {
   number: string;
   reason: PromoSkipReason;
@@ -57,6 +57,10 @@ export function planPromoSet(
   type Cand = { product: TcgcsvCardProductRef; stamp: { type: StampType; label: string } | null };
   const byKey = new Map<string, Cand[]>();
   for (const p of products) {
+    if (p.reject) {
+      skip(`#${p.productId}`, p.reject);
+      continue;
+    }
     const ext = (p.number ?? '').trim();
     if (ext === '') continue; // sellado u otro: no es carta (lo atiende su módulo)
     const key = promoNumberKey(ext, numberPrefix);

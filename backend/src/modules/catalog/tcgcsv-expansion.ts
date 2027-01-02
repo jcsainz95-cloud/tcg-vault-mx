@@ -39,8 +39,9 @@ export const eraLetters = (groupName: string): string | null =>
 export function printedTotalOf(numbers: (string | null)[]): number | null {
   const count = new Map<number, number>();
   for (const n of numbers) {
-    const m = /^\s*\d+\s*\/\s*(\d+)\s*$/.exec(n ?? '');
-    if (m) count.set(Number(m[1]), (count.get(Number(m[1])) ?? 0) + 1);
+    // Denominador de 1 a 4 cifras: uno mayor («/999…») no cabe en `printedTotal` y no cuenta.
+    const m = /^\s*\d+\s*\/\s*(\d{1,4})\s*$/.exec(n ?? '');
+    if (m && Number(m[1]) > 0) count.set(Number(m[1]), (count.get(Number(m[1])) ?? 0) + 1);
   }
   let best: number | null = null;
   for (const [total, k] of count) if (best == null || k > count.get(best)!) best = total;
@@ -55,6 +56,7 @@ export interface ProductFields {
   stage?: string | null;
   cardText?: string | null;
   attacks?: string[];
+  textTooLong?: true;
 }
 
 const TRAINER_TYPE = /trainer|supporter|\bitem\b|stadium|\btool\b|technical machine|secret machine/i;
@@ -122,14 +124,28 @@ export function attackNameOf(raw: string): string {
   return stripTrailingMarks(noCost);
 }
 
-const ABILITY_TAG = /<strong>\s*(?:Ability|Pok[eé](?:&eacute;)?[- ]?(?:Power|Body|mon Power))\s*[:\-—–]?\s*([^<]*)<\/strong>/gi;
+// Texto hostil: cada expresión recorre el texto UNA vez (sin cuantificadores adyacentes que compitan por los mismos caracteres).
+const STRONG_TAG = /<strong>([^<]*)<\/strong>/gi;
+const ABILITY_LABEL = /^(?:Ability|Pok[eé](?:&eacute;)?[- ]?(?:Power|Body|mon Power))/i;
+const ABILITY_SEPARATORS = ':-—–';
 
 export function abilityNamesOf(cardText: string): string[] {
-  return [...cardText.matchAll(ABILITY_TAG)].map((m) => plainCardText(m[1])).filter((n) => n !== '');
+  const names: string[] = [];
+  for (const m of cardText.matchAll(STRONG_TAG)) {
+    const inner = m[1].trimStart();
+    const label = ABILITY_LABEL.exec(inner);
+    if (!label) continue;
+    let rest = inner.slice(label[0].length).trimStart();
+    if (rest !== '' && ABILITY_SEPARATORS.includes(rest.charAt(0))) rest = rest.slice(1);
+    const name = plainCardText(rest);
+    if (name !== '') names.push(name);
+  }
+  return names;
 }
 
 /** Clave de contenido (la misma función que el camino pokemontcg.io) desde HP, ataques, habilidades y `CardText`. */
 export function contentKeyFromProduct(p: ProductFields, cardName: string): string | null {
+  if (p.textTooLong) return null; // §MOTOR-CARTAS B6
   const text = p.cardText ?? '';
   // La habilidad de un Entrenador (fósiles) no forma parte de sus `rules` en pokemontcg.io: se corta ahí.
   const abilityAt = text.search(/<strong>\s*Ability/i);

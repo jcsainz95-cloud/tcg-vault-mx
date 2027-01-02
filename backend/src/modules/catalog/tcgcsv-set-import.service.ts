@@ -12,7 +12,7 @@ import { BusinessException } from '../../common/business.exception';
 import { ErrorCode } from '../../common/error-codes';
 import { normalizeMatchText } from '../../common/card-version';
 import { deriveNumberParts } from '../../common/card-order';
-import { normalizeRarity } from '../../common/rarity-catalog';
+import { isRarityMapped, normalizeRarity } from '../../common/rarity-catalog';
 import { TcgcsvCatalogClient } from '../pricing/providers/tcgcsv-singles.provider';
 import {
   TcgcsvCardProductRef,
@@ -30,6 +30,7 @@ import { auditGroupQuarantine, evaluateGroupIdentity } from './catalog-identity'
 import {
   TcgcsvSkipReason,
   exceedsFieldLimits,
+  isWritableName,
   parseTcgcsvCardName,
   tcgcsvCardExternalId,
   tcgcsvSetExternalId,
@@ -139,7 +140,7 @@ export class TcgcsvSetImportService {
     }
     const groups = await this.guard(() => this.tcgcsv.listGroups());
     const group = groups.find((g) => g.groupId === groupId);
-    if (!group) {
+    if (!group || group.nameTooLong) {
       throw new BusinessException(ErrorCode.TCGCSV_GROUP_UNKNOWN, HttpStatus.NOT_FOUND, `El grupo ${groupId} no existe en TCGCSV.`);
     }
     // Todo el fetch remoto ANTES de abrir la transacción (fallo ⇒ 502 y nada escrito; la conexión no espera a la red).
@@ -249,7 +250,7 @@ export class TcgcsvSetImportService {
         pptSetId: String(groupId),
         tcgcsvGroupId: groupId,
       },
-      update: { tcgcsvKind: 'promo', name: group.name, ...(releaseDate ? { releaseDate } : {}), pptSetId: String(groupId), tcgcsvGroupId: groupId },
+      update: { tcgcsvKind: 'promo', ...(!group.nameInvalid && isWritableName(group.name) ? { name: group.name } : {}), ...(releaseDate ? { releaseDate } : {}), pptSetId: String(groupId), tcgcsvGroupId: groupId },
       select: { id: true },
     });
 
@@ -270,6 +271,10 @@ export class TcgcsvSetImportService {
     const promotedByKey = new Map<string, string[]>();
     for (const { p, parsed: parsed0 } of parsedAll) {
       let parsed = parsed0;
+      if (p.reject) {
+        skip(p, p.reject);
+        continue;
+      }
       if (!parsed.ok) {
         skip(p, parsed.reason);
         continue;
@@ -344,7 +349,12 @@ export class TcgcsvSetImportService {
           catalogFinishes: finishes.length > 0 ? finishes : ['normal'],
           structuralFinishes: finishes.length > 0 ? finishes : ['normal'],
         },
-        update: data,
+        // §MOTOR-CARTAS B6: sobre un valor existente solo entra uno bueno.
+        update: {
+          ...data,
+          ...(isWritableName(data.name) ? {} : { name: undefined }),
+          ...(isRarityMapped(data.rarity) ? {} : { rarity: undefined, rarityCanonical: undefined }),
+        },
         select: { id: true },
       });
       if (own) res.updated += 1;

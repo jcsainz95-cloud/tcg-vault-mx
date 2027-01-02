@@ -39,7 +39,9 @@ export type TcgcsvSkipReason =
   | 'ambiguous_base'
   | 'product_already_linked'
   | 'foreign_product'
-  | 'field_too_long';
+  | 'field_too_long'
+  | 'invalid_text'
+  | 'number_out_of_range';
 
 /** Topes de campo (PRM-3): una fila que los excede se omite como `field_too_long`. */
 export const TCGCSV_MAX_NAME = 200;
@@ -127,6 +129,13 @@ export function stripProductNameSuffixes(raw: string, keepKeepParens = true, str
     s = s.replace(new RegExp(String.raw`\s+${NUM}(?:\s*/\s*${NUM})?\s*$`), '').trim();
   }
   return s;
+}
+
+/**
+ * §MOTOR-CARTAS B6 — nombre que puede PISAR uno existente: no vacío, dentro del tope y sin `<`, `>` ni caracteres de control.
+ */
+export function isWritableName(name: string): boolean {
+  return name.trim() !== '' && name.length <= TCGCSV_MAX_NAME && !/[<>\u0000-\u001f\u007f-\u009f]/.test(name);
 }
 
 /** true si algún campo escribible excede su tope. */
