@@ -9,7 +9,7 @@
  */
 import { Injectable, Optional } from '@nestjs/common';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { OrderStatus, ProductType } from '@prisma/client';
+import { Prisma, OrderStatus, ProductType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SalesAnalyticsService } from '../sales-analytics/sales-analytics.service';
 import { addDays, daysBetween, isoWeekday, mxRange, todayMx, type Ymd } from '../sales-analytics/sales-period';
@@ -204,6 +204,16 @@ const C7_NOTE_SOURCE =
  */
 export const COVERAGE_NOTE = 'Cobertura: GA4 sin encender; el origen de los pedidos aún no se registra.';
 export const COVERAGE_NOTE_ON = 'Cobertura: GA4 y el origen de los pedidos solo cuentan a quien aceptó la analítica; la proporción está en f3.';
+
+/**
+ * §CREDITO-TIENDA §14.2 (NORMATIVA) — nota CONSTANTE de las tablas con MX$ de ventas: sale igual con el crédito encendido,
+ * apagado o sin uso. ⛔ Nada condicional ni que separe la parte en crédito (con un pedido lo delataría).
+ */
+export const SALE_VALUE_NOTE = 'Los MX$ de ventas son el valor de lo vendido, se pague como se pague (también con crédito en tienda); no son el dinero cobrado.';
+const SALE_VALUE_TABLES: ReadonlySet<string> = new Set(['a1', 'a2', 'b1', 'b2', 'b3', 'd1', 'g1', 'r1']);
+/** Se añade en la salida única (`screen()`), así queda al FINAL, después de cualquier nota que la tabla ya trajera. */
+const saleValueNoted = (t: AggTable): AggTable =>
+  t.measured && SALE_VALUE_TABLES.has(t.id) ? { ...t, notes: [...(t.notes ?? []), SALE_VALUE_NOTE] } : t;
 
 /** Pedidos COBRADOS (R-2 de sales-analytics): los tres estados que un pedido pagado puede tener. */
 const SOLD_STATUSES: OrderStatus[] = ['settled', 'refunded', 'chargeback'];
@@ -603,9 +613,12 @@ export class MarketingAnalyticsService {
   screen(screen: MarketingScreen, period: MarketingAggregatesDay, now: Date, privacy: 'small_cells'): Promise<DayScreenPayload>;
   async screen(screen: MarketingScreen, period: ScreenPeriod, now: Date, privacy: CellPrivacy, opts: { forEmail?: boolean } = {}): Promise<ScreenPayload | DayScreenPayload> {
     const payload = await this.screenRaw(screen, period, now, privacy, opts);
-    const tables = payload.tables.map(sealHiddenRows);
+    const tables = payload.tables.map(sealHiddenRows).map(saleValueNoted);
     if (period.kind !== 'day') return { ...(payload as ScreenPayload), tables };
-    return { ...(payload as Omit<DayScreenPayload, 'final' | 'notFinalReasons'>), tables: allowDayTables(screen, tables), ...dayFinality(screen, period.from, now) };
+    const day = payload as Omit<DayScreenPayload, 'final' | 'notFinalReasons'>;
+    // §CREDITO-TIENDA §14.2: el día va sin `notes` por tabla; con montos (solo `a`) la constante va al final de las de la respuesta.
+    const notes = screen === 'a' ? [...(day.notes ?? []), SALE_VALUE_NOTE] : day.notes;
+    return { ...day, notes, tables: allowDayTables(screen, tables), ...dayFinality(screen, period.from, now) };
   }
 
   private async screenRaw(screen: MarketingScreen, period: ScreenPeriod, now: Date, privacy: CellPrivacy, opts: { forEmail?: boolean } = {}): Promise<RawScreenPayload> {
@@ -706,10 +719,18 @@ export class MarketingAnalyticsService {
    * a6 (v1.116, §MKT.G.4; ARCHITECTURE §14.9) — pagos iniciados → pagados, de BD, sin cookies ni consentimiento. Cohorte por
    * `createdAt` del pedido (`PI_START`): «De esos, pagados» son los MISMOS pedidos que ya pagaron, cuando sea
    * (`PI_START_PAID`), para que el % sea una proporción honesta. Total sin dimensión ⇒ exacto (§MKT.H.14 «Total aceptado»);
-   * fuera de toda ecuación. ⛔ Sin MX$. ⛔ No se manda a GA4/Meta (el aviso solo declara compras y solicitudes, §14.10).
+   * fuera de toda ecuación. Población (§CREDITO-TIENDA §14.1): con PaymentIntent, o sin él porque el crédito cubrió todo el
+   * total. ⛔ Sin MX$. ⛔ No se manda a GA4/Meta (el aviso solo declara compras y solicitudes, §14.10).
    */
   private async a6Payments(period: ScreenPeriod): Promise<AggTable> {
-    const started = { createdAt: mxRange(period.from, period.to), stripePaymentIntentId: { not: null } };
+    const started: Prisma.OrderWhereInput = {
+      createdAt: mxRange(period.from, period.to),
+      OR: [
+        { stripePaymentIntentId: { not: null } },
+        // 100 % crédito: no hay PaymentIntent que abrir. Un mixto sin PI (Stripe falló al abrirlo) NO entra.
+        { stripePaymentIntentId: null, creditAppliedCents: { gt: 0, equals: this.prisma.order.fields.totalCents } },
+      ],
+    };
     const [n, paid] = await Promise.all([
       this.prisma.order.count({ where: started }),
       this.prisma.order.count({ where: { ...started, settledAt: { not: null }, status: { in: SOLD_STATUSES } } }),
@@ -729,7 +750,7 @@ export class MarketingAnalyticsService {
       ],
       measured: true,
       notes: [
-        'Pedidos creados en el periodo que llegaron a cobro (pulsaron PAGAR y se abrió el pago); «De esos, pagados»: los mismos pedidos que ya se pagaron, aunque sea después del periodo. Todos los compradores, sin cookies.',
+        'Pedidos creados en el periodo que llegaron a pagar (pulsaron PAGAR: se abrió el pago o el crédito en tienda cubrió todo el total); «De esos, pagados»: los mismos pedidos que ya se pagaron, aunque sea después del periodo. Todos los compradores, sin cookies.',
       ],
     };
   }
@@ -820,7 +841,7 @@ export class MarketingAnalyticsService {
       ],
       measured: true,
       notes: [
-        '«MX$ ofertado» = suma de lo cotizado al enviar; «pagado» = payout neto de las solicitudes pagadas en el periodo.',
+        '«MX$ ofertado» = suma de lo cotizado al enviar; «pagado» = valor neto de las solicitudes pagadas en el periodo, por transferencia o en crédito en tienda (con su extra); no es solo dinero que salió de caja.',
         cellsNote(privacy, `Pagadas con menos de ${SMALL_CELL_THRESHOLD} ⇒ «< 5» sin MX$ (PM-A1).`),
       ],
     };

@@ -103,6 +103,7 @@ describe('E2E — §MKT.G pedidos pagados por anuncio, exactos', () => {
       measured: true,
       rows: [{ utmContent: 'prueba', paidOrders: 1, collectedCents: 12345 }],
       totals: { paidOrders: 1, collectedCents: 12345 },
+      amountBasis: 'sale_value',
     });
     for (const secreto of [o.id, o.orderNumber, o.guestEmail!, 'Jalisco']) expect(r.text).not.toContain(secreto);
     await test(55);
@@ -283,6 +284,7 @@ describe('E2E — §MKT.G pedidos pagados por anuncio, exactos', () => {
       measured: true,
       rows: [{ utmContent: 'dia', paidOrders: 2, collectedCents: 320 }],
       totals: { paidOrders: 2, collectedCents: 320 },
+      amountBasis: 'sale_value',
     });
   });
 

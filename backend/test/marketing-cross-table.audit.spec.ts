@@ -117,7 +117,7 @@ function prismaOf(w: AuditWorld) {
   const orders = () => w.orders.map((o) => ({ ...o, shippingAddressSnapshot: { state: o.state ?? null } }) as unknown as Record<string, unknown>);
   const requests = () => w.requests as unknown as Record<string, unknown>[];
   return {
-    order: {
+    order: { fields: { totalCents: 'totalCents' },
       findMany: jest.fn(async ({ where }: { where: Where }) => orders().filter((o) => matches(o, where))),
       count: jest.fn(async ({ where }: { where: Where }) => orders().filter((o) => matches(o, where)).length),
       aggregate: jest.fn(async ({ where }: { where: Where }) => {
