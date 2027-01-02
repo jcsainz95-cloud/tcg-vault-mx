@@ -180,7 +180,7 @@
       "clabe": "CLABE for payouts",
       "clabeNone": "No CLABE on file",
       "clabeChange": "Change CLABE",
-      "clabeHint": "18 digits, in your name. That's where we pay your sales.",
+      "clabeHint": "18 digits, in your name. That's where we pay the sales you choose to get by bank transfer.",
       "clabeInvalid": "The CLABE must be 18 digits.",
       "ine": "ID (INE)",
       "ineMissing": "No ID (INE) on file",
@@ -12731,7 +12731,7 @@
       "googleSignIn": "If you sign in with Google for the first time, we create your account and you accept the <terms>Terms</terms> and the <privacy>Privacy notice</privacy>.",
       "guestCheckout": "I accept the <terms>terms</terms> and the <privacy>privacy notice</privacy>, and I understand that all sales are final.",
       "checkout": "What we do with your data: <privacy>Privacy notice</privacy>.",
-      "sellForm": "We use your CLABE to pay you by bank transfer in your name, and your ID (if we ask for it) to verify your identity. Details in the <privacy>Privacy notice</privacy>.",
+      "sellForm": "We use your CLABE to pay you in your name when you are paid by bank transfer, and your ID (if we ask for it) to verify your identity. Details in the <privacy>Privacy notice</privacy>.",
       "accountIne": "What we use your ID for and when we delete it: <privacy>Privacy notice</privacy>."
     }
   },

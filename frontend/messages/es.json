@@ -180,7 +180,7 @@
       "clabe": "CLABE para pagos",
       "clabeNone": "Sin CLABE registrada",
       "clabeChange": "Cambiar CLABE",
-      "clabeHint": "18 dígitos, a tu nombre. Ahí te pagamos tus ventas.",
+      "clabeHint": "18 dígitos, a tu nombre. Ahí te pagamos las ventas que cobres por transferencia.",
       "clabeInvalid": "La CLABE debe tener 18 dígitos.",
       "ine": "INE",
       "ineMissing": "Sin INE en tu expediente",
@@ -12731,7 +12731,7 @@
       "googleSignIn": "Si entras con Google por primera vez, creamos tu cuenta y aceptas los <terms>Términos</terms> y el <privacy>Aviso de privacidad</privacy>.",
       "guestCheckout": "Acepto los <terms>términos</terms> y el <privacy>aviso de privacidad</privacy>, y entiendo que todas las ventas son finales.",
       "checkout": "Qué hacemos con tus datos: <privacy>Aviso de privacidad</privacy>.",
-      "sellForm": "Tu CLABE la usamos para pagarte por transferencia a tu nombre, y tu INE —si te la pedimos— para verificar tu identidad. Detalles en el <privacy>Aviso de privacidad</privacy>.",
+      "sellForm": "Tu CLABE la usamos para pagarte a tu nombre cuando cobras por transferencia, y tu INE —si te la pedimos— para verificar tu identidad. Detalles en el <privacy>Aviso de privacidad</privacy>.",
       "accountIne": "Para qué usamos tu INE y cuándo la borramos: <privacy>Aviso de privacidad</privacy>."
     }
   },
