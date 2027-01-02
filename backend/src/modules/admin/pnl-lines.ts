@@ -34,7 +34,7 @@ import { allocateLargestRemainder, bpsOf, LineKey, PNL_LINES, Weighted } from '.
 type LinesDb = Pick<
   PrismaService,
   'order' | 'orderItem' | 'configSetting' | 'shipmentRequest' | 'shipmentCostAdjustment' | 'paymentRefund' | 'manualRefund' | 'sellRequest'
-> & Partial<Pick<PrismaService, 'storeCreditEntry'>>;
+> & Partial<Pick<PrismaService, 'storeCreditEntry' | 'card' | 'sealedProduct'>>;
 
 /** Acumulador de una línea en un cubo (centavos enteros). */
 export interface LineAcc {
@@ -151,15 +151,21 @@ export interface Partida extends Weighted {
   weight: number;
   /** Peso del descuento: `unitDiscountCents × cantidad`. */
   discWeight: number;
+  /** §REPORTES-TABLERO: identidad de catálogo de la pieza (para la colección). */
+  cardId?: string;
+  sealedProductId?: string | null;
+  /** Solo con `opts.bySet`. Accesorios y «Sin línea»: sin colección. */
+  setId?: string | null;
 }
 
 export function partidasOf(o: {
-  items: readonly { id: string; unitPriceCents: number; unitDiscountCents: number; inventoryItem: { productType: string } }[];
+  items: readonly { id: string; unitPriceCents: number; unitDiscountCents: number; inventoryItem: { productType: string; cardId?: string; sealedProductId?: string | null } }[];
   accessoryLines: readonly { id: string; quantity: number; unitPriceCents: number; unitDiscountCents: number }[];
 }): Partida[] {
   const out: Partida[] = [];
   for (const it of o.items) {
-    out.push({ id: it.id, line: it.inventoryItem.productType as Partida['line'], weight: it.unitPriceCents, discWeight: it.unitDiscountCents });
+    const inv = it.inventoryItem;
+    out.push({ id: it.id, line: inv.productType as Partida['line'], weight: it.unitPriceCents, discWeight: it.unitDiscountCents, cardId: inv.cardId, sealedProductId: inv.sealedProductId });
   }
   for (const l of o.accessoryLines) {
     out.push({ id: l.id, line: 'accessory', weight: l.unitPriceCents * l.quantity, discWeight: l.unitDiscountCents * l.quantity });
@@ -168,22 +174,38 @@ export function partidasOf(o: {
 }
 
 /** Reparte `amount` entre las partidas y lo suma a `field` de la línea de cada una; sin partidas ⇒ todo a `unassigned`. */
-function spread(set: LineSet, parts: readonly Partida[], amount: number, field: keyof LineAcc, sign: 1 | -1 = 1, byDisc = false): void {
+function spread(setFor: (setId: string | null | undefined) => LineSet, parts: readonly Partida[], amount: number, field: keyof LineAcc, sign: 1 | -1 = 1): void {
   if (amount === 0) return;
   if (parts.length === 0) {
-    set.unassigned[field] += sign * amount;
+    setFor(null).unassigned[field] += sign * amount;
     return;
   }
-  const w = parts.map((p) => ({ id: p.id, weight: byDisc ? p.discWeight : p.weight }));
-  const alloc = allocateLargestRemainder(amount, w);
+  const alloc = allocateLargestRemainder(amount, parts.map((p) => ({ id: p.id, weight: p.weight })));
   parts.forEach((p, i) => {
-    set[p.line][field] += sign * alloc[i];
+    setFor(p.setId)[p.line][field] += sign * alloc[i];
   });
 }
 
+/** §REPORTES-TABLERO: colección de una pieza = la de su `SealedProduct` en sellado; si no, la de su carta. */
+export async function collectionsOf(
+  db: Partial<Pick<PrismaService, 'card' | 'sealedProduct'>>,
+  refs: readonly { line: string; cardId?: string; sealedProductId?: string | null }[],
+): Promise<(r: { line: string; cardId?: string; sealedProductId?: string | null }) => string | null> {
+  const cardIds = [...new Set(refs.map((r) => r.cardId).filter((x): x is string => !!x))];
+  const sealedIds = [...new Set(refs.map((r) => (r.line === 'sealed' ? r.sealedProductId : null)).filter((x): x is string => !!x))];
+  const cards = new Map<string, string>();
+  const sealed = new Map<string, string>();
+  for (const ids of chunk(cardIds)) for (const c of await db.card!.findMany({ where: { id: { in: ids } }, select: { id: true, setId: true } })) cards.set(c.id, c.setId);
+  for (const ids of chunk(sealedIds)) for (const p of await db.sealedProduct!.findMany({ where: { id: { in: ids } }, select: { id: true, setId: true } })) sealed.set(p.id, p.setId);
+  return (r) => (r.line === 'sealed' && r.sealedProductId ? sealed.get(r.sealedProductId) : undefined) ?? (r.cardId ? cards.get(r.cardId) : undefined) ?? null;
+}
+
+/** Llave compuesta de un cubo con `bySet`: `<cubo>\u0001<setId|''>`. */
+export const BY_SET_SEP = '\u0001';
+
 const PARTS_SELECT = {
   id: true,
-  items: { select: { id: true, unitPriceCents: true, unitDiscountCents: true, inventoryItem: { select: { productType: true } } } },
+  items: { select: { id: true, unitPriceCents: true, unitDiscountCents: true, inventoryItem: { select: { productType: true, cardId: true, sealedProductId: true } } } },
   accessoryLines: { select: { id: true, quantity: true, unitPriceCents: true, unitDiscountCents: true } },
 } satisfies Prisma.OrderSelect;
 
@@ -201,12 +223,22 @@ export async function pnlLinesBuckets(
   db: LinesDb,
   range: Prisma.DateTimeFilter | undefined,
   keyOf: (d: Date | null) => string,
-  opts: { estimate?: { orders: number; cents: number }; counters?: LineCounters; memo?: LineMemo } = {},
+  opts: {
+    estimate?: { orders: number; cents: number };
+    counters?: LineCounters;
+    memo?: LineMemo;
+    /** §REPORTES-TABLERO: la llave del mapa es `<cubo>\u0001<setId>` (misma regla de dinero, solo se separa por colección). */
+    bySet?: boolean;
+    /** Limita `estimate` a los instantes que lo cumplen. */
+    estimateIn?: (d: Date | null) => boolean;
+  } = {},
 ): Promise<Map<string, LineSet>> {
   const out = new Map<string, LineSet>();
-  const stripeCostOf = makeStripeCostOf(db, opts.estimate);
-  const at = (d: Date | null | undefined): LineSet => {
-    const k = keyOf(d ?? null);
+  const countedStripeCostOf = makeStripeCostOf(db, opts.estimate);
+  const plainStripeCostOf = opts.estimateIn ? makeStripeCostOf(db) : countedStripeCostOf;
+  const stripeCostOf = (r: Parameters<typeof countedStripeCostOf>[0], d: Date | null) => (!opts.estimateIn || opts.estimateIn(d) ? countedStripeCostOf : plainStripeCostOf)(r);
+  const at = (d: Date | null | undefined, setId?: string | null): LineSet => {
+    const k = opts.bySet ? `${keyOf(d ?? null)}${BY_SET_SEP}${setId ?? ''}` : keyOf(d ?? null);
     let b = out.get(k);
     if (!b) {
       b = zeroLineSet();
@@ -254,10 +286,10 @@ export async function pnlLinesBuckets(
   for (const o of settledOrders) partsCache.set(o.id, partidasOf(o));
   const itemIds = [...new Set(refundRows.map((r) => r.orderItemId).filter((x): x is string => !!x))];
   const refundShipIds = [...new Set(refundRows.map((r) => r.shipmentRequestId).filter((x): x is string => !!x))];
-  const itemInfo = new Map<string, { line: Partida['line'] }>();
+  const itemInfo = new Map<string, { line: Partida['line']; cardId?: string; sealedProductId?: string | null; setId?: string | null }>();
   for (const ids of chunk(itemIds)) {
-    for (const it of await db.orderItem.findMany({ where: { id: { in: ids } }, select: { id: true, inventoryItem: { select: { productType: true } } } })) {
-      itemInfo.set(it.id, { line: it.inventoryItem.productType as Partida['line'] });
+    for (const it of await db.orderItem.findMany({ where: { id: { in: ids } }, select: { id: true, inventoryItem: { select: { productType: true, cardId: true, sealedProductId: true } } } })) {
+      itemInfo.set(it.id, { line: it.inventoryItem.productType as Partida['line'], cardId: it.inventoryItem.cardId, sealedProductId: it.inventoryItem.sealedProductId });
     }
   }
   const shipOrder = new Map<string, string | null>();
@@ -276,10 +308,15 @@ export async function pnlLinesBuckets(
     for (const o of await db.order.findMany({ where: { id: { in: ids } }, select: PARTS_SELECT })) partsCache.set(o.id, partidasOf(o));
   }
   const partsOf = (orderId: string | null | undefined): Partida[] => (orderId ? (partsCache.get(orderId) ?? []) : []);
+  if (opts.bySet) {
+    const refs = [...[...partsCache.values()].flat(), ...itemInfo.values()];
+    const setOf = await collectionsOf(db, refs);
+    for (const r of refs) if (r.line !== 'accessory') r.setId = setOf(r);
+  }
 
   // 4) Pedidos liquidados.
   for (const o of settledOrders) {
-    const set = at(o.settledAt);
+    const setFor = (setId: string | null | undefined) => at(o.settledAt, setId);
     const parts = partsCache.get(o.id)!;
     if (opts.counters && parts.reduce((s, p) => s + p.weight, 0) !== o.subtotalCents) opts.counters.allocationMismatchOrders += 1;
     // Ingreso sin IVA y descuento sin IVA (bruto − descuento = neto, exacto).
@@ -288,8 +325,8 @@ export async function pnlLinesBuckets(
       ? taxBaseCentsOf(o.subtotalCents + o.discountCents, o.ivaRatePct) - taxBaseCentsOf(o.subtotalCents, o.ivaRatePct)
       : o.discountCents;
     if (parts.length === 0) {
-      set.unassigned.grossSalesCents += net + discountNet;
-      set.unassigned.discountsCents += discountNet;
+      setFor(null).unassigned.grossSalesCents += net + discountNet;
+      setFor(null).unassigned.discountsCents += discountNet;
     } else {
       const netA = allocateLargestRemainder(net, parts);
       const useDisc = parts.some((p) => p.discWeight > 0);
@@ -298,51 +335,51 @@ export async function pnlLinesBuckets(
         parts.map((p) => ({ id: p.id, weight: useDisc ? p.discWeight : p.weight })),
       );
       parts.forEach((p, i) => {
-        set[p.line].grossSalesCents += netA[i] + discA[i];
-        set[p.line].discountsCents += discA[i];
+        setFor(p.setId)[p.line].grossSalesCents += netA[i] + discA[i];
+        setFor(p.setId)[p.line].discountsCents += discA[i];
       });
     }
-    spread(set, parts, await stripeCostOf(o), 'paymentFeeCents');
-    if (o.fulfillmentMode === 'direct_ship') spread(set, parts, netShippingRevenueCents(o), 'shippingResultCents');
+    spread(setFor, parts, await stripeCostOf(o, o.settledAt), 'paymentFeeCents');
+    if (o.fulfillmentMode === 'direct_ship') spread(setFor, parts, netShippingRevenueCents(o), 'shippingResultCents');
     // Costo de lo vendido: directo a la línea de su partida (mismo neto de IVA que `pnlBuckets`).
     for (const it of o.items) {
       if (it.inventoryItem.acquisitionCostCents == null && opts.counters) opts.counters.costMissingCount += 1;
-      set[it.inventoryItem.productType].cogsCents += (it.inventoryItem.acquisitionCostCents ?? 0) - (it.inventoryItem.acquisitionCostIvaCents ?? 0);
+      setFor(parts.find((p) => p.id === it.id)?.setId)[it.inventoryItem.productType].cogsCents += (it.inventoryItem.acquisitionCostCents ?? 0) - (it.inventoryItem.acquisitionCostIvaCents ?? 0);
     }
-    set.accessory.cogsCents += accessoryCogsCents(o.accessoryLines.filter((l) => l.status === 'sold'));
+    setFor(null).accessory.cogsCents += accessoryCogsCents(o.accessoryLines.filter((l) => l.status === 'sold'));
   }
 
   // 5) Envíos (retiros de bóveda y fulfillment): con `orderId` ⇒ por `cobrado` de ese pedido; sin pedido ⇒ `unassigned`.
   for (const s of shipments) {
-    const set = at(s.pickingAt);
+    const setFor = (setId: string | null | undefined) => at(s.pickingAt, setId);
     const parts = partsOf(s.orderId);
-    spread(set, parts, shipmentNetRevenueCents(s), 'shippingResultCents');
-    spread(set, parts, netShippingCostCents(s), 'shippingResultCents', -1);
-    spread(set, parts, await stripeCostOf(s), 'paymentFeeCents');
+    spread(setFor, parts, shipmentNetRevenueCents(s), 'shippingResultCents');
+    spread(setFor, parts, netShippingCostCents(s), 'shippingResultCents', -1);
+    spread(setFor, parts, await stripeCostOf(s, s.pickingAt), 'paymentFeeCents');
     if (opts.memo) opts.memo.insuranceCents += s.insuranceCostCents ?? 0;
   }
   for (const a of adjustments) {
     const net = a.amountCents - a.ivaCents;
-    spread(at(a.chargedAt), partsOf(a.shipmentRequest.orderId), net, 'shippingResultCents', -1);
+    spread((setId) => at(a.chargedAt, setId), partsOf(a.shipmentRequest.orderId), net, 'shippingResultCents', -1);
     if (opts.memo) opts.memo.adjustmentsCents += net;
   }
 
   // 6) Reembolsos: la mercancía (+ comisión devuelta + compensación) a `refundsCents`; el envío neto resta de `shippingResultCents`.
   for (const r of refundRows) {
-    const set = at(r.at);
+    const setFor = (setId: string | null | undefined) => at(r.at, setId);
     const merch = r.merchNetCents + r.processingFeeCents + r.compensationCents;
     const itemLine = r.orderItemId ? itemInfo.get(r.orderItemId) : undefined;
     if (itemLine) {
-      set[itemLine.line].refundsCents += merch;
-      set[itemLine.line].shippingResultCents -= r.shippingNetCents;
+      setFor(itemLine.setId)[itemLine.line].refundsCents += merch;
+      setFor(itemLine.setId)[itemLine.line].shippingResultCents -= r.shippingNetCents;
     } else if (r.orderAccessoryLineId) {
-      set.accessory.refundsCents += merch;
-      set.accessory.shippingResultCents -= r.shippingNetCents;
+      setFor(null).accessory.refundsCents += merch;
+      setFor(null).accessory.shippingResultCents -= r.shippingNetCents;
     } else {
       const orderId = r.orderId ?? (r.shipmentRequestId ? shipOrder.get(r.shipmentRequestId) : null) ?? null;
       const parts = partsOf(orderId);
-      spread(set, parts, merch, 'refundsCents');
-      spread(set, parts, r.shippingNetCents, 'shippingResultCents', -1);
+      spread(setFor, parts, merch, 'refundsCents');
+      spread(setFor, parts, r.shippingNetCents, 'shippingResultCents', -1);
     }
   }
 

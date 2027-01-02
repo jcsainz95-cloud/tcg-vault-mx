@@ -135,7 +135,7 @@ export class ReportsFinanceService {
   }
 
   /** Bloque `fixedCosts` de `PnlReport`/`CalendarBucket` (§6.4) con el rótulo del servidor. */
-  private fixedBlock(model: FixedCostModel, to: Ymd) {
+  fixedBlock(model: FixedCostModel, to: Ymd) {
     const s = model.summary(to);
     return {
       configured: s.configured,

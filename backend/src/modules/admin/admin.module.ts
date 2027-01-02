@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AdminService } from './admin.service';
+import { AdminReportsDashboardController } from './reports-dashboard/dashboard.controller';
+import { FinanceDashboardService } from './reports-dashboard/finance-dashboard.service';
 import { AdminReportsFinanceController } from './reports-finance.controller';
 import { ReportsFinanceService } from './reports-finance.service';
 import { AdminReportsAController } from './reports-a/reports-a.controller';
@@ -43,12 +45,13 @@ import { StoreCreditModule } from '../store-credit/store-credit.module';
   // proveedor (`ShippingProviderModule`, solo `import`); `SpendAlertsModule` da además la lectura de saldo cacheada del tablero.
   // 💰 §AN (API_CONTRACT §15): `SalesAnalyticsModule` para las rutas `admin/reports/sales*`.
   imports: [PricingModule, UploadsModule, AuthModule, ShipmentsModule, UsersModule, SpendAlertsModule, ShippingProviderModule, SalesAnalyticsModule, CatalogModule, MarketingModule, StoreCreditModule],
-  providers: [AdminService, ReportsFinanceService, FixedCostsService, ReportSettingsService, ReportsAService, HeadlineService, ShippingConfigService, DashboardShippingService, CustomerNotesService, CustomerOverviewService],
+  providers: [AdminService, ReportsFinanceService, FixedCostsService, ReportSettingsService, ReportsAService, HeadlineService, FinanceDashboardService, ShippingConfigService, DashboardShippingService, CustomerNotesService, CustomerOverviewService],
   // §LECTURA: `LecturaModule` llama a los MISMOS servicios del panel (paridad por construcción).
   exports: [AdminService, FixedCostsService],
   controllers: [
     AdminReportsFinanceController,
     AdminReportsAController,
+    AdminReportsDashboardController,
     FixedCostsController,
     AdminUsersController,
     AdminCustomerFileController,

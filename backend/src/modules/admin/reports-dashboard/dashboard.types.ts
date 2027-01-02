@@ -170,9 +170,10 @@ export type CustomersTitle =
   | { ruleId: 'customers.returning'; vars: { returningBps: number; returningOrders: number; orders: number } };
 
 // ── GET /admin/reports/finance/dashboard (super_admin) ──
-export type FinanceMetric = 'netSales' | 'grossProfit' | 'marginBps' | 'result' | 'orders' | 'avgTicket' | 'pieces';
+/** `contribution` = «antes de gastos fijos» (la que se dibuja con filtro, cuando `result` viene en `null`). */
+export type FinanceMetric = 'netSales' | 'grossProfit' | 'marginBps' | 'result' | 'contribution' | 'orders' | 'avgTicket' | 'pieces';
 export type FinanceMatrixKey =
-  | 'netSales' | 'grossProfit' | 'marginBps' | 'result' | 'orders' | 'avgTicket' | 'purchasesPaid'
+  | 'netSales' | 'grossProfit' | 'marginBps' | 'result' | 'contribution' | 'orders' | 'avgTicket' | 'purchasesPaid'
   | 'cogs' | 'paymentFee' | 'shipping' | 'fixedCosts' | 'resultBps';
 /** Costos (`cogs`, `paymentFee`, `fixedCosts`) positivos; `shipping` con signo (+ = ganó). Igual que `finance/pnl`. */
 export interface DashPnlColumn {
@@ -209,9 +210,9 @@ export interface FinanceDashboardResponse {
   ticketBasis: 'order' | 'selection';
   /** Mismo bloque que `finance/pnl`; `applied:false` con filtro. */
   fixedCosts: {
-    configured: boolean;
+    configured: number;
     missingCount: number;
-    concepts: unknown;
+    concepts: number;
     labelKey: string;
     label: string;
     applied: boolean;

@@ -153,7 +153,7 @@ const monthLength = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTC
  * `ymd` desplazado `-months` meses de calendario (mismo día; si no existe en el mes destino ⇒ fin de ese mes, `clamped:true`).
  * Un día que ES el último de su mes va al último del mes destino SIN rótulo (el periodo cerrado nunca se rotula).
  */
-function shiftBackMonths(ymd: Ymd, months: number): { ymd: Ymd; clamped: boolean } {
+export function shiftBackMonths(ymd: Ymd, months: number): { ymd: Ymd; clamped: boolean } {
   const [y, m, d] = ymdParts(ymd);
   const total = y * 12 + (m - 1) - months;
   const ty = Math.floor(total / 12);
