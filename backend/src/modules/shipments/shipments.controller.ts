@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Headers, HttpCode, Ip, Param, Post, Res } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { Response } from 'express';
 import { retryAfterOf } from '../discounts/discounts.service';
 import { Role } from '@prisma/client';
@@ -52,12 +53,22 @@ export class ShipmentsController {
       });
   }
 
-  /** §BOVEDA-LAK 4.5 — el DUEÑO cancela su retiro `pickup_lak` (`solicitado|picking`). Idempotente; ajeno ⇒ 404 SHIPMENT_NOT_FOUND. */
+  /** §RETIRO-PAGO §1 — reanudar el cobro de un retiro sin pagar (mismo PaymentIntent, monto congelado; sin body). */
+  @Post(':id/payment')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  payment(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.shipments.resumePayment(userId, id);
+  }
+
+  /**
+   * El DUEÑO cancela su retiro: `pickup_lak` en `solicitado|picking` (§BOVEDA-LAK 4.5) o envío sin pagar (§RETIRO-PAGO §2).
+   * Idempotente; ajeno ⇒ 404 SHIPMENT_NOT_FOUND.
+   */
   @Post(':id/cancel')
   @HttpCode(200)
-  async cancel(@CurrentUser('id') userId: string, @Param('id') id: string) {
-    const { won: _won, ...body } = await this.shipments.cancelPickup(id, { ownerId: userId });
-    return body;
+  cancel(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.shipments.cancelMine(userId, id);
   }
 
   @Get()

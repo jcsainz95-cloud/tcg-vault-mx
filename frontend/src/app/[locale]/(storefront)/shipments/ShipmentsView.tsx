@@ -30,7 +30,9 @@ import { EmailNotVerifiedNotice } from '@/components/domain/EmailNotVerifiedNoti
 import { WithdrawalBadge } from '@/components/domain/WithdrawalBadge';
 import { CodeRow } from '@/components/domain/CodeRow';
 import { DISCOUNT_QUOTE_GC_MS, useDiscountCode } from '@/components/domain/useDiscountCode';
-import { VAULT_WITHDRAWALS_HREF, WITHDRAWAL_REQUESTED_KEY } from '../vault/vaultTabs';
+import { VAULT_WITHDRAWALS_HREF, WITHDRAWAL_REQUESTED_KEY, WITHDRAWAL_SAVED_PREFIX } from '../vault/vaultTabs';
+import { shipmentReturnUrl } from '@/components/domain/PendingWithdrawalActions';
+import { markConfirming } from '@/lib/withdrawal-confirming';
 
 /**
  * 6h — Selección de cartas liquidadas con casilla y folio; las no elegibles se
@@ -63,6 +65,7 @@ import { VAULT_WITHDRAWALS_HREF, WITHDRAWAL_REQUESTED_KEY } from '../vault/vault
 export function ShipmentsView() {
   const t = useTranslations('shipments');
   const tc = useTranslations('checkout');
+  const tCommon = useTranslations('common');
   const locale = useLocale() as AppLocale;
   const getMessage = useErrorMessage();
   const router = useRouter();
@@ -81,6 +84,8 @@ export function ShipmentsView() {
   const [pickupDone, setPickupDone] = useState<VaultPickupDTO | null>(null);
   const [creating, setCreating] = useState(false);
   const [shipment, setShipment] = useState<ShipmentCreateResponse | null>(null);
+  // §RETIRO-PAGO: con la confirmación del cobro en vuelo, la ventana no se cierra.
+  const paying = useRef(false);
   const [emailNotVerified, setEmailNotVerified] = useState(false);
   const [reqError, setReqError] = useState<string | null>(null);
 
@@ -259,6 +264,12 @@ export function ShipmentsView() {
         void queryClient.invalidateQueries({ queryKey: ['addresses'] });
         // §43.18h.2: el bloque ya dice QUÉ falta; bajo el botón solo lo que el bloque no dice.
         setReqError(t('addressIncomplete.notCharged'));
+      } else if (e instanceof ApiClientError && e.code === 'SHIPMENT_NOT_PAYABLE') {
+        // §RETIRO-PAGO §7: el alta perdió contra otra vía (no hay `clientSecret`); se refresca lo que quedó apartado.
+        setReqError(t('pay.errors.SHIPMENT_NOT_PAYABLE'));
+        void queryClient.invalidateQueries({ queryKey: ['shipments'] });
+        void queryClient.invalidateQueries({ queryKey: ['holdings'] });
+        void queryClient.invalidateQueries({ queryKey: ['vault-accessories'] });
       } else if (e instanceof ApiClientError && e.code === 'PICKUP_DISABLED') {
         setReqError(t('pickup.disabled'));
       } else if (e instanceof ApiClientError && e.code === 'ACCESSORY_CUSTODY_INSUFFICIENT') {
@@ -282,35 +293,79 @@ export function ShipmentsView() {
     void queryClient.invalidateQueries({ queryKey: ['holdings'] });
   }
 
-  function onConfirmed() {
-    // El cobro quedó autorizado; la solicitud avanza a picking cuando el webhook liquida. §33.4: el
-    // usuario aterriza en la pestaña «Retiros» de su bóveda con «Retiro solicitado. Aquí verás su
-    // avance.» (marca de una sola lectura en sessionStorage).
+  function leaveForWithdrawals(mark: string) {
     setShipment(null);
-    setSelected([]);
-    setAccQty({});
-    void queryClient.invalidateQueries({ queryKey: ['vault-accessories'] });
-    void queryClient.invalidateQueries({ queryKey: ['shipments'] });
-    void queryClient.invalidateQueries({ queryKey: ['holdings'] });
+    invalidateAfterCreate();
     try {
-      window.sessionStorage.setItem(WITHDRAWAL_REQUESTED_KEY, '1');
+      window.sessionStorage.setItem(WITHDRAWAL_REQUESTED_KEY, mark);
     } catch {
       /* sin sessionStorage: se navega igual, sin el aviso */
     }
     router.push(VAULT_WITHDRAWALS_HREF);
   }
 
+  /** §RETIRO-PAGO §4: cerrar sin pagar no pierde el retiro; se va a la lista, donde se paga o se cancela. */
+  function closeUnpaid() {
+    if (paying.current || !shipment) return;
+    leaveForWithdrawals(`${WITHDRAWAL_SAVED_PREFIX}${shipment.shipmentId}`);
+  }
+
+  function onConfirmed(paidShipmentId?: string) {
+    // El cobro quedó autorizado; la solicitud avanza a picking cuando el webhook liquida. §33.4: el
+    // usuario aterriza en la pestaña «Retiros» de su bóveda con «Retiro solicitado. Aquí verás su
+    // avance.» (marca de una sola lectura en sessionStorage).
+    paying.current = false;
+    if (paidShipmentId) markConfirming(paidShipmentId);
+    leaveForWithdrawals('1');
+  }
+
   const canRequest = hasPayload && (isPickup || (isMx && !!addressId && !recipientMissing && !incomplete));
   // §43.18 CA-5: las mismas palabras que la fila de la libreta (`addresses.incomplete.missing.*`).
   const missingText = missingWords(incompleteMissing);
+  // §RETIRO-PAGO RP-13: el botón apagado nunca queda sin motivo. Mientras carga (o falla) lo que decide el motivo,
+  // se dice eso y no un motivo que aún no se sabe.
+  const itemsKnown = holdingsQuery.isSuccess && accessoriesQuery.isSuccess;
+  const itemsFailed = holdingsQuery.isError || accessoriesQuery.isError;
+  const addressesKnown = isPickup || addressesQuery.isSuccess;
+  const addressesFailed = !isPickup && addressesQuery.isError;
+  const holdings = holdingsQuery.data?.data ?? [];
+  const nothingToPick = settledItems.length === 0 && accessoryRows.length === 0;
+  const itemsReason =
+    hasPayload || !itemsKnown
+      ? null
+      : !nothingToPick
+        ? accessoryRows.length === 0
+          ? 'pickCard'
+          : settledItems.length === 0
+            ? 'pickAccessory'
+            : 'pickEither'
+        : holdings.some((h) => h.shipmentState === 'solicitado')
+          ? 'allUnpaid'
+          : 'noneAvailable';
+  // Sin nada que marcar, pedir además una dirección solo estorba.
+  const needsAddress =
+    !isPickup && addressesQuery.isSuccess && !selectedAddress && itemsReason !== 'allUnpaid' && itemsReason !== 'noneAvailable';
+  const loadReason =
+    !hasPayload && itemsFailed
+      ? 'errorTitle'
+      : addressesFailed
+        ? 'errorTitle'
+        : (!hasPayload && !itemsKnown) || !addressesKnown
+          ? 'loading'
+          : null;
   // §43.18h.3 (CA-4): el botón apagado apunta a TODOS los motivos visibles, no solo al primero.
-  const disabledReasons =
-    [
-      selectedAddress && isMx && recipientMissing ? 'recipient-required' : null,
-      selectedAddress && isMx && incomplete ? 'address-incomplete' : null,
-    ]
-      .filter(Boolean)
-      .join(' ') || undefined;
+  const disabledReasons = canRequest
+    ? undefined
+    : [
+        loadReason ? 'withdraw-reason-load' : null,
+        itemsReason ? 'withdraw-reason-items' : null,
+        needsAddress ? 'withdraw-reason-address' : null,
+        !isPickup && selectedAddress && !isMx ? 'address-not-mx' : null,
+        !isPickup && selectedAddress && isMx && recipientMissing ? 'recipient-required' : null,
+        !isPickup && selectedAddress && isMx && incomplete ? 'address-incomplete' : null,
+      ]
+        .filter(Boolean)
+        .join(' ') || undefined;
 
   useEffect(() => {
     if (!focusRadioFor || incomplete || selectedAddress?.id !== focusRadioFor) return;
@@ -337,8 +392,8 @@ export function ShipmentsView() {
         <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-muted">{t('subtitle')}</p>
       </div>
 
-      <div className="grid border-t border-border lg:grid-cols-[1fr_400px]">
-        <div className="gutter border-b border-border pb-12 pt-6 lg:border-b-0 lg:border-r">
+      <div className="grid grid-cols-1 border-t border-border lg:grid-cols-[minmax(0,1fr)_400px]">
+        <div className="gutter min-w-0 border-b border-border pb-12 pt-6 lg:border-b-0 lg:border-r">
           <p className="rule-note mb-5 text-[13px] leading-[1.7] text-muted">{t('onlySettledNotice')}</p>
 
           <QueryState
@@ -403,17 +458,33 @@ export function ShipmentsView() {
                     {t('ineligibleTitle')}
                   </p>
                   {pendingItems.map((h) => (
-                    <div key={h.inventoryItemId} className="mt-3 flex items-center gap-4 text-sm text-muted">
-                      <span className="tabular font-mono text-xs">{h.folio}</span>
-                      <span className="flex-1" lang="en">
-                        {h.card.name}
-                      </span>
-                      {/* v1.17: si está EN RETIRO, mostramos el badge + deep-link; si no, la titularidad. */}
-                      {h.shipmentState !== null ? (
-                        <WithdrawalBadge stage={h.shipmentState} activeShipmentId={h.activeShipmentId} />
-                      ) : (
-                        <StatusBadge domain="ownership" value={h.ownershipStatus} />
-                      )}
+                    // §RETIRO-PAGO §4 (390/320 px): folio y nombre en un renglón; estado y liga debajo.
+                    <div key={h.inventoryItemId} className="mt-4 min-w-0 text-sm text-muted">
+                      <div className="flex min-w-0 items-baseline gap-3">
+                        <span className="tabular shrink-0 whitespace-nowrap font-mono text-xs">{h.folio}</span>
+                        <span className="min-w-0 flex-1 break-words" lang="en">
+                          {h.card.name}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                        {/* v1.17: si está EN RETIRO, mostramos el badge + deep-link; si no, la titularidad. */}
+                        {h.shipmentState === 'solicitado' && h.activeShipmentId ? (
+                          <>
+                            <WithdrawalBadge stage="solicitado" stageLabel={t('pay.ineligibleStage')} />
+                            <Link
+                              href={`/shipments/${h.activeShipmentId}`}
+                              aria-label={`${t('pay.ineligibleLink')} · ${h.folio}`}
+                              className="inline-flex min-h-11 items-center text-[13px] text-text underline underline-offset-4 hover:text-accent focus-visible:shadow-focus"
+                            >
+                              {t('pay.ineligibleLink')}
+                            </Link>
+                          </>
+                        ) : h.shipmentState !== null ? (
+                          <WithdrawalBadge stage={h.shipmentState} activeShipmentId={h.activeShipmentId} />
+                        ) : (
+                          <StatusBadge domain="ownership" value={h.ownershipStatus} />
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -422,7 +493,7 @@ export function ShipmentsView() {
           </QueryState>
         </div>
 
-        <aside ref={asideRef} className="gutter h-fit pb-12 pt-6 lg:px-10">
+        <aside ref={asideRef} className="gutter h-fit min-w-0 pb-12 pt-6 lg:px-10">
           {pickupDone ? (
             <div data-testid="pickup-done" className="rule-note">
               <p role="status" className="text-[15px] leading-[1.6] text-text">{t('pickup.created')}</p>
@@ -486,7 +557,7 @@ export function ShipmentsView() {
           </p>
 
           {selectedAddress && !isMx && (
-            <p className="rule-note mt-5 text-[13px] leading-[1.7] text-accent" role="alert">
+            <p id="address-not-mx" className="rule-note mt-5 text-[13px] leading-[1.7] text-accent" role="alert">
               {getMessage(new ApiClientError(422, { code: 'ADDRESS_NOT_MX', message: '' }))}
             </p>
           )}
@@ -591,6 +662,29 @@ export function ShipmentsView() {
             </p>
           )}
 
+          {!canRequest && (loadReason || itemsReason || needsAddress) && (
+            <div role="status" data-testid="withdraw-reasons" className="mt-6 min-w-0 text-[13px] leading-[1.7] text-text">
+              {loadReason && <p id="withdraw-reason-load">{tCommon(loadReason)}</p>}
+              {itemsReason && (
+                <p id="withdraw-reason-items">
+                  {t(`reason.${itemsReason}`)}
+                  {itemsReason === 'allUnpaid' && (
+                    <>
+                      {' '}
+                      <Link
+                        href={VAULT_WITHDRAWALS_HREF}
+                        className="inline-block py-1 underline underline-offset-4 hover:text-accent focus-visible:shadow-focus"
+                      >
+                        {t('reason.goToList')}
+                      </Link>
+                    </>
+                  )}
+                </p>
+              )}
+              {needsAddress && <p id="withdraw-reason-address">{t('reason.pickAddress')}</p>}
+            </div>
+          )}
+
           <Button
             variant="accent"
             loading={creating}
@@ -625,12 +719,15 @@ export function ShipmentsView() {
 
       <StripePaymentModal
         open={!!shipment?.stripe}
-        onClose={() => setShipment(null)}
+        onClose={closeUnpaid}
+        onConfirmingChange={(v) => {
+          paying.current = v;
+        }}
         clientSecret={shipment?.stripe?.clientSecret ?? null}
-        returnUrl={typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : ''}
+        returnUrl={shipment ? shipmentReturnUrl(locale, shipment.shipmentId) : ''}
         title={t('payTitle')}
         amountLabel={shipment ? formatMoneyCents(shipment.breakdown.totalCents, locale) : undefined}
-        onConfirmed={onConfirmed}
+        onConfirmed={() => onConfirmed(shipment?.shipmentId)}
       />
     </div>
   );

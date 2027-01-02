@@ -25,7 +25,8 @@ import { ClaimableOrdersNotice } from '@/components/domain/claimable/ClaimableOr
 import { WithdrawalsList } from './WithdrawalsList';
 import { VaultAccessoriesPanel } from './VaultAccessoriesPanel';
 import { VaultPhysicalPanel } from './VaultPhysicalPanel';
-import { VAULT_WITHDRAWALS_TAB, WITHDRAWAL_REQUESTED_KEY } from './vaultTabs';
+import { VAULT_WITHDRAWALS_TAB, WITHDRAWAL_REQUESTED_KEY, WITHDRAWAL_SAVED_PREFIX } from './vaultTabs';
+import { SavedWithdrawalNotice } from '@/components/domain/PendingWithdrawalActions';
 
 type SortKey = 'default' | 'set' | 'value_desc' | 'value_asc';
 // v1.20: "Mi bóveda" gana la vista master set (vista (iii) del contrato, scope user_vault).
@@ -117,11 +118,14 @@ export function VaultView() {
   // «Retiro solicitado. Aquí verás su avance.» — marca que deja `/shipments` al pagar; se consume
   // UNA vez (sessionStorage, no URL: un marcador no repite un aviso).
   const [withdrawalRequested, setWithdrawalRequested] = useState(false);
+  const [savedShipmentId, setSavedShipmentId] = useState<string | null>(null);
   useEffect(() => {
     try {
-      if (window.sessionStorage.getItem(WITHDRAWAL_REQUESTED_KEY) === '1') {
+      const mark = window.sessionStorage.getItem(WITHDRAWAL_REQUESTED_KEY);
+      if (mark) {
         window.sessionStorage.removeItem(WITHDRAWAL_REQUESTED_KEY);
-        setWithdrawalRequested(true);
+        if (mark.startsWith(WITHDRAWAL_SAVED_PREFIX)) setSavedShipmentId(mark.slice(WITHDRAWAL_SAVED_PREFIX.length));
+        else setWithdrawalRequested(true);
       }
     } catch {
       /* sin sessionStorage: no hay aviso que consumir */
@@ -249,6 +253,7 @@ export function VaultView() {
               {t('withdrawalRequested')}
             </p>
           )}
+          {savedShipmentId && <SavedWithdrawalNotice shipmentId={savedShipmentId} />}
           <WithdrawalsList />
         </div>
       )}

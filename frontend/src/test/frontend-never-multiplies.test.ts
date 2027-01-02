@@ -113,9 +113,20 @@ describe('§M10-IVA.3 · ⛔ el frontend nunca multiplica', () => {
     ocurrencias: 1,
   };
 
+  /**
+   * ⭐ **Segunda excepción contractual: el RÓTULO de la tasa en el detalle de un retiro.** `API_CONTRACT_RETIRO_PAGO §8`
+   * manda `base = ivaIncluded ? shippingFeeCents − ivaCents : shippingFeeCents` para decir «IVA (16%)»: `ShipmentDTO`
+   * no trae la tasa. Solo alimenta `ivaRatePct`; ⛔ ningún importe pintado sale de esa resta (RP-19 lo mide).
+   */
+  const EXCEPCION_TASA_RETIRO = {
+    rel: 'src/app/[locale]/(storefront)/shipments/[id]/ShipmentDetailView.tsx',
+    patron: /[+-]\s*\w*\.?ivaCents\b/,
+    ocurrencias: 1,
+  };
+
   it.each(PROHIBIDO)('⛔ ninguna pantalla hace: $porque', ({ patron }) => {
     const esLaExcepcion = (rel: string) =>
-      rel === EXCEPCION_CONTRACTUAL.rel && patron.source === EXCEPCION_CONTRACTUAL.patron.source;
+      [EXCEPCION_CONTRACTUAL, EXCEPCION_TASA_RETIRO].some((x) => rel === x.rel && patron.source === x.patron.source);
     const ofensores = ficheros.filter((rel) => !esLaExcepcion(rel) && patron.test(soloCodigo(rel)));
     expect(ofensores).toEqual([]);
   });
@@ -125,6 +136,13 @@ describe('§M10-IVA.3 · ⛔ el frontend nunca multiplica', () => {
     const global = new RegExp(EXCEPCION_CONTRACTUAL.patron.source, 'g');
     expect(codigo.match(global)?.length ?? 0).toBe(EXCEPCION_CONTRACTUAL.ocurrencias);
     expect(codigo).toMatch(/export function marginPreview\(/);
+  });
+
+  it('⭐ la excepción de la tasa del retiro (§RETIRO-PAGO §8) es UNA resta, en UN fichero', () => {
+    const codigo = soloCodigo(EXCEPCION_TASA_RETIRO.rel);
+    const global = new RegExp(EXCEPCION_TASA_RETIRO.patron.source, 'g');
+    expect(codigo.match(global)?.length ?? 0).toBe(EXCEPCION_TASA_RETIRO.ocurrencias);
+    expect(codigo).toMatch(/const base = ivaIncluded \? subtotalCents - ivaCents : subtotalCents;/);
   });
 
   /**

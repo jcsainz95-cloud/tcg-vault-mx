@@ -1727,6 +1727,8 @@ export interface ShipmentCreateResponse {
  */
 export interface ShipmentDTO {
   id: string;
+  /** §RETIRO-PAGO §8: convención de IVA de la fila. Opcional: un servidor anterior no la manda. */
+  priceConvention?: PriceConvention;
   status: ShipmentStatus;
   trackingNumber?: string;
   carrier?: string;

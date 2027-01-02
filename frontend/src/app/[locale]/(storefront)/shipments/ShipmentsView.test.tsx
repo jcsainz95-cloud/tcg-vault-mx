@@ -476,3 +476,164 @@ describe('ShipmentsView · Recoger en Lak (§BOVEDA-LAK)', () => {
     expect(screen.getByTestId('pickup-info')).toHaveTextContent(/WhatsApp.*55 6489 3921/);
   });
 });
+
+describe('§RETIRO-PAGO · ShipmentsView', () => {
+  const created = {
+    shipmentId: 'shp-9',
+    status: 'solicitado' as const,
+    breakdown: { subtotalCents: 17500, ivaCents: 2800, ivaRatePct: 16, processingFeeCents: 1050, totalCents: 21350, currency: 'MXN' as const },
+    stripe: { paymentIntentId: 'pi_9', clientSecret: 'pi_9_secret_q' },
+  };
+
+  async function openPayment() {
+    createShipmentMock.mockResolvedValue(created);
+    renderWithProviders(<ShipmentsView />, 'es');
+    const row = (await screen.findByText('Blastoise')).closest('label')!;
+    await screen.findByText(/Av\. Reforma 222/);
+    fireEvent.click(row.querySelector('input[type="checkbox"]')!);
+    const button = screen.getByRole('button', { name: 'Pagar envío y solicitar' });
+    await waitFor(() => expect(button).not.toBeDisabled());
+    fireEvent.click(button);
+    await screen.findByRole('dialog');
+  }
+
+  it('RP-11 · cerrar la ventana sin pagar va a la lista de retiros y deja «saved» (solo el id)', async () => {
+    await openPayment();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(routerPush).toHaveBeenCalledWith('/vault?tab=retiros');
+    expect(window.sessionStorage.getItem('tcg.vault.withdrawalRequested')).toBe('saved:shp-9');
+    expect(JSON.stringify({ ...window.sessionStorage })).not.toContain('secret');
+  });
+
+  it('RP-11 · pagar marca «confirming» para ese retiro; cerrar a media confirmación no hace nada', async () => {
+    await openPayment();
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: /213\.50/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(routerPush).not.toHaveBeenCalled();
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith('/vault?tab=retiros'), { timeout: 3000 });
+    expect(window.sessionStorage.getItem('tcg.vault.withdrawalRequested')).toBe('1');
+    expect(window.sessionStorage.getItem('tcg.shipments.confirming')).toContain('shp-9');
+  });
+
+  it('RP-10 · no elegibles: «Retiro sin pagar» + «Pagar o cancelar» solo en solicitado', async () => {
+    const base = (await api.getHoldings()).data[0]!;
+    vi.spyOn(api, 'getHoldings').mockResolvedValue({
+      data: (['solicitado', 'picking'] as const).map((stage, i) => ({
+        ...base,
+        inventoryItemId: `i${i}`,
+        folio: `INV-00${i}`,
+        shipmentState: stage,
+        activeShipmentId: `shp-${i}`,
+        withdrawable: false,
+        withdrawableReason: 'in_withdrawal' as const,
+      })),
+    } as never);
+    renderWithProviders(<ShipmentsView />, 'es');
+    const link = await screen.findByRole('link', { name: 'Pagar o cancelar · INV-000' });
+    expect(link).toHaveAttribute('href', '/shipments/shp-0');
+    expect(screen.getByText('Retiro sin pagar')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Pagar o cancelar · INV-001/ })).toBeNull();
+  });
+});
+
+describe('RP-13 · el botón apagado dice qué falta', () => {
+  const button = () => screen.getByRole('button', { name: /Pagar envío y solicitar|Confirmar retiro en Lak/ });
+  const holdings = async (stages: ('solicitado' | 'enviado')[]) => {
+    const base = (await api.getHoldings()).data[0]!;
+    vi.spyOn(api, 'getHoldings').mockResolvedValue({
+      data: stages.map((stage, i) => ({
+        ...base,
+        inventoryItemId: `i${i}`,
+        folio: `INV-00${i}`,
+        shipmentState: stage,
+        activeShipmentId: `shp-${i}`,
+        withdrawable: false,
+        withdrawableReason: 'in_withdrawal' as const,
+      })),
+    } as never);
+    vi.spyOn(api, 'getVaultAccessories').mockResolvedValue({ data: [] });
+  };
+
+  it('sin marcar: «Marca al menos una carta», enlazado; desaparece al marcar', async () => {
+    renderWithProviders(<ShipmentsView />, 'es');
+    await screen.findByText(/Av\. Reforma 222/);
+    const reason = await screen.findByText('Marca al menos una carta para continuar.');
+    expect(button()).toBeDisabled();
+    expect(button()).toHaveAttribute('aria-describedby', reason.id);
+    fireEvent.click((await screen.findByText('Blastoise')).closest('label')!.querySelector('input')!);
+    await waitFor(() => expect(screen.queryByTestId('withdraw-reasons')).toBeNull());
+    expect(button()).not.toBeDisabled();
+    expect(button()).not.toHaveAttribute('aria-describedby');
+  });
+
+  it.each([
+    [['solicitado', 'solicitado']],
+    [['solicitado', 'enviado']],
+  ] as const)('nada que marcar y alguna en retiro sin pagar (%s): lo dice y liga a la lista', async (stages) => {
+    await holdings([...stages]);
+    renderWithProviders(<ShipmentsView />, 'es');
+    expect(await screen.findByText(/Tienes cartas en un retiro sin pagar\./)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver mis retiros' })).toHaveAttribute('href', '/vault?tab=retiros');
+    expect(screen.queryByText('Marca al menos una carta para continuar.')).toBeNull();
+  });
+
+  it('nada que marcar por otra causa', async () => {
+    await holdings(['enviado']);
+    renderWithProviders(<ShipmentsView />, 'es');
+    expect(await screen.findByText('No tienes cartas disponibles para retirar.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Ver mis retiros' })).toBeNull();
+  });
+
+  it('sin dirección: «Elige una dirección de envío»; en Lak no se pide', async () => {
+    vi.spyOn(api, 'listAddresses').mockResolvedValue([]);
+    renderWithProviders(<ShipmentsView />, 'es');
+    const reason = await screen.findByText('Elige una dirección de envío.');
+    expect(button().getAttribute('aria-describedby')).toContain(reason.id);
+    fireEvent.click(screen.getByRole('radio', { name: 'Recoger en Lak (sin costo)' }));
+    expect(screen.queryByText('Elige una dirección de envío.')).toBeNull();
+    expect(await screen.findByText('Marca al menos una carta para continuar.')).toBeInTheDocument();
+  });
+
+  it('mientras cargan la bóveda y las direcciones no inventa un motivo', async () => {
+    vi.spyOn(api, 'getHoldings').mockReturnValue(new Promise(() => {}));
+    vi.spyOn(api, 'listAddresses').mockReturnValue(new Promise(() => {}));
+    renderWithProviders(<ShipmentsView />, 'es');
+    const box = await screen.findByTestId('withdraw-reasons');
+    expect(box).toHaveTextContent(/^Cargando/);
+    expect(box.textContent).not.toMatch(/Marca|Elige|No tienes|sin pagar/);
+  });
+
+  it('en inglés', async () => {
+    renderWithProviders(<ShipmentsView />, 'en');
+    expect(await screen.findByText('Check at least one card to continue.')).toBeInTheDocument();
+  });
+});
+
+describe('RP-13 · motivo según lo que haya por marcar', () => {
+  const accessory = { accessoryId: 'acc-1', name: 'Penny sleeves x100', category: 'sleeves' as const, photo: null, units: 3, lines: [] };
+
+  it.each([
+    ['solo cartas', true, false, 'Marca al menos una carta para continuar.'],
+    ['solo accesorios', false, true, 'Elige al menos un accesorio para continuar.'],
+    ['ambos', true, true, 'Marca al menos una carta o accesorio para continuar.'],
+  ])('%s', async (_name, cards, accessories, text) => {
+    if (!cards) vi.spyOn(api, 'getHoldings').mockResolvedValue({ data: [] } as never);
+    vi.spyOn(api, 'getVaultAccessories').mockResolvedValue({ data: accessories ? [accessory] : [] });
+    renderWithProviders(<ShipmentsView />, 'es');
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it('un 409 SHIPMENT_NOT_PAYABLE del alta se lee en español y no abre la ventana', async () => {
+    createShipmentMock.mockRejectedValue(new ApiClientError(409, { code: 'SHIPMENT_NOT_PAYABLE', message: 'raw english' }));
+    renderWithProviders(<ShipmentsView />, 'es');
+    const row = (await screen.findByText('Blastoise')).closest('label')!;
+    await screen.findByText(/Av\. Reforma 222/);
+    fireEvent.click(row.querySelector('input')!);
+    const button = screen.getByRole('button', { name: 'Pagar envío y solicitar' });
+    await waitFor(() => expect(button).not.toBeDisabled());
+    fireEvent.click(button);
+    expect(await screen.findByText('Este retiro ya no está pendiente de pago.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});

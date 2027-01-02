@@ -9,4 +9,9 @@
  */
 export const VAULT_WITHDRAWALS_TAB = 'retiros';
 export const VAULT_WITHDRAWALS_HREF = `/vault?tab=${VAULT_WITHDRAWALS_TAB}`;
+/**
+ * §RETIRO-PAGO: al cerrar la ventana sin pagar se deja `saved:<shipmentId>` en la misma marca (⛔ solo el id) y la
+ * bóveda pinta «Tu retiro quedó guardado sin pagar».
+ */
+export const WITHDRAWAL_SAVED_PREFIX = 'saved:';
 export const WITHDRAWAL_REQUESTED_KEY = 'tcg.vault.withdrawalRequested';
