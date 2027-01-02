@@ -51,7 +51,7 @@ Cartas y sellado de Pokémon en México con **precio derivado del mercado** y **
 - **§BUYLIST-ES** (HECHOS 2026-11-27; `…_BUYLIST_ES.md`): el vendedor marca Inglés/Español (y «De liga»); español = mercado −15 % y luego la curva. **§BUYLIST-PERSONA** (HECHOS 2026-11-30): «en persona»: sin guía ni descuento.
 - **Bounties**: nunca pagan arriba del mercado (`min(bounty, mercado)`); se pueden eliminar.
 - Topes AML/mensuales por vendedor según dial; KYC lo verifica **solo el dueño**.
-- **§CREDITO-TIENDA** (dueño 2026-12-31; `…_CREDITO_TIENDA.md`, 1..30; qa + seg.): SPEI o crédito en tienda (+10 %); nace apagado.
+- **§CREDITO-TIENDA** (dueño 2026-12-31; `…_CREDITO_TIENDA.md`, 1..36; qa + seg.): SPEI o crédito en tienda (+10 %); nace apagado.
 
 **Disputas y reembolsos**
 - **No hay disputas en la tienda.** Tras la entrega el cliente escribe a soporte («Escríbenos») o reclama a su banco
@@ -95,7 +95,7 @@ Del 9 en adelante: fecha en HECHOS, anexo `docs/API_CONTRACT_*.md` y gates qa + 
 23. **§BUSCAR-CARTA** (BC-1..13, BCA-1..7): el buscador de Compra busca sets y cartas, con precio.
 24. **§PRECIOS-RETENCION** (`DECISIONES.md`): 14 días; empate: gana tcgdex. 25. **§BALL-ASC** (dueño 2026-12-29; `…_BALL.md` 1..9): M1: patrón sin reverse normal, alta y visible; baja rápida pregunta versión, nunca otra.
 26. **§MKT-MEDIR-ACC** (dueño 2026-12-30; `DECISIONES.md`): en `/accesorios`, `/decks-meta` y lo que abren: aviso de cookies al entrar directo; sin aceptar no sale nada; aceptando, ver y agregar se miden en Meta y GA4, también desde un mazo o «¿Te falta algo?»; el aviso de privacidad nombra accesorios y mazos.
-27. **§MKT-PAGADOS** (dueño 2026-12-30): por semana o mes cerrado y `utm_content`, solo `utm_medium=paid`: pedidos y MX$ EXACTOS (aun 1), sin datos de personas ni productos (teléfono/CURP ⇒ «(oculto)»); lo demás igual. Prueba: `utm_medium=paid&utm_content=prueba` ⇒ «1» y su monto al cerrar la semana. También por día CDMX (`?day=`; hoy, con cortes cada 6 h): 7 días suman la semana; futuro ⇒ 400. **Atribución** (dueño 2027-01-01): si la visita que compró llegó por anuncio pagado, la venta es del anuncio aunque hubiera otro primer origen; igual en panel y lectura, también en semanas pasadas. Primer origen `ig/bio` + visita `ig/paid/prueba` ⇒ «prueba».
+27. **§MKT-PAGADOS** (dueño 2026-12-30): por semana o mes cerrado y `utm_content`, solo `utm_medium=paid`: pedidos y MX$ EXACTOS (aun 1), sin datos de personas ni productos (teléfono/CURP ⇒ «(oculto)»); lo demás igual. Prueba: `utm_medium=paid&utm_content=prueba` ⇒ «1» y su monto al cerrar la semana. También por día CDMX (`?day=`; hoy, con cortes cada 6 h): 7 días suman la semana; futuro ⇒ 400. Panel del analista por día (`aggregates?day=`, §MKT.I): solo días cerrados y solo totales de su lista blanca; hoy ⇒ 400. **Atribución** (dueño 2027-01-01): si la visita que compró llegó por anuncio pagado, la venta es del anuncio aunque hubiera otro primer origen; igual en panel y lectura, también en semanas pasadas. Primer origen `ig/bio` + visita `ig/paid/prueba` ⇒ «prueba».
 28. **§SURTIDO** (dueño 2026-12-30/31; `DECISIONES.md`; cambia 718 y 749): «¿Te falta algo?» surte solo: uno por categoría antes de repetir; «Sugerido» es opcional; ventas no influyen. SUR-1: sleeves, toploaders y binders, N=3 ⇒ uno de cada. SUR-2: rota entre visitas; dentro de una no salta. SUR-3: también con sesión, y lo agregado va a bóveda.
 ## 7. Métrica de «lanzado»
 Tienda en vivo cobrando en real, con compra, bóveda, retiro, buylist y reembolso recorridos de punta a punta en producción.

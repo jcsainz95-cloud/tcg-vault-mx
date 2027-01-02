@@ -22,7 +22,7 @@ function build(withOwn: boolean) {
   const own = (n: number, f: (i: number) => unknown) => (withOwn ? Array.from({ length: n }, (_, i) => f(i)) : []);
   const prisma = {
     marketingBannerConsentCounter: { count: jest.fn(async () => 0), groupBy: jest.fn(async () => []) },
-    order: {
+    order: { fields: { totalCents: 'totalCents' },
       count: jest.fn(async ({ where }: { where: Record<string, unknown> }) => ('firstUtmSource' in where ? 0 : 20)),
       aggregate: jest.fn(async () => ({ _count: { _all: 6 }, _sum: { totalCents: 60000 } })),
       findMany: jest.fn(async ({ where, select }: { where: Record<string, unknown>; select: Record<string, unknown> }) => {

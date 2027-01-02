@@ -41,6 +41,7 @@ setCheckoutViewport('desktop');
  *    ⛔ Ya no al recibir la cotización (el «Carrito» de la cabecera lleva a /checkout).
  *  - `add_payment_info`: con la sesión resuelta (`clientSecret`), una vez por `paymentIntentId`; `value` = total de la
  *    SESIÓN; ⛔ sin `payment_type` (C-F6). Sesión rechazada ⇒ no sale.
+ *    100 % crédito (§CREDITO-TIENDA §14.5, criterio 37): sin PaymentIntent, una vez por `orderId`, antes de `purchase`.
  * Mutaciones que la ponen roja: volver a disparar `begin_checkout` en el efecto de la cotización; disparar
  * `add_payment_info` antes de la respuesta.
  */
@@ -151,6 +152,41 @@ describe('C-F11 · checkout con cuenta', () => {
     expect(params).not.toHaveProperty('payment_type');
     expect(params).not.toHaveProperty('payment_methods_offered');
     expect(px('AddPaymentInfo')).toHaveLength(1);
+  });
+
+  it('criterio 37: tarjeta, mixto y 100 % crédito mandan los mismos `begin_checkout` → `add_payment_info` → `purchase`', async () => {
+    const run = async (orderId: string, extra: Partial<CheckoutSessionResponse>) => {
+      window.localStorage.setItem('tcg.cart', JSON.stringify({ ids: ['inv-1002'], updatedAt: Date.now() }));
+      gtag.mockClear();
+      fbq.mockClear();
+      vi.mocked(createCheckoutSession).mockResolvedValue({ ...customerSession(`pi_${orderId}`), orderId, ...extra });
+      const usr = userEvent.setup();
+      const view = renderWithProviders(<CheckoutView />, 'es');
+      await screen.findByTestId('vault-address-summary');
+      await usr.click(await screen.findByRole('button', { name: /Pagar/ }));
+      // Con PaymentIntent, la compra se emite al confirmar el modal; 100 % crédito no abre modal.
+      if (!('stripe' in extra)) await usr.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /\(simulado\)/ }));
+      await waitFor(() => expect(ga('purchase')).toHaveLength(1));
+      const funnel = ['begin_checkout', 'add_payment_info', 'purchase'];
+      const sent = {
+        ga4: gtag.mock.calls.filter((c) => funnel.includes(c[1] as string)),
+        meta: fbq.mock.calls.filter((c) => ['InitiateCheckout', 'AddPaymentInfo', 'Purchase'].includes(c[1] as string)),
+      };
+      view.unmount();
+      return JSON.stringify(sent).replaceAll(orderId, 'ORDER');
+    };
+    const card = await run('ord-card', {});
+    const mixed = await run('ord-mixed', { storeCredit: { appliedCents: 500, cardCents: 660 } } as Partial<CheckoutSessionResponse>);
+    const credit = await run('ord-credit', {
+      stripe: undefined,
+      storeCredit: { appliedCents: 1160, cardCents: 0 },
+    } as Partial<CheckoutSessionResponse>);
+
+    const parsed = JSON.parse(card) as { ga4: unknown[][]; meta: unknown[][] };
+    expect(parsed.ga4.map((c) => c[1])).toEqual(['begin_checkout', 'add_payment_info', 'purchase']);
+    expect(parsed.meta.map((c) => c[1])).toEqual(['InitiateCheckout', 'AddPaymentInfo', 'Purchase']);
+    expect(mixed).toBe(card);
+    expect(credit).toBe(card);
   });
 
   it('segunda sesión con el MISMO paymentIntentId (reuso §4-R) ⇒ sigue 1; la misma cotización no repite `begin_checkout`', async () => {

@@ -67,7 +67,7 @@ function build(sales: Sale[], opts: { paid?: { n: number; cents: number } } = {}
     // v1.109 (MKT-MEDIR-CS): b5/b6 leen los preregistros confirmados del Card Show; sin filas ⇒ ceros.
     cardShowLead: { findMany: jest.fn(async () => []) },
     cardShowPlayerSignup: { findMany: jest.fn(async () => []) },
-    order: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
+    order: { fields: { totalCents: 'totalCents' }, findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
     marketingBannerConsentCounter: { count: jest.fn().mockResolvedValue(0) },
   } as never;
   const analytics = new MarketingAnalyticsService(prisma, { report: m.report } as never, { forPeriod: jest.fn().mockResolvedValue([]) } as never);
@@ -190,7 +190,7 @@ async function expectFileSuppressed(label: string, body: unknown, withA3: boolea
   }
 }
 
-const tbl = (p: ScreenPayload, id: string): AggTable => p.tables.find((t) => t.id === id)!;
+const tbl = (p: Pick<ScreenPayload, 'tables'>, id: string): AggTable => p.tables.find((t) => t.id === id)!;
 
 // Semana cerrada 5-11 oct 2026: Carta A ×6 (visible), Carta B ×3 a $200 (N=3, MX$ 600 conocido), Carta C ×7.
 const OCT_W41 = new Date('2026-10-07T18:00:00.000Z');

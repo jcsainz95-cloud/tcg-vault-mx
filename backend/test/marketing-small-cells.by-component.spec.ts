@@ -89,7 +89,7 @@ function prismaOf(world: World) {
     notNullOk(o.firstUtmSource, w.firstUtmSource) &&
     notNullOk(o.firstUtmMedium, w.firstUtmMedium);
   return {
-    order: {
+    order: { fields: { totalCents: 'totalCents' },
       findMany: jest.fn(async ({ where }: { where: OrderWhere }) => world.orders.filter((o) => orderMatch(o, where))),
       aggregate: jest.fn(async ({ where }: { where: OrderWhere }) => {
         const xs = world.orders.filter((o) => orderMatch(o, where));

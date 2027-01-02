@@ -194,9 +194,10 @@ export function CheckoutView() {
   }, [useCredit, query.data, query.isPlaceholderData]);
 
   // §MKT.H.4 v1.116 (C-F11): `begin_checkout` sale de `pay()` (una vez por cotización: ids + total) y
-  // `add_payment_info` al resolver la sesión (una vez por `paymentIntentId`). Con el modo `off`, no hacen nada.
+  // `add_payment_info` al resolver la sesión (una vez por `paymentIntentId`; en 100 % crédito, sin PI, una vez por
+  // `orderId`: §CREDITO-TIENDA §14.5). Con el modo `off`, no hacen nada.
   const beginCheckoutKey = useRef('');
-  const paymentInfoPi = useRef('');
+  const paymentInfoKey = useRef('');
 
   /**
    * v1.21.3-quote-prune: si el quote trae piezas muertas, se PODAN del localStorage
@@ -385,13 +386,18 @@ export function CheckoutView() {
         cart.removePurchased(bought);
         setPaidWithCredit(true);
         setPaid(true);
+        // §14.5 (criterio 37): los mismos eventos que con tarjeta, o la medición delata la forma de pago.
+        if (res.orderId !== paymentInfoKey.current) {
+          paymentInfoKey.current = res.orderId;
+          trackAddPaymentInfo(res.breakdown, quote?.items, quote?.accessoryLines);
+        }
         trackPurchase(res.orderId, res.breakdown, quote?.items, quote?.accessoryLines);
         return;
       }
       setSession(res);
       // C-F11: el modal de Stripe se abre ⇒ `add_payment_info` una vez por PI (el reuso §4-R no repite).
-      if (res.stripe?.clientSecret && res.stripe.paymentIntentId !== paymentInfoPi.current) {
-        paymentInfoPi.current = res.stripe.paymentIntentId;
+      if (res.stripe?.clientSecret && res.stripe.paymentIntentId !== paymentInfoKey.current) {
+        paymentInfoKey.current = res.stripe.paymentIntentId;
         trackAddPaymentInfo(res.breakdown, quote?.items, quote?.accessoryLines);
       }
     } catch (e) {

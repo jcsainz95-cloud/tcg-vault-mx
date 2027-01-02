@@ -1,6 +1,6 @@
 /**
  * marketing-paid-orders.service.ts — `GET /admin/marketing/paid-orders` (API_CONTRACT §MKT.G; `DECISIONES.md` §MKT-PAGADOS;
- * PROJECT.md §6 criterio 27). ÚNICA excepción a «< 5»: pedidos pagados y centavos cobrados EXACTOS por anuncio
+ * PROJECT.md §6 criterio 27). ÚNICA excepción a «< 5»: pedidos pagados y centavos de valor vendido EXACTOS por anuncio
  * (`utm_medium=paid`, por `utm_content`). Sin nombres, correos, folios ni productos.
  *
  * Periodo: semana o mes cerrados, o un día CDMX (`day`; el día en curso solo hasta el último corte de 6 h).
@@ -33,6 +33,8 @@ export interface PaidOrdersResponse {
   measured: boolean;
   rows: PaidOrdersRow[];
   totals: PaidOrdersTotals;
+  /** §CREDITO-TIENDA §14.3: `collectedCents` es valor de venta (Σ`totalCents`, incluye lo pagado con crédito), no dinero recibido. */
+  amountBasis: 'sale_value';
 }
 
 /** Pedidos desc, clave asc, `null` al final. */
@@ -74,6 +76,7 @@ export class MarketingPaidOrdersService {
       measured,
       rows: [...byContent.values()].sort(byOrders),
       totals: { paidOrders: orders.length, collectedCents: orders.reduce((n, o) => n + o.totalCents, 0) },
+      amountBasis: 'sale_value',
     };
   }
 }

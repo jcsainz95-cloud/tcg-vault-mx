@@ -4,7 +4,8 @@
  *
  * El endpoint, el botón semanal y los exports aceptan SOLO una **semana cerrada** (lunes 00:00 →
  * domingo 23:59 `America/Mexico_City`) o un **mes cerrado**. ⛔ NUNCA rango libre ni detalle por día (única excepción: `day` en
- * `paid-orders`, `resolvePaidOrdersPeriod`, §MKT.G): dos rangos solapados permitirían restar y despejar una celda oculta. Una semana/mes aún ABIERTOS,
+ * `paid-orders`, `resolvePaidOrdersPeriod`, §MKT.G, y en `aggregates` de las pantallas a/f, `resolveAggregatesPeriod`,
+ * §MKT.I, que solo publica totales de su lista blanca): dos rangos solapados permitirían restar y despejar una celda oculta. Una semana/mes aún ABIERTOS,
  * un rango libre, o parámetros ausentes/duplicados ⇒ **400** genérico (sin detalle interno).
  *
  * Reutiliza la zona de México y los helpers de `sales-period.ts` (lunes = isoWeekday 1).
@@ -199,6 +200,40 @@ export function resolvePaidOrdersPeriod(q: MarketingPeriodQuery, now: Date, open
   const start = mxRange(day, day).gte.getTime();
   const before = new Date(start + Math.floor((now.getTime() - start) / OPEN_DAY_CUT_MS) * OPEN_DAY_CUT_MS);
   return { kind: 'day', from: day, to: day, complete: false, before };
+}
+
+/** Pantallas que `aggregates` da por día (§MKT.I). */
+export const MARKETING_DAY_SCREENS = ['a', 'f'] as const;
+
+/** Un día civil CDMX ya cerrado, solo para `aggregates` (§MKT.I). */
+export interface MarketingAggregatesDay {
+  kind: 'day';
+  from: Ymd;
+  to: Ymd;
+  /** El día anterior (`previousPeriod` de la pantalla a). */
+  prev: { from: Ymd; to: Ymd };
+}
+
+/**
+ * Periodo de `aggregates` (§MKT.I): sin `day`, `resolveMarketingPeriod` (nada cambia); con `day=YYYY-MM-DD` (día CDMX
+ * ANTERIOR a hoy), ningún otro parámetro de periodo y pantalla `a`|`f`, ese día. ⛔ `panel`, exports y `weekly-excel` no lo usan.
+ */
+export function resolveAggregatesPeriod(q: MarketingPeriodQuery, screen: MarketingScreen, now: Date): MarketingPeriod | MarketingAggregatesDay {
+  const day = asStr(q.day);
+  if (day === undefined) return resolveMarketingPeriod(q, now);
+  if ([q.week, q.weekStart, q.month, q.from, q.to, q.preset].some((v) => asStr(v) !== undefined)) {
+    bad('provide exactly one of week, weekStart, month or day');
+  }
+  if (!(MARKETING_DAY_SCREENS as readonly string[]).includes(screen)) {
+    throw BusinessException.badRequest('VALIDATION_ERROR', 'day is not available for this screen', {
+      field: 'pantalla',
+      allowed: [...MARKETING_DAY_SCREENS],
+    });
+  }
+  if (!isYmd(day)) bad('day must be YYYY-MM-DD');
+  if (day >= todayMx(now)) bad('day is not closed yet');
+  const prev = addDays(day, -1);
+  return { kind: 'day', from: day, to: day, prev: { from: prev, to: prev } };
 }
 
 /**

@@ -179,7 +179,7 @@ function build(opts: { tz?: string; nvrNew?: number } = {}) {
   };
   const prisma = {
     marketingBannerConsentCounter: { count: jest.fn(async () => 0), groupBy: jest.fn(async () => [{ response: 'accept', _sum: { count: 8 } }, { response: 'necessary_only', _sum: { count: 2 } }]) },
-    order: { count: jest.fn(async () => 0), findMany: jest.fn(async () => []), aggregate: jest.fn(async () => ({ _count: { _all: 0 }, _sum: { totalCents: 0 } })) },
+    order: { fields: { totalCents: 'totalCents' }, count: jest.fn(async () => 0), findMany: jest.fn(async () => []), aggregate: jest.fn(async () => ({ _count: { _all: 0 }, _sum: { totalCents: 0 } })) },
     sellRequest: { findMany: jest.fn(async () => []), aggregate: jest.fn(async () => ({ _count: { _all: 0 }, _sum: { quotedTotalCents: 0, payoutNetCents: 0 } })) },
     orderItem: { findMany: jest.fn(async () => []) },
     card: { findMany: jest.fn(async () => [{ id: 'card-1', name: 'Charizard', number: '4', set: { name: '151' } }]) },
@@ -252,7 +252,7 @@ describe("screen('r')", () => {
     expect((port.postJson as jest.Mock).mock.calls.length).toBeLessThanOrEqual(30);
   });
   it('sin GA4 ni Search Console: las filas GA4 llevan el motivo NO MEDIDO y r2 dice «No se evaluó»', async () => {
-    const prisma = { marketingBannerConsentCounter: { count: jest.fn(async () => 0), groupBy: jest.fn(async () => []) }, order: { count: jest.fn(async () => 0), findMany: jest.fn(async () => []) }, buylistQuoteDailyCount: { groupBy: jest.fn(async () => []) }, configSetting: { findUnique: jest.fn(async () => null) }, searchNoResultDaily: { findMany: jest.fn(async () => []) } };
+    const prisma = { marketingBannerConsentCounter: { count: jest.fn(async () => 0), groupBy: jest.fn(async () => []) }, order: { fields: { totalCents: 'totalCents' }, count: jest.fn(async () => 0), findMany: jest.fn(async () => []) }, buylistQuoteDailyCount: { groupBy: jest.fn(async () => []) }, configSetting: { findUnique: jest.fn(async () => null) }, searchNoResultDaily: { findMany: jest.fn(async () => []) } };
     const sales = { report: jest.fn(async () => ({ totals: { orders: 0, chargedCents: 0 }, previousTotals: { orders: 0, chargedCents: 0 } })) };
     const svc = new MarketingAnalyticsService(prisma as never, sales as never, { forPeriod: jest.fn(async () => []) } as never);
     const p = await svc.screen('r', WEEK, NOW, 'small_cells');
